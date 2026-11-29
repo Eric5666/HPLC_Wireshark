@@ -42,6 +42,13 @@ void stats_account(qint64 us_env, qint64 us_mpdu, qint64 us_body) {
     }
 }
 
+// 聚合子帧树坐标平移(子帧 rel 相对子帧起点,统一平移到整条 msdu_body 坐标系;
+// 与南网 nw_2026 cascade 同款做法)。
+void shift_msdu_rel(MsduFieldNode& n, int base) {
+    if (n.rel_start >= 0) n.rel_start += base;
+    for (auto& ch : n.children) shift_msdu_rel(ch, base);
+}
+
 }  // namespace
 
 GW_2026_Parser::GW_2026_Parser() {}
@@ -292,6 +299,90 @@ GW_2026_Parser::Result GW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
             // 仅当单块(整条 MSDU 连续位于本帧 17..)时才能把字段映射到 raw 高亮;
             // 多块重组时各 pb_body 在 raw 中被 pb_head/CRC 隔断,不连续,置 -1。
             r.msdu_raw_base = (r.mpdu.pb_num == 1) ? 17 : -1;
+            // P6: 聚合 MAC 帧拆分(V6 §6.4.6): 首子帧聚合标识=1 时,后一子帧起点
+            // 按前一子帧 MSDU 长度字段推算(子帧总长=头+数据区+CRC32)依次剥离。
+            // 首子帧保持现有显示与学习(单帧路径零回归);后续子帧逐帧挂组展示 +
+            // 独立学习(事件经 merge_msdu_learn 汇入 topo_extra_events,与南网
+            // cascade 同款承载)。标识=0 或剩余字节不足子帧头即止。
+            {
+                const quint8 ver0 = (quint8)get_bits(r.msdu_body, 0, 0, 4);
+                const bool agg0 = (ver0 == 1)
+                    ? (get_bits(r.msdu_body, 3, 7, 1) != 0)   // 单跳帧 表3 (3,7,1)
+                    : (get_bits(r.msdu_body, 4, 5, 1) != 0);  // 标准帧 表2 (4,5,1)
+                int off = r.msdu.total_len;    // 首子帧总长(头+数据+CRC)
+                int cnt = 0;
+                bool more = agg0;
+                while (more && r.msdu.present && off + 4 <= r.msdu_body.size()) {
+                    const MsduInfo sub = GW_2026_MsduParser::parse(
+                        QByteArray::fromRawData(r.msdu_body.constData() + off,
+                                                r.msdu_body.size() - off));
+                    // 子帧头不足以推算长度(截断) → 停止,避免 off 停滞死循环
+                    if (sub.total_len <= 0) break;
+                    // 独立学习门:与首子帧同口径(CRC NotAvailable 且重组流不净时剥离)
+                    const MsduInfo gated = (msdu_crc_state(sub) == MsduCrcState::NotAvailable
+                                            && !msdu_span_clean)
+                                               ? msdu_crc_strip_learning(sub) : sub;
+                    merge_msdu_learn(r.msdu, gated);
+                    // 子帧树挂组展示(坐标平移到整条 msdu_body 坐标系)
+                    MsduFieldNode grp;
+                    grp.name = QStringLiteral("Aggregate MAC Frame[%1]").arg(cnt);
+                    grp.value = QStringLiteral("%1 B").arg(sub.total_len);
+                    grp.rel_start = off;
+                    grp.rel_len   = qMin(sub.total_len, r.msdu_body.size() - off);
+                    for (MsduFieldNode n : sub.tree) {
+                        shift_msdu_rel(n, off);
+                        grp.children.append(n);
+                    }
+                    r.msdu.tree.append(grp);
+                    off += sub.total_len;
+                    ++cnt;
+                    // 本子帧聚合标识(标准 表2 (4,5,1) / 单跳 表3 (3,7,1))=0 → 末帧
+                    const quint8 ver = (quint8)get_bits(r.msdu_body, off, 0, 4);
+                    if (off >= r.msdu_body.size()) break;
+                    more = (ver == 1)
+                        ? (get_bits(r.msdu_body, off + 3, 7, 1) != 0)
+                        : (get_bits(r.msdu_body, off + 4, 5, 1) != 0);
+                }
+                // 聚合摘要(南网同款模式): 逐子帧类型列表,全同型压缩,混合列前 4 项
+                if (cnt > 0) {
+                    // 子帧摘要 = 树内首个 "MMe: "/"APP" 组名(递归;子帧树首节点是
+                    // MAC 头字段 Version 等,直接取首节点会显示错内容)
+                    struct SubSummary {
+                        static QString get(const QVector<MsduFieldNode>& nodes) {
+                            for (const auto& n : nodes) {
+                                if (n.name.startsWith(QLatin1String("MMe: ")))
+                                    return n.name.mid(5);
+                                if (n.name.startsWith(QLatin1String("APP")))
+                                    return n.name;
+                                const QString s = get(n.children);
+                                if (!s.isEmpty()) return s;
+                            }
+                            return QString();
+                        }
+                    };
+                    QStringList sums;
+                    if (!r.msdu.summary.isEmpty()) sums << r.msdu.summary;
+                    for (int i = 0; i < cnt; ++i) {
+                        const MsduFieldNode& g =
+                            r.msdu.tree.at(r.msdu.tree.size() - cnt + i);
+                        const QString s = SubSummary::get(g.children);
+                        sums << (s.isEmpty() ? trl::L("未识别") : s);
+                    }
+                    bool all_same = true;
+                    for (const auto& s : sums)
+                        if (s != sums.first()) { all_same = false; break; }
+                    if (all_same) {
+                        r.msdu.summary = trl::L("聚合帧(%1 帧: %2 ×%3)")
+                                             .arg(cnt + 1).arg(sums.first()).arg(cnt + 1);
+                    } else {
+                        const QStringList head = sums.mid(0, qMin(sums.size(), 4));
+                        QString list = head.join(trl::L(", "));
+                        if (sums.size() > 4) list += trl::L(" 等");
+                        r.msdu.summary = trl::L("聚合帧(%1 帧: %2)")
+                                             .arg(cnt + 1).arg(list);
+                    }
+                }
+            }
         }
         // 多站点帧(OFDMA/TDA,HDC2.0 4-2 表10/11/12/13):各站 MSDU 只组装进 sof_stations,
         // 从未进通用解析;逐站解析仅合并学习(对 + 头对 + 首个 topo 事件),不改显示。
@@ -385,6 +476,10 @@ struct I18nRegParser {
         trl::register_en("剥头后空载荷", "Empty Payload After Header");
         trl::register_en("MPDU_BASE 长度不足 16B", "MPDU_BASE shorter than 16B");
         trl::register_en("FC CRC24 错(calc=%1 rx=%2)", "FC CRC24 Error (calc=%1 rx=%2)");
+        trl::register_en("聚合帧(%1 帧: %2 ×%3)", "Aggregate Frame (%1 Frames: %2 ×%3)");
+        trl::register_en("聚合帧(%1 帧: %2)", "Aggregate Frame (%1 Frames: %2)");
+        trl::register_en(", ", ", ");
+        trl::register_en(" 等", ", Etc.");
     }
 };
 const I18nRegParser g_i18n_reg_parser;

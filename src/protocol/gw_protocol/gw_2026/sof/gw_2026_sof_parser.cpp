@@ -127,12 +127,19 @@ QString assemble(const QByteArray& body, MpduInfo& info, MsduState& msdu,
 
                 // PB 大小:分集拷贝模式即 TMI 编号(协议「应符合 Q/GDW XXX.41 5.1.7.6 分集拷贝模式」)
                 int sz = gw_2026_diversity_pb_size(copy_mode);
-                if (is_ofdma && sz != 72 && sz != 136) {
-                    return trl::L("OFDMA PB 大小越界(copy_mode=%1 → %2B，协议限 72/136)")
+                // R1: OFDMA(§6.4.7)每用户 PB 仅 72/136/264
+                if (is_ofdma && sz != 72 && sz != 136 && sz != 264) {
+                    return trl::L("OFDMA PB 大小越界(copy_mode=%1 → %2B，协议限 72/136/264)")
                                .arg(copy_mode).arg(sz);
                 }
-                if (sz <= 0)
-                    return trl::L("OFDMA/TDA PB 大小非法(copy_mode=%1)").arg(copy_mode);
+                // R2: TDA(§6.4.8)每站 1PB,规格限 72/136/264/520(表13 现无第五档,
+                // 白名单为防御性约束:表若扩出 16/40 等非四档值将被拒收)
+                if (!is_ofdma) {
+                    if (sz != 72 && sz != 136 && sz != 264 && sz != 520) {
+                        return trl::L("TDA PB 大小非法(copy_mode=%1 → %2B，协议限 72/136/264/520)")
+                                   .arg(copy_mode).arg(sz);
+                    }
+                }
                 st.pb_size    = (quint16)sz;
                 st.block_base = blk;
 
@@ -312,10 +319,10 @@ struct I18nRegSof {
                          "OFDMA/TDA eFC CRC24 Error (calc=%1 rx=%2)");
         trl::register_en("帧子类型为保留值(表7 仅定义 0-3)",
                          "Frame Subtype Is Reserved Value (Table 7 Defines 0-3 Only)");
-        trl::register_en("OFDMA PB 大小越界(copy_mode=%1 → %2B，协议限 72/136)",
-                         "OFDMA PB Size Out of Range (copy_mode=%1 → %2B, Spec Allows 72/136 Only)");
-        trl::register_en("OFDMA/TDA PB 大小非法(copy_mode=%1)",
-                         "Invalid OFDMA/TDA PB Size (copy_mode=%1)");
+        trl::register_en("OFDMA PB 大小越界(copy_mode=%1 → %2B，协议限 72/136/264)",
+                         "OFDMA PB Size Out of Range (copy_mode=%1 → %2B, Spec Allows 72/136/264 Only)");
+        trl::register_en("TDA PB 大小非法(copy_mode=%1 → %2B，协议限 72/136/264/520)",
+                         "Invalid TDA PB Size (copy_mode=%1 → %2B, Spec Allows 72/136/264/520 Only)");
         trl::register_en("PB 大小/数量非法(band=%1 mod=%2 param=%3 num=%4 max=%5)",
                          "Invalid PB Size/Count (band=%1 mod=%2 param=%3 num=%4 max=%5)");
     }

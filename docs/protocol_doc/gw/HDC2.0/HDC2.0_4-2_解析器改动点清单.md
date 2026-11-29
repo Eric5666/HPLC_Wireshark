@@ -336,7 +336,7 @@ static const FieldSpec kTsaHeadSpec[] = {
 
 - `gw2026-tree-probe` 喂 `gw2026_{ofdma,tda}_sim.bin`（4536/4400 B）→ **FC CRC24 拒收**；HEAD 上同样拒收，且 FC CRC24 只覆盖固定 16B 头，与字段布局无关 ⇒ fixture 与探针输入格式不匹配（README 称 440/304 B），需重建裸 MPDU fixture
 - `gw2026-tree-probe/build.sh` 用 `make`（本机无）⇒ 需改 `mingw32-make` 或 qmake 直构
-- `gw-beacon-crc-probe` / `gw-learn-probe` 的 build.sh 需 `QT_ROOT`，否则 `QCoreApplication: No such file`
+- `gw-beacon-crc-probe` / `gw2026-learn-probe` 的 build.sh 需 `QT_ROOT`，否则 `QCoreApplication: No such file`
 
 ### 9.5 复核后状态更新（同一轮复核的后半段，实测）
 
@@ -453,3 +453,19 @@ seg_cnt = get_bits(sat, 2, 0, bits);           // ✅ SAT 表自 byte3 起，索
 
 处置：已派 @vibe-coding 按外部文档 §6 顺序修复（H1-H6 → M/L → Lua 帧级重写），
 H1-H6 每项强制配 V6 构造测试帧；M3/H1 两处待真实 HDC2.0 抓包终裁后再定兼容分支。
+
+### 9.9 补充复核遗留项处置（用户拍板，2026-11-27）
+
+| 项 | 用户裁定 | 落地 |
+|---|---|---|
+| P6 聚合 MAC 帧 | **修复**（§6.4.6 逐子帧剥离） | 派 vibe-coding |
+| P10 表123 范围 | 用户 2026-11-27 改判：**不做**（已实现后又整体撤销） | 撤销（beacon_parser/protocol_tree_builder/m6beacon_probe 三文件 git diff=0） |
+| Q4 TDA 逐站 PB | 已正确（2-4 站、每站 1PB），补断言固化 | 派 vibe-coding |
+| Q5 可靠度加权 | **不对齐 V6**（监控器无窗口段） | 维持现状 |
+| R1 OFDMA PB | 仅 72/136/**264**（原漏 264） | 派 vibe-coding |
+| R2 TDA PB | 仅 72/136/264/**520**（原无约束） | 派 vibe-coding |
+| R4 无线「宜 1块/1-4块」 | 不强校验，**仅在 pb 块表加原文注释** | 已加（gw_2026_pb_table.h `gw_2026_rf_pb_size` 处，纯注释零数据改动） |
+| R5 PSDU 符号数≤2047 | **= 表2 MSDU 长度 11bit（最大 2047）**，无需单独字段/校验 | 记录；Q2 顺带解答（图38「2056」系笔误，以 11bit/2047 为准） |
+| 组帧规则（前导/FC/eFC 同频段、TF 省略） | **仅记录，不校验**（监控器只解析不组帧） | 记录 |
+
+**Q2 定性更新**：原「图38 写 ≤2056 vs 表2 长度 11bit 最大 2047」的矛盾，按用户裁定以 11bit/2047 为准，图38 的 2056 列为笔误待向编制方确认（与 Q1/Q3/Q4 同入问题清单）。
