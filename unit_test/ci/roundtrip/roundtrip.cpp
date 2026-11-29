@@ -188,7 +188,7 @@ void regressions() {
     const qint64 base = QDateTime(QDate(2026, 9, 7), QTime(18, 43, 0, 123)).toMSecsSinceEpoch();
     const qint64 later = base + 600000;
     const QByteArray first = wire(1000);
-    const QByteArray second = wire(26000);
+    const QByteArray second = wire(25000);
     const QByteArray tag = playback::bcd_time_tag(base);
     const QByteArray tag2 = playback::bcd_time_tag(later);
 
@@ -201,12 +201,12 @@ void regressions() {
         while (input.size() + wire(ntb).size() <= target) {
             last = wire(ntb);
             input += last;
-            ntb += 25000;
+            ntb += 24000;
         }
         // 延长最后一帧,精确对齐标注,文件不混入会被读取器丢弃的噪声。
         const int padding = target - input.size();
         input.chop(last.size());
-        last = wire(ntb - 25000, padding);
+        last = wire(ntb - 24000, padding);
         input += last + tag2 + wire(ntb);
         const auto entries = read(input, ReaderMode::FilePlayback);
         check(!entries.isEmpty() && entries.last().meta.replay_time_tag
@@ -218,7 +218,7 @@ void regressions() {
         const QByteArray input = time_line(base) + playback::hex_line_of(first)
                                  + time_line(later)
                                  + playback::hex_line_of(second)
-                                 + playback::hex_line_of(wire(51000));
+                                 + playback::hex_line_of(wire(49000));
         const auto entries = read(input, ReaderMode::RawHex);
         check(entries.size() == 3 && entries[0].epoch_ms == base
                   && entries[1].epoch_ms == later && entries[1].meta.replay_time_tag
@@ -227,7 +227,7 @@ void regressions() {
         check(entries.size() == 3 && entries[0].delta_us == 0
                   && entries[1].delta_us == 0 && entries[2].delta_us == 1000,
               "intermediate TIME resets Delta and following frame advances normally");
-        const QByteArray bin = tag + first + tag2 + second + wire(51000);
+        const QByteArray bin = tag + first + tag2 + second + wire(49000);
         check(streamed(entries, false) == bin, "hex -> bin retains annotation time and position");
         const auto bin_entries = read(bin, ReaderMode::FilePlayback);
         check(bin_entries.size() == 3 && bin_entries[1].epoch_ms == later
@@ -277,7 +277,7 @@ void regressions() {
         PacketEntry b = a;
         b.raw_bytes = second.mid(10);
         b.epoch_ms = base + 40;
-        b.meta.timestamp = 26000;
+        b.meta.timestamp = 25000;
         const QVector<PacketEntry> fallback_entries{a, b};
         const QByteArray fallback_bin = playback::build_playback_bin(fallback_entries);
         const auto fallback_bin_read = read(fallback_bin, ReaderMode::FilePlayback);
@@ -291,9 +291,9 @@ void regressions() {
               "bin and RawHex exports preserve fallback local timestamps");
         check(fallback_bin_read.size() == 2 && fallback_hex_read.size() == 2
                   && fallback_bin_read[0].meta.timestamp == 1000
-                  && fallback_bin_read[1].meta.timestamp == 26000
+                  && fallback_bin_read[1].meta.timestamp == 25000
                   && fallback_hex_read[0].meta.timestamp == 1000
-                  && fallback_hex_read[1].meta.timestamp == 26000,
+                  && fallback_hex_read[1].meta.timestamp == 25000,
               "bin and RawHex exports preserve NTB fields");
         check(fallback_bin.startsWith(playback::bcd_time_tag(base)
                                           + playback::frame_to_playback(a)),
@@ -303,7 +303,7 @@ void regressions() {
     {
         // 回退帧(无 raw_wire)后紧跟的 raw_wire 帧必须自带段标注:回退帧 ts
         // 与 raw_wire 帧 NTB 来源不同,不能跨来源做 NTB 差。此处故意让差值
-        // 落在 60s 窗口内(1000→26000),缺标注时会静默得到 base+5000+1。
+        // 落在 60s 窗口内(1000→25000),缺标注时会静默得到 base+5000+1。
         PacketEntry r;
         r.raw_wire = first;
         r.raw_bytes = first.mid(10);
@@ -321,7 +321,7 @@ void regressions() {
         r2.raw_wire = second;
         r2.raw_bytes = second.mid(10);
         r2.epoch_ms = base + 9000;
-        r2.meta.timestamp = 26000;
+        r2.meta.timestamp = 25000;
         const QVector<PacketEntry> mixed{r, f, r2};
         const QByteArray expected = playback::bcd_time_tag(base) + first
             + playback::bcd_time_tag(base + 5000) + playback::frame_to_playback(f)
@@ -384,7 +384,7 @@ void regressions() {
 
     for (ReaderMode mode : {ReaderMode::FilePlayback, ReaderMode::RawHex}) {
         const bool hex = mode == ReaderMode::RawHex;
-        const QByteArray gap = wire(1000 + 61u * 25000000u);
+        const QByteArray gap = wire(1000 + 61u * 24000000u);
         const QByteArray input = hex ? time_line(base) + playback::hex_line_of(first)
                                                         + playback::hex_line_of(gap)
                                     : tag + first + gap;
@@ -417,10 +417,10 @@ void regressions() {
 void delta_regressions() {
     const qint64 base = QDateTime(QDate(2026, 9, 7), QTime(18, 43, 0, 123)).toMSecsSinceEpoch();
     for (bool header : {false, true}) {
-        for (quint32 first_ntb : {0u, 25000000u, 0xffffffffu}) {
+        for (quint32 first_ntb : {0u, 24000000u, 0xffffffffu}) {
             const QByteArray input = (header ? time_line(base) : QByteArray())
                 + playback::hex_line_of(wire(first_ntb))
-                + playback::hex_line_of(wire(first_ntb + 25000));
+                + playback::hex_line_of(wire(first_ntb + 24000));
             const auto entries = read(input, ReaderMode::RawHex);
             check(entries.size() == 2 && entries[0].meta.timestamp == first_ntb
                       && entries[0].delta_us == 0 && entries[1].delta_us == 1000,
@@ -453,14 +453,14 @@ void delta_regressions() {
         quint32 last_ntb = 1000;
         bool have_last_ntb = true;
         PhysicalMeta meta;
-        meta.timestamp = 26000;
+        meta.timestamp = 25000;
         check(playback::next_delta_us(meta, last_ntb, have_last_ntb) == 1000,
               "Delta has a previous frame before capture reset");
         have_last_ntb = false;
         if (clear) last_ntb = 0;
-        meta.timestamp = 25000000;
+        meta.timestamp = 24000000;
         const qint64 first = playback::next_delta_us(meta, last_ntb, have_last_ntb);
-        meta.timestamp += 25000;
+        meta.timestamp += 24000;
         check(first == 0 && playback::next_delta_us(meta, last_ntb, have_last_ntb) == 1000,
               clear ? "clear resets Delta history" : "new capture resets Delta history");
     }
@@ -472,13 +472,13 @@ void delta_regressions() {
         qint64 expected;
     };
     const Case cases[] = {
-        {"normal", 1000, 26000, 1000},
+        {"normal", 1000, 25000, 1000},
         {"zero", 1000, 1000, 0},
         {"backward", 1000, 999, 0},
-        {"exactly 60s", 1000, 1000u + 60u * 25000000u, 60000000},
-        {"beyond 60s", 1000, 1001u + 60u * 25000000u, 0},
+        {"exactly 60s", 1000, 1000u + 60u * 24000000u, 60000000},
+        {"beyond 60s", 1000, 1001u + 60u * 24000000u, 0},
         {"signed limit", 1000, 1000u + 0x80000000u, 0},
-        {"short u32 wrap", 0xfffff000u, 0xfffff000u + 25000u, 1000},
+        {"short u32 wrap", 0xfffff000u, 0xfffff000u + 24000u, 1000},
     };
     for (const auto& c : cases) {
         quint32 last_ntb = c.previous;
@@ -501,24 +501,24 @@ void serial_regressions() {
         bool reset;
     };
     const Case cases[] = {
-        {"normal", 1000, 25000, 1, false},
-        {"below 60s", 1000, 59u * 25000000u, 59000, false},
-        {"exactly 60s", 1000, 60u * 25000000u, 60000, false},
-        {"one tick beyond 60s", 1000, 60u * 25000000u + 1, 60000, true},
-        {"61s matching local gap", 1000, 61u * 25000000u, 61000, true},
+        {"normal", 1000, 24000, 1, false},
+        {"below 60s", 1000, 59u * 24000000u, 59000, false},
+        {"exactly 60s", 1000, 60u * 24000000u, 60000, false},
+        {"one tick beyond 60s", 1000, 60u * 24000000u + 1, 60000, true},
+        {"61s matching local gap", 1000, 61u * 24000000u, 61000, true},
         {"zero NTB delta", 1000, 0, 1, false},
-        {"backward NTB", 100000, quint32(-25000), 1, true},
-        {"signed delta limit", 1000, 0x80000000u, 85899, true},
-        {"short u32 wrap", 0xfffff000u, 25000, 1, false},
-        {"local/NTB mismatch", 1000, 25000000, 4000, true},
-        {"long local gap", 1000, 25000, 171801, true},
+        {"backward NTB", 100000, quint32(-24000), 1, true},
+        {"signed delta limit", 1000, 0x80000000u, 89478, true},
+        {"short u32 wrap", 0xfffff000u, 24000, 1, false},
+        {"local/NTB mismatch", 1000, 24000000, 4000, true},
+        {"long local gap", 1000, 24000, 178958, true},
     };
     for (const auto& c : cases) {
         qInfo() << "Serial timeline:" << c.name;
         const quint32 ntb = c.previous_ntb + c.ticks;
         const QByteArray first = wire(c.previous_ntb);
         const QByteArray current = wire(ntb);
-        const QByteArray next = wire(ntb + 25000);
+        const QByteArray next = wire(ntb + 24000);
         const qint64 before = QDateTime::currentMSecsSinceEpoch();
         auto entries = ReaderWorkerTestAccess::serial(current + next, c.previous_ntb,
                                                       base, c.local_gap_ms);
