@@ -46,7 +46,7 @@ struct DisplayContext {
 /// @brief 解析器侧显示时间锚点:上一个好帧(epoch + NTB),边解析边维护,无需往上找
 /// @details 好帧 = accept 且 FCH 未失败且无 PB 失败。DROP 行不进解析器,故永不污染锚点;
 ///          CRC 错误帧显示链时间(若有效)或回退本地时间,但不更新锚点。
-///          60s 门与 playbackwriter.h::kMaxNtbGapTicks 同值(NTB 25MHz,60s),两处须保持一致。
+///          60s 门与 playbackwriter.h::kMaxNtbGapTicks 同值(NTB 24MHz,60s),两处须保持一致。
 struct DisplayTimeAnchor {
     qint64  anchor_epoch_ms = 0;  ///< 上一个好帧的显示时间(epoch ms)
     quint32 anchor_ntb = 0;       ///< 上一个好帧的帧内 NTB(tick)
@@ -72,8 +72,8 @@ struct DisplayTimeAnchor {
         }
         if (have_anchor) {
             const qint64 dn = qint32(r.meta.timestamp - anchor_ntb);  // 回绕安全
-            if (dn >= 0 && dn <= 25000000LL * 60) {
-                const qint64 dus = dn * 40 / 1000;  // tick(40ns) → µs
+            if (dn >= 0 && dn <= 24000000LL * 60) {
+                const qint64 dus = dn / 24;  // tick(1/24 µs) → µs
                 const qint64 epoch = anchor_epoch_ms + dus / 1000;
                 r.meta.frame_time = QDateTime::fromMSecsSinceEpoch(epoch);
                 r.meta.epoch_ms = epoch;

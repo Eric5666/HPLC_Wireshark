@@ -105,11 +105,11 @@ inline QByteArray unescape_frame_data(const QByteArray& esc) {
 }
 
 // —— 时间轴/NTB 约定 ——
-// NTB 为 u32,40 ns/tick(25 MHz);u32 约 171 s 回绕一次。
+// NTB 为 u32,1 tick = 1/24 µs(24 MHz);u32 约 179 s 回绕一次。
 // 相邻帧 NTB 差须在合理范围(长时间无报文会跨越 u32 回绕/多段,差不可信)。
 // 超过该阈值视为"断段",需用新的 8B 时间标注。
-const qint64 kMaxNtbGapTicks = 25000000LL * 60;   // 25M tick/s × 60 s(1.5e9,< 2^31)
-inline qint64 ntb_to_us(quint32 dn) { return qint64(dn) * 40 / 1000; }   // tick(40ns) → µs
+const qint64 kMaxNtbGapTicks = 24000000LL * 60;   // 24M tick/s × 60 s(1.44e9,< 2^31)
+inline qint64 ntb_to_us(quint32 dn) { return qint64(dn) / 24; }   // tick(1/24 µs) → µs
 inline qint64 next_delta_us(const PhysicalMeta& meta, quint32& last_ntb, bool& have_last_ntb) {
     qint64 delta_us = 0;
     if (have_last_ntb && !meta.seg_start && !meta.replay_time_tag) {
@@ -121,9 +121,9 @@ inline qint64 next_delta_us(const PhysicalMeta& meta, quint32& last_ntb, bool& h
     have_last_ntb = true;
     return delta_us;
 }
-/// @brief 实时串口断段阈值:本地接收时间差超过 NTB u32 回绕周期(≈171.8s)
+/// @brief 实时串口断段阈值:本地接收时间差超过 NTB u32 回绕周期(≈179s)
 ///        即视为断段(设备长时间无报文/NTB 已回绕,时间轴不可比)
-const qint64 kMaxLocalGapMs = 171800;   // 2^32 tick / 25 MHz ≈ 171.8 s
+const qint64 kMaxLocalGapMs = 178957;   // 2^32 tick / 24 MHz ≈ 179.0 s
 
 /// @brief 从 raw_wire(0x3C...0x3E)取帧内 NTB(体 data[2..5],LE);无则 0
 inline quint32 raw_wire_ntb(const QByteArray& wire) {

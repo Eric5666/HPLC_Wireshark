@@ -938,9 +938,9 @@ void MainWindow::update_selection_delta() {
     PacketEntry a, b;
     if (!m_model->entry_at(r0, a) || !m_model->entry_at(r1, b)) { m_status_mid->clear(); return; }
 
-    // NTB 差(µs):帧内 NTB 为 40ns/tick → tick×40/1000 µs(qint32 差,回绕安全)
+    // NTB 差(µs):帧内 NTB 为 24MHz(1 tick = 1/24 µs) → tick/24 µs(qint32 差,回绕安全)
     const qint64 ntb_delta_us =
-        (qint64)(qint32)(b.meta.timestamp - a.meta.timestamp) * 40 / 1000;
+        (qint64)(qint32)(b.meta.timestamp - a.meta.timestamp) / 24;
     const qint64 ntb_delta_ms = ntb_delta_us / 1000;
     const qint64 local_delta_ms = b.epoch_ms - a.epoch_ms;   // 本地接收时间差(ms)
 

@@ -469,3 +469,14 @@ H1-H6 每项强制配 V6 构造测试帧；M3/H1 两处待真实 HDC2.0 抓包�
 | 组帧规则（前导/FC/eFC 同频段、TF 省略） | **仅记录，不校验**（监控器只解析不组帧） | 记录 |
 
 **Q2 定性更新**：原「图38 写 ≤2056 vs 表2 长度 11bit 最大 2047」的矛盾，按用户裁定以 11bit/2047 为准，图38 的 2056 列为笔误待向编制方确认（与 Q1/Q3/Q4 同入问题清单）。
+
+### 9.10 NTB 时钟 25→24 MHz（用户拍板，2026-11-27）
+
+- 规约 §6.8.1 原文写「时钟由 CCO 的 25MHz 时钟提供」，但用户确认实为 **24 MHz**（规约 25MHz 系笔误；50MHz 采样率 §6.8.5 与 NTB 无关，不处理）。
+- 换算：1 tick = 1/24 µs（≈41.67 ns）。全仓 6 处换算 + 注释同步：
+  - `playbackwriter.h` `ntb_to_us` `dn*40/1000`→`dn/24`；`kMaxNtbGapTicks` 25M→24M；`kMaxLocalGapMs` 171800→178957
+  - `mainwindow.cpp` 选中两行 ΔT `*40/1000`→`/24`
+  - `iprotocolparser.h` `dn*40/1000`→`dn/24`、60s 门 25M→24M
+  - `serialreader.cpp` `dn*40/1000000`→`dn/24000`（ms）
+  - 注释：`bplcframe.h`(55/67/441)、`serialreader.cpp`(520/522/598/641/643)、`iprotocolparser.h`(49)、`protocoltree.cpp`(157)、`playbackwriter.h`(108/124)
+- 待确认：`nw_2021/nw_2026_beacon_parser.cpp` 的「40ns/tick」是南网 NW 自身的时间戳口径，是否同改需用户确认（本批未动）。
