@@ -11,7 +11,7 @@ QMAKE="${QMAKE:-}"
 [ -n "$QMAKE" ] || { echo "qmake not found: set QMAKE= or QT_ROOT= or put qmake on PATH" >&2; exit 1; }
 export LIBRARY_PATH="$HOME/workspace/build_deps/libfix${LIBRARY_PATH:+:$LIBRARY_PATH}"
 export LD_LIBRARY_PATH="$HOME/workspace/build_deps/libfix:$("$QMAKE" -query QT_INSTALL_LIBS)${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-for pro in gw_multi_crc_probe.pro; do
+for pro in gw2026_multi_crc_probe.pro; do
   name="$(basename "$pro" .pro)"
   mkdir -p "build/$name"
   (cd "build/$name" && "$QMAKE" "../../$pro" && make)

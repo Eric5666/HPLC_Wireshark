@@ -1,7 +1,7 @@
 QT += core gui widgets
 CONFIG += console c++17
 CONFIG -= app_bundle
-TARGET = gw_multi_crc_probe
+TARGET = gw2026_multi_crc_probe
 TEMPLATE = app
 
 REPO = $$PWD/../../..
@@ -20,7 +20,7 @@ HEADERS += $$REPO/3rdparty/qslog/QsLog.h \
     $$REPO/3rdparty/qslog/QsLogDestFunctor.h \
     $$REPO/3rdparty/qslog/QsLogDestConsole.h
 
-SOURCES += gw_multi_crc_probe.cpp \
+SOURCES += gw2026_multi_crc_probe.cpp \
     $$REPO/src/protocol/gw_protocol/gw_2026/sof/gw_2026_sof_parser.cpp \
     $$REPO/src/protocol/gw_protocol/gw_2026/ack/gw_2026_ack_parser.cpp \
     $$REPO/src/protocol/gw_protocol/gw_2026/coord/gw_2026_coord_parser.cpp \

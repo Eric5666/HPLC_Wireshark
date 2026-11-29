@@ -13,8 +13,8 @@
   用例目录本身保持干净；不要把构建目录放 `/tmp`（512M tmpfs，链接会炸）。
 - 运行 Qt 程序前设置：
   `QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH=$HOME/workspace/build_deps/libfix:$HOME/qt/6.11.2/gcc_64/lib`。
-- 每个用例目录的构建命令均为 `./build.sh`（gw-learn-probe 为
-  `./build_probe.sh`）；g++ 直编用例的构建脚本会现场用
+- 每个用例目录的构建命令均为 `./build.sh`（gw2026-learn-probe 为
+  `./build.sh`）；g++ 直编用例的构建脚本会现场用
   `$QT/libexec/moc` 生成 moc 文件，**绝不提交 `moc_*.cpp`**。
 
 ## 0. CI 与人工测试分区
@@ -47,7 +47,7 @@
 
 新用例放哪：看它主要测什么子系统，就进哪个一级目录；
 目录名用小写连字符，尽量保留原探针名以便追溯
-（如 `gw_topo_merge_probe` → `gw-topo-merge-probe`，
+（如 `gw2026_topo_merge_probe` → `gw2026-topo-merge-probe`，
 `frame_probe/variant` → `frame-probe-variant`，
 `frame_probe/variant3` → `frame-probe-variant3`）；
 跨子系统的放主责分类，并在 README 里注明另一侧。
@@ -64,16 +64,16 @@
 | topo/topo-restart-probe | TopoState 重启检测、弱路径、双模认定等 12 个探针程序 | ./build.sh | ./build/\<probe\>（12 个，见本用例 README） | 无（合成数据） | 12/12 构建通过，运行 exit 0；其中 10 个打印 `ALL PASS`/`PROBE PASS`，`m2_probe` 打印 CCO 介质状态行，`pb0_gate_probe` 静默 |
 | topo/topo-route-verify | NW_2026 拓扑路由扫描：对 MPDU 流逐帧打印 topo 事件 | ./build.sh | ./build/probe/topo_scan \<mpdus.bin\> [verbose_idx] | 长度前缀 MPDU 流；大文件 `mpdus.bin`（8.3M）未入库，见原位置 `~/workspace/topo-route-verify/mpdus.bin`；另有单帧 `user_frame_container.bin` / `user_frame_mpdu.bin`（已入库） | exit 0，stderr `scanned 45827 frames`（以原数据集实测） |
 | filter/mac-filter-probe | 主界面 MAC 形状过滤 token 展开为 TEI 或 | ./build.sh | ./build/mac_filter_probe | 无（合成数据 + 模型内建映射表） | 特性已合入 main（合并提交 `12d1cbc`）：对 main 源码构建运行 **47/47，`RESULT: 0 failures`，exit 0**（合入前 main 为 28/47，缺特性所致） |
-| filter/orig-src-probe | 聚合/多站点帧 Orig Src 多源列（显示格式、去重）与过滤（sta- 整词、MAC 模式、子串） | ./build.sh | ./build/orig_src_probe ../../protocol-gw/gw-topo-merge-probe/gw_topo_merge.bin | 复用 gw-topo-merge-probe 构造帧（不复制）+ 合成条目 | RESULT: ALL PASS，exit 0 |
+| filter/orig-src-probe | 聚合/多站点帧 Orig Src 多源列（显示格式、去重）与过滤（sta- 整词、MAC 模式、子串） | ./build.sh | ./build/orig_src_probe ../../protocol-gw/gw2026-topo-merge-probe/gw2026_topo_merge.bin | 复用 gw2026-topo-merge-probe 构造帧（不复制）+ 合成条目 | RESULT: ALL PASS，exit 0 |
 | filter/info-crc-probe | Info 列 CRC 状态（截断全好不报 CRC OK，报 CRC 不完整） | ./build.sh | ./build/info_crc_probe | 无（合成条目） | RESULT: ALL PASS，exit 0 |
-| protocol-gw/gw-topo-merge-probe | 多站点 GW 帧的 topo 事件合并语义（首个非 Other 事件获胜、pairs 全并、present=false） | ./build.sh | ./build/gw_topo_merge_probe gw_topo_merge.bin build/topo_merge_out.txt | 构造输入 `gw_topo_merge.bin`（927B，已入库）；再生脚本 `gw_topo_merge_craft.py` | `AGG frames=3 PASS=3 FAIL=0`，exit 0。每帧 6 项检查（首事件、pairs 全并、present=false、summary 空、extras 顺序、TopoState 全站点）；`fix/topo-events-list` 已合入 main（bf5918e），断言为 Shape J 新语义 |
-| protocol-gw/gw-learn-probe | GW_2026 TEI↔MAC 学习（AssocCnf/Gather/发现/OFDMA/TDA） | ./build_probe.sh | ./build/gw_learn_probe crafted.bin build/out.txt | 构造输入 `crafted.bin`（2795B，15 帧，由 `gw_craft.py` 生成，已入库）；完整抓包 `gw_mpdus.bin`（39M）未入库，见原位置 `~/workspace/gw_learn_probe/gw_mpdus.bin`，再生脚本 `split_gw_capture.py`（路径仍指向原位置，见下） | exit 0，总计 `total=15 accepted=15 msdu_pairs=16`，`ofdma=1 tda=1 stations=4 gather=1 assoc_cnf=5 discover=5`（与 CI `protocol-regression.yml` 断言一致） |
+| protocol-gw/gw2026-topo-merge-probe | 多站点 GW 帧的 topo 事件合并语义（首个非 Other 事件获胜、pairs 全并、present=false） | ./build.sh | ./build/gw2026_topo_merge_probe gw2026_topo_merge.bin build/topo_merge_out.txt | 构造输入 `gw2026_topo_merge.bin`（927B，已入库）；再生脚本 `gw2026_topo_merge_craft.py` | `AGG frames=3 PASS=3 FAIL=0`，exit 0。每帧 6 项检查（首事件、pairs 全并、present=false、summary 空、extras 顺序、TopoState 全站点）；`fix/topo-events-list` 已合入 main（bf5918e），断言为 Shape J 新语义 |
+| protocol-gw/gw2026-learn-probe | GW_2026 TEI↔MAC 学习（AssocCnf/Gather/发现/OFDMA/TDA） | ./build.sh | ./build/gw2026_learn_probe gw2026_learn.bin build/out.txt | 构造输入 `gw2026_learn.bin`（2795B，15 帧，由 `gw2026_craft.py` 生成，已入库）；完整抓包 `gw_mpdus.bin`（39M）未入库，见原位置 `~/workspace/gw2026_learn_probe/gw_mpdus.bin`，再生脚本 `split_gw2026_capture.py`（路径仍指向原位置，见下） | exit 0，总计 `total=15 accepted=15 msdu_pairs=16`，`ofdma=1 tda=1 stations=4 gather=1 assoc_cnf=5 discover=5`（与 CI `protocol-regression.yml` 断言一致） |
 | protocol-gw/gw-beacon-harness | GW_2022 信标解析 harness（合成信标帧 → 树节点断言） | ./build.sh | ./build/harness/gw_beacon_harness | 无（合成帧） | `RESULT: PASS`，exit 0 |
 | protocol-gw/gw-beacon-harness-mg | 同上（_mg 变体） | ./build.sh | ./build/harness/gw_beacon_harness | 无（合成帧） | `RESULT: PASS`，exit 0。**注意 _mg 陷阱**：本目录的 `harness.pro` 编译的是**原版** `gw-beacon-harness/main.cpp`，本目录的 `main.cpp` 从不被编译；改断言必须改原版，见本用例 README |
 | protocol-gw/gw-mcs-harness | GW_2022 RF SOF 字段树（MCS/Payload PB Size/保留位原值） | ./build.sh | ./build/harness/gw_mcs_harness | 无（合成帧） | 打印字段树 + 6 条断言，`RESULT: ALL PASS (0 failures)`，exit 0（2026-11：无线 MCS 改写 `mpdu.mcs`，原写 `tmi` 树里 MCS 恒 0） |
 | protocol-gw/gw-rsv-harness | GW_2022 RF SOF 保留位原值保留验证 | ./build.sh | ./build/harness/gw_rsv_harness | 无（合成帧） | `=> PASS`，exit 0。2026-11 修：无线 SOF 的 MCS 存 `mpdu.mcs`（树/导出/列表均按 `is_rf ? mcs : tmi`），旧断言查 `tmi == 3` 是过时口径 |
 | protocol-gw/gw2026-tree-probe | GW_2026 OFDMA/TDA 帧 → ProtocolTree 全节点打印 | ./build.sh | ./build/probe/gw2026_tree_probe \<mpdu.bin\> | 裸 MPDU；OFDMA/TDA 构造帧在 `../../frames/frame-probe/gw2026_ofdma_sim.bin`（440B）与 `gw2026_tda_sim.bin`（304B） | OFDMA 构造帧 accept=1，exit 0 |
-| protocol-gw/gw-multi-crc-probe | GW_2026 OFDMA/TDA 多站逐站 CRC 进 mpdu.pb_crc_oks（直接调 assemble，全好/翻转站 0/站 1/双站、TDA） | ./build.sh | ./build/gw_multi_crc_probe/gw_multi_crc_probe | 无（全合成帧） | `RESULT: ALL PASS`，exit 0 |
+| protocol-gw/gw2026-multi-crc-probe | GW_2026 OFDMA/TDA 多站逐站 CRC 进 mpdu.pb_crc_oks（直接调 assemble，全好/翻转站 0/站 1/双站、TDA） | ./build.sh | ./build/gw2026_multi_crc_probe/gw2026_multi_crc_probe | 无（全合成帧） | `RESULT: ALL PASS`，exit 0 |
 | protocol-nw/learn-probe | NW_2026 TEI↔MAC 学习（级联/OFDMA/TEI 列表/Gather 等） | ./build.sh | ./build/learn_probe files crafted/*.bin（或 `scan <mpdus.bin>`，数据集不入库） | `crafted/` 下 5 个构造帧（已入库）；再生脚本 `craft_frames.py` | exit 0，stderr `scanned 5 frames`，打印 4 条 FRAME 行（`craft_ul_data.bin` 按探针的 interesting 规则不打印 FRAME 行，属探针设计而非失败）。2026-11：TEI 列表/Gather 两帧补 MSDU 帧尾 CRC32（旧夹具补零被判 CRC FAIL ⇒ 门控不学，只剩 2 行） |
 | protocol-nw/nw-trunc-pbcrc-probe | NW_2026 截断帧 pb_crc_ok 语义（定法 a：全声明块收到且通过才为 true） | ./build.sh | ./build/nw_trunc_pbcrc_probe/nw_trunc_pbcrc_probe | 无（全合成帧） | `RESULT: ALL PASS`，exit 0；未修复代码上截断 2 用例失败 |
 | protocol-nw/nw-dlofdma-crc-probe | NW_2026 DL-OFDMA 站点 1+ 非聚合分支 PB CRC 门（好 CRC 学习、坏 CRC 不学习） | ./build.sh | ./build/nw_dlofdma_crc_probe/nw_dlofdma_crc_probe | 无（全合成帧） | `RESULT: ALL PASS`，exit 0。对应修复 fix/nw-dlofdma-pbcrc（9832d1b）→ fix/remove-parse-filter（11afa31） |
@@ -150,8 +150,8 @@
 
 | 原位置 | 大小 | 用途 | 再生方式 |
 |---|---|---|---|
-| `~/workspace/gw_learn_probe/gw_mpdus.bin` | 39M | GW_2026 提取 MPDU 数据集（gw-learn-probe 完整扫描输入） | `gw-learn-probe/split_gw_capture.py`（输入 `~/workspace/your_files/BPLC_20260914_105445.bin`，路径仍指向原位置，见下） |
-| `~/workspace/gw_learn_probe/before_scan.txt`、`after_scan.txt` | 各 47M | gw-learn-probe 完整扫描输出 | 用 gw-learn-probe 对 `gw_mpdus.bin` 跑 scan 模式 |
+| `~/workspace/gw2026_learn_probe/gw_mpdus.bin` | 39M | GW_2026 提取 MPDU 数据集（gw2026-learn-probe 完整扫描输入） | `gw2026-learn-probe/split_gw2026_capture.py`（输入 `~/workspace/your_files/BPLC_20260914_105445.bin`，路径仍指向原位置，见下） |
+| `~/workspace/gw2026_learn_probe/before_scan.txt`、`after_scan.txt` | 各 47M | gw2026-learn-probe 完整扫描输出 | 用 gw2026-learn-probe 对 `gw_mpdus.bin` 跑 scan 模式 |
 | `~/workspace/topo-route-verify/mpdus.bin` | 8.3M | topo-route-verify 长度前缀 MPDU 流（45827 帧） | `topo-route-verify/extract.py`（输入 `~/workspace/user/files/TOPO_SPLC_20261027_095658.bin`，输出回原位置） |
 | `~/workspace/topo-route-verify/frames_meta.json` | 4M | 上述数据集的帧元数据 | 同上 |
 | `~/workspace/topo-route-verify/scan.tsv`、`frame45558_tree.txt` | 3.3M + 小 | 扫描输出 / 单帧树 | 用 topo-route-verify 重跑 |
@@ -171,17 +171,17 @@
   的 `.pro`：补 `3rdparty/qslog` 的 INCLUDEPATH + 5 个 qslog SOURCES +
   QsLog HEADERS（moc 用）。原因：当前仓库的 `nw_2021_msdu_parser.cpp`
   经 `src/common/parse_anomaly.h` 用到 QsLog，旧 `.pro` 没列这些依赖。
-- `gw-topo-merge-probe/build.sh`、`gw-learn-probe/build_probe.sh`：仓库根默认
+- `gw2026-topo-merge-probe/build.sh`、`gw2026-learn-probe/build.sh`：仓库根默认
   为用例目录上三层，输出默认 `./build/`，moc 现场生成（不再引用旧
   `build_before/moc_*.cpp`）。
 - 生成脚本输出路径（纯路径字面量，逻辑不动；不改则新位置运行会把文件
   写回旧目录）：`storage/golden/main.cpp` 的输出由绝对旧路径改为
-  CWD 相对 `v3_n%1.bin`；`gw_topo_merge_craft.py`、
-  `gw-learn-probe/gw_craft.py`、`learn-probe/craft_frames.py`、
+  CWD 相对 `v3_n%1.bin`；`gw2026_topo_merge_craft.py`、
+  `gw2026-learn-probe/gw2026_craft.py`、`learn-probe/craft_frames.py`、
   `build_gw2026_ofdma_tda_sim.py` 的输出改为脚本所在目录（frame-probe 下的副本
   已删除，统一用 `wireshark_support_plugins/` 那份）。
   故意**没改**的两处（输出本身超 1MB，改了就进仓库禁区）：
-  `topo-route-verify/extract.py`、`gw-learn-probe/split_gw_capture.py`
+  `topo-route-verify/extract.py`、`gw2026-learn-probe/split_gw2026_capture.py`
   仍指向原位置数据集，见大文件留置清单。
 
 ## 4. 新增用例规范
@@ -189,7 +189,7 @@
 - 目录：`unit_test/<一级分类>/<小写连字符名>/`，源码/脚本/小数据
   （单个 < 1MB）直接放用例根目录；生成脚本的输出若是小文件，放同目录。
 - 构建脚本：每个用例必须有 `build.sh`（g++ 直编）或 `build.sh`
- （qmake wrapper，二者选一；gw-learn-probe 沿用 `build_probe.sh` 旧名）。
+ （qmake wrapper，二者选一；gw2026-learn-probe 沿用 `build.sh` 旧名）。
   仓库根用 `REPO_ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"`
   （`.pro` 内用 `$$PWD/../../..`），不要写死本机绝对路径。
   qmake 用例用 shadow 构建（`build/<pro-basename>/`），不要在用例根目录

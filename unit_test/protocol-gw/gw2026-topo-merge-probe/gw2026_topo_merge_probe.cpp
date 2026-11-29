@@ -1,5 +1,5 @@
 // GW_2026 multi-station topo-event merge regression probe.
-// Usage: gw_topo_merge_probe <records.bin> <out.txt>
+// Usage: gw2026_topo_merge_probe <records.bin> <out.txt>
 // Records: [u32 LE len][isRF 1B][MPDU], from_raw=true.
 // For each frame it prints, per station, the DIRECT MsduParser::parse result
 // (what merge_msdu_learn receives) and the MERGED frame-level result, then

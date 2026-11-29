@@ -10,7 +10,7 @@ import struct
 import sys
 
 SRC = "/home/hatch/workspace/your_files/BPLC_20260914_105445.bin"
-DST = "/home/hatch/workspace/gw_learn_probe/gw_mpdus.bin"
+DST = "/home/hatch/workspace/gw2026_learn_probe/gw_mpdus.bin"
 
 
 def unescape(raw: bytes) -> bytes:

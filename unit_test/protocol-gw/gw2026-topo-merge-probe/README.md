@@ -1,4 +1,4 @@
-# gw-topo-merge-probe（原名 gw_topo_merge_probe）
+# gw2026-topo-merge-probe（V6 GW_2026 专用）
 
 多站点 GW 帧的 topo 事件合并语义探针。
 
@@ -6,12 +6,12 @@
 
 ```
 ./build.sh
-./build/gw_topo_merge_probe gw_topo_merge.bin build/topo_merge_out.txt
+./build/gw2026_topo_merge_probe gw2026_topo_merge.bin build/topo_merge_out.txt
 ```
 
-输入 `gw_topo_merge.bin`（927B，构造帧）已随用例入库；
-再生脚本 `gw_topo_merge_craft.py`（输出已改为脚本所在目录）。
-脚本另生成 `gw_topo_merge_multi.bin`（1 帧，两站上行源不同），
+输入 `gw2026_topo_merge.bin`（927B，构造帧）已随用例入库；
+再生脚本 `gw2026_topo_merge_craft.py`（输出已改为脚本所在目录）。
+脚本另生成 `gw2026_topo_merge_multi.bin`（1 帧，两站上行源不同），
 供 `filter/orig-src-probe` 测 orig_srcs 多源收集分支用，本探针不读。
 
 ## 预期结果

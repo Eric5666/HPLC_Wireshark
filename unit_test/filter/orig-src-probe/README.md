@@ -6,13 +6,13 @@
 
 ```
 ./build.sh
-./build/orig_src_probe ../../protocol-gw/gw-topo-merge-probe/gw_topo_merge.bin \
-                       ../../protocol-gw/gw-topo-merge-probe/gw_topo_merge_multi.bin
+./build/orig_src_probe ../../protocol-gw/gw2026-topo-merge-probe/gw2026_topo_merge.bin \
+                       ../../protocol-gw/gw2026-topo-merge-probe/gw2026_topo_merge_multi.bin
 ```
 
-输入复用 gw-topo-merge-probe 的构造帧（不复制文件）：
-- `gw_topo_merge.bin`（3 帧，每帧单源 [1:CCO]）
-- `gw_topo_merge_multi.bin`（1 帧，两站上行、源 TEI 41/42 不同）
+输入复用 gw2026-topo-merge-probe 的构造帧（不复制文件）：
+- `gw2026_topo_merge.bin`（3 帧，每帧单源 [1:CCO]）
+- `gw2026_topo_merge_multi.bin`（1 帧，两站上行、源 TEI 41/42 不同）
 模型/过滤检查使用探针内合成条目。
 
 ## 检查内容

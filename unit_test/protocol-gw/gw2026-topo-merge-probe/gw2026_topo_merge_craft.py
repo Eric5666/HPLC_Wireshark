@@ -27,8 +27,8 @@ Frames (all carrier, isRF=0, 2 stations x 1 PB block of 136B):
            -> merged topo must be sta1's AssocCnf (first NON-Other wins,
               a station without an event does not consume the slot).
 
-Output: gw_topo_merge.bin ([u32 len][isRF][MPDU] records) + manifest on stdout.
-Helpers copied from ~/workspace/gw_learn_probe/gw_craft.py (proven builders).
+Output: gw2026_topo_merge.bin ([u32 len][isRF][MPDU] records) + manifest on stdout.
+Helpers copied from ~/workspace/gw2026_learn_probe/gw2026_craft.py (proven builders).
 """
 import os
 import struct
@@ -231,13 +231,13 @@ def main():
                         32, assoc_cnf_msdu(32, 0xAABBCCDDEE20, 2))),
     ]
     out_dir = os.path.dirname(os.path.abspath(__file__))
-    with open(os.path.join(out_dir, "gw_topo_merge.bin"), "wb") as f:
+    with open(os.path.join(out_dir, "gw2026_topo_merge.bin"), "wb") as f:
         for name, mpdu in frames:
             body = b"\x00" + mpdu
             f.write(struct.pack("<I", len(body)))
             f.write(body)
             print(f"{name}: mpdu={len(mpdu)}B")
-    print("wrote gw_topo_merge.bin, 3 frames")
+    print("wrote gw2026_topo_merge.bin, 3 frames")
 
     # 多源帧:两站上行应用数据,MSDU 头源 TEI/MAC 均不同(41/42),
     # 帧级无原始 TEI → orig_srcs 收集两个不同源(触发多源分支)
@@ -246,13 +246,13 @@ def main():
          ofdma_frame_11(41, uplink_app_msdu(41, 0xAABBCCDDEE29),
                         42, uplink_app_msdu(42, 0xAABBCCDDEE2A))),
     ]
-    with open(os.path.join(out_dir, "gw_topo_merge_multi.bin"), "wb") as f:
+    with open(os.path.join(out_dir, "gw2026_topo_merge_multi.bin"), "wb") as f:
         for name, mpdu in multi_frames:
             body = b"\x00" + mpdu
             f.write(struct.pack("<I", len(body)))
             f.write(body)
             print(f"{name}: mpdu={len(mpdu)}B")
-    print("wrote gw_topo_merge_multi.bin, 1 frame")
+    print("wrote gw2026_topo_merge_multi.bin, 1 frame")
 
 
 if __name__ == "__main__":

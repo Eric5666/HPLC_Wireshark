@@ -120,7 +120,7 @@ int main(int argc, char** argv) {
     inputs += load("wire",   R + "/unit_test/frames/frame-probe/nw_log_tail_pb_crc_fail.bin");
     inputs += load("wire",   R + "/unit_test/frames/frame-probe/nw_frame_20261021.bin");
     inputs += load("wire",   R + "/unit_test/frames/frame-probe/nw_frame_20261022_full.bin");
-    inputs += load("lenpfx", R + "/unit_test/protocol-gw/gw-learn-probe/crafted.bin");
+    inputs += load("lenpfx", R + "/unit_test/protocol-gw/gw2026-learn-probe/gw2026_learn.bin");
     inputs += load("wire",   R + "/unit_test/ci/roundtrip/roundtrip_test.bin");
     std::printf("inputs: %d frames\n", int(inputs.size()));
     const QColor kRed(224, 64, 64);

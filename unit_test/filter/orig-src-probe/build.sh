@@ -2,8 +2,8 @@
 # Build orig_src_probe against the parser + model sources in the repo root.
 #
 # 用法: bash build.sh [out-binary [repo-dir]]
-# 运行: ./build/orig_src_probe ../../protocol-gw/gw-topo-merge-probe/gw_topo_merge.bin \
-#                              ../../protocol-gw/gw-topo-merge-probe/gw_topo_merge_multi.bin
+# 运行: ./build/orig_src_probe ../../protocol-gw/gw2026-topo-merge-probe/gw2026_topo_merge.bin \
+#                              ../../protocol-gw/gw2026-topo-merge-probe/gw2026_topo_merge_multi.bin
 #
 # Qt 查找顺序: $QT_ROOT → $QT → C:/Qt/6.11.2/mingw_64 → $HOME/qt/6.11.2/gcc_64
 # Windows(git-bash/MinGW)自动去掉 -lEGL -lGL 与 Linux 专有的 libfix 库路径。

@@ -32,6 +32,8 @@ RT="$UT/ci/roundtrip/roundtrip_test.bin"   # 入库的 GW 抓包(2457 帧),各�
 FP="$UT/frames/frame-probe"                # 入库的构造帧 / 单帧
 
 gh() { [ -n "${GITHUB_ACTIONS:-}" ] && echo "$@"; return 0; }
+# np <path>:转成原生程序可打开的路径(Windows 上 MSYS 的 /d/... 原生 exe 不认;Linux 上原样返回)
+np() { command -v cygpath >/dev/null 2>&1 && cygpath -m "$1" || printf '%s' "$1"; }
 OUT=""   # 最近一次 run 的输出文件
 
 # build <dir> [script]:在探针目录执行其构建脚本
@@ -119,21 +121,51 @@ p_protocol_gw_gw_beacon_harness_mg() {
     build protocol-gw/gw-beacon-harness-mg && run gw-beacon-mg 60 "$UT/protocol-gw/gw-beacon-harness-mg/build/harness/gw_beacon_harness" && has "RESULT: PASS"
 }
 p_protocol_gw_gw_mcs_harness() { build protocol-gw/gw-mcs-harness && run gw-mcs 60 "$UT/protocol-gw/gw-mcs-harness/build/harness/gw_mcs_harness" && has "RESULT: ALL PASS (0 failures)"; }
-p_protocol_gw_gw_multi_crc_probe() { build protocol-gw/gw-multi-crc-probe && run gw-multi-crc 60 "$UT/protocol-gw/gw-multi-crc-probe/build/gw_multi_crc_probe/gw_multi_crc_probe" && has "RESULT: ALL PASS"; }
+p_protocol_gw_gw2026_learn_probe() {   # GW_2026 TEI↔MAC 学习(CRC32 学习门): 关联确认/Gather/发现/OFDMA/TDA
+    build protocol-gw/gw2026-learn-probe || return 1
+    local d; d=$(rundir gw2026-learn)
+    local B="$UT/protocol-gw/gw2026-learn-probe/build/gw2026_learn_probe"
+    [ -x "$B" ] || B="$B.exe"
+    run gw2026-learn 120 "$B" \
+        "$(np "$UT/protocol-gw/gw2026-learn-probe/gw2026_learn.bin")" "$(np "$d/learn_report.txt")" \
+        && has "total=15 accepted=15 msdu_pairs=16" "ofdma=1 tda=1 stations=4 gather=1 assoc_cnf=5 discover=5"
+}
+p_protocol_gw_gw2026_multi_crc_probe() {   # Windows(qmake shadow build)产物在 build/<name>/release/ 下,Linux 在 build/<name>/
+    build protocol-gw/gw2026-multi-crc-probe || return 1
+    local B="$UT/protocol-gw/gw2026-multi-crc-probe/build/gw2026_multi_crc_probe/gw2026_multi_crc_probe"
+    [ -x "$B" ] || B="$B.exe"
+    [ -x "$B" ] || B="$UT/protocol-gw/gw2026-multi-crc-probe/build/gw2026_multi_crc_probe/release/gw2026_multi_crc_probe"
+    [ -x "$B" ] || B="$B.exe"
+    run gw-multi-crc 60 "$B" && has "RESULT: ALL PASS"
+}
 p_protocol_gw_gw_rsv_harness() { build protocol-gw/gw-rsv-harness && run gw-rsv 60 "$UT/protocol-gw/gw-rsv-harness/build/harness/gw_rsv_harness" && has "=> PASS"; }
-p_protocol_gw_gw_topo_merge_probe() {   # 多站点 GW 帧 topo 事件合并(首事件 + extras + pairs 全并);其 .bin 也是 orig-src-probe 的输入
-    build protocol-gw/gw-topo-merge-probe || return 1
+p_protocol_gw_gw2026_topo_merge_probe() {   # 多站点 GW 帧 topo 事件合并(首事件 + extras + pairs 全并);其 .bin 也是 orig-src-probe 的输入
+    build protocol-gw/gw2026-topo-merge-probe || return 1
     local d; d=$(rundir gw-topo-merge)
-    run gw-topo-merge 60 "$UT/protocol-gw/gw-topo-merge-probe/build/gw_topo_merge_probe" \
-        "$UT/protocol-gw/gw-topo-merge-probe/gw_topo_merge.bin" "$d/topo_merge_out.txt" \
+    local B="$UT/protocol-gw/gw2026-topo-merge-probe/build/gw2026_topo_merge_probe"
+    [ -x "$B" ] || B="$B.exe"
+    run gw-topo-merge 60 "$B" \
+        "$(np "$UT/protocol-gw/gw2026-topo-merge-probe/gw2026_topo_merge.bin")" "$(np "$d/topo_merge_out.txt")" \
         && has "AGG frames=3 PASS=3 FAIL=0" && lacks "=> FAIL"
 }
 p_protocol_gw_gw2026_tree_probe() {
     build protocol-gw/gw2026-tree-probe || return 1
-    local B="$UT/protocol-gw/gw2026-tree-probe/build/probe/gw2026_tree_probe" f=0
-    run gw2026-tree-ofdma 60 "$B" "$FP/gw2026_ofdma_sim.bin" && has "mpdu bytes: 440" "accept=1 reject_reason=" "PB CRC24 [24b] = OK" || f=1
-    run gw2026-tree-tda 60 "$B" "$FP/gw2026_tda_sim.bin" && has "mpdu bytes: 304" "accept=1 reject_reason=" "PB CRC24 [24b] = OK" || f=1
+    # Windows(qmake shadow build)产物在 build/probe/release/ 下,Linux 在 build/probe/
+    local B="$UT/protocol-gw/gw2026-tree-probe/build/probe/gw2026_tree_probe"
+    [ -x "$B" ] || B="$B.exe"
+    [ -x "$B" ] || B="$UT/protocol-gw/gw2026-tree-probe/build/probe/release/gw2026_tree_probe"
+    [ -x "$B" ] || B="$B.exe"
+    local f=0
+    run gw2026-tree-ofdma 60 "$B" "$(np "$FP/gw2026_ofdma_sim.bin")" && has "mpdu bytes: 440" "accept=1 reject_reason=" "PB CRC24 [24b] = OK" || f=1
+    run gw2026-tree-tda 60 "$B" "$(np "$FP/gw2026_tda_sim.bin")" && has "mpdu bytes: 304" "accept=1 reject_reason=" "PB CRC24 [24b] = OK" || f=1
     return $f
+}
+p_protocol_gw_gw2026_p6_agg_probe() {   # V6 §6.4.6 聚合 MAC 帧拆分(逐子帧独立解析/学习/挂树)
+    build protocol-gw/gw2026-p6-agg-probe || return 1
+    local B="$UT/protocol-gw/gw2026-p6-agg-probe/build/gw2026_p6_agg_probe"
+    [ -x "$B" ] || B="$B.exe"
+    run gw2026-p6-agg 120 "$B" "$(np "$UT/protocol-gw/gw2026-p6-agg-probe/gw2026_p6_agg.bin")" \
+        && has "RESULT: ALL PASS"
 }
 
 # ---- protocol-nw ----

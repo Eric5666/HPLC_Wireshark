@@ -24,7 +24,7 @@ PB 块 CRC 失败时的解析/标红口径回归，覆盖四个内置解析器�
 行色经真实 `PacketListModel` 的 `ForegroundRole` 读回（`QColor(224,64,64)`）。
 
 fixture：`frames/frame-probe/nw_log_tail_pb_crc_fail.bin`、`nw_frame_20261021.bin`、
-`nw_frame_20261022_full.bin`、`protocol-gw/gw-learn-probe/crafted.bin`、`ci/roundtrip/roundtrip_test.bin`。
+`nw_frame_20261022_full.bin`、`protocol-gw/gw2026-learn-probe/gw2026_learn.bin`、`ci/roundtrip/roundtrip_test.bin`。
 
 ## 构建与运行
 

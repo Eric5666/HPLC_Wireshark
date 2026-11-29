@@ -1,6 +1,6 @@
 // GW_2026 TEI-MAC learning probe: scan a [u32 LE len][isRF 1B][MPDU] records
 // file through GW_2026_Parser and dump per-frame learning outputs.
-// Usage: gw_learn_probe <records.bin> <out.txt>
+// Usage: gw2026_learn_probe <records.bin> <out.txt>
 // Only frames with msdu/beacon/pairs/topo/OFDMA-TDA get a line; aggregates
 // for all frames go to stdout and to the tail of out.txt.
 #include <cstdio>

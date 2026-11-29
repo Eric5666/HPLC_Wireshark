@@ -10,6 +10,7 @@
 #include "gw_2026_sof_parser.h"
 #include "gw_2026_ack_parser.h"
 #include "gw_2026_coord_parser.h"
+#include "gw_2026_pb_table.h"
 #include "fieldtools.h"
 #include "crc.h"
 
@@ -203,6 +204,91 @@ int main(int argc, char** argv) {
               m.coord_neighbour_nid == 0x3456);
         check("M4 coord: rf_channel==0x12", m.coord_rf_channel == 0x12);
         check("M4 coord: rsv0(byte12 low4)==0x05", m.coord_rsv0 == 0x05);
+    }
+
+    // ── Q4/R1/R2 固化: TDA 逐站 1PB×N 站 + OFDMA 264 + TDA 白名单 ──
+    // 通用构造: 载波 SOF 帧子类型 2=OFDMA/3=TDA, N 站(sn_code=N-2),每站 1 块 sz B。
+    // 站点 0: TEI=FC 目的 TEI(表10), copy_mode @ (11,3,5);
+    // 站点 i>=1: eFC 条目 OFDMA 3B/站 · TDA 4B/站(表11/13),blk=32 逐站步进。
+    auto build_multi_n = [](bool is_tda, int n_sites, int copy_mode) {
+        const int sz = gw_2026_diversity_pb_size((quint8)copy_mode);
+        QByteArray f(32 + n_sites * (sz > 0 ? sz : 72), 0);
+        quint8* p = reinterpret_cast<quint8*>(f.data());
+        p[0] = 0x01;                          // SOF
+        set_bits(p, 4, 0, 12, 1);             // 源 TEI = 1
+        set_bits(p, 5, 4, 12, 27);            // 站点 0 TEI(=目的 TEI)
+        set_bits(p, 8, 0, 12, 100);            // 帧长
+        // 帧子类型(7,0,3): 2=OFDMA/3=TDA;站点数码(7,3,2): sn_code=N-1(1=2站 2=3站 3=4站)
+        p[7] = quint8(is_tda ? 0x03 : 0x02) | quint8((n_sites - 1) << 3);
+        set_bits(p, 11, 3, 5, copy_mode);     // 站点 0 载荷传输模式(表10)
+        quint8* e = p + 16;                   // eFC 16B
+        for (int i = 1; i < n_sites; ++i) {
+            const int b = is_tda ? (i - 1) * 4 : (i - 1) * 3;
+            set_bits(e, b, 0, 12, 40 + i);                    // 站点 i TEI(表11/13)
+            if (is_tda) set_bits(e, b + 3, 0, 5, copy_mode);   // 表13 (b+3,0,5)
+            else        set_bits(e, b + 2, 0, 5, copy_mode);   // 表11 (b+2,0,5)
+        }
+        put_crc24(e, 16);                     // eFC FCS
+        for (int i = 0; i < n_sites && sz > 0; ++i) {
+            quint8* b = p + 32 + i * sz;
+            b[0] = 0xC0;                      // START + END 单块
+            put_crc24(b, sz);
+        }
+        return f;
+    };
+
+    // Q4: TDA 2/3/4 站 —— sof_stations.size 对应 2/3/4,每站 pb_num==1
+    for (int n : {2, 3, 4}) {
+        QByteArray f = build_multi_n(/*is_tda=*/true, n, /*copy_mode=*/2);  // 136B
+        MpduInfo info; MsduState msdu; QByteArray complete;
+        const QString err = gw_2026_sof::assemble(f, info, msdu, complete, 0xFF, false);
+        check(QString("Q4 tda-%1sta: no error").arg(n).toStdString().c_str(), err.isEmpty());
+        check(QString("Q4 tda-%1sta: stations==%1").arg(n).toStdString().c_str(),
+              info.sof_stations.size() == n);
+        bool one_pb = info.sof_stations.size() == n;
+        for (const auto& st : info.sof_stations) one_pb = one_pb && st.pb_num == 1;
+        check(QString("Q4 tda-%1sta: each sta pb_num==1").arg(n).toStdString().c_str(), one_pb);
+    }
+    // Q4: OFDMA 3/4 站(条目 3B/站 与 TDA 4B/站布局不同,防只按 TDA 布局写死)
+    for (int n : {3, 4}) {
+        QByteArray f = build_multi_n(/*is_tda=*/false, n, 2);
+        MpduInfo info; MsduState msdu; QByteArray complete;
+        const QString err = gw_2026_sof::assemble(f, info, msdu, complete, 0xFF, false);
+        check(QString("Q4 ofdma-%1sta: no error").arg(n).toStdString().c_str(), err.isEmpty());
+        check(QString("Q4 ofdma-%1sta: stations==%1").arg(n).toStdString().c_str(),
+              info.sof_stations.size() == n);
+    }
+    // R1: OFDMA 264 规格(copy_mode=1 → 264B)→ 不再以「协议限 72/136」拒收
+    {
+        QByteArray f = build_multi_n(false, 2, 1);
+        MpduInfo info; MsduState msdu; QByteArray complete;
+        const QString err = gw_2026_sof::assemble(f, info, msdu, complete, 0xFF, false);
+        check("R1 ofdma-264B: no error", err.isEmpty());
+        check("R1 ofdma-264B: pb_size==264",
+              info.sof_stations.size() == 2 && info.sof_stations[0].pb_size == 264);
+    }
+    // R2: TDA 264/520 规格放行;表外 copy_mode(29 → -1)拒收
+    for (int cm : {1, 0}) {                    // 1→264B, 0→520B
+        QByteArray f = build_multi_n(true, 2, cm);
+        MpduInfo info; MsduState msdu; QByteArray complete;
+        const QString err = gw_2026_sof::assemble(f, info, msdu, complete, 0xFF, false);
+        check(QString("R2 tda-pb%1: no error").arg(cm == 1 ? 264 : 520).toStdString().c_str(),
+              err.isEmpty());
+    }
+    {
+        QByteArray f = build_multi_n(true, 2, 29);   // 表外模式 → sz=-1
+        MpduInfo info; MsduState msdu; QByteArray complete;
+        const QString err = gw_2026_sof::assemble(f, info, msdu, complete, 0xFF, false);
+        check("R2 tda-copy_mode29 rejected", err.contains(QStringLiteral("TDA PB")));
+    }
+    // Q4: sn_code=0(保留) → reject
+    {
+        QByteArray f = build_multi_n(true, 2, 2);
+        quint8* p = reinterpret_cast<quint8*>(f.data());
+        p[7] = 0x03;                           // 帧子类型 3(TDA), sn_code=0(保留)
+        MpduInfo info; MsduState msdu; QByteArray complete;
+        const QString err = gw_2026_sof::assemble(f, info, msdu, complete, 0xFF, false);
+        check("Q4 tda-sn0 rejected", err.contains(QStringLiteral("保留值 0")));
     }
 
     std::printf("RESULT: %s\n", fails == 0 ? "ALL PASS" : "FAILURES");

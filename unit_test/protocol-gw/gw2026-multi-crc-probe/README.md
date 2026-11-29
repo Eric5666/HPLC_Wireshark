@@ -1,4 +1,4 @@
-# gw-multi-crc-probe
+# gw2026-multi-crc-probe
 
 GW_2026 OFDMA/TDA 多站逐站 CRC 进 `mpdu.pb_crc_oks` 回归用例。
 
@@ -18,7 +18,7 @@ GW_2026 OFDMA/TDA 多站逐站 CRC 进 `mpdu.pb_crc_oks` 回归用例。
 
 ```sh
 ./build.sh
-./build/gw_multi_crc_probe/gw_multi_crc_probe
+./build/gw2026_multi_crc_probe/gw2026_multi_crc_probe
 ```
 
 期望 `RESULT: ALL PASS`，exit 0。

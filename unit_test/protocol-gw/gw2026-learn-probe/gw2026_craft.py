@@ -13,7 +13,7 @@ Frames (all carrier, isRF=0):
  4 G3       Carrier discover, single-hop MSDU, sender TEI 9 + sender MAC.
  5 G2-ofdma OFDMA 2 stations (TEI 2, 3), station MSDUs with long headers.
  6 G2-tda   TDA 2 stations (TEI 2, 3), station MSDUs with long headers.
-Output: crafted.bin ([u32 len][isRF][MPDU] records) + manifest on stdout.
+Output: gw2026_learn.bin ([u32 len][isRF][MPDU] records) + manifest on stdout.
 """
 import os
 import zlib
@@ -286,13 +286,13 @@ def main():
         ("G11-2026-icv-fail", data_sof(discover_body(tamper_icv=True), 1, src_tei=9)),
         ("G12-2022-icv-fail", data_sof_2022(discover_body(0, tamper_icv=True), 1, src_tei=9)),
     ]
-    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "crafted.bin"), "wb") as f:
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "gw2026_learn.bin"), "wb") as f:
         for name, mpdu in frames:
             body = b"\x00" + mpdu
             f.write(struct.pack("<I", len(body)))
             f.write(body)
             print(f"{name}: mpdu={len(mpdu)}B")
-    print("wrote crafted.bin, 15 frames")
+    print("wrote gw2026_learn.bin, 15 frames")
 
 
 if __name__ == "__main__":

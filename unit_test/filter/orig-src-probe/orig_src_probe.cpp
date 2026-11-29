@@ -1,5 +1,5 @@
 // Orig Src multi-source probe.
-// Usage: orig_src_probe <gw_topo_merge.bin>
+// Usage: orig_src_probe <gw2026_topo_merge.bin>
 //  A. Parser invariant on GW multi-station frames: merged orig_srcs must equal
 //     dedup(direct station MSDU header sources, in station order).
 //  B. Model column: multi-source display format, dedup, single-frame fallback,
@@ -130,11 +130,11 @@ static QByteArray build_cascade_frame(quint64 cco, quint64 sta27, quint64 sta42)
 
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
-    if (argc < 2) { std::fprintf(stderr, "usage: %s <gw_topo_merge.bin> [gw_topo_merge_multi.bin]\n", argv[0]); return 2; }
+    if (argc < 2) { std::fprintf(stderr, "usage: %s <gw2026_topo_merge.bin> [gw2026_topo_merge_multi.bin]\n", argv[0]); return 2; }
 
     // ---- A. Parser invariant on GW multi-station frames (hard-coded expected) ----
-    // argv[1] = gw_topo_merge.bin (3 frames, each single source [1:CCO_MAC])
-    // argv[2] = gw_topo_merge_multi.bin (1 frame, two distinct sources 41/42)
+    // argv[1] = gw2026_topo_merge.bin (3 frames, each single source [1:CCO_MAC])
+    // argv[2] = gw2026_topo_merge_multi.bin (1 frame, two distinct sources 41/42)
     {
         const quint64 cco_mac = 0xAABBCCDDEE01ULL;
         // These OFDMA station-only frames have no single frame-level MSDU source/destination;
