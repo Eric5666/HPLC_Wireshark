@@ -154,7 +154,7 @@ void ProtocolTree::show_packet(const PacketEntry& e) {
     // Physical(协议无关,公共)
     auto* phys = tree_add_item(root, "Physical", "");
     tree_add_item(phys, "Media", e.meta.is_rf ? "HRF (Wireless)" : "HPLC (PLC)");
-    tree_add_item(phys, "Timestamp", QString::number(e.meta.timestamp) + " (NTB tick, 24MHz)");
+    tree_add_item(phys, "Timestamp", QString::number(e.meta.timestamp) + " (NTB tick, 40ns)");
     tree_add_item(phys, "Channel/Band", QString::number(e.meta.channel));
     if (e.meta.is_rf) {
         tree_add_item(phys, "PHR MCS", QString::number(e.meta.phr_mcs));

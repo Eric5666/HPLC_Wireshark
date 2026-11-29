@@ -517,9 +517,9 @@ void ReaderWorker::try_extract_frame() {
         }
 
         BplcFrame bf;
-        // 新 bin:时间轴以帧内 NTB(u32,24MHz)差推进——
+        // 新 bin:时间轴以帧内 NTB(u32,40 ns)差推进——
         //   首帧  frame_time = 文件头/段 8B 标注时刻
-        //   后续帧 frame_time = 上一帧 frame_time + (本帧 NTB − 上一帧 NTB)/24 µs
+        //   后续帧 frame_time = 上一帧 frame_time + (本帧 NTB − 上一帧 NTB)×40 ns
         //   帧间 NTB 差超出合理范围(长时间无报文/跨 u32 回绕)→ 用本地时刻,不
         //   沿用上一帧 NTB(本帧为断点,重置链)
         if (m_playback_base_ms >= 0) {
@@ -567,7 +567,7 @@ void ReaderWorker::try_extract_frame() {
                     } else {
                         // NTB 差 vs 本地时间差一致性:两者差 ≥3s 视为断段
                         // (设备 NTB 回绕/跳变,而本地接收时间仍连续时)
-                        const qint64 ntb_delta_ms = dn / 24000;  // tick(1/24 µs) → ms
+                        const qint64 ntb_delta_ms = dn * 40 / 1000000;  // tick→ms
                         if (qAbs(local_delta_ms - ntb_delta_ms) >= 3000)
                             bf.meta.seg_start = true;
                     }
@@ -595,7 +595,7 @@ void ReaderWorker::try_extract_frame() {
         bf.arrival_us = m_frame_rx_us;   // 0x3C 起始高精度接收时刻(实时)
         bf.meta.local_rx_ms = QDateTime::currentMSecsSinceEpoch();  // 收帧本地时刻(解析器回退显示时间用)
         bf.raw_wire   = wire;            // 原始串口帧原样(调试复制)
-        // 帧 ts 域语义(2026-09 统一):ts 一律为 NTB tick(24MHz,≈41.67ns),
+        // 帧 ts 域语义(2026-09 统一):ts 一律为 NTB tick(25MHz,40ns),
         // 无论实时串口(设备填)还是文件回放(bin/裸 hex 导出均写 NTB)
         bf.meta.frame_ts_is_ntb = true;
         // 时间标注只在帧外
@@ -638,9 +638,9 @@ void ReaderWorker::process_raw_hex_line(const QByteArray& line) {
         // 与串口/二进制回放一致:采集头 10B + 完整 FCH 至少 16B。
         // 必须在读取时间戳、更新 RawHex 时间链之前拒绝短帧。
         if (data.size() < 26) return;
-        // 时间:ts 统一 NTB tick(24MHz,≈41.67ns)。段首帧用 TIME 头(m_raw_base_ms)
+        // 时间:ts 统一 NTB tick(25MHz,40ns)。段首帧用 TIME 头(m_raw_base_ms)
         // 作基准,无 TIME 头则用首帧本地时刻作基准;段内按自段首累计 NTB 差
-        // ×(1/24 µs) 统一换算为 µs(单次除法,避免逐帧 ms 截断累计漂移,µs 级准确);
+        // ×40ns 统一换算为 µs(单次除法,避免逐帧 ms 截断累计漂移,µs 级准确);
         // 断段(差超阈值/回绕)回退本地时刻并重建基准。
         const quint32 ts_le2 = (quint32)(quint8)data[2]
                              | (quint32)(quint8)data[3] << 8
