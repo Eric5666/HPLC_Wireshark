@@ -1543,9 +1543,11 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                         route.children.append(sn);
                     }
                     // 表45/46:计数大于可读字节 → 截断标注(不静默停止)
+                    // 口径:表45 头 8B 在 b[40..47],直连站点表从 b[48] 起
+                    // (off=40 起算),need = 头+站点表绝对字节,got = b.size()
                     if (sta_i < sta_sum)
                         add_truncated_node(route.children,
-                            truncated_note(8 + 2 * sta_sum, b.size() - 8));
+                            truncated_note(48 + 2 * sta_sum, b.size()));
                     // 直连代理表(表46 后半):代理 2B(TEI12+链路1+保留3)+子站点数
                     // 2B + 子站点 2B/条(TEI12+保留4b);代理[i] 起点 = 8 + 2N + Σ(4+2Mk)
                     int child_acc = 0;   // 前序代理的子站点数累计(表46 变长条目)
@@ -1716,12 +1718,15 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                         add_truncated_node(bmg.children,
                             truncated_note(20 + bm_size, b.size()));
                     QByteArray bm = b.mid(20, bm_avail);
-                    // 拓扑事件:批量代理变更确认;仅 Result=0(成功)时更新拓扑
+                    // 拓扑事件:批量代理变更确认;仅 Result=0(成功) 且位图完整时
+                    // 更新拓扑(残缺位图缺失 bit 被当 0,会误判/漏判代理关系,
+                    // 与表40/45 截断不采拓扑同口径;字段显示不受影响)
                     const quint8 bmres = (quint8)get_bits(b, 0, 0, 8);
                     const quint16 bmproxy_tei = (quint16)get_bits(b, 6, 0, 12);
                     const bool bm_ok = (bmres == 0);
+                    const bool bm_complete = (bm_avail >= bm_size);
                     int bm_cnt = 0;
-                    if (bm_ok) {
+                    if (bm_ok && bm_complete) {
                         out.topo_event.kind = TopoEventKind::ChangeProxyCnf;
                         // 链路类型(位图确认 kChangeProxyBitMapCnfSpec):0=HPLC载波/1=HRF无线
                         out.topo_event.is_rf = (get_bits(b, 5, 4, 1) != 0);
@@ -1735,14 +1740,14 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                             if (byte & (1u << j)) {
                                 const quint16 ctei = (quint16)(8 * i + j);
                                 teis += QString("%1, ").arg(ctei);
-                                if (bm_ok && ctei && bmproxy_tei) {
+                                if (bm_ok && bm_complete && ctei && bmproxy_tei) {
                                     out.topo_event.routes.append({ctei, bmproxy_tei});
                                     ++bm_cnt;
                                 }
                             }
                         }
                     }
-                    if (bm_ok) {
+                    if (bm_ok && bm_complete) {
                         out.topo_event.desc = trl::L("代理变更(批量): %1 个站点代理→%2")
                             .arg(bm_cnt)
                             .arg(bmproxy_tei ? QString::number(bmproxy_tei) : QStringLiteral("-"));
@@ -2263,6 +2268,14 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                     auto& g = group(out, QStringLiteral("%1 Diff NTB List [%2]")
                                              .arg(QLatin1String(nm)).arg(cnt));
                     for (int i = 0; i < cnt; ++i) {
+                        // 表79:12bit 差分需 cur、cur+1 两字节;越界时加截断标注
+                        // 并停止(不把后续条目当 0 显示,read12 的 0 会被误读为
+                        // 有效差分 0)
+                        if (cur + 1 >= tab.size()) {
+                            add_truncated_node(g.children,
+                                truncated_note(cur + 2, tab.size()));
+                            break;
+                        }
                         MsduFieldNode d;
                         d.name  = QStringLiteral("DiffNTB[%1]").arg(i);
                         const bool even = start_even ? (i % 2 == 0) : (i % 2 == 1);
