@@ -250,6 +250,58 @@ local function build_sof(mmtype, mme_body)
 end
 
 -- =========================================================================
+-- 应用层 SOF 帧构造: 给定 16bit PacketID(含高 4bit 安全机制) + APP 体(不含
+-- APP_BASE 4B), 返回完整 MPDU bytes (1-based)。msdu_type=48 (应用层)。
+-- =========================================================================
+local function build_app_sof(packet_id, app_body)
+    local msdu_len = 4 + #app_body   -- APP_BASE 4B + body (11bit 字段)
+    local f = {}
+    -- FC 16B(同 build_sof; 每个字节显式赋值, 避免表内空洞使 #f 不可靠)
+    f[1] = 0x01            -- byte0: dt=1 (SOF 数据帧)
+    f[2] = 0x34; f[3] = 0x12  -- byte1-2: NID (LE)
+    f[4] = 0x00            -- byte3: 保留
+    f[5] = 0x01            -- byte4: 源 TEI 低8 (TEI=1 CCO)
+    f[6] = 0x00            -- byte5: 源TEI高4 | 目的TEI低4
+    f[7] = 0x01            -- byte6: 目的 TEI 高8
+    f[8] = 0x00; f[9] = 0x00   -- byte7-8
+    f[10] = 0x00           -- byte9 (tmi=0)
+    f[11] = 0x00           -- byte10
+    f[12] = 0x00           -- byte11
+    f[13] = 0x00; f[14] = 0x00; f[15] = 0x00; f[16] = 0x00  -- byte12-15
+    -- PB 头 1B (byte16)
+    f[17] = 0x00
+    -- MSDU 头 16B (byte17-32)
+    local m = 17
+    f[m+1] = 0x00          -- version=0
+    f[m+2] = 0x00          -- OSTEI 低8
+    f[m+3] = 0x00          -- ODTEI 低8
+    f[m+4] = 0x00          -- send_type
+    f[m+5] = 0x00          -- retry/aggregate
+    f[m+6] = 0x00          -- msdu_seq 低
+    f[m+7] = 0x00          -- msdu_seq 高
+    f[m+8] = 48            -- msdu_type = 应用层
+    f[m+9] = band(msdu_len, 0xFF)        -- msdu_len 低8
+    f[m+10] = band(math.floor(msdu_len / 256), 0x07)  -- msdu_len 高3
+    f[m+11] = 0x00         -- restart/proxy
+    f[m+12] = 0x00         -- route_total/left
+    f[m+13] = 0x00         -- bcast/path/addr_flag/send_seq高4
+    f[m+14] = 0x00         -- send_seq 低8
+    f[m+15] = 0x00         -- net_seq
+    f[m+16] = 0x00         -- link_id
+    -- APP_BASE 4B (offset 33-36): PortNum + PacketID 2B(低字节在前) + 控制字
+    local a = 33
+    f[a+1] = 0x11
+    f[a+2] = band(packet_id, 0xFF)
+    f[a+3] = band(math.floor(packet_id / 256), 0xFF)
+    f[a+4] = 0x00
+    for i = 1, #app_body do f[a+4+i] = app_body[i] end
+    -- MSDU CRC32 4B (不参与断言)
+    local crc_off = a + 4 + #app_body
+    f[crc_off+1] = 0x00; f[crc_off+2] = 0x00; f[crc_off+3] = 0x00; f[crc_off+4] = 0x00
+    return f
+end
+
+-- =========================================================================
 -- 信标帧构造: 给定条目列表 {{etype=.., data={..}}, ...}, 返回完整 MPDU bytes
 -- FC(16B, dt=0) + PB头(1B) + 固定头20B + 管理区(条目) + padding + CRC32(4B) + PBCRC24(3B)
 -- tmi=0 → pbsize=520 (beacon_pb_size)
@@ -726,6 +778,38 @@ do
     local ph = field_vals(rec, "gw_2026.beacon.phase")
     check("P7R beacon_phase=0 值仍为 0", ph[1], 0)
     check_txt("P7R beacon_phase=0 文案=未知", field_texts(rec, "gw_2026.beacon.phase"), {"未知", "Unknown"})
+end
+
+-- ---- A7: APP PacketID 低 12bit 掩码 + 高 4bit 安全机制 ----
+print("\n== A7 APP PacketID: 低12bit 业务 ID + 高4bit 安全机制 ==")
+do
+    -- 0x2004 = 安全机制 2(数据完整性保护) + 业务 ID 0x004(校时)
+    local rec = run_dissector(dissector_fn, build_app_sof(0x2004, {0xAA, 0xBB}))
+    local pid = field_vals(rec, "gw_2026.app.packet_id")
+    local sec = field_vals(rec, "gw_2026.app.security")
+    check("A7 0x2004 低12bit=0x004", pid[1], 0x004)
+    check("A7 0x2004 安全机制=2", sec[1], 2)
+    check_txt("A7 0x2004 业务名=校时", field_texts(rec, "gw_2026.app.packet_id"), {"校时", "Clock calibration"})
+    check_txt("A7 0x2004 安全名=完整性", field_texts(rec, "gw_2026.app.security"), {"数据完整性保护", "Integrity protection"})
+    check("A7 APP payload len=2", field_rlen(rec, "gw_2026.app.payload", 1), 2)
+end
+do
+    -- 0x3032 = 安全机制 3(数据全面保护) + 业务 ID 0x032(传输文件数据)
+    local rec = run_dissector(dissector_fn, build_app_sof(0x3032, {}))
+    local pid = field_vals(rec, "gw_2026.app.packet_id")
+    local sec = field_vals(rec, "gw_2026.app.security")
+    check("A7 0x3032 低12bit=0x032", pid[1], 0x032)
+    check("A7 0x3032 安全机制=3", sec[1], 3)
+    check_txt("A7 0x3032 业务名=传输文件数据", field_texts(rec, "gw_2026.app.packet_id"), {"传输文件数据", "Transfer file data"})
+    check_txt("A7 0x3032 安全名=全面保护", field_texts(rec, "gw_2026.app.security"), {"数据全面保护", "Full protection"})
+end
+do
+    -- 0x1006 = 安全机制 1(数据机密性保护) + 业务 ID 0x006(通信测试)
+    local rec = run_dissector(dissector_fn, build_app_sof(0x1006, {}))
+    local pid = field_vals(rec, "gw_2026.app.packet_id")
+    local sec = field_vals(rec, "gw_2026.app.security")
+    check("A7 0x1006 低12bit=0x006", pid[1], 0x006)
+    check("A7 0x1006 安全机制=1", sec[1], 1)
 end
 
 print(string.format("\nRESULT: %s (%d/%d pass)", fails == 0 and "ALL PASS" or (fails .. " FAIL"), total - fails, total))

@@ -1,0 +1,722 @@
+// gw2026_app_fieldtrees_probe.cpp
+// GW_2026 应用层字段树回归:直接测 GW_2026_MsduParser::parse 的 APP 分支
+// (V6 新增 7 个业务 ID 字段树 + PacketID 高 4bit 安全机制)。
+//   ① 安全机制掩码:PacketID 0x2004 → 校时 + 数据完整性保护;
+//      0x3032 → 传输文件数据 + 数据全面保护;低 12bit 才是业务 ID;
+//   ② 0x0005 单向业务/0x0020 确认否认/0x00E2 分钟采集任务配置(表41-43);
+//   ③ 0x00E3 分钟采集任务数据读取(表44/45 下/上行);
+//   ④ 0x00E5 多用户应用聚合帧(表58/59)/0x00E6 告警温度门限(表60);
+//   ⑤ 0x00E7 采集任务数据汇聚(表46-52 设置下/上行、读取下/上行 + CRC16 OK/FAIL);
+//   ⑥ 0x00E8 数据项抄读汇聚(表53-56 下/上行 + CRC16 + 压缩标注);
+//   ⑦ 截断标注 + 未识别 ID 回落 Payload hex。
+// 报文头长度 6bit 跨 byte0 bits6-7 + byte1 bits0-3(LSB 位序)→ 用 set_bits(0,6,6,n) 编码。
+// 注意:QByteArray append 可能重分配,指针须在全部 append 后重取。
+// 全部合成帧写真实 MSDU CRC32;CRC FAIL 会清空字段树(msdu_crc_gate),故必须正确。
+#include <cstdio>
+#include <cstdint>
+#include <QCoreApplication>
+#include <QByteArray>
+#include <QString>
+#include "bplcframe.h"
+#include "fieldtools.h"
+#include "crc.h"
+#include "gw_protocol/gw_2026/gw_2026_msdu_parser.h"
+
+static int g_fails = 0;
+static void check(const char* name, bool ok) {
+    std::printf("%-72s %s\n", name, ok ? "PASS" : "FAIL");
+    if (!ok) ++g_fails;
+}
+
+static QByteArray u32le(quint32 v) {
+    QByteArray b(4, 0);
+    b[0] = char(v & 0xFF);
+    b[1] = char((v >> 8) & 0xFF);
+    b[2] = char((v >> 16) & 0xFF);
+    b[3] = char((v >> 24) & 0xFF);
+    return b;
+}
+
+// 标准 16B MSDU 头 + MSDU 数据区(payload) + 尾 4B CRC32。
+// msdu_type=48(APPLICATION);payload = APP_BASE(4B: PortNum 1B + PacketID 2B +
+// PacketCtrWord 1B) + APP 体(app_body,即解析器里的 b)。
+static QByteArray app_msdu(quint16 packet_id, const QByteArray& app_body) {
+    QByteArray payload(4, 0);
+    payload[0] = 0x11;                      // PortNum = 管理/抄表端口
+    payload[1] = char(packet_id & 0xFF);     // PacketID 低字节
+    payload[2] = char((packet_id >> 8) & 0xFF);   // PacketID 高字节(含安全机制 4bit)
+    payload[3] = 0;                         // PacketCtrWord
+    payload.append(app_body);
+
+    QByteArray hdr(16, 0);
+    quint8* h = reinterpret_cast<quint8*>(hdr.data());
+    set_bits(h, 0, 4, 12, 1);          // src_tei=1 (CCO)
+    set_bits(h, 2, 0, 12, 5);          // dst_tei=5
+    set_bits(h, 5, 0, 16, 1);          // seq=1
+    h[7] = 48;                         // msdu_type = APPLICATION
+    set_bits(h, 8, 0, 11, payload.size());
+
+    const quint32 crc = crc32_le(reinterpret_cast<const quint8*>(payload.constData()),
+                                 payload.size() + 4);
+    return hdr + payload + u32le(crc);
+}
+
+// 递归收集树中 name 前缀匹配的节点引用(按遍历序)。
+static void collect(const QVector<MsduFieldNode>& nodes, const QString& prefix,
+                    QVector<const MsduFieldNode*>& out) {
+    for (const MsduFieldNode& n : nodes) {
+        if (n.name.startsWith(prefix)) out.append(&n);
+        collect(n.children, prefix, out);
+    }
+}
+static const MsduFieldNode* find_first(const QVector<MsduFieldNode>& nodes,
+                                       const QString& prefix) {
+    for (const MsduFieldNode& n : nodes) {
+        if (n.name.startsWith(prefix)) return &n;
+        if (const MsduFieldNode* r = find_first(n.children, prefix)) return r;
+    }
+    return nullptr;
+}
+// 精确名匹配(避免"转发数据"被"转发数据长度"前缀抢先)。
+static const MsduFieldNode* find_exact(const QVector<MsduFieldNode>& nodes,
+                                        const QString& name) {
+    for (const MsduFieldNode& n : nodes) {
+        if (n.name == name) return &n;
+        if (const MsduFieldNode* r = find_exact(n.children, name)) return r;
+    }
+    return nullptr;
+}
+
+// BCD 打包:两位十进制 → 1 字节(如 26 → 0x26)
+static quint8 bcd(int v) { return quint8(((v / 10) % 10) << 4 | (v % 10)); }
+
+int main(int argc, char** argv) {
+    QCoreApplication app(argc, argv);
+
+    // ── ① 安全机制掩码:PacketID = 高 4bit 安全机制 + 低 12bit 业务 ID ──
+    // 0x2004:安全机制 2(数据完整性保护) + 业务 ID 0x004(校时)
+    {
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x2004, QByteArray(2, 0)));
+        check("sec: 0x2004 present", m.present);
+        check("sec: 0x2004 business_id==0x004(低12bit)", m.business_id == 0x004);
+        check("sec: 0x2004 summary 含校时",
+              m.summary.contains(QStringLiteral("校时")));
+        const MsduFieldNode* sec = find_first(m.tree, QStringLiteral("安全机制"));
+        check("sec: 0x2004 安全机制节点存在", sec != nullptr);
+        check("sec: 0x2004 安全机制=2-数据完整性保护",
+              sec && sec->value == QStringLiteral("2 - 数据完整性保护"));
+        const MsduFieldNode* pid = find_first(m.tree, QStringLiteral("PacketID"));
+        check("sec: 0x2004 PacketID 注释 004 校时",
+              pid && pid->value.contains(QStringLiteral("校时"))
+                 && pid->value.contains(QStringLiteral("004")));
+    }
+    // 0x3032:安全机制 3(数据全面保护) + 业务 ID 0x032(传输文件数据)
+    {
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x3032, QByteArray(2, 0)));
+        check("sec: 0x3032 present", m.present);
+        check("sec: 0x3032 business_id==0x032", m.business_id == 0x032);
+        check("sec: 0x3032 summary 含传输文件数据",
+              m.summary.contains(QStringLiteral("传输文件数据")));
+        const MsduFieldNode* sec = find_first(m.tree, QStringLiteral("安全机制"));
+        check("sec: 0x3032 安全机制=3-数据全面保护",
+              sec && sec->value == QStringLiteral("3 - 数据全面保护"));
+    }
+    // 安全机制 1(机密性):0x1006 → 业务 ID 0x006 通信测试
+    {
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x1006, QByteArray(2, 0)));
+        const MsduFieldNode* sec = find_first(m.tree, QStringLiteral("安全机制"));
+        check("sec: 0x1006 安全机制=1-数据机密性保护",
+              sec && sec->value == QStringLiteral("1 - 数据机密性保护"));
+        check("sec: 0x1006 business_id==0x006", m.business_id == 0x006);
+    }
+    // 安全机制 0(明文):0x0011 → 业务 ID 0x011 查询从节点主动注册
+    {
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x0011, QByteArray(2, 0)));
+        const MsduFieldNode* sec = find_first(m.tree, QStringLiteral("安全机制"));
+        check("sec: 0x0011 安全机制=0-明文传输",
+              sec && sec->value == QStringLiteral("0 - 明文传输"));
+    }
+
+    // ── ② 0x0005 单向业务报文(表57) ──
+    // 规约类型=3(698.45) + 转发数据长度=4 + 报文序号=0x1234 + 转发数据 4B
+    {
+        QByteArray b(10, 0);
+        quint8* p = reinterpret_cast<quint8*>(b.data());
+        p[2] = 0x3;                    // 规约类型(4b)=3 → 698.45(高 4bit=0 → 长度高 4bit=0)
+        p[3] = 4;                       // 转发数据长度低 8bit → 12b 总长 = 4
+        set_bits(p, 4, 0, 16, 0x1234);  // 报文序号
+        p[6] = 0x68; p[7] = 0xAA; p[8] = 0x55; p[9] = 0x16;
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x0005, b));
+        check("t57: present", m.present);
+        const MsduFieldNode* proto = find_first(m.tree, QStringLiteral("转发数据的规约类型"));
+        check("t57: 规约类型 3-698.45",
+              proto && proto->value == QStringLiteral("3 - DL/T 698.45"));
+        const MsduFieldNode* dlen = find_first(m.tree, QStringLiteral("转发数据长度"));
+        check("t57: 转发数据长度 12b==4", dlen && dlen->value == QStringLiteral("4"));
+        const MsduFieldNode* seq = find_first(m.tree, QStringLiteral("报文序号"));
+        check("t57: 报文序号 0x1234==4660",
+              seq && seq->value == QStringLiteral("4660"));
+        // 精确匹配(前缀会先命中"转发数据长度")
+        const MsduFieldNode* data = find_exact(m.tree, QStringLiteral("转发数据"));
+        check("t57: 转发数据 hex", data && data->value == QStringLiteral("68 aa 55 16"));
+    }
+
+    // ── ② 0x0020 确认/否认(表16):上行确认 + 报文序号 ──
+    {
+        QByteArray b(4, 0);
+        quint8* p = reinterpret_cast<quint8*>(b.data());
+        p[1] = 0x30;                   // 方向位(1,4)=1 上行;确认位(1,5)=1 确认
+        set_bits(p, 2, 0, 16, 0x55AA); // 报文序号
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x0020, b));
+        check("t16: present", m.present);
+        const MsduFieldNode* dir = find_first(m.tree, QStringLiteral("方向位"));
+        check("t16: 方向位 1-上行", dir && dir->value == QStringLiteral("1 - 上行"));
+        const MsduFieldNode* cf = find_first(m.tree, QStringLiteral("确认位"));
+        check("t16: 确认位 1-确认", cf && cf->value == QStringLiteral("1 - 确认"));
+        const MsduFieldNode* seq = find_first(m.tree, QStringLiteral("报文序号"));
+        check("t16: 报文序号 0x55AA==21930",
+              seq && seq->value == QStringLiteral("21930"));
+        // 下行否认对照:方向 0/确认 0
+        QByteArray b2(4, 0);
+        const MsduInfo m2 = GW_2026_MsduParser::parse(app_msdu(0x0020, b2));
+        const MsduFieldNode* dir2 = find_first(m2.tree, QStringLiteral("方向位"));
+        check("t16: 全 0 方向位 0-下行", dir2 && dir2->value == QStringLiteral("0 - 下行"));
+        const MsduFieldNode* cf2 = find_first(m2.tree, QStringLiteral("确认位"));
+        check("t16: 全 0 确认位 0-否认", cf2 && cf2->value == QStringLiteral("0 - 否认"));
+    }
+
+    // ── ② 0x00E2 分钟采集任务配置 下行(表41/42) ──
+    // 报文头长度 6bit 跨 byte0 bits6-7 + byte1 bits0-3(LSB 位序)→ set_bits(0,6,6,16)
+    {
+        QByteArray b(16 + 10, 0);
+        quint8* p = reinterpret_cast<quint8*>(b.data());
+        set_bits(p, 0, 6, 6, 16);      // 报文头长度 = 16
+        set_bits(p, 2, 0, 32, 0x11223344);   // 报文序号 32b
+        for (int i = 0; i < 6; ++i) p[6 + i] = quint8(0x11 * (i + 1));  // 目的MAC
+        p[12] = 3;                     // 任务号=3(有效)
+        p[13] = quint8(0x1 | (3 << 1) | (1 << 4));  // 启动 + 698.45 + 三相表
+        p[14] = 15;                    // 采集周期 15 分钟
+        p[15] = 2;                     // 数据项个数 n=2
+        p[16] = 0x00; p[17] = 0x01; p[18] = 0x02; p[19] = 0x03;  // 数据项0 标识
+        p[20] = 4;                     // 数据项0 回复长度
+        p[21] = 0x00; p[22] = 0x01; p[23] = 0x02; p[24] = 0x04;  // 数据项1 标识
+        p[25] = 8;                     // 数据项1 回复长度
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E2, b));
+        check("t41: present", m.present);
+        const MsduFieldNode* seq = find_first(m.tree, QStringLiteral("报文序号"));
+        check("t41: 报文序号 32b", seq && seq->value == QStringLiteral("287454020"));
+        const MsduFieldNode* mac = find_first(m.tree, QStringLiteral("目的MAC"));
+        check("t41: 目的MAC 小端 hex",
+              mac && mac->value == QStringLiteral("11:22:33:44:55:66"));
+        const MsduFieldNode* task = find_first(m.tree, QStringLiteral("任务号"));
+        check("t41: 任务号 3-有效", task && task->value == QStringLiteral("3 - 有效"));
+        const MsduFieldNode* sd = find_first(m.tree, QStringLiteral("启动/删除标志"));
+        check("t41: 启动/删除标志 1-启用", sd && sd->value == QStringLiteral("1 - 启用"));
+        const MsduFieldNode* pt = find_first(m.tree, QStringLiteral("协议类型"));
+        check("t41: 协议类型 3-698.45",
+              pt && pt->value == QStringLiteral("3 - DL/T 698.45"));
+        const MsduFieldNode* mt = find_first(m.tree, QStringLiteral("表类型"));
+        check("t41: 表类型 1-三相表", mt && mt->value == QStringLiteral("1 - 三相表"));
+        const MsduFieldNode* cyc = find_first(m.tree, QStringLiteral("采集周期"));
+        check("t41: 采集周期 15", cyc && cyc->value == QStringLiteral("15"));
+        QVector<const MsduFieldNode*> items;
+        collect(m.tree, QStringLiteral("数据项["), items);
+        check("t41: 2 数据项", items.size() == 2);
+        const MsduFieldNode* id0 = find_first(m.tree, QStringLiteral("数据项标识"));
+        check("t41: 数据项0 标识 hex",
+              id0 && id0->value == QStringLiteral("00 01 02 03"));
+        const MsduFieldNode* rl0 = find_first(m.tree, QStringLiteral("数据项回复长度"));
+        check("t41: 数据项0 回复长度 4", rl0 && rl0->value == QStringLiteral("4"));
+    }
+    // 0x00E2 上行(表43):报文头长度 15
+    {
+        QByteArray b(15, 0);
+        quint8* p = reinterpret_cast<quint8*>(b.data());
+        set_bits(p, 0, 6, 6, 15);      // 报文头长度 = 15
+        set_bits(p, 2, 0, 32, 0x99AABBCC);   // 报文序号 32b
+        for (int i = 0; i < 6; ++i) p[6 + i] = quint8(0x22 * (i + 1));  // 源MAC
+        p[12] = 0xFF;                  // 任务号=0xFF 全部任务
+        p[13] = quint8(0x1 | (1 << 1));  // 启动 + 结果 bit1=1 设置失败
+        p[14] = 30;                    // 采集周期
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E2, b));
+        check("t43: present", m.present);
+        const MsduFieldNode* mac = find_first(m.tree, QStringLiteral("源MAC"));
+        check("t43: 源MAC 小端 hex",
+              mac && mac->value == QStringLiteral("22:44:66:88:aa:cc"));
+        const MsduFieldNode* task = find_first(m.tree, QStringLiteral("任务号"));
+        check("t43: 任务号 255-全部任务",
+              task && task->value == QStringLiteral("255 - 全部任务"));
+        const MsduFieldNode* rslt = find_first(m.tree, QStringLiteral("结果"));
+        check("t43: 结果 1-设置失败",
+              rslt && rslt->value == QStringLiteral("1 - 设置失败"));
+    }
+
+    // ── ③ 0x00E3 分钟采集任务数据读取 下行(表44) ──
+    {
+        QByteArray b(20, 0);
+        quint8* p = reinterpret_cast<quint8*>(b.data());
+        set_bits(p, 2, 0, 32, 7);      // 报文序号
+        p[6] = quint8(3 | (2 << 3));   // 协议类型=3(698.45) + 电表类型=2(其他表计)
+        for (int i = 0; i < 6; ++i) p[7 + i] = quint8(0x10 + i);  // 目的MAC
+        p[13] = 9;                     // 任务号
+        p[14] = bcd(26); p[15] = bcd(11); p[16] = bcd(30);   // 冻结时刻 26-11-30
+        p[17] = bcd(8);  p[18] = bcd(45); p[19] = bcd(0);     // 08:45:00
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E3, b));
+        check("t44: present", m.present);
+        const MsduFieldNode* pt = find_first(m.tree, QStringLiteral("协议类型"));
+        check("t44: 协议类型 3-698.45",
+              pt && pt->value == QStringLiteral("3 - DL/T 698.45"));
+        const MsduFieldNode* mt = find_first(m.tree, QStringLiteral("电表类型"));
+        check("t44: 电表类型 2-其他表计",
+              mt && mt->value == QStringLiteral("2 - 其他表计"));
+        const MsduFieldNode* mac = find_first(m.tree, QStringLiteral("目的MAC"));
+        check("t44: 目的MAC", mac && mac->value == QStringLiteral("10:11:12:13:14:15"));
+        const MsduFieldNode* fz = find_first(m.tree, QStringLiteral("冻结时刻"));
+        check("t44: 冻结时刻 BCD 26-11-30 08:45:00",
+              fz && fz->value == QStringLiteral("26-11-30 08:45:00"));
+    }
+    // 0x00E3 上行(表45):方向位(1,4)=1 + 响应结果(6,5,3)=0 成功 + 报文条数/数据长度/数据内容
+    {
+        QByteArray b(23 + 5, 0);
+        quint8* p = reinterpret_cast<quint8*>(b.data());
+        p[1] = 0x10;                   // 方向位=1 上行
+        set_bits(p, 2, 0, 32, 8);      // 报文序号
+        p[6] = quint8(3 | (1 << 3));   // 协议=698.45 + 电表类型=1 三相
+        for (int i = 0; i < 6; ++i) p[7 + i] = quint8(0x20 + i);  // 源MAC
+        p[13] = 2;                     // 任务号
+        p[14] = bcd(26); p[15] = bcd(11); p[16] = bcd(30);
+        p[17] = bcd(9);  p[18] = bcd(15); p[19] = bcd(30);
+        p[20] = 1;                      // 报文条数
+        p[21] = 5; p[22] = 0;          // 数据长度 = 5(LSB 16bit)
+        p[23] = 0xDE; p[24] = 0xAD; p[25] = 0xBE; p[26] = 0xEF; p[27] = 0x00;
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E3, b));
+        check("t45: present", m.present);
+        const MsduFieldNode* rslt = find_first(m.tree, QStringLiteral("响应结果"));
+        check("t45: 响应结果 0-响应成功",
+              rslt && rslt->value == QStringLiteral("0 - 响应成功"));
+        const MsduFieldNode* mac = find_first(m.tree, QStringLiteral("源MAC"));
+        check("t45: 源MAC", mac && mac->value == QStringLiteral("20:21:22:23:24:25"));
+        const MsduFieldNode* cnt = find_first(m.tree, QStringLiteral("报文条数"));
+        check("t45: 报文条数 1", cnt && cnt->value == QStringLiteral("1"));
+        const MsduFieldNode* dl = find_first(m.tree, QStringLiteral("数据长度"));
+        check("t45: 数据长度 5", dl && dl->value == QStringLiteral("5"));
+        const MsduFieldNode* dc = find_first(m.tree, QStringLiteral("数据内容"));
+        check("t45: 数据内容 hex",
+              dc && dc->value == QStringLiteral("de ad be ef 00"));
+    }
+
+    // ── ④ 0x00E5 多用户应用聚合帧(表58/59) ──
+    {
+        QByteArray b(4, 0);
+        b[2] = 0;                       // 保留
+        b[3] = 2;                        // 聚合帧数量 n=2
+        // 聚合帧0: 目的地址 6B + 长度L 2B(LE) + DATA 3B
+        b.append(QByteArray::fromRawData("\x01\x02\x03\x04\x05\x06", 6));
+        char l0[2] = { char(3), char(0) };
+        b.append(l0, 2);
+        b.append(QByteArray::fromRawData("\xAA\xBB\xCC", 3));
+        // 聚合帧1: 目的地址 + 长度L=2 + DATA 2B
+        b.append(QByteArray::fromRawData("\x11\x22\x33\x44\x55\x66", 6));
+        char l1[2] = { char(2), char(0) };
+        b.append(l1, 2);
+        b.append(QByteArray::fromRawData("\xDD\xEE", 2));
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E5, b));
+        check("t58: present", m.present);
+        const MsduFieldNode* n = find_first(m.tree, QStringLiteral("聚合帧数量"));
+        check("t58: 聚合帧数量 2", n && n->value == QStringLiteral("2"));
+        QVector<const MsduFieldNode*> aggs;
+        collect(m.tree, QStringLiteral("聚合帧["), aggs);
+        check("t58: 2 聚合帧", aggs.size() == 2);
+        if (aggs.size() == 2) {
+            const MsduFieldNode* a0mac = find_first(aggs[0]->children, QStringLiteral("目的地址"));
+            check("t58: 聚合帧0 目的地址", a0mac && a0mac->value == QStringLiteral("01:02:03:04:05:06"));
+            const MsduFieldNode* a0len = find_first(aggs[0]->children, QStringLiteral("长度L"));
+            check("t58: 聚合帧0 长度L=3", a0len && a0len->value == QStringLiteral("3"));
+            const MsduFieldNode* a0data = find_first(aggs[0]->children, QStringLiteral("DATA"));
+            check("t58: 聚合帧0 DATA hex",
+                  a0data && a0data->value == QStringLiteral("aa bb cc"));
+            const MsduFieldNode* a1len = find_first(aggs[1]->children, QStringLiteral("长度L"));
+            check("t58: 聚合帧1 长度L=2", a1len && a1len->value == QStringLiteral("2"));
+        }
+    }
+
+    // ── ④ 0x00E6 告警温度门限(表60):数据(2-3) BCD XXX.X ℃ 小端在前 ──
+    // 85.0℃ → BCD 850 → nibbles 千百十个 = 0850 → raw=0x0850 → b[2]=0x50, b[3]=0x08
+    {
+        QByteArray b(4, 0);
+        b[2] = 0x50; b[3] = 0x08;        // 小端在前:低字节在前
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E6, b));
+        check("t60: present", m.present);
+        const MsduFieldNode* th = find_first(m.tree, QStringLiteral("报警门限值"));
+        check("t60: 报警门限值 85.0 ℃",
+              th && th->value == QStringLiteral("85.0 ℃"));
+        // 12.5℃ → BCD 125 → raw=0x0125 → b[2]=0x25, b[3]=0x01
+        QByteArray b2(4, 0);
+        b2[2] = 0x25; b2[3] = 0x01;
+        const MsduInfo m2 = GW_2026_MsduParser::parse(app_msdu(0x00E6, b2));
+        const MsduFieldNode* th2 = find_first(m2.tree, QStringLiteral("报警门限值"));
+        check("t60: 报警门限值 12.5 ℃",
+              th2 && th2->value == QStringLiteral("12.5 ℃"));
+    }
+
+    // ── ⑤ 0x00E7 采集任务数据汇聚 设置下行(表46/47):报文头长度 6 ──
+    {
+        QByteArray b(16 + 10, 0);
+        quint8* p = reinterpret_cast<quint8*>(b.data());
+        set_bits(p, 0, 6, 6, 6);       // 报文头长度 = 6
+        set_bits(p, 2, 0, 32, 0xAABBCCDD);   // 报文序号
+        for (int i = 0; i < 6; ++i) p[6 + i] = quint8(0x30 + i);  // 电表MAC
+        p[12] = 7;                     // 任务号
+        p[13] = quint8(0x1 | (1 << 1) | (0 << 4) | (1 << 6));  // 添加 + 698.45 + 电表 + 主动上报
+        p[14] = 20;                    // 采集周期 [15s]
+        p[15] = 2;                     // 数据项个数
+        p[16] = 0x00; p[17] = 0x00; p[18] = 0x00; p[19] = 0x01;  // 数据项0 标识
+        p[20] = 4;                     // 数据项0 回复长度
+        p[21] = 0x00; p[22] = 0x00; p[23] = 0x00; p[24] = 0x02;  // 数据项1 标识
+        p[25] = 8;                     // 数据项1 回复长度
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E7, b));
+        check("t46: present", m.present);
+        const MsduFieldNode* seq = find_first(m.tree, QStringLiteral("报文序号"));
+        check("t46: 报文序号 32b", seq && seq->value == QStringLiteral("2864434397"));
+        const MsduFieldNode* mac = find_first(m.tree, QStringLiteral("电表MAC"));
+        check("t46: 电表MAC", mac && mac->value == QStringLiteral("30:31:32:33:34:35"));
+        const MsduFieldNode* task = find_first(m.tree, QStringLiteral("任务号"));
+        check("t46: 任务号 7-有效", task && task->value == QStringLiteral("7 - 有效"));
+        const MsduFieldNode* ad = find_first(m.tree, QStringLiteral("添加/删除标志"));
+        check("t46: 添加/删除标志 1-添加", ad && ad->value == QStringLiteral("1 - 添加"));
+        const MsduFieldNode* pt = find_first(m.tree, QStringLiteral("协议类型"));
+        check("t46: 协议类型 1-698.45(0x00E7 编码≠0x00E2)",
+              pt && pt->value == QStringLiteral("1 - DL/T 698.45"));
+        const MsduFieldNode* dt = find_first(m.tree, QStringLiteral("设备类型"));
+        check("t46: 设备类型 0-电表", dt && dt->value == QStringLiteral("0 - 电表"));
+        const MsduFieldNode* tt = find_first(m.tree, QStringLiteral("任务类型"));
+        check("t46: 任务类型 1-主动上报",
+              tt && tt->value == QStringLiteral("1 - 主动上报"));
+        const MsduFieldNode* cyc = find_first(m.tree, QStringLiteral("采集周期"));
+        check("t46: 采集周期 20", cyc && cyc->value == QStringLiteral("20"));
+        QVector<const MsduFieldNode*> items;
+        collect(m.tree, QStringLiteral("数据项["), items);
+        check("t46: 2 数据项", items.size() == 2);
+    }
+    // 0x00E7 设置上行(表48):报文头长度 15
+    {
+        QByteArray b(15, 0);
+        quint8* p = reinterpret_cast<quint8*>(b.data());
+        set_bits(p, 0, 6, 6, 15);      // 报文头长度 = 15
+        set_bits(p, 2, 0, 32, 0x55667788);
+        for (int i = 0; i < 6; ++i) p[6 + i] = quint8(0x40 + i);  // 电表MAC
+        p[12] = 7;                     // 任务号
+        p[13] = quint8(0x1 | (0 << 1)); // 添加 + 结果=0 设置成功
+        p[14] = 20;                    // 采集周期
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E7, b));
+        check("t48: present", m.present);
+        const MsduFieldNode* rslt = find_first(m.tree, QStringLiteral("结果"));
+        check("t48: 结果 0-设置成功",
+              rslt && rslt->value == QStringLiteral("0 - 设置成功"));
+        const MsduFieldNode* ad = find_first(m.tree, QStringLiteral("添加/删除标志"));
+        check("t48: 添加/删除标志 1-添加", ad && ad->value == QStringLiteral("1 - 添加"));
+    }
+    // 0x00E7 读取下行(表49/50):报文头长度 4 + 方向位(1,4)=0
+    {
+        QByteArray b(11 + 7 + 2, 0);
+        quint8* p = reinterpret_cast<quint8*>(b.data());
+        set_bits(p, 0, 6, 6, 4);       // 报文头长度 = 4
+        set_bits(p, 2, 0, 16, 0x7788); // 报文序号 16b
+        p[4] = bcd(26); p[5] = bcd(11); p[6] = bcd(30);   // 冻结时标
+        p[7] = bcd(10); p[8] = bcd(0);  p[9] = bcd(0);
+        p[10] = 1;                      // 抄读表个数
+        // 表0: MAC 6B + 任务个数 1B + 任务号 2B
+        for (int i = 0; i < 6; ++i) p[11 + i] = quint8(0x50 + i);
+        p[17] = 2;                      // 任务个数
+        p[18] = 3; p[19] = 4;          // 任务号1/2
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E7, b));
+        check("t49: present", m.present);
+        const MsduFieldNode* seq = find_first(m.tree, QStringLiteral("报文序号"));
+        check("t49: 报文序号 16b 0x7788",
+              seq && seq->value == QStringLiteral("30600"));
+        const MsduFieldNode* fz = find_first(m.tree, QStringLiteral("冻结时标"));
+        check("t49: 冻结时标 26-11-30 10:00:00",
+              fz && fz->value == QStringLiteral("26-11-30 10:00:00"));
+        const MsduFieldNode* cnt = find_first(m.tree, QStringLiteral("抄读表个数"));
+        check("t49: 抄读表个数 1", cnt && cnt->value == QStringLiteral("1"));
+        QVector<const MsduFieldNode*> mgs;
+        collect(m.tree, QStringLiteral("抄读表["), mgs);
+        check("t49: 1 抄读表组", mgs.size() == 1);
+        if (mgs.size() == 1) {
+            const MsduFieldNode* t1 = find_first(mgs[0]->children, QStringLiteral("任务号1"));
+            check("t49: 任务号1=3", t1 && t1->value == QStringLiteral("3"));
+            const MsduFieldNode* t2 = find_first(mgs[0]->children, QStringLiteral("任务号2"));
+            check("t49: 任务号2=4", t2 && t2->value == QStringLiteral("4"));
+        }
+    }
+    // 0x00E7 读取上行(表51/52):报文头长度 14 + 方向位(1,4)=1 + 压缩标志(1,5,3)
+    // 未压缩 comp=0:响应 = 2 表(第一表任务成功含数据项;第二表任务不存在)
+    {
+        QByteArray b(14, 0);
+        {
+            quint8* p = reinterpret_cast<quint8*>(b.data());
+            set_bits(p, 0, 6, 6, 14);   // 报文头长度 = 14
+            set_bits(p, 1, 4, 1, 1);   // 方向位 = 1 上行
+            set_bits(p, 1, 5, 3, 0);   // 数据压缩标志 = 0 不启用
+            set_bits(p, 2, 0, 16, 0x1122); // 报文序号
+            p[4] = bcd(26); p[5] = bcd(11); p[6] = bcd(30);
+            p[7] = bcd(11); p[8] = bcd(22); p[9] = bcd(33);
+        }
+        // 电表0 响应: byte0(协议0/设备0电表) + MAC(1-6) + 任务个数(7)=1
+        //   + 任务0: 任务号 + 结果0 成功 + 数据项1长度 4 + 数据 4B
+        b.append(8, 0);
+        {
+            quint8* r0 = reinterpret_cast<quint8*>(b.data()) + 14;
+            r0[0] = 0;                 // 协议 645 + 设备电表
+            for (int i = 0; i < 6; ++i) r0[1 + i] = quint8(0x60 + i);
+            r0[7] = 1;                 // 任务个数
+        }
+        b.append(QByteArray("\x07\x00\x04\x01\x02\x03\x04", 7));  // 任务7 成功 项长4 数据4B
+        // 电表1 响应: 协议 1(698.45) + 设备模块 + MAC + 任务个数 1 + 任务号 + 结果1(不存在)
+        b.append(8, 0);
+        {
+            quint8* r1 = reinterpret_cast<quint8*>(b.data()) + 14 + 15;
+            r1[0] = quint8(1 | (1 << 4));  // 协议 1 + 设备类型 bit4=1 模块
+            for (int i = 0; i < 6; ++i) r1[1 + i] = quint8(0x70 + i);
+            r1[7] = 1;                  // 任务个数
+        }
+        b.append(QByteArray("\x08\x01", 2));  // 任务8 + 结果1 任务不存在
+        // append 可能重分配 → 全部 append 完成后重取指针再写长度/CRC
+        const int total = b.size() - 14;
+        {
+            quint8* p2 = reinterpret_cast<quint8*>(b.data());
+            p2[12] = quint8(total & 0xFF); p2[13] = quint8((total >> 8) & 0xFF);
+            const quint16 crc = crc16_modbus(reinterpret_cast<const quint8*>(b.constData()) + 12,
+                                             b.size() - 12);
+            p2[10] = quint8(crc & 0xFF); p2[11] = quint8((crc >> 8) & 0xFF);
+        }
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E7, b));
+        check("t51: present", m.present);
+        const MsduFieldNode* comp = find_first(m.tree, QStringLiteral("数据压缩标志"));
+        check("t51: 压缩标志 0-不启用",
+              comp && comp->value == QStringLiteral("0 - 不启用"));
+        const MsduFieldNode* seq = find_first(m.tree, QStringLiteral("报文序号"));
+        check("t51: 报文序号 16b", seq && seq->value == QStringLiteral("4386"));
+        const MsduFieldNode* crcN = find_first(m.tree, QStringLiteral("CRC16校验"));
+        check("t51: CRC16 OK",
+              crcN && crcN->value.contains(QStringLiteral("OK")));
+        check("t51: CRC16 显示存储值",
+              crcN && crcN->value.startsWith(QStringLiteral("0x")));
+        const MsduFieldNode* tlen = find_first(m.tree, QStringLiteral("响应数据整体长度"));
+        check("t51: 响应数据整体长度", tlen && tlen->value == QString::number(total));
+        QVector<const MsduFieldNode*> mtrs;
+        collect(m.tree, QStringLiteral("电表[0]响应"), mtrs);
+        check("t51: 电表0 响应组存在", mtrs.size() == 1);
+        if (mtrs.size() == 1) {
+            const MsduFieldNode* pt = find_first(mtrs[0]->children, QStringLiteral("协议类型"));
+            check("t51: 电表0 协议 0-645",
+                  pt && pt->value == QStringLiteral("0 - DL/T 645—2007"));
+            const MsduFieldNode* dt = find_first(mtrs[0]->children, QStringLiteral("设备类型"));
+            check("t51: 电表0 设备 0-电表", dt && dt->value == QStringLiteral("0 - 电表"));
+            const MsduFieldNode* t0 = find_first(mtrs[0]->children, QStringLiteral("任务[0]响应"));
+            check("t51: 电表0 任务0 组存在", t0 != nullptr);
+            if (t0) {
+                const MsduFieldNode* rslt = find_first(t0->children, QStringLiteral("响应结果"));
+                check("t51: 任务0 响应结果 0-响应成功",
+                      rslt && rslt->value == QStringLiteral("0 - 响应成功"));
+                const MsduFieldNode* ilen = find_first(t0->children, QStringLiteral("数据项1长度"));
+                check("t51: 任务0 数据项1长度 4",
+                      ilen && ilen->value == QStringLiteral("4"));
+                const MsduFieldNode* idata = find_first(t0->children, QStringLiteral("数据项1数据"));
+                check("t51: 任务0 数据项1数据 hex",
+                      idata && idata->value == QStringLiteral("01 02 03 04"));
+            }
+        }
+        QVector<const MsduFieldNode*> mtrs1;
+        collect(m.tree, QStringLiteral("电表[1]响应"), mtrs1);
+        check("t51: 电表1 响应组存在", mtrs1.size() == 1);
+        if (mtrs1.size() == 1) {
+            const MsduFieldNode* dt = find_first(mtrs1[0]->children, QStringLiteral("设备类型"));
+            check("t51: 电表1 设备 1-模块", dt && dt->value == QStringLiteral("1 - 模块"));
+            const MsduFieldNode* t0 = find_first(mtrs1[0]->children, QStringLiteral("任务[0]响应"));
+            const MsduFieldNode* rslt = t0 ? find_first(t0->children, QStringLiteral("响应结果")) : nullptr;
+            check("t51: 电表1 任务0 结果 1-任务不存在(后无数据项)",
+                  rslt && rslt->value == QStringLiteral("1 - 任务不存在"));
+            const bool no_item_after_fail = t0 && find_first(t0->children, QStringLiteral("数据项1长度")) == nullptr;
+            check("t51: 失败任务后无数据项误读", no_item_after_fail);
+        }
+        // CRC16 FAIL 对照:翻转 stored CRC 一个字节
+        QByteArray bad = b;
+        bad[10] = char(quint8(bad[10]) ^ 0xFF);
+        const MsduInfo mb = GW_2026_MsduParser::parse(app_msdu(0x00E7, bad));
+        const MsduFieldNode* crcB = find_first(mb.tree, QStringLiteral("CRC16校验"));
+        check("t51: CRC16 FAIL 标注",
+              crcB && crcB->value.contains(QStringLiteral("FAIL")));
+    }
+
+    // 0x00E7 读取上行 压缩(comp=1 LZ4):仅标注算法,不做深解析
+    {
+        QByteArray b(14, 0);
+        {
+            quint8* p = reinterpret_cast<quint8*>(b.data());
+            set_bits(p, 0, 6, 6, 14);   // 报文头长度 = 14
+            set_bits(p, 1, 4, 1, 1);   // 方向位 = 1 上行
+            set_bits(p, 1, 5, 3, 1);   // 数据压缩标志 = 1 LZ4
+            set_bits(p, 2, 0, 16, 0x0099);
+            p[4] = bcd(26); p[5] = bcd(11); p[6] = bcd(30);
+            p[7] = bcd(12); p[8] = bcd(34); p[9] = bcd(56);
+        }
+        b.append(6, 0);
+        {
+            quint8* z = reinterpret_cast<quint8*>(b.data()) + 14;
+            for (int i = 0; i < 6; ++i) z[i] = quint8(0xA0 + i);  // 伪压缩数据
+        }
+        const int total = b.size() - 14;
+        {
+            quint8* p2 = reinterpret_cast<quint8*>(b.data());
+            p2[12] = quint8(total & 0xFF); p2[13] = quint8((total >> 8) & 0xFF);
+            const quint16 crc = crc16_modbus(reinterpret_cast<const quint8*>(b.constData()) + 12,
+                                             b.size() - 12);
+            p2[10] = quint8(crc & 0xFF); p2[11] = quint8((crc >> 8) & 0xFF);
+        }
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E7, b));
+        check("t51c: present", m.present);
+        const MsduFieldNode* comp = find_first(m.tree, QStringLiteral("数据压缩标志"));
+        check("t51c: 压缩标志 1-LZ4算法",
+              comp && comp->value == QStringLiteral("1 - LZ4算法"));
+        const MsduFieldNode* zdata = find_first(m.tree, QStringLiteral("电表响应数据(压缩)"));
+        check("t51c: 压缩载荷标注存在", zdata != nullptr);
+        check("t51c: 压缩标注含 LZ4算法",
+              zdata && zdata->value.contains(QStringLiteral("LZ4算法")));
+        check("t51c: 压缩载荷不做电表深解析",
+              find_first(m.tree, QStringLiteral("电表[0]响应")) == nullptr);
+        const MsduFieldNode* crcN = find_first(m.tree, QStringLiteral("CRC16校验"));
+        check("t51c: CRC16 OK(压缩帧同样校验)",
+              crcN && crcN->value.contains(QStringLiteral("OK")));
+    }
+
+    // ── ⑥ 0x00E8 数据项抄读汇聚 下行(表53/54) ──
+    {
+        QByteArray b(11 + 7 + 2, 0);
+        quint8* p = reinterpret_cast<quint8*>(b.data());
+        // 方向位(1,4)=0 下行(报文头长度字段无约束,按字段顺序解析)
+        set_bits(p, 2, 0, 16, 0x3344); // 报文序号 16b
+        p[4] = bcd(26); p[5] = bcd(11); p[6] = bcd(30);
+        p[7] = bcd(23); p[8] = bcd(59); p[9] = bcd(1);
+        p[10] = 1;                      // 抄读表个数
+        for (int i = 0; i < 6; ++i) p[11 + i] = quint8(0x80 + i);  // MAC
+        p[17] = 2;                      // 数据项个数
+        p[18] = 0x0F; p[19] = 0x1E;    // 数据项标识1/2
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E8, b));
+        check("t53: present", m.present);
+        const MsduFieldNode* seq = find_first(m.tree, QStringLiteral("报文序号"));
+        check("t53: 报文序号 16b 0x3344",
+              seq && seq->value == QStringLiteral("13124"));
+        const MsduFieldNode* fz = find_first(m.tree, QStringLiteral("冻结时标"));
+        check("t53: 冻结时标 26-11-30 23:59:01",
+              fz && fz->value == QStringLiteral("26-11-30 23:59:01"));
+        QVector<const MsduFieldNode*> mgs;
+        collect(m.tree, QStringLiteral("抄读表["), mgs);
+        check("t53: 1 抄读表组", mgs.size() == 1);
+        if (mgs.size() == 1) {
+            const MsduFieldNode* ic = find_first(mgs[0]->children, QStringLiteral("数据项个数"));
+            check("t53: 数据项个数 2", ic && ic->value == QStringLiteral("2"));
+            const MsduFieldNode* id1 = find_first(mgs[0]->children, QStringLiteral("数据项标识1"));
+            check("t53: 数据项标识1 15", id1 && id1->value == QStringLiteral("15"));
+            const MsduFieldNode* id2 = find_first(mgs[0]->children, QStringLiteral("数据项标识2"));
+            check("t53: 数据项标识2 30", id2 && id2->value == QStringLiteral("30"));
+        }
+    }
+    // 0x00E8 上行(表55/56):方向位(1,4)=1 + comp=0 + CRC16 OK + 2 数据项
+    {
+        QByteArray b(14, 0);
+        {
+            quint8* p = reinterpret_cast<quint8*>(b.data());
+            set_bits(p, 1, 4, 1, 1);    // 方向位=1 上行(0x00E8 不依赖报文头长度)
+            set_bits(p, 1, 5, 3, 0);   // 压缩标志 = 0
+            set_bits(p, 2, 0, 16, 0x2145); // 报文序号
+            p[4] = bcd(26); p[5] = bcd(11); p[6] = bcd(30);
+            p[7] = bcd(6);  p[8] = bcd(30); p[9] = bcd(0);
+        }
+        // 电表0: byte0(协议1/设备0) + MAC + 数据项个数 2 + (长度+数据)×2
+        b.append(8, 0);
+        {
+            quint8* r0 = reinterpret_cast<quint8*>(b.data()) + 14;
+            r0[0] = 1;                  // 协议 1(698.45),设备 0 电表
+            for (int i = 0; i < 6; ++i) r0[1 + i] = quint8(0x90 + i);
+            r0[7] = 2;                  // 数据项个数
+        }
+        b.append(QByteArray("\x02\xAB\xCD\x03\x12\x34\x56", 7));  // 项1 长2 数据2B;项2 长3 数据3B
+        const int total = b.size() - 14;
+        {
+            quint8* p2 = reinterpret_cast<quint8*>(b.data());
+            p2[12] = quint8(total & 0xFF); p2[13] = quint8((total >> 8) & 0xFF);
+            const quint16 crc = crc16_modbus(reinterpret_cast<const quint8*>(b.constData()) + 12,
+                                             b.size() - 12);
+            p2[10] = quint8(crc & 0xFF); p2[11] = quint8((crc >> 8) & 0xFF);
+        }
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E8, b));
+        check("t55: present", m.present);
+        const MsduFieldNode* crcN = find_first(m.tree, QStringLiteral("CRC16校验"));
+        check("t55: CRC16 OK", crcN && crcN->value.contains(QStringLiteral("OK")));
+        QVector<const MsduFieldNode*> mtrs;
+        collect(m.tree, QStringLiteral("电表[0]响应"), mtrs);
+        check("t55: 电表0 响应组存在", mtrs.size() == 1);
+        if (mtrs.size() == 1) {
+            const MsduFieldNode* pt = find_first(mtrs[0]->children, QStringLiteral("协议类型"));
+            check("t55: 协议 1-698.45",
+                  pt && pt->value == QStringLiteral("1 - DL/T 698.45"));
+            const MsduFieldNode* l1 = find_first(mtrs[0]->children, QStringLiteral("数据项1长度"));
+            check("t55: 数据项1长度 2", l1 && l1->value == QStringLiteral("2"));
+            const MsduFieldNode* d1 = find_first(mtrs[0]->children, QStringLiteral("数据项1数据"));
+            check("t55: 数据项1数据 hex",
+                  d1 && d1->value == QStringLiteral("ab cd"));
+            const MsduFieldNode* l2 = find_first(mtrs[0]->children, QStringLiteral("数据项2长度"));
+            check("t55: 数据项2长度 3", l2 && l2->value == QStringLiteral("3"));
+            const MsduFieldNode* d2 = find_first(mtrs[0]->children, QStringLiteral("数据项2数据"));
+            check("t55: 数据项2数据 hex",
+                  d2 && d2->value == QStringLiteral("12 34 56"));
+        }
+    }
+
+    // ── ⑦ 截断标注 + 未识别 ID 回落 ──
+    // 0x00E2 下行声明 n=2 但只给 1 个完整数据项 + 2 残余字节(截断标注)
+    {
+        QByteArray b(16 + 5 + 2, 0);   // 23B:数据项0 完整(5B) + 残余 2B
+        quint8* p = reinterpret_cast<quint8*>(b.data());
+        set_bits(p, 0, 6, 6, 16);      // 报文头长度 = 16
+        p[15] = 2;                     // 数据项个数 n=2(实际只放 1 个)
+        p[16] = 0; p[17] = 0; p[18] = 0; p[19] = 1; p[20] = 4;  // 数据项0(标识+长度)
+        p[21] = 0xEE; p[22] = 0xFF;   // 残余 2B(不足一个数据项)
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E2, b));
+        check("trunc: present", m.present);
+        const MsduFieldNode* tn = find_first(m.tree, QStringLiteral("(消息截断)"));
+        check("trunc: 0x00E2 数据项截断标注", tn != nullptr);
+        // 需再 5B(off=21 → 期望 26),实际 23B
+        check("trunc: 截断标注含期望 26 与实际 23",
+              tn && tn->value.contains(QStringLiteral("26"))
+                 && tn->value.contains(QStringLiteral("23")));
+    }
+    // 0x00E7 读取上行帧体不足 14B → 截断标注
+    {
+        QByteArray b(11, 0);
+        quint8* p = reinterpret_cast<quint8*>(b.data());
+        set_bits(p, 0, 6, 6, 14);      // 报文头长度 = 14
+        set_bits(p, 1, 4, 1, 1);       // 方向位 = 1 上行
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E7, b));
+        const MsduFieldNode* tn = find_first(m.tree, QStringLiteral("(消息截断)"));
+        check("trunc: 0x00E7 读取上行不足14B 截断标注", tn != nullptr);
+        check("trunc: 截断标注含期望 14 与实际 11",
+              tn && tn->value.contains(QStringLiteral("14"))
+                 && tn->value.contains(QStringLiteral("11")));
+    }
+    // 未识别 ID(0x0099)→ Payload hex 回落(business_id 为 quint8,取 ≤0xFF 的未实现 ID)
+    {
+        QByteArray b(3, 0);
+        b[0] = 0xAB; b[1] = 0xCD; b[2] = 0xEF;
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x0099, b));
+        check("fallback: present", m.present);
+        check("fallback: business_id==0x99", m.business_id == 0x99);
+        const MsduFieldNode* pl = find_exact(m.tree, QStringLiteral("Payload"));
+        check("fallback: Payload hex 回落",
+              pl && pl->value == QStringLiteral("ab cd ef"));
+    }
+
+    std::printf(g_fails ? "RESULT: %d FAIL\n" : "RESULT: ALL PASS\n", g_fails);
+    return g_fails ? 1 : 0;
+}

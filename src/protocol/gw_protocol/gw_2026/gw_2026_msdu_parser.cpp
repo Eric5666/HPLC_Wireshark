@@ -5,6 +5,7 @@
 #include "gw_2026_msdu_parser.h"
 #include "common/fieldspec.h"
 #include "crc.h"
+#include "bcd.h"
 #include "i18n.h"
 #include "parse_anomaly.h"
 #include "common/msdu_crc_state.h"
@@ -137,6 +138,7 @@ static QString packet_id_name(quint16 id) {
         case GW_2026_AppBid::TERMINAL_CONCURRENT_METER_READING:
         case GW_2026_AppBid::TERMINAL_CONCURRENT_METER_READING_EXT: return trl::L("终端主动并发抄表");
         case GW_2026_AppBid::TIME_SYNC: return trl::L("校时");
+        case GW_2026_AppBid::UNIDIRECTIONAL_SERVICE: return trl::L("单向业务报文");
         case GW_2026_AppBid::COMM_TEST: return trl::L("通信测试");
         case GW_2026_AppBid::EVENT_REPORT: return trl::L("事件上报");
         case GW_2026_AppBid::QUERY_SLAVE_REGISTRATION: return trl::L("查询从节点主动注册");
@@ -163,6 +165,12 @@ static QString packet_id_name(quint16 id) {
         case GW_2026_AppBid::STORAGE_DATA_SYNC_CONFIG: return trl::L("存储数据同步配置");
         case GW_2026_AppBid::AUTHENTICATION: return trl::L("认证");
         case GW_2026_AppBid::STORE_HRF_RELAY_HEARTBEAT: return trl::L("存储 HRF 中继心跳");
+        case GW_2026_AppBid::MINUTE_COLLECT_TASK_CONFIG: return trl::L("分钟采集任务配置");
+        case GW_2026_AppBid::MINUTE_COLLECT_TASK_READ: return trl::L("分钟采集任务数据读取");
+        case GW_2026_AppBid::MULTI_USER_AGGREGATE_FRAME: return trl::L("多用户应用聚合帧");
+        case GW_2026_AppBid::TEMP_ALARM_THRESHOLD_CONFIG: return trl::L("告警温度门限配置");
+        case GW_2026_AppBid::COLLECT_TASK_AGGREGATE_RW: return trl::L("采集任务数据汇聚读取/设置");
+        case GW_2026_AppBid::DATA_ITEM_AGGREGATE_READ: return trl::L("数据项抄读汇聚");
         default:     return trl::L("(未实现)");
     }
 }
@@ -1232,6 +1240,19 @@ static void add_truncated_node(QVector<MsduFieldNode>& parent, const QString& no
     parent.append(tn);
 }
 
+/// 6 字节 BCD 冻结时刻(YY-MM-DD-HH-MM-SS)→ "YY-MM-DD HH:MM:SS";非法 BCD 显示 "?"
+static QString bcd_timestamp(const QByteArray& six) {
+    if (six.size() < 6) return QString();
+    auto part = [](quint8 b) {
+        const int v = bcd2dec(b);
+        return v < 0 ? QStringLiteral("?") : QString::number(v).rightJustified(2, QChar('0'));
+    };
+    const quint8* q = reinterpret_cast<const quint8*>(six.constData());
+    return QStringLiteral("%1-%2-%3 %4:%5:%6")
+        .arg(part(q[0])).arg(part(q[1])).arg(part(q[2]))
+        .arg(part(q[3])).arg(part(q[4])).arg(part(q[5]));
+}
+
 // ================= 主解析 =================
 MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
     MsduInfo out;
@@ -2298,29 +2319,841 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
         }
     } else if (static_cast<GW_2026_MsduType>(msdu_type) == GW_2026_MsduType::APPLICATION) {
         // ---- 应用层报文:APP_BASE(4B) ----
-        quint16 packet_id = (quint16)get_bits(msdu_body, 1, 0, 16);
+        // PacketID(16b) = 高 4bit 安全机制(表2/5.1.2) + 低 12bit 业务报文 ID;
+        // 示例:0x2004=完整性保护·校时,0x3032=全面保护·传输文件数据。
+        quint16 packet_id   = (quint16)get_bits(msdu_body, 1, 0, 16);
+        quint16 business_id = packet_id & 0x0FFF;   // 低 12bit:业务报文 ID
+        quint8  sec_mode    = (quint8)(packet_id >> 12);   // 高 4bit:安全机制
+        out.business_id = business_id;
+        auto sec_mode_name = [](quint8 m) -> QString {
+            switch (m) {
+            case 0:  return trl::L("明文传输");
+            case 1:  return trl::L("数据机密性保护");
+            case 2:  return trl::L("数据完整性保护");
+            case 3:  return trl::L("数据全面保护");
+            default: return trl::L("保留");
+            }
+        };
         out.summary = trl::L("应用报文 %1 (0x%2)")
-                          .arg(packet_id_name(packet_id))
+                          .arg(packet_id_name(business_id))
                           .arg(packet_id, 4, 16, QChar('0'));
         auto& root = group(out.tree, QStringLiteral("APP"));
         add_fields(root.children, msdu_body, 0, kAppBaseSpec, kAppBaseSpecN, head_size);
         // PacketID / PortNum 字段行加注释(表 2 报文 ID 含义、报文端口号)
         for (auto& c : root.children) {
             if (c.name.startsWith(QStringLiteral("PacketID")))
-                c.value += QStringLiteral(" - %1").arg(packet_id_name(packet_id));
+                c.value += QStringLiteral(" - %1(%2)")
+                               .arg(packet_id_name(business_id))
+                               .arg(business_id, 3, 16, QChar('0'));
             else if (c.name.startsWith(QStringLiteral("PortNum"))) {
                 QString pn = app_port_name((quint8)get_bits(msdu_body, 0, 0, 8));
                 if (!pn.isEmpty())
                     c.value += QStringLiteral(" - %1").arg(pn);
             }
         }
+        // 安全机制节点(高 4bit;表2/5.1.2)
         {
-            // APP 载荷统一 hex 原文(0x0008 事件上报保留专属名,便于日后专用解析)
+            MsduFieldNode sec;
+            sec.name = trl::L("安全机制 [4b]");
+            sec.value = QStringLiteral("%1 - %2").arg(sec_mode).arg(sec_mode_name(sec_mode));
+            sec.rel_start = head_size + 1;   // PacketID 首字节高 4bit(msdu_body[1])
+            sec.rel_len   = 1;
+            root.children.append(sec);
+        }
+        // APP 载荷 = msdu_body[4:](APP_BASE 4B 之后)
+        QByteArray b = msdu_body.mid(4);
+        // msdu_body 在 body 起点 head_size + APP 头 4B
+        const int app_base = head_size + 4;
+        bool parsed = true;   // 未实现的 ID 回落为 Payload hex 原文
+        switch (static_cast<GW_2026_AppBid>(business_id)) {
+            case GW_2026_AppBid::UNIDIRECTIONAL_SERVICE: {
+                // 单向业务下发(表57):规约类型(2,0,4) + 转发数据长度(2,4,4)+(3,0,8)=12b
+                // + 报文序号(4,0,16);载荷(转发数据)自 byte6 起
+                if (b.size() < 6) { parsed = false; break; }
+                quint8 proto = (quint8)get_bits(b, 2, 0, 4);
+                quint16 dlen = (quint16)((get_bits(b, 2, 4, 4) << 8) | get_bits(b, 3, 0, 8));
+                MsduFieldNode f;
+                f.name = trl::L("转发数据的规约类型 [4b]");
+                f.value = QStringLiteral("%1 - %2").arg(proto).arg(
+                    proto == 0 ? trl::L("透明传输") :
+                    proto == 2 ? trl::L("DL/T 645—2007") :
+                    proto == 3 ? trl::L("DL/T 698.45") : trl::L("保留"));
+                f.rel_start = app_base + 2; f.rel_len = 1;
+                root.children.append(f);
+                f.name = trl::L("转发数据长度 [12b]");
+                f.value = QString::number(dlen);
+                f.rel_start = app_base + 2; f.rel_len = 2;
+                root.children.append(f);
+                f.name = trl::L("报文序号 [16b]");
+                f.value = QString::number(get_bits(b, 4, 0, 16));
+                f.rel_start = app_base + 4; f.rel_len = 2;
+                root.children.append(f);
+                f.name = trl::L("转发数据");
+                f.value = QString(b.mid(6).toHex(' '));
+                f.rel_start = app_base + 6; f.rel_len = b.size() - 6;
+                root.children.append(f);
+                break;
+            }
+            case GW_2026_AppBid::CONFIRM_DENY: {
+                // 确认/否认(表16):方向位(1,4,1) 确认位(1,5,1) + 报文序号(2,0,16)
+                MsduFieldNode f;
+                f.name = trl::L("方向位 [1b]");
+                f.value = QStringLiteral("%1 - %2").arg(get_bits(b, 1, 4, 1)).arg(
+                    get_bits(b, 1, 4, 1) ? trl::L("上行") : trl::L("下行"));
+                f.rel_start = app_base + 1; f.rel_len = 1;
+                root.children.append(f);
+                f.name = trl::L("确认位 [1b]");
+                f.value = QStringLiteral("%1 - %2").arg(get_bits(b, 1, 5, 1)).arg(
+                    get_bits(b, 1, 5, 1) ? trl::L("确认") : trl::L("否认"));
+                f.rel_start = app_base + 1; f.rel_len = 1;
+                root.children.append(f);
+                f.name = trl::L("报文序号 [16b]");
+                f.value = QString::number(get_bits(b, 2, 0, 16));
+                f.rel_start = app_base + 2; f.rel_len = 2;
+                root.children.append(f);
+                break;
+            }
+            case GW_2026_AppBid::MINUTE_COLLECT_TASK_CONFIG: {
+                // 分钟采集任务配置(表41-43):下行=报文头长度16,上行=15(无方向位);
+                // 报文头长度 6bit 跨 byte0 bits6-7 + byte1 bits0-3
+                if (b.size() < 2) { parsed = false; break; }
+                const int hdr_len = (int)get_bits(b, 0, 6, 6);
+                if (hdr_len == 16) {
+                    // 表41/42 下行:报文序号(2-5) + 任务配置信息(6+):目的MAC/任务号/
+                    // byte13(启动删除+协议类型+表类型+保留)/采集周期/数据项个数n/n×(标识4B+回复长度1B)
+                    if (b.size() < 16) { add_truncated_node(root.children, truncated_note(16, b.size())); break; }
+                    {
+                        MsduFieldNode f;
+                        f.name = trl::L("报文序号 [32b]");
+                        f.value = QString::number(get_bits(b, 2, 0, 32));
+                        f.rel_start = app_base + 2; f.rel_len = 4;
+                        root.children.append(f);
+                    }
+                    auto& cfg = group(root.children, trl::L("任务配置信息"));
+                    {
+                        MsduFieldNode f;
+                        f.name = trl::L("目的MAC地址");
+                        f.value = mac_str(get_bits(b, 6, 0, 48));
+                        f.rel_start = app_base + 6; f.rel_len = 6;
+                        cfg.children.append(f);
+                        f.name = trl::L("任务号");
+                        const int task = (quint8)b[12];
+                        f.value = QStringLiteral("%1 - %2").arg(task).arg(
+                            task == 0xFF ? trl::L("全部任务") :
+                            task <= 15   ? trl::L("有效") : trl::L("保留"));
+                        f.rel_start = app_base + 12; f.rel_len = 1;
+                        cfg.children.append(f);
+                        const quint8 b13 = (quint8)b[13];
+                        f.name = trl::L("启动/删除标志 [1b]");
+                        f.value = QStringLiteral("%1 - %2").arg(b13 & 0x1).arg(
+                            (b13 & 0x1) ? trl::L("启用") : trl::L("删除"));
+                        f.rel_start = app_base + 13; f.rel_len = 1;
+                        cfg.children.append(f);
+                        const int ptype = (b13 >> 1) & 0x7;
+                        f.name = trl::L("协议类型 [3b]");
+                        f.value = QStringLiteral("%1 - %2").arg(ptype).arg(
+                            ptype == 2 ? trl::L("DL/T 645—2007") :
+                            ptype == 3 ? trl::L("DL/T 698.45") : trl::L("保留"));
+                        f.rel_start = app_base + 13; f.rel_len = 1;
+                        cfg.children.append(f);
+                        const int mtype = (b13 >> 4) & 0x3;
+                        f.name = trl::L("表类型 [2b]");
+                        f.value = QStringLiteral("%1 - %2").arg(mtype).arg(
+                            mtype == 0 ? trl::L("单相表") :
+                            mtype == 1 ? trl::L("三相表") :
+                            mtype == 2 ? trl::L("其他表计") : trl::L("保留"));
+                        f.rel_start = app_base + 13; f.rel_len = 1;
+                        cfg.children.append(f);
+                        f.name = trl::L("采集周期 [分钟]");
+                        f.value = QString::number((quint8)b[14]);
+                        f.rel_start = app_base + 14; f.rel_len = 1;
+                        cfg.children.append(f);
+                        const int n = (quint8)b[15];
+                        f.name = trl::L("数据项个数n");
+                        f.value = QString::number(n);
+                        f.rel_start = app_base + 15; f.rel_len = 1;
+                        cfg.children.append(f);
+                        // n×(数据项标识4B + 回复长度1B);n>16 时按剩余字节尽力解析
+                        int off = 16;
+                        for (int i = 0; i < n && off + 5 <= b.size(); ++i) {
+                            auto& ig = group(cfg.children,
+                                trl::L("数据项[%1]").arg(i));
+                            MsduFieldNode f2;
+                            f2.name = trl::L("数据项标识");
+                            f2.value = QString(b.mid(off, 4).toHex(' '));
+                            f2.rel_start = app_base + off; f2.rel_len = 4;
+                            ig.children.append(f2);
+                            f2.name = trl::L("数据项回复长度");
+                            f2.value = QString::number((quint8)b[off + 4]);
+                            f2.rel_start = app_base + off + 4; f2.rel_len = 1;
+                            ig.children.append(f2);
+                            off += 5;
+                        }
+                        if (n > 0 && off + 5 > b.size() && off < b.size())
+                            add_truncated_node(cfg.children, truncated_note(off + 5, b.size()));
+                    }
+                } else if (hdr_len == 15) {
+                    // 表43 上行:报文序号(2-5) + 源MAC(6-11) + 任务号(12) +
+                    // byte13(启动删除+结果+保留) + 采集周期(14)
+                    if (b.size() < 15) { add_truncated_node(root.children, truncated_note(15, b.size())); break; }
+                    {
+                        MsduFieldNode f;
+                        f.name = trl::L("报文序号 [32b]");
+                        f.value = QString::number(get_bits(b, 2, 0, 32));
+                        f.rel_start = app_base + 2; f.rel_len = 4;
+                        root.children.append(f);
+                        f.name = trl::L("源MAC地址");
+                        f.value = mac_str(get_bits(b, 6, 0, 48));
+                        f.rel_start = app_base + 6; f.rel_len = 6;
+                        root.children.append(f);
+                        f.name = trl::L("任务号");
+                        const int task = (quint8)b[12];
+                        f.value = QStringLiteral("%1 - %2").arg(task).arg(
+                            task == 0xFF ? trl::L("全部任务") :
+                            task <= 15   ? trl::L("有效") : trl::L("保留"));
+                        f.rel_start = app_base + 12; f.rel_len = 1;
+                        root.children.append(f);
+                        const quint8 b13 = (quint8)b[13];
+                        f.name = trl::L("启动/删除标志 [1b]");
+                        f.value = QStringLiteral("%1 - %2").arg(b13 & 0x1).arg(
+                            (b13 & 0x1) ? trl::L("启用") : trl::L("删除"));
+                        f.rel_start = app_base + 13; f.rel_len = 1;
+                        root.children.append(f);
+                        f.name = trl::L("结果 [1b]");
+                        f.value = QStringLiteral("%1 - %2").arg((b13 >> 1) & 0x1).arg(
+                            ((b13 >> 1) & 0x1) ? trl::L("设置失败") : trl::L("设置成功"));
+                        f.rel_start = app_base + 13; f.rel_len = 1;
+                        root.children.append(f);
+                        f.name = trl::L("采集周期 [分钟]");
+                        f.value = QString::number((quint8)b[14]);
+                        f.rel_start = app_base + 14; f.rel_len = 1;
+                        root.children.append(f);
+                    }
+                } else {
+                    parsed = false;
+                }
+                break;
+            }
+            case GW_2026_AppBid::MINUTE_COLLECT_TASK_READ: {
+                // 分钟采集任务数据读取(表44/45):byte1 bit4 方向位(0下行/1上行)
+                if (b.size() < 1) { parsed = false; break; }
+                const bool down = get_bits(b, 1, 4, 1) == 0;
+                if (down) {
+                    // 表44 下行:报文序号(2-5) + byte6(协议类型+电表类型+保留) +
+                    // 目的MAC(7-12) + 任务号(13) + 冻结时刻(14-19)
+                    if (b.size() < 20) { add_truncated_node(root.children, truncated_note(20, b.size())); break; }
+                    MsduFieldNode f;
+                    f.name = trl::L("报文序号 [32b]");
+                    f.value = QString::number(get_bits(b, 2, 0, 32));
+                    f.rel_start = app_base + 2; f.rel_len = 4;
+                    root.children.append(f);
+                    const quint8 b6 = (quint8)b[6];
+                    const int ptype = b6 & 0x7;
+                    f.name = trl::L("协议类型 [3b]");
+                    f.value = QStringLiteral("%1 - %2").arg(ptype).arg(
+                        ptype == 2 ? trl::L("DL/T 645—2007") :
+                        ptype == 3 ? trl::L("DL/T 698.45") : trl::L("保留"));
+                    f.rel_start = app_base + 6; f.rel_len = 1;
+                    root.children.append(f);
+                    const int mtype = (b6 >> 3) & 0x3;
+                    f.name = trl::L("电表类型 [2b]");
+                    f.value = QStringLiteral("%1 - %2").arg(mtype).arg(
+                        mtype == 0 ? trl::L("单相") :
+                        mtype == 1 ? trl::L("三相") :
+                        mtype == 2 ? trl::L("其他表计") : trl::L("保留"));
+                    f.rel_start = app_base + 6; f.rel_len = 1;
+                    root.children.append(f);
+                    f.name = trl::L("目的MAC地址");
+                    f.value = mac_str(get_bits(b, 7, 0, 48));
+                    f.rel_start = app_base + 7; f.rel_len = 6;
+                    root.children.append(f);
+                    f.name = trl::L("任务号");
+                    f.value = QString::number((quint8)b[13]);
+                    f.rel_start = app_base + 13; f.rel_len = 1;
+                    root.children.append(f);
+                    f.name = trl::L("冻结时刻 [BCD]");
+                    f.value = bcd_timestamp(b.mid(14, 6));
+                    f.rel_start = app_base + 14; f.rel_len = 6;
+                    root.children.append(f);
+                } else {
+                    // 表45 上行:报文序号(2-5) + byte6(协议类型+电表类型+响应结果) +
+                    // 源MAC(7-12) + 任务号(13) + 冻结时刻(14-19) + 报文条数(20) + 数据长度(21-22) + 数据内容
+                    if (b.size() < 23) { add_truncated_node(root.children, truncated_note(23, b.size())); break; }
+                    MsduFieldNode f;
+                    f.name = trl::L("报文序号 [32b]");
+                    f.value = QString::number(get_bits(b, 2, 0, 32));
+                    f.rel_start = app_base + 2; f.rel_len = 4;
+                    root.children.append(f);
+                    const quint8 b6 = (quint8)b[6];
+                    const int ptype = b6 & 0x7;
+                    f.name = trl::L("协议类型 [3b]");
+                    f.value = QStringLiteral("%1 - %2").arg(ptype).arg(
+                        ptype == 2 ? trl::L("DL/T 645—2007") :
+                        ptype == 3 ? trl::L("DL/T 698.45") : trl::L("保留"));
+                    f.rel_start = app_base + 6; f.rel_len = 1;
+                    root.children.append(f);
+                    const int mtype = (b6 >> 3) & 0x3;
+                    f.name = trl::L("电表类型 [2b]");
+                    f.value = QStringLiteral("%1 - %2").arg(mtype).arg(
+                        mtype == 0 ? trl::L("单相") :
+                        mtype == 1 ? trl::L("三相") :
+                        mtype == 2 ? trl::L("其他表计") : trl::L("保留"));
+                    f.rel_start = app_base + 6; f.rel_len = 1;
+                    root.children.append(f);
+                    const int rslt = (b6 >> 5) & 0x7;
+                    f.name = trl::L("响应结果 [3b]");
+                    f.value = QStringLiteral("%1 - %2").arg(rslt).arg(
+                        rslt == 0 ? trl::L("响应成功") :
+                        rslt == 1 ? trl::L("任务不存在") :
+                        rslt == 2 ? trl::L("无冻结数据") :
+                        rslt == 3 ? trl::L("其他原因") : trl::L("保留"));
+                    f.rel_start = app_base + 6; f.rel_len = 1;
+                    root.children.append(f);
+                    f.name = trl::L("源MAC地址");
+                    f.value = mac_str(get_bits(b, 7, 0, 48));
+                    f.rel_start = app_base + 7; f.rel_len = 6;
+                    root.children.append(f);
+                    f.name = trl::L("任务号");
+                    f.value = QString::number((quint8)b[13]);
+                    f.rel_start = app_base + 13; f.rel_len = 1;
+                    root.children.append(f);
+                    f.name = trl::L("冻结时刻 [BCD]");
+                    f.value = bcd_timestamp(b.mid(14, 6));
+                    f.rel_start = app_base + 14; f.rel_len = 6;
+                    root.children.append(f);
+                    f.name = trl::L("报文条数");
+                    f.value = QString::number((quint8)b[20]);
+                    f.rel_start = app_base + 20; f.rel_len = 1;
+                    root.children.append(f);
+                    f.name = trl::L("数据长度 [16b]");
+                    f.value = QString::number((quint16)get_bits(b, 21, 0, 16));
+                    f.rel_start = app_base + 21; f.rel_len = 2;
+                    root.children.append(f);
+                    f.name = trl::L("数据内容");
+                    f.value = QString(b.mid(23).toHex(' '));
+                    f.rel_start = app_base + 23; f.rel_len = b.size() - 23;
+                    root.children.append(f);
+                }
+                break;
+            }
+            case GW_2026_AppBid::MULTI_USER_AGGREGATE_FRAME: {
+                // 多用户应用聚合帧(表58/59):保留(2) + 聚合帧数量(3) + DATA域
+                // n×(目的地址6B + 长度L 2B + DATA L B)
+                if (b.size() < 4) { parsed = false; break; }
+                MsduFieldNode f;
+                f.name = trl::L("保留 [8b]");
+                f.value = QString::number((quint8)b[2]);
+                f.rel_start = app_base + 2; f.rel_len = 1;
+                root.children.append(f);
+                const int n = (quint8)b[3];
+                f.name = trl::L("聚合帧数量");
+                f.value = QString::number(n);
+                f.rel_start = app_base + 3; f.rel_len = 1;
+                root.children.append(f);
+                int off = 4;
+                for (int i = 0; i < n && off + 8 <= b.size(); ++i) {
+                    auto& ag = group(root.children, trl::L("聚合帧[%1]").arg(i));
+                    const int L = (int)((quint16)((quint8)b[off + 6] | ((quint16)(quint8)b[off + 7] << 8)));
+                    MsduFieldNode f2;
+                    f2.name = trl::L("目的地址");
+                    f2.value = mac_str(get_bits(b, off, 0, 48));
+                    f2.rel_start = app_base + off; f2.rel_len = 6;
+                    ag.children.append(f2);
+                    f2.name = trl::L("长度L [16b]");
+                    f2.value = QString::number(L);
+                    f2.rel_start = app_base + off + 6; f2.rel_len = 2;
+                    ag.children.append(f2);
+                    if (off + 8 + L <= b.size()) {
+                        f2.name = trl::L("DATA");
+                        f2.value = QString(b.mid(off + 8, L).toHex(' '));
+                        f2.rel_start = app_base + off + 8; f2.rel_len = L;
+                        ag.children.append(f2);
+                    } else {
+                        add_truncated_node(ag.children, truncated_note(off + 8 + L, b.size()));
+                    }
+                    off += 8 + L;
+                }
+                if (n > 0 && off + 8 > b.size() && off < b.size())
+                    add_truncated_node(root.children, truncated_note(off + 8, b.size()));
+                break;
+            }
+            case GW_2026_AppBid::TEMP_ALARM_THRESHOLD_CONFIG: {
+                // 告警温度门限配置(表60):数据(2-3) BCD XXX.X ℃ 小端在前
+                if (b.size() < 4) { parsed = false; break; }
+                // 小端在前:bytes2-3 = [低字节][高字节],即 BCD 百位/十位在高字节
+                const quint16 raw = (quint16)((quint8)b[2] | ((quint16)(quint8)b[3] << 8));
+                // BCD XXX.X:千位百位十位个位 + 小数位 → XXX.X
+                const int bcd = ((raw >> 12) & 0xF) * 1000 + ((raw >> 8) & 0xF) * 100
+                              + ((raw >> 4) & 0xF) * 10 + (raw & 0xF);
+                MsduFieldNode f;
+                f.name = trl::L("报警门限值 [BCD XXX.X ℃]");
+                f.value = QStringLiteral("%1.%2 ℃").arg(bcd / 10).arg(bcd % 10);
+                f.rel_start = app_base + 2; f.rel_len = 2;
+                root.children.append(f);
+                break;
+            }
+            case GW_2026_AppBid::COLLECT_TASK_AGGREGATE_RW: {
+                // 采集任务数据汇聚读取/设置(表46-52)。
+                // 设置下行(表46/47):报文头长度 6;设置上行(表48):报文头长度 15;
+                // 读取下行(表49/50):报文头长度 4 + 方向位(1,4)=0;
+                // 读取上行(表51/52):报文头长度 14 + 方向位(1,4)=1 + 数据压缩标志(1,5-7)。
+                // 报文头长度 6bit 跨 byte0 bits6-7 + byte1 bits0-3。
+                if (b.size() < 2) { parsed = false; break; }
+                const int hdr_len = (int)get_bits(b, 0, 6, 6);
+                const bool dir_bit = get_bits(b, 1, 4, 1) != 0;
+                const bool set_down = hdr_len == 6;
+                const bool read_down = hdr_len == 4 && !dir_bit;
+                if (set_down) {
+                    // 表46/47 设置下行:报文序号(2-5) + 电表MAC(6-11) + 任务号(12) +
+                    // byte13(添加删除+协议类型+设备类型+任务类型+保留) + 采集周期(14) + 数据项(15+)
+                    if (b.size() < 16) { add_truncated_node(root.children, truncated_note(16, b.size())); break; }
+                    MsduFieldNode f;
+                    f.name = trl::L("报文序号 [32b]");
+                    f.value = QString::number(get_bits(b, 2, 0, 32));
+                    f.rel_start = app_base + 2; f.rel_len = 4;
+                    root.children.append(f);
+                    f.name = trl::L("电表MAC地址");
+                    f.value = mac_str(get_bits(b, 6, 0, 48));
+                    f.rel_start = app_base + 6; f.rel_len = 6;
+                    root.children.append(f);
+                    f.name = trl::L("任务号");
+                    const int task = (quint8)b[12];
+                    f.value = QStringLiteral("%1 - %2").arg(task).arg(
+                        task == 0xFF ? trl::L("全部任务") :
+                        task <= 15   ? trl::L("有效") : trl::L("保留"));
+                    f.rel_start = app_base + 12; f.rel_len = 1;
+                    root.children.append(f);
+                    const quint8 b13 = (quint8)b[13];
+                    f.name = trl::L("添加/删除标志 [1b]");
+                    f.value = QStringLiteral("%1 - %2").arg(b13 & 0x1).arg(
+                        (b13 & 0x1) ? trl::L("添加") : trl::L("删除"));
+                    f.rel_start = app_base + 13; f.rel_len = 1;
+                    root.children.append(f);
+                    const int ptype = (b13 >> 1) & 0x7;
+                    f.name = trl::L("协议类型 [3b]");
+                    f.value = QStringLiteral("%1 - %2").arg(ptype).arg(
+                        ptype == 0 ? trl::L("DL/T 645—2007") :
+                        ptype == 1 ? trl::L("DL/T 698.45") : trl::L("保留"));
+                    f.rel_start = app_base + 13; f.rel_len = 1;
+                    root.children.append(f);
+                    const int dtype = (b13 >> 4) & 0x3;
+                    f.name = trl::L("设备类型 [2b]");
+                    f.value = QStringLiteral("%1 - %2").arg(dtype).arg(
+                        dtype == 0 ? trl::L("电表") :
+                        dtype == 1 ? trl::L("模块") : trl::L("保留"));
+                    f.rel_start = app_base + 13; f.rel_len = 1;
+                    root.children.append(f);
+                    f.name = trl::L("任务类型 [1b]");
+                    f.value = QStringLiteral("%1 - %2").arg((b13 >> 6) & 0x1).arg(
+                        ((b13 >> 6) & 0x1) ? trl::L("主动上报") : trl::L("被动抄读"));
+                    f.rel_start = app_base + 13; f.rel_len = 1;
+                    root.children.append(f);
+                    f.name = trl::L("采集周期 [15s]");
+                    f.value = QString::number((quint8)b[14]);
+                    f.rel_start = app_base + 14; f.rel_len = 1;
+                    root.children.append(f);
+                    const int n = (quint8)b[15];
+                    f.name = trl::L("数据项个数n");
+                    f.value = QString::number(n);
+                    f.rel_start = app_base + 15; f.rel_len = 1;
+                    root.children.append(f);
+                    int off = 16;
+                    for (int i = 0; i < n && off + 5 <= b.size(); ++i) {
+                        auto& ig = group(root.children, trl::L("数据项[%1]").arg(i));
+                        MsduFieldNode f2;
+                        f2.name = trl::L("数据项标识");
+                        f2.value = QString(b.mid(off, 4).toHex(' '));
+                        f2.rel_start = app_base + off; f2.rel_len = 4;
+                        ig.children.append(f2);
+                        f2.name = trl::L("数据项回复长度");
+                        f2.value = QString::number((quint8)b[off + 4]);
+                        f2.rel_start = app_base + off + 4; f2.rel_len = 1;
+                        ig.children.append(f2);
+                        off += 5;
+                    }
+                    if (n > 0 && off + 5 > b.size() && off < b.size())
+                        add_truncated_node(root.children, truncated_note(off + 5, b.size()));
+                } else if (read_down) {
+                    // 表49/50 读取下行:报文序号(2-3,16b) + 冻结时标(4-9) + 抄读表个数(10) +
+                    // 每表:MAC 6B + 任务个数 1B + 任务号列表
+                    if (b.size() < 11) { add_truncated_node(root.children, truncated_note(11, b.size())); break; }
+                    MsduFieldNode f;
+                    f.name = trl::L("报文序号 [16b]");
+                    f.value = QString::number(get_bits(b, 2, 0, 16));
+                    f.rel_start = app_base + 2; f.rel_len = 2;
+                    root.children.append(f);
+                    f.name = trl::L("冻结时标 [BCD]");
+                    f.value = bcd_timestamp(b.mid(4, 6));
+                    f.rel_start = app_base + 4; f.rel_len = 6;
+                    root.children.append(f);
+                    const int n = (quint8)b[10];
+                    f.name = trl::L("抄读表个数");
+                    f.value = QString::number(n);
+                    f.rel_start = app_base + 10; f.rel_len = 1;
+                    root.children.append(f);
+                    int off = 11;
+                    for (int i = 0; i < n && off + 7 <= b.size(); ++i) {
+                        auto& mg = group(root.children, trl::L("抄读表[%1]").arg(i));
+                        MsduFieldNode f2;
+                        f2.name = trl::L("MAC地址");
+                        f2.value = mac_str(get_bits(b, off, 0, 48));
+                        f2.rel_start = app_base + off; f2.rel_len = 6;
+                        mg.children.append(f2);
+                        const int tcnt = (quint8)b[off + 6];
+                        f2.name = trl::L("任务个数");
+                        f2.value = QString::number(tcnt);
+                        f2.rel_start = app_base + off + 6; f2.rel_len = 1;
+                        mg.children.append(f2);
+                        off += 7;
+                        for (int t = 0; t < tcnt && off < b.size(); ++t, ++off) {
+                            MsduFieldNode f3;
+                            f3.name = trl::L("任务号%1").arg(t + 1);
+                            f3.value = QString::number((quint8)b[off]);
+                            f3.rel_start = app_base + off; f3.rel_len = 1;
+                            mg.children.append(f3);
+                        }
+                        if (tcnt > 0 && off > b.size())
+                            add_truncated_node(mg.children, truncated_note(off, b.size()));
+                    }
+                    if (n > 0 && off + 7 > b.size() && off < b.size())
+                        add_truncated_node(root.children, truncated_note(off + 7, b.size()));
+                } else if (hdr_len == 15) {
+                    // 表48 设置上行:报文序号(2-5) + 电表MAC(6-11) + 任务号(12) +
+                    // byte13(添加删除+结果+保留) + 采集周期(14)
+                    if (b.size() < 15) { add_truncated_node(root.children, truncated_note(15, b.size())); break; }
+                    MsduFieldNode f;
+                    f.name = trl::L("报文序号 [32b]");
+                    f.value = QString::number(get_bits(b, 2, 0, 32));
+                    f.rel_start = app_base + 2; f.rel_len = 4;
+                    root.children.append(f);
+                    f.name = trl::L("电表MAC地址");
+                    f.value = mac_str(get_bits(b, 6, 0, 48));
+                    f.rel_start = app_base + 6; f.rel_len = 6;
+                    root.children.append(f);
+                    f.name = trl::L("任务号");
+                    const int task = (quint8)b[12];
+                    f.value = QStringLiteral("%1 - %2").arg(task).arg(
+                        task == 0xFF ? trl::L("全部任务") :
+                        task <= 15   ? trl::L("有效") : trl::L("保留"));
+                    f.rel_start = app_base + 12; f.rel_len = 1;
+                    root.children.append(f);
+                    const quint8 b13 = (quint8)b[13];
+                    f.name = trl::L("添加/删除标志 [1b]");
+                    f.value = QStringLiteral("%1 - %2").arg(b13 & 0x1).arg(
+                        (b13 & 0x1) ? trl::L("添加") : trl::L("删除"));
+                    f.rel_start = app_base + 13; f.rel_len = 1;
+                    root.children.append(f);
+                    f.name = trl::L("结果 [1b]");
+                    f.value = QStringLiteral("%1 - %2").arg((b13 >> 1) & 0x1).arg(
+                        ((b13 >> 1) & 0x1) ? trl::L("设置失败") : trl::L("设置成功"));
+                    f.rel_start = app_base + 13; f.rel_len = 1;
+                    root.children.append(f);
+                    f.name = trl::L("采集周期 [15s]");
+                    f.value = QString::number((quint8)b[14]);
+                    f.rel_start = app_base + 14; f.rel_len = 1;
+                    root.children.append(f);
+                } else if (dir_bit && hdr_len == 14) {
+                    // 表51/52 读取上行:byte1(方向位+数据压缩标志) + 报文序号(2-3) +
+                    // 冻结时标(4-9) + CRC16(10-11) + 响应数据整体长度(12-13) + 电表响应数据(14+)
+                    if (b.size() < 14) { add_truncated_node(root.children, truncated_note(14, b.size())); break; }
+                    const int comp = (int)get_bits(b, 1, 5, 3);
+                    MsduFieldNode f;
+                    f.name = trl::L("数据压缩标志 [3b]");
+                    f.value = QStringLiteral("%1 - %2").arg(comp).arg(
+                        comp == 0 ? trl::L("不启用") :
+                        comp == 1 ? trl::L("LZ4算法") :
+                        comp == 2 ? trl::L("LZMA") : trl::L("保留"));
+                    f.rel_start = app_base + 1; f.rel_len = 1;
+                    root.children.append(f);
+                    f.name = trl::L("报文序号 [16b]");
+                    f.value = QString::number(get_bits(b, 2, 0, 16));
+                    f.rel_start = app_base + 2; f.rel_len = 2;
+                    root.children.append(f);
+                    f.name = trl::L("冻结时标 [BCD]");
+                    f.value = bcd_timestamp(b.mid(4, 6));
+                    f.rel_start = app_base + 4; f.rel_len = 6;
+                    root.children.append(f);
+                    // CRC16 校验(表51:范围从响应数据长度到数据结束,即 byte12 起到末尾)
+                    {
+                        const quint16 stored = (quint16)((quint8)b[10] | ((quint16)(quint8)b[11] << 8));
+                        const int crc_range_start = 12;   // 响应数据整体长度 + 电表响应数据
+                        const int crc_len = b.size() - crc_range_start;
+                        quint16 calc = 0;
+                        if (crc_len > 0)
+                            calc = crc16_modbus(reinterpret_cast<const quint8*>(b.constData()) + crc_range_start, crc_len);
+                        f.name = trl::L("CRC16校验 [MODBUS]");
+                        f.value = QStringLiteral("0x%1 %2")
+                            .arg(stored, 4, 16, QChar('0'))
+                            .arg(stored == calc ? QStringLiteral("OK") : QStringLiteral("FAIL"));
+                        f.rel_start = app_base + 10; f.rel_len = 2;
+                        root.children.append(f);
+                    }
+                    f.name = trl::L("响应数据整体长度 [16b]");
+                    f.value = QString::number((quint16)((quint8)b[12] | ((quint16)(quint8)b[13] << 8)));
+                    f.rel_start = app_base + 12; f.rel_len = 2;
+                    root.children.append(f);
+                    if (comp == 0 && b.size() > 14) {
+                        // 未压缩:按表52 逐电表解析 电表N响应(协议/设备类型/MAC/任务个数/任务响应)
+                        int off = 14;
+                        int mi = 0;
+                        while (off + 8 <= b.size()) {
+                            auto& mg = group(root.children, trl::L("电表[%1]响应").arg(mi));
+                            const quint8 b0 = (quint8)b[off];
+                            MsduFieldNode f2;
+                            const int ptype = b0 & 0xF;
+                            f2.name = trl::L("协议类型 [4b]");
+                            f2.value = QStringLiteral("%1 - %2").arg(ptype).arg(
+                                ptype == 0 ? trl::L("DL/T 645—2007") :
+                                ptype == 1 ? trl::L("DL/T 698.45") : trl::L("保留"));
+                            f2.rel_start = app_base + off; f2.rel_len = 1;
+                            mg.children.append(f2);
+                            f2.name = trl::L("设备类型 [1b]");
+                            f2.value = QStringLiteral("%1 - %2").arg((b0 >> 4) & 0x1).arg(
+                                ((b0 >> 4) & 0x1) ? trl::L("模块") : trl::L("电表"));
+                            f2.rel_start = app_base + off; f2.rel_len = 1;
+                            mg.children.append(f2);
+                            f2.name = trl::L("电表MAC地址");
+                            f2.value = mac_str(get_bits(b, off + 1, 0, 48));
+                            f2.rel_start = app_base + off + 1; f2.rel_len = 6;
+                            mg.children.append(f2);
+                            const int tcnt = (quint8)b[off + 7];
+                            f2.name = trl::L("任务个数");
+                            f2.value = QString::number(tcnt);
+                            f2.rel_start = app_base + off + 7; f2.rel_len = 1;
+                            mg.children.append(f2);
+                            off += 8;
+                            bool trunc = false;
+                            for (int t = 0; t < tcnt; ++t) {
+                                if (off + 2 > b.size()) { trunc = true; break; }
+                                auto& tg = group(mg.children, trl::L("任务[%1]响应").arg(t));
+                                MsduFieldNode f3;
+                                f3.name = trl::L("任务号");
+                                f3.value = QString::number((quint8)b[off]);
+                                f3.rel_start = app_base + off; f3.rel_len = 1;
+                                tg.children.append(f3);
+                                const int rslt = (quint8)b[off + 1];
+                                f3.name = trl::L("响应结果");
+                                f3.value = QStringLiteral("%1 - %2").arg(rslt).arg(
+                                    rslt == 0 ? trl::L("响应成功") :
+                                    rslt == 1 ? trl::L("任务不存在") :
+                                    rslt == 2 ? trl::L("无冻结数据") : trl::L("保留"));
+                                f3.rel_start = app_base + off + 1; f3.rel_len = 1;
+                                tg.children.append(f3);
+                                off += 2;
+                                // 数据项循环:每项 = 长度1B + 数据(标识+数据)。
+                                // 表52 未给任务内数据项个数,且结果非 0(任务不存在/无冻结
+                                // 数据)时任务后无数据项;结果为 0 时按首项尽力解析(限界:
+                                // 后续任务号/表头以任务数与表结构为界),多余项不误读。
+                                if (rslt == 0 && off < b.size()) {
+                                    const int ilen = (quint8)b[off];
+                                    f3.name = trl::L("数据项1长度");
+                                    f3.value = QString::number(ilen);
+                                    f3.rel_start = app_base + off; f3.rel_len = 1;
+                                    tg.children.append(f3);
+                                    if (off + 1 + ilen <= b.size()) {
+                                        f3.name = trl::L("数据项1数据");
+                                        f3.value = QString(b.mid(off + 1, ilen).toHex(' '));
+                                        f3.rel_start = app_base + off + 1; f3.rel_len = ilen;
+                                        tg.children.append(f3);
+                                        off += 1 + ilen;
+                                    } else {
+                                        add_truncated_node(tg.children, truncated_note(off + 1 + ilen, b.size()));
+                                        off = b.size();
+                                        break;
+                                    }
+                                }
+                            }
+                            if (trunc) {
+                                add_truncated_node(mg.children, truncated_note(off + 2, b.size()));
+                                off = b.size();
+                            }
+                            ++mi;
+                        }
+                    } else if (comp != 0 && b.size() > 14) {
+                        // 压缩载荷:仅标注算法,不做解压(无 LZ4/LZMA 依赖)
+                        MsduFieldNode f2;
+                        f2.name = trl::L("电表响应数据(压缩)");
+                        f2.value = QStringLiteral("%1 - %2")
+                                       .arg(QString(b.mid(14).toHex(' ')))
+                                       .arg(comp == 1 ? trl::L("LZ4算法") : trl::L("LZMA"));
+                        f2.rel_start = app_base + 14; f2.rel_len = b.size() - 14;
+                        root.children.append(f2);
+                    }
+                } else {
+                    parsed = false;
+                }
+                break;
+            }
+            case GW_2026_AppBid::DATA_ITEM_AGGREGATE_READ: {
+                // 数据项抄读汇聚(表53-56)。下行(表53/54):报文序号(2-3) + 冻结时标(4-9) +
+                // 抄读表个数(10) + 每表:MAC 6B + 数据项个数 1B + n×数据项标识 1B;
+                // 上行(表55/56):同 0x00E7 读取上行结构(方向位+压缩标志+序号+时标+CRC16+长度+响应)。
+                // 表55 报文头长度标注 12 与字段布局 14 字节不一致——按字段顺序解析,
+                // 上下行以方向位(1,4)区分,不依赖报文头长度。
+                if (b.size() < 2) { parsed = false; break; }
+                const bool dir_bit = get_bits(b, 1, 4, 1) != 0;
+                if (!dir_bit) {
+                    // 表53/54 下行
+                    if (b.size() < 11) { add_truncated_node(root.children, truncated_note(11, b.size())); break; }
+                    MsduFieldNode f;
+                    f.name = trl::L("报文序号 [16b]");
+                    f.value = QString::number(get_bits(b, 2, 0, 16));
+                    f.rel_start = app_base + 2; f.rel_len = 2;
+                    root.children.append(f);
+                    f.name = trl::L("冻结时标 [BCD]");
+                    f.value = bcd_timestamp(b.mid(4, 6));
+                    f.rel_start = app_base + 4; f.rel_len = 6;
+                    root.children.append(f);
+                    const int n = (quint8)b[10];
+                    f.name = trl::L("抄读表个数");
+                    f.value = QString::number(n);
+                    f.rel_start = app_base + 10; f.rel_len = 1;
+                    root.children.append(f);
+                    int off = 11;
+                    for (int i = 0; i < n && off + 7 <= b.size(); ++i) {
+                        auto& mg = group(root.children, trl::L("抄读表[%1]").arg(i));
+                        MsduFieldNode f2;
+                        f2.name = trl::L("MAC地址");
+                        f2.value = mac_str(get_bits(b, off, 0, 48));
+                        f2.rel_start = app_base + off; f2.rel_len = 6;
+                        mg.children.append(f2);
+                        const int icnt = (quint8)b[off + 6];
+                        f2.name = trl::L("数据项个数");
+                        f2.value = QString::number(icnt);
+                        f2.rel_start = app_base + off + 6; f2.rel_len = 1;
+                        mg.children.append(f2);
+                        off += 7;
+                        for (int t = 0; t < icnt && off < b.size(); ++t, ++off) {
+                            MsduFieldNode f3;
+                            f3.name = trl::L("数据项标识%1").arg(t + 1);
+                            f3.value = QString::number((quint8)b[off]);
+                            f3.rel_start = app_base + off; f3.rel_len = 1;
+                            mg.children.append(f3);
+                        }
+                        if (icnt > 0 && off > b.size())
+                            add_truncated_node(mg.children, truncated_note(off, b.size()));
+                    }
+                    if (n > 0 && off + 7 > b.size() && off < b.size())
+                        add_truncated_node(root.children, truncated_note(off + 7, b.size()));
+                } else if (dir_bit) {
+                    // 表55/56 上行:byte1(方向位+数据压缩标志) + 报文序号(2-3) +
+                    // 冻结时标(4-9) + CRC16(10-11) + 响应数据整体长度(12-13) + 电表响应(14+)
+                    if (b.size() < 14) { add_truncated_node(root.children, truncated_note(14, b.size())); break; }
+                    const int comp = (int)get_bits(b, 1, 5, 3);
+                    MsduFieldNode f;
+                    f.name = trl::L("数据压缩标志 [3b]");
+                    f.value = QStringLiteral("%1 - %2").arg(comp).arg(
+                        comp == 0 ? trl::L("不启用") :
+                        comp == 1 ? trl::L("LZ4算法") :
+                        comp == 2 ? trl::L("LZMA") : trl::L("保留"));
+                    f.rel_start = app_base + 1; f.rel_len = 1;
+                    root.children.append(f);
+                    f.name = trl::L("报文序号 [16b]");
+                    f.value = QString::number(get_bits(b, 2, 0, 16));
+                    f.rel_start = app_base + 2; f.rel_len = 2;
+                    root.children.append(f);
+                    f.name = trl::L("冻结时标 [BCD]");
+                    f.value = bcd_timestamp(b.mid(4, 6));
+                    f.rel_start = app_base + 4; f.rel_len = 6;
+                    root.children.append(f);
+                    {
+                        const quint16 stored = (quint16)((quint8)b[10] | ((quint16)(quint8)b[11] << 8));
+                        const int crc_range_start = 12;
+                        const int crc_len = b.size() - crc_range_start;
+                        quint16 calc = 0;
+                        if (crc_len > 0)
+                            calc = crc16_modbus(reinterpret_cast<const quint8*>(b.constData()) + crc_range_start, crc_len);
+                        f.name = trl::L("CRC16校验 [MODBUS]");
+                        f.value = QStringLiteral("0x%1 %2")
+                            .arg(stored, 4, 16, QChar('0'))
+                            .arg(stored == calc ? QStringLiteral("OK") : QStringLiteral("FAIL"));
+                        f.rel_start = app_base + 10; f.rel_len = 2;
+                        root.children.append(f);
+                    }
+                    f.name = trl::L("响应数据整体长度 [16b]");
+                    f.value = QString::number((quint16)((quint8)b[12] | ((quint16)(quint8)b[13] << 8)));
+                    f.rel_start = app_base + 12; f.rel_len = 2;
+                    root.children.append(f);
+                    if (comp == 0 && b.size() > 14) {
+                        // 表56 未压缩:电表N响应 = byte0(协议/设备类型) + MAC(1-6) + 数据项个数(7)
+                        // + n×(长度1B + 数据)
+                        int off = 14;
+                        int mi = 0;
+                        while (off + 8 <= b.size()) {
+                            auto& mg = group(root.children, trl::L("电表[%1]响应").arg(mi));
+                            const quint8 b0 = (quint8)b[off];
+                            MsduFieldNode f2;
+                            const int ptype = b0 & 0xF;
+                            f2.name = trl::L("协议类型 [4b]");
+                            f2.value = QStringLiteral("%1 - %2").arg(ptype).arg(
+                                ptype == 0 ? trl::L("DL/T 645—2007") :
+                                ptype == 1 ? trl::L("DL/T 698.45") : trl::L("保留"));
+                            f2.rel_start = app_base + off; f2.rel_len = 1;
+                            mg.children.append(f2);
+                            f2.name = trl::L("设备类型 [1b]");
+                            f2.value = QStringLiteral("%1 - %2").arg((b0 >> 4) & 0x1).arg(
+                                ((b0 >> 4) & 0x1) ? trl::L("模块") : trl::L("电表"));
+                            f2.rel_start = app_base + off; f2.rel_len = 1;
+                            mg.children.append(f2);
+                            f2.name = trl::L("电表MAC地址");
+                            f2.value = mac_str(get_bits(b, off + 1, 0, 48));
+                            f2.rel_start = app_base + off + 1; f2.rel_len = 6;
+                            mg.children.append(f2);
+                            const int icnt = (quint8)b[off + 7];
+                            f2.name = trl::L("数据项个数");
+                            f2.value = QString::number(icnt);
+                            f2.rel_start = app_base + off + 7; f2.rel_len = 1;
+                            mg.children.append(f2);
+                            off += 8;
+                            bool trunc = false;
+                            for (int t = 0; t < icnt; ++t) {
+                                if (off + 1 > b.size()) { trunc = true; break; }
+                                const int ilen = (quint8)b[off];
+                                MsduFieldNode f3;
+                                f3.name = trl::L("数据项%1长度").arg(t + 1);
+                                f3.value = QString::number(ilen);
+                                f3.rel_start = app_base + off; f3.rel_len = 1;
+                                mg.children.append(f3);
+                                if (off + 1 + ilen <= b.size()) {
+                                    f3.name = trl::L("数据项%1数据").arg(t + 1);
+                                    f3.value = QString(b.mid(off + 1, ilen).toHex(' '));
+                                    f3.rel_start = app_base + off + 1; f3.rel_len = ilen;
+                                    mg.children.append(f3);
+                                    off += 1 + ilen;
+                                } else {
+                                    add_truncated_node(mg.children, truncated_note(off + 1 + ilen, b.size()));
+                                    off = b.size();
+                                    trunc = true;
+                                    break;
+                                }
+                            }
+                            if (trunc && off < b.size())
+                                add_truncated_node(mg.children, truncated_note(off, b.size()));
+                            ++mi;
+                        }
+                    } else if (comp != 0 && b.size() > 14) {
+                        MsduFieldNode f2;
+                        f2.name = trl::L("电表响应数据(压缩)");
+                        f2.value = QStringLiteral("%1 - %2")
+                                       .arg(QString(b.mid(14).toHex(' ')))
+                                       .arg(comp == 1 ? trl::L("LZ4算法") : trl::L("LZMA"));
+                        f2.rel_start = app_base + 14; f2.rel_len = b.size() - 14;
+                        root.children.append(f2);
+                    }
+                }
+                break;
+            }
+            default:
+                parsed = false;
+                break;
+        }
+        if (!parsed) {
+            // 未实现/未识别 ID:APP 载荷统一 hex 原文(0x0008 事件上报保留专属名)
             MsduFieldNode raw;
-            raw.name = (static_cast<GW_2026_AppBid>(packet_id) == GW_2026_AppBid::EVENT_REPORT)
+            raw.name = (business_id == static_cast<quint16>(GW_2026_AppBid::EVENT_REPORT))
                 ? QStringLiteral("EventPacket Payload")
                 : QStringLiteral("Payload");
-            raw.value = QString(msdu_body.mid(4).toHex(' '));
+            raw.value = QString(b.toHex(' '));
             raw.rel_start = head_size + 4;   // msdu_body 在 body 起点 head_size + APP 头 4B
             raw.rel_len   = msdu_body.size() - 4;
             root.children.append(raw);

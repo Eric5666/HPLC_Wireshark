@@ -167,6 +167,12 @@ p_protocol_gw_gw2026_p6_agg_probe() {   # V6 §6.4.6 聚合 MAC 帧拆分(逐子
     run gw2026-p6-agg 120 "$B" "$(np "$UT/protocol-gw/gw2026-p6-agg-probe/gw2026_p6_agg.bin")" \
         && has "RESULT: ALL PASS"
 }
+p_protocol_gw_gw2026_app_fieldtrees_probe() {   # GW_2026 应用层字段树(7 新业务 ID)+ PacketID 安全机制掩码
+    build protocol-gw/gw2026-app-fieldtrees-probe || return 1
+    local B="$UT/protocol-gw/gw2026-app-fieldtrees-probe/build/gw2026_app_fieldtrees_probe"
+    [ -x "$B" ] || B="$B.exe"
+    run gw2026-app-fieldtrees 120 "$B" && has "RESULT: ALL PASS"
+}
 
 # ---- protocol-nw ----
 p_protocol_nw_coord_probe() {   # NW_2021 COORD/版本分布统计(入库抓包)
