@@ -570,8 +570,9 @@ void GW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
         {
             if (e.meta.is_rf) {
                 // 表19:保留(4,0,2) / RxPBNum(4,2,2) / RxStatus(4,4,4)
+                const quint8* raw = reinterpret_cast<const quint8*>(e.raw_bytes.constData());
                 tree_add_bit_field(ack, "Reserved",
-                    QString::number(0), 4, 0, 2);
+                    QString::number((quint8)get_bits_unchecked(raw, 4, 0, 2)), 4, 0, 2);
                 const quint8 pn = e.mpdu.ack_rx_pb_num;
                 tree_add_bit_field(ack, "RxPBNum",
                     QStringLiteral("%1 (%2 PB)").arg(pn).arg(pn + 1), 4, 2, 2);
@@ -668,10 +669,17 @@ void GW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
     }
     case GW_2026_FrameType::COORD: {
         auto* coord = tree_add_item(root, "COORD", "");
+        // 表16:持续(4,0,16)ms / 带宽开始偏移(6,0,16)ms / 邻网号(8,0,16) /
+        // 保留(10,0,8) / 本网信道(11,0,8) / Option(12,0,2) / 保留(12,2,2)
         tree_add_bit_field(coord, "TimeDuration", QStringLiteral("%1 ms").arg(e.mpdu.coord_duration), 4, 0, 16);
-        tree_add_bit_field(coord, "NextTimeSlotShift", QStringLiteral("%1 ms").arg(e.mpdu.coord_shift), 6, 0, 16);
+        tree_add_bit_field(coord, "BandwidthStartOffset", QStringLiteral("%1 ms").arg(e.mpdu.coord_shift), 6, 0, 16);
         tree_add_bit_field(coord, "NeighbourNID", QStringLiteral("0x%1")
             .arg(e.mpdu.coord_neighbour_nid, 4, 16, QChar('0')), 8, 0, 16);
+        {
+            const quint8* raw = reinterpret_cast<const quint8*>(e.raw_bytes.constData());
+            tree_add_bit_field(coord, "RSV",
+                QString::number((quint8)get_bits_unchecked(raw, 10, 0, 8)), 10, 0, 8);
+        }
         tree_add_bit_field(coord, "NetRfChannel", QString::number(e.mpdu.coord_rf_channel), 11, 0, 8);
         tree_add_bit_field(coord, "NetRfOption", QString::number(e.mpdu.coord_rsv0 & 0x3), 12, 0, 2);
         tree_add_bit_field(coord, "RSV", QString::number((e.mpdu.coord_rsv0 >> 2) & 0x3), 12, 2, 2);

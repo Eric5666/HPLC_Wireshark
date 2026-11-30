@@ -737,12 +737,11 @@ f.ar_vendor = ProtoField.bytes ("gw_2026.assoc_req.vendor", T("厂家自定义�
 f.ar_boot_reason = ProtoField.uint8 ("gw_2026.assoc_req.boot_reason", T("系统启动原因", "Boot Reason"), base.DEC, boot_reason_vals)
 f.ar_boot_ver = ProtoField.uint8 ("gw_2026.assoc_req.boot_ver", T("BOOT版本号", "BOOT Version"), base.DEC)
 f.ar_soft_ver = ProtoField.uint16 ("gw_2026.assoc_req.soft_ver", T("软件版本号(BCD)", "Software Version (BCD)"), base.HEX)
-f.ar_ver_time = ProtoField.uint16 ("gw_2026.assoc_req.ver_time", T("版本时间(BIN)", "Version Time (BIN)"), base.HEX)
 f.ar_ver_year = ProtoField.uint16 ("gw_2026.assoc_req.ver_year", T("版本年份", "Version Year"), base.DEC)
 f.ar_ver_month = ProtoField.uint8 ("gw_2026.assoc_req.ver_month", T("版本月份", "Version Month"), base.DEC)
 f.ar_ver_day = ProtoField.uint8 ("gw_2026.assoc_req.ver_day", T("版本日期", "Version Day"), base.DEC)
 f.ar_vendor_code = ProtoField.string ("gw_2026.assoc_req.vendor_code", T("厂商代码(ASCII)", "Vendor Code (ASCII)"))
-f.ar_chip_code = ProtoField.uint16 ("gw_2026.assoc_req.chip_code", T("芯片代码(ASCII)", "Chip Code (ASCII)"), base.DEC)
+f.ar_chip_code = ProtoField.uint16 ("gw_2026.assoc_req.chip_code", T("芯片代码", "Chip Code"), base.DEC)
 f.ar_hard_rst = ProtoField.uint16 ("gw_2026.assoc_req.hard_rst", T("硬复位累积次数", "Hard Reset Count"), base.DEC)
 f.ar_soft_rst = ProtoField.uint16 ("gw_2026.assoc_req.soft_rst", T("软复位累积次数", "Soft Reset Count"), base.DEC)
 f.ar_proxy_type = ProtoField.uint8 ("gw_2026.assoc_req.proxy_type", T("代理类型", "Proxy Type"), base.DEC, proxy_type_vals)
@@ -842,14 +841,14 @@ f.li_sta_cnt = ProtoField.uint16 ("gw_2026.leave.sta_cnt", T("站点总数", "ST
 f.li_delay = ProtoField.uint16 ("gw_2026.leave.delay", T("延迟时间(秒)", "Delay Time (s)"), base.DEC)
 f.li_sta_mac = ProtoField.ether ("gw_2026.leave.sta_mac", T("站点MAC地址", "STA MAC Address"))
 
--- 心跳检测 (表94)
+-- 心跳检测 (表55)
 f.hb_ostei = ProtoField.uint16 ("gw_2026.hb.ostei", T("原始源TEI", "Original Source TEI"), base.DEC)
 f.hb_max_disc_tei = ProtoField.uint16 ("gw_2026.hb.max_disc_tei", T("发现站点数最大的站点TEI", "Max Discovery STA TEI"), base.DEC)
 f.hb_max_disc_cnt = ProtoField.uint16 ("gw_2026.hb.max_disc_cnt", T("最大的发现站点数", "Max Discovery STA Count"), base.DEC)
 f.hb_bitmap_size = ProtoField.uint16 ("gw_2026.hb.bitmap_size", T("位图大小(字节)", "Bitmap Size (bytes)"), base.DEC)
 f.hb_disc_bmp = ProtoField.bytes ("gw_2026.hb.disc_bmp", T("发现站点位图", "Discovery STA Bitmap"), base.NONE)
 
--- 发现列表 (表95-99)
+-- 发现列表 (表56, 无线 表84)
 f.dl_tei = ProtoField.uint16 ("gw_2026.dl.tei", T("TEI", "TEI"), base.DEC)
 f.dl_proxy_tei = ProtoField.uint16 ("gw_2026.dl.proxy_tei", T("代理TEI", "Proxy TEI"), base.DEC)
 f.dl_role = ProtoField.uint8 ("gw_2026.dl.role", T("角色", "Role"), base.DEC, role_vals, 0x0F)
@@ -872,14 +871,14 @@ f.dl_disc_bmp = ProtoField.bytes ("gw_2026.dl.disc_bmp", T("发现站点列表�
 f.dl_rcv_cnt = ProtoField.uint8 ("gw_2026.dl.rcv_cnt", T("接收发现列表数", "Received Discovery List Count"), base.DEC)
 f.dl_rcv_item = ProtoField.string ("gw_2026.dl.rcv_item", T("接收发现列表数(按TEI)", "Received Discovery List Count (by TEI)"))
 
--- 通信成功率上报 (表100-101)
+-- 通信成功率上报 (表71-72)
 f.sr_tei = ProtoField.uint16 ("gw_2026.sr.tei", T("TEI", "TEI"), base.DEC)
 f.sr_sta_cnt = ProtoField.uint16 ("gw_2026.sr.sta_cnt", T("站点总数", "STA Count"), base.DEC)
 f.sr_sta_tei = ProtoField.uint16 ("gw_2026.sr.sta_tei", T("站点TEI", "STA TEI"), base.DEC)
 f.sr_down_rate = ProtoField.uint8 ("gw_2026.sr.down_rate", T("下行通信成功率(%)", "Downlink Comm Rate (%)"), base.DEC)
 f.sr_up_rate = ProtoField.uint8 ("gw_2026.sr.up_rate", T("上行通信成功率(%)", "Uplink Comm Rate (%)"), base.DEC)
 
--- 网络冲突上报 (表102-103)
+-- 网络冲突上报 (表73-74)
 f.ncr_cco_mac = ProtoField.ether ("gw_2026.ncr.cco_mac", T("CCO MAC地址", "CCO MAC Address"))
 f.ncr_nbr_cnt = ProtoField.uint8 ("gw_2026.ncr.nbr_cnt", T("邻居网络个数", "Neighbor Network Count"), base.DEC)
 f.ncr_nid_width = ProtoField.uint8 ("gw_2026.ncr.nid_width", T("网络号字节宽度", "Network ID Byte Width"), base.DEC)
@@ -1091,7 +1090,7 @@ gw.fields = {
     f.mme_gc_proxy_tei, f.mme_gc_rsv, f.mme_gc_num, f.mme_gc_tei,
     f.ar_sta_mac, f.ar_proxy_tei, f.ar_link_type, f.ar_phase, f.ar_phase_alt1, f.ar_phase_alt2, f.ar_dev_type,
     f.ar_mac_type, f.ar_module, f.ar_assoc_rand, f.ar_vendor,
-    f.ar_boot_reason, f.ar_boot_ver, f.ar_soft_ver, f.ar_ver_time,
+    f.ar_boot_reason, f.ar_boot_ver, f.ar_soft_ver,
     f.ar_ver_year, f.ar_ver_month, f.ar_ver_day,
     f.ar_vendor_code, f.ar_chip_code, f.ar_hard_rst, f.ar_soft_rst,
     f.ar_proxy_type, f.ar_e2e_seq, f.ar_mgmt_id,
@@ -1822,8 +1821,8 @@ local function dissect_assoc_req(tvb, tree, off)
     tree:add(f.ar_boot_reason, tvb(vp, 1))
     tree:add(f.ar_boot_ver, tvb(vp+1, 1))
     add_le(tree, f.ar_soft_ver, tvb, vp+2, 2)
-    add_le(tree, f.ar_ver_time, tvb, vp+4, 2)
-    -- 表42: 版本时间拆 年(0,0-6,7bit) + 月(0,7+1,0-2,4bit) + 日(1,3-7,5bit)
+    -- 表42: 版本时间拆 年(0,0-6,7bit) + 月(0,7+1,0-2,4bit) + 日(1,3-7,5bit);
+    -- V6 L-4 要求拆分显示,不渲染整体 16bit 原始值
     add_val(tree, f.ar_ver_year, tvb, vp+4, 1, read_bits(tvb, (vp+4)*8, 7))
     add_val(tree, f.ar_ver_month, tvb, vp+4, 2, read_bits(tvb, (vp+4)*8 + 7, 4))
     add_val(tree, f.ar_ver_day, tvb, vp+5, 1, read_bits(tvb, (vp+4)*8 + 11, 5))
@@ -1979,7 +1978,7 @@ local function dissect_leave(tvb, tree, off)
     end
 end
 
--- 心跳检测 (表94)
+-- 心跳检测 (表55)
 local function dissect_heartbeat(tvb, tree, off)
     add_val(tree, f.hb_ostei, tvb, off, 2, read_bits(tvb, off*8, 12))
     add_val(tree, f.hb_max_disc_tei, tvb, off+2, 2, read_bits(tvb, (off+2)*8, 12))
@@ -1989,7 +1988,7 @@ local function dissect_heartbeat(tvb, tree, off)
     dissect_tei_bitmap(tvb, tree, off+8, bmp_size, f.hb_disc_bmp, T("发现站点位图", "Discovery STA Bitmap"), "Discovery STA Bitmap")
 end
 
--- 发现列表 (表95)
+-- 发现列表 (表57, 无线 表85)
 local function dissect_disc_list(tvb, tree, off)
     local tei = read_bits(tvb, off*8, 12)
     add_val(tree, f.dl_tei, tvb, off, 2, tei)
@@ -2208,19 +2207,19 @@ local function dissect_rfccr(tvb, tree, off)
     end
 end
 
--- 无线/载波发现列表 (表84/表62, 单跳帧消息类型0/2)
--- carrier=false: 无线版,组合表 表95(非位图 0-9)/表103(位图 0-10),无 BRU 变体
--- carrier=true : 载波版,组合表 表68(0-10)/表77(0-11),combo10/11 含 BRUSNR32(表64)
-local rfdl_combo_nonbitmap = {  -- {rcv,snr,rssi,bru} 位宽(表95/表68)
+-- 无线/载波发现列表 (表84/表56, 单跳帧消息类型0/2)
+-- carrier=false: 无线版,组合表 表88(非位图 0-9)/表96(位图 0-10),无 BRU 变体
+-- carrier=true : 载波版,组合表 表62(0-10)/表70(0-11),combo10/11 含 BRUSNR32(表65)
+local rfdl_combo_nonbitmap = {  -- {rcv,snr,rssi,bru} 位宽(表88/表62)
     {8,0,0,0},{0,4,0,0},{0,0,8,0},{0,0,4,0},{8,4,0,0},
     {6,0,6,0},{0,6,6,0},{8,6,6,0},{0,4,4,0},{8,0,4,0},{0,0,0,32},
 }
-local rfdl_combo_bitmap = {     -- (表103/表77)
+local rfdl_combo_bitmap = {     -- (表96/表70)
     {8,0,0,0},{0,4,0,0},{0,0,8,0},{0,0,4,0},{8,4,0,0},
     {8,0,8,0},{0,6,6,0},{8,6,6,0},{8,4,4,0},{0,4,4,0},{8,0,4,0},{0,0,0,32},
 }
 local function rfdl_db_str(v32)
-    -- 表64: 32bit = 8×4bit BRU SNR, -10~35dB 3dB 步进(0 → -10dB)
+    -- 表65: 32bit = 8×4bit BRU SNR, -10~35dB 3dB 步进(0 → -10dB)
     local parts = {}
     for b = 0, 7 do
         local v = math.floor(v32 / 2 ^ (4 * b)) % 0x10
@@ -2353,13 +2352,13 @@ local function dissect_rfdl_ie_content(tree, tvb, pos, elen, ie_type, carrier)
                 it:add(f.rfdl_route_type, tvb(p+1, 1))
             end
         elseif ie_type == 2 then
-            -- 邻居信道信息非位图版(表94/67 + 组合表 表95/表68)
+            -- 邻居信道信息非位图版(表87/表61 + 组合表 表88/表62)
             local combo = band(tvb(pos, 1):uint(), 0x0F)
             local tbl = carrier and rfdl_combo_nonbitmap or rfdl_combo_nonbitmap
             local max_combo = carrier and 10 or 9
             local ct = tree:add(f.rfdl_combo, tvb(pos, 1))
             if combo <= max_combo then
-                -- 表94/67 头语义:TEI 12b + Rcv/SNR/RSSI/BRUSNR 按组合类型附加
+                -- 表87/61 头语义:TEI 12b + Rcv/SNR/RSSI/BRUSNR 按组合类型附加
                 local cb0 = tbl[combo+1]
                 local entry = 12 + cb0[1] + cb0[2] + cb0[3] + cb0[4]
                 local sem = "TEI"
@@ -2372,7 +2371,7 @@ local function dissect_rfdl_ie_content(tree, tvb, pos, elen, ie_type, carrier)
                 ct:append_text(T(" (保留)", " (Reserved)"))
             end
             if combo > max_combo then return end
-            -- 表94/67 头:保留(0,4-7,4b)
+            -- 表87/61 头:保留(0,4-7,4b)
             tree:add(gw, tvb(pos, 1), T("RSV [4b]", "RSV [4b]"))
             local cb = tbl[combo+1]
             local entry_bits = 12 + cb[1] + cb[2] + cb[3] + cb[4]
@@ -2384,14 +2383,14 @@ local function dissect_rfdl_ie_content(tree, tvb, pos, elen, ie_type, carrier)
                 i = i + 1
             end
         elseif ie_type == 3 then
-            -- 邻居信道信息位图版(表102/76 + 组合表 表103/表77)
+            -- 邻居信道信息位图版(表95/表69 + 组合表 表96/表70)
             -- 组: 起始TEI 12b + 保留4b + 位图大小1B + 位图L B + 逐置位邻居条目
             local combo = band(tvb(pos, 1):uint(), 0x0F)
             local tbl = carrier and rfdl_combo_bitmap or rfdl_combo_bitmap
             local max_combo = carrier and 11 or 10
             local ct = tree:add(f.rfdl_combo, tvb(pos, 1))
             if combo <= max_combo then
-                -- 表102/76 头语义:Rcv/SNR/RSSI/BRUSNR 按组合类型附加(无 TEI,位图定位)
+                -- 表95/69 头语义:Rcv/SNR/RSSI/BRUSNR 按组合类型附加(无 TEI,位图定位)
                 local cb0 = tbl[combo+1]
                 local entry = cb0[1] + cb0[2] + cb0[3] + cb0[4]
                 local sem = ""
@@ -2405,7 +2404,7 @@ local function dissect_rfdl_ie_content(tree, tvb, pos, elen, ie_type, carrier)
                 ct:append_text(T(" (保留)", " (Reserved)"))
             end
             if combo > max_combo then return end
-            -- 表102/76 头:保留(0,4-7,4b)
+            -- 表95/69 头:保留(0,4-7,4b)
             tree:add(gw, tvb(pos, 1), T("RSV [4b]", "RSV [4b]"))
             local cb = tbl[combo+1]
             local entry_bits = cb[1] + cb[2] + cb[3] + cb[4]
@@ -2418,7 +2417,7 @@ local function dissect_rfdl_ie_content(tree, tvb, pos, elen, ie_type, carrier)
                 local bmp = tvb(pos+off+3, bm_len)
                 local g = tree:add(gw, string.format(T("Group[%d] StartTEI=%d", "Group[%d] StartTEI=%d"), k, start_tei))
                 add_val(g, f.rfdl_grp_tei, tvb, pos+off, 2, start_tei)
-                -- 表102/76:组保留(起始TEI 高 4bit, off+1 bit4-7)
+                -- 表95/69:组保留(起始TEI 高 4bit, off+1 bit4-7)
                 g:add(gw, tvb(pos+off+1, 1), T("RSV [4b]", "RSV [4b]"))
                 g:add(f.rfdl_grp_size, tvb(pos+off+2, 1), bm_len)
                 local teis = {}
@@ -2434,7 +2433,7 @@ local function dissect_rfdl_ie_content(tree, tvb, pos, elen, ie_type, carrier)
                 end
                 local bmp_item = g:add(f.rfdl_grp_bitmap, bmp)
                 bmp_item:append_text(string.format(" (TEI: %s)", #teis > 0 and table.concat(teis, ",") or "-"))
-                -- 位图逐位(仅 bit=1):值标注该 bit 所在的字节号(位图内第 bi 字节),与 C++ 表103 一致
+                -- 位图逐位(仅 bit=1):值标注该 bit 所在的字节号(位图内第 bi 字节),与 C++ RFDL 位图逐位渲染一致
                 for bi2 = 0, bm_len - 1 do
                     local b2 = tvb(pos+off+3+bi2, 1):uint()
                     for j2 = 0, 7 do

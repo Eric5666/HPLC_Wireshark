@@ -223,9 +223,9 @@ static void annotate_msdu_base(QVector<MsduFieldNode>& nodes) {
 }
 
 static const char* kDeviceType[] = {
-    nullptr, "Central Controller", "Concentrator Comm Module",
-    "Meter Comm Module", "Repeater", "TypeII Data Collector",
-    "TypeI Data Collector", "3 Phase Meter Comm Module"};
+    nullptr, "抄控器", "融合终端本地通信单元",
+    "电表通信单元", "中继器", "II型采集器",
+    "I型采集器", "三相电表通信单元"};
 static const char* kMacAddrType[] = {
     "Use Meter MAC Address", "Use Comm Module MAC Address"};
 static const char* kModuleType[] = {
@@ -248,12 +248,19 @@ static const char* kCarrierFreq[] = {
 
 /// 把组内翻译应用到一组已 add_fields 的兄弟字段
 static void apply_dicts(QVector<MsduFieldNode>& nodes) {
-    translate_enum(nodes, "DeviceType", kDeviceType, 8);
+    // 设备类型(表40 byte17)字典含中文,经 trl::L 走 i18n(Latin-1 拼不下中文)
+    for (auto& n : nodes) {
+        if (!n.name.startsWith(QLatin1String("DeviceType"))) continue;
+        bool ok = false;
+        const int v = n.value.toInt(&ok);
+        if (ok && v >= 0 && v < 8 && kDeviceType[v])
+            n.value = QStringLiteral("%1 - %2").arg(v).arg(trl::L(kDeviceType[v]));
+    }
     translate_enum(nodes, "MACAddrType", kMacAddrType, 2);
     translate_enum(nodes, "ModuleType", kModuleType, 3);
-    translate_enum(nodes, "CandidateLinePhase0", kLinePhase, 4);
-    translate_enum(nodes, "CandidateLinePhase1", kLinePhase, 4);
-    translate_enum(nodes, "CandidateLinePhase2", kLinePhase, 4);
+    // V6 表40 byte16: bit0-1 相线(所属相线) / bit2-3、bit4-5 备选相位
+    translate_enum(nodes, "LinePhase", kLinePhase, 4);
+    translate_enum(nodes, "AltLinePhase", kLinePhase, 4);
     translate_enum(nodes, "LinkType", kLinkType, 2);
     translate_enum(nodes, "BootReason", kBootReason, 4);
     translate_enum(nodes, "Reason", kReason, 2);
@@ -287,9 +294,10 @@ static const FieldSpec kAssocReqSpec[] = {
     {"CandidateTEI4",   14, 0, 12, Fmt::DEC},
     {"LinkType4",       15, 4, 1,  Fmt::DEC},
     {"RSV4",            15, 5, 3,  Fmt::DEC},
-    {"CandidateLinePhase0",      16, 0, 2,  Fmt::DEC},
-    {"CandidateLinePhase1", 16, 2, 2, Fmt::DEC},
-    {"CandidateLinePhase2", 16, 4, 2,  Fmt::DEC},
+    // V6 表40 byte16: 相线(0-1)/备选相位0(2-3)/备选相位1(4-5),保留(6-7)
+    {"LinePhase",       16, 0, 2,  Fmt::DEC},
+    {"AltLinePhase0",   16, 2, 2,  Fmt::DEC},
+    {"AltLinePhase1",   16, 4, 2,  Fmt::DEC},
     {"RSV5",            16, 6, 2,  Fmt::DEC},
     {"DeviceType",      17, 0, 8,  Fmt::DEC},
     {"MACAddrType",     18, 0, 8,  Fmt::DEC},
@@ -1521,45 +1529,59 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                     route.children.append(r4);
                     off += 8;
                     // 直连站点表(表46 前半):2B/条 = TEI(12b)+链路类型(1b)+保留(3b)
-                    for (int i = 0; i < sta_sum && off + 2 <= b.size(); ++i) {
+                    int sta_i = 0;
+                    for (; sta_i < sta_sum && off + 2 <= b.size(); ++sta_i) {
                         quint16 e = (quint16)get_bits(b, off, 0, 16);
                         off += 2;
                         MsduFieldNode sn;
-                        sn.name = QStringLiteral("STA[%1]").arg(i);
-                        sn.value = QStringLiteral("TEI=%1 LinkType=%2")
-                                       .arg(e & 0x0FFF).arg((e >> 12) & 0x01);
-                        sn.rel_start = rel0 + 8 + 2 * i;
+                        sn.name = QStringLiteral("STA[%1]").arg(sta_i);
+                        sn.value = QStringLiteral("TEI=%1 LinkType=%2 RSV=%3")
+                                       .arg(e & 0x0FFF).arg((e >> 12) & 0x01)
+                                       .arg((e >> 13) & 0x07);
+                        sn.rel_start = rel0 + 8 + 2 * sta_i;
                         sn.rel_len   = 2;
                         route.children.append(sn);
                     }
+                    // 表45/46:计数大于可读字节 → 截断标注(不静默停止)
+                    if (sta_i < sta_sum)
+                        add_truncated_node(route.children,
+                            truncated_note(8 + 2 * sta_sum, b.size() - 8));
                     // 直连代理表(表46 后半):代理 2B(TEI12+链路1+保留3)+子站点数
                     // 2B + 子站点 2B/条(TEI12+保留4b);代理[i] 起点 = 8 + 2N + Σ(4+2Mk)
                     int child_acc = 0;   // 前序代理的子站点数累计(表46 变长条目)
-                    for (int i = 0; i < pco_sum && off + 4 <= b.size(); ++i) {
+                    int pco_i = 0;
+                    for (; pco_i < pco_sum && off + 4 <= b.size(); ++pco_i) {
                         quint16 tei    = (quint16)get_bits(b, off + 0, 0, 12);
                         quint8  plink  = (quint8)get_bits(b, off + 1, 4, 1);
                         quint16 child  = (quint16)get_bits(b, off + 2, 0, 16);
                         MsduFieldNode pn;
                         pn.name = QStringLiteral("PCO[%1]").arg(tei);
-                        pn.value = QStringLiteral("LinkType=%1 childSum=%2")
-                                       .arg(plink).arg(child);
-                        pn.rel_start = rel0 + 8 + 2 * sta_sum + 4 * i + 2 * child_acc;
+                        pn.value = QStringLiteral("LinkType=%1 childSum=%2 RSV=%3")
+                                       .arg(plink).arg(child)
+                                       .arg((quint8)get_bits(b, off + 1, 5, 3));
+                        pn.rel_start = rel0 + 8 + 2 * sta_sum + 4 * pco_i + 2 * child_acc;
                         pn.rel_len   = 4;
                         route.children.append(pn);
                         MsduFieldNode& pn_ref = route.children.last();
                         off += 4;
-                        for (int j = 0; j < child && off + 2 <= b.size(); ++j) {
+                        int child_j = 0;
+                        for (; child_j < child && off + 2 <= b.size(); ++child_j) {
                             quint16 ctei = (quint16)get_bits(b, off, 0, 16);
                             off += 2;
                             MsduFieldNode cn;
-                            cn.name = QStringLiteral("Child[%1]").arg(j);
-                            cn.value = QStringLiteral("TEI=%1").arg(ctei & 0x0FFF);
-                            cn.rel_start = pn_ref.rel_start + 4 + 2 * j;
+                            cn.name = QStringLiteral("Child[%1]").arg(child_j);
+                            cn.value = QStringLiteral("TEI=%1 RSV=%2")
+                                           .arg(ctei & 0x0FFF).arg((ctei >> 12) & 0x0F);
+                            cn.rel_start = pn_ref.rel_start + 4 + 2 * child_j;
                             cn.rel_len   = 2;
                             pn_ref.children.append(cn);
                         }
                         child_acc += child;
                     }
+                    // 表46:代理条目计数大于可读字节 → 截断标注(不静默停止)
+                    if (pco_i < pco_sum)
+                        add_truncated_node(route.children,
+                            truncated_note(off + 4 * (pco_sum - pco_i), b.size()));
                 }
                 break;
             }
@@ -1599,7 +1621,8 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 if (sta_num > 0 && off + 8 <= b.size()) {
                     auto& sgi = group(root.children,
                                       QStringLiteral("STAInfo [%1]").arg(sta_num));
-                    for (int i = 0; i < sta_num && off + 8 <= b.size(); ++i) {
+                    int gi = 0;
+                    for (; gi < sta_num && off + 8 <= b.size(); ++gi) {
                         const int rel0 = head_size + 4 + off;
                         const quint64 gsta_mac = (quint64)get_bits(b, off, 0, 48);
                         const quint16 gsta_tei = (quint16)get_bits(b, off + 6, 0, 12);
@@ -1611,7 +1634,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                             if (gsta_tei && gproxy_tei) out.topo_event.routes.append({gsta_tei, gproxy_tei});
                         }
                         auto& ns = group(sgi.children,
-                                         QStringLiteral("NewSTA[%1]").arg(i));
+                                         QStringLiteral("NewSTA[%1]").arg(gi));
                         MsduFieldNode mac;
                         mac.name  = QStringLiteral("STAMACAddr [48b]");
                         mac.value = mac_str(gsta_mac);
@@ -1629,6 +1652,10 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                         ns.children.append(rv);
                         off += 8;
                     }
+                    // 表78:计数大于可读字节 → 截断标注(不静默停止)
+                    if (gi < sta_num)
+                        add_truncated_node(sgi.children,
+                            truncated_note(16 + 8 * sta_num, b.size()));
                 }
                 break;
             }
@@ -1676,9 +1703,19 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 add_fields(root.children, b, 0, kChangeProxyBitMapCnfSpec, kChangeProxyBitMapCnfSpecN, head_size + 4);
                 apply_dicts(root.children);
                 int bm_size = (int)get_bits(b, 2, 0, 16);
-                if (bm_size > 0 && b.size() >= 20 + bm_size) {
+                // 表52:帧不足时按实际可读字节显示位图并加截断标注(不整段静默丢弃)
+                const int bm_avail = qMax(0, qMin(bm_size, b.size() - 20));
+                if (bm_size > 0 && bm_avail <= 0) {
+                    // 连首字节都不足:位图段整体不可读,记截断
+                    add_truncated_node(root.children,
+                        truncated_note(20 + bm_size, b.size()));
+                }
+                if (bm_size > 0 && bm_avail > 0) {
                     auto& bmg = group(root.children, QStringLiteral("ProxyChildSTA BitMap [%1B]").arg(bm_size));
-                    QByteArray bm = b.mid(20, bm_size);
+                    if (bm_avail < bm_size)
+                        add_truncated_node(bmg.children,
+                            truncated_note(20 + bm_size, b.size()));
+                    QByteArray bm = b.mid(20, bm_avail);
                     // 拓扑事件:批量代理变更确认;仅 Result=0(成功)时更新拓扑
                     const quint8 bmres = (quint8)get_bits(b, 0, 0, 8);
                     const quint16 bmproxy_tei = (quint16)get_bits(b, 6, 0, 12);
@@ -1833,25 +1870,30 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 for (auto& ch : root.children) {
                     if (!ch.name.startsWith(QStringLiteral("Result"))) continue;
                     quint8 res = (quint8)get_bits(b, 0, 0, 8);
+                    // 表50:0=变更成功,其他=保留
                     ch.value = QStringLiteral("%1 - %2").arg(res).arg(
-                        res == 0 ? QStringLiteral("Success")
-                                 : QStringLiteral("Fail"));
+                        res == 0 ? trl::L("变更成功") : trl::L("保留"));
                 }
                 int child_sum = (int)get_bits(b, 16, 0, 16);
                 int off = 20;   // 子站点表起点
                 if (child_sum > 0 && off + 2 <= b.size()) {
                     auto& cg = group(root.children,
                                      QStringLiteral("ProxyChildSTA [%1]").arg(child_sum));
-                    for (int i = 0; i < child_sum && off + 2 <= b.size(); ++i) {
+                    int ci = 0;
+                    for (; ci < child_sum && off + 2 <= b.size(); ++ci) {
                         quint16 e = (quint16)get_bits(b, off, 0, 16);
                         MsduFieldNode cn;
-                        cn.name = QStringLiteral("Child[%1]").arg(i);
+                        cn.name = QStringLiteral("Child[%1]").arg(ci);
                         cn.value = QStringLiteral("TEI=%1").arg(e & 0x0FFF);  // 表87:子站点=TEI12b+保留4b,无链路类型
                         cn.rel_start = head_size + 4 + off;
                         cn.rel_len   = 2;
                         cg.children.append(cn);
                         off += 2;
                     }
+                    // 表87:计数大于可读字节 → 截断标注(不静默停止)
+                    if (ci < child_sum)
+                        add_truncated_node(cg.children,
+                            truncated_note(20 + 2 * child_sum, b.size()));
                 }
                 break;
             }
@@ -2339,6 +2381,17 @@ struct I18nReg {
         trl::register_en("Segment[%1]", "Segment[%1]");
         trl::register_en("Group[%1]", "Group[%1]");
         trl::register_en("不使用", "Unused");
+        // 表40 设备类型 byte17:1=抄控器 2=融合终端本地通信单元 3-7 同表
+        trl::register_en("抄控器", "Collector");
+        trl::register_en("融合终端本地通信单元", "Fusion Terminal Local Comm Unit");
+        trl::register_en("电表通信单元", "Meter Comm Unit");
+        trl::register_en("中继器", "Repeater");
+        trl::register_en("II型采集器", "Type II Data Collector");
+        trl::register_en("I型采集器", "Type I Data Collector");
+        trl::register_en("三相电表通信单元", "3-Phase Meter Comm Unit");
+        // 表50 结果 byte0:0=变更成功,其他=保留
+        trl::register_en("变更成功", "Change Succeeded");
+        trl::register_en("保留", "Reserved");
         trl::register_en("BPSK", "BPSK");
         trl::register_en("QPSK", "QPSK");
         trl::register_en("16QAM", "16QAM");

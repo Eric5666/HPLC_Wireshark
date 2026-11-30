@@ -81,9 +81,6 @@ static QByteArray gw_ofdma_seq(const QVector<QVector<int>>& seqs, bool cut_last,
     return f;
 }
 
-// 顺序帧构造(旧用例复用):每站 seq 0..blocks[i]-1
-// V6 表10/11 每站恒 1 块,blocks[i] 语义已失效——此包装不再使用,直接调 gw_ofdma_seq。
-
 static PacketEntry gw_entry(const MpduInfo& mp, const QByteArray& raw, quint8 version) {
     PacketEntry e;
     e.accepted   = true;
@@ -108,7 +105,6 @@ static void test_ofdma(PacketListModel& model, int& row) {
     struct Case { QVector<QVector<int>> seqs; bool cut; const char* tag; };
     const Case cases[] = {
         {QVector<QVector<int>>{{0}, {0}}, false, "1blk"},
-        {QVector<QVector<int>>{{0}, {0}}, false, "2blk"},   // 2 站各 1 块(=「2blk」历史名)
         {QVector<QVector<int>>{{0}, {0}}, true,  "cut"},
     };
 
@@ -520,11 +516,11 @@ static void test_gw_multi_reorder() {
         const bool st0_ok = info.sof_stations.size() == 2
                             && info.sof_stations[0].msdu.size() == blen
                             && quint8(info.sof_stations[0].msdu[0]) == 0;
-        check("gw-multi/2sta: st0 body (seq0 fill)", st0_ok);
+        check("gw-multi/2sta: st0 body (fill 0x00)", st0_ok);
         const bool st1_ok = info.sof_stations.size() == 2
                             && info.sof_stations[1].msdu.size() == blen
                             && quint8(info.sof_stations[1].msdu[0]) == 1;
-        check("gw-multi/2sta: st1 body (seq1 fill)", st1_ok);
+        check("gw-multi/2sta: st1 body (fill 0x01)", st1_ok);
         check("gw-multi/2sta: frame pb_crc_ok true", info.pb_crc_ok);
         PacketListModel model;
         model.append_packets(QVector<PacketEntry>{gw_entry(info, raw, 1)});
