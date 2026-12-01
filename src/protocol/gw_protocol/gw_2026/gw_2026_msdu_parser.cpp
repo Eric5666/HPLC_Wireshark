@@ -258,7 +258,7 @@ static void apply_dicts(QVector<MsduFieldNode>& nodes) {
     }
     translate_enum(nodes, "MACAddrType", kMacAddrType, 2);
     translate_enum(nodes, "ModuleType", kModuleType, 3);
-    // V6 表40 byte16: bit0-1 相线(所属相线) / bit2-3、bit4-5 备选相位
+    // V6 表41 byte16: bit0-1 相线(所属相线) / bit2-3、bit4-5 备选相位
     translate_enum(nodes, "LinePhase", kLinePhase, 4);
     translate_enum(nodes, "AltLinePhase", kLinePhase, 4);
     translate_enum(nodes, "LinkType", kLinkType, 2);
@@ -294,7 +294,7 @@ static const FieldSpec kAssocReqSpec[] = {
     {"CandidateTEI4",   14, 0, 12, Fmt::DEC},
     {"LinkType4",       15, 4, 1,  Fmt::DEC},
     {"RSV4",            15, 5, 3,  Fmt::DEC},
-    // V6 表40 byte16: 相线(0-1)/备选相位0(2-3)/备选相位1(4-5),保留(6-7)
+    // V6 表41 byte16: 相线(0-1)/备选相位0(2-3)/备选相位1(4-5),保留(6-7)
     {"LinePhase",       16, 0, 2,  Fmt::DEC},
     {"AltLinePhase0",   16, 2, 2,  Fmt::DEC},
     {"AltLinePhase1",   16, 4, 2,  Fmt::DEC},
@@ -441,7 +441,7 @@ static const int kHeartBeatSpecN = int(sizeof(kHeartBeatSpec) / sizeof(kHeartBea
 // ---- MMeChannelAssessReq (0x11,表97) / MMeChannelAssessReject (0x12,表98) ----
 // 两报文体前 3B 同构:源TEI(0,12) + 目的TEI(2,12);byte3 分支不同:
 // 表97 = 子载波分组大小(2bit) + 训练序列频段标识(3bit) + 保留(3bit);
-// 表98 = 拒绝原因(8bit)。V6 拆分表97/98,旧表104/105 的 8bit 子载波分组大小改 2bit。
+// 表99 = 拒绝原因(8bit)。V6 拆分表98/99,旧表104/105 的 8bit 子载波分组大小改 2bit。
 static const FieldSpec kChannelAssessReqSpec[] = {
     {"SourceTEI",          0, 0, 12, Fmt::DEC},   // 表97: byte0 全8位 + byte1 bit0-3
     {"DestinationTEI",     1, 4, 12, Fmt::DEC},   // 表97: byte1 bit4-7 + byte2 全8位
@@ -794,14 +794,14 @@ static int rfdl_neighbour_bits(MsduFieldNode& parent, const QByteArray& c,
 }
 
 /// 解析无线/载波发现列表(RFDL)载荷,挂到 out.tree;rfdl=载荷本身,rel_base=其在 body 中的偏移;
-/// carrier=false: HDC2.0 4-2 表84 无线发现列表(单跳帧消息类型0,组合表 HDC2.0 4-2 表88/表96,无 BRU 变体);
-/// carrier=true : HDC2.0 4-2 表56 载波发现列表(单跳帧消息类型1,组合表 HDC2.0 4-2 表62/表70,combo10/11 含 BRUSNR32)
+/// carrier=false: HDC2.0 4-2 表85 无线发现列表(单跳帧消息类型0,组合表 HDC2.0 4-2 表89/表97,无 BRU 变体);
+/// carrier=true : HDC2.0 4-2 表57 载波发现列表(单跳帧消息类型1,组合表 HDC2.0 4-2 表63/表71,combo10/11 含 BRUSNR32)
 static void parse_rfdl(MsduInfo& out, const QByteArray& rfdl, int rel_base, bool carrier) {
     const QByteArray d = rfdl;
     if (d.size() < 7) { pa::warn("gw_2026:truncated", QStringLiteral("RFDL %1B<7B").arg(d.size())); append_summary(out, trl::L(" (RFDL 截断)")); return; }
 
-    // HDC2.0 4-2 表84/表56 头:站点MAC 6B + 统计序号 1B
-    // 发送节点 MAC(HDC2.0 4-2 表56/表84 头 @0-5):载波站点属性 IE 的 TEI 与之配对(见 IE0 载波分支)
+    // HDC2.0 4-2 表85/表57 头:站点MAC 6B + 统计序号 1B
+    // 发送节点 MAC(HDC2.0 4-2 表57/表85 头 @0-5):载波站点属性 IE 的 TEI 与之配对(见 IE0 载波分支)
     const quint64 sender_mac = (quint64)get_bits(d, 0, 0, 48);
     {
         MsduFieldNode mac;
@@ -854,7 +854,7 @@ static void parse_rfdl(MsduInfo& out, const QByteArray& rfdl, int rel_base, bool
             auto& g = group(out.tree, QStringLiteral("IE[%1] Station Attribute [%2B]").arg(ie_idx).arg(elen));
             g.rel_start = content_abs; g.rel_len = elen;
             if (carrier) {
-                // 载波发现列表(msg_type 1)站点属性:HDC2.0 4-2 表57 23B
+                // 载波发现列表(msg_type 1)站点属性:HDC2.0 4-2 表58 23B
                 add_fields(g.children, content, 0, kCarrierRfdlAttrSpec, kCarrierRfdlAttrSpecN, content_abs);
                 // 截断 IE(<17B,最后读 MinCommRate@byte16)不采拓扑——越界读 0 会被当成
                 // 0% 成功率写进节点,TEI→MAC 学习也一并跳过(elen=8 时 sender_tei 读真值也会学进假对);
@@ -863,8 +863,8 @@ static void parse_rfdl(MsduInfo& out, const QByteArray& rfdl, int rel_base, bool
                     pa::warn("gw_2026:truncated", QStringLiteral("station attr %1B<17B").arg(content.size()));
                     append_summary(out, trl::L(" (站点属性截断)"));
                 } else {
-                // TEI→MAC 学习(HDC2.0 4-2 表62/表63:头 MAC@0-5 为发送节点 MAC,IE TEI@0 为发送节点 TEI):
-                // 单跳 MSDU 无 MSDU_BASE 头,头对覆盖不到;无线版 HDC2.0 4-2 表85 IE 无发送方 TEI,故仅载波分支学。
+                // TEI→MAC 学习(HDC2.0 4-2 表63/表64:头 MAC@0-5 为发送节点 MAC,IE TEI@0 为发送节点 TEI):
+                // 单跳 MSDU 无 MSDU_BASE 头,头对覆盖不到;无线版 HDC2.0 4-2 表86 IE 无发送方 TEI,故仅载波分支学。
                 const quint16 sender_tei = (quint16)get_bits(content, 0, 0, 12);
                 if (sender_tei && sender_mac) out.tei_mac_pairs.append({sender_tei, sender_mac});
                 out.topo_event.proxy_tei = (quint16)get_bits(content, 1, 4, 12);
@@ -1142,7 +1142,7 @@ static void parse_channel_eval(MsduInfo& out, const QByteArray& c, int rel_base)
     const int sat_id   = (int)get_bits(sat, 0, 0, 1);   // 表99:四字段共 1B,非整字节 ID
     const int sat_mode = (int)get_bits(sat, 0, 1, 1);
     const int grp_size = (int)get_bits(sat, 0, 2, 2);
-    // 表99:单子载波组大小 0/1/2/3 = 4/6/8/12 个一组(V6 表97,非 4/8/12/16)
+    // 表99:单子载波组大小 0/1/2/3 = 4/6/8/12 个一组(V6 表98,非 4/8/12/16)
     static const int kGrpSizePerGroup[] = {4, 6, 8, 12};
     // 载荷调制参数(表99,5bit,LSB-first):sat[0] bit7(低位)+sat[1] bit0-3(高4位);sat[0] bit4-6 为保留
     const int tmi      = (int)(get_bits(sat, 0, 7, 1) | (get_bits(sat, 1, 0, 4) << 1));
@@ -1206,7 +1206,7 @@ static void parse_channel_eval(MsduInfo& out, const QByteArray& c, int rel_base)
     }
 }
 
-// 系统启动原因(HDC2.0 表45/表66)后缀:只在版本信息字节实际存在时追加。
+// 系统启动原因(HDC2.0 表46/表67)后缀:只在版本信息字节实际存在时追加。
 // 0=正常启动 1=断电重启 2=看门狗复位 3=程序指针异常;4 及以上保留,不追加。
 // 版本信息在 MMe 体 b 偏移 42 起,BootReason = b[42]。
 static QString boot_reason_suffix(const QByteArray& b) {
@@ -1261,12 +1261,12 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
         QByteArray msdu_body = body.mid(4, msdu_len);
         const auto st = static_cast<GW_2026_MsduSType>(msdu_type);
         if (st == GW_2026_MsduSType::DISCOVERY_LIST) {
-            // 消息类型0 = 无线发现列表(HDC2.0 4-2 表84),按 TLV 逐字段解析
+            // 消息类型0 = 无线发现列表(HDC2.0 4-2 表85),按 TLV 逐字段解析
             out.summary = trl::L("发现列表消息");
             parse_rfdl(out, msdu_body, 4, /*carrier=*/false);   // RFDL 载荷自单跳头(4B)之后
         } else if (st == GW_2026_MsduSType::CARRIER_DISCOVERY) {
-            // 消息类型1 = 载波发现列表(HDC2.0 4-2 表56),结构与无线版同构,
-            // 差异仅在组合类型表(HDC2.0 4-2 表62/表70 多 BRU 变体 combo10/11)
+            // 消息类型1 = 载波发现列表(HDC2.0 4-2 表57),结构与无线版同构,
+            // 差异仅在组合类型表(HDC2.0 4-2 表63/表71 多 BRU 变体 combo10/11)
             out.summary = trl::L("载波发现列表消息");
             parse_rfdl(out, msdu_body, 4, /*carrier=*/true);
         } else {
@@ -1478,7 +1478,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                     out.topo_event.is_rf_known = true;
                     if (cco_mac) out.topo_event.cco_mac = cco_mac;
                     if (sta_tei && sta_mac) out.topo_event.nodes.append({sta_tei, sta_mac});
-                    // TEI→MAC 学习(HDC2.0 4-2 表47:站点 MAC@0-5 为目的终端设备 MAC,站点 TEI@14 为 CCO 分配的 TEI):
+                    // TEI→MAC 学习(HDC2.0 4-2 表48:站点 MAC@0-5 为目的终端设备 MAC,站点 TEI@14 为 CCO 分配的 TEI):
                     // 长头时 MSDU 头目的对已覆盖;短头(MACAddrFlag=0,无 MAC 字段)时仅体对可学,故成功时体对必发。
                     if (sta_tei && sta_mac) out.tei_mac_pairs.append({sta_tei, sta_mac});
                     if (sta_tei && proxy_tei) out.topo_event.routes.append({sta_tei, proxy_tei});
@@ -1630,7 +1630,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                         const quint16 gsta_tei = (quint16)get_bits(b, off + 6, 0, 12);
                         if (g_ok) {
                             if (gsta_tei && gsta_mac) out.topo_event.nodes.append({gsta_tei, gsta_mac});
-                            // TEI→MAC 学习(HDC2.0 4-2 表52/表54:条目为站点 MAC 6B + 站点 TEI 12b):
+                            // TEI→MAC 学习(HDC2.0 4-2 表53/表55:条目为站点 MAC 6B + 站点 TEI 12b):
                             // 所列站点非 MSDU 头地址,头对覆盖不到,仅 g_ok 时学。
                             if (gsta_tei && gsta_mac) out.tei_mac_pairs.append({gsta_tei, gsta_mac});
                             if (gsta_tei && gproxy_tei) out.topo_event.routes.append({gsta_tei, gproxy_tei});
