@@ -434,12 +434,12 @@ GW_2026_Parser::Result GW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
             r.mpdu.beacon_netsn      = (quint8)get_bits(gb, 16 + 1, 0, 8);
             r.mpdu.beacon_cco_mac    = get_bits(gb, 16 + 2, 0, 48);
             r.mpdu.beacon_period_cnt = (quint32)get_bits(gb, 16 + 8, 0, 32);
-            // 精简信标(表57)无字节12 信道编号;管理区(条目数)位于
+            // 精简信标(表37)无字节12 信道编号;管理区(条目数)位于
             // 字节12(精简)或 20(标准)
             const bool lite = ((quint8)get_bits(gb, 16, 0, 8) & 0x10) != 0;
             r.mpdu.beacon_rf_channel = lite ? 0
                                             : (quint8)get_bits(gb, 16 + 12, 0, 8);
-            // HDC 2.0(表39):字节13 bit2-3 新增 信标机制状态/发现信标发送使能
+            // HDC 2.0(表21):字节13 bit2-3 新增 信标机制状态/发现信标发送使能
             // (13,0-1 本网络无线 option 模式);精简信标无字节13
             if (!lite) {
                 r.mpdu.beacon_rf_option    = (quint8)get_bits(gb, 16 + 13, 0, 2);

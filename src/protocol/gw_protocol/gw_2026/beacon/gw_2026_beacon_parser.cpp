@@ -65,7 +65,7 @@ static QString beacon_item_head_desc(quint8 h) {
     }
 }
 
-// 相线名称(表48/53/54:0 全相线 1 A相 2 B相 3 C相)
+// 相线名称(表24/29/30:0 全相线 1 A相 2 B相 3 C相)
 static QString line_name(quint8 l) {
     switch (static_cast<GW_2026_PhaseLine>(l)) {
         case GW_2026_PhaseLine::ALL_LINES: return trl::L("全相线");
@@ -702,7 +702,7 @@ struct I18nReg {
         trl::register_en("发现信标", "Discovery Beacon");
         trl::register_en("代理信标", "Proxy Beacon");
         trl::register_en("中央信标", "Central Beacon");
-        // 相线/无线信标标志(表52/53/54)
+        // 相线/无线信标标志(表24/29/30 相线;无线信标发送类型见表28)
         trl::register_en("全相线", "All lines");
         trl::register_en("A相线", "Line A");
         trl::register_en("B相线", "Line B");
