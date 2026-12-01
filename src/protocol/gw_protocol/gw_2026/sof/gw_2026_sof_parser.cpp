@@ -51,7 +51,7 @@ QString assemble(const QByteArray& body, MpduInfo& info, MsduState& msdu,
     if (is_rf) {
         // 无线 SOF(HDC2.0 4-2 表18):字节9 bit4-7 = 载荷PB大小码,字节10 bit0-1 = PB 块个数
         // (0-3 = 1-4 个物理块),字节10 bit2-7 + 字节11 bit0 = 保留,字节11 bit1/2/3 =
-        // 广播/重传/加密,字节11 bit4-7 = MCS(4-1 表47),字节12 bit0-3 = 保留(存原始值)
+        // 广播/重传/加密,字节11 bit4-7 = MCS(4-1 表48),字节12 bit0-3 = 保留(存原始值)
         info.pb_num_field = (quint8) get_bits_unchecked(p, 9, 4, 4);
         const quint8 pb_code = (quint8) get_bits_unchecked(p, 10, 0, 2);
         info.pb_num       = pb_code + 1;   // 表18 (10,0,2):0-3 = 1-4 个物理块

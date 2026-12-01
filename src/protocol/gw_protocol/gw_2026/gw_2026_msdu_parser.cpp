@@ -243,8 +243,8 @@ static const char* kRole[] = {
 // 载波频段值(HDC 2.0 表49/表53:0-2 同旧版;值3 语义收回为保留,混网互操作注意;
 // 新增 4/5/6;7 保留)
 static const char* kCarrierFreq[] = {
-    "1.953-11.96MHz", "2.441-5.615MHz", "0.781-2.930MHz", "Reserved",
-    "0.781-5.615MHz", "0.781-11.96MHz", "6.08-11.96MHz", "Reserved"};
+    "1.953-11.963MHz", "2.441-5.615MHz", "0.781-2.930MHz", "Reserved",
+    "0.781-5.615MHz", "0.781-11.963MHz", "6.103-11.963MHz", "Reserved"};
 
 /// 把组内翻译应用到一组已 add_fields 的兄弟字段
 static void apply_dicts(QVector<MsduFieldNode>& nodes) {
@@ -582,7 +582,7 @@ static const RfdlChCombo kRfdlBitmap[] = {
     {8,0,0,0}, {0,4,0,0}, {0,0,8,0}, {0,0,4,0}, {8,4,0,0},
     {8,0,8,0}, {0,6,6,0}, {8,6,6,0}, {8,4,4,0}, {0,4,4,0}, {8,0,4,0},
 };
-// 表62(5.1.3.10 载波发现列表,单跳帧消息类型2):非位图版,组合 0-10,
+// 表62(5.1.3.10 载波发现列表,单跳帧消息类型1):非位图版,组合 0-10,
 // combo10 = TEI12+BRUSNR32(表58),其余 0-9 与表88 相同
 static const RfdlChCombo kCarrierRfdlNonBitmap[] = {
     {8,0,0,0}, {0,4,0,0}, {0,0,8,0}, {0,0,4,0}, {8,4,0,0},
@@ -795,7 +795,7 @@ static int rfdl_neighbour_bits(MsduFieldNode& parent, const QByteArray& c,
 
 /// 解析无线/载波发现列表(RFDL)载荷,挂到 out.tree;rfdl=载荷本身,rel_base=其在 body 中的偏移;
 /// carrier=false: HDC2.0 4-2 表84 无线发现列表(单跳帧消息类型0,组合表 HDC2.0 4-2 表88/表96,无 BRU 变体);
-/// carrier=true : HDC2.0 4-2 表56 载波发现列表(单跳帧消息类型2,组合表 HDC2.0 4-2 表62/表70,combo10/11 含 BRUSNR32)
+/// carrier=true : HDC2.0 4-2 表56 载波发现列表(单跳帧消息类型1,组合表 HDC2.0 4-2 表62/表70,combo10/11 含 BRUSNR32)
 static void parse_rfdl(MsduInfo& out, const QByteArray& rfdl, int rel_base, bool carrier) {
     const QByteArray d = rfdl;
     if (d.size() < 7) { pa::warn("gw_2026:truncated", QStringLiteral("RFDL %1B<7B").arg(d.size())); append_summary(out, trl::L(" (RFDL 截断)")); return; }
@@ -2039,8 +2039,8 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                     } else if (ch.name.startsWith(QStringLiteral("TrainSeqFreqBand"))) {
                         // 表97:训练序列频段标识(0/1/2/4/5/6 有效,3/7 保留),单位 MHz
                         static const char* bands[] = {
-                            "1.953~11.96", "2.441~5.615", "0.781~2.930", "Reserved",
-                            "0.781~5.615", "0.781~11.96", "6.08~11.962", "Reserved"};
+                            "1.953~11.963", "2.441~5.615", "0.781~2.930", "Reserved",
+                            "0.781~5.615", "0.781~11.963", "6.103~11.963", "Reserved"};
                         const quint8 v = (quint8)get_bits(b, 3, 2, 3);
                         ch.value = QStringLiteral("%1 - %2 MHz").arg(v).arg(QLatin1String(bands[v]));
                     }

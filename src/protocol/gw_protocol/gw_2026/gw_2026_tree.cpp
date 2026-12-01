@@ -7,7 +7,7 @@
 
 namespace {
 
-// MCS 释义(4-1 表47,与 gw_2026_mcs.h 中文 key 对应)+ 兜底词条
+// MCS 释义(4-1 表48,与 gw_2026_mcs.h 中文 key 对应)+ 兜底词条
 struct I18nReg {
     I18nReg() {
         trl::register_en("保留", "Reserved");
@@ -20,7 +20,7 @@ struct I18nReg {
         trl::register_en("加密", "Encrypted");
         trl::register_en("信道评估帧无数据物理块, 表9 无 PB 字段",
                          "No Data PB in Channel Sounding Frame (Table 9 Has No PB Field)");
-        // 无线 MCS 释义(4-1 表47:分集次数/调制方式/码率)
+        // 无线 MCS 释义(4-1 表48:分集次数/调制方式/码率)
         trl::register_en("分集4次 BPSK 码率1/2", "Diversity 4, BPSK, Code Rate 1/2");
         trl::register_en("分集2次 BPSK 码率1/2", "Diversity 2, BPSK, Code Rate 1/2");
         trl::register_en("分集2次 QPSK 码率1/2", "Diversity 2, QPSK, Code Rate 1/2");
@@ -77,7 +77,7 @@ void GW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
         tree_add_bit_field(bcn, "Source TEI", QString::number(e.mpdu.src_tei), 8, 0, 12);
         {
             if (e.meta.is_rf) {
-                // 无线信标(HDC2.0 4-2 表17):MCS(9,4,4,释义4-1 表47)/载荷PB大小(10,0,4,表17)/保留16b
+                // 无线信标(HDC2.0 4-2 表17):MCS(9,4,4,释义4-1 表48)/载荷PB大小(10,0,4,表17)/保留16b
                 const quint8 mcs = e.mpdu.mcs;
                 const char* mcs_zh = gw_2026_mcs_desc(mcs);
                 const QString mcs_desc = mcs_zh ? trl::L(mcs_zh) : trl::L("保留");
@@ -193,8 +193,8 @@ void GW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
             };
             auto band_txt = [](quint8 bd) -> QString {
                 static const char* bd_desc[] = {
-                    "1.953~11.96 MHz", "2.441~5.615 MHz", "0.781~2.930 MHz",
-                    nullptr, "0.781~5.615 MHz", "0.781~11.96 MHz", "6.08~11.962 MHz"};
+                    "1.953~11.963 MHz", "2.441~5.615 MHz", "0.781~2.930 MHz",
+                    nullptr, "0.781~5.615 MHz", "0.781~11.963 MHz", "6.103~11.963 MHz"};
                 return (bd <= 6 && bd_desc[bd])
                     ? QStringLiteral("%1 - %2").arg(bd).arg(QLatin1String(bd_desc[bd]))
                     : QStringLiteral("%1 - Reserved").arg(bd);
@@ -409,8 +409,8 @@ void GW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
             e.meta.is_rf ? 11 : 10, e.meta.is_rf ? 3 : 7, 1);
         }
         if (e.meta.is_rf) {
-            // 无线(HDC2.0 4-2 表18):字节11 bit4-7 = MCS(4-1 表47),字节12 bit0-3 = 保留
-            // 4-1 表47 MCS 取值:0-6 为分集次数/调制方式/码率组合,7 以上保留
+            // 无线(HDC2.0 4-2 表18):字节11 bit4-7 = MCS(4-1 表48),字节12 bit0-3 = 保留
+            // 4-1 表48 MCS 取值:0-6 为分集次数/调制方式/码率组合,7 以上保留
             const quint8 mcs = e.mpdu.mcs;
             const char* mcs_zh = gw_2026_mcs_desc(mcs);
             const QString mcs_desc = mcs_zh ? trl::L(mcs_zh) : trl::L("保留");
@@ -424,8 +424,8 @@ void GW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
             {
                 const quint8 bd = e.mpdu.sof_band;
                 static const char* bd_desc[] = {
-                    "1.953~11.96 MHz", "2.441~5.615 MHz", "0.781~2.930 MHz",
-                    nullptr, "0.781~5.615 MHz", "0.781~11.96 MHz", "6.08~11.962 MHz"};
+                    "1.953~11.963 MHz", "2.441~5.615 MHz", "0.781~2.930 MHz",
+                    nullptr, "0.781~5.615 MHz", "0.781~11.963 MHz", "6.103~11.963 MHz"};
                 const QString bd_txt = (bd <= 6 && bd_desc[bd])
                     ? QStringLiteral("%1 - %2").arg(bd).arg(QLatin1String(bd_desc[bd]))
                     : QStringLiteral("%1 - Reserved").arg(bd);
