@@ -302,7 +302,7 @@ MsduInfo GW_2026_BeaconParser::parse_beacon(const QByteArray& payload, bool is_r
                 ch.value, beacon_type_name(beacon_type));
         }
     }
-    // 标志位含义注释(表41/42/43/44)
+    // 标志位含义注释(表21 标准信标数据载荷 byte0 / 表37 精简信标)
     for (auto& ch : root.children) {
         if (ch.name.startsWith(QStringLiteral("NetWorkingFlag"))) {
             const quint8 v = (quint8)get_bits(gb, 0, 3, 1);
@@ -356,7 +356,7 @@ MsduInfo GW_2026_BeaconParser::parse_beacon(const QByteArray& payload, bool is_r
         int abs0 = pos;  // 条目数据在 gb 中的绝对偏移(供高亮)
         pos += item_len;
 
-        // 条目头/条目长度显式成行(表45/表47):长度字段大小 0xC0-0xFF 为 2B,0x00-0xBF 为 1B
+        // 条目头/条目长度显式成行(表22 信标管理信息格式):长度字段大小 0xC0-0xFF 为 2B,0x00-0xBF 为 1B
         MsduFieldNode hd;
         hd.name      = QStringLiteral("ItemHead [8b]");
         hd.value     = QStringLiteral("0x%1 - %2 - %3")

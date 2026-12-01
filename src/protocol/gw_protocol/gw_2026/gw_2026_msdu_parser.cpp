@@ -240,11 +240,11 @@ static const char* kReason[] = {
     "Unknown", "Periodically Proxy Change"};
 static const char* kRole[] = {
     nullptr, "STA", "PCO", nullptr, "CCO"};
-// 载波频段值(HDC 2.0 表50/表54:0-2 同旧版;值3 语义收回为保留,混网互操作注意;
+// 载波频段值(取值见 4-1 表19 通信频段:0-2 同旧版;值3 语义收回为保留,混网互操作注意;
 // 新增 4/5/6;7 保留)
 static const char* kCarrierFreq[] = {
-    "1.953-11.96MHz", "2.441-5.615MHz", "0.781-2.930MHz", "Reserved",
-    "0.781-5.615MHz", "0.781-11.96MHz", "6.08-11.962MHz", "Reserved"};
+    "1.953-11.963MHz", "2.441-5.615MHz", "0.781-2.930MHz", "Reserved",
+    "0.781-5.615MHz", "0.781-11.963MHz", "6.103-11.963MHz", "Reserved"};
 
 /// 把组内翻译应用到一组已 add_fields 的兄弟字段
 static void apply_dicts(QVector<MsduFieldNode>& nodes) {
@@ -863,7 +863,7 @@ static void parse_rfdl(MsduInfo& out, const QByteArray& rfdl, int rel_base, bool
                     pa::warn("gw_2026:truncated", QStringLiteral("station attr %1B<17B").arg(content.size()));
                     append_summary(out, trl::L(" (站点属性截断)"));
                 } else {
-                // TEI→MAC 学习(HDC2.0 4-2 表63/表64:头 MAC@0-5 为发送节点 MAC,IE TEI@0 为发送节点 TEI):
+                // TEI→MAC 学习(HDC2.0 4-2 表57/表58:头 MAC@0-5 为发送节点 MAC,IE TEI@0 为发送节点 TEI):
                 // 单跳 MSDU 无 MSDU_BASE 头,头对覆盖不到;无线版 HDC2.0 4-2 表86 IE 无发送方 TEI,故仅载波分支学。
                 const quint16 sender_tei = (quint16)get_bits(content, 0, 0, 12);
                 if (sender_tei && sender_mac) out.tei_mac_pairs.append({sender_tei, sender_mac});
@@ -954,7 +954,7 @@ static void parse_rfdl(MsduInfo& out, const QByteArray& rfdl, int rel_base, bool
             }
             const RfdlChCombo& cb = tbl[combo];
             const int entry_bits = 12 + cb.rcv + cb.snr + cb.rssi + cb.bru;
-            // 表88/67 头:信道信息组合类型(0,0-3,4b)+保留(0,4-7,4b)——此前整字节跳过未渲染
+            // 表88/表62 头:信道信息组合类型(0,0-3,4b)+保留(0,4-7,4b)——此前整字节跳过未渲染
             {
                 QStringList sem;
                 sem << QStringLiteral("TEI");
@@ -1654,7 +1654,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                         ns.children.append(rv);
                         off += 8;
                     }
-                    // 表79:计数大于可读字节 → 截断标注(不静默停止)
+                    // 表49(站点信息字段):计数大于可读字节 → 截断标注(不静默停止)
                     if (gi < sta_num)
                         add_truncated_node(sgi.children,
                             truncated_note(16 + 8 * sta_num, b.size()));
@@ -1691,7 +1691,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                     }
                 }
                 apply_dicts(root.children);
-                // 代理类型(表82):0=站点动态选择的代理,其他保留 / 0=station-dynamic proxy, else reserved
+                // 代理类型(表50 代理变更请求 byte14):0=站点动态选择的代理,其他保留 / 0=station-dynamic proxy, else reserved
                 for (auto& ch : root.children) {
                     if (ch.name.startsWith(QStringLiteral("ProxyType"))) {
                         quint8 pt = (quint8)get_bits(b, 14, 0, 8);
@@ -1720,7 +1720,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                     QByteArray bm = b.mid(20, bm_avail);
                     // 拓扑事件:批量代理变更确认;仅 Result=0(成功) 且位图完整时
                     // 更新拓扑(残缺位图缺失 bit 被当 0,会误判/漏判代理关系,
-                    // 与表41/45 截断不采拓扑同口径;字段显示不受影响)
+                    // 与表41/表46 截断不采拓扑同口径;字段显示不受影响)
                     const quint8 bmres = (quint8)get_bits(b, 0, 0, 8);
                     const quint16 bmproxy_tei = (quint16)get_bits(b, 6, 0, 12);
                     const bool bm_ok = (bmres == 0);
@@ -2039,8 +2039,8 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                     } else if (ch.name.startsWith(QStringLiteral("TrainSeqFreqBand"))) {
                         // 表98:训练序列频段标识(0/1/2/4/5/6 有效,3/7 保留),单位 MHz
                         static const char* bands[] = {
-                            "1.953~11.96", "2.441~5.615", "0.781~2.930", "Reserved",
-                            "0.781~5.615", "0.781~11.96", "6.08~11.962", "Reserved"};
+                            "1.953~11.963", "2.441~5.615", "0.781~2.930", "Reserved",
+                            "0.781~5.615", "0.781~11.963", "6.103~11.963", "Reserved"};
                         const quint8 v = (quint8)get_bits(b, 3, 2, 3);
                         ch.value = QStringLiteral("%1 - %2 MHz").arg(v).arg(QLatin1String(bands[v]));
                     }
