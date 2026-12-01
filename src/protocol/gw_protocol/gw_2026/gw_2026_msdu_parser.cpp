@@ -2240,7 +2240,10 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 const int lb = (int)get_bits(b, 4, 0, 8);
                 const int lc = (int)get_bits(b, 5, 0, 8);
                 const int total = (int)get_bits(b, 2, 0, 8);
-                int la_show = (la == total && total > 0) ? la - 1 : la;  // 与 Python 一致
+                // Q2(用户裁定):按规约「总数量」含基准NTB,即 la+lb+lc = total-1;
+                // 不丢值(此前 la==total 时 la-1 丢一个差异值,且连带 LineB 起始奇偶
+                // 用原始 la%2 而 LineA 实消费 la-1 个 → 双重错位)。数量不一致标异常。
+                const bool cnt_anomaly = (total > 0 && (la + lb + lc) != (total - 1));
                 QByteArray tab = b.mid(10);
                 int cur = 0;
                 // 12bit 差分 NTB 按"条目序号"奇偶交替解码:偶序号吃 1B(低 8bit +
@@ -2283,9 +2286,17 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                         g.children.append(d);
                     }
                 };
-                diff_group(root.children, "LineA", la_show, /*start_even=*/true);
+                diff_group(root.children, "LineA", la, /*start_even=*/true);
                 diff_group(root.children, "LineB", lb, /*start_even=*/(la % 2) == 0);
                 diff_group(root.children, "LineC", lc, /*start_even=*/((la + lb) % 2) == 0);
+                if (cnt_anomaly) {
+                    // 规约:总数量含基准NTB,各相线差值数之和应为 total-1;不符则标异常(不丢值)
+                    MsduFieldNode an;
+                    an.name = trl::L("(差值数量异常)");
+                    an.value = trl::L("相线1/2/3=%1/%2/%3, 总数量=%4(规约应为各相之和+1)")
+                                   .arg(la).arg(lb).arg(lc).arg(total);
+                    root.children.append(an);
+                }
                 break;
             }
             default: {
@@ -2389,6 +2400,9 @@ namespace {
 
 struct I18nReg {
     I18nReg() {
+        trl::register_en("(差值数量异常)", "(Diff Count Anomaly)");
+        trl::register_en("相线1/2/3=%1/%2/%3, 总数量=%4(规约应为各相之和+1)",
+                         "Line 1/2/3=%1/%2/%3, Total=%4 (spec: sum of lines + 1)");
         trl::register_en("网络诊断", "MMeDiagnose");
         trl::register_en("在位图(第%1字节)", "In Bitmap (Byte %1)");
         trl::register_en("Segment[%1]", "Segment[%1]");
