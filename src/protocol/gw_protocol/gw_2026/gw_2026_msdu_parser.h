@@ -12,7 +12,7 @@
 
 #include "bplcframe.h"
 
-/// @brief 网络管理消息类型(MMe_BASE.MMType,HDC 2.0 表43,16bit)
+/// @brief 网络管理消息类型(MMe_BASE.MMType,HDC 2.0 表40,16bit)
 /// @note HDC 2.0 变更:0x0008 发现列表改保留(发现列表改经信标条目 0xC2/单跳帧
 ///       无线发现列表承载);0x0050-0x007F 整段保留(旧路由修复族 0x50-0x55 废弃);
 ///       新增 0x0011/0x0012 信道评估请求/拒绝、0x0013/0x0014 分组请求/确认、
@@ -26,16 +26,16 @@ enum class GW_2026_MMeType : quint16 {
     MME_CHANGE_PROXY_BITMAP_CNF     = 0x05,
     MME_LEAVE_IND                   = 0x06,
     MME_HEARTBEAT_CHECK             = 0x07,
-    MME_RESERVED_08                 = 0x08,  ///< 保留(表43;旧版发现列表)
+    MME_RESERVED_08                 = 0x08,  ///< 保留(表40;旧版发现列表)
     MME_SUCCESS_RATE_REPORT         = 0x09,
     MME_NETWORK_CONFLICT_REPORT     = 0x0A,
     MME_ZERO_CROSS_NTB_COLLECT_IND  = 0x0B,
     MME_ZERO_CROSS_NTB_REPORT       = 0x0C,
-    MME_CHANNEL_ASSESS_REQ          = 0x11,  ///< 信道评估请求(表97)
-    MME_CHANNEL_ASSESS_REJECT       = 0x12,  ///< 信道评估拒绝(表98)
-    MME_GROUP_REQ                   = 0x13,  ///< 分组请求报文(表102/103)
-    MME_GROUP_CNF                   = 0x14,  ///< 分组确认报文(表104/105)
-    MME_CHANNEL_ASSESS_PARAM_UPDATE = 0x15,  ///< 信道评估参数更新(表99)
+    MME_CHANNEL_ASSESS_REQ          = 0x11,  ///< 信道评估请求(表98)
+    MME_CHANNEL_ASSESS_REJECT       = 0x12,  ///< 信道评估拒绝(表99)
+    MME_GROUP_REQ                   = 0x13,  ///< 分组请求报文(表103/104)
+    MME_GROUP_CNF                   = 0x14,  ///< 分组确认报文(表105/106)
+    MME_CHANNEL_ASSESS_PARAM_UPDATE = 0x15,  ///< 信道评估参数更新(表100)
     MME_DIAGNOSE                    = 0x4F,
     MME_RF_CHANNEL_CONFLICT_REPORT  = 0x80,
 };

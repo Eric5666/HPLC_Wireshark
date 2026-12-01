@@ -54,7 +54,7 @@ void shift_msdu_rel(MsduFieldNode& n, int base) {
 GW_2026_Parser::GW_2026_Parser() {}
 
 // 学习层合并(供 OFDMA/TDA 站点 MSDU 用):对全并、头对以对形式并入、topo 事件首个进 topo_event、其余进 topo_extra_events;
-// 头对字段见 HDC2.0 4-2 表2 标准 MAC 帧头;不改 present/摘要/树显示(站点 MSDU 仅作学习源,不进包列表 MSDU 列)。
+// 头对字段见 HDC2.0 4-2 表3 标准 MAC 帧头;不改 present/摘要/树显示(站点 MSDU 仅作学习源,不进包列表 MSDU 列)。
 static void merge_msdu_learn(MsduInfo& dst, const MsduInfo& src) {
     // Defense in depth: never merge learning from an MSDU with failed CRC32.
     if (msdu_crc_state(src) == MsduCrcState::Fail) return;
@@ -307,8 +307,8 @@ GW_2026_Parser::Result GW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
             {
                 const quint8 ver0 = (quint8)get_bits(r.msdu_body, 0, 0, 4);
                 const bool agg0 = (ver0 == 1)
-                    ? (get_bits(r.msdu_body, 3, 7, 1) != 0)   // 单跳帧 表3 (3,7,1)
-                    : (get_bits(r.msdu_body, 4, 5, 1) != 0);  // 标准帧 表2 (4,5,1)
+                    ? (get_bits(r.msdu_body, 3, 7, 1) != 0)   // 单跳帧 表2 (3,7,1)
+                    : (get_bits(r.msdu_body, 4, 5, 1) != 0);  // 标准帧 表3 (4,5,1)
                 int off = r.msdu.total_len;    // 首子帧总长(头+数据+CRC)
                 int cnt = 0;
                 bool more = agg0;
@@ -336,7 +336,7 @@ GW_2026_Parser::Result GW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
                     r.msdu.tree.append(grp);
                     off += sub.total_len;
                     ++cnt;
-                    // 本子帧聚合标识(标准 表2 (4,5,1) / 单跳 表3 (3,7,1))=0 → 末帧
+                    // 本子帧聚合标识(标准 表3 (4,5,1) / 单跳 表2 (3,7,1))=0 → 末帧
                     const quint8 ver = (quint8)get_bits(r.msdu_body, off, 0, 4);
                     if (off >= r.msdu_body.size()) break;
                     more = (ver == 1)
@@ -434,12 +434,12 @@ GW_2026_Parser::Result GW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
             r.mpdu.beacon_netsn      = (quint8)get_bits(gb, 16 + 1, 0, 8);
             r.mpdu.beacon_cco_mac    = get_bits(gb, 16 + 2, 0, 48);
             r.mpdu.beacon_period_cnt = (quint32)get_bits(gb, 16 + 8, 0, 32);
-            // 精简信标(表56)无字节12 信道编号;管理区(条目数)位于
+            // 精简信标(表57)无字节12 信道编号;管理区(条目数)位于
             // 字节12(精简)或 20(标准)
             const bool lite = ((quint8)get_bits(gb, 16, 0, 8) & 0x10) != 0;
             r.mpdu.beacon_rf_channel = lite ? 0
                                             : (quint8)get_bits(gb, 16 + 12, 0, 8);
-            // HDC 2.0(表38):字节13 bit2-3 新增 信标机制状态/发现信标发送使能
+            // HDC 2.0(表39):字节13 bit2-3 新增 信标机制状态/发现信标发送使能
             // (13,0-1 本网络无线 option 模式);精简信标无字节13
             if (!lite) {
                 r.mpdu.beacon_rf_option    = (quint8)get_bits(gb, 16 + 13, 0, 2);
