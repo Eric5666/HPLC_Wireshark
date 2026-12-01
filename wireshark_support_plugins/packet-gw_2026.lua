@@ -2937,8 +2937,8 @@ function gw.dissector(tvb, pinfo, tree)
                 local hdr_len = dissect_std_mac_hdr(mac_tvb, mac_tree, mac_off)
                 msdu_off = mac_off + hdr_len
             elseif version == 1 then
-                -- 单跳帧(表2,4B 头): 消息类型 0=无线发现列表(表85) / 1=信道评估参数
-                -- 更新(表100-102) / 2=载波发现列表(表63) / 128=应用层 / 129=IPv4
+                -- 单跳帧(表2,4B 头): 消息类型 0=无线发现列表(表85) / 1=载波发现列表(表63)
+                -- / 2-127=保留 / 128=应用层 / 129=IPv4
                 local hdr_len = dissect_sh_mac_hdr(mac_tvb, mac_tree, mac_off)
                 msdu_off = mac_off + hdr_len
                 -- 单跳 MSDU 长度(表2, 11bit @byte2): IE 解析上界(不含尾部 MSDU CRC32 4B)
