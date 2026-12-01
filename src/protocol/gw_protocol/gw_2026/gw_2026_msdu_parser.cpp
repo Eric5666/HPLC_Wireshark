@@ -243,8 +243,8 @@ static const char* kRole[] = {
 // 载波频段值(HDC 2.0 表50/表54:0-2 同旧版;值3 语义收回为保留,混网互操作注意;
 // 新增 4/5/6;7 保留)
 static const char* kCarrierFreq[] = {
-    "1.953-11.963MHz", "2.441-5.615MHz", "0.781-2.930MHz", "Reserved",
-    "0.781-5.615MHz", "0.781-11.963MHz", "6.103-11.963MHz", "Reserved"};
+    "1.953-11.96MHz", "2.441-5.615MHz", "0.781-2.930MHz", "Reserved",
+    "0.781-5.615MHz", "0.781-11.96MHz", "6.08-11.962MHz", "Reserved"};
 
 /// 把组内翻译应用到一组已 add_fields 的兄弟字段
 static void apply_dicts(QVector<MsduFieldNode>& nodes) {
@@ -2039,8 +2039,8 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                     } else if (ch.name.startsWith(QStringLiteral("TrainSeqFreqBand"))) {
                         // 表98:训练序列频段标识(0/1/2/4/5/6 有效,3/7 保留),单位 MHz
                         static const char* bands[] = {
-                            "1.953~11.963", "2.441~5.615", "0.781~2.930", "Reserved",
-                            "0.781~5.615", "0.781~11.963", "6.103~11.963", "Reserved"};
+                            "1.953~11.96", "2.441~5.615", "0.781~2.930", "Reserved",
+                            "0.781~5.615", "0.781~11.96", "6.08~11.962", "Reserved"};
                         const quint8 v = (quint8)get_bits(b, 3, 2, 3);
                         ch.value = QStringLiteral("%1 - %2 MHz").arg(v).arg(QLatin1String(bands[v]));
                     }
