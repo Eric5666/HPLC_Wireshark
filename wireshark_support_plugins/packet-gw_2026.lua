@@ -2246,8 +2246,8 @@ local function rfdl_neighbour(tree, tvb, bitpos, cb, has_tei, tei, idx, carrier,
     end
     if cb[2] > 0 then
         local v = read_bits(tvb, bp, cb[2])
-        -- SNR 映射两簇不同(勿混): 无线=表98(6bit 连续,量化值=SNR+6)/表99(4bit 非均匀,-6 起至 >25);
-        -- 载波=表71(6bit 连续,量化值=SNR+10)/表72(4bit 3dB 步进,-10 起,15 档 >35)
+        -- SNR 映射两簇不同(勿混): 无线=表91(6bit 连续,量化值=SNR+6)/表92(4bit 非均匀,-6 起至 >25);
+        -- 载波=表65(6bit 连续,量化值=SNR+10)/表66(4bit 3dB 步进,-10 起,15 档 >35)
         local it = add_val(ntree, f.rfdl_nbr_snr, tvb, math.floor(bp / 8), 2, v)
         local note
         if v == 0 then
@@ -2259,7 +2259,7 @@ local function rfdl_neighbour(tree, tvb, bitpos, cb, has_tei, tei, idx, carrier,
         elseif cb[2] == 6 then
             note = string.format(T("(SNR=%ddB)", "(SNR=%ddB)"), v - 6)
         else
-            -- 表99 非均匀: 1-11 档 2dB 步进,12-14 档 3dB 步进(上界 -4,-2,0,2,4,6,8,10,12,14,16,19,22,25)
+            -- 表92 非均匀: 1-11 档 2dB 步进,12-14 档 3dB 步进(上界 -4,-2,0,2,4,6,8,10,12,14,16,19,22,25)
             local hi = { -4, -2, 0, 2, 4, 6, 8, 10, 12, 14, 16, 19, 22, 25 }
             local lo = (v == 1) and -6 or hi[v - 2]
             note = (v == 15) and T("(SNR>25dB)", "(SNR>25dB)")
@@ -2270,8 +2270,8 @@ local function rfdl_neighbour(tree, tvb, bitpos, cb, has_tei, tei, idx, carrier,
     end
     if cb[3] > 0 then
         local v = read_bits(tvb, bp, cb[3])
-        -- RSSI 映射两簇不同(勿混): 无线=表100(8bit v=RSSI+110)/表101(4bit 非均匀,-105 起)/表102(6bit 2dB 步进,-110 起);
-        -- 载波=表73(8bit v=RSSI+100,-100 起)/表74(4bit 非均匀,-95 起)/表75(6bit 2dB 步进,-100 起)
+        -- RSSI 映射两簇不同(勿混): 无线=表93(8bit v=RSSI+110)/表94(4bit 非均匀,-105 起)/表95(6bit 2dB 步进,-110 起);
+        -- 载波=表67(8bit v=RSSI+100,-100 起)/表68(4bit 非均匀,-95 起)/表69(6bit 2dB 步进,-100 起)
         local it = add_val(ntree, f.rfdl_nbr_rssi, tvb, math.floor(bp / 8), 2, v)
         local note
         if cb[3] == 8 then
@@ -2281,7 +2281,7 @@ local function rfdl_neighbour(tree, tvb, bitpos, cb, has_tei, tei, idx, carrier,
             note = (v == 0) and string.format(T("(RSSI≤-%ddBm)", "(RSSI≤-%ddBm)"), base)
                    or string.format(T("(RSSI %d~%ddBm)", "(RSSI %d~%ddBm)"), v * 2 - base, v * 2 - base + 2)
         else
-            -- 4bit 区间硬编码(表74 载波/-95 起至 >10 / 表101 无线/-105 起至 >0, 勿混)
+            -- 4bit 区间硬编码(表68 载波/-95 起至 >10 / 表94 无线/-105 起至 >0, 勿混)
             local lo_hi
             if carrier then
                 lo_hi = { {-95,-86},{-86,-80},{-80,-74},{-74,-68},{-68,-62},{-62,-56},

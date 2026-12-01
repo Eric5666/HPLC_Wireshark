@@ -351,7 +351,7 @@ static const FieldSpec kAssocCnfSpec[] = {
     {"STALevel",        13, 0, 8,  Fmt::DEC},
     {"STATEI",          14, 0, 12, Fmt::DEC},
     {"LinkType",        15, 4, 1,  Fmt::DEC},
-    // 载波频段 3bit(表48 byte15 bit5-7,原 1bit 保留位被占用,byte15 无保留行)
+    // 载波频段 3bit(表44 关联确认 byte15 bit5-7,原 1bit 保留位被占用,byte15 无保留行)
     {"CarrierFreq",     15, 5, 3,  Fmt::DEC},
     {"ProxyTEI",        16, 0, 12, Fmt::DEC},
     {"RSV1",            17, 4, 4,  Fmt::DEC},
@@ -365,12 +365,12 @@ static const FieldSpec kAssocCnfSpec[] = {
 };
 static const int kAssocCnfSpecN = int(sizeof(kAssocCnfSpec) / sizeof(kAssocCnfSpec[0]));
 static const FieldSpec kAssocGatherIndSpec[] = {
-    // 关联汇总指示(HDC 2.0 表53,相对 b=MMeHeadSize 起)
+    // 关联汇总指示(HDC 2.0 表48,相对 b=MMeHeadSize 起)
     {"AssocResult",      0, 0, 8,  Fmt::DEC},
     {"STALevel",         1, 0, 8,  Fmt::DEC},
     {"CCOMACAddr",       2, 0, 48, Fmt::MAC},
     {"ProxyTEI",         8, 0, 12, Fmt::DEC},
-    // 载波频段 3bit(表53 byte9 bit4-6,原 2bit;保留缩为 bit7 1bit)
+    // 载波频段 3bit(表48 关联汇总 byte9 bit4-6,原 2bit;保留缩为 bit7 1bit)
     {"CarrierFreq",      9, 4, 3,  Fmt::DEC},
     {"RSV0",             9, 7, 1,  Fmt::DEC},
     {"RSV1",            10, 0, 8,  Fmt::DEC},
@@ -441,7 +441,7 @@ static const int kHeartBeatSpecN = int(sizeof(kHeartBeatSpec) / sizeof(kHeartBea
 // ---- MMeChannelAssessReq (0x11,表98) / MMeChannelAssessReject (0x12,表99) ----
 // 两报文体前 3B 同构:源TEI(0,12) + 目的TEI(2,12);byte3 分支不同:
 // 表98 = 子载波分组大小(2bit) + 训练序列频段标识(3bit) + 保留(3bit);
-// 表100 = 拒绝原因(8bit)。V6 拆分表98/99,旧表104/105 的 8bit 子载波分组大小改 2bit。
+// 表99 = 拒绝原因(8bit)。V6 拆分表98/99,旧表104/105 的 8bit 子载波分组大小改 2bit。
 static const FieldSpec kChannelAssessReqSpec[] = {
     {"SourceTEI",          0, 0, 12, Fmt::DEC},   // 表98: byte0 全8位 + byte1 bit0-3
     {"DestinationTEI",     1, 4, 12, Fmt::DEC},   // 表98: byte1 bit4-7 + byte2 全8位
@@ -1191,7 +1191,7 @@ static void parse_channel_eval(MsduInfo& out, const QByteArray& c, int rel_base)
             // 表102(比特加载表):每 2bit 一个子载波组的阶数值(0-3,非位图,逐组列值)
             for (int k = 0; k < tbl_bytes - 1; ++k) {
                 const quint8 byte = (quint8)sat[3 + k];
-                // 阶数含义(表102/表157 同口径):0 不使用 1 BPSK 2 QPSK 3 16QAM
+                // 阶数含义(表102 比特加载表:0 不使用 1 BPSK 2 QPSK 3 16QAM
                 static const char* const kBitLoadZh[] = { "不使用", "BPSK", "QPSK", "16QAM" };
                 for (int j = 0; j < 4; ++j) {
                     const int v = (byte >> (2 * j)) & 0x03;
