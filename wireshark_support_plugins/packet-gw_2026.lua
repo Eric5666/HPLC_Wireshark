@@ -288,6 +288,10 @@ local msg_type_vals = {
     [128] = T("应用层报文", "Application layer packet"), [129] = T("IPv4 报文", "IPv4 packet"),
 }
 -- 应用层报文 APP_BASE: 端口号 / 报文ID (依据 Qt 监控器 msduparser.cpp)
+-- PacketID 低 12bit 业务 ID 掩码(高 4bit 安全机制; 对齐 bplcframe.h kAppBusinessIdMask)
+local APP_BUSINESS_ID_MASK = 0x0FFF
+-- PacketID 高 4bit 安全机制提取除数(等效右移 12bit,配合 kAppBusinessIdMask)
+local APP_SECURITY_ID_DIVISOR = 0x1000
 local app_port_vals = {
     [0x11] = T("管理/抄表端口", "Management/Meter-reading port"),
     [0x12] = T("升级端口", "Upgrade port"),
@@ -299,39 +303,39 @@ local app_packet_id_vals = {
     [0x0003] = T("终端主动并发抄表", "Terminal active concurrent meter-reading"),
     [0x00B3] = T("终端主动并发抄表", "Terminal active concurrent meter-reading"),
     [0x0004] = T("校时", "Clock calibration"),
-    [0x0005] = T("单向业务报文", "Unidirectional service message"),
+    [0x0005] = T("单向业务报文", "Unidirectional Service Message"),
     [0x0006] = T("通信测试", "Communication test"),
     [0x0008] = T("事件上报", "Event report"),
     [0x0011] = T("查询从节点主动注册", "Query slave active registration"),
     [0x0012] = T("启动从节点主动注册", "Start slave active registration"),
     [0x0013] = T("停止从节点主动注册", "Stop slave active registration"),
     [0x0020] = T("确认/否认", "Ack/Nak"),
-    [0x0030] = T("开始升级", "Start upgrade"),
-    [0x0031] = T("停止升级", "Stop upgrade"),
-    [0x0032] = T("传输文件数据", "Transfer file data"),
-    [0x0033] = T("传输文件数据(单播转本地广播)", "Transfer file data (unicast to local broadcast)"),
-    [0x0034] = T("查询站点升级状态", "Query node upgrade status"),
-    [0x0035] = T("执行升级", "Execute upgrade"),
-    [0x0036] = T("查询站点信息", "Query node info"),
-    [0x0040] = T("抄控器 CCO", "Meter controller CCO"),
-    [0x0041] = T("抄控器数据透传串口转发", "Meter controller serial forwarding"),
-    [0x00A0] = T("鉴权安全", "Authentication security"),
-    [0x00A1] = T("台区户变关系识别", "Transformer area relation identification"),
-    [0x00A2] = T("查询ID信息", "Query ID info"),
-    [0x00A3] = T("精准校时", "Precise time sync"),
-    [0x00E2] = T("分钟采集任务配置", "Minute collection task config"),
-    [0x00E3] = T("分钟采集任务数据读取", "Minute collection task data read"),
-    [0x00E5] = T("多用户应用聚合帧", "Multi-user aggregate frame"),
-    [0x00E6] = T("告警温度门限配置", "Temperature alarm threshold config"),
-    [0x00E7] = T("采集任务数据汇聚读取/设置", "Collection task aggregate read/set"),
-    [0x00E8] = T("数据项抄读汇聚", "Data item aggregate read"),
+    [0x0030] = T("开始升级", "Start Upgrade"),
+    [0x0031] = T("停止升级", "Stop Upgrade"),
+    [0x0032] = T("传输文件数据", "Transfer File Data"),
+    [0x0033] = T("传输文件数据(单播转本地广播)", "Transfer File Data (Unicast to Local Broadcast)"),
+    [0x0034] = T("查询站点升级状态", "Query Node Upgrade Status"),
+    [0x0035] = T("执行升级", "Execute Upgrade"),
+    [0x0036] = T("查询站点信息", "Query Node Info"),
+    [0x0040] = T("抄控器 CCO", "Meter Controller CCO"),
+    [0x0041] = T("抄控器数据透传串口转发", "Meter Controller Serial Forwarding"),
+    [0x00A0] = T("鉴权安全", "Authentication Security"),
+    [0x00A1] = T("台区户变关系识别", "Transformer Area Relation Identification"),
+    [0x00A2] = T("查询ID信息", "Query ID Info"),
+    [0x00A3] = T("精准校时", "Precise Time Sync"),
+    [0x00E2] = T("分钟采集任务配置", "Minute Collection Task Config"),
+    [0x00E3] = T("分钟采集任务数据读取", "Minute Collection Task Data Read"),
+    [0x00E5] = T("多用户应用聚合帧", "Multi-User Aggregate Frame"),
+    [0x00E6] = T("告警温度门限配置", "Temperature Alarm Threshold Config"),
+    [0x00E7] = T("采集任务数据汇聚读取/设置", "Collection Task Aggregate Read/Set"),
+    [0x00E8] = T("数据项抄读汇聚", "Data Item Aggregate Read"),
 }
 -- PacketID 高 4bit 安全机制(表2/5.1.2);低 12bit 才是业务报文 ID
 local app_security_vals = {
-    [0] = T("明文传输", "Plaintext"),
-    [1] = T("数据机密性保护", "Confidentiality protection"),
-    [2] = T("数据完整性保护", "Integrity protection"),
-    [3] = T("数据全面保护", "Full protection"),
+    [0] = T("明文传输", "Plaintext Transmission"),
+    [1] = T("数据机密性保护", "Confidentiality Protection"),
+    [2] = T("数据完整性保护", "Integrity Protection"),
+    [3] = T("数据全面保护", "Full Protection"),
     [4] = T("保留", "Reserved"),
     [5] = T("保留", "Reserved"),
     [6] = T("保留", "Reserved"),
@@ -1060,8 +1064,8 @@ f.ce_table = ProtoField.bytes ("gw_2026.ce.table", T("SAT 表", "SAT Table"), ba
 
 -- 应用层报文 APP_BASE (msdu_type=48, 表 报文ID)
 f.app_port = ProtoField.uint8 ("gw_2026.app.port", T("端口号", "Port Number"), base.HEX, app_port_vals)
-f.app_packet_id = ProtoField.uint16 ("gw_2026.app.packet_id", T("报文ID(低12bit业务)", "Packet ID (low 12-bit business)"), base.HEX, app_packet_id_vals)
-f.app_security = ProtoField.uint8 ("gw_2026.app.security", T("安全机制(PacketID高4bit)", "Security Mechanism (PacketID high 4 bits)"), base.HEX, app_security_vals)
+f.app_packet_id = ProtoField.uint16 ("gw_2026.app.packet_id", T("报文ID(低12bit业务)", "Packet ID (Low 12-Bit Business)"), base.HEX, app_packet_id_vals)
+f.app_security = ProtoField.uint8 ("gw_2026.app.security", T("安全机制(PacketID高4bit)", "Security Mechanism (PacketID High 4 Bits)"), base.HEX, app_security_vals)
 f.app_ctrl_word = ProtoField.uint8 ("gw_2026.app.ctrl_word", T("报文控制字", "Packet Control Word"), base.HEX)
 f.app_payload = ProtoField.bytes ("gw_2026.app.payload", T("应用层载荷(Payload)", "Application Payload"), base.NONE)
 
@@ -3098,8 +3102,8 @@ function gw.dissector(tvb, pinfo, tree)
                 app_tree:add(f.app_port, mac_tvb(msdu_off, 1))
                 local packet_id = read_bits(mac_tvb, (msdu_off + 1) * 8, 16)
                 -- PacketID = 高 4bit 安全机制 + 低 12bit 业务报文 ID(表2/5.1.2)
-                local business_id = band(packet_id, 0x0FFF)
-                local security_id = math.floor(packet_id / 0x1000)
+                local business_id = band(packet_id, APP_BUSINESS_ID_MASK)
+                local security_id = math.floor(packet_id / APP_SECURITY_ID_DIVISOR)
                 app_tree:add(f.app_packet_id, mac_tvb(msdu_off + 1, 2), business_id)
                 app_tree:add(f.app_security, mac_tvb(msdu_off + 2, 1), security_id)
                 app_tree:add(f.app_ctrl_word, mac_tvb(msdu_off + 3, 1))

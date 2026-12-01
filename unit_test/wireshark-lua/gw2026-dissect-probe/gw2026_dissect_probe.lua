@@ -790,7 +790,7 @@ do
     check("A7 0x2004 低12bit=0x004", pid[1], 0x004)
     check("A7 0x2004 安全机制=2", sec[1], 2)
     check_txt("A7 0x2004 业务名=校时", field_texts(rec, "gw_2026.app.packet_id"), {"校时", "Clock calibration"})
-    check_txt("A7 0x2004 安全名=完整性", field_texts(rec, "gw_2026.app.security"), {"数据完整性保护", "Integrity protection"})
+    check_txt("A7 0x2004 安全名=完整性", field_texts(rec, "gw_2026.app.security"), {"数据完整性保护", "Integrity Protection"})
     check("A7 APP payload len=2", field_rlen(rec, "gw_2026.app.payload", 1), 2)
 end
 do
@@ -800,8 +800,8 @@ do
     local sec = field_vals(rec, "gw_2026.app.security")
     check("A7 0x3032 低12bit=0x032", pid[1], 0x032)
     check("A7 0x3032 安全机制=3", sec[1], 3)
-    check_txt("A7 0x3032 业务名=传输文件数据", field_texts(rec, "gw_2026.app.packet_id"), {"传输文件数据", "Transfer file data"})
-    check_txt("A7 0x3032 安全名=全面保护", field_texts(rec, "gw_2026.app.security"), {"数据全面保护", "Full protection"})
+    check_txt("A7 0x3032 业务名=传输文件数据", field_texts(rec, "gw_2026.app.packet_id"), {"传输文件数据", "Transfer File Data"})
+    check_txt("A7 0x3032 安全名=全面保护", field_texts(rec, "gw_2026.app.security"), {"数据全面保护", "Full Protection"})
 end
 do
     -- 0x1006 = 安全机制 1(数据机密性保护) + 业务 ID 0x006(通信测试)

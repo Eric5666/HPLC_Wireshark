@@ -424,6 +424,7 @@ grep -rn 'register_en("[^"]*", *"[a-z]' src/ --include='*.cpp'
 | `SPLC-4` | 南网 通感一体化低压电力线宽带载波通信（SPLC）规约 第4部分 数据链路层 | `docs/protocol_doc/nw/SPLC/` |
 | `BPLC-2` | 南网 计量自动化系统双模通信技术规范 第2部分 无线通信接入协议 | `docs/protocol_doc/nw/BPLC/` |
 | `HDC2.0-4.2` | 国网 双模通信互联互通技术规范 第4.2部分 数据链路层（HDC 2.0） | `docs/protocol_doc/gw/HDC2.0/` |
+| `HDC2.0-4.3` | 国网 双模通信互联互通技术规范 第4.3部分 应用层（HDC 2.0） | `docs/protocol_doc/gw/HDC2.0/` |
 | `HDC1.0-4.1` | 国网 双模通信互联互通技术规范 第4.1部分 数据链路层（HDC 1.0） | `docs/protocol_doc/gw/HDC1.0/` |
 
 ```cpp
@@ -840,6 +841,7 @@ qmake 的 mocinclude 探测（产物是构建目录里的 `mocinclude.opt`）**�
 | `constexpr quint16 kTeiInvalid` | 0xFFFF | 无效/未分配（⚠️ **本机哨兵**，超出 12bit 域） | — |
 | `constexpr quint8 kRestartCountInvalid` | 0xFF | 重启次数无效（⚠️ **本机哨兵**；协议该域仅 4bit 0-15） | 国网 MSDU 头 / 南网 MAC 帧头重启次数字段 |
 | `constexpr quint16 kMMeTypeNone` | 0xFFFF | 非管理消息的 `mme_type` 标记（⚠️ **本机约定**） | — |
+| `constexpr quint16 kAppBusinessIdMask` | 0x0FFF | 应用层 PacketID 低 12bit 业务报文 ID 掩码（高 4bit 为安全机制） | HDC2.0-4.3 表16 |
 | `enum NwCcoInitiatedMme : quint16` | | CCO 作为发起者/回应者的管理消息（中继判定排除用） | SPLC-4 表92 / 表99 / 表108 |
 | `NwCcoInitMmeAssocCnf` | 0x0031 | 关联确认 | 表92 |
 | `NwCcoInitMmeAssocInd` | 0x0034 | 关联指示 | 表99 |

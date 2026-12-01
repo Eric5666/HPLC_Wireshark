@@ -44,7 +44,7 @@ inline quint32 crc24_lsb(const quint8* d, int len) {
 
 /// 通用 CRC-16/MODBUS(poly=0x8005,反射 0xA001,init=0xFFFF,末不取反,LSB 先行);
 /// GW2026 应用层采集任务数据汇聚/数据项抄读汇聚上行报文 CRC16 校验域同算法
-/// (表51/表55:范围从响应数据长度到数据结束,校验对象长度由调用方给定)
+/// (HDC2.0-4.3 表51/表55:范围从响应数据长度到数据结束,校验对象长度由调用方给定)
 inline quint16 crc16_modbus(const quint8* d, int len) {
     const quint16 poly = 0xA001;   // 0x8005 的反射多项式
     quint16 crc = 0xFFFF;

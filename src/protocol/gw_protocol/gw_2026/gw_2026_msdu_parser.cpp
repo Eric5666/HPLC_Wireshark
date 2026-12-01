@@ -2319,10 +2319,10 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
         }
     } else if (static_cast<GW_2026_MsduType>(msdu_type) == GW_2026_MsduType::APPLICATION) {
         // ---- 应用层报文:APP_BASE(4B) ----
-        // PacketID(16b) = 高 4bit 安全机制(表2/5.1.2) + 低 12bit 业务报文 ID;
+        // PacketID(16b) = 高 4bit 安全机制(HDC2.0-4.3 表2/5.1.2) + 低 12bit 业务报文 ID;
         // 示例:0x2004=完整性保护·校时,0x3032=全面保护·传输文件数据。
         quint16 packet_id   = (quint16)get_bits(msdu_body, 1, 0, 16);
-        quint16 business_id = packet_id & 0x0FFF;   // 低 12bit:业务报文 ID
+        quint16 business_id = packet_id & kAppBusinessIdMask;   // 低 12bit:业务报文 ID
         quint8  sec_mode    = (quint8)(packet_id >> 12);   // 高 4bit:安全机制
         out.business_id = business_id;
         auto sec_mode_name = [](quint8 m) -> QString {
@@ -2351,7 +2351,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                     c.value += QStringLiteral(" - %1").arg(pn);
             }
         }
-        // 安全机制节点(高 4bit;表2/5.1.2)
+        // 安全机制节点(高 4bit;HDC2.0-4.3 表2/5.1.2)
         {
             MsduFieldNode sec;
             sec.name = trl::L("安全机制 [4b]");
@@ -2367,7 +2367,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
         bool parsed = true;   // 未实现的 ID 回落为 Payload hex 原文
         switch (static_cast<GW_2026_AppBid>(business_id)) {
             case GW_2026_AppBid::UNIDIRECTIONAL_SERVICE: {
-                // 单向业务下发(表57):规约类型(2,0,4) + 转发数据长度(2,4,4)+(3,0,8)=12b
+                // 单向业务下发(HDC2.0-4.3 表57):规约类型(2,0,4) + 转发数据长度(2,4,4)+(3,0,8)=12b
                 // + 报文序号(4,0,16);载荷(转发数据)自 byte6 起
                 if (b.size() < 6) { parsed = false; break; }
                 quint8 proto = (quint8)get_bits(b, 2, 0, 4);
@@ -2395,7 +2395,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 break;
             }
             case GW_2026_AppBid::CONFIRM_DENY: {
-                // 确认/否认(表16):方向位(1,4,1) 确认位(1,5,1) + 报文序号(2,0,16)
+                // 确认/否认(HDC2.0-4.3 表16):方向位(1,4,1) 确认位(1,5,1) + 报文序号(2,0,16)
                 MsduFieldNode f;
                 f.name = trl::L("方向位 [1b]");
                 f.value = QStringLiteral("%1 - %2").arg(get_bits(b, 1, 4, 1)).arg(
@@ -2414,12 +2414,12 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 break;
             }
             case GW_2026_AppBid::MINUTE_COLLECT_TASK_CONFIG: {
-                // 分钟采集任务配置(表41-43):下行=报文头长度16,上行=15(无方向位);
+                // 分钟采集任务配置(HDC2.0-4.3 表41-43):下行=报文头长度16,上行=15(无方向位);
                 // 报文头长度 6bit 跨 byte0 bits6-7 + byte1 bits0-3
                 if (b.size() < 2) { parsed = false; break; }
                 const int hdr_len = (int)get_bits(b, 0, 6, 6);
                 if (hdr_len == 16) {
-                    // 表41/42 下行:报文序号(2-5) + 任务配置信息(6+):目的MAC/任务号/
+                    // HDC2.0-4.3 表41/42 下行:报文序号(2-5) + 任务配置信息(6+):目的MAC/任务号/
                     // byte13(启动删除+协议类型+表类型+保留)/采集周期/数据项个数n/n×(标识4B+回复长度1B)
                     if (b.size() < 16) { add_truncated_node(root.children, truncated_note(16, b.size())); break; }
                     {
@@ -2493,7 +2493,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                             add_truncated_node(cfg.children, truncated_note(off + 5, b.size()));
                     }
                 } else if (hdr_len == 15) {
-                    // 表43 上行:报文序号(2-5) + 源MAC(6-11) + 任务号(12) +
+                    // HDC2.0-4.3 表43 上行:报文序号(2-5) + 源MAC(6-11) + 任务号(12) +
                     // byte13(启动删除+结果+保留) + 采集周期(14)
                     if (b.size() < 15) { add_truncated_node(root.children, truncated_note(15, b.size())); break; }
                     {
@@ -2535,11 +2535,11 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 break;
             }
             case GW_2026_AppBid::MINUTE_COLLECT_TASK_READ: {
-                // 分钟采集任务数据读取(表44/45):byte1 bit4 方向位(0下行/1上行)
+                // 分钟采集任务数据读取(HDC2.0-4.3 表44/45):byte1 bit4 方向位(0下行/1上行)
                 if (b.size() < 1) { parsed = false; break; }
                 const bool down = get_bits(b, 1, 4, 1) == 0;
                 if (down) {
-                    // 表44 下行:报文序号(2-5) + byte6(协议类型+电表类型+保留) +
+                    // HDC2.0-4.3 表44 下行:报文序号(2-5) + byte6(协议类型+电表类型+保留) +
                     // 目的MAC(7-12) + 任务号(13) + 冻结时刻(14-19)
                     if (b.size() < 20) { add_truncated_node(root.children, truncated_note(20, b.size())); break; }
                     MsduFieldNode f;
@@ -2576,7 +2576,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                     f.rel_start = app_base + 14; f.rel_len = 6;
                     root.children.append(f);
                 } else {
-                    // 表45 上行:报文序号(2-5) + byte6(协议类型+电表类型+响应结果) +
+                    // HDC2.0-4.3 表45 上行:报文序号(2-5) + byte6(协议类型+电表类型+响应结果) +
                     // 源MAC(7-12) + 任务号(13) + 冻结时刻(14-19) + 报文条数(20) + 数据长度(21-22) + 数据内容
                     if (b.size() < 23) { add_truncated_node(root.children, truncated_note(23, b.size())); break; }
                     MsduFieldNode f;
@@ -2637,7 +2637,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 break;
             }
             case GW_2026_AppBid::MULTI_USER_AGGREGATE_FRAME: {
-                // 多用户应用聚合帧(表58/59):保留(2) + 聚合帧数量(3) + DATA域
+                // 多用户应用聚合帧(HDC2.0-4.3 表58/59):保留(2) + 聚合帧数量(3) + DATA域
                 // n×(目的地址6B + 长度L 2B + DATA L B)
                 if (b.size() < 4) { parsed = false; break; }
                 MsduFieldNode f;
@@ -2678,7 +2678,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 break;
             }
             case GW_2026_AppBid::TEMP_ALARM_THRESHOLD_CONFIG: {
-                // 告警温度门限配置(表60):数据(2-3) BCD XXX.X ℃ 小端在前
+                // 告警温度门限配置(HDC2.0-4.3 表60):数据(2-3) BCD XXX.X ℃ 小端在前
                 if (b.size() < 4) { parsed = false; break; }
                 // 小端在前:bytes2-3 = [低字节][高字节],即 BCD 百位/十位在高字节
                 const quint16 raw = (quint16)((quint8)b[2] | ((quint16)(quint8)b[3] << 8));
@@ -2693,10 +2693,10 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 break;
             }
             case GW_2026_AppBid::COLLECT_TASK_AGGREGATE_RW: {
-                // 采集任务数据汇聚读取/设置(表46-52)。
-                // 设置下行(表46/47):报文头长度 6;设置上行(表48):报文头长度 15;
-                // 读取下行(表49/50):报文头长度 4 + 方向位(1,4)=0;
-                // 读取上行(表51/52):报文头长度 14 + 方向位(1,4)=1 + 数据压缩标志(1,5-7)。
+                // 采集任务数据汇聚读取/设置(HDC2.0-4.3 表46-52)。
+                // 设置下行(HDC2.0-4.3 表46/47):报文头长度 6;设置上行(HDC2.0-4.3 表48):报文头长度 15;
+                // 读取下行(HDC2.0-4.3 表49/50):报文头长度 4 + 方向位(1,4)=0;
+                // 读取上行(HDC2.0-4.3 表51/52):报文头长度 14 + 方向位(1,4)=1 + 数据压缩标志(1,5-7)。
                 // 报文头长度 6bit 跨 byte0 bits6-7 + byte1 bits0-3。
                 if (b.size() < 2) { parsed = false; break; }
                 const int hdr_len = (int)get_bits(b, 0, 6, 6);
@@ -2704,7 +2704,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 const bool set_down = hdr_len == 6;
                 const bool read_down = hdr_len == 4 && !dir_bit;
                 if (set_down) {
-                    // 表46/47 设置下行:报文序号(2-5) + 电表MAC(6-11) + 任务号(12) +
+                    // HDC2.0-4.3 表46/47 设置下行:报文序号(2-5) + 电表MAC(6-11) + 任务号(12) +
                     // byte13(添加删除+协议类型+设备类型+任务类型+保留) + 采集周期(14) + 数据项(15+)
                     if (b.size() < 16) { add_truncated_node(root.children, truncated_note(16, b.size())); break; }
                     MsduFieldNode f;
@@ -2774,7 +2774,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                     if (n > 0 && off + 5 > b.size() && off < b.size())
                         add_truncated_node(root.children, truncated_note(off + 5, b.size()));
                 } else if (read_down) {
-                    // 表49/50 读取下行:报文序号(2-3,16b) + 冻结时标(4-9) + 抄读表个数(10) +
+                    // HDC2.0-4.3 表49/50 读取下行:报文序号(2-3,16b) + 冻结时标(4-9) + 抄读表个数(10) +
                     // 每表:MAC 6B + 任务个数 1B + 任务号列表
                     if (b.size() < 11) { add_truncated_node(root.children, truncated_note(11, b.size())); break; }
                     MsduFieldNode f;
@@ -2818,7 +2818,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                     if (n > 0 && off + 7 > b.size() && off < b.size())
                         add_truncated_node(root.children, truncated_note(off + 7, b.size()));
                 } else if (hdr_len == 15) {
-                    // 表48 设置上行:报文序号(2-5) + 电表MAC(6-11) + 任务号(12) +
+                    // HDC2.0-4.3 表48 设置上行:报文序号(2-5) + 电表MAC(6-11) + 任务号(12) +
                     // byte13(添加删除+结果+保留) + 采集周期(14)
                     if (b.size() < 15) { add_truncated_node(root.children, truncated_note(15, b.size())); break; }
                     MsduFieldNode f;
@@ -2853,7 +2853,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                     f.rel_start = app_base + 14; f.rel_len = 1;
                     root.children.append(f);
                 } else if (dir_bit && hdr_len == 14) {
-                    // 表51/52 读取上行:byte1(方向位+数据压缩标志) + 报文序号(2-3) +
+                    // HDC2.0-4.3 表51/52 读取上行:byte1(方向位+数据压缩标志) + 报文序号(2-3) +
                     // 冻结时标(4-9) + CRC16(10-11) + 响应数据整体长度(12-13) + 电表响应数据(14+)
                     if (b.size() < 14) { add_truncated_node(root.children, truncated_note(14, b.size())); break; }
                     const int comp = (int)get_bits(b, 1, 5, 3);
@@ -2873,7 +2873,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                     f.value = bcd_timestamp(b.mid(4, 6));
                     f.rel_start = app_base + 4; f.rel_len = 6;
                     root.children.append(f);
-                    // CRC16 校验(表51:范围从响应数据长度到数据结束,即 byte12 起到末尾)
+                    // CRC16 校验(HDC2.0-4.3 表51:范围从响应数据长度到数据结束,即 byte12 起到末尾)
                     {
                         const quint16 stored = (quint16)((quint8)b[10] | ((quint16)(quint8)b[11] << 8));
                         const int crc_range_start = 12;   // 响应数据整体长度 + 电表响应数据
@@ -2893,7 +2893,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                     f.rel_start = app_base + 12; f.rel_len = 2;
                     root.children.append(f);
                     if (comp == 0 && b.size() > 14) {
-                        // 未压缩:按表52 逐电表解析 电表N响应(协议/设备类型/MAC/任务个数/任务响应)
+                        // 未压缩:按HDC2.0-4.3 表52 逐电表解析 电表N响应(协议/设备类型/MAC/任务个数/任务响应)
                         int off = 14;
                         int mi = 0;
                         while (off + 8 <= b.size()) {
@@ -2941,7 +2941,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                                 tg.children.append(f3);
                                 off += 2;
                                 // 数据项循环:每项 = 长度1B + 数据(标识+数据)。
-                                // 表52 未给任务内数据项个数,且结果非 0(任务不存在/无冻结
+                                // HDC2.0-4.3 表52 未给任务内数据项个数,且结果非 0(任务不存在/无冻结
                                 // 数据)时任务后无数据项;结果为 0 时按首项尽力解析(限界:
                                 // 后续任务号/表头以任务数与表结构为界),多余项不误读。
                                 if (rslt == 0 && off < b.size()) {
@@ -2985,15 +2985,15 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 break;
             }
             case GW_2026_AppBid::DATA_ITEM_AGGREGATE_READ: {
-                // 数据项抄读汇聚(表53-56)。下行(表53/54):报文序号(2-3) + 冻结时标(4-9) +
+                // 数据项抄读汇聚(HDC2.0-4.3 表53-56)。下行(HDC2.0-4.3 表53/54):报文序号(2-3) + 冻结时标(4-9) +
                 // 抄读表个数(10) + 每表:MAC 6B + 数据项个数 1B + n×数据项标识 1B;
-                // 上行(表55/56):同 0x00E7 读取上行结构(方向位+压缩标志+序号+时标+CRC16+长度+响应)。
-                // 表55 报文头长度标注 12 与字段布局 14 字节不一致——按字段顺序解析,
+                // 上行(HDC2.0-4.3 表55/56):同 0x00E7 读取上行结构(方向位+压缩标志+序号+时标+CRC16+长度+响应)。
+                // HDC2.0-4.3 表55 报文头长度标注 12 与字段布局 14 字节不一致——按字段顺序解析,
                 // 上下行以方向位(1,4)区分,不依赖报文头长度。
                 if (b.size() < 2) { parsed = false; break; }
                 const bool dir_bit = get_bits(b, 1, 4, 1) != 0;
                 if (!dir_bit) {
-                    // 表53/54 下行
+                    // HDC2.0-4.3 表53/54 下行
                     if (b.size() < 11) { add_truncated_node(root.children, truncated_note(11, b.size())); break; }
                     MsduFieldNode f;
                     f.name = trl::L("报文序号 [16b]");
@@ -3036,7 +3036,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                     if (n > 0 && off + 7 > b.size() && off < b.size())
                         add_truncated_node(root.children, truncated_note(off + 7, b.size()));
                 } else if (dir_bit) {
-                    // 表55/56 上行:byte1(方向位+数据压缩标志) + 报文序号(2-3) +
+                    // HDC2.0-4.3 表55/56 上行:byte1(方向位+数据压缩标志) + 报文序号(2-3) +
                     // 冻结时标(4-9) + CRC16(10-11) + 响应数据整体长度(12-13) + 电表响应(14+)
                     if (b.size() < 14) { add_truncated_node(root.children, truncated_note(14, b.size())); break; }
                     const int comp = (int)get_bits(b, 1, 5, 3);
@@ -3075,7 +3075,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                     f.rel_start = app_base + 12; f.rel_len = 2;
                     root.children.append(f);
                     if (comp == 0 && b.size() > 14) {
-                        // 表56 未压缩:电表N响应 = byte0(协议/设备类型) + MAC(1-6) + 数据项个数(7)
+                        // HDC2.0-4.3 表56 未压缩:电表N响应 = byte0(协议/设备类型) + MAC(1-6) + 数据项个数(7)
                         // + n×(长度1B + 数据)
                         int off = 14;
                         int mi = 0;
@@ -3342,6 +3342,124 @@ struct I18nReg {
         trl::register_en(" (代理变更请求截断)", " (Change Proxy Request truncated)");
         trl::register_en(" (离线指示截断)", " (Leave Indication truncated)");
         trl::register_en("%1 - %2 (%3b/邻居)", "%1 - %2 (%3b/neighbor)");
+        // ===== 应用层字段树(HDC2.0-4.3 表16/41~60)显示词典 =====
+        // 表16 安全机制(PacketID 高 4bit)
+        trl::register_en("明文传输", "Plaintext Transmission");
+        trl::register_en("数据机密性保护", "Data Confidentiality Protection");
+        trl::register_en("数据完整性保护", "Data Integrity Protection");
+        trl::register_en("数据全面保护", "Full Data Protection");
+        trl::register_en("安全机制 [4b]", "Security Mechanism [4b]");
+        // 表41 业务报文 ID 名称
+        trl::register_en("单向业务报文", "Unidirectional Service Message");
+        trl::register_en("分钟采集任务配置", "Minute Collection Task Config");
+        trl::register_en("分钟采集任务数据读取", "Minute Collection Task Data Read");
+        trl::register_en("多用户应用聚合帧", "Multi-User Aggregate Frame");
+        trl::register_en("告警温度门限配置", "Alarm Temperature Threshold Config");
+        trl::register_en("采集任务数据汇聚读取/设置", "Collection Task Data Aggregation Read/Set");
+        trl::register_en("数据项抄读汇聚", "Data Item Reading Aggregation");
+        // 表42 采集任务配置/读取(任务号/任务类型/抄读表个数等)
+        trl::register_en("任务号", "Task Number");
+        trl::register_en("任务号%1", "Task Number %1");
+        trl::register_en("任务类型 [1b]", "Task Type [1b]");
+        trl::register_en("任务配置信息", "Task Config Info");
+        trl::register_en("任务个数", "Task Count");
+        trl::register_en("全部任务", "All Tasks");
+        trl::register_en("抄读表[%1]", "Read Meter [%1]");
+        trl::register_en("抄读表个数", "Read Meter Count");
+        trl::register_en("采集周期 [15s]", "Collection Period [15s]");
+        trl::register_en("采集周期 [分钟]", "Collection Period [min]");
+        trl::register_en("启动/删除标志 [1b]", "Start/Delete Flag [1b]");
+        trl::register_en("添加/删除标志 [1b]", "Add/Delete Flag [1b]");
+        trl::register_en("任务[%1]响应", "Task [%1] Response");
+        trl::register_en("电表[%1]响应", "Meter [%1] Response");
+        trl::register_en("聚合帧[%1]", "Aggregate Frame [%1]");
+        trl::register_en("数据项[%1]", "Data Item [%1]");
+        trl::register_en("数据项%1长度", "Data Item %1 Length");
+        trl::register_en("数据项%1数据", "Data Item %1 Data");
+        trl::register_en("数据项标识%1", "Data Item ID %1");
+        trl::register_en("响应结果", "Response Result");
+        trl::register_en("响应成功", "Response OK");
+        trl::register_en("任务不存在", "Task Not Found");
+        trl::register_en("其他原因", "Other Reason");
+        // 表42/43 电表类型与相线
+        trl::register_en("电表类型 [2b]", "Meter Type [2b]");
+        trl::register_en("单相表", "Single-Phase Meter");
+        trl::register_en("三相表", "Three-Phase Meter");
+        trl::register_en("单相", "Single Phase");
+        trl::register_en("三相", "Three Phase");
+        trl::register_en("其他表计", "Other Meter");
+        // 表43 采集数据读取(冻结/时刻等)
+        trl::register_en("冻结时标 [BCD]", "Freeze Timestamp [BCD]");
+        trl::register_en("冻结时刻 [BCD]", "Freeze Time [BCD]");
+        trl::register_en("无冻结数据", "No Freeze Data");
+        trl::register_en("报警门限值 [BCD XXX.X ℃]", "Alarm Threshold [BCD XXX.X ℃]");
+        // 表44 多用户应用聚合帧
+        trl::register_en("聚合帧数量", "Aggregate Frame Count");
+        trl::register_en("报文序号 [16b]", "Message Sequence [16b]");
+        trl::register_en("报文序号 [32b]", "Message Sequence [32b]");
+        // 表45 告警温度门限
+        trl::register_en("模块", "Module");
+        trl::register_en("上行", "Uplink");
+        trl::register_en("下行", "Downlink");
+        trl::register_en("有效", "Valid");
+        trl::register_en("不启用", "Not Enabled");
+        trl::register_en("方向位 [1b]", "Direction Bit [1b]");
+        trl::register_en("确认位 [1b]", "Confirm Bit [1b]");
+        // 表46 采集任务数据汇聚
+        trl::register_en("数据项个数", "Data Item Count");
+        trl::register_en("数据项个数n", "Data Item Count n");
+        trl::register_en("数据项标识", "Data Item ID");
+        trl::register_en("数据项回复长度", "Data Item Reply Length");
+        trl::register_en("数据项1长度", "Data Item 1 Length");
+        trl::register_en("数据项1数据", "Data Item 1 Data");
+        trl::register_en("数据内容", "Data Content");
+        // 表47 汇总响应/拒绝
+        trl::register_en("结果 [1b]", "Result [1b]");
+        trl::register_en("保留 [8b]", "Reserved [8b]");
+        trl::register_en("被动抄读", "Passive Reading");
+        trl::register_en("主动上报", "Active Report");
+        // 表48 数据项抄读汇聚(0x00E5)
+        trl::register_en("报文条数", "Message Count");
+        trl::register_en("长度L [16b]", "Length L [16b]");
+        trl::register_en("源MAC地址", "Source MAC Address");
+        trl::register_en("目的MAC地址", "Destination MAC Address");
+        trl::register_en("电表MAC地址", "Meter MAC Address");
+        trl::register_en("MAC地址", "MAC Address");
+        trl::register_en("目的地址", "Destination Address");
+        // 表49/50 响应(0x00E6/0x00E7/0x00E8)
+        trl::register_en("设置成功", "Set OK");
+        trl::register_en("设置失败", "Set Failed");
+        trl::register_en("删除", "Delete");
+        trl::register_en("添加", "Add");
+        // 表16 确认位 / 表41-43 启动(添加)/删除标志分支
+        trl::register_en("确认", "Confirmed");
+        trl::register_en("否认", "Denied");
+        trl::register_en("启用", "Enabled");
+        trl::register_en("电表响应数据(压缩)", "Meter Response Data (Compressed)");
+        trl::register_en("响应数据整体长度 [16b]", "Response Data Total Length [16b]");
+        trl::register_en("数据长度 [16b]", "Data Length [16b]");
+        trl::register_en("响应结果 [3b]", "Response Result [3b]");
+        // 表49 转发数据(0x00E8)
+        trl::register_en("转发数据", "Forward Data");
+        trl::register_en("转发数据长度 [12b]", "Forward Data Length [12b]");
+        trl::register_en("协议类型 [4b]", "Protocol Type [4b]");
+        trl::register_en("协议类型 [3b]", "Protocol Type [3b]");
+        trl::register_en("转发数据的规约类型 [4b]", "Forward Data Protocol Type [4b]");
+        trl::register_en("透明传输", "Transparent Transmission");
+        // 表51/55 DL/T 规约
+        trl::register_en("DL/T 645—2007", "DL/T 645—2007");
+        trl::register_en("DL/T 698.45", "DL/T 698.45");
+        // 表54 通用字段
+        trl::register_en("设备类型 [1b]", "Device Type [1b]");
+        trl::register_en("设备类型 [2b]", "Device Type [2b]");
+        trl::register_en("表类型 [2b]", "Meter Type [2b]");
+        trl::register_en("电表", "Meter");
+        // 压缩/CRC16 标注(0x00E7/0x00E8 上行)
+        trl::register_en("数据压缩标志 [3b]", "Data Compression Flag [3b]");
+        trl::register_en("LZ4算法", "LZ4 Algorithm");
+        trl::register_en("LZMA", "LZMA");
+        trl::register_en("CRC16校验 [MODBUS]", "CRC16 Check [MODBUS]");
+        trl::register_en("DATA", "DATA");
     }
 };
 const I18nReg g_i18n_reg_msdu;
