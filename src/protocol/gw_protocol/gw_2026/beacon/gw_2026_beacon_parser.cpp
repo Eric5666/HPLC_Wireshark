@@ -65,7 +65,7 @@ static QString beacon_item_head_desc(quint8 h) {
     }
 }
 
-// 相线名称(表47/52/53:0 全相线 1 A相 2 B相 3 C相)
+// 相线名称(表24/29/30:0 全相线 1 A相 2 B相 3 C相)
 static QString line_name(quint8 l) {
     switch (static_cast<GW_2026_PhaseLine>(l)) {
         case GW_2026_PhaseLine::ALL_LINES: return trl::L("全相线");
@@ -159,7 +159,7 @@ static const FieldSpec kStaCapSpec[] = {
     {"STALine",             12, 0, 2,  Fmt::DEC},
     {"LinkRFHopNum",        12, 2, 4,  Fmt::DEC},
     {"RSV2",                12, 6, 2,  Fmt::DEC},
-    {"PCOBRUSNR",           13, 0, 32, Fmt::HEX8},  ///< 表24:代理BRU0-7 SNR值(表58,8×4bit)
+    {"PCOBRUSNR",           13, 0, 32, Fmt::HEX8},  ///< 表24:代理BRU0-7 SNR值(表59,8×4bit)
 };
 static const int kStaCapSpecN = int(sizeof(kStaCapSpec) / sizeof(kStaCapSpec[0]));
 
@@ -224,7 +224,7 @@ static const int kBeaconSwitchSpecN =
 // 代理角色条目 0xC1(表34):网络内代理站点总数量(0,8)+ 代理节点 TEI 12b 打包序列
 // (N 为奇数时末条目高 4bit 为保留);条目内逐 TEI 展示由 case 分支完成
 
-// TSA/时隙分配条目头(相对条目数据)。V6 表27(旧表28):固定头 17B + 槽信息
+// TSA/时隙分配条目头(相对条目数据)。V6 表27:固定头 17B + 槽信息
 // 变更:绑定CSMA相线个数 8bit(旧 byte6)→2bit(byte1 bit6-7);TDMA时隙长度/链路标识符
 // (旧 byte8/9)整体删除 ⇒ 信标周期起始网络基准时/长度/RF信标时隙长度整体 -3B(10→7/14→11/18→15)
 static const FieldSpec kTsaHeadSpec[] = {
@@ -286,7 +286,7 @@ MsduInfo GW_2026_BeaconParser::parse_beacon(const QByteArray& payload, bool is_r
     auto& root = group(out.tree, QStringLiteral("Beacon Load [%1B]").arg(gb.size()));
 
     // 精简信标标志(字节0 bit4):标准信标管理区在字节16 起(表21);精简信标
-    // (表36)无字节12 信道编号与 13-15 保留,管理区在字节12 起
+    // (表37)无字节12 信道编号与 13-15 保留,管理区在字节12 起
     const bool lite = ((quint8)gb[0] & 0x10) != 0;
 
     // 固定头:标准 0..15 / 精简 0..11
@@ -302,7 +302,7 @@ MsduInfo GW_2026_BeaconParser::parse_beacon(const QByteArray& payload, bool is_r
                 ch.value, beacon_type_name(beacon_type));
         }
     }
-    // 标志位含义注释(表40/41/42/43)
+    // 标志位含义注释(表21 标准信标数据载荷 byte0 / 表37 精简信标)
     for (auto& ch : root.children) {
         if (ch.name.startsWith(QStringLiteral("NetWorkingFlag"))) {
             const quint8 v = (quint8)get_bits(gb, 0, 3, 1);
@@ -356,7 +356,7 @@ MsduInfo GW_2026_BeaconParser::parse_beacon(const QByteArray& payload, bool is_r
         int abs0 = pos;  // 条目数据在 gb 中的绝对偏移(供高亮)
         pos += item_len;
 
-        // 条目头/条目长度显式成行(表44/表46):长度字段大小 0xC0-0xFF 为 2B,0x00-0xBF 为 1B
+        // 条目头/条目长度显式成行(表22 信标管理信息格式):长度字段大小 0xC0-0xFF 为 2B,0x00-0xBF 为 1B
         MsduFieldNode hd;
         hd.name      = QStringLiteral("ItemHead [8b]");
         hd.value     = QStringLiteral("0x%1 - %2 - %3")
@@ -389,7 +389,7 @@ MsduInfo GW_2026_BeaconParser::parse_beacon(const QByteArray& payload, bool is_r
                 }
                 annotate_unit(grp.children, "LinkMinCommSuccessRate", QStringLiteral("%"));
                 annotate_unit(grp.children, "PCOCommSuccessRate", QStringLiteral("%"));
-                // PCOBRUSNR(表24,13-16,32b):8×4bit BRU SNR 档位渲染(表58)
+                // PCOBRUSNR(表24,13-16,32b):8×4bit BRU SNR 档位渲染(表59)
                 for (auto& ch : grp.children) {
                     if (ch.name.startsWith(QStringLiteral("PCOBRUSNR"))) {
                         const quint64 v = get_bits(it, 13, 0, 32);
@@ -702,7 +702,7 @@ struct I18nReg {
         trl::register_en("发现信标", "Discovery Beacon");
         trl::register_en("代理信标", "Proxy Beacon");
         trl::register_en("中央信标", "Central Beacon");
-        // 相线/无线信标标志(表51/52/53)
+        // 相线/无线信标标志(表24/29/30 相线;无线信标发送类型见表28)
         trl::register_en("全相线", "All lines");
         trl::register_en("A相线", "Line A");
         trl::register_en("B相线", "Line B");

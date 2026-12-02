@@ -7,7 +7,7 @@
 
 #include "bplcframe.h"
 #include "iprotocolparser.h"
-#include "gw_protocol/gw_2022/gw_2022_parser.h"   // HDC 1.0 委托解析器(成员缓存)
+#include "gw_protocol/gw_2022/gw_2022_parser.h"   // GW_2022 委托解析器(成员缓存)
 #include "gw_2026_msdu_parser.h"
 
 class Statistics;
@@ -32,10 +32,10 @@ private:
     bool decode_envelope(const BplcFrame& in, Result& r);
     bool parse_mpdu_base(const QByteArray& body, MpduInfo& info, QString& err);
 
-    DisplayTimeAnchor m_time_anchor;  ///< 显示时间锚点(上一个好帧,含委托的 HDC 1.0 帧)
+    DisplayTimeAnchor m_time_anchor;  ///< 显示时间锚点(上一个好帧,含委托的 GW_2022 帧)
     DisplayContext m_display_ctx;     ///< 分发器给的行序号 + 本地时间
 
-    /// @brief HDC 1.0 委托解析器(版本=0 帧整帧转交;见 parse() 版本自适应段)
+    /// @brief GW_2022 委托解析器(版本=0 帧整帧转交;见 parse() 版本自适应段)
     /// @details GW_2022_Parser 无状态,实例缓存免逐帧栈上构造;
     ///          解析器由 DispatcherWorker 单线程持有,成员缓存无并发问题。
     GW_2022_Parser m_legacy;
