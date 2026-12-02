@@ -841,7 +841,7 @@ qmake 的 mocinclude 探测（产物是构建目录里的 `mocinclude.opt`）**�
 | `constexpr quint16 kTeiInvalid` | 0xFFFF | 无效/未分配（⚠️ **本机哨兵**，超出 12bit 域） | — |
 | `constexpr quint8 kRestartCountInvalid` | 0xFF | 重启次数无效（⚠️ **本机哨兵**；协议该域仅 4bit 0-15） | 国网 MSDU 头 / 南网 MAC 帧头重启次数字段 |
 | `constexpr quint16 kMMeTypeNone` | 0xFFFF | 非管理消息的 `mme_type` 标记（⚠️ **本机约定**） | — |
-| `constexpr quint16 kAppBusinessIdMask` | 0x0FFF | 应用层 PacketID 低 12bit 业务报文 ID 掩码（高 4bit 为安全机制） | HDC2.0-4.3 表16 |
+| `constexpr quint16 kAppBusinessIdMask` | 0x0FFF | 应用层 PacketID 低 12bit 业务报文 ID 掩码（高 4bit 为安全机制） | HDC2.0-4.3 表2/§5.1.2 |
 | `enum NwCcoInitiatedMme : quint16` | | CCO 作为发起者/回应者的管理消息（中继判定排除用） | SPLC-4 表92 / 表99 / 表108 |
 | `NwCcoInitMmeAssocCnf` | 0x0031 | 关联确认 | 表92 |
 | `NwCcoInitMmeAssocInd` | 0x0034 | 关联指示 | 表99 |

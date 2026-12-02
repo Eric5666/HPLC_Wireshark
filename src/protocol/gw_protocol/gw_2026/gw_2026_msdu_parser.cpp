@@ -3356,14 +3356,14 @@ struct I18nReg {
         trl::register_en(" (代理变更请求截断)", " (Change Proxy Request truncated)");
         trl::register_en(" (离线指示截断)", " (Leave Indication truncated)");
         trl::register_en("%1 - %2 (%3b/邻居)", "%1 - %2 (%3b/neighbor)");
-        // ===== 应用层字段树(HDC2.0-4.3 表16/41~60)显示词典 =====
-        // 表16 安全机制(PacketID 高 4bit)
+        // ===== 应用层字段树(HDC2.0-4.3 表2/16/41~60)显示词典 =====
+        // 安全机制取值(HDC2.0-4.3 §5.1.2/表2)
         trl::register_en("明文传输", "Plaintext Transmission");
         trl::register_en("数据机密性保护", "Data Confidentiality Protection");
         trl::register_en("数据完整性保护", "Data Integrity Protection");
         trl::register_en("数据全面保护", "Full Data Protection");
         trl::register_en("安全机制 [4b]", "Security Mechanism [4b]");
-        // 表41 业务报文 ID 名称
+        // 业务报文 ID 名称(HDC2.0-4.3 表2)
         trl::register_en("单向业务报文", "Unidirectional Service Message");
         trl::register_en("分钟采集任务配置", "Minute Collection Task Config");
         trl::register_en("分钟采集任务数据读取", "Minute Collection Task Data Read");

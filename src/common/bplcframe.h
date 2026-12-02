@@ -37,7 +37,7 @@ constexpr quint16 kTeiInvalid   = 0xFFFF; ///< 无效/未分配(⚠️ 本机哨
 constexpr quint8  kRestartCountInvalid = 0xFF;
 /// 非管理消息(non-MMe)的 mme_type 标记(本机约定;MMe 类型域 16bit)
 constexpr quint16 kMMeTypeNone         = 0xFFFF;
-/// 应用层 PacketID 低 12bit 业务 ID 掩码(HDC2.0-4.3 表16:高 4bit 为安全机制)
+/// 应用层 PacketID 低 12bit 业务 ID 掩码(HDC2.0-4.3 表2/§5.1.2:高 4bit 为安全机制)
 constexpr quint16 kAppBusinessIdMask   = 0x0FFF;
 
 /// @brief MSDU 跨帧重组状态(SOF 多 PB 块)
