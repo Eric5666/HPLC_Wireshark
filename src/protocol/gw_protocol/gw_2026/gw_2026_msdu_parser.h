@@ -26,7 +26,7 @@ enum class GW_2026_MMeType : quint16 {
     MME_CHANGE_PROXY_BITMAP_CNF     = 0x05,
     MME_LEAVE_IND                   = 0x06,
     MME_HEARTBEAT_CHECK             = 0x07,
-    MME_RESERVED_08                 = 0x08,  ///< 保留(表40;旧版发现列表)
+    MME_RESERVED_08                 = 0x08,  ///< 保留(表40)
     MME_SUCCESS_RATE_REPORT         = 0x09,
     MME_NETWORK_CONFLICT_REPORT     = 0x0A,
     MME_ZERO_CROSS_NTB_COLLECT_IND  = 0x0B,

@@ -22,7 +22,7 @@ inline int gw_2026_rf_pb_size(quint8 code) {
 
 /// 国网 TMI → PB 块大小(字节)。-1 = TMI 无效
 /// @deprecated V6 表5/表7 的「载荷传输模式」实为分集拷贝模式(表13),应改用
-///   gw_2026_diversity_pb_size();本函数保留仅作 HDC1.0 口径参考,勿在新解析路径调用。
+///   gw_2026_diversity_pb_size();本函数已废弃,勿在新解析路径调用。
 inline int gw_2026_pb_size(quint8 tmi) {
     if (tmi == 0 || tmi == 1)       return 520;
     if (tmi >= 2 && tmi <= 6)       return 136;
@@ -42,7 +42,7 @@ inline int gw_2026_pb_size(quint8 tmi) {
 ///   大小: 72  520 264 136 72  520 264 136 72  520 264 136 72  520
 /// 表13 附注:子频段物理块数应不大于 4,且同时保证载荷符号数不超过 511。
 /// HDC 2.0 无 TMI_EXT:分集拷贝模式为单字段(表7 byte10 bit2-6,5 bit),
-/// 不存在"基本模式 15 → 扩展模式"的 HDC 1.0 机制,故本函数不取 tmi_ext。
+/// 无"基本模式 15 → 扩展模式"机制,故本函数不取 tmi_ext。
 inline int gw_2026_diversity_pb_size(quint8 mode) {
     static const quint16 table[] = {
         520, 264, 136, 72,  520, 264, 136, 72,  520, 264, 136, 72,  520, 264, 136,
@@ -52,9 +52,9 @@ inline int gw_2026_diversity_pb_size(quint8 mode) {
 }
 
 /// 国网各频段(PL band 0-6)× 分集拷贝模式(0-28)支持的最大 PB 块数量。
-///   - 频段扩为 0-6(旧表仅 0-3);band3 全 0(该频段不支持分集拷贝载荷);
-///   - 模式 0-14 多处与旧表不同(如 band0 mode0=1、band1 mode3=4、band2 mode7=4),
-///     旧表 band3 行作废;mode 15-28 各频段(除 band3)均为 4,与表13 附注
+///   - 频段 0-6;band3 全 0(该频段不支持分集拷贝载荷);
+///   - 模式 0-14(如 band0 mode0=1、band1 mode3=4、band2 mode7=4),
+///     band3 行作废;mode 15-28 各频段(除 band3)均为 4,与表13 附注
 ///     "子频段物理块数应不大于 4"吻合;
 ///   - 0 = 该组合非法(拒收)。
 inline constexpr quint8 gw_2026_pb_num_table[7][29] = {

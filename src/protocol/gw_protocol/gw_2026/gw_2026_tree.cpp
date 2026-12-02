@@ -151,7 +151,7 @@ void GW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                                                         : QStringLiteral("x10us")),
             8, 0, 12);
         if (e.meta.is_rf) {
-            // 无线(HDC2.0 4-2 表18,布局同 HDC 1.0 表30):字节9 bit4-7 = 载荷PB大小(表19),
+            // 无线(HDC2.0 4-2 表18):字节9 bit4-7 = 载荷PB大小(表19),
             // 字节10-11 bit0 = 保留,字节11 bit4-7 = MCS(表18),字节12 bit0-3 = 保留
             static const int kRfPbSize[] = {16, 40, 72, 136, 264, 520};
             const quint8  idx = e.mpdu.pb_num_field;

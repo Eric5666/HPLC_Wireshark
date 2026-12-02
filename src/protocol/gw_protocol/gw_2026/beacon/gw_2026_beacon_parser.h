@@ -31,7 +31,7 @@ enum class GW_2026_BeaconItemType : quint8 {
     STA_CAPABILITY       = 0x00,  ///< 站点能力条目
     ROUTE_PARAMETER      = 0x01,  ///< 路由参数条目
     BAND_CHANGE          = 0x02,  ///< 频段变更条目
-    // 0x03 保留(V6 表23;旧版无线路由参数条目已删除)
+    // 0x03 保留(V6 表23;无线路由参数条目已删除)
     RF_CHANNEL_CHANGE    = 0x04,  ///< 无线信道变更条目
     LITE_STA_INFO_SLOT   = 0x05,  ///< 精简信标站点信息及时隙条目
     PERPETUAL_CALENDAR   = 0x06,  ///< 万年历条目

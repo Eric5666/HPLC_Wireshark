@@ -224,7 +224,7 @@ static const int kBeaconSwitchSpecN =
 // 代理角色条目 0xC1(表34):网络内代理站点总数量(0,8)+ 代理节点 TEI 12b 打包序列
 // (N 为奇数时末条目高 4bit 为保留);条目内逐 TEI 展示由 case 分支完成
 
-// TSA/时隙分配条目头(相对条目数据)。V6 表27(旧表28):固定头 17B + 槽信息
+// TSA/时隙分配条目头(相对条目数据)。V6 表27:固定头 17B + 槽信息
 // 变更:绑定CSMA相线个数 8bit(旧 byte6)→2bit(byte1 bit6-7);TDMA时隙长度/链路标识符
 // (旧 byte8/9)整体删除 ⇒ 信标周期起始网络基准时/长度/RF信标时隙长度整体 -3B(10→7/14→11/18→15)
 static const FieldSpec kTsaHeadSpec[] = {

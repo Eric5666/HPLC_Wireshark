@@ -13,7 +13,7 @@
 
 // ---------- 工具:取位域(与 bplcparser 同算法,本地独立实现) ----------
 // ================= 公共头字段表(Python MSDU_BASE;HDC 2.0 表3) =================
-// HDC 2.0 相对 HDC 1.0 新增 3 字段:聚合MAC帧标识(4,5,1)、发送帧序号(11,4,12 跨字节)、
+// 3 字段:聚合MAC帧标识(4,5,1)、发送帧序号(11,4,12 跨字节)、
 // 链路标识符(15,0,8);原 RSV1(11,4,12) 被发送帧序号占用,RSV3(15) 改为链路标识符。
 static const FieldSpec kMsduBaseSpec[] = {
     {"Version",             0, 0, 4,  Fmt::DEC},
@@ -57,7 +57,7 @@ static QString mme_type_name(quint16 t) {
         case GW_2026_MMeType::MME_CHANGE_PROXY_BITMAP_CNF: return trl::L("代理变更确认位图版");
         case GW_2026_MMeType::MME_LEAVE_IND: return trl::L("离线指示");
         case GW_2026_MMeType::MME_HEARTBEAT_CHECK: return trl::L("心跳检测");
-        case GW_2026_MMeType::MME_RESERVED_08: return trl::L("保留(0x08)");  // 表40:保留(旧版发现列表)
+        case GW_2026_MMeType::MME_RESERVED_08: return trl::L("保留(0x08)");  // 表40:保留
         case GW_2026_MMeType::MME_SUCCESS_RATE_REPORT: return trl::L("通信成功率上报");
         case GW_2026_MMeType::MME_NETWORK_CONFLICT_REPORT: return trl::L("网络冲突上报");
         case GW_2026_MMeType::MME_ZERO_CROSS_NTB_COLLECT_IND: return trl::L("过零NTB采集指示");
@@ -240,7 +240,7 @@ static const char* kReason[] = {
     "Unknown", "Periodically Proxy Change"};
 static const char* kRole[] = {
     nullptr, "STA", "PCO", nullptr, "CCO"};
-// 载波频段值(取值见 4-1 表19 通信频段:0-2 同旧版;值3 语义收回为保留,混网互操作注意;
+// 载波频段值(取值见 4-1 表19 通信频段:0-2 有效;值3 语义收回为保留,混网互操作注意;
 // 新增 4/5/6;7 保留)
 static const char* kCarrierFreq[] = {
     "1.953-11.963MHz", "2.441-5.615MHz", "0.781-2.930MHz", "Reserved",
@@ -441,7 +441,7 @@ static const int kHeartBeatSpecN = int(sizeof(kHeartBeatSpec) / sizeof(kHeartBea
 // ---- MMeChannelAssessReq (0x11,表98) / MMeChannelAssessReject (0x12,表99) ----
 // 两报文体前 3B 同构:源TEI(0,12) + 目的TEI(2,12);byte3 分支不同:
 // 表98 = 子载波分组大小(2bit) + 训练序列频段标识(3bit) + 保留(3bit);
-// 表99 = 拒绝原因(8bit)。V6 拆分表98/99,旧表104/105 的 8bit 子载波分组大小改 2bit。
+// 表99 = 拒绝原因(8bit)。V6 拆分表98/99,8bit 子载波分组大小改 2bit。
 static const FieldSpec kChannelAssessReqSpec[] = {
     {"SourceTEI",          0, 0, 12, Fmt::DEC},   // 表98: byte0 全8位 + byte1 bit0-3
     {"DestinationTEI",     1, 4, 12, Fmt::DEC},   // 表98: byte1 bit4-7 + byte2 全8位

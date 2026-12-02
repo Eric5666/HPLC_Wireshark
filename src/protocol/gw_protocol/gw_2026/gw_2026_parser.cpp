@@ -26,7 +26,7 @@ namespace {
 
 // ── parse 细分统计(env/mpdu/body 计时;委托帧以 delegate 口径计入)──
 // 原为 parse() 内函数级 static;版本自适应委托(版本=0 帧)在统计段之前
-// return,会把 HDC 1.0 帧漏出统计 → 提为文件级 helper,委托路径同样记账,
+// return,会把 GW_2022 版本 0 帧漏出统计 → 提为文件级 helper,委托路径同样记账,
 // 保证混合流量下 breakdown 日志的分母 = 全部成功解析帧(含委托帧)。
 void stats_account(qint64 us_env, qint64 us_mpdu, qint64 us_body) {
     static std::atomic<quint64> n{0}, env_us{0}, mpdu_us{0}, body_us{0};
@@ -201,7 +201,7 @@ bool GW_2026_Parser::parse_mpdu_base(const QByteArray& body, MpduInfo& info, QSt
     info.frame_type = (quint8)get_bits_unchecked(p, 0, 0, 3);
     info.net_type   = (quint8)get_bits_unchecked(p, 0, 3, 5);
     // HDC 2.0(表4):网络标识缩为 16bit(byte1-2,有效值 1-65535),
-    // byte3 整字节改为保留(HDC 1.0 为 24bit NID)
+    // byte3 整字节保留(24bit NID 字段取消)
     info.net_id     = (quint32)get_bits_unchecked(p, 1, 0, 16);
     info.version    = (quint8)get_bits_unchecked(p, 12, 4, 4);
     return true;
@@ -226,8 +226,8 @@ GW_2026_Parser::Result GW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
     const qint64 us_env = pt.nsecsElapsed() / 1000;
 
     // ── HDC 版本自适应(表4 标准版本号 byte12 bit4-7)──
-    // GW_2022(HDC 1.0)是 GW_2026 的字节序子集:FC 校验通过且版本=0 的帧,
-    // 委托 GW_2022 解析器按 HDC 1.0 布局解析展示(字段坐标/NID 24bit/表19 SOF 等),
+    // GW_2022 是 GW_2026 的字节序子集:FC 校验通过且版本=0 的帧,
+    // 委托 GW_2022 解析器按其布局解析展示(字段坐标/NID 24bit/表19 SOF 等),
     // 协议身份同步标记为 GW_2022(帧列表协议列/字段树/序列化一致);
     // 版本=1(HDC 2.0)走下方 GW_2026 新布局。直接透传 MsduState(重组状态跨协议共享)。
     {
@@ -249,7 +249,7 @@ GW_2026_Parser::Result GW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
                 case GW_2026_Version::HDC_1_0: {
                     // 版本号是帧内字段,委托后直接返回 GW_2022 的结果
                     //(含其自身的过滤/统计/协议标记)。
-                    // 委托耗时计入本协议统计(delegate 口径,分母含 HDC 1.0 帧):
+                    // 委托耗时计入本协议统计(delegate 口径,分母含 GW_2022 帧):
                     // env=共用剥头+版本探测,mpdu/body 由 legacy.parse_inner 全包
                     // (不做显示时间判定,外层 parse() 统一用本解析器锚点做)
                     const qint64 us_del = pt.nsecsElapsed() / 1000 - us_env;
