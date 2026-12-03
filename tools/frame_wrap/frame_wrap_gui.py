@@ -28,7 +28,7 @@ kMinPlaybackDataBytes = 26
 def parse_hex(text):
     """把用户粘贴的十六进制文本解析为 bytes。
 
-    容忍：空白/逗号/分号分隔、0x/0X/反斜杠x 前缀、大写、连写（3c9c0024）。
+    容忍：空白/逗号/分号/冒号分隔、0x/0X/反斜杠x 前缀、大写、连写（3c9c0024）。
     严格性（避免同一串数字因分隔位置不同解出不同字节）：
       - 单个 hex 字符的片段按 1 字节左补 0（如 "0x9" -> 0x09）；
       - 长度 >1 的奇数位片段（如 "3c9"）报错，不猜测补位；
@@ -40,7 +40,7 @@ def parse_hex(text):
         return b''
     for pref in ("0x", "0X", "\\x", "\\X"):
         s = s.replace(pref, " ")
-    for sep in ",;":
+    for sep in ",;:":
         s = s.replace(sep, " ")
     out = bytearray()
     for tok in s.split():
@@ -227,6 +227,7 @@ def selftest():
     # 6) 解析容错
     ck(parse_hex("3C 9C\t00\n0x24,3a;44") == bytes([0x3C, 0x9C, 0x00, 0x24, 0x3A, 0x44]),
        "parse_hex 容忍 0x/逗号/分号/制表/换行")
+    ck(parse_hex("3c:9c:00") == bytes([0x3C, 0x9C, 0x00]), "parse_hex 容忍冒号分隔")
     ck(parse_hex("3c9c0024") == bytes([0x3C, 0x9C, 0x00, 0x24]), "parse_hex 支持连写")
     ck(parse_hex("0x9 0xA") == bytes([0x09, 0x0A]), "parse_hex 单个 hex 字符按 1 字节左补 0")
 
@@ -371,13 +372,15 @@ def launch_gui():
         return v
 
     def do_convert():
-        try:
-            phr = _int_of(phr_var.get(), "phr_mcs")
-            opv = _int_of(opt_var.get(), "option")
-            chv = _int_of(ch_var.get(), "channel")
-        except ValueError as e:
-            messagebox.showerror("参数错误", str(e))
-            return
+        phr = opv = chv = 0
+        if not full_var.get():   # 已含完整 data 时头字段不参与输出(控件已禁用),不校验
+            try:
+                phr = _int_of(phr_var.get(), "phr_mcs")
+                opv = _int_of(opt_var.get(), "option")
+                chv = _int_of(ch_var.get(), "channel")
+            except ValueError as e:
+                messagebox.showerror("参数错误", str(e))
+                return
         text = src.get("1.0", "end")
         lines, st = convert(text, is_rf=is_rf_var.get(), phr_mcs=phr, option=opv,
                             channel=chv, already_full=bool(full_var.get()))
@@ -395,7 +398,12 @@ def launch_gui():
             return
         path = path_var.get().strip()
         if not path:
-            status.config(text="未写文件：已转换 %d 帧，但未选择存储位置" % st["frames"], fg="#c00")
+            msg = "未写文件：已转换 %d 帧，但未选择存储位置" % st["frames"]
+            if errors:
+                msg += "；另有 %d 行解析失败（见弹窗）" % len(errors)
+            status.config(text=msg, fg="#c00")
+            if errors:
+                messagebox.showerror("部分行解析失败", "\n".join(errors[:20]))
             return
         if errors and not messagebox.askyesno(
                 "部分行解析失败",

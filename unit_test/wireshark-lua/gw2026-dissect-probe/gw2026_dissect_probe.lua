@@ -291,7 +291,7 @@ local function build_beacon(entries)
     -- 管理区 byte32 起
     local mgmt_off = 32    -- FC16 + 表21固定头16
     f[mgmt_off + 1] = #entries -- beacon_entry_cnt
-    local e_off = mgmt_off + 1 -- byte37: 条目起始
+    local e_off = mgmt_off + 1 -- byte33: 首条目类型(管理区 byte32 为条目数)
     for n, ent in ipairs(entries) do
         local etype = ent.etype
         local data = ent.data
@@ -818,6 +818,18 @@ for count = 1, 4 do
     check("R1 encryption", values(rec, "sof.plc_encrypt")[1], 1)
     check("R1 broadcast", values(rec, "sof.plc_bcast")[1], 1)
     check("R1 retransmit", values(rec, "sof.plc_retrans")[1], 1)
+end
+-- S4: 表7/表10/表12 FC符号数取值 0:标准FC 1:长FC 2:短FC 3:保留(断言文案,不只断言数值)
+for sym, txt in pairs({[0] = {"标准FC", "Standard FC"}, [1] = {"长FC", "Long FC"},
+                       [2] = {"短FC", "Short FC"}, [3] = {"保留", "Reserved"}}) do
+    local f = zero_frame(16 + 72)
+    f[1] = 1
+    f[10] = 0xC0 + sym * 16 -- byte9 bit4-5 = FC符号数
+    f[11] = 0x0C -- 加载模式0,模式3=72B
+    f[17] = 0xC0
+    f[25] = 49
+    local rec = run_dissector(dissector_fn, f)
+    check_txt("R1 FC symbol label " .. sym, field_texts(rec, "gw_2026.sof.fch_sym_num"), txt)
 end
 print("\n== R2 表13 模式0-28与保留29-31 ==")
 for mode = 0, 31 do

@@ -19,13 +19,34 @@ fi
 if [ -z "$LUA_BIN" ]; then
     src=""
     for d in "$REPO"/3rdparty/lua-5.4.*/src; do [ -f "$d/lua.c" ] && src="$d"; done
+    # 仓库只跟踪 3rdparty/lua-5.4.*.tar.gz(解包目录不入库): 源码不在时现场解包,保证裸跑可用
     if [ -z "$src" ]; then
-        echo "未找到 Lua 5.4 解释器,也没有 3rdparty/lua-5.4.*/src(可先跑 3rdparty/build_lua.sh 解包源码)" >&2
+        for tb in "$REPO"/3rdparty/lua-5.4.*.tar.gz; do
+            [ -f "$tb" ] || continue
+            d="${tb%.tar.gz}"
+            [ -f "$d/src/lua.c" ] && { src="$d/src"; break; }
+            echo "lua: extracting $(basename "$tb") -> $d"
+            ( cd "$REPO/3rdparty" && tar xzf "$(basename "$tb")" ) || continue
+            [ -f "$d/src/lua.c" ] && { src="$d/src"; break; }
+        done
+    fi
+    if [ -z "$src" ]; then
+        echo "未找到 Lua 5.4 解释器,也没有 3rdparty/lua-5.4.*/src 或可解包的 lua-5.4.*.tar.gz" >&2
         exit 1
     fi
+    CC_BIN="${CC:-}"
+    if [ -z "$CC_BIN" ]; then
+        for c in cc gcc clang; do command -v "$c" >/dev/null 2>&1 && { CC_BIN="$c"; break; }; done
+    fi
+    [ -n "$CC_BIN" ] || { echo "未找到 C 编译器(cc/gcc/clang),可用 CC= 指定" >&2; exit 1; }
+    # Windows(MinGW/MSYS/Cygwin) 用 LUA_USE_WINDOWS: POSIX 分支依赖 sys/wait.h 与 sigaction
+    case "$(uname -s)" in
+        MINGW*|MSYS*|CYGWIN*) LUADEF=-DLUA_USE_WINDOWS ;;
+        *)                    LUADEF=-DLUA_USE_POSIX ;;
+    esac
     mkdir -p build
-    ${CC:-cc} -O2 -std=gnu99 -DLUA_USE_POSIX -I"$src" -o build/lua \
-        $(ls "$src"/*.c | grep -v '/luac\\.c$') -lm
+    "$CC_BIN" -O2 -std=gnu99 "$LUADEF" -I"$src" -o build/lua \
+        $(ls "$src"/*.c | grep -v '/luac\.c$') -lm
     LUA_BIN="$PWD/build/lua"
 fi
 command -v "$LUA_BIN" >/dev/null 2>&1 && LUA_BIN="$(command -v "$LUA_BIN")"

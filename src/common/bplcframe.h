@@ -140,14 +140,14 @@ struct MpduInfo {
     quint8  sof_data_type;    ///< SOF 帧子类型 3-bit(表7 (7,0,3)):0=数据帧 1=信道探测 2=OFDMA下行 3=TDA下行
     quint8  sof_tf_symbol_pos;///< TF符号位置 2-bit(表7 (7,3,2)):0=不携带TF 1=数据载荷之前 2=数据载荷之后
     quint8  sof_tf_symbol_num;///< TF符号数 3-bit(表7 (7,5,3)):1-5=4/6/8/10/12 符号,其他保留
-    quint8  sof_fch_sym_num;  ///< FCH符号数 2-bit(表7 (9,7,2) 跨字节):0=短FCH 1=标准FCH 2=长FCH
+    quint8  sof_fch_sym_num;  ///< FC符号数 2-bit(表7 (9,4,2)):0=标准FC 1=长FC 2=短FC 3=保留
     quint8  sof_mod_mode;     ///< 数据载荷调制方式标识 1-bit(表7 (10,1)):0=分集拷贝模式 1=动态加载模式
     quint8  sof_mod_param;    ///< 数据载荷调制参数 5-bit(表7 (10,2,5)):分集拷贝=XXX.41 TMI编号/动态加载=物理块类型(表8)
     quint8  sof_band;         ///< TF与数据载荷频段标识 3-bit(表7 (11,4,6),取值 4-1 表19):0-2/4-6=频段,3/7=保留
     quint8  sof_gain;         ///< 数据载荷增益 4-bit(表7 (11,7)+(12,0-2)):1.0000-1.9375 增幅配置值
     quint8  sof_load_table_id;///< 动态加载表ID标识 1-bit(表7 (12,3))
     // ---- GW_2026 载波信标(表5)新增字段 ----
-    quint8  beacon_fch_sym;   ///< 载波信标 FCH符号数 2-bit(表5 (11,3,2)):0=短FCH 1=标准FCH 2=长FCH
+    quint8  beacon_fch_sym;   ///< 载波信标 FC符号数 1-bit(表5 (11,3,1)):0=标准FC 1=长FC
     // ---- GW_2026 ACK 载波(表14 选择确认不反馈SNR)新增字段 ----
     quint8  ack_bru_snr_flag; ///< BRU SNR 反馈标志 1-bit(表14 (4,0)):0=不反馈 1=反馈
     quint8  ack_sat_id_flag;  ///< SAT ID 正确标志 1-bit(表14 (4,1)):0=SAT ID正确/无需 1=SAT ID不正确
