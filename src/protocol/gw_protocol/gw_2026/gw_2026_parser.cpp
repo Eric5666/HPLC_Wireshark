@@ -312,12 +312,13 @@ GW_2026_Parser::Result GW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
                 int off = r.msdu.total_len;    // 首子帧总长(头+数据+CRC)
                 int cnt = 0;
                 bool more = agg0;
-                while (more && r.msdu.present && off + 4 <= r.msdu_body.size()) {
+                while (more && r.msdu.present && off > 0
+                       && off <= r.msdu_body.size() - 4) {
                     const MsduInfo sub = GW_2026_MsduParser::parse(
                         QByteArray::fromRawData(r.msdu_body.constData() + off,
                                                 r.msdu_body.size() - off));
                     // 子帧头不足以推算长度(截断) → 停止,避免 off 停滞死循环
-                    if (sub.total_len <= 0) break;
+                    if (sub.total_len <= 0 || sub.total_len > r.msdu_body.size() - off) break;
                     // 独立学习门:与首子帧同口径(CRC NotAvailable 且重组流不净时剥离)
                     const MsduInfo gated = (msdu_crc_state(sub) == MsduCrcState::NotAvailable
                                             && !msdu_span_clean)
@@ -334,14 +335,13 @@ GW_2026_Parser::Result GW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
                         grp.children.append(n);
                     }
                     r.msdu.tree.append(grp);
-                    off += sub.total_len;
-                    ++cnt;
-                    // 本子帧聚合标识(标准 表3 (4,5,1) / 单跳 表2 (3,7,1))=0 → 末帧
+                    // 聚合标识描述当前子帧之后是否还有帧,必须在推进 off 前读取。
                     const quint8 ver = (quint8)get_bits(r.msdu_body, off, 0, 4);
-                    if (off >= r.msdu_body.size()) break;
                     more = (ver == 1)
                         ? (get_bits(r.msdu_body, off + 3, 7, 1) != 0)
                         : (get_bits(r.msdu_body, off + 4, 5, 1) != 0);
+                    off += sub.total_len;
+                    ++cnt;
                 }
                 // 聚合摘要(南网同款模式): 逐子帧类型列表,全同型压缩,混合列前 4 项
                 if (cnt > 0) {
@@ -435,7 +435,7 @@ GW_2026_Parser::Result GW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
             r.mpdu.beacon_cco_mac    = get_bits(gb, 16 + 2, 0, 48);
             r.mpdu.beacon_period_cnt = (quint32)get_bits(gb, 16 + 8, 0, 32);
             // 精简信标(表37)无字节12 信道编号;管理区(条目数)位于
-            // 字节12(精简)或 20(标准)
+            // 字节12(精简)或 16(标准)
             const bool lite = ((quint8)get_bits(gb, 16, 0, 8) & 0x10) != 0;
             r.mpdu.beacon_rf_channel = lite ? 0
                                             : (quint8)get_bits(gb, 16 + 12, 0, 8);
@@ -450,7 +450,7 @@ GW_2026_Parser::Result GW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
                 r.mpdu.beacon_mech_state   = 0;
                 r.mpdu.beacon_discover_en  = 0;
             }
-            r.mpdu.beacon_item_num   = (quint8)get_bits(gb, 16 + (lite ? 12 : 20), 0, 8);
+            r.mpdu.beacon_item_num   = (quint8)get_bits(gb, 16 + (lite ? 12 : 16), 0, 8);
         }
     } else if (ft == GW_2026_FrameType::ACK) {
         // ACK(ack 模块):载波表14/15,无线表19

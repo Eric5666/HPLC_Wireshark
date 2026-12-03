@@ -1,18 +1,31 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """② 粘连全量扫描(含 M4 标签格串值形态) + ⑥ D1 多口径可复现计数。"""
+import glob
 import json
 import os
 import re
+import sys
 ROW = re.compile(r"<tr[^>]*>(.*?)</tr>", re.S)
 CELLF = re.compile(r"<(t[dh])([^>]*)>(.*?)</\1>", re.S)
 TBL = re.compile(r"<table[^>]*>(.*?)</table>", re.S)
 
 R = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # <repo>/docs/protocol_doc/gw(由脚本位置推导,勿硬编码本机路径)
 OUT = os.path.dirname(os.path.abspath(__file__))
+def resolve_doc(tag, patterns):
+    """按候选 glob 取最新文件;缺失返回 None(不直接抛异常)。"""
+    for pat in patterns:
+        hits = sorted(glob.glob(os.path.join(R, pat)))
+        if hits:
+            return hits[-1]
+    print(f"[WARN] {tag}: 未找到输入文档,候选 {patterns}", file=sys.stderr)
+    return None
+
+
 DOCS = {
-    "旧1": os.path.join(R, "HDC1.0", "双模通信互联互通技术规范_第4_2部分数据链路层通信协议_261023_152656.md"),
-    "新2": os.path.join(R, "HDC2.0", "双模通信互联互通技术规范_第4_2部分数据链路层通信协议_261023_152707.md"),
+    "旧1": resolve_doc("旧1", ["HDC1.0/*4_2*数据链路层*.md"]),
+    "新2": resolve_doc("新2", ["HDC2.0/*4-2*PDF复核修订*.md",
+                              "HDC2.0/*4_2*数据链路层*.md"]),
 }
 
 M1 = re.compile(r"\d{1,3}\s+\d{3,}(?!\d)")
@@ -62,8 +75,19 @@ def d1(md, cells):
 
 
 res = {}
+errors = {}
 for tag, path in DOCS.items():
-    md = open(path, encoding="utf-8").read()
+    if not path or not os.path.isfile(path):
+        errors[tag] = f"missing: {path}"
+        res[tag] = {"error": errors[tag]}
+        continue
+    try:
+        md = open(path, encoding="utf-8").read()
+    except OSError as exc:
+        errors[tag] = f"read failed: {path}: {exc}"
+        res[tag] = {"error": errors[tag]}
+        print(f"[WARN] {tag}: 读取失败 {path}: {exc}", file=sys.stderr)
+        continue
     cells = cells_of(md)
     m1 = [(ln, t) for ln, t in cells if M1.search(t)]
     m2 = [(ln, t) for ln, t in cells if M2.match(t)]
@@ -90,8 +114,9 @@ for tag, path in DOCS.items():
     print()
     res[tag] = {"m1": m1, "m2": m2, "m4": m4, "m5": m5, "m6": m6, "m3": m3, "d1": d}
 
+res["_errors"] = errors
 json.dump(res, open(os.path.join(OUT, "merge_scan.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-print("-> merge_scan.json")
+print("-> merge_scan.json" + (f" (部分输出, 缺失/失败: {sorted(errors)})" if errors else ""))
 
 
 # ============================================================
@@ -167,3 +192,8 @@ def m7_scan_file(md_path):
                     details.append((l.strip()[:46], i, len(hits), ncol, hits[0][3]))
                 break
     return tcount, hcount, rcount, details
+
+if errors:
+    print("[ERROR] 输入文档缺失或不可读, 已写出部分 merge_scan.json: "
+          + ", ".join(f"{k}={v}" for k, v in errors.items()), file=sys.stderr)
+    raise SystemExit(1)

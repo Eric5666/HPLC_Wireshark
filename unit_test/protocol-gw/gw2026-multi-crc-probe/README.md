@@ -17,8 +17,12 @@ GW_2026 OFDMA/TDA 多站逐站 CRC 进 `mpdu.pb_crc_oks` 回归用例。
 ## 运行
 
 ```sh
-./build.sh
-./build/gw2026_multi_crc_probe/gw2026_multi_crc_probe
+QT_ROOT=C:/Qt/6.11.3/mingw_64 ./build.sh
+./build/gw2026_multi_crc_probe/release/gw2026_multi_crc_probe.exe
 ```
 
 期望 `RESULT: ALL PASS`，exit 0。
+
+本轮实跑 **90 条断言**（不含 `RESULT:` 行）。较上轮 71 条增加 19 条：探针随目录改名同步补入
+`R1 ofdma-264B`（每站 1 块 264B）、`R2 tda-copy_mode29`、`Q4 tda-sn0` 三组用例，覆盖 eFC CRC24
+闸门后的多站组装路径；既有用例未删改。

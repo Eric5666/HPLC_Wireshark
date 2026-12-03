@@ -1,7 +1,7 @@
 /// @file beaconparser.cpp
 /// @brief BEACON 帧载荷区解析器实现(独立帧解析模块,beaconparser.pri)
-/// @details 输入 MPDU(payload_for_log,自 FrameType 起含 16B FC),按 51242/
-///          51243 解析载荷区:固定头 + 信标管理信息(条目)/PB Padding/
+/// @details 输入 MPDU(payload_for_log,自 FrameType 起含 16B FC),按 HDC 2.0 4-2
+///          表21/表37 解析载荷区:固定头 + 信标管理信息(条目)/PB Padding/
 ///          载荷 CRC32/PB CRC24。字段树复用 MsduFieldNode(见 bplcframe.h),
 ///          公共字段工具见 fieldspec.h。
 #include "gw_2026_beacon_parser.h"
@@ -21,7 +21,7 @@
 // PB 物理块检查序列 CRC24:公共 crc24_lsb(fieldspec.h,poly=0xC60001、
 // init=0、LSB 先行);校验目标 = 帧载荷 + 帧载荷校验序列(块内前 len-3B)
 
-// 信标类型名称(51242 表39:0 发现信标/1 代理信标/2 中央信标/其它保留)
+// 信标类型名称(表21:0 发现信标/1 代理信标/2 中央信标/其它保留)
 static QString beacon_type_name(quint8 t) {
     switch (static_cast<GW_2026_BeaconType>(t)) {
         case GW_2026_BeaconType::DISCOVERY: return trl::L("发现信标");
@@ -41,10 +41,11 @@ static QString beacon_item_head_name(quint8 h) {
         case GW_2026_BeaconItemType::LITE_STA_INFO_SLOT:   return QStringLiteral("Lite STA Info & Slot Item");
         case GW_2026_BeaconItemType::PERPETUAL_CALENDAR:   return QStringLiteral("Perpetual Calendar Item");
         case GW_2026_BeaconItemType::BEACON_SWITCH:        return QStringLiteral("Beacon Mechanism Switch Item");
+        case GW_2026_BeaconItemType::MULTI_NETWORK:        return QStringLiteral("Multi-network Parameters Item");
         case GW_2026_BeaconItemType::TIME_SLOT_ALLOCATION: return QStringLiteral("Time Slot Allocation Item");
         case GW_2026_BeaconItemType::PROXY_ROLE:           return QStringLiteral("Proxy Role Item");
         case GW_2026_BeaconItemType::DISCOVER_LIST:        return QStringLiteral("Discover List Item");
-        default:   return QStringLiteral("Reserved");  // 0x03/0x08-0xBF / 0xC3-0xFF
+        default:   return QStringLiteral("Reserved");  // 0x03/0x09-0xBF / 0xC3-0xFF
     }
 }
 
@@ -58,6 +59,7 @@ static QString beacon_item_head_desc(quint8 h) {
         case GW_2026_BeaconItemType::LITE_STA_INFO_SLOT:   return trl::L("精简信标站点信息及时隙条目(精简信标必选)");
         case GW_2026_BeaconItemType::PERPETUAL_CALENDAR:   return trl::L("万年历条目(可选)");
         case GW_2026_BeaconItemType::BEACON_SWITCH:        return trl::L("信标机制切换条目(可选)");
+        case GW_2026_BeaconItemType::MULTI_NETWORK:        return trl::L("台区多网络参数告知条目(可选)");
         case GW_2026_BeaconItemType::TIME_SLOT_ALLOCATION: return trl::L("时隙分配条目(TSA,标准信标必选)");
         case GW_2026_BeaconItemType::PROXY_ROLE:           return trl::L("代理角色条目(可选)");
         case GW_2026_BeaconItemType::DISCOVER_LIST:        return trl::L("发现列表条目(可选)");
@@ -76,7 +78,7 @@ static QString line_name(quint8 l) {
     }
 }
 
-// 无线信标标志(51242 表51):高速载波信标与无线信标的发送组合方式
+// 无线信标标志(表28):高速载波信标与无线信标的发送组合方式
 static QString rf_wireless_desc(quint8 rf) {
     switch (static_cast<GW_2026_BeaconSendMode>(rf)) {
         case GW_2026_BeaconSendMode::CARRIER_ONLY:             return trl::L("仅发送高速载波信标");
@@ -107,7 +109,7 @@ static void slot_leaf(QVector<MsduFieldNode>& out, const QString& name,
 // 载荷固定头(相对 gb)。依据 V6 表21 标准信标数据载荷字段:
 //   字节0:类型3b+组网1b+精简1b+保留1b+开始关联1b+保留1b
 //   字节1 组网序列号;2-7 CCO MAC;8-11 信标周期计数;12 本网络无线信道编号
-//   13 Option2b+信标机制状态1b+发现信标使能1b+保留4b;
+//   13 Option2b+信标机制状态1b+发现信标使能1b+发现列表TF使能1b+保留3b;
 //   14 保留(8b);15 统计序号(8b);16+ 信标管理信息
 static const FieldSpec kBeaconLoadSpec[] = {
     {"BeaconType",        0, 0, 3,  Fmt::DEC},
@@ -123,13 +125,14 @@ static const FieldSpec kBeaconLoadSpec[] = {
     {"NetRfOption",      13, 0, 2,  Fmt::DEC},
     {"BeaconMechState",  13, 2, 1,  Fmt::DEC},   ///< 信标机制状态(表21):0=固定信标 1=竞争信标
     {"DiscoverBeaconEn", 13, 3, 1,  Fmt::DEC},   ///< 发现信标发送使能(表21):0=未使能 1=使能
-    {"RSV_B13",          13, 4, 4,  Fmt::DEC},
+    {"DiscoverListTFEn", 13, 4, 1,  Fmt::DEC},
+    {"RSV_B13",          13, 5, 3,  Fmt::DEC},
     {"RSV_B14",          14, 0, 8,  Fmt::DEC},
     {"StatSeqNum",       15, 0, 8,  Fmt::DEC},   ///< 表21:统计序号(与发现列表统一计数,0=不参与统计)
 };
 static const int kBeaconLoadSpecN = int(sizeof(kBeaconLoadSpec) / sizeof(kBeaconLoadSpec[0]));
 
-// 精简信标帧固定头(51243 表56):0..11 与标准一致,无信道编号/13-19 保留,
+// 精简信标帧固定头(表37):0..11 与标准一致,无信道编号/13-19 保留,
 // 字节12 起即信标管理信息
 static const FieldSpec kBeaconLiteHeadSpec[] = {
     {"BeaconType",        0, 0, 3,  Fmt::DEC},
@@ -174,7 +177,7 @@ static const FieldSpec kRouteParamSpec[] = {
 };
 static const int kRouteParamSpecN = int(sizeof(kRouteParamSpec) / sizeof(kRouteParamSpec[0]));
 
-// 频段通知条目 0x02(51242 表49):目标频段(0,8)+频段切换剩余时间(1,32,ms)
+// 频段通知条目 0x02(表26):目标频段(0,8)+频段切换剩余时间(1,32,ms)
 static const FieldSpec kBandChangeSpec[] = {
     {"TargetBand",        0, 0, 8,  Fmt::DEC},
     {"SwitchRemainTime",  1, 0, 32, Fmt::DEC},
@@ -191,7 +194,7 @@ static const FieldSpec kRfChChangeSpec[] = {
 };
 static const int kRfChChangeSpecN = int(sizeof(kRfChChangeSpec) / sizeof(kRfChChangeSpec[0]));
 
-// 精简信标站点信息及时隙条目 0x05(51243 表57,内容 17B)
+// 精简信标站点信息及时隙条目 0x05(表38,内容 17B)
 static const FieldSpec kLiteStaSpec[] = {
     {"TEI",             0, 0, 12, Fmt::DEC},
     {"PCOTEI",          1, 4, 12, Fmt::DEC},
@@ -205,7 +208,7 @@ static const FieldSpec kLiteStaSpec[] = {
 };
 static const int kLiteStaSpecN = int(sizeof(kLiteStaSpec) / sizeof(kLiteStaSpec[0]));
 
-// 万年历条目 0x06(表34):万年历时钟(0,32,自 2000-01-01 的秒数)+ 对应 NTB(4,32)
+// 万年历条目 0x06(表32):万年历时钟(0,32,自 2000-01-01 的秒数)+ 对应 NTB(4,32)
 static const FieldSpec kPerpetualCalendarSpec[] = {
     {"CalendarSeconds",  0, 0, 32, Fmt::DEC},
     {"CalendarNTB",      4, 0, 32, Fmt::DEC},
@@ -321,7 +324,7 @@ MsduInfo GW_2026_BeaconParser::parse_beacon(const QByteArray& payload, bool is_r
     }
 
     // 管理区 = gb[mgmt_off : -4]:首字节 ItemNum,随后 head(1B)+len(1B)+内容。
-    // 依 51242 表44 信标管理信息格式,集中展示为一个分组
+    // 依 表22 信标管理信息格式,集中展示为一个分组
     const int item_num_off = lite ? 12 : 16;
     if (gb.size() <= item_num_off + 1) return out;
     quint8 item_num = (quint8)gb[item_num_off];
@@ -341,7 +344,7 @@ MsduInfo GW_2026_BeaconParser::parse_beacon(const QByteArray& payload, bool is_r
         if (pos >= gb.size() - 4) break;
         int item_len, len_bytes = 1;
         quint32 len_raw;
-        if (head >= static_cast<quint8>(GW_2026_BeaconItemType::TIME_SLOT_ALLOCATION)) {  // 0xC0-0xFF:长度 2B LE(len-3=内容长);0xC1-0xFF 保留条目同为 2B(表46)
+        if (head >= static_cast<quint8>(GW_2026_BeaconItemType::TIME_SLOT_ALLOCATION)) {  // 0xC0-0xFF:长度 2B LE(len-3=内容长);0xC1-0xFF 保留条目同为 2B(表23)
             if (pos + 1 >= gb.size() - 4) break;
             len_raw = (quint8)gb[pos] | ((quint8)gb[pos + 1] << 8);
             pos += 2;
@@ -437,7 +440,7 @@ MsduInfo GW_2026_BeaconParser::parse_beacon(const QByteArray& payload, bool is_r
                 }
                 break;
             }
-            case GW_2026_BeaconItemType::BAND_CHANGE: {  // 频段通知条目(51242 表49)
+            case GW_2026_BeaconItemType::BAND_CHANGE: {  // 频段通知条目(表26)
                 add_fields(grp.children, it, 0, kBandChangeSpec, kBandChangeSpecN, abs0);
                 annotate_unit(grp.children, "SwitchRemainTime", QStringLiteral("ms"));
                 // 目标频段:0x00=频段0 / 0x01=频段1 / 其它保留(见物理层规范)
@@ -451,12 +454,43 @@ MsduInfo GW_2026_BeaconParser::parse_beacon(const QByteArray& payload, bool is_r
                 }
                 break;
             }
+            case GW_2026_BeaconItemType::MULTI_NETWORK: {  // 表36:1B头+每网络10B
+                static const FieldSpec head_spec[] = {
+                    {"SpreadEnable", 0, 0, 1, Fmt::DEC},
+                    {"RSV", 0, 1, 3, Fmt::DEC},
+                    {"NetworkCount", 0, 4, 4, Fmt::DEC},
+                };
+                static const FieldSpec network_spec[] = {
+                    {"NetworkID", 0, 0, 16, Fmt::HEX4},
+                    {"CCO_MACAddr", 2, 0, 48, Fmt::MAC},
+                    {"OperatingBand", 8, 0, 8, Fmt::DEC},
+                    {"AlternateBand", 9, 0, 8, Fmt::DEC},
+                };
+                add_fields(grp.children, it, 0, head_spec, 3, abs0);
+                const int count = int(get_bits(it, 0, 4, 4));
+                for (int i = 0; i < count; ++i) {
+                    const int base = 1 + i * 10;
+                    if (base + 10 > it.size()) {
+                        slot_leaf(grp.children, QStringLiteral("Truncated"),
+                                  QStringLiteral("Network[%1]: need 10B, have %2B")
+                                      .arg(i).arg(qMax(0, int(it.size()) - base)),
+                                  abs0 + qMin(base, int(it.size())),
+                                  qMax(0, int(it.size()) - base));
+                        break;
+                    }
+                    auto& net = group(grp.children, QStringLiteral("Network[%1]").arg(i));
+                    net.rel_start = abs0 + base;
+                    net.rel_len = 10;
+                    add_fields(net.children, it, base, network_spec, 4, abs0);
+                }
+                break;
+            }
             case GW_2026_BeaconItemType::RF_CHANNEL_CHANGE: {  // 无线信道变更条目(表31)
                 add_fields(grp.children, it, 0, kRfChChangeSpec, kRfChChangeSpecN, abs0);
                 annotate_unit(grp.children, "ChSwitchRemainTime", QStringLiteral("ms"));
                 break;
             }
-            case GW_2026_BeaconItemType::LITE_STA_INFO_SLOT: {  // 精简信标站点信息及时隙条目(51243 表57)
+            case GW_2026_BeaconItemType::LITE_STA_INFO_SLOT: {  // 精简信标站点信息及时隙条目(表38)
                 add_fields(grp.children, it, 0, kLiteStaSpec, kLiteStaSpecN, abs0);
                 // 学习 TEI→SourceMAC
                 {
@@ -476,7 +510,7 @@ MsduInfo GW_2026_BeaconParser::parse_beacon(const QByteArray& payload, bool is_r
                 }
                 break;
             }
-            case GW_2026_BeaconItemType::PERPETUAL_CALENDAR: {  // 万年历条目(表34,8B)
+            case GW_2026_BeaconItemType::PERPETUAL_CALENDAR: {  // 万年历条目(表32,8B)
                 add_fields(grp.children, it, 0, kPerpetualCalendarSpec,
                            kPerpetualCalendarSpecN, abs0);
                 annotate_unit(grp.children, "CalendarSeconds", QStringLiteral("s"));
@@ -539,7 +573,7 @@ MsduInfo GW_2026_BeaconParser::parse_beacon(const QByteArray& payload, bool is_r
                 int csma   = (int)get_bits(it, 1, 4, 2);
                 int bind   = (int)get_bits(it, 1, 6, 2);  // 表27:绑定CSMA相线个数(byte1 bit6-7,2bit)
                 int o = 17;
-                // 三段槽信息独立分组,槽内字段按 51242 表51/52/53 逐行展开
+                // 三段槽信息独立分组,槽内字段按 表28/表29/表30 逐行展开
                 if (noncco > 0) {  // 非中央信标信息(2B/条):代理/发现站点时隙
                     auto& ng = group(grp.children,
                         QStringLiteral("NonCCOBeaconInfo [%1]").arg(noncco));
@@ -671,7 +705,7 @@ MsduInfo GW_2026_BeaconParser::parse_beacon(const QByteArray& payload, bool is_r
 namespace {
 struct I18nReg {
     I18nReg() {
-        // 信标帧标志位/条目注释(51242/51243)
+        // 信标帧标志位/条目注释(HDC 2.0 4-2 表21/表37)
         trl::register_en("信标载荷 CRC32:%1", "BEACON Load CRC32:%1");
         trl::register_en("成功", "OK");
         trl::register_en("失败", "FAIL");
@@ -682,6 +716,7 @@ struct I18nReg {
         trl::register_en("允许站点发起关联请求", "Association request allowed");
         trl::register_en("不允许站点发起关联请求", "Association request not allowed");
         trl::register_en("保留值", "Reserved value");
+        trl::register_en("台区多网络参数告知条目(可选)", "Multi-network Parameters Item (optional)");
         trl::register_en("(x 发现列表周期)", " (x discovery-list period)");
         trl::register_en("(x 无线发现列表周期)", " (x RF discovery-list period)");
         // 条目头含义(V6 表23)

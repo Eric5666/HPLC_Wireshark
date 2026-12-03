@@ -36,7 +36,7 @@
 | `gw2022/gw2026-leaveind-0/3/15B-n2`、`22B-n2`、`16B-n1`、`16B-n0`、`22B-n1`、`28B-n2` | LeaveInd 体 0/3/15B（n=2）、22B n=2、16B n=1、16B n=0、22B n=1、28B n=2 | M<16 只写截断原因、不标任何站点离线；16≤M<16+6n 已读 MAC 照常标离线、说明写实际个数并标注截断；16B n=0 完整帧仍是空说明记录（本次不改，钉死现状）；22B n=1 / 28B n=2 正常 |
 | `gw2022/gw2026-leaveind-partial-mark` | 22B n=2 喂进预置两个在线节点的 TopoState | 只读到的 1 个 MAC 标离线，另一个仍在线，事件 1 条 |
 
-共 79 个用例。另有 H1 后续修复（`fix/h1-getbits-bounds-check`）：
+共 81 个用例。另有 H1 后续修复（`fix/h1-getbits-bounds-check`）：
 
 4. `src/protocol/gw_protocol/gw_2022/gw_2022_msdu_parser.cpp` 与 `gw_2026/gw_2026_msdu_parser.cpp`：站点属性 IE 不足 12B（无线）/17B（载波）时跳过拓扑采集与 TEI→MAC 学习，摘要追加“(站点属性截断)”；关联确认体不足 18B 时跳过事件与 CCO 更新，摘要追加“(关联确认截断)”；字段树渲染不受影响。
 5. `src/protocol/common/fieldspec.h`：`add_fields` 对 len>64 的字段直接给覆盖字节十六进制，不再走 `get_bits`（旧语义恒显 0）；DEC 字段改后统一显 hex，接受的格式变化。

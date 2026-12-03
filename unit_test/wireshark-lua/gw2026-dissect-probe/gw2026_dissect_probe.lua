@@ -41,6 +41,7 @@ end
 --   range:uint()           → 单字节 (off)
 --   range:le_uint()        → 小端读 len 字节
 -- =========================================================================
+local make_tvb
 local function make_range(bytes, off, len)
     local r = {}
     setmetatable(r, {
@@ -58,7 +59,7 @@ local function make_range(bytes, off, len)
             elseif k == "tvb" then
                 return function()
                     local sub = {}
-                    for i = off + 1, #bytes do sub[#sub + 1] = bytes[i] end
+                    for i = off + 1, off + len do sub[#sub + 1] = bytes[i] end
                     return make_tvb(sub)
                 end
             elseif k == "bytes_str" then
@@ -72,6 +73,14 @@ local function make_range(bytes, off, len)
                 end
             end
         end,
+        -- Wireshark TvbRange 可再按 (off, len) 取子范围:range(0, 1)
+        __call = function(_, sub_off, sub_len)
+            sub_off = sub_off or 0
+            if sub_len == nil then sub_len = len - sub_off end
+            assert(sub_off >= 0 and sub_len >= 0 and sub_off + sub_len <= len,
+                string.format("TvbRange sub-range [%d,%d) exceeds %dB", sub_off, sub_off + sub_len, len))
+            return make_range(bytes, off + sub_off, sub_len)
+        end,
     })
     r.__range = true
     r.__off = off
@@ -79,13 +88,13 @@ local function make_range(bytes, off, len)
     return r
 end
 
-local function make_tvb(bytes)
+make_tvb = function(bytes)
     local t = setmetatable({}, {
         __call = function(_, off, len)
             off = off or 0
             if len == nil then len = #bytes - off end
-            if off < 0 then off = 0 end
-            if len < 0 then len = 0 end
+            assert(off >= 0 and len >= 0 and off + len <= #bytes,
+                string.format("Tvb range [%d,%d) exceeds %dB", off, off + len, #bytes))
             return make_range(bytes, off, len)
         end,
     })
@@ -114,7 +123,13 @@ local function make_tree(records)
                                     v = b:bytes_str()   -- string 字段: 读 ASCII
                                 else
                                     v = b:le_uint()
-                                    if a.__mask then v = band(v, a.__mask) end
+                                    if a.__mask then
+                                        v = band(v, a.__mask)
+                                        local mask = a.__mask
+                                        while mask > 0 and mask % 2 == 0 do
+                                            v = v / 2; mask = mask / 2
+                                        end
+                                    end
                                 end
                             end
                         else
@@ -126,7 +141,11 @@ local function make_tree(records)
                     end
                     return make_tree(records)
                 end
-            elseif k == "add_expert_info" or k == "append_text" or k == "set_text"
+            elseif k == "add_expert_info" then
+                return function(_, _, _, text)
+                    records[#records + 1] = {name = "expert", value = text}
+                end
+            elseif k == "append_text" or k == "set_text"
                 or k == "add_proto_expert_info" then
                 return function() end
             end
@@ -169,7 +188,7 @@ local function load_plugin()
         })
     end
     G.ProtoField = ProtoField
-    G.Field = { new = function() return function() return 45 end end }  -- 载波 (USER0)
+    G.Field = { new = function() return function() return G.test_encap or 45 end end }  -- 载波 (USER0)
     G.base = { DEC = 10, HEX = 16, OCT = 8, NONE = 0, ASCII = 1, RANGE = 2 }
     G.wtap = {}
     -- 万能 stub 兜底 (Dissector/DissectorTable/ENC_* 等)
@@ -190,7 +209,10 @@ local function load_plugin()
     local ok, perr = pcall(chunk)
     if not ok then return nil, "加载报错: " .. tostring(perr) end
     if not dissector_fn then return nil, "未捕获 gw.dissector" end
-    return dissector_fn, nil
+    return function(tvb, pinfo, tree, encap)
+        G.test_encap = encap or 45
+        return dissector_fn(tvb, pinfo, tree)
+    end, nil
 end
 
 -- =========================================================================
@@ -251,7 +273,7 @@ end
 
 -- =========================================================================
 -- 信标帧构造: 给定条目列表 {{etype=.., data={..}}, ...}, 返回完整 MPDU bytes
--- FC(16B, dt=0) + PB头(1B) + 固定头20B + 管理区(条目) + padding + CRC32(4B) + PBCRC24(3B)
+-- FC(16B, dt=0) + PB头(1B) + 固定头16B + 管理区(条目) + padding + CRC32(4B) + PBCRC24(3B)
 -- tmi=0 → pbsize=520 (beacon_pb_size)
 -- =========================================================================
 local function build_beacon(entries)
@@ -265,9 +287,9 @@ local function build_beacon(entries)
     f[5] = 0x01            -- byte4: 源 TEI 低8 (TEI=1)
     -- byte9 bit4-7 = tmi = 0 (已是 0) → pbsize=520
     -- PB 头 byte16 (f[17]) = 0
-    -- 固定头 20B (byte16-35, off=16): 全 0
-    -- 管理区 byte36 起
-    local mgmt_off = 36    -- 0-based offset = byte36
+    -- 固定头 16B (byte16-31, off=16): 全 0
+    -- 管理区 byte32 起
+    local mgmt_off = 32    -- FC16 + 表21固定头16
     f[mgmt_off + 1] = #entries -- beacon_entry_cnt
     local e_off = mgmt_off + 1 -- byte37: 条目起始
     for n, ent in ipairs(entries) do
@@ -352,15 +374,29 @@ local function field_texts(records, name, idx)
 end
 
 -- 跑一次 dissector, 返回 records
-local function run_dissector(dissector_fn, frame_bytes)
+local capture_frames = {}
+local function run_dissector(dissector_fn, frame_bytes, encap)
+    if os.getenv("GW2026_PCAP_OUT") then
+        local raw = {0, 0, 0, encap == 46 and 1 or 0}
+        for _, b in ipairs(frame_bytes) do raw[#raw + 1] = b end
+        capture_frames[#capture_frames + 1] = raw
+    end
     local records = {}
     local tvb = make_tvb(frame_bytes)
     local pinfo = { cols = { info = "" } }
     local tree = make_tree(records)
-    local ok, perr = pcall(dissector_fn, tvb, pinfo, tree)
+    local ok, perr = pcall(dissector_fn, tvb, pinfo, tree, encap)
     if not ok then
-        print("  [DEBUG] dissector 异常: " .. tostring(perr))
+        fails = fails + 1
+        print("  FAIL dissector exception: " .. tostring(perr))
         return records
+    end
+    for _, record in ipairs(records) do
+        if record.name == "expert" and (tostring(record.value):find("parse failed", 1, true)
+            or tostring(record.value):find("解析失败", 1, true)) then
+            fails = fails + 1
+            print("  FAIL managed dissector exception: " .. tostring(record.value))
+        end
     end
     return records
 end
@@ -459,7 +495,7 @@ end
 print("\n== A4 表79 过零NTB差分: 奇序号取高位 ==")
 do
     -- MMe body: TEI(2) + total(1)=2 + ph1(1)=2 + ph2(1)=0 + ph3(1)=0 + base_ntb(4) + 差分(3)=23 61 45
-    local body = hex("01 00  02  02 00 00  00 00 00 00  23 61 45")
+    local body = hex("01 00  03  02 00 00  00 00 00 00  23 61 45")
     local rec = run_dissector(dissector_fn, build_sof(0x000C, body))
     local d = field_vals(rec, "gw_2026.zr.ph1_diff")
     check("A4 ph1 有 2 条差分", #d, 2)
@@ -472,7 +508,7 @@ print("\n== A5 表78 相位游标隔离: 奇数条不跨相重叠 ==")
 do
     -- ph1=1(奇) + ph2=1 → ph2 首条应从 byte1 高4 起(不共用 byte0)
     -- 差分 3B: 11 22 33 → ph1 diff=0x211, ph2 diff=0x332
-    local body = hex("01 00  02  01 01 00  00 00 00 00  11 22 33")
+    local body = hex("01 00  03  01 01 00  00 00 00 00  11 22 33")
     local rec = run_dissector(dissector_fn, build_sof(0x000C, body))
     local d1 = field_vals(rec, "gw_2026.zr.ph1_diff")
     local d2 = field_vals(rec, "gw_2026.zr.ph2_diff")
@@ -481,7 +517,7 @@ do
 end
 
 -- ---- A6: body 按 body_len 截断 (mmtype 0x004F 诊断) ----
-print("\n== A6 管理消息体按 body_len 截断 (表80 诊断) ==")
+print("\n== A6 管理消息体按 body_len 截断 (表81 诊断) ==")
 do
     -- MMe body: vendor_id(2B LE)=0x1234 + custom(3B)=AA BB CC
     local body = hex("34 12  AA BB CC")
@@ -492,8 +528,8 @@ do
     check("A6 custom 区长度=3 (截断, 不含 CRC32)", field_rlen(rec, "gw_2026.diag.custom", 1), 3)
 end
 
--- ---- L-2: 表40 关联请求 byte16 备选相位 (mmtype 0x0000) ----
-print("\n== L-2 表40 关联请求 byte16: 主相线 + 两个备选相位 ==")
+-- ---- L-2: 表41 关联请求 byte16 备选相位 (mmtype 0x0000) ----
+print("\n== L-2 表41 关联请求 byte16: 主相线 + 两个备选相位 ==")
 do
     local body = {}
     for i = 1, 88 do body[i] = 0x00 end
@@ -507,8 +543,8 @@ do
     check("L-2 备选相位2=3 (bit4-5)", alt2[1], 3)
 end
 
--- ---- L-3: 表49 代理变更请求 byte20 备选相位 (mmtype 0x0003) ----
-print("\n== L-3 表49 代理变更请求 byte20: 主相线 + 两个备选相位 ==")
+-- ---- L-3: 表50 代理变更请求 byte20 备选相位 (mmtype 0x0003) ----
+print("\n== L-3 表50 代理变更请求 byte20: 主相线 + 两个备选相位 ==")
 do
     local body = {}
     for i = 1, 24 do body[i] = 0x00 end
@@ -522,8 +558,8 @@ do
     check("L-3 备选相位2=3 (bit4-5)", alt2[1], 3)
 end
 
--- ---- L-4: 表42 版本时间拆 年7/月4/日5 (mmtype 0x0000) ----
-print("\n== L-4 表42 版本时间: 拆 年7+月4+日5 ==")
+-- ---- L-4: 表43 版本时间拆 年7/月4/日5 (mmtype 0x0000) ----
+print("\n== L-4 表43 版本时间: 拆 年7+月4+日5 ==")
 do
     local body = {}
     for i = 1, 88 do body[i] = 0x00 end
@@ -538,16 +574,16 @@ do
     check("L-4 日=27 (5bit)", dy[1], 27)
 end
 
--- ---- L-5: 表46 路由子站点表 (mmtype 0x0001 关联确认) ----
-print("\n== L-5 表45/46 关联确认路由表: 直连站点 + 代理 + 子站点 ==")
+-- ---- L-5: 表47 路由子站点表 (mmtype 0x0001 关联确认) ----
+print("\n== L-5 表46/47 关联确认路由表: 直连站点 + 代理 + 子站点 ==")
 do
-    -- 固定头 40B(全0) + 表45 头 8B + 表46: 2 直连(2B/条) + 1 代理(4B+2 子站点)
+    -- 固定头 40B(全0) + 表46 头 8B + 表47: 2 直连(2B/条) + 1 代理(4B+2 子站点)
     local body = {}
     for i = 1, 60 do body[i] = 0x00 end
     body[41] = 0x02; body[42] = 0x00  -- byte40-41: N=2 直连发现站点数
     body[43] = 0x01; body[44] = 0x00  -- byte42-43: M=1 直连代理数
     body[45] = 0x10; body[46] = 0x00  -- byte44-45: 路由表大小
-    -- 表46 (byte48 起)
+    -- 表47 (byte48 起)
     body[49] = 0x01; body[50] = 0x01  -- 直连[0]: TEI=0x101, link=0
     body[51] = 0x02; body[52] = 0x11  -- 直连[1]: TEI=0x102, link=1(bit4)
     body[53] = 0x01; body[54] = 0x02  -- 代理[0]: TEI=0x201, link=0
@@ -593,8 +629,8 @@ do
     check("P3 无线接收率老化周期个数=3 (8bit)", rac[1], 3)
 end
 
--- ---- P2: 表23 条目类型: 0x07 信标机制切换, 0x03/0x08 保留 ----
-print("\n== P2 表23 条目类型: 0x07 信标机制切换 / 0x03、0x08 保留 ==")
+-- ---- P2: 表23 条目类型: 0x07 信标机制切换, 0x03 保留、0x08 多网络参数 ----
+print("\n== P2 表23 条目类型: 0x07 信标机制切换 / 0x03 保留、0x08 多网络参数 ==")
 do
     -- 0x07 信标机制切换(表33): 目标机制 ID=2 + 切换 NTB=0x12345678
     local data = hex("02 78 56 34 12")
@@ -613,10 +649,20 @@ do
     check("P2 0x03 保留不深解析", #rp, 0)
 end
 do
-    -- 0x08 保留: 不深解析(无切换字段产出)
-    local rec = run_dissector(dissector_fn, build_beacon({{etype = 0x08, data = hex("02 78 56 34 12")}}))
-    local tgt = field_vals(rec, "gw_2026.beacon.sw_target")
-    check("P2 0x08 保留不深解析", #tgt, 0)
+    -- 表36:2个网络,不同ID/MAC/频段,验证重复条目步长10B。
+    local data = hex("21 34 12 01 02 03 04 05 06 04 05 78 56 11 12 13 14 15 16 06 01")
+    local frame = build_beacon({{etype = 0x08, data = data}})
+    frame[30] = 0x10 -- payload byte13 bit4:发现列表TF使能
+    local rec = run_dissector(dissector_fn, frame)
+    check("P2 0x08 network count", field_vals(rec, "gw_2026.beacon.net_count")[1], 2)
+    local ids = field_vals(rec, "gw_2026.beacon.net_id")
+    check("P2 network0 ID", ids[1], 0x1234)
+    check("P2 network1 ID", ids[2], 0x5678)
+    check("P2 network1 band", field_vals(rec, "gw_2026.beacon.net_band")[2], 6)
+    check("P2 discovery TF enable", field_vals(rec, "gw_2026.beacon.disc_tf_en")[1], 1)
+    local short = run_dissector(dissector_fn, build_beacon({{etype = 0x08, data = hex("21 34 12")}}))
+    check("P2 truncated network not fabricated", #field_vals(short, "gw_2026.beacon.net_id"), 0)
+    check("P2 truncated network warning", #field_vals(short, "expert") > 0, true)
 end
 
 -- ---- L-9/L-10: 设备类型枚举 + 厂商代码 ASCII (mmtype 0x0000 关联请求) ----
@@ -634,8 +680,8 @@ do
     check("L-10 厂商代码 ASCII 显示 = AB", vc[1], "AB")
 end
 
--- ---- L-6: 表49 代理变更原因枚举 (mmtype 0x0003) ----
-print("\n== L-6 表49 代理变更原因/代理类型枚举 ==")
+-- ---- L-6: 表50 代理变更原因枚举 (mmtype 0x0003) ----
+print("\n== L-6 表50 代理变更原因/代理类型枚举 ==")
 do
     local body = {}
     for i = 1, 24 do body[i] = 0x00 end
@@ -648,22 +694,33 @@ do
     check("L-6 原因=1 (周期代理变更)", rs[1], 1)
 end
 
--- ---- L-8: 表47/50 结果枚举 ----
-print("\n== L-8 表47/50 结果枚举 ==")
+-- ---- L-8: 表48/51 结果枚举 ----
+print("\n== L-8 表48/51 结果枚举 ==")
 do
-    -- 表50 代理变更确认: byte0 结果=0 (变更成功)
+    -- 表51 代理变更确认: byte0 结果=0 (变更成功)
     local body = {}
     for i = 1, 20 do body[i] = 0x00 end
     local rec = run_dissector(dissector_fn, build_sof(0x0004, body))
     local r1 = field_vals(rec, "gw_2026.cproxy_cnf.result")
-    check("L-8 表50 代理变更结果=0 (变更成功)", r1[1], 0)
-    -- 表47 关联汇总指示: byte0 结果=0 (允许入网)
-    local rec2 = run_dissector(dissector_fn, build_sof(0x0002, {0x00}))
+    check("L-8 表51 代理变更结果=0 (变更成功)", r1[1], 0)
+    -- 表48 关联汇总指示: byte0 结果=0 (允许入网)
+    local gather = {}
+    for i = 1, 16 do gather[i] = 0 end -- 完整固定头,站点数0
+    local rec2 = run_dissector(dissector_fn, build_sof(0x0002, gather))
+    check("L-8 完整汇总头无解析告警", #field_vals(rec2, "expert"), 0)
     local r2 = field_vals(rec2, "gw_2026.assoc_gather.result")
-    check("L-8 表47 汇总结果=0 (允许入网)", r2[1], 0)
+    check("L-8 表48 汇总结果=0 (允许入网)", r2[1], 0)
 end
 
 -- ---- P8: 表28 无线信标标志 0-6 释义 (信标时隙分配条目) ----
+-- ---- P2b: 表26 频段通知条目 (0x02) ----
+print("\n== P2b 表26 频段通知条目 0x02 ==")
+do
+    local rec = run_dissector(dissector_fn, build_beacon({{etype = 0x02, data = hex("03 78 56 34 12")}}))
+    check("P2b target band", field_vals(rec, "gw_2026.beacon.bc.target_band")[1], 3)
+    check("P2b switch remain", field_vals(rec, "gw_2026.beacon.bc.band_remain")[1], 0x12345678)
+end
+
 print("\n== P8 表28 无线信标标志 bit5-7 ==")
 do
     -- 非中央信标 byte1 = TEI高4(bit0-3) + type(bit4) + rf_flag(bit5-7)=5
@@ -674,8 +731,8 @@ do
     check("P8 无线信标标志=5 (同隙载波+无线标准)", rf[1], 5)
 end
 
--- ---- L-7: 保留位渲染 (表40 关联请求, 保留位非零验证) ----
-print("\n== L-7 保留位渲染: 表40 相线/模块类型/byte57-59 ==")
+-- ---- L-7: 保留位渲染 (表41 关联请求, 保留位非零验证) ----
+print("\n== L-7 保留位渲染: 表41 相线/模块类型/byte57-59 ==")
 do
     local body = {}
     for i = 1, 88 do body[i] = 0x00 end
@@ -702,7 +759,7 @@ do
 end
 
 -- ---- P7 返工: 相线两套字典 + beacon_phase 右移 (=0 断言) ----
-print("\n== P7R 相线字典拆分: 0 值语义文案级断言 (表5/40=未知, 表24=全相线) ==")
+print("\n== P7R 相线字典拆分: 0 值语义文案级断言 (表5/41=未知, 表24=全相线) ==")
 do
     -- ar_phase=0 → 文案「未知」 (表40, 挂 phase_vals_unknown)
     local body = {}
@@ -726,6 +783,181 @@ do
     local ph = field_vals(rec, "gw_2026.beacon.phase")
     check("P7R beacon_phase=0 值仍为 0", ph[1], 0)
     check_txt("P7R beacon_phase=0 文案=未知", field_texts(rec, "gw_2026.beacon.phase"), {"未知", "Unknown"})
+end
+
+
+-- 表字段独立造帧:不从待测插件复制位域布局。
+local function zero_frame(size)
+    local f = {}
+    for i = 1, size do f[i] = 0 end
+    return f
+end
+local function values(rec, name) return field_vals(rec, "gw_2026." .. name) end
+local function has_warning(rec, text)
+    for _, r in ipairs(rec) do
+        if r.name == "expert" and r.value:find(text, 1, true) then return true end
+    end
+    return false
+end
+print("\n== R1 表7 全字段与1-4物理块 ==")
+for count = 1, 4 do
+    local f = zero_frame(16 + count * 72)
+    f[1] = 1
+    f[10] = 0xE0 -- FC符号=2,保留=3
+    f[11] = 0x8C -- 加载模式0,模式3=72B,加密=1
+    f[12] = 0xEC + count - 1 -- 频段6,加载表ID1,广播1,重传1,PB个数
+    f[13] = 0x1D -- 增益13,版本1
+    f[17] = 0xC0
+    f[25] = 49 -- IP报文,避免将零填充误当作管理消息
+    local rec = run_dissector(dissector_fn, f)
+    check("R1 FC symbols", values(rec, "sof.fch_sym_num")[1], 2)
+    check("R1 PB count code", values(rec, "sof.pb_code")[1], count - 1)
+    check("R1 actual PB count", #values(rec, "pb.size"), count)
+    check("R1 gain", values(rec, "sof.gain")[1], 13)
+    check("R1 table ID", values(rec, "sof.load_table_id")[1], 1)
+    check("R1 encryption", values(rec, "sof.plc_encrypt")[1], 1)
+    check("R1 broadcast", values(rec, "sof.plc_bcast")[1], 1)
+    check("R1 retransmit", values(rec, "sof.plc_retrans")[1], 1)
+end
+print("\n== R2 表13 模式0-28与保留29-31 ==")
+for mode = 0, 31 do
+    local sizes = {520, 264, 136, 72}
+    local size = sizes[mode % 4 + 1]
+    local f = zero_frame(16 + size)
+    f[1] = 1; f[11] = mode * 4; f[13] = 0x10; f[17] = 0xC0; f[25] = 49
+    local rec = run_dissector(dissector_fn, f)
+    check("R2 mode " .. mode, values(rec, "pb.size")[1], mode <= 28 and size or nil)
+end
+print("\n== R3 信标模式15与标准管理区偏移 ==")
+do
+    local f = build_beacon({{etype = 0x04, data = hex("02 39 78 56 34 12")}})
+    f[10] = 0xF0 -- 模式15=72B
+    for i = #f, 89, -1 do f[i] = nil end
+    local rec = run_dissector(dissector_fn, f)
+    check("R3 management item count", values(rec, "beacon.entry_cnt")[1], 1)
+    check("R3 RF Option", values(rec, "beacon.rcc.target_option")[1], 2)
+    check("R3 target channel", values(rec, "beacon.rcc.target_ch")[1], 0x39)
+    check("R3 switch time", values(rec, "beacon.rcc.ch_remain")[1], 0x12345678)
+end
+print("\n== R4 表18 无线1-4物理块 ==")
+for count = 1, 4 do
+    local f = zero_frame(16 + count * 72)
+    f[1] = 1; f[10] = 0x20; f[11] = count - 1; f[13] = 0x10
+    f[17] = 0xC0; f[25] = 49
+    local rec = run_dissector(dissector_fn, f, 46)
+    check("R4 RF PB count", #values(rec, "pb.size"), count)
+    check("R4 RF PB count code", values(rec, "sof.pb_code")[1], count - 1)
+end
+print("\n== R5 表10-13 下行帧 ==")
+for subtype = 2, 3 do
+    for _, mode in ipairs({1, 2, 3}) do
+        local size = ({520, 264, 136, 72})[mode + 1]
+        local f = zero_frame(32 + 2 * size)
+        f[1] = 1; f[8] = subtype + 8 -- 2站
+        f[11] = 0x80 -- 加密
+        f[12] = mode * 8 + 4 -- eFC符号数编码4=16符号,绝非2个PB
+        f[13] = 0x10
+        if subtype == 2 then
+            f[19] = mode + 0xE0 -- 扩展站分集模式+全1保留位,仍仅1PB
+        else
+            f[20] = mode
+        end
+        local rec = run_dissector(dissector_fn, f)
+        check("R5 eFC symbols code", values(rec, "sof.efc_sym")[1], 4)
+        check("R5 encryption", values(rec, "sof.plc_encrypt")[1], 1)
+        check("R5 exactly one PB per station", #values(rec, "pb.size"), 2)
+        check("R5 no invented count", #values(rec, "sof.st0_pbn"), 0)
+        if subtype == 2 then check("R5 eFC reserved 3bit", values(rec, "efc1.st_rsv")[1], 7) end
+    end
+end
+print("\n== R6 表16 网间协调 ==")
+do
+    local f = zero_frame(16)
+    f[1] = 3; f[9] = 0x34; f[10] = 0x12; f[11] = 0xAB
+    f[12] = 57; f[13] = 0x1A -- Option2,保留2,版本1
+    local rec = run_dissector(dissector_fn, f)
+    check("R6 NID excludes reserved byte10", values(rec, "coord.nbr_nid")[1], 0x1234)
+    check("R6 RF Option", values(rec, "coord.option")[1], 2)
+    check("R6 reserved byte10", values(rec, "coord.rsv10")[1], 0xAB)
+    check("R6 reserved byte12", values(rec, "coord.rsv")[1], 2)
+end
+print("\n== R7 表100 管理消息0x0015 ==")
+do
+    local rec = run_dissector(dissector_fn, build_sof(0x0015, hex("01 12 34 56 78")))
+    check("R7 BRU valid", values(rec, "ce.bru_valid")[1], 1)
+    check("R7 BRU SNR", values(rec, "ce.bru_snr")[1], 0x78563412)
+end
+-- 表100 载荷调制参数 5bit:bit7 为低位(用户 2026-12-03 裁定),0x80/0x01 -> 3,0x80/0x00 -> 1
+for _, c in ipairs({{"04 80 01", 3}, {"04 80 00", 1}}) do
+    local rec = run_dissector(dissector_fn, build_sof(0x0015, hex(c[1])))
+    check("R7b payload mod bit7 LSB " .. c[1], values(rec, "ce.tmi")[1], c[2])
+end
+-- BRU SNR 有效: byte1-4 为 BRU SNR 表, SAT 块整段后移 4 字节(不是 1 字节)
+do
+    local rec = run_dissector(dissector_fn, build_sof(0x0015, hex("05 11 22 33 44 80 01")))
+    check("R7c BRU-valid SAT block shifts 4B", values(rec, "ce.tmi")[1], 3)
+end
+print("\n== R8 表79 沿信息与Q2总量 ==")
+for edge = 1, 2 do
+    local rec = run_dissector(dissector_fn, build_sof(0x000C,
+        {1, edge * 16, 1, 0, 0, 0, 0, 0, 0, 0}))
+    check("R8 edge", values(rec, "zr.edge")[1], edge)
+    check("R8 no false reserved warning", #values(rec, "zr.tei_rsv"), 1)
+    check("R8 legal report no warnings", #field_vals(rec, "expert"), 0)
+end
+do
+    local rec = run_dissector(dissector_fn, build_sof(0x000C, hex("01 00 02 02 00 00 00 00 00 00 23 61 45")))
+    check("R8 inconsistent total warning", #field_vals(rec, "expert") > 0, true)
+end
+print("\n== R9 表2 单跳消息分发 ==")
+for _, msg_type in ipairs({0, 1, 2}) do
+    local f = zero_frame(16 + 136)
+    f[1] = 1; f[11] = 8; f[13] = 0x10; f[17] = 0xC0
+    f[18] = 1; f[19] = msg_type; f[20] = 7 -- 单跳头与7B发现列表固定头
+    local rec = run_dissector(dissector_fn, f)
+    check("R9 type " .. msg_type .. " discovery header", #values(rec, "rfdl.sta_mac"), msg_type <= 1 and 1 or 0)
+    check("R9 no channel-eval misdispatch", #values(rec, "ce.bru_valid"), 0)
+end
+
+
+print("\n== R10 表7加载模式完整2bit分发 ==")
+for mode = 0, 3 do
+    local size = mode == 2 and 520 or 72
+    local f = zero_frame(16 + size)
+    f[1] = 1; f[11] = mode + 12; f[13] = 0x10; f[17] = 0xC0; f[25] = 49
+    local rec = run_dissector(dissector_fn, f)
+    check("R10 loading mode " .. mode, values(rec, "sof.mod_mode")[1], mode)
+    check("R10 PB size mode " .. mode, values(rec, "pb.size")[1], mode < 3 and size or nil)
+end
+print("\n== R11 表5信标分集模式0-15与精简信标 ==")
+for mode = 0, 15 do
+    for _, lite in ipairs({false, true}) do
+        local size = ({520, 264, 136, 72})[mode % 4 + 1]
+        local f = zero_frame(16 + size)
+        f[10] = mode * 16; f[13] = 0x10
+        f[17] = lite and 16 or 0
+        f[(lite and 28 or 32) + 1] = 1
+        local pos = (lite and 28 or 32) + 1
+        f[pos+1] = 7; f[pos+2] = 7 -- 表33条目:总长7B
+        f[pos+3] = 2; f[pos+4] = 0x78; f[pos+5] = 0x56; f[pos+6] = 0x34; f[pos+7] = 0x12
+        local rec = run_dissector(dissector_fn, f)
+        check("R11 beacon mode " .. mode .. " lite=" .. tostring(lite), values(rec, "beacon.sw_ntb")[1], 0x12345678)
+    end
+end
+
+-- 可选输出完整测试集到DLT_USER4 PCAP,便于真实tshark复核而非仅依赖桩。
+local capture_path = os.getenv("GW2026_PCAP_OUT")
+if capture_path then
+    local out = assert(io.open(capture_path, "wb"))
+    out:write(string.pack("<I4I2I2I4I4I4I4", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 151))
+    for i, bytes in ipairs(capture_frames) do
+        local parts = {}
+        for _, b in ipairs(bytes) do parts[#parts+1] = string.char(b) end
+        local raw = table.concat(parts)
+        out:write(string.pack("<I4I4I4I4", i, 0, #raw, #raw), raw)
+    end
+    out:close()
+    print("PCAP: " .. capture_path .. " (" .. #capture_frames .. " frames)")
 end
 
 print(string.format("\nRESULT: %s (%d/%d pass)", fails == 0 and "ALL PASS" or (fails .. " FAIL"), total - fails, total))

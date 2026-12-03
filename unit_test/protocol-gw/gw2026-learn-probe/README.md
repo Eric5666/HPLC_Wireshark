@@ -10,7 +10,7 @@ OFDMA/TDA 全站、载波发现发送方对。
 ./build/gw2026_learn_probe gw2026_learn.bin build/out.txt
 ```
 
-- 构造输入 `gw2026_learn.bin`（2795B，15 帧）已入库；再生脚本 `gw2026_craft.py`
+- 构造输入 `gw2026_learn.bin`（2659B，15 帧）已入库；再生脚本 `gw2026_craft.py`
   （输出已改为脚本所在目录）。
 - 完整扫描需长度前缀 MPDU 数据集 `gw_mpdus.bin`（39M，**未入库**），
   原位置 `~/workspace/gw2026_learn_probe/gw_mpdus.bin`；

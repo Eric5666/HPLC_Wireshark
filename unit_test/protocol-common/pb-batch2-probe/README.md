@@ -6,11 +6,15 @@
 ## 构建与运行
 
 ```
-QT=C:/Qt/6.11.2/mingw_64 ./build.sh          # Windows
+QT_ROOT=C:/Qt/6.11.3/mingw_64 ./build.sh     # Windows
 ./build/pb_batch2_probe/release/pb_batch2_probe.exe
 ```
 
 无输入文件（合成帧 + 合成条目）。预期：`RESULT: ALL PASS (0 failures)`，exit 0。
+
+本轮实跑 **117 条断言**（不含 `RESULT:` 行）。较上轮 129 条减少 12 条：删除了与 `1blk` 完全重复的
+`2blk` 历史用例（V6 表10/表11 每站恒 1 块），该用例为 4 条基断言 + 每版本 4 条 × 2 版本 = 12 条。
+用例口径未收紧，断言内容未删减。
 
 ## 用例清单
 

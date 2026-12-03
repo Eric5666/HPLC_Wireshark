@@ -23,7 +23,7 @@ if [ -z "$QT" ]; then
     done
 fi
 if [ -z "$QT" ]; then
-    for cand in "$HOME/qt/6.11.2/gcc_64" "/usr/lib/qt6" "/usr"; do
+    for cand in "$HOME/qt/6.11.3/gcc_64" "/usr/lib/qt6" "/usr"; do
         if [ -d "$cand/include/QtCore" ]; then QT="$cand"; break; fi
     done
 fi
@@ -72,7 +72,7 @@ g++ -std=c++17 -fPIC \
   $R/src/protocol/gw_protocol/gw_2022/ack/gw_2022_ack_parser.cpp \
   $R/src/protocol/gw_protocol/gw_2022/coord/gw_2022_coord_parser.cpp \
   $R/src/protocol/gw_protocol/gw_2022/gw_2022_tree.cpp \
-  -L$QT/lib -L$HOME/workspace/build_deps/libfix \
+  -L$QT/lib \
   -lQt6Widgets -lQt6Gui -lQt6Core $EGL_LIBS -o "$OUT"
 chmod +x "$OUT"
 echo "built $OUT"

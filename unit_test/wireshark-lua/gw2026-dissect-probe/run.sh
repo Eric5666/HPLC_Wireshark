@@ -1,7 +1,7 @@
 #!/bin/bash
 # 运行 gw2026 Lua 解码探针(不需要 Wireshark): stub tvb/TreeItem/Proto, 加载
 # packet-gw_2026.lua, 喂 V6 构造帧, 断言 A 批 A1-A6 字段值。
-# Lua 解释器查找顺序: $LUA → lua5.4 → lua → 用 3rdparty/lua-5.4.* 源码现场编译到 build/(不入库)
+# Lua 解释器查找顺序: $LUA → lua5.4/lua → 3rdparty/lua-5.4.*/src/lua(.exe) → build/lua → 源码现场编译(不入库)
 set -e
 cd "$(dirname "$0")"
 REPO="$(cd ../../.. && pwd)"
@@ -9,6 +9,11 @@ LUA_BIN="${LUA:-}"
 if [ -z "$LUA_BIN" ]; then
     for c in lua5.4 lua; do
         if command -v "$c" >/dev/null 2>&1 && "$c" -v 2>&1 | grep -q "Lua 5\.[34]"; then LUA_BIN="$c"; break; fi
+    done
+fi
+if [ -z "$LUA_BIN" ]; then
+    for c in "$REPO"/3rdparty/lua-5.4.*/src/lua.exe "$REPO"/3rdparty/lua-5.4.*/src/lua build/lua; do
+        if [ -x "$c" ] && "$c" -v 2>&1 | grep -q "Lua 5\.[34]"; then LUA_BIN="$c"; break; fi
     done
 fi
 if [ -z "$LUA_BIN" ]; then

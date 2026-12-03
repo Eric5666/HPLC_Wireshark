@@ -9,16 +9,16 @@
 
 #include "bplcframe.h"
 
-// ================= 语义枚举(51242/51243 信标字段) =================
+// ================= 语义枚举(HDC 2.0 4-2 信标字段) =================
 
-/// @brief 信标类型(51242 表39)
+/// @brief 信标类型(表21)
 enum class GW_2026_BeaconType : quint8 {
     DISCOVERY = 0,  ///< 发现信标
     PROXY     = 1,  ///< 代理信标
     CENTRAL   = 2,  ///< 中央信标
 };
 
-/// @brief 相线(51242 表47/52/53)
+/// @brief 相线(表24/表29/表30)
 enum class GW_2026_PhaseLine : quint8 {
     ALL_LINES = 0,  ///< 全相线
     LINE_A    = 1,  ///< A 相线
@@ -36,13 +36,14 @@ enum class GW_2026_BeaconItemType : quint8 {
     LITE_STA_INFO_SLOT   = 0x05,  ///< 精简信标站点信息及时隙条目
     PERPETUAL_CALENDAR   = 0x06,  ///< 万年历条目
     BEACON_SWITCH        = 0x07,  ///< 信标机制切换条目
-    // 0x08-0xBF 保留
+    MULTI_NETWORK        = 0x08,  ///< 台区多网络参数告知条目(表36)
+    // 0x09-0xBF 保留
     TIME_SLOT_ALLOCATION = 0xC0,  ///< 时隙分配条目(TSA)
     PROXY_ROLE           = 0xC1,  ///< 代理角色条目
     DISCOVER_LIST        = 0xC2,  ///< 发现列表条目
 };
 
-/// @brief 无线信标发送模式(51242 表51→V6 表28):载波信标与无线信标的发送组合方式
+/// @brief 无线信标发送模式(表28):载波信标与无线信标的发送组合方式
 enum class GW_2026_BeaconSendMode : quint8 {
     CARRIER_ONLY             = 0,  ///< 仅发送高速载波信标
     RF_STANDARD_ONLY         = 1,  ///< 仅发送无线标准信标
