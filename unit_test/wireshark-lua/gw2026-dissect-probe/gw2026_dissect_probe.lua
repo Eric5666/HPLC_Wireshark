@@ -707,7 +707,9 @@ do
     local rec = run_dissector(dissector_fn, build_sof(0x0001, body))
     local tr = field_vals(rec, "gw_2026.assoc_cnf.route.truncated")
     check("L-5b 直连表越界有截断标注", #tr, 1)
-    check("L-5b 截断文案", (tostring(tr[1] or ""):find("截断", 1, true) ~= nil), true)
+    -- 中英文均接受(插件按系统/Wireshark 语言选文案, CI 默认英文 locale)
+    local trs = tostring(tr[1] or "")
+    check("L-5b 截断文案", (trs:find("截断", 1, true) ~= nil) or (trs:lower():find("truncated", 1, true) ~= nil), true)
 end
 
 -- ---- P3: 表25 路由参数条目 6 字段 (信标条目 0x01) ----
@@ -932,14 +934,14 @@ do
     check_txt("A8 频段2 文案", field_texts(rec, "gw_2026.mme.bl.train_band"),
         {"0.781~2.930 MHz", "0.781~2.930MHz"})
     local ap = field_append(rec, "gw_2026.mme.bl.param") or ""
-    check("A8 组大小文案含 6 个子载波一组", ap:find("6 个子载波一组", 1, true) ~= nil, true)
+    check("A8 组大小文案含 6 个子载波一组", (ap:find("6 个子载波一组", 1, true) ~= nil) or (ap:find("6 subcarriers/group", 1, true) ~= nil), true)
 end
 do
     -- 表99 拒绝: byte3 整字节 = 1 (节点正在评估)
     local rec = run_dissector(dissector_fn, build_sof(0x0012, {0x23, 0x61, 0x45, 0x01}))
     check("A8 拒绝原因字段=1", field_vals(rec, "gw_2026.mme.bl.param")[1], 1)
     local ap = field_append(rec, "gw_2026.mme.bl.param") or ""
-    check("A8 拒绝文案=节点正在评估", ap:find("节点正在评估", 1, true) ~= nil, true)
+    check("A8 拒绝文案=节点正在评估", (ap:find("节点正在评估", 1, true) ~= nil) or (ap:find("Node assessment in progress", 1, true) ~= nil), true)
 end
 
 -- ---- A9: m14 网络冲突 nid_sz=0 不解析条目 ----
