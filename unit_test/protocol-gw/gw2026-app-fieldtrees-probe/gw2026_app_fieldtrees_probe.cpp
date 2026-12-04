@@ -142,12 +142,20 @@ int main(int argc, char** argv) {
     {
         QByteArray b(10, 0);
         quint8* p = reinterpret_cast<quint8*>(b.data());
+        set_bits(p, 0, 6, 6, 6);       // 报文头长度 = 6(表57 布局期望值;原填 0 会带头长异常节点)
+        set_bits(p, 1, 4, 4, 9);       // 表57 byte1 bit4-7 保留 = 9
         p[2] = 0x3;                    // 规约类型(4b)=3 → 698.45(高 4bit=0 → 长度高 4bit=0)
         p[3] = 4;                       // 转发数据长度低 8bit → 12b 总长 = 4
         set_bits(p, 4, 0, 16, 0x1234);  // 报文序号
         p[6] = 0x68; p[7] = 0xAA; p[8] = 0x55; p[9] = 0x16;
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x0005, b));
         check("t57: present", m.present);
+        const MsduFieldNode* hl = find_first(m.tree, QStringLiteral("报文头长度"));
+        check("t57: 报文头长度 6", hl && hl->value == QStringLiteral("6"));
+        check("t57: 无报文头长度异常节点",
+              find_first(m.tree, QStringLiteral("(报文头长度异常)")) == nullptr);
+        const MsduFieldNode* rsv = find_first(m.tree, QStringLiteral("保留 [4b](byte1 bit4-7)"));
+        check("t57: 表57 byte1 bit4-7 保留=9", rsv && rsv->value == QStringLiteral("9"));
         const MsduFieldNode* proto = find_first(m.tree, QStringLiteral("转发数据的规约类型"));
         check("t57: 规约类型 3-698.45",
               proto && proto->value == QStringLiteral("3 - DL/T 698.45"));
@@ -166,9 +174,14 @@ int main(int argc, char** argv) {
         QByteArray b(4, 0);
         quint8* p = reinterpret_cast<quint8*>(b.data());
         p[1] = 0x30;                   // 方向位(1,4)=1 上行;确认位(1,5)=1 确认
+        set_bits(p, 0, 6, 6, 4);       // 报文头长度 = 4(表16 布局期望值;原填 0 会带头长异常节点)
         set_bits(p, 2, 0, 16, 0x55AA); // 报文序号
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x0020, b));
         check("t16: present", m.present);
+        const MsduFieldNode* hl = find_first(m.tree, QStringLiteral("报文头长度"));
+        check("t16: 报文头长度 4", hl && hl->value == QStringLiteral("4"));
+        check("t16: 无报文头长度异常节点",
+              find_first(m.tree, QStringLiteral("(报文头长度异常)")) == nullptr);
         const MsduFieldNode* dir = find_first(m.tree, QStringLiteral("方向位"));
         check("t16: 方向位 1-上行", dir && dir->value == QStringLiteral("1 - 上行"));
         const MsduFieldNode* cf = find_first(m.tree, QStringLiteral("确认位"));
@@ -191,6 +204,7 @@ int main(int argc, char** argv) {
         QByteArray b(16 + 10, 0);
         quint8* p = reinterpret_cast<quint8*>(b.data());
         set_bits(p, 0, 6, 6, 16);      // 报文头长度 = 16
+        set_bits(p, 1, 4, 4, 10);      // 表41 byte1 bit4-7 保留 = 10
         set_bits(p, 2, 0, 32, 0x11223344);   // 报文序号 32b
         for (int i = 0; i < 6; ++i) p[6 + i] = quint8(0x11 * (i + 1));  // 目的MAC
         p[12] = 3;                     // 任务号=3(有效)
@@ -227,6 +241,8 @@ int main(int argc, char** argv) {
               id0 && id0->value == QStringLiteral("00 01 02 03"));
         const MsduFieldNode* rl0 = find_first(m.tree, QStringLiteral("数据项回复长度"));
         check("t41: 数据项0 回复长度 4", rl0 && rl0->value == QStringLiteral("4"));
+        const MsduFieldNode* rsv41 = find_first(m.tree, QStringLiteral("保留 [4b](byte1 bit4-7)"));
+        check("t41: 表41 byte1 bit4-7 保留=10", rsv41 && rsv41->value == QStringLiteral("10"));
     }
     // 0x00E2 上行(表43):报文头长度 15
     {
@@ -279,7 +295,7 @@ int main(int argc, char** argv) {
     {
         QByteArray b(23 + 5, 0);
         quint8* p = reinterpret_cast<quint8*>(b.data());
-        p[1] = 0x10;                   // 方向位=1 上行
+        p[1] = 0xB0;                   // 方向位=1 上行 + 表45 byte1 bit5-7 保留=5
         set_bits(p, 2, 0, 32, 8);      // 报文序号
         p[6] = quint8(3 | (1 << 3));   // 协议=698.45 + 电表类型=1 三相
         for (int i = 0; i < 6; ++i) p[7 + i] = quint8(0x20 + i);  // 源MAC
@@ -303,6 +319,8 @@ int main(int argc, char** argv) {
         const MsduFieldNode* dc = find_first(m.tree, QStringLiteral("数据内容"));
         check("t45: 数据内容 hex",
               dc && dc->value == QStringLiteral("de ad be ef 00"));
+        const MsduFieldNode* rsv45 = find_first(m.tree, QStringLiteral("保留 [3b](byte1 bit5-7)"));
+        check("t45: 表45 byte1 bit5-7 保留=5", rsv45 && rsv45->value == QStringLiteral("5"));
     }
 
     // ── ④ 0x00E5 多用户应用聚合帧(表58/59) ──
@@ -364,6 +382,7 @@ int main(int argc, char** argv) {
         QByteArray b(16 + 10, 0);
         quint8* p = reinterpret_cast<quint8*>(b.data());
         set_bits(p, 0, 6, 6, 6);       // 报文头长度 = 6
+        set_bits(p, 1, 4, 4, 7);       // 表46 byte1 bit4-7 保留 = 7
         set_bits(p, 2, 0, 32, 0xAABBCCDD);   // 报文序号
         for (int i = 0; i < 6; ++i) p[6 + i] = quint8(0x30 + i);  // 电表MAC
         p[12] = 7;                     // 任务号
@@ -397,6 +416,8 @@ int main(int argc, char** argv) {
         QVector<const MsduFieldNode*> items;
         collect(m.tree, QStringLiteral("数据项["), items);
         check("t46: 2 数据项", items.size() == 2);
+        const MsduFieldNode* rsv46 = find_first(m.tree, QStringLiteral("保留 [4b](byte1 bit4-7)"));
+        check("t46: 表46 byte1 bit4-7 保留=7", rsv46 && rsv46->value == QStringLiteral("7"));
     }
     // 0x00E7 设置上行(表48):报文头长度 15
     {
@@ -595,6 +616,7 @@ int main(int argc, char** argv) {
         QByteArray b(11 + 7 + 2, 0);
         quint8* p = reinterpret_cast<quint8*>(b.data());
         // 方向位(1,4)=0 下行(报文头长度字段无约束,按字段顺序解析)
+        set_bits(p, 1, 5, 3, 6);    // 表53 byte1 bit5-7 保留 = 6
         set_bits(p, 2, 0, 16, 0x3344); // 报文序号 16b
         p[4] = bcd(26); p[5] = bcd(11); p[6] = bcd(30);
         p[7] = bcd(23); p[8] = bcd(59); p[9] = bcd(1);
@@ -621,6 +643,8 @@ int main(int argc, char** argv) {
             const MsduFieldNode* id2 = find_first(mgs[0]->children, QStringLiteral("数据项标识2"));
             check("t53: 数据项标识2 30", id2 && id2->value == QStringLiteral("30"));
         }
+        const MsduFieldNode* rsv53 = find_first(m.tree, QStringLiteral("保留 [3b](byte1 bit5-7)"));
+        check("t53: 表53 byte1 bit5-7 保留=6", rsv53 && rsv53->value == QStringLiteral("6"));
     }
     // 0x00E8 上行(表55/56):方向位(1,4)=1 + comp=0 + CRC16 OK + 2 数据项
     {
@@ -890,6 +914,170 @@ int main(int argc, char** argv) {
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E7, b));
         check("r4: 残留字节截断标注",
               find_first(m.tree, QStringLiteral("(消息截断)")) != nullptr);
+    }
+
+    // ================= 第四轮复核后修: N-R3-10 剩余覆盖缺口 =================
+    // 0x0005 头长非 6 -> 报文头长度异常节点(值含规约期望 6)
+    {
+        QByteArray b(10, 0);
+        quint8* p = reinterpret_cast<quint8*>(b.data());
+        // 头长字段保持 0(不填 6);规约类型 3 + 转发数据长度 4 + 序号, 与 t57 同构
+        p[2] = 0x3;
+        p[3] = 4;
+        set_bits(p, 4, 0, 16, 0x1234);
+        p[6] = 0x68; p[7] = 0xAA; p[8] = 0x55; p[9] = 0x16;
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x0005, b));
+        const MsduFieldNode* an = find_first(m.tree, QStringLiteral("(报文头长度异常)"));
+        check("r4b: 0x0005 头长非 6 异常节点", an != nullptr);
+        check("r4b: 0x0005 头长异常值=0(规约应为 6)",
+              an && an->value == QStringLiteral("0 (规约应为 6)"));
+    }
+    // 0x0005 体不足 6B -> 截断节点(期望 6, 实际 5)
+    {
+        QByteArray b(5, 0);
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x0005, b));
+        const MsduFieldNode* tn = find_first(m.tree, QStringLiteral("(消息截断)"));
+        check("r4b: 0x0005 小于 6B 截断节点", tn != nullptr);
+        check("r4b: 0x0005 截断标注含期望 6 与实际 5",
+              tn && tn->value.contains(QStringLiteral("6"))
+                 && tn->value.contains(QStringLiteral("5")));
+    }
+    // 0x0020 头长非 4 -> 报文头长度异常节点(值含规约期望 4)
+    {
+        QByteArray b(4, 0);
+        quint8* p = reinterpret_cast<quint8*>(b.data());
+        p[1] = 0x30;                   // 方向位=1 上行;确认位=1 确认;头长字段保持 0
+        set_bits(p, 2, 0, 16, 0x55AA); // 报文序号
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x0020, b));
+        const MsduFieldNode* an = find_first(m.tree, QStringLiteral("(报文头长度异常)"));
+        check("r4b: 0x0020 头长非 4 异常节点", an != nullptr);
+        check("r4b: 0x0020 头长异常值=0(规约应为 4)",
+              an && an->value == QStringLiteral("0 (规约应为 4)"));
+    }
+    // 0x0005 声明长度小于余量 -> (转发数据长度与余量不符)节点
+    {
+        QByteArray b(10, 0);
+        quint8* p = reinterpret_cast<quint8*>(b.data());
+        set_bits(p, 0, 6, 6, 6);       // 报文头长度 = 6
+        p[2] = 0x3;                    // 规约类型 3
+        p[3] = 2;                      // 声明转发数据长度 2, 实际余量 4
+        set_bits(p, 4, 0, 16, 0x1234);
+        p[6] = 0x68; p[7] = 0xAA; p[8] = 0x55; p[9] = 0x16;
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x0005, b));
+        const MsduFieldNode* an = find_first(m.tree, QStringLiteral("(转发数据长度与余量不符)"));
+        check("r4b: 0x0005 声明长度小于余量异常节点", an != nullptr);
+        check("r4b: 0x0005 长度不符值=2(实际余量 4)",
+              an && an->value == QStringLiteral("2 (实际余量 4)"));
+    }
+    // 0x00E2 下行数据项个数超限(n=17): 超限节点 + 只解析前 16 项
+    {
+        QByteArray b(16 + 17 * 5, 0);
+        quint8* p = reinterpret_cast<quint8*>(b.data());
+        set_bits(p, 0, 6, 6, 16);      // 报文头长度 = 16(下行)
+        p[15] = 17;                    // 数据项个数 n=17(表42 注2 最大 16)
+        for (int i = 0; i < 17; ++i) p[16 + i * 5 + 4] = quint8(i + 1);  // 各回复长度
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E2, b));
+        const MsduFieldNode* an = find_first(m.tree, QStringLiteral("(数据项个数超限)"));
+        check("r4b: 0x00E2 数据项个数超限节点", an != nullptr);
+        check("r4b: 0x00E2 超限值=17(规约最大 16)",
+              an && an->value == QStringLiteral("17 (规约最大 16)"));
+        QVector<const MsduFieldNode*> items;
+        collect(m.tree, QStringLiteral("数据项["), items);
+        check("r4b: 0x00E2 超限后仍解析 16 数据项", items.size() == 16);
+    }
+    // 0x00E2 头长既非 16 又非 15 -> 异常节点, 且保留节点不渲染(保留位非零以证无节点不是值恰为 0)
+    {
+        QByteArray b(16, 0);
+        quint8* p = reinterpret_cast<quint8*>(b.data());
+        set_bits(p, 0, 6, 6, 10);      // 报文头长度 = 10
+        set_bits(p, 1, 4, 4, 5);       // byte1 bit4-7 保留 = 5
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E2, b));
+        const MsduFieldNode* an = find_first(m.tree, QStringLiteral("(报文头长度异常)"));
+        check("r4b: 0x00E2 头长非 16/15 异常节点", an != nullptr);
+        check("r4b: 0x00E2 头长异常值=10(应为 16/15 之一)",
+              an && an->value == QStringLiteral("10 (应为 16/15 之一)"));
+        check("r4b: 0x00E2 头长不符无保留节点",
+              find_first(m.tree, QStringLiteral("保留 [4b](byte1 bit4-7)")) == nullptr);
+    }
+    // 0x00E2 单字节体 -> 头长守卫前即退出, 无保留节点
+    {
+        QByteArray b(1, 0);
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E2, b));
+        check("r4b: 0x00E2 单字节无保留节点",
+              find_first(m.tree, QStringLiteral("保留 [4b](byte1 bit4-7)")) == nullptr);
+        check("r4b: 0x00E2 单字节无头长异常节点",
+              find_first(m.tree, QStringLiteral("(报文头长度异常)")) == nullptr);
+    }
+    // 0x00E8 上行去 16 封顶后 17 表仍全解析(每表 0 数据项)
+    {
+        QByteArray b(14 + 17 * 8, 0);
+        {
+            quint8* p = reinterpret_cast<quint8*>(b.data());
+            set_bits(p, 0, 6, 6, 12);  // 报文头长度 = 12(表55 标注值)
+            set_bits(p, 1, 4, 1, 1);   // 方向位=1 上行
+            set_bits(p, 1, 5, 3, 0);   // 压缩标志 = 0
+            set_bits(p, 2, 0, 16, 0x2145); // 报文序号
+            p[4] = bcd(26); p[5] = bcd(11); p[6] = bcd(30);
+            p[7] = bcd(6);  p[8] = bcd(30); p[9] = bcd(0);
+        }
+        for (int i = 0; i < 17; ++i) {
+            quint8* r = reinterpret_cast<quint8*>(b.data()) + 14 + i * 8;
+            r[0] = 1;                  // 协议 1(698.45), 设备 0 电表
+            for (int k = 0; k < 6; ++k) r[1 + k] = quint8(0x90 + i);
+            r[7] = 0;                  // 数据项个数 0
+        }
+        const int total = b.size() - 14;
+        {
+            quint8* p2 = reinterpret_cast<quint8*>(b.data());
+            p2[12] = quint8(total & 0xFF); p2[13] = quint8((total >> 8) & 0xFF);
+            const quint16 crc = crc16_modbus(reinterpret_cast<const quint8*>(b.constData()) + 12,
+                                             b.size() - 12);
+            p2[10] = quint8(crc & 0xFF); p2[11] = quint8((crc >> 8) & 0xFF);
+        }
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E8, b));
+        QVector<const MsduFieldNode*> mtrs;
+        collect(m.tree, QStringLiteral("电表["), mtrs);
+        check("r4b: 0x00E8 上行 17 表全解析", mtrs.size() == 17);
+        check("r4b: 0x00E8 电表[16]响应组存在",
+              find_first(m.tree, QStringLiteral("电表[16]响应")) != nullptr);
+        check("r4b: 0x00E8 17 表无截断标注",
+              find_first(m.tree, QStringLiteral("(消息截断)")) == nullptr);
+    }
+    // 0x00E7 读取上行成功任务缺长度字节 -> 截断节点(期望 25, 实际 24)
+    {
+        QByteArray b(24, 0);
+        {
+            quint8* p = reinterpret_cast<quint8*>(b.data());
+            set_bits(p, 0, 6, 6, 14);  // 报文头长度 = 14
+            set_bits(p, 1, 4, 1, 1);   // 方向位 = 1 上行
+            set_bits(p, 1, 5, 3, 0);   // 数据压缩标志 = 0 不启用
+            set_bits(p, 2, 0, 16, 0x1122); // 报文序号
+            p[4] = bcd(26); p[5] = bcd(11); p[6] = bcd(30);
+            p[7] = bcd(11); p[8] = bcd(22); p[9] = bcd(33);
+        }
+        // 电表0 响应: byte0(协议0/设备0电表) + MAC(1-6) + 任务个数(7)=1
+        //   + 任务0: 任务号 7 + 结果 0 成功, 其后无长度字节(帧到此结束)
+        {
+            quint8* r0 = reinterpret_cast<quint8*>(b.data()) + 14;
+            r0[0] = 0;
+            for (int i = 0; i < 6; ++i) r0[1 + i] = quint8(0x60 + i);
+            r0[7] = 1;                 // 任务个数
+        }
+        b[22] = 0x07; b[23] = 0x00;    // 任务号 7 + 响应结果 0 成功
+        const int total = b.size() - 14;
+        {
+            quint8* p2 = reinterpret_cast<quint8*>(b.data());
+            p2[12] = quint8(total & 0xFF); p2[13] = quint8((total >> 8) & 0xFF);
+            const quint16 crc = crc16_modbus(reinterpret_cast<const quint8*>(b.constData()) + 12,
+                                             b.size() - 12);
+            p2[10] = quint8(crc & 0xFF); p2[11] = quint8((crc >> 8) & 0xFF);
+        }
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E7, b));
+        const MsduFieldNode* tn = find_first(m.tree, QStringLiteral("(消息截断)"));
+        check("r4b: 0x00E7 成功任务缺长度字节截断节点", tn != nullptr);
+        check("r4b: 0x00E7 截断标注含期望 25 与实际 24",
+              tn && tn->value.contains(QStringLiteral("25"))
+                 && tn->value.contains(QStringLiteral("24")));
     }
 
     std::printf(g_fails ? "RESULT: %d FAIL\n" : "RESULT: ALL PASS\n", g_fails);

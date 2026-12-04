@@ -18,7 +18,14 @@ if [ ! -d "$LUA_DIR" ]; then
         curl -sSL -o "$LUA_TARBALL" "$LUA_URL"
     fi
     echo "lua: extracting ..."
-    tar xzf "$LUA_TARBALL"
+    # 根用户解包时 tar 默认保留压缩包内属主,包内 uid 在本机不存在会
+    # 改属主失败而退出非零;与 run.sh 同口径加 --no-same-owner,非 GNU tar
+    # 不支持该选项时回退普通解包;无论解包成败都以目录是否落盘为准
+    tar --no-same-owner -xzf "$LUA_TARBALL" 2>/dev/null || tar -xzf "$LUA_TARBALL"
+    if [ ! -d "$LUA_DIR" ]; then
+        echo "lua: extract failed: $LUA_DIR not found after unpacking $LUA_TARBALL" >&2
+        exit 1
+    fi
 fi
 
 if [ ! -f "$LUA_DIR/src/liblua.a" ]; then

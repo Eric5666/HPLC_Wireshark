@@ -193,6 +193,18 @@ int main(int argc, char** argv) {
         }
     }
 
+    // ── m17: 厂商代码纯 ASCII(关联请求站点版本信息, 字节 48-49) ──
+    // C++ 侧已改纯 ASCII(与 Lua 侧一致);旧值带 0x HEX4 后缀, 新值应恰为 "AB"。
+    {
+        QByteArray body(90, '\0');
+        body[48] = 'A'; body[49] = 'B';   // 厂商代码 2 字节 ASCII
+        const MsduInfo m = GW_2026_MsduParser::parse(mme_msdu(0x0000, body));
+        check("m17: 关联请求 present", m.present);
+        const MsduFieldNode* mf = find_first(m.tree, QStringLiteral("ManufacturerID"));
+        check("m17: C++ 侧厂商代码=AB(纯 ASCII, 无 0x 后缀)",
+              mf && mf->value == QStringLiteral("AB"));
+    }
+
     std::printf(g_fails ? "RESULT: %d FAIL\n" : "RESULT: ALL PASS\n", g_fails);
     return g_fails ? 1 : 0;
 }

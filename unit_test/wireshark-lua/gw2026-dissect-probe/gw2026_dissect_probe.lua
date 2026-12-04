@@ -400,6 +400,19 @@ local function check_txt(name, got, expect)
         name, tostring(got), exp_str))
 end
 
+-- 子串断言 (文案为 append_text 拼接串时用; expect 为 zh/en 子串表, 任一命中即通过,
+-- 与 check_txt 同口径兼容中英双语言环境, 不得只写中文子串)
+local function check_substr(name, got, expect)
+    total = total + 1
+    local ok = false
+    for _, e in ipairs(expect) do
+        if tostring(got):find(e, 1, true) ~= nil then ok = true break end
+    end
+    if not ok then fails = fails + 1 end
+    print(string.format("  %s %-55s got='%s' expect~'%s'", ok and "PASS" or "FAIL",
+        name, tostring(got), table.concat(expect, "|")))
+end
+
 -- 从 records 提取某字段的 value 序列 (按出现顺序)
 local function field_vals(records, name)
     local out = {}
@@ -536,7 +549,7 @@ do
     check("A2 邻居1 opt=2", opt[2], 2)
 end
 
--- ---- A3: 表73/74 网络号宽度可变 (mmtype 0x000A) ----
+-- ---- A3: 表74/75 网络号宽度可变 (mmtype 0x000A) ----
 print("\n== A3 表74/75 网络冲突上报: NID 宽度按 byte7 ==")
 do
     -- CCO MAC(6) + 邻居数(1)=2 + 宽度(1)=2 + NID0(2B LE) + NID1(2B LE)
@@ -562,11 +575,11 @@ do
     check("A3 宽度=1 NID0=0x7F", nid[1], 0x7F)
 end
 
--- ---- A4: 表79 奇序号取位 (mmtype 0x000C) ----
+-- ---- A4: 表80 奇序号取位 (mmtype 0x000C) ----
 print("\n== A4 表80 过零NTB差分: 奇序号取高位 ==")
 do
     -- MMe body: TEI(2) + total(1)=2 + ph1(1)=2 + ph2(1)=0 + ph3(1)=0 + base_ntb(4) + 差分(3)=23 61 45
-    -- 口径:总数量只算差分,la+lb+lc = total → total=2 与 ph1=2 一致
+    -- 口径(用户 2026-12-05 00:15 裁定):总数量为三相数量和,与基准无关,即 la+lb+lc = total → total=2 与 ph1=2 一致
     local body = hex("01 00  02  02 00 00  00 00 00 00  23 61 45")
     local rec = run_dissector(dissector_fn, build_sof(0x000C, body))
     local d = field_vals(rec, "gw_2026.zr.ph1_diff")
@@ -575,7 +588,7 @@ do
     check("A4 diff[1]=0x456 (奇序号取高位)", d[2], 0x456)
 end
 
--- ---- A5: 表78 相位游标隔离 (mmtype 0x000C) ----
+-- ---- A5: 表80 相位游标隔离 (mmtype 0x000C) ----
 print("\n== A5 表80 相位游标隔离: 奇数条不跨相重叠 ==")
 do
     -- ph1=1(奇) + ph2=1 → ph2 首条应从 byte1 高4 起(不共用 byte0)
@@ -707,7 +720,7 @@ do
     local rec = run_dissector(dissector_fn, build_sof(0x0001, body))
     local tr = field_vals(rec, "gw_2026.assoc_cnf.route.truncated")
     check("L-5b 直连表越界有截断标注", #tr, 1)
-    check("L-5b 截断文案", (tostring(tr[1] or ""):find("截断", 1, true) ~= nil), true)
+    check_substr("L-5b 截断文案", tostring(tr[1] or ""), {"截断", "truncated"})
 end
 
 -- ---- P3: 表25 路由参数条目 6 字段 (信标条目 0x01) ----
@@ -781,7 +794,7 @@ do
     check("L-10 厂商代码 ASCII 显示 = AB", vc[1], "AB")
 end
 
--- ---- L-6: 表50 代理变更原因枚举 (mmtype 0x0003) ----
+-- ---- L-6: 表50/表41 代理变更原因枚举 (mmtype 0x0003) ----
 print("\n== L-6 表50/表41 代理变更原因/代理类型枚举 ==")
 do
     local body = {}
@@ -932,14 +945,14 @@ do
     check_txt("A8 频段2 文案", field_texts(rec, "gw_2026.mme.bl.train_band"),
         {"0.781~2.930 MHz", "0.781~2.930MHz"})
     local ap = field_append(rec, "gw_2026.mme.bl.param") or ""
-    check("A8 组大小文案含 6 个子载波一组", ap:find("6 个子载波一组", 1, true) ~= nil, true)
+    check_substr("A8 组大小文案含 6 个子载波一组", ap, {"6 个子载波一组", "6 subcarriers/group"})
 end
 do
     -- 表99 拒绝: byte3 整字节 = 1 (节点正在评估)
     local rec = run_dissector(dissector_fn, build_sof(0x0012, {0x23, 0x61, 0x45, 0x01}))
     check("A8 拒绝原因字段=1", field_vals(rec, "gw_2026.mme.bl.param")[1], 1)
     local ap = field_append(rec, "gw_2026.mme.bl.param") or ""
-    check("A8 拒绝文案=节点正在评估", ap:find("节点正在评估", 1, true) ~= nil, true)
+    check_substr("A8 拒绝文案=节点正在评估", ap, {"节点正在评估", "Node assessment in progress"})
 end
 
 -- ---- A9: m14 网络冲突 nid_sz=0 不解析条目 ----
@@ -990,6 +1003,63 @@ do
     check("A11 载波频段值=0", field_vals(rec, "gw_2026.assoc_cnf.carrier_band")[1], 0)
     check_txt("A11 频段0 文案", field_texts(rec, "gw_2026.assoc_cnf.carrier_band"),
         {"1.953~11.963MHz", "1.953~11.963 MHz"})
+end
+
+-- ---- A12: N-R3-10 应用层报文头 byte1 逐表字段 + 头长异常 (表16/41/46/51/53/57) ----
+print("\n== A12 应用层报文头 byte1: 方向位/确认位/保留位/压缩标志/头长异常 ==")
+do
+    -- 0x0020 表16: hlen=4, 方向位=1 上行, 确认位=1 确认, 保留(bit6-7)=3
+    -- byte0=0x01(版本1 + hlen 低2位 0), byte1=0xF1(hlen 高4位 1 + 方向 1 + 确认 1 + 保留 3)
+    local rec = run_dissector(dissector_fn, build_app_sof(0x0020, {0x01, 0xF1, 0xAA, 0x55}))
+    check("A12 方向位=1", field_vals(rec, "gw_2026.app.dir_bit")[1], 1)
+    check_txt("A12 方向位文案=上行", field_texts(rec, "gw_2026.app.dir_bit"), {"上行", "Uplink"})
+    check("A12 确认位=1", field_vals(rec, "gw_2026.app.ack_bit")[1], 1)
+    check_txt("A12 确认位文案=确认", field_texts(rec, "gw_2026.app.ack_bit"), {"确认", "Ack"})
+    check("A12 表16 保留(bit6-7)=3", field_vals(rec, "gw_2026.app.byte1_rsv2")[1], 3)
+end
+do
+    -- 0x0005 表57: hlen=6, 保留(bit4-7)=9; byte0=0x81, byte1=0x91
+    local rec = run_dissector(dissector_fn, build_app_sof(0x0005,
+        {0x81, 0x91, 0x03, 0x04, 0x12, 0x34, 0x68, 0xAA, 0x55, 0x16}))
+    check("A12 表57 保留(bit4-7)=9", field_vals(rec, "gw_2026.app.byte1_rsv4")[1], 9)
+    check("A12 表57 头长=6 无异常节点", #field_vals(rec, "gw_2026.app.hdr_len_anomaly"), 0)
+end
+do
+    -- 0x00E8 表53 下行: hlen=4, 方向位=0 下行, 保留(bit5-7)=6; byte0=0x01, byte1=0xC1
+    local rec = run_dissector(dissector_fn, build_app_sof(0x00E8, {0x01, 0xC1, 0x34, 0x44}))
+    check("A12 表53 保留(bit5-7)=6", field_vals(rec, "gw_2026.app.byte1_rsv3")[1], 6)
+    check("A12 表53 方向位=0", field_vals(rec, "gw_2026.app.dir_bit")[1], 0)
+end
+do
+    -- 0x00E7 表51 读取上行: hlen=14, 方向位=1 上行, 数据压缩标志=1 LZ4; byte0=0x81, byte1=0x33
+    local rec = run_dissector(dissector_fn, build_app_sof(0x00E7,
+        {0x81, 0x33, 0x22, 0x11, 0x26, 0x11, 0x30, 0x11, 0x22, 0x33, 0x00, 0x00, 0x00, 0x00}))
+    check("A12 数据压缩标志=1", field_vals(rec, "gw_2026.app.comp_flag")[1], 1)
+    check_txt("A12 数据压缩标志文案=LZ4", field_texts(rec, "gw_2026.app.comp_flag"), {"LZ4算法", "LZ4"})
+end
+do
+    -- 0x0020 表16: hlen=5(规约应为 4) -> 报文头长度异常节点; byte0=0x41, byte1=0x01
+    local rec = run_dissector(dissector_fn, build_app_sof(0x0020, {0x41, 0x01, 0xAA, 0x55}))
+    check_txt("A12 报文头长度异常文案", field_vals(rec, "gw_2026.app.hdr_len_anomaly")[1],
+        {"5 (规约应为 4)", "5 (expected 4)"})
+end
+do
+    -- 表98 训练序列频段 7 号档=保留: byte3=0x1D(组大小 1 + 频段 7 + 保留 0)
+    local rec = run_dissector(dissector_fn, build_sof(0x0011, {0x23, 0x61, 0x45, 0x1D}))
+    check("A12 训练序列频段=7", field_vals(rec, "gw_2026.mme.bl.train_band")[1], 7)
+    check_txt("A12 频段7 文案=保留", field_texts(rec, "gw_2026.mme.bl.train_band"),
+        {"保留", "Reserved"})
+end
+do
+    -- 0x00E2 头长不符(hlen=10, 既非 16 又非 15): 保留节点不渲染, 只出异常节点
+    -- byte0=0x81, byte1=0x52(hlen 高4位 2 + 保留位 5, 保留位非零以证无节点不是值恰为 0)
+    local body = {}
+    for i = 1, 16 do body[i] = 0x00 end
+    body[1] = 0x81; body[2] = 0x52
+    local rec = run_dissector(dissector_fn, build_app_sof(0x00E2, body))
+    check("A12 0x00E2 头长不符无保留节点", #field_vals(rec, "gw_2026.app.byte1_rsv4"), 0)
+    check_txt("A12 0x00E2 头长异常文案", field_vals(rec, "gw_2026.app.hdr_len_anomaly")[1],
+        {"10 (应为 16 或 15)", "10 (expected one of 16 or 15)"})
 end
 
 -- 表字段独立造帧:不从待测插件复制位域布局。
