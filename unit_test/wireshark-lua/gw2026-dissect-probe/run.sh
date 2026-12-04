@@ -26,7 +26,10 @@ if [ -z "$LUA_BIN" ]; then
             d="${tb%.tar.gz}"
             [ -f "$d/src/lua.c" ] && { src="$d/src"; break; }
             echo "lua: extracting $(basename "$tb") -> $d"
-            ( cd "$REPO/3rdparty" && tar xzf "$(basename "$tb")" ) || continue
+            # 根用户解包时 tar 默认保留压缩包内属主,包内 uid 在本机不存在会
+            # 改属主失败而退出非零;加不保留属主选项,非 GNU tar 不支持该选项
+            # 时回退普通解包;无论解包成败都以源码是否落盘为准
+            ( cd "$REPO/3rdparty" && { tar --no-same-owner -xzf "$(basename "$tb")" 2>/dev/null || tar -xzf "$(basename "$tb")"; } ) || true
             [ -f "$d/src/lua.c" ] && { src="$d/src"; break; }
         done
     fi

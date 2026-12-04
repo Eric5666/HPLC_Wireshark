@@ -899,7 +899,7 @@ do
     check("R7 BRU valid", values(rec, "ce.bru_valid")[1], 1)
     check("R7 BRU SNR", values(rec, "ce.bru_snr")[1], 0x78563412)
 end
--- 表100 载荷调制参数 5bit:bit7 为低位(用户 2026-12-03 裁定),0x80/0x01 -> 3,0x80/0x00 -> 1
+-- 表100 载荷调制参数 5bit:bit7 为低位(用户 2026-12-04 确认:首字节 bit7 是该值 bit0,次字节 bit0-3 为高位),0x80/0x01 -> 3,0x80/0x00 -> 1
 for _, c in ipairs({{"04 80 01", 3}, {"04 80 00", 1}}) do
     local rec = run_dissector(dissector_fn, build_sof(0x0015, hex(c[1])))
     check("R7b payload mod bit7 LSB " .. c[1], values(rec, "ce.tmi")[1], c[2])

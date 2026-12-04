@@ -261,7 +261,7 @@ local std_ver_vals = { [0] = T("HDC 1.0(Q/GDW 12087.42)", "HDC 1.0 (Q/GDW 12087.
 local send_type_vals = {
     [0] = T("单播", "Unicast"), [1] = T("全网广播", "Full-network broadcast"), [2] = T("本地广播", "Local broadcast"), [3] = T("代理广播", "Proxy broadcast"),
 }
--- MCS 释义(4-1 表47; 与南网第2部分表129 逐值相同)
+-- MCS 释义(4-1 表48; 与南网第2部分表129 逐值相同)
 local mcs_vals = {
     [0] = T("分集4次 BPSK 码率1/2", "diversity 4, BPSK, code rate 1/2"),
     [1] = T("分集2次 BPSK 码率1/2", "diversity 2, BPSK, code rate 1/2"),
