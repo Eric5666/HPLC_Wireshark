@@ -589,6 +589,46 @@ static void add_dir_bit_node(QVector<MsduFieldNode>& out, const QByteArray& b, i
     out.append(f);
 }
 
+static QString truncated_note(int need, int got);
+static void add_truncated_node(QVector<MsduFieldNode>& parent, const QString& note);
+
+// 确认/否认报文体(HDC2.0-4.3 表16):方向位(1,4,1) 确认位(1,5,1) 保留(1,6,2) + 报文序号(2,0,16)。
+// 0x0020 确认/否认本体,以及 0x0005(§5.15.2)、0x00E6(§5.17.2)的上行确认共用。调用方保证 b.size() >= 4。
+static void add_confirm_body(QVector<MsduFieldNode>& out, const QByteArray& b, int app_base) {
+    add_dir_bit_node(out, b, app_base);
+    MsduFieldNode f;
+    f.name = trl::L("确认位 [1b]");
+    f.value = QStringLiteral("%1 - %2").arg(get_bits(b, 1, 5, 1)).arg(
+        get_bits(b, 1, 5, 1) ? trl::L("确认") : trl::L("否认"));
+    f.rel_start = app_base + 1; f.rel_len = 1;
+    out.append(f);
+    f.name = trl::L("保留 [2b](byte1 bit6-7)");
+    f.value = QString::number(get_bits(b, 1, 6, 2));
+    f.rel_start = app_base + 1; f.rel_len = 1;
+    out.append(f);
+    f.name = trl::L("报文序号 [16b]");
+    f.value = QString::number(get_bits(b, 2, 0, 16));
+    f.rel_start = app_base + 2; f.rel_len = 2;
+    out.append(f);
+}
+
+// 0x0005 / 0x00E6 上行(方向位=1):按表16 确认报文解析。返回 true 表示已按上行处理。
+static bool try_uplink_confirm(QVector<MsduFieldNode>& out, const QByteArray& b, int app_base) {
+    if (b.size() < 2 || get_bits(b, 1, 4, 1) == 0) return false;
+    MsduFieldNode n;
+    n.name = trl::L("上行报文格式");
+    n.value = trl::L("确认报文(表16)");
+    out.append(n);
+    if (b.size() < 4) {
+        add_app_head_fields(out, b, app_base);
+        add_truncated_node(out, truncated_note(4, b.size()));
+        return true;
+    }
+    add_app_head_fields(out, b, app_base);
+    add_confirm_body(out, b, app_base);
+    return true;
+}
+
 // 报文头长度与规约期望值不符时追加异常节点(防御性解析,不影响后续字段)
 static void add_hdr_len_anomaly(QVector<MsduFieldNode>& out, int hlen, int expect) {
     if (hlen < 0 || hlen == expect) return;
@@ -2426,7 +2466,9 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
         switch (static_cast<GW_2026_AppBid>(business_id)) {
             case GW_2026_AppBid::UNIDIRECTIONAL_SERVICE: {
                 // 单向业务下发(HDC2.0-4.3 表57):规约类型(2,0,4) + 转发数据长度(2,4,4)+(3,0,8)=12b
-                // + 报文序号(4,0,16);载荷(转发数据)自 byte6 起
+                // + 报文序号(4,0,16);载荷(转发数据)自 byte6 起。
+                // 上行(§5.15.2)为表16 确认报文:byte1 bit4 方向位=1 时按表16 解析(下行该位为保留=0)
+                if (try_uplink_confirm(root.children, b, app_base)) break;
                 if (b.size() < 6) { parsed = false; break; }
                 add_app_head_fields(root.children, b, app_base);
                 // 表57: byte1 bits4-7 保留
@@ -2476,25 +2518,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 // 确认/否认(HDC2.0-4.3 表16):方向位(1,4,1) 确认位(1,5,1) 保留(1,6,2) + 报文序号(2,0,16)
                 if (b.size() < 4) { add_truncated_node(root.children, truncated_note(4, b.size())); break; }
                 add_app_head_fields(root.children, b, app_base);
-                MsduFieldNode f;
-                f.name = trl::L("方向位 [1b]");
-                f.value = QStringLiteral("%1 - %2").arg(get_bits(b, 1, 4, 1)).arg(
-                    get_bits(b, 1, 4, 1) ? trl::L("上行") : trl::L("下行"));
-                f.rel_start = app_base + 1; f.rel_len = 1;
-                root.children.append(f);
-                f.name = trl::L("确认位 [1b]");
-                f.value = QStringLiteral("%1 - %2").arg(get_bits(b, 1, 5, 1)).arg(
-                    get_bits(b, 1, 5, 1) ? trl::L("确认") : trl::L("否认"));
-                f.rel_start = app_base + 1; f.rel_len = 1;
-                root.children.append(f);
-                f.name = trl::L("保留 [2b](byte1 bit6-7)");
-                f.value = QString::number(get_bits(b, 1, 6, 2));
-                f.rel_start = app_base + 1; f.rel_len = 1;
-                root.children.append(f);
-                f.name = trl::L("报文序号 [16b]");
-                f.value = QString::number(get_bits(b, 2, 0, 16));
-                f.rel_start = app_base + 2; f.rel_len = 2;
-                root.children.append(f);
+                add_confirm_body(root.children, b, app_base);
                 break;
             }
             case GW_2026_AppBid::MINUTE_COLLECT_TASK_CONFIG: {
@@ -2828,7 +2852,9 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 break;
             }
             case GW_2026_AppBid::TEMP_ALARM_THRESHOLD_CONFIG: {
-                // 告警温度门限配置(HDC2.0-4.3 表60):数据(2-3) BCD XXX.X ℃ 小端在前
+                // 告警温度门限配置(HDC2.0-4.3 表60):数据(2-3) BCD XXX.X ℃ 小端在前。
+                // 上行(§5.17.2)为表16 确认报文:byte1 bit4 方向位=1 时按表16 解析(下行该位为保留=0)
+                if (try_uplink_confirm(root.children, b, app_base)) break;
                 if (b.size() < 4) { parsed = false; break; }
                 add_hdr_len_anomaly(root.children,
                                     add_app_head_fields(root.children, b, app_base), 2);
@@ -3714,6 +3740,8 @@ struct I18nReg {
         trl::register_en("不启用", "Not Enabled");
         trl::register_en("方向位 [1b]", "Direction Bit [1b]");
         trl::register_en("确认位 [1b]", "Confirm Bit [1b]");
+        trl::register_en("上行报文格式", "Uplink Format");
+        trl::register_en("确认报文(表16)", "Confirm Message (Table 16)");
         // 表46 采集任务数据汇聚
         trl::register_en("数据项个数", "Data Item Count");
         trl::register_en("数据项个数n", "Data Item Count n");

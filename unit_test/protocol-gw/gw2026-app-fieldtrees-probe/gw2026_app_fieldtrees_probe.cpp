@@ -981,6 +981,50 @@ int main(int argc, char** argv) {
         check("r5: 0x00E8 下行方向位=0", d && d->value.startsWith(QStringLiteral("0 - ")));
     }
 
+    // ── r6: 0x0005 / 0x00E6 上行(§5.15.2 / §5.17.2)= 表16 确认报文,按方向位分派 ──
+    for (quint16 bid : {quint16(0x0005), quint16(0x00E6)}) {
+        const char* tag = bid == 0x0005 ? "0x0005" : "0x00E6";
+        char nm[96];
+        QByteArray b(4, 0);
+        quint8* p = reinterpret_cast<quint8*>(b.data());
+        p[0] = 0x01;                 // 版本 1, 报文头长度低 2bit=0
+        set_bits(p, 1, 4, 1, 1);     // 方向位 = 1(上行)
+        set_bits(p, 1, 5, 1, 1);     // 确认位 = 1
+        p[2] = 0x34; p[3] = 0x12;    // 报文序号 0x1234
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(bid, b));
+        const MsduFieldNode* fmt = find_first(m.tree, QStringLiteral("上行报文格式"));
+        std::snprintf(nm, sizeof nm, "r6: %s 上行识别为表16 确认报文", tag);
+        check(nm, fmt != nullptr);
+        const MsduFieldNode* d = find_first(m.tree, QStringLiteral("方向位"));
+        std::snprintf(nm, sizeof nm, "r6: %s 上行方向位=1", tag);
+        check(nm, d && d->value.startsWith(QStringLiteral("1 - ")));
+        const MsduFieldNode* c = find_first(m.tree, QStringLiteral("确认位"));
+        std::snprintf(nm, sizeof nm, "r6: %s 上行确认位=1", tag);
+        check(nm, c && c->value.startsWith(QStringLiteral("1 - ")));
+        const MsduFieldNode* sq = find_first(m.tree, QStringLiteral("报文序号"));
+        std::snprintf(nm, sizeof nm, "r6: %s 上行报文序号=4660", tag);
+        check(nm, sq && sq->value == QStringLiteral("4660"));
+        std::snprintf(nm, sizeof nm, "r6: %s 上行不出下行字段", tag);
+        check(nm, find_first(m.tree, QStringLiteral("报警门限值")) == nullptr
+                  && find_first(m.tree, QStringLiteral("转发数据")) == nullptr);
+        // 上行不足 4B → 截断标注
+        const MsduInfo m2 = GW_2026_MsduParser::parse(app_msdu(bid, b.left(3)));
+        std::snprintf(nm, sizeof nm, "r6: %s 上行不足4B截断", tag);
+        check(nm, find_first(m2.tree, QStringLiteral("(消息截断)")) != nullptr);
+    }
+    // 0x0020 确认/否认重构后行为不变
+    {
+        QByteArray b(4, 0);
+        quint8* p = reinterpret_cast<quint8*>(b.data());
+        p[0] = 0x01; set_bits(p, 1, 4, 1, 1); p[2] = 0x02; p[3] = 0x00;
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x0020, b));
+        const MsduFieldNode* c = find_first(m.tree, QStringLiteral("确认位"));
+        const MsduFieldNode* sq = find_first(m.tree, QStringLiteral("报文序号"));
+        check("r6: 0x0020 否认 序号=2", c && c->value.startsWith(QStringLiteral("0 - "))
+                                       && sq && sq->value == QStringLiteral("2"));
+        check("r6: 0x0020 无上行格式标注", find_first(m.tree, QStringLiteral("上行报文格式")) == nullptr);
+    }
+
     std::printf(g_fails ? "RESULT: %d FAIL\n" : "RESULT: ALL PASS\n", g_fails);
     return g_fails ? 1 : 0;
 }
