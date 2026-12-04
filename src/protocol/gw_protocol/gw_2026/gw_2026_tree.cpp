@@ -564,7 +564,8 @@ void GW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
         auto* ack = tree_add_item(root, "ACK", "");
         // 选择确认帧:载波 BRU SNR 反馈标志=1 → 表15;=0 → 表14;
         // 无线 → 表19(无 BRU/SAT ID 标志,(4,0,2) 保留,byte8 保留,byte9=信号强度)
-        // 未知扩展帧类型(表14/表15/表19"其他")默认按选择确认帧解析并警告
+        // 未知扩展帧类型(仅 HDC2.0-4.2 表14 定义 0=选择确认帧,"其他"加保留;表15 该单元格空白、
+        // 表19 为横线,均未定义扩展帧类型)默认按选择确认帧解析并警告
         const quint8 et = e.mpdu.ack_ext_type;
         const bool known = (et == static_cast<quint8>(GW_2026_AckExtType::Normal));
         {

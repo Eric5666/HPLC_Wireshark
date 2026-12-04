@@ -1471,14 +1471,13 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                     // 软件版本号:BCD(与本地通信模块接口协议一致)
                     if (v.name.startsWith(QStringLiteral("SoftwareVersion")))
                         v.value += QStringLiteral(" (BCD)");
-                    // 厂商代码:ASCII(表42 站点版本信息字;值为 2 字节 ASCII)
+                    // 厂商代码:纯 ASCII 字符串(HDC2.0-4.2 表42 站点版本信息字:厂商代码字节 6-7,
+                    // 2 字节,含义只写 ASCII 码,全表无十六进制后缀定义;与 Lua 侧纯 ASCII 显示一致)
                     else if (v.name.startsWith(QStringLiteral("ManufacturerID"))) {
                         const QByteArray as = b.mid(48, 2);
                         QString a;
                         for (char c : as) a += c >= 0x20 && c < 0x7F ? c : '.';
-                        v.value = QStringLiteral("\"%1\" (0x%2)")
-                                      .arg(a).arg(quint16(v.value.toUInt(nullptr, 16)),
-                                                  4, 16, QChar('0'));
+                        v.value = a;
                     }
                 }
                 apply_dicts(ver.children);   // 系统启动原因字典(表42 站点版本信息字)
@@ -2016,7 +2015,8 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 add_fields(root.children, b, 0, kNetworkConflictSpec,
                            kNetworkConflictSpecN, head_size + 4);
                 int cnt = (int)get_bits(b, 6, 0, 8);
-                // 表74:网络号字节宽度(默认 2);nid_sz=0 不解析条目
+                // HDC2.0-4.2 表74:网络号字节宽度默认为 2;0 的语义规约未给,nid_sz=0 时暂不解析条目
+                // (跳过或默认 2 待用户裁定),行为暂不动
                 int nid_sz = (int)get_bits(b, 7, 0, 8);
                 int off = 8;
                 if (nid_sz > 0 && cnt > 0 && off + nid_sz <= b.size()) {
@@ -2294,7 +2294,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 const int lb = (int)get_bits(b, 4, 0, 8);
                 const int lc = (int)get_bits(b, 5, 0, 8);
                 const int total = (int)get_bits(b, 2, 0, 8);
-                // 总数量只算差分,即 la+lb+lc = total;
+                // 用户 2026-12-05 00:15 裁定:总数量为三相差值数量之和(la+lb+lc = total),与基准 NTB 无关;
                 // 不符标异常,不丢值。
                 const bool cnt_anomaly = (total > 0 && (la + lb + lc) != total);
                 QByteArray tab = b.mid(10);
@@ -2345,7 +2345,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 diff_group(root.children, "LineB", lb, /*start_even=*/(la % 2) == 0);
                 diff_group(root.children, "LineC", lc, /*start_even=*/((la + lb) % 2) == 0);
                 if (cnt_anomaly) {
-                    // 规约:总数量只算差分,各相线差值数之和应为 total;不符则标异常(不丢值)
+                    // 口径(用户 2026-12-05 00:15 裁定):总数量只算差分,各相线差值数之和应为 total;不符则标异常(不丢值)
                     MsduFieldNode an;
                     an.name = trl::L("(差值数量异常)");
                     an.value = trl::L("相线1/2/3=%1/%2/%3, 总数量=%4(规约应为各相之和)")
@@ -2416,8 +2416,11 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
             case GW_2026_AppBid::UNIDIRECTIONAL_SERVICE: {
                 // 单向业务下发(HDC2.0-4.3 表57):规约类型(2,0,4) + 转发数据长度(2,4,4)+(3,0,8)=12b
                 // + 报文序号(4,0,16);载荷(转发数据)自 byte6 起
-                if (b.size() < 6) { parsed = false; break; }
-                add_app_head_fields(root.children, b, app_base);
+                if (b.size() < 6) { add_truncated_node(root.children, truncated_note(6, b.size())); parsed = false; break; }
+                const int hlen = add_app_head_fields(root.children, b, app_base);
+                // HDC2.0-4.3 表57 未直接给报文头长度数值;固定布局为头 2B + 规约类型与长度 2B
+                // + 报文序号 2B,转发数据自 byte6 起,故报文头长度(除数据长度外)期望为 6
+                add_hdr_len_anomaly(root.children, hlen, 6);
                 // 表57: byte1 bits4-7 保留
                 {
                     MsduFieldNode r;
@@ -2463,7 +2466,10 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
             case GW_2026_AppBid::CONFIRM_DENY: {
                 // 确认/否认(HDC2.0-4.3 表16):方向位(1,4,1) 确认位(1,5,1) 保留(1,6,2) + 报文序号(2,0,16)
                 if (b.size() < 4) { add_truncated_node(root.children, truncated_note(4, b.size())); break; }
-                add_app_head_fields(root.children, b, app_base);
+                const int hlen = add_app_head_fields(root.children, b, app_base);
+                // HDC2.0-4.3 表16 未直接给报文头长度数值;固定部分为头 2B + 报文序号 2B,
+                // 报文头长度定义为除数据长度外的报文头长度,故期望为 4
+                add_hdr_len_anomaly(root.children, hlen, 4);
                 MsduFieldNode f;
                 f.name = trl::L("方向位 [1b]");
                 f.value = QStringLiteral("%1 - %2").arg(get_bits(b, 1, 4, 1)).arg(
@@ -2490,7 +2496,17 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 // 报文头长度 6bit 跨 byte0 bits6-7 + byte1 bits0-3
                 if (b.size() < 2) { parsed = false; break; }
                 const int hdr_len = add_app_head_fields(root.children, b, app_base);
-                // 表41/43: byte1 bits4-7 保留
+                // HDC2.0-4.3 表41 下行报文头长度应为 16,表43 上行应为 15;
+                // 既非 16 又非 15 时补异常节点再置解析失败(与 0x00E7 兜底分支同口径)
+                if (hdr_len != 16 && hdr_len != 15) {
+                    MsduFieldNode a;
+                    a.name = trl::L("(报文头长度异常)");
+                    a.value = trl::L("%1 (应为 16/15 之一)").arg(hdr_len);
+                    root.children.append(a);
+                    parsed = false;
+                    break;
+                }
+                // 表41/43: byte1 bits4-7 保留(移到头长守卫之后:头长不符时不渲染)
                 {
                     MsduFieldNode r;
                     r.name = trl::L("保留 [4b](byte1 bit4-7)");
@@ -2584,7 +2600,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                         if (n > 0 && off + 5 > b.size() && off < b.size())
                             add_truncated_node(cfg.children, truncated_note(off + 5, b.size()));
                     }
-                } else if (hdr_len == 15) {
+                } else {  // hdr_len == 15:头长守卫已排除其他取值
                     // HDC2.0-4.3 表43 上行:报文序号(2-5) + 源MAC(6-11) + 任务号(12) +
                     // byte13(启动删除+结果+保留) + 采集周期(14)
                     if (b.size() < 15) { add_truncated_node(root.children, truncated_note(15, b.size())); break; }
@@ -2625,8 +2641,6 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                         f.rel_start = app_base + 14; f.rel_len = 1;
                         root.children.append(f);
                     }
-                } else {
-                    parsed = false;
                 }
                 break;
             }
@@ -3154,6 +3168,16 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                                         off += 1 + ilen;
                                         ++item_idx;
                                     }
+                                    // HDC2.0-4.3 表52 未给任务内数据项个数,零项成功与截断无法严格区分;
+                                    // 口径(与 0x00E8 同款处理对齐):成功任务后已无任何字节可读长度字节时
+                                    // 按截断标注。理由:已配置任务按表42 数据项个数 n>=1(删除任务 n=0
+                                    // 不参与抄读),成功响应按表52 应至少含 1 项,零项收尾更可能是截断
+                                    // 而非合法零项成功;若后续证实存在合法零项成功帧,再收窄口径。
+                                    // 多任务情形下后续任务头缺失已由任务头截断检查另行标注,此处只补
+                                    // 末任务长度字节缺失这一此前静默的缺口。
+                                    if (item_idx == 0 && tasks_left == 0 && off >= b.size())
+                                        add_truncated_node(tg.children,
+                                            truncated_note(off + 1, b.size()));
                                 }
                             }
                             if (trunc) {

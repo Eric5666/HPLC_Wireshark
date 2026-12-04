@@ -62,7 +62,7 @@ enum class GW_2022_AppBid : quint16 {
     TRANSFORMER_AREA_RELATION            = 0x00A1,  // 台区户变关系识别
     QUERY_ID_INFO                        = 0x00A2,  // 查询ID信息
     PRECISE_TIME_SYNC                    = 0x00A3,  // 精准校时
-    DISTRIBUTION_INFO_REPORT             = 0x00A4,  // 配电信息上报
+    DISTRIBUTION_INFO_REPORT             = 0x00A4,  // 配电信息上报(HDC1.0-4.3 表2；HDC2.0-4.3 表2无此 ID)
     STORAGE_COLLECT_EXT_CONFIG           = 0x00B0,  // 存储采集扩展配置
     STORAGE_DATA_BROADCAST_SCHEDULE      = 0x00B1,  // 存储数据广播时规
     STORAGE_DATA_SYNC_CONFIG             = 0x00B2,  // 存储数据同步配置

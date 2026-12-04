@@ -322,7 +322,7 @@ local app_packet_id_vals = {
     [0x00A1] = T("台区户变关系识别", "Transformer Area Relation Identification"),
     [0x00A2] = T("查询ID信息", "Query ID Info"),
     [0x00A3] = T("精准校时", "Precise Time Sync"),
-    [0x00A4] = T("配电信息上报", "Distribution Info Report"),
+    [0x00A4] = T("配电信息上报", "Distribution Info Report"), -- HDC1.0-4.3 表2；HDC2.0-4.3 表2无此 ID
     [0x00B0] = T("存储采集扩展配置", "Storage Collect Ext Config"),
     [0x00B1] = T("存储数据广播时规", "Storage Data Broadcast Schedule"),
     [0x00B2] = T("存储数据同步配置", "Storage Data Sync Config"),
@@ -353,6 +353,19 @@ local app_security_vals = {
     [13] = T("保留", "Reserved"),
     [14] = T("保留", "Reserved"),
     [15] = T("保留", "Reserved"),
+}
+-- 应用层报文头 byte1 高 4 位取值表(HDC2.0-4.3 各报文格式表,见应用层入口分发表注释)
+local app_dir_vals = {
+    [0] = T("下行", "Downlink"), [1] = T("上行", "Uplink"),
+}
+local app_ack_vals = {
+    [0] = T("否认", "Nak"), [1] = T("确认", "Ack"),
+}
+-- 数据压缩标志(表51/表55 byte1 bit5-7):0 不启用/1 LZ4/2 LZMA/其他保留
+local app_comp_vals = {
+    [0] = T("不启用", "Disabled"), [1] = T("LZ4算法", "LZ4"), [2] = T("LZMA", "LZMA"),
+    [3] = T("保留", "Reserved"), [4] = T("保留", "Reserved"), [5] = T("保留", "Reserved"),
+    [6] = T("保留", "Reserved"), [7] = T("保留", "Reserved"),
 }
 local beacon_type_vals = {
     [0] = T("发现信标", "Discovery Beacon"), [1] = T("代理信标", "Proxy Beacon"), [2] = T("中央信标", "Central Beacon"),
@@ -761,7 +774,7 @@ f.col_orig_src = ProtoField.string ("gw_2026.col_orig_src", "Original Source Add
 f.rsvd = ProtoField.uint8 ("gw_2026.rsvd", T("保留", "Reserved"), base.HEX)
 -- 信标帧可变区域保留位 (字节11 bit3-7)
 f.beacon_vf_rsv = ProtoField.uint8 ("gw_2026.beacon.vf.rsv", T("保留", "Reserved"), base.HEX, nil, 0xF8)
--- SACK 帧保留 (字节8 bit3-7 和 字节11)
+-- SACK 帧保留 (字节8 bit2-7 和 字节11)
 -- 协调帧保留 (字节12 bit0-3)
 f.coord_rsv = ProtoField.uint8 ("gw_2026.coord.rsv", T("保留", "Reserved"), base.HEX, nil, 0x0C)
 f.coord_option = ProtoField.uint8("gw_2026.coord.option", T("本网络无线Option模式", "RF Option"), base.DEC, nil, 0x03)
@@ -1015,7 +1028,7 @@ f.mme_bl_src_tei = ProtoField.uint16 ("gw_2026.mme.bl.src_tei", T("源 TEI", "So
 f.mme_bl_dst_tei = ProtoField.uint16 ("gw_2026.mme.bl.dst_tei", T("目的 TEI", "Destination TEI"), base.DEC)
 f.mme_bl_param = ProtoField.uint8 ("gw_2026.mme.bl.param", T("子载波分组大小/拒绝原因", "Subcarrier Group Size / Reject Reason"), base.DEC)
 f.mme_bl_subc_group = ProtoField.uint8 ("gw_2026.mme.bl.subc_group", T("子载波分组大小", "Subcarrier Group Size"), base.DEC, nil, 0x03)
--- 表98 训练序列频段标识(3bit,7 档)
+-- 表98 训练序列频段标识(3bit,8 档 0-7;7 为保留)
 local train_band_vals = {
     [0] = T("1.953~11.96 MHz", "1.953~11.96 MHz"),
     [1] = T("2.441~5.615 MHz", "2.441~5.615 MHz"),
@@ -1024,6 +1037,7 @@ local train_band_vals = {
     [4] = T("0.781~5.615 MHz", "0.781~5.615 MHz"),
     [5] = T("0.781~11.96 MHz", "0.781~11.96 MHz"),
     [6] = T("6.08~11.962 MHz", "6.08~11.962 MHz"),
+    [7] = T("保留", "Reserved"),
 }
 f.mme_bl_train_band = ProtoField.uint8 ("gw_2026.mme.bl.train_band", T("训练序列频段标识", "Training Sequence Frequency Band"), base.DEC, train_band_vals, 0x1C)
 f.mme_bl_rsv = ProtoField.uint8 ("gw_2026.mme.bl.rsv", T("保留", "Reserved"), base.HEX, nil, 0xE0)
@@ -1102,6 +1116,14 @@ f.app_port = ProtoField.uint8 ("gw_2026.app.port", T("端口号", "Port Number")
 f.app_packet_id = ProtoField.uint16 ("gw_2026.app.packet_id", T("报文ID(低12bit业务)", "Packet ID (Low 12-Bit Business)"), base.HEX, app_packet_id_vals)
 f.app_version = ProtoField.uint8 ("gw_2026.app.version", T("协议版本号 [6b]", "Protocol Version [6b]"), base.DEC, nil, 0x3F)
 f.app_hdr_len = ProtoField.uint8 ("gw_2026.app.hdr_len", T("报文头长度 [6b]", "Header Length [6b]"), base.DEC)
+-- 应用层报文头 byte1 高 4 位(HDC2.0-4.3 各报文格式表):保留/方向位/确认位/数据压缩标志按表区分
+f.app_dir_bit = ProtoField.uint8 ("gw_2026.app.dir_bit", T("方向位 [1b](byte1 bit4)", "Direction Bit [1b] (byte1 bit4)"), base.DEC, app_dir_vals, 0x10)
+f.app_ack_bit = ProtoField.uint8 ("gw_2026.app.ack_bit", T("确认位 [1b](byte1 bit5)", "Ack Bit [1b] (byte1 bit5)"), base.DEC, app_ack_vals, 0x20)
+f.app_byte1_rsv4 = ProtoField.uint8 ("gw_2026.app.byte1_rsv4", T("保留 [4b](byte1 bit4-7)", "Reserved [4b] (byte1 bit4-7)"), base.DEC, nil, 0xF0)
+f.app_byte1_rsv3 = ProtoField.uint8 ("gw_2026.app.byte1_rsv3", T("保留 [3b](byte1 bit5-7)", "Reserved [3b] (byte1 bit5-7)"), base.DEC, nil, 0xE0)
+f.app_byte1_rsv2 = ProtoField.uint8 ("gw_2026.app.byte1_rsv2", T("保留 [2b](byte1 bit6-7)", "Reserved [2b] (byte1 bit6-7)"), base.DEC, nil, 0xC0)
+f.app_comp_flag = ProtoField.uint8 ("gw_2026.app.comp_flag", T("数据压缩标志 [3b](byte1 bit5-7)", "Data Compression Flag [3b] (byte1 bit5-7)"), base.DEC, app_comp_vals, 0xE0)
+f.app_hdr_len_anomaly = ProtoField.string ("gw_2026.app.hdr_len_anomaly", T("(报文头长度异常)", "(Header Length Anomaly)"))
 f.app_security = ProtoField.uint8 ("gw_2026.app.security", T("安全机制(PacketID高4bit)", "Security Mechanism (PacketID High 4 Bits)"), base.HEX, app_security_vals)
 f.app_ctrl_word = ProtoField.uint8 ("gw_2026.app.ctrl_word", T("报文控制字", "Packet Control Word"), base.HEX)
 f.app_payload = ProtoField.bytes ("gw_2026.app.payload", T("应用层载荷(Payload)", "Application Payload"), base.NONE)
@@ -1233,6 +1255,7 @@ gw.fields = {
     f.ce_bru_valid, f.ce_sat_len, f.ce_bru_snr, f.ce_sat_id, f.ce_sat_mode,
     f.ce_grp_size, f.ce_tmi, f.ce_gain, f.ce_table,
     f.app_port, f.app_packet_id, f.app_security, f.app_ctrl_word, f.app_version, f.app_hdr_len, f.app_payload,
+    f.app_dir_bit, f.app_ack_bit, f.app_byte1_rsv4, f.app_byte1_rsv3, f.app_byte1_rsv2, f.app_comp_flag, f.app_hdr_len_anomaly,
     f.bmp_byte,
 }
 
@@ -2184,7 +2207,7 @@ local function dissect_net_conflict(tvb, tree, off)
     tree:add(f.ncr_nbr_cnt, tvb(off+6, 1))
     tree:add(f.ncr_nid_width, tvb(off+7, 1))
     -- 表75:邻居网络条目 = 每条 NID 按 byte7 宽度字段取(1/2/3B 都对)
-    -- nid_sz=0 不解析条目(与 C++ 口径一致)
+    -- nid_sz=0 不解析条目(行为与 C++ 口径一致;0 的语义待用户裁定:跳过,或按表74 默认 2)
     local p = off + 8
     for i = 0, cnt - 1 do
         if nid_sz == 0 or p + nid_sz > tvb:len() then break end
@@ -3217,7 +3240,15 @@ function gw.dissector(tvb, pinfo, tree)
                 local app_payload_len = msdu_len - 4
                 if app_payload_len > 0 and msdu_off + 4 + app_payload_len <= mac_tvb:len() then
                     -- 应用层报文头(HDC2.0-4.3 各报文格式表):byte0 bits0-5 协议版本号(应=1),
-                    -- byte0 bits6-7 + byte1 bits0-3 报文头长度(6bit,各表期望值不同)
+                    -- byte0 bits6-7 + byte1 bits0-3 报文头长度(6bit,各表期望值不同);
+                    -- byte1 bits4-7 由各表另行定义(保留/方向位/确认位/数据压缩标志),按业务报文 ID 分发渲染。
+                    -- 报文头长度期望值表(HDC2.0-4.3 md 为主,逐表核实):
+                    -- 0x0005 表57 未给取值,按布局字节0-5 共6字节;0x0020 表16 未给取值,按布局字节0-3 共4字节;
+                    -- 0x00E2 表41 下行16/表43 上行15;0x00E3 表44 下行20/表45 上行23;
+                    -- 0x00E5 表58 为4;0x00E6 表60 为2;
+                    -- 0x00E7 表46 设置下行6/表48 设置上行15/表49 读取下行4/表51 读取上行14;
+                    -- 0x00E8 表53 下行4/表55 上行标注12(表55 标注12 与字段布局字节0-13 共14字节自相矛盾,
+                    -- 与布局完全相同的表51 标注14;本次按现有 C++ 口径取12,待用户裁定,不要擅自改14)。
                     if app_payload_len >= 2 then
                         local pl = msdu_off + 4
                         local b0 = mac_tvb(pl, 1):uint()
@@ -3229,6 +3260,85 @@ function gw.dissector(tvb, pinfo, tree)
                             vit:append_text(T(" (异常,规约应=1)", " (invalid, spec=1)"))
                         end
                         app_tree:add(f.app_hdr_len, mac_tvb(pl, 2), hlen)
+                        local dir_bit = band(b1, 0x10) / 16
+                        local expect = nil       -- 报文头长度期望值(nil=无规约期望值,不校验)
+                        local expect_txt = nil   -- 异常文案期望值写法(多值时用,如 "6/15/4/14 之一")
+                        if business_id == 0x0005 then
+                            -- HDC2.0-4.3 表57:byte1 bit4-7 保留
+                            add_val(app_tree, f.app_byte1_rsv4, mac_tvb, pl + 1, 1, band(b1, 0xF0) / 16)
+                            expect = 6
+                        elseif business_id == 0x0020 then
+                            -- HDC2.0-4.3 表16:byte1 bit4 方向位,bit5 确认位,bit6-7 保留
+                            add_val(app_tree, f.app_dir_bit, mac_tvb, pl + 1, 1, dir_bit)
+                            add_val(app_tree, f.app_ack_bit, mac_tvb, pl + 1, 1, band(b1, 0x20) / 32)
+                            add_val(app_tree, f.app_byte1_rsv2, mac_tvb, pl + 1, 1, band(b1, 0xC0) / 64)
+                            expect = 4
+                        elseif business_id == 0x00E2 then
+                            -- HDC2.0-4.3 表41/43:byte1 bit4-7 保留;无方向位,上下行以报文头长度区分
+                            -- 与 C++ 侧同口径:保留节点移到头长守卫之后,头长既非 16 又非 15 时不渲染
+                            if hlen == 16 then
+                                add_val(app_tree, f.app_byte1_rsv4, mac_tvb, pl + 1, 1, band(b1, 0xF0) / 16)
+                                expect = 16
+                            elseif hlen == 15 then
+                                add_val(app_tree, f.app_byte1_rsv4, mac_tvb, pl + 1, 1, band(b1, 0xF0) / 16)
+                                expect = 15
+                            else expect_txt = T("16 或 15", "16 or 15") end
+                        elseif business_id == 0x00E3 then
+                            -- HDC2.0-4.3 表44/45:byte1 bit4 方向位,bit5-7 保留
+                            add_val(app_tree, f.app_dir_bit, mac_tvb, pl + 1, 1, dir_bit)
+                            add_val(app_tree, f.app_byte1_rsv3, mac_tvb, pl + 1, 1, band(b1, 0xE0) / 32)
+                            expect = (dir_bit == 0) and 20 or 23
+                        elseif business_id == 0x00E5 then
+                            -- HDC2.0-4.3 表58:byte1 bit4-7 保留
+                            add_val(app_tree, f.app_byte1_rsv4, mac_tvb, pl + 1, 1, band(b1, 0xF0) / 16)
+                            expect = 4
+                        elseif business_id == 0x00E6 then
+                            -- HDC2.0-4.3 表60:byte1 bit4-7 保留
+                            add_val(app_tree, f.app_byte1_rsv4, mac_tvb, pl + 1, 1, band(b1, 0xF0) / 16)
+                            expect = 2
+                        elseif business_id == 0x00E7 then
+                            -- HDC2.0-4.3 表46/48/49/51:设置下行6/设置上行15/读取下行4/读取上行14
+                            if hlen == 6 then
+                                -- 表46 设置下行:byte1 bit4-7 保留
+                                add_val(app_tree, f.app_byte1_rsv4, mac_tvb, pl + 1, 1, band(b1, 0xF0) / 16)
+                                expect = 6
+                            elseif hlen == 15 then
+                                -- 表48 设置上行:byte1 bit4-7 保留
+                                add_val(app_tree, f.app_byte1_rsv4, mac_tvb, pl + 1, 1, band(b1, 0xF0) / 16)
+                                expect = 15
+                            elseif hlen == 4 and dir_bit == 0 then
+                                -- 表49 读取下行:byte1 bit4 方向位(0=下行),bit5-7 保留
+                                add_val(app_tree, f.app_dir_bit, mac_tvb, pl + 1, 1, dir_bit)
+                                add_val(app_tree, f.app_byte1_rsv3, mac_tvb, pl + 1, 1, band(b1, 0xE0) / 32)
+                                expect = 4
+                            elseif hlen == 14 and dir_bit == 1 then
+                                -- 表51 读取上行:byte1 bit4 方向位(1=上行),bit5-7 数据压缩标志(非保留)
+                                add_val(app_tree, f.app_dir_bit, mac_tvb, pl + 1, 1, dir_bit)
+                                add_val(app_tree, f.app_comp_flag, mac_tvb, pl + 1, 1, band(b1, 0xE0) / 32)
+                                expect = 14
+                            else
+                                expect_txt = T("6/15/4/14 之一", "6/15/4/14")
+                            end
+                        elseif business_id == 0x00E8 then
+                            -- HDC2.0-4.3 表53 下行:byte1 bit4 方向位(0=下行),bit5-7 保留;
+                            -- 表55 上行:byte1 bit4 方向位(1=上行),bit5-7 数据压缩标志(非保留)
+                            add_val(app_tree, f.app_dir_bit, mac_tvb, pl + 1, 1, dir_bit)
+                            if dir_bit == 0 then
+                                add_val(app_tree, f.app_byte1_rsv3, mac_tvb, pl + 1, 1, band(b1, 0xE0) / 32)
+                                expect = 4
+                            else
+                                add_val(app_tree, f.app_comp_flag, mac_tvb, pl + 1, 1, band(b1, 0xE0) / 32)
+                                expect = 12
+                            end
+                        end
+                        -- 报文头长度与期望值不符时追加异常节点(防御性标注,不影响后续字段)
+                        if expect ~= nil and hlen ~= expect then
+                            app_tree:add(f.app_hdr_len_anomaly, mac_tvb(pl, 2),
+                                string.format("%d", hlen) .. T(" (规约应为 ", " (expected ") .. tostring(expect) .. ")")
+                        elseif expect_txt ~= nil then
+                            app_tree:add(f.app_hdr_len_anomaly, mac_tvb(pl, 2),
+                                string.format("%d", hlen) .. T(" (应为 ", " (expected one of ") .. expect_txt .. ")")
+                        end
                     end
                     add_span(app_tree, f.app_payload, mac_tvb, msdu_off + 4, app_payload_len)
                 end
