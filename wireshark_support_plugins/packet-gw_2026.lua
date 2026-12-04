@@ -1125,6 +1125,7 @@ f.app_ack_bit = ProtoField.uint8 ("gw_2026.app.ack_bit", T("确认位 [1b](byte1
 f.app_byte1_rsv4 = ProtoField.uint8 ("gw_2026.app.byte1_rsv4", T("保留 [4b](byte1 bit4-7)", "Reserved [4b] (byte1 bit4-7)"), base.DEC, nil, 0xF0)
 f.app_byte1_rsv3 = ProtoField.uint8 ("gw_2026.app.byte1_rsv3", T("保留 [3b](byte1 bit5-7)", "Reserved [3b] (byte1 bit5-7)"), base.DEC, nil, 0xE0)
 f.app_byte1_rsv2 = ProtoField.uint8 ("gw_2026.app.byte1_rsv2", T("保留 [2b](byte1 bit6-7)", "Reserved [2b] (byte1 bit6-7)"), base.DEC, nil, 0xC0)
+f.app_up_fmt = ProtoField.string ("gw_2026.app.up_fmt", T("上行报文格式", "Uplink Message Format"))
 f.app_comp_flag = ProtoField.uint8 ("gw_2026.app.comp_flag", T("数据压缩标志 [3b](byte1 bit5-7)", "Data Compression Flag [3b] (byte1 bit5-7)"), base.DEC, app_comp_vals, 0xE0)
 f.app_security = ProtoField.uint8 ("gw_2026.app.security", T("安全机制(PacketID高4bit)", "Security Mechanism (PacketID High 4 Bits)"), base.HEX, app_security_vals)
 f.app_ctrl_word = ProtoField.uint8 ("gw_2026.app.ctrl_word", T("报文控制字", "Packet Control Word"), base.HEX)
@@ -1257,7 +1258,7 @@ gw.fields = {
     f.ce_bru_valid, f.ce_sat_len, f.ce_bru_snr, f.ce_sat_id, f.ce_sat_mode,
     f.ce_grp_size, f.ce_tmi, f.ce_gain, f.ce_table,
     f.app_port, f.app_packet_id, f.app_business_id, f.app_security, f.app_ctrl_word, f.app_version, f.app_hdr_len, f.app_payload,
-    f.app_dir_bit, f.app_ack_bit, f.app_byte1_rsv4, f.app_byte1_rsv3, f.app_byte1_rsv2, f.app_comp_flag,
+    f.app_dir_bit, f.app_ack_bit, f.app_byte1_rsv4, f.app_byte1_rsv3, f.app_byte1_rsv2, f.app_comp_flag, f.app_up_fmt,
     f.bmp_byte,
 }
 
@@ -3266,7 +3267,15 @@ function gw.dissector(tvb, pinfo, tree)
                         local dir_bit = band(b1, 0x10) / 16
                         local expect = nil       -- 报文头长度期望值(nil=无规约期望值,不校验)
                         local expect_txt = nil   -- 异常文案期望值写法(多值时用,如 "6/15/4/14")
-                        if business_id == 0x0005 then
+                        if (business_id == 0x0005 or business_id == 0x00E6) and dir_bit == 1 then
+                            -- §5.15.2/§5.17.2 上行为表16 确认报文(与 C++ try_uplink_confirm 同口径):
+                            -- byte1 bit4 方向位,bit5 确认位,bit6-7 保留;头长期望 4(不足 4B 的截断帧不校验)
+                            app_tree:add(f.app_up_fmt, mac_tvb(pl + 1, 1), T("确认报文(表16)", "Confirm Message (Table 16)"))
+                            add_val(app_tree, f.app_dir_bit, mac_tvb, pl + 1, 1, dir_bit)
+                            add_val(app_tree, f.app_ack_bit, mac_tvb, pl + 1, 1, band(b1, 0x20) / 32)
+                            add_val(app_tree, f.app_byte1_rsv2, mac_tvb, pl + 1, 1, band(b1, 0xC0) / 64)
+                            if app_payload_len >= 4 then expect = 4 end
+                        elseif business_id == 0x0005 then
                             -- HDC2.0-4.3 表57:byte1 bit4-7 保留
                             add_val(app_tree, f.app_byte1_rsv4, mac_tvb, pl + 1, 1, band(b1, 0xF0) / 16)
                             expect = 6

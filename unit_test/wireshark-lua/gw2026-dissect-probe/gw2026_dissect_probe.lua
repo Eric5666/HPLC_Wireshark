@@ -1025,10 +1025,10 @@ do
     check("A12 表16 保留(bit6-7)=3", field_vals(rec, "gw_2026.app.byte1_rsv2")[1], 3)
 end
 do
-    -- 0x0005 表57: hlen=6, 保留(bit4-7)=9; byte0=0x81, byte1=0x91
+    -- 0x0005 表57: hlen=6, 保留(bit4-7)=8(bit4=0 下行; bit4=1 时按表16 上行确认解析); byte0=0x81, byte1=0x81
     local rec = run_dissector(dissector_fn, build_app_sof(0x0005,
-        {0x81, 0x91, 0x03, 0x04, 0x12, 0x34, 0x68, 0xAA, 0x55, 0x16}))
-    check("A12 表57 保留(bit4-7)=9", field_vals(rec, "gw_2026.app.byte1_rsv4")[1], 9)
+        {0x81, 0x81, 0x03, 0x04, 0x12, 0x34, 0x68, 0xAA, 0x55, 0x16}))
+    check("A12 表57 保留(bit4-7)=8", field_vals(rec, "gw_2026.app.byte1_rsv4")[1], 8)
     check("A12 表57 头长=6 无异常标注", field_append(rec, "gw_2026.app.hdr_len") == nil or not tostring(field_append(rec, "gw_2026.app.hdr_len")):find("异常", 1, true), true)
 end
 do
@@ -1043,6 +1043,32 @@ do
         {0x81, 0x33, 0x22, 0x11, 0x26, 0x11, 0x30, 0x11, 0x22, 0x33, 0x00, 0x00, 0x00, 0x00}))
     check("A12 数据压缩标志=1", field_vals(rec, "gw_2026.app.comp_flag")[1], 1)
     check_txt("A12 数据压缩标志文案=LZ4", field_texts(rec, "gw_2026.app.comp_flag"), {"LZ4算法", "LZ4"})
+end
+do
+    -- 0x0005 上行(方向位=1)按表16: hlen=4, 确认位=1, 保留(bit6-7)=2; byte0=0x01, byte1=0xB1
+    local rec = run_dissector(dissector_fn, build_app_sof(0x0005, {0x01, 0xB1, 0x34, 0x12}))
+    check_txt("A13 0x0005 上行格式=表16", field_vals(rec, "gw_2026.app.up_fmt")[1],
+        {"确认报文(表16)", "Confirm Message (Table 16)"})
+    check("A13 0x0005 上行 方向位=1", field_vals(rec, "gw_2026.app.dir_bit")[1], 1)
+    check("A13 0x0005 上行 确认位=1", field_vals(rec, "gw_2026.app.ack_bit")[1], 1)
+    check("A13 0x0005 上行 保留(bit6-7)=2", field_vals(rec, "gw_2026.app.byte1_rsv2")[1], 2)
+    check("A13 0x0005 上行 无 4b 保留", #field_vals(rec, "gw_2026.app.byte1_rsv4"), 0)
+    check("A13 0x0005 上行 头长=4 无异常", field_append(rec, "gw_2026.app.hdr_len") == nil, true)
+end
+do
+    -- 0x00E6 上行(方向位=1)头长=2 -> 按表16 期望 4 内联异常; byte0=0x81, byte1=0x10
+    local rec = run_dissector(dissector_fn, build_app_sof(0x00E6, {0x81, 0x10, 0x00, 0x00}))
+    check_txt("A13 0x00E6 上行格式=表16", field_vals(rec, "gw_2026.app.up_fmt")[1],
+        {"确认报文(表16)", "Confirm Message (Table 16)"})
+    check_substr("A13 0x00E6 上行头长异常内联", field_append(rec, "gw_2026.app.hdr_len"),
+        {" (异常,规约应为 4)", " (invalid, spec 4)"})
+end
+do
+    -- 0x00E6 下行(方向位=0)仍按表60: 4b 保留, 无上行格式节点; byte0=0x81, byte1=0x00
+    local rec = run_dissector(dissector_fn, build_app_sof(0x00E6, {0x81, 0x00, 0x50, 0x08}))
+    check("A13 0x00E6 下行 无上行格式", #field_vals(rec, "gw_2026.app.up_fmt"), 0)
+    check("A13 0x00E6 下行 4b 保留=0", field_vals(rec, "gw_2026.app.byte1_rsv4")[1], 0)
+    check("A13 0x00E6 下行 头长=2 无异常", field_append(rec, "gw_2026.app.hdr_len") == nil, true)
 end
 do
     -- 0x0020 表16: hlen=5(规约应为 4) -> 报文头长度异常节点; byte0=0x41, byte1=0x01
