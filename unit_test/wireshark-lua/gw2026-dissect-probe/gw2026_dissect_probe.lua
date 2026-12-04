@@ -957,6 +957,35 @@ for mode = 0, 15 do
     end
 end
 
+print("\n== R12 表14 选择确认不反馈SNR ==")
+do
+    -- 16B SACK 帧(dt=2): byte4=0xA8(BRU=0/SATID=0/RxPBNum=2/RxStatus=0xA),
+    -- 源TEI=0x123, 目的TEI=0x456, 剩余站点数=2, 信道质量=0x5A, 站点负载=0xA5, 扩展帧类型=5。
+    -- 旧实现多读 1bit「接收结果」致整段后移 1bit, 本例 9 项在旧实现下全错。
+    local f = zero_frame(16)
+    f[1] = 2              -- byte0: dt=2 (SACK)
+    f[2] = 0x01           -- byte1-2: NID=0x0001
+    f[5] = 0xA8           -- byte4
+    f[6] = 0x23           -- byte5: 源TEI 低8
+    f[7] = 0x61           -- byte6: 源TEI 高4(0x1) | 目的TEI 低4(0x6)
+    f[8] = 0x45           -- byte7: 目的TEI 高8
+    f[9] = 0xAA           -- byte8: 剩余站点数=2(bit0-1) | 保留=0x2A(bit2-7)
+    f[10] = 0x5A          -- byte9: 信道质量
+    f[11] = 0xA5          -- byte10: 站点负载
+    f[12] = 0x00          -- byte11: 保留
+    f[13] = 0x05          -- byte12: 扩展帧类型=5
+    local rec = run_dissector(dissector_fn, f)
+    check("R12 RxPBNum=2 (4,2,2)", values(rec, "sack.rx_pb_num")[1], 2)
+    check("R12 RxStatus=0xA (4,4,4)", values(rec, "sack.rx_status")[1], 0xA)
+    check("R12 SrcTEI=0x123 (5,0,12)", values(rec, "sack.src_tei")[1], 0x123)
+    check("R12 DstTEI=0x456 (6,4,12)", values(rec, "sack.dst_tei")[1], 0x456)
+    check("R12 RemainSTA=2 (8,0,2)", values(rec, "sack.remain_sta")[1], 2)
+    check("R12 ChanQual=0x5A (9,0,8)", values(rec, "sack.chan_qual")[1], 0x5A)
+    check("R12 StaLoad=0xA5 (10,0,8)", values(rec, "sack.site_load")[1], 0xA5)
+    check("R12 ExtType=5 (12,0,4)", values(rec, "sack.ext_type")[1], 5)
+    check("R12 无接收结果字段(表14 无此字段)", #values(rec, "sack.rx_res"), 0)
+end
+
 -- 可选输出完整测试集到DLT_USER4 PCAP,便于真实tshark复核而非仅依赖桩。
 local capture_path = os.getenv("GW2026_PCAP_OUT")
 if capture_path then

@@ -651,15 +651,14 @@ f.sack_dst_tei = ProtoField.uint16 ("gw_2026.sack.dst_tei", T("目的TEI", "Dest
 f.sack_pb_count = ProtoField.uint8 ("gw_2026.sack.pb_count", T("接收物理块个数", "Received PB Count"), base.DEC, nil, 0x07)
 f.sack_chan_qual = ProtoField.uint8 ("gw_2026.sack.chan_qual", T("信道质量(SNR,dB)", "Channel Quality (SNR, dB)"), base.DEC)
 f.sack_site_load = ProtoField.uint8 ("gw_2026.sack.site_load", T("站点负载(缓存报文数)", "STA Load (buffered packets)"), base.DEC)
-f.sack_ext_type = ProtoField.uint8 ("gw_2026.sack.ext_type", T("扩展帧类型", "Extended Frame Type"), base.DEC, nil, 0x1E)
+f.sack_ext_type = ProtoField.uint8 ("gw_2026.sack.ext_type", T("扩展帧类型", "Extended Frame Type"), base.DEC, nil, 0x0F)
 -- HDC 2.0 SACK 可变区域(表14):68bit 连续位流
 f.sack_bru = ProtoField.uint8 ("gw_2026.sack.bru", T("BRU SNR 反馈标志", "BRU SNR Feedback Flag"), base.DEC, nil, nil)
 f.sack_satid = ProtoField.uint8 ("gw_2026.sack.satid", T("SAT ID 反馈标志", "SAT ID Feedback Flag"), base.DEC, nil, nil)
-f.sack_rx_res = ProtoField.uint8 ("gw_2026.sack.rx_res", T("接收结果", "Receive Result"), base.DEC, nil, nil)
 f.sack_rx_pb_num = ProtoField.uint8 ("gw_2026.sack.rx_pb_num", T("已接收物理块个数", "Received PB Count"), base.DEC, nil, nil)
 f.sack_rx_status = ProtoField.uint8 ("gw_2026.sack.rx_status", T("接收状态位图", "Receive Status Bitmap"), base.HEX, nil, nil)
 f.sack_remain_sta = ProtoField.uint8 ("gw_2026.sack.remain_sta", T("剩余等待站点个数", "Remaining Waiting STA Count"), base.DEC, nil, nil)
-f.sack_rsv0 = ProtoField.uint8 ("gw_2026.sack.rsv0", T("保留0(byte8 bit3-7)", "Reserved0 (byte8 bit3-7)"), base.HEX, nil, nil)
+f.sack_rsv0 = ProtoField.uint8 ("gw_2026.sack.rsv0", T("保留0(byte8 bit2-7)", "Reserved0 (byte8 bit2-7)"), base.HEX, nil, nil)
 f.sack_rsv1 = ProtoField.uint8 ("gw_2026.sack.rsv1", T("保留1(byte11)", "Reserved1 (byte11)"), base.HEX, nil, nil)
 
 -- 网间协调帧可变区域 (表16, 起始于 FC 字节4)
@@ -1081,7 +1080,7 @@ gw.fields = {
     f.sof_frame_type, f.sof_tf_sym_pos, f.sof_tf_sym_num, f.sof_fl, f.sof_fl_rsv,
     f.sof_fch_sym_num, f.sof_mod_mode, f.sof_mod_param, f.sof_pb_code,
     f.sof_band, f.sof_gain, f.sof_load_table_id,
-    f.sack_bru, f.sack_satid, f.sack_rx_res, f.sack_rx_pb_num, f.sack_rx_status,
+    f.sack_bru, f.sack_satid, f.sack_rx_pb_num, f.sack_rx_status,
     f.sof_subc_group, f.sof_train_band, f.sof_train_sym, f.sof_ext_dst,
     f.sof_sta_num, f.sof_pay_sym, f.sof_efc_sym, f.sof_st0_div,
     f.sof_st0_ru, f.sof_st0_band, f.sof_st0_tf, f.sof_rsv_b12,
@@ -1469,20 +1468,21 @@ local function dissect_sack_vf(tvb, tree)
         end
         return
     end
-    tree:add(f.sack_rx_res, tvb(4, 1))           -- (4,2,1)
-    tree:add(f.sack_rx_pb_num, tvb(4, 1))        -- (4,3,2)
-    -- RxStatus 4bit 跨字节: (4,5,3)|(5,0,1)<<3
-    local rx_status = band(read_bits(tvb, 4*8+5, 3), 0x07)
-    rx_status = rx_status + band(read_bits(tvb, 5*8, 1), 0x01) * 8
-    add_val(tree, f.sack_rx_status, tvb, 5, 1, rx_status)
-    add_val(tree, f.sack_src_tei, tvb, 5, 2, read_bits(tvb, 5*8+1, 12))   -- (5,1,12)
-    add_val(tree, f.sack_dst_tei, tvb, 6, 2, read_bits(tvb, 6*8+5, 12))   -- (6,5,12)
-    add_val(tree, f.sack_remain_sta, tvb, 8, 1, read_bits(tvb, 8*8+1, 2)) -- (8,1,2)
-    tree:add(f.sack_rsv0, tvb(8, 1))             -- (8,3,5)
-    add_val(tree, f.sack_chan_qual, tvb, 9, 1, read_bits(tvb, 9*8+1, 8))  -- (9,1,8)
-    add_val(tree, f.sack_site_load, tvb, 10, 1, read_bits(tvb, 10*8+1, 8)) -- (10,1,8)
-    tree:add(f.sack_rsv1, tvb(11, 1))            -- (11,1,8)
-    tree:add(f.sack_ext_type, tvb(12, 1))        -- (12,1,4)
+    -- 表14(载波 不反馈SNR版): BRU(4,0)/SATID(4,1) 已在上方入树;
+    --   接收物理块个数(4,2,2)/接收状态(4,4,4)/源TEI(5,0,12)/目的TEI(6,4,12)/
+    --   剩余站点数(8,0,2)/保留(8,2,6)/信道质量(9,0,8)/站点负载(10,0,8)/
+    --   保留(11,0,8)/扩展帧类型(12,0,4)。表14 无独立「接收结果」字段,
+    --   该位实为「接收物理块个数」bit0, 故不另读 1bit (与 ack_parser 一致)。
+    add_val(tree, f.sack_rx_pb_num, tvb, 4, 1, read_bits(tvb, 4*8+2, 2))  -- (4,2,2)
+    add_val(tree, f.sack_rx_status, tvb, 4, 1, read_bits(tvb, 4*8+4, 4))  -- (4,4,4)
+    add_val(tree, f.sack_src_tei, tvb, 5, 2, read_bits(tvb, 5*8, 12))     -- (5,0,12)
+    add_val(tree, f.sack_dst_tei, tvb, 6, 2, read_bits(tvb, 6*8+4, 12))   -- (6,4,12)
+    add_val(tree, f.sack_remain_sta, tvb, 8, 1, read_bits(tvb, 8*8, 2))   -- (8,0,2)
+    tree:add(f.sack_rsv0, tvb(8, 1))             -- (8,2,6)
+    add_val(tree, f.sack_chan_qual, tvb, 9, 1, read_bits(tvb, 9*8, 8))    -- (9,0,8)
+    add_val(tree, f.sack_site_load, tvb, 10, 1, read_bits(tvb, 10*8, 8))  -- (10,0,8)
+    tree:add(f.sack_rsv1, tvb(11, 1))            -- (11,0,8)
+    add_val(tree, f.sack_ext_type, tvb, 12, 1, read_bits(tvb, 12*8, 4))  -- (12,0,4)
 end
 
 -- 网间协调帧可变区域 (表16, 起始于 FC 字节4)
