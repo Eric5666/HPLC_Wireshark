@@ -1071,6 +1071,19 @@ do
     check("A13 0x00E6 下行 头长=2 无异常", field_append(rec, "gw_2026.app.hdr_len") == nil, true)
 end
 do
+    -- 0x00E8 表55 上行头长按字段布局 14(用户裁定): 14 无异常; byte0=0x81, byte1=0x13(hlen 高4位 3 + 方向位 1)
+    local body = {}
+    for i = 1, 14 do body[i] = 0x00 end
+    body[1] = 0x81; body[2] = 0x13
+    local rec = run_dissector(dissector_fn, build_app_sof(0x00E8, body))
+    check("A14 0x00E8 上行头长 14 无异常", field_append(rec, "gw_2026.app.hdr_len") == nil, true)
+    -- 12 -> 内联「(异常,规约应为 14)」; byte0=0x01, byte1=0x13
+    body[1] = 0x01
+    rec = run_dissector(dissector_fn, build_app_sof(0x00E8, body))
+    check_substr("A14 0x00E8 上行头长 12 异常内联", field_append(rec, "gw_2026.app.hdr_len"),
+        {" (异常,规约应为 14)", " (invalid, spec 14)"})
+end
+do
     -- 0x0020 表16: hlen=5(规约应为 4) -> 报文头长度异常节点; byte0=0x41, byte1=0x01
     local rec = run_dissector(dissector_fn, build_app_sof(0x0020, {0x41, 0x01, 0xAA, 0x55}))
     check_substr("A12 报文头长度异常内联", field_append(rec, "gw_2026.app.hdr_len"),

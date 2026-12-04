@@ -3251,8 +3251,8 @@ function gw.dissector(tvb, pinfo, tree)
                     -- 0x00E2 表41 下行16/表43 上行15;0x00E3 表44 下行20/表45 上行23;
                     -- 0x00E5 表58 为4;0x00E6 表60 为2;
                     -- 0x00E7 表46 设置下行6/表48 设置上行15/表49 读取下行4/表51 读取上行14;
-                    -- 0x00E8 表53 下行4/表55 上行标注12(表55 标注12 与字段布局字节0-13 共14字节自相矛盾,
-                    -- 与布局完全相同的表51 标注14;本次按现有 C++ 口径取12,待用户裁定,不要擅自改14)。
+                    -- 0x00E8 表53 下行4/表55 上行14(表55 文档标注12 与字段布局字节0-13 共14字节自相矛盾;
+                    -- 用户 12-05 裁定按实际报文字段长度取14,与同布局的表51 一致,与 C++ 同口径)。
                     if app_payload_len >= 2 then
                         local pl = msdu_off + 4
                         local b0 = mac_tvb(pl, 1):uint()
@@ -3340,7 +3340,7 @@ function gw.dissector(tvb, pinfo, tree)
                                 expect = 4
                             else
                                 add_val(app_tree, f.app_comp_flag, mac_tvb, pl + 1, 1, band(b1, 0xE0) / 32)
-                                expect = 12
+                                expect = 14
                             end
                         end
                         -- 报文头长度与期望值不符时在该字段后内联标注(与 C++ annotate_field 同口径,不另起节点)

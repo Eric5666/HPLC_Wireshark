@@ -842,7 +842,7 @@ int main(int argc, char** argv) {
     {
         QByteArray b(22, 0);
         quint8* p = reinterpret_cast<quint8*>(b.data());
-        set_bits(p, 0, 6, 6, 12);
+        set_bits(p, 0, 6, 6, 14);
         set_bits(p, 1, 4, 1, 1);
         set_bits(p, 1, 5, 3, 0);
         p[14] = char(0x60);
@@ -1023,7 +1023,7 @@ int main(int argc, char** argv) {
         QByteArray b(14 + 17 * 8, 0);
         {
             quint8* p = reinterpret_cast<quint8*>(b.data());
-            set_bits(p, 0, 6, 6, 12);  // 报文头长度 = 12(表55 标注值)
+            set_bits(p, 0, 6, 6, 14);  // 报文头长度 = 14(表55 按字段布局,用户裁定)
             set_bits(p, 1, 4, 1, 1);   // 方向位=1 上行
             set_bits(p, 1, 5, 3, 0);   // 压缩标志 = 0
             set_bits(p, 2, 0, 16, 0x2145); // 报文序号
@@ -1331,6 +1331,22 @@ int main(int argc, char** argv) {
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E5, b));
         check("r8: 聚合帧编号 1 基", find_exact(m.tree, QStringLiteral("聚合帧[1]")) != nullptr
                                     && find_exact(m.tree, QStringLiteral("聚合帧[0]")) == nullptr);
+    }
+
+    {
+        // r9: 0x00E8 上行头长按字段布局 14:14 不标异常,12 标「(异常,规约应为 14)」
+        for (int hl : {14, 12}) {
+            QByteArray b(14, 0);
+            quint8* p = reinterpret_cast<quint8*>(b.data());
+            p[0] = 0x01; set_bits(p, 0, 6, 6, hl); set_bits(p, 1, 4, 1, 1);
+            const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E8, b));
+            const MsduFieldNode* h = find_first(m.tree, QStringLiteral("报文头长度"));
+            if (hl == 14)
+                check("r9: 0x00E8 上行头长 14 无异常", h && h->value == QStringLiteral("14"));
+            else
+                check("r9: 0x00E8 上行头长 12 标异常(规约应为 14)",
+                      h && h->value == QStringLiteral("12 (异常,规约应为 14)"));
+        }
     }
 
     std::printf(g_fails ? "RESULT: %d FAIL\n" : "RESULT: ALL PASS\n", g_fails);

@@ -3284,14 +3284,14 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 // 数据项抄读汇聚(HDC2.0-4.3 表53-56)。下行(HDC2.0-4.3 表53/54):报文序号(2-3) + 冻结时标(4-9) +
                 // 抄读表个数(10) + 每表:MAC 6B + 数据项个数 1B + n×数据项标识 1B;
                 // 上行(HDC2.0-4.3 表55/56):同 0x00E7 读取上行结构(方向位+压缩标志+序号+时标+CRC16+长度+响应)。
-                // HDC2.0-4.3 表55 报文头长度标注 12 与字段布局 14 字节不一致——按字段顺序解析,
-                // 上下行以方向位(1,4)区分,不依赖报文头长度。
+                // HDC2.0-4.3 表55 报文头长度标注 12 与字段布局 14 字节不一致——用户 12-05 裁定按实际
+                // 报文字段长度取 14(与同布局的表51 一致);上下行以方向位(1,4)区分,不依赖报文头长度。
                 if (b.size() < 2) { parsed = false; break; }
                 const int e8_hlen = add_app_head_fields(root.children, b, app_base);
                 const bool dir_bit = get_bits(b, 1, 4, 1) != 0;
-                // 表53(下行)头长 4;表55(上行)文档标注 12 与字段布局 14B 自相矛盾,
+                // 表53(下行)头长 4;表55(上行)按字段布局 byte0-13 共 14(用户裁定,不取文档标注 12);
                 // 按字段顺序解析(不依赖头长),此处仅记录异常
-                add_hdr_len_anomaly(root.children, e8_hlen, dir_bit ? 12 : 4);
+                add_hdr_len_anomaly(root.children, e8_hlen, dir_bit ? 14 : 4);
                 add_dir_bit_node(root.children, b, app_base);
                 if (!dir_bit) {
                     // HDC2.0-4.3 表53/54 下行
