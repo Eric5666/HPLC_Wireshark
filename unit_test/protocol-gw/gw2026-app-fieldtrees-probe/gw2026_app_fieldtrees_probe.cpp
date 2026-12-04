@@ -142,8 +142,8 @@ int main(int argc, char** argv) {
     {
         QByteArray b(10, 0);
         quint8* p = reinterpret_cast<quint8*>(b.data());
-        p[2] = 0x3;                    // 规约类型(4b)=3 → 698.45(高 4bit=0 → 长度高 4bit=0)
-        p[3] = 4;                       // 转发数据长度低 8bit → 12b 总长 = 4
+        p[2] = 0x3;                    // 规约类型(4b)=3 → 698.45
+        set_bits(p, 2, 4, 12, 4);       // 转发数据长度 12b=4(LSB-first:byte2 bit4-7 低 4bit,byte3 高 8bit)
         set_bits(p, 4, 0, 16, 0x1234);  // 报文序号
         p[6] = 0x68; p[7] = 0xAA; p[8] = 0x55; p[9] = 0x16;
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x0005, b));
@@ -705,7 +705,7 @@ int main(int argc, char** argv) {
               tn && tn->value.contains(QStringLiteral("14"))
                  && tn->value.contains(QStringLiteral("11")));
     }
-    // 未识别 ID(0x0099)→ Payload hex 回落(business_id 为 quint8,取 ≤0xFF 的未实现 ID)
+    // 未识别 ID(0x0099)→ Payload hex 回落(business_id 为 quint16 低 12bit,取未实现 ID)
     {
         QByteArray b(3, 0);
         b[0] = 0xAB; b[1] = 0xCD; b[2] = 0xEF;
@@ -890,6 +890,95 @@ int main(int argc, char** argv) {
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E7, b));
         check("r4: 残留字节截断标注",
               find_first(m.tree, QStringLiteral("(消息截断)")) != nullptr);
+    }
+
+    // ── 第五轮复核回归 ──
+    // 0x0005 dlen 位序:byte2=0x40(低 4bit=4)、byte3=0x01(高 8bit=1) → 12b = 0x014 = 20
+    {
+        QByteArray b(6 + 20, 0);
+        quint8* p = reinterpret_cast<quint8*>(b.data());
+        p[2] = 0x40; p[3] = 0x01;
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x0005, b));
+        const MsduFieldNode* dlen = find_first(m.tree, QStringLiteral("转发数据长度"));
+        check("r5: 0x0005 dlen LSB-first==20", dlen && dlen->value == QStringLiteral("20"));
+        check("r5: 0x0005 dlen 与余量一致不误报截断",
+              find_first(m.tree, QStringLiteral("(消息截断)")) == nullptr
+              && find_first(m.tree, QStringLiteral("(转发数据长度与余量不符)")) == nullptr);
+    }
+    // 0x00E7 读取上行:电表0 任务成功(1 数据项) + 电表1 byte0=0x00(645 电表)→ 不得被吞为数据项
+    {
+        QByteArray b(14, 0);
+        {
+            quint8* p = reinterpret_cast<quint8*>(b.data());
+            set_bits(p, 0, 6, 6, 14);
+            set_bits(p, 1, 4, 1, 1);
+        }
+        QByteArray m0(8, 0); m0[7] = 1;
+        for (int i = 0; i < 6; ++i) m0[1 + i] = char(0x60 + i);
+        b.append(m0);
+        b.append(QByteArray("\x07\x00\x04\x01\x02\x03\x04", 7));
+        QByteArray m1(8, 0); m1[0] = 0; m1[7] = 1;      // 协议 645 + 设备电表
+        for (int i = 0; i < 6; ++i) m1[1 + i] = char(0x70 + i);
+        b.append(m1);
+        b.append(QByteArray("\x08\x01", 2));
+        {
+            quint8* p2 = reinterpret_cast<quint8*>(b.data());
+            const int total = b.size() - 14;
+            p2[12] = quint8(total & 0xFF); p2[13] = quint8((total >> 8) & 0xFF);
+            const quint16 crc = crc16_modbus(reinterpret_cast<const quint8*>(b.constData()) + 12,
+                                             b.size() - 12);
+            p2[10] = quint8(crc & 0xFF); p2[11] = quint8((crc >> 8) & 0xFF);
+        }
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E7, b));
+        QVector<const MsduFieldNode*> m0s, m1s;
+        collect(m.tree, QStringLiteral("电表[0]响应"), m0s);
+        collect(m.tree, QStringLiteral("电表[1]响应"), m1s);
+        check("r5: 多电表 电表0 无数据项2", m0s.size() == 1
+              && find_first(m0s[0]->children, QStringLiteral("数据项2长度")) == nullptr);
+        const MsduFieldNode* tc = m1s.size() == 1
+            ? find_first(m1s[0]->children, QStringLiteral("任务个数")) : nullptr;
+        check("r5: 多电表 电表1 任务个数 1", tc && tc->value == QStringLiteral("1"));
+        const MsduFieldNode* t0 = m1s.size() == 1
+            ? find_first(m1s[0]->children, QStringLiteral("任务[0]响应")) : nullptr;
+        const MsduFieldNode* rs = t0 ? find_first(t0->children, QStringLiteral("响应结果")) : nullptr;
+        check("r5: 多电表 电表1 任务0 结果 1", rs && rs->value == QStringLiteral("1 - 任务不存在"));
+        check("r5: 多电表 不误报截断", find_first(m.tree, QStringLiteral("(消息截断)")) == nullptr);
+        check("r5: 0x00E7 读取上行 方向位节点",
+              find_first(m.tree, QStringLiteral("方向位")) != nullptr);
+    }
+    // 0x00E2 下行 n=2 只有 1 项且恰好到帧尾 → 仍须标截断(循环提前停)
+    {
+        QByteArray b(16 + 5, 0);
+        quint8* p = reinterpret_cast<quint8*>(b.data());
+        set_bits(p, 0, 6, 6, 16);
+        p[15] = 2;
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E2, b));
+        check("r5: 0x00E2 少一项且铺满仍标截断",
+              find_first(m.tree, QStringLiteral("(消息截断)")) != nullptr);
+    }
+    // 0x00E3 上行数据内容按数据长度定界:声明 2,余量 5 → 只取 2B + 不符标注
+    {
+        QByteArray b(23 + 5, 0);
+        quint8* p = reinterpret_cast<quint8*>(b.data());
+        set_bits(p, 0, 6, 6, 23);
+        set_bits(p, 1, 4, 1, 1);
+        p[21] = 2; p[22] = 0;
+        p[23] = 0xAA; p[24] = 0xBB; p[25] = 0xCC;
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E3, b));
+        const MsduFieldNode* dc = find_first(m.tree, QStringLiteral("数据内容"));
+        check("r5: 0x00E3 上行数据内容按长度定界", dc && dc->value == QStringLiteral("aa bb"));
+        check("r5: 0x00E3 上行数据长度不符标注",
+              find_first(m.tree, QStringLiteral("(数据长度与余量不符)")) != nullptr);
+        check("r5: 0x00E3 方向位节点", find_first(m.tree, QStringLiteral("方向位")) != nullptr);
+    }
+    // 0x00E8 下行方向位节点
+    {
+        QByteArray b(11, 0);
+        quint8* p = reinterpret_cast<quint8*>(b.data());
+        set_bits(p, 0, 6, 6, 4);
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E8, b));
+        const MsduFieldNode* d = find_first(m.tree, QStringLiteral("方向位"));
+        check("r5: 0x00E8 下行方向位=0", d && d->value.startsWith(QStringLiteral("0 - ")));
     }
 
     std::printf(g_fails ? "RESULT: %d FAIL\n" : "RESULT: ALL PASS\n", g_fails);
