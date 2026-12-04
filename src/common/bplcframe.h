@@ -162,7 +162,7 @@ struct MpduInfo {
     quint32 coord_neighbour_nid; ///< 邻居网络号 16-bit(表16)
     quint8  coord_rf_channel; ///< 无线信道号 8-bit(表16 本网络无线信道编号)
     quint8  coord_rsv0;       ///< 字节12 bit0-3 整体(表16:bit0-1=NetRfOption,bit2-3=RSV)
-    // 南网相关问题不在本次复核流程,忽略(用户 2026-12-04 确认)。
+    // 南网相关问题不在本次复核流程,忽略。
     quint16 coord_rsv1;       ///< 南网 COORD 保留 10-bit(字节4-5);国网 GW_2026 填 0
     quint8  coord_rsv2;       ///< 南网 COORD 保留 1-bit(字节7 bit0);国网填 0
     quint8  coord_rsv3;       ///< 南网 COORD 保留(字节7 高 6bit);国网填 0

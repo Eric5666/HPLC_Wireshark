@@ -185,7 +185,7 @@ static void review_cases() {
         const char* expected = band == 0 ? "1.953~11.96 MHz" : band == 5 ? "0.781~11.96 MHz" : "6.08~11.962 MHz";
         check("Review training frequency uses table98", n && n->value.endsWith(QLatin1String(expected)));
     }
-    // 表100:载荷调制参数 5bit,bit7 为低位(旧清单 9.7 方向相反;用户 2026-12-04 确认:首字节 bit7 是该值 bit0,次字节 bit0-3 为高位)。
+    // 表100:载荷调制参数 5bit,bit7 为低位(旧清单 9.7 方向相反;首字节 bit7 是该值 bit0,次字节 bit0-3 为高位)。
     // sat[0]=0x80/0x01: bit7=1 | bit0-3=1 -> 3;0x80/0x00 -> 1。
     for (const auto& pair : {QByteArray::fromHex("8001"), QByteArray::fromHex("8000")}) {
         QByteArray body(3, 0);

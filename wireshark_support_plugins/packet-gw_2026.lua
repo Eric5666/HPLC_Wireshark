@@ -2145,12 +2145,24 @@ local function dissect_zc_report(tvb, tree, off)
     -- 偶序号 = cur 字节全 8bit + cur+1 低 4bit(吃 1B); 奇序号 = cur 高 4bit + cur+1 全 8bit(吃 2B)。
     -- 跨相线 start_even 由前序相线累计条数奇偶决定, 避免某相奇数条时下一相首条与末条共用字节。
     local cur = 0   -- 相对 off+10 的字节游标
+    local truncated = false
     local function add_diffs(field, cnt, start_even)
         for i = 0, cnt - 1 do
+            if truncated then return end
             -- even = 当前条目是否为"偶序号"打包位; start_even 决定该相线首条奇偶。
             -- 用 == 而非 a and b or c(后者在 b 为 false 时误回退到 c)
             local even = (i % 2 == 0) == start_even
             local base_off = off + 10 + cur
+            -- 越界保护(与 C++ 同口径: 每条需 cur、cur+1 两字节): 截断包标注后停止,
+            -- 避免 tvb 越界抛错导致整包 Malformed
+            if base_off + 2 > tvb:len() then
+                truncated = true
+                tree:add_expert_info(PI_MALFORMED, PI_WARN,
+                    string.format(T("过零NTB差值截断: 期望至少 %d 字节, 实际 %d 字节",
+                                    "Zero-cross NTB diff truncated: need at least %d bytes, got %d"),
+                                  base_off + 2 - off, tvb:len() - off))
+                return
+            end
             local v
             if even then
                 v = read_bits(tvb, base_off * 8, 12)       -- cur 全 8bit + cur+1 低 4bit

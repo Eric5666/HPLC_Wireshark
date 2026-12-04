@@ -1433,15 +1433,6 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 add_fields(root.children, b, 0, kAssocReqTailSpec, kAssocReqTailSpecN,
                            head_size + 4);
                 apply_dicts(root.children);
-                // 相线可信程度说明(参考南网6.8.14):第一/第二/第三相线依次高/中/低可信
-                for (auto& ch : root.children) {
-                    if (ch.name.startsWith(QStringLiteral("CandidateLinePhase0")))
-                        ch.value += trl::L(" (高可信)");
-                    else if (ch.name.startsWith(QStringLiteral("CandidateLinePhase1")))
-                        ch.value += trl::L(" (中可信)");
-                    else if (ch.name.startsWith(QStringLiteral("CandidateLinePhase2")))
-                        ch.value += trl::L(" (低可信)");
-                }
                 // 代理类型(表41 关联请求 byte56):0=站点动态选择的代理,其它保留
                 for (auto& ch : root.children) {
                     if (ch.name.startsWith(QStringLiteral("ProxyType"))) {
@@ -2285,8 +2276,10 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                         // 并停止(不把后续条目当 0 显示,read12 的 0 会被误读为
                         // 有效差分 0)
                         if (cur + 1 >= tab.size()) {
+                            // 口径与其他截断提示一致:需要/实际均按报文体(b)计,
+                            // 差值表从 b[10] 开始
                             add_truncated_node(g.children,
-                                truncated_note(cur + 2, tab.size()));
+                                truncated_note(10 + cur + 2, b.size()));
                             break;
                         }
                         MsduFieldNode d;
