@@ -1099,7 +1099,10 @@ f.ce_table = ProtoField.bytes ("gw_2026.ce.table", T("SAT 表", "SAT Table"), ba
 
 -- 应用层报文 APP_BASE (msdu_type=48, 表 报文ID)
 f.app_port = ProtoField.uint8 ("gw_2026.app.port", T("端口号", "Port Number"), base.HEX, app_port_vals)
-f.app_packet_id = ProtoField.uint16 ("gw_2026.app.packet_id", T("报文ID(低12bit业务)", "Packet ID (Low 12-Bit Business)"), base.HEX, app_packet_id_vals)
+-- 报文ID 按 HDC2.0-4.3 表1 为 16bit 整值(含高4bit安全机制), 过滤器 gw_2026.app.packet_id == 0x2004 可直接用;
+-- 低 12bit 业务 ID 与高 4bit 安全机制另设子字段
+f.app_packet_id = ProtoField.uint16 ("gw_2026.app.packet_id", T("报文ID", "Packet ID"), base.HEX)
+f.app_business_id = ProtoField.uint16 ("gw_2026.app.business_id", T("业务报文ID(PacketID低12bit)", "Business Packet ID (PacketID Low 12 Bits)"), base.HEX, app_packet_id_vals)
 f.app_version = ProtoField.uint8 ("gw_2026.app.version", T("协议版本号 [6b]", "Protocol Version [6b]"), base.DEC, nil, 0x3F)
 f.app_hdr_len = ProtoField.uint8 ("gw_2026.app.hdr_len", T("报文头长度 [6b]", "Header Length [6b]"), base.DEC)
 f.app_security = ProtoField.uint8 ("gw_2026.app.security", T("安全机制(PacketID高4bit)", "Security Mechanism (PacketID High 4 Bits)"), base.HEX, app_security_vals)
@@ -1232,7 +1235,7 @@ gw.fields = {
     f.rfdl_nbr_brusnr, f.rfdl_grp_tei, f.rfdl_grp_size, f.rfdl_grp_bitmap,
     f.ce_bru_valid, f.ce_sat_len, f.ce_bru_snr, f.ce_sat_id, f.ce_sat_mode,
     f.ce_grp_size, f.ce_tmi, f.ce_gain, f.ce_table,
-    f.app_port, f.app_packet_id, f.app_security, f.app_ctrl_word, f.app_version, f.app_hdr_len, f.app_payload,
+    f.app_port, f.app_packet_id, f.app_business_id, f.app_security, f.app_ctrl_word, f.app_version, f.app_hdr_len, f.app_payload,
     f.bmp_byte,
 }
 
@@ -3210,8 +3213,9 @@ function gw.dissector(tvb, pinfo, tree)
                 -- PacketID = 高 4bit 安全机制 + 低 12bit 业务报文 ID(HDC2.0-4.3 表2/5.1.2)
                 local business_id = band(packet_id, APP_BUSINESS_ID_MASK)
                 local security_id = math.floor(packet_id / APP_SECURITY_ID_DIVISOR)
-                app_tree:add(f.app_packet_id, mac_tvb(msdu_off + 1, 2), business_id)
-                app_tree:add(f.app_security, mac_tvb(msdu_off + 2, 1), security_id)
+                local pid_it = app_tree:add(f.app_packet_id, mac_tvb(msdu_off + 1, 2), packet_id)
+                pid_it:add(f.app_business_id, mac_tvb(msdu_off + 1, 2), business_id)
+                pid_it:add(f.app_security, mac_tvb(msdu_off + 2, 1), security_id)
                 app_tree:add(f.app_ctrl_word, mac_tvb(msdu_off + 3, 1))
                 -- 应用层载荷 = MSDU 去掉 4 字节 APP_BASE
                 local app_payload_len = msdu_len - 4

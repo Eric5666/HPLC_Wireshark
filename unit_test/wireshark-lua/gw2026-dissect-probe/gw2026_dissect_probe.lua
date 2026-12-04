@@ -888,16 +888,17 @@ do
     check_txt("P7R beacon_phase=0 文案=未知", field_texts(rec, "gw_2026.beacon.phase"), {"未知", "Unknown"})
 end
 
--- ---- A7: APP PacketID 低 12bit 掩码 + 高 4bit 安全机制 ----
+-- ---- A7: APP PacketID 16bit 整值 + 子字段(低 12bit 业务 ID / 高 4bit 安全机制) ----
 print("\n== A7 APP PacketID: 低12bit 业务 ID + 高4bit 安全机制 ==")
 do
     -- 0x2004 = 安全机制 2(数据完整性保护) + 业务 ID 0x004(校时)
     local rec = run_dissector(dissector_fn, build_app_sof(0x2004, {0xAA, 0xBB}))
     local pid = field_vals(rec, "gw_2026.app.packet_id")
     local sec = field_vals(rec, "gw_2026.app.security")
-    check("A7 0x2004 低12bit=0x004", pid[1], 0x004)
+    check("A7 0x2004 packet_id=16bit整值", pid[1], 0x2004)
+    check("A7 0x2004 business_id 低12bit=0x004", field_vals(rec, "gw_2026.app.business_id")[1], 0x004)
     check("A7 0x2004 安全机制=2", sec[1], 2)
-    check_txt("A7 0x2004 业务名=校时", field_texts(rec, "gw_2026.app.packet_id"), {"校时", "Clock calibration"})
+    check_txt("A7 0x2004 业务名=校时", field_texts(rec, "gw_2026.app.business_id"), {"校时", "Clock calibration"})
     check_txt("A7 0x2004 安全名=完整性", field_texts(rec, "gw_2026.app.security"), {"数据完整性保护", "Integrity Protection"})
     check("A7 APP payload len=2", field_rlen(rec, "gw_2026.app.payload", 1), 2)
 end
@@ -906,9 +907,10 @@ do
     local rec = run_dissector(dissector_fn, build_app_sof(0x3032, {}))
     local pid = field_vals(rec, "gw_2026.app.packet_id")
     local sec = field_vals(rec, "gw_2026.app.security")
-    check("A7 0x3032 低12bit=0x032", pid[1], 0x032)
+    check("A7 0x3032 packet_id=16bit整值", pid[1], 0x3032)
+    check("A7 0x3032 business_id 低12bit=0x032", field_vals(rec, "gw_2026.app.business_id")[1], 0x032)
     check("A7 0x3032 安全机制=3", sec[1], 3)
-    check_txt("A7 0x3032 业务名=传输文件数据", field_texts(rec, "gw_2026.app.packet_id"), {"传输文件数据", "Transfer File Data"})
+    check_txt("A7 0x3032 业务名=传输文件数据", field_texts(rec, "gw_2026.app.business_id"), {"传输文件数据", "Transfer File Data"})
     check_txt("A7 0x3032 安全名=全面保护", field_texts(rec, "gw_2026.app.security"), {"数据全面保护", "Full Protection"})
 end
 do
@@ -916,7 +918,8 @@ do
     local rec = run_dissector(dissector_fn, build_app_sof(0x1006, {}))
     local pid = field_vals(rec, "gw_2026.app.packet_id")
     local sec = field_vals(rec, "gw_2026.app.security")
-    check("A7 0x1006 低12bit=0x006", pid[1], 0x006)
+    check("A7 0x1006 packet_id=16bit整值", pid[1], 0x1006)
+    check("A7 0x1006 business_id 低12bit=0x006", field_vals(rec, "gw_2026.app.business_id")[1], 0x006)
     check("A7 0x1006 安全机制=1", sec[1], 1)
 end
 
@@ -967,10 +970,12 @@ do
     }
     for _, b in ipairs(bids) do
         local rec = run_dissector(dissector_fn, build_app_sof(b[1], {}))
-        check(string.format("A10 0x%04X 低12bit", b[1]),
-            field_vals(rec, "gw_2026.app.packet_id")[1], band(b[1], 0x0FFF))
+        check(string.format("A10 0x%04X packet_id 整值", b[1]),
+            field_vals(rec, "gw_2026.app.packet_id")[1], b[1])
+        check(string.format("A10 0x%04X business_id 低12bit", b[1]),
+            field_vals(rec, "gw_2026.app.business_id")[1], band(b[1], 0x0FFF))
         check_txt(string.format("A10 0x%04X 显示名", b[1]),
-            field_texts(rec, "gw_2026.app.packet_id"), {b[2], b[3]})
+            field_texts(rec, "gw_2026.app.business_id"), {b[2], b[3]})
     end
 end
 
