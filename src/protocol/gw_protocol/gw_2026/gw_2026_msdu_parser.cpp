@@ -2017,7 +2017,6 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                            kNetworkConflictSpecN, head_size + 4);
                 int cnt = (int)get_bits(b, 6, 0, 8);
                 // 表74:网络号字节宽度(默认 2);nid_sz=0 不解析条目
-                // —— owner 2026-12-04 裁定(选 B:与 C++ 口径一致)
                 int nid_sz = (int)get_bits(b, 7, 0, 8);
                 int off = 8;
                 if (nid_sz > 0 && cnt > 0 && off + nid_sz <= b.size()) {
@@ -2295,7 +2294,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 const int lb = (int)get_bits(b, 4, 0, 8);
                 const int lc = (int)get_bits(b, 5, 0, 8);
                 const int total = (int)get_bits(b, 2, 0, 8);
-                // owner 2026-12-04 裁定:总数量只算差分,即 la+lb+lc = total;
+                // 总数量只算差分,即 la+lb+lc = total;
                 // 不符标异常,不丢值。
                 const bool cnt_anomaly = (total > 0 && (la + lb + lc) != total);
                 QByteArray tab = b.mid(10);

@@ -566,7 +566,7 @@ end
 print("\n== A4 表80 过零NTB差分: 奇序号取高位 ==")
 do
     -- MMe body: TEI(2) + total(1)=2 + ph1(1)=2 + ph2(1)=0 + ph3(1)=0 + base_ntb(4) + 差分(3)=23 61 45
-    -- 口径(owner 2026-12-04 裁定):总数量只算差分,la+lb+lc = total → total=2 与 ph1=2 一致
+    -- 口径:总数量只算差分,la+lb+lc = total → total=2 与 ph1=2 一致
     local body = hex("01 00  02  02 00 00  00 00 00 00  23 61 45")
     local rec = run_dissector(dissector_fn, build_sof(0x000C, body))
     local d = field_vals(rec, "gw_2026.zr.ph1_diff")
