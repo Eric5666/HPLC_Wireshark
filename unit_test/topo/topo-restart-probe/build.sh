@@ -11,11 +11,11 @@
 #   pb0_gate_probe full NW_2021 group + protocol_tree_builder
 # The QsLogDestFunctor moc file is generated at build time (never committed).
 # Usage: ./build.sh   (produces ./build/<probe> for all topo probes)
-#   QT_ROOT=C:/Qt/6.11.2/mingw_64 ./build.sh      # Windows 指定 Qt
+#   QT_ROOT=C:/Qt/6.11.3/mingw_64 ./build.sh      # Windows 指定 Qt
 #   QT_ROOT=/usr/lib/qt6 ./build.sh               # Linux/CI 指定 Qt
 # Run:   ./build/<probe>   (each prints ok/FAIL lines, exit 0 on pass)
 #
-# Qt 查找顺序: $QT_ROOT → $QT → C:/Qt/6.11.2/mingw_64 → $HOME/qt/6.11.2/gcc_64 → /usr/lib/qt6 → /usr
+# Qt 查找顺序: $QT_ROOT → $QT → C:/Qt/6.11.3/mingw_64 → $HOME/qt/6.11.3/gcc_64 → /usr/lib/qt6 → /usr
 # moc 查找顺序(不假设叫 moc): $QT/bin/moc.exe → $QT/bin/moc → $QT/libexec/moc → $QT/libexec/moc.exe
 # 跨平台:Ubuntu 的 moc 常在 libexec/(qt6-base-dev-tools),Windows 在 bin/;
 #         原先写死 -lEGL -lGL 与 $HOME/workspace/build_deps/libfix 只有作者本机能链上,已去掉。
@@ -35,7 +35,7 @@ done
 
 QT="${QT_ROOT:-${QT:-}}"
 if [ -z "$QT" ]; then
-    for cand in "C:/Qt/6.11.2/mingw_64" "$HOME/qt/6.11.2/gcc_64" "/usr/lib/qt6" "/usr"; do
+    for cand in "C:/Qt/6.11.3/mingw_64" "$HOME/qt/6.11.3/gcc_64" "/usr/lib/qt6" "/usr"; do
         if [ -d "$cand/include/QtCore" ]; then QT="$cand"; break; fi
     done
 fi

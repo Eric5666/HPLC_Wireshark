@@ -30,7 +30,7 @@ enum class GW_2026_TfSymbolPos : quint8 {
     BACK  = 2,  ///< 数据载荷之后
 };
 
-/// 国网 GW_2026 FC 符号数(载波表7 (9,7,2) 跨字节 / 信标表5 (11,3,2))
+/// 国网 GW_2026 FC 符号数(载波表7/9/10/12 (9,4,2) / 信标表5 (11,3,1))
 enum class GW_2026_FchSymNum : quint8 {
     STANDARD= 0,  ///< 标准 FC(V6 表5/7/9/12:0=标准)
     LONG    = 1,  ///< 长 FC(1=长)

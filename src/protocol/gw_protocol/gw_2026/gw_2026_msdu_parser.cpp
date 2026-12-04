@@ -530,7 +530,8 @@ static const int kZeroCrossCollectSpecN = int(sizeof(kZeroCrossCollectSpec) / si
 // ---- MMeZeroCrossNTBReport (0x0C):固定 10B + 12bit 差分 NTB 打包流 ----
 static const FieldSpec kZeroCrossReportSpec[] = {
     {"STATEI",            0, 0, 12, Fmt::DEC},
-    {"RSV0",              1, 4, 4,  Fmt::DEC},
+    {"EdgeInfo",           1, 4, 2,  Fmt::DEC},
+    {"RSV0",              1, 6, 2,  Fmt::DEC},
     {"TotalCount",        2, 0, 8,  Fmt::DEC},
     {"LineATotalCount",   3, 0, 8,  Fmt::DEC},
     {"LineBTotalCount",   4, 0, 8,  Fmt::DEC},
@@ -569,7 +570,7 @@ static const int kMsduBaseSSpecN = int(sizeof(kMsduBaseSSpec) / sizeof(kMsduBase
 
 // ================= 无线发现列表(RFDL, 表85-97) =================
 // 单跳帧(MSDU_BASE_S)消息类型0 = 无线发现列表(表85),TLV 结构。
-// 参考:§5.1.1.4 单跳MAC帧头(表2) / §5.13.23 无线发现列表报文(表85-97)。
+// 参考:§5.1.1.4 单跳MAC帧头(表2) / §5.3.17 无线发现列表报文(表85-97)。
 
 /// 邻居节点信道信息组合类型字段位宽(表89 非位图/表97 位图;载波发现列表用表63/表71)
 struct RfdlChCombo {
@@ -580,24 +581,24 @@ struct RfdlChCombo {
                   ///< 32bit=8×4bit,-10~35dB 3dB 步进,见表59)
 };
 
-// 表89(5.1.3.17 无线发现列表,单跳帧消息类型0):非位图版(每条固定含 TEI 12b),组合 0-9
+// 表89(5.3.17 无线发现列表,单跳帧消息类型0):非位图版(每条固定含 TEI 12b),组合 0-9
 static const RfdlChCombo kRfdlNonBitmap[] = {
     {8,0,0,0}, {0,4,0,0}, {0,0,8,0}, {0,0,4,0}, {8,4,0,0},
     {6,0,6,0}, {0,6,6,0}, {8,6,6,0}, {0,4,4,0}, {8,0,4,0},
 };
-// 表97(5.1.3.17):位图版(无 TEI,由位图索引定位),组合 0-10
+// 表97(5.3.17.5):位图版(无 TEI,由位图索引定位),组合 0-10
 static const RfdlChCombo kRfdlBitmap[] = {
     {8,0,0,0}, {0,4,0,0}, {0,0,8,0}, {0,0,4,0}, {8,4,0,0},
     {8,0,8,0}, {0,6,6,0}, {8,6,6,0}, {8,4,4,0}, {0,4,4,0}, {8,0,4,0},
 };
-// 表63(5.1.3.10 载波发现列表,单跳帧消息类型1):非位图版,组合 0-10,
+// 表63(5.3.10 载波发现列表,单跳帧消息类型1):非位图版,组合 0-10,
 // combo10 = TEI12+BRUSNR32(表59),其余 0-9 与表89 相同
 static const RfdlChCombo kCarrierRfdlNonBitmap[] = {
     {8,0,0,0}, {0,4,0,0}, {0,0,8,0}, {0,0,4,0}, {8,4,0,0},
     {6,0,6,0}, {0,6,6,0}, {8,6,6,0}, {0,4,4,0}, {8,0,4,0},
     {0,0,0,32},
 };
-// 表71:载波位图版,组合 0-11,combo11 = BRUSNR32(表59),其余 0-10 与表97 相同
+// 表71(5.3.10.5):载波位图版,组合 0-11,combo11 = BRUSNR32(表59),其余 0-10 与表97 相同
 static const RfdlChCombo kCarrierRfdlBitmap[] = {
     {8,0,0,0}, {0,4,0,0}, {0,0,8,0}, {0,0,4,0}, {8,4,0,0},
     {8,0,8,0}, {0,6,6,0}, {8,6,6,0}, {8,4,4,0}, {0,4,4,0}, {8,0,4,0},
@@ -625,7 +626,7 @@ static const char* kRfdlRouteType[] = {
     "错误路由类型", "同级路由类型", "上级路由类型",
     "代理主路径路由类型", "上上级路由类型"};
 
-// 站点属性信息(表86):14B 定长,字节对齐(无线发现列表 §5.1.3.17)
+// 站点属性信息(表86):14B 定长,字节对齐(无线发现列表 §5.3.17.2)
 static const FieldSpec kRfdlAttrSpec[] = {
     {"CCOMACAddr",       0, 0, 48, Fmt::MAC},
     {"ProxyTEI",         6, 0, 12, Fmt::DEC},
@@ -640,7 +641,7 @@ static const FieldSpec kRfdlAttrSpec[] = {
 };
 static const int kRfdlAttrSpecN = int(sizeof(kRfdlAttrSpec)/sizeof(kRfdlAttrSpec[0]));
 
-// 站点属性信息(表58):23B 定长,字节对齐(载波发现列表 §5.1.3.10)
+// 站点属性信息(表58):23B 定长,字节对齐(载波发现列表 §5.3.10.2)
 static const FieldSpec kCarrierRfdlAttrSpec[] = {
     {"STATEI",            0, 0, 12, Fmt::DEC},   // 发送站点 TEI
     {"ProxyTEI",          1, 4, 12, Fmt::DEC},   // 代理 TEI
@@ -1063,7 +1064,7 @@ static void parse_rfdl(MsduInfo& out, const QByteArray& rfdl, int rel_base, bool
                     bn.rel_start = content_abs + off + 3;
                     bn.rel_len   = bmp.size();
                     // 位图逐位(仅 bit=1,与下方条目一一对应):值标注该 bit 所在的
-                    // 字节号(位图内第 i/8 字节);TEI = 起始TEI + i(位序 LSB 在前,表97)
+                    // 字节号(位图内第 i/8 字节);TEI = 起始TEI + i(位序 LSB 在前,表96/表70)
                     for (int i = 0; i < bmp.size() * 8; ++i)
                         if (bmp[i / 8] & (1u << (i % 8))) {
                             MsduFieldNode bp = group(bn.children,
@@ -1152,7 +1153,9 @@ static void parse_channel_eval(MsduInfo& out, const QByteArray& c, int rel_base)
     const int grp_size = (int)get_bits(sat, 0, 2, 2);
     // 表100:单子载波组大小 0/1/2/3 = 4/6/8/12 个一组(V6 表98,非 4/8/12/16)
     static const int kGrpSizePerGroup[] = {4, 6, 8, 12};
-    // 载荷调制参数(表100,5bit,LSB-first):sat[0] bit7(低位)+sat[1] bit0-3(高4位);sat[0] bit4-6 为保留
+    // 载荷调制参数(表100,5bit):按 LSB-first,bit7 为低位、次字节 bit0-3 为高 4 位;
+    // sat[0] bit4-6 为保留。bit7 始终在 SAT 配置块第 0 字节:SAT 块起点=报文 byte1
+    // (BRU SNR 无效)或 byte5(BRU SNR 有效,先跳过 4B 表59 BRU SNR 信息表)。
     const int tmi      = (int)(get_bits(sat, 0, 7, 1) | (get_bits(sat, 1, 0, 4) << 1));
     const int gain     = (int)get_bits(sat, 1, 4, 4);
     MsduFieldNode& s0 = group(sc.children, QStringLiteral("SAT ID"), QString::number(sat_id));
@@ -1199,7 +1202,7 @@ static void parse_channel_eval(MsduInfo& out, const QByteArray& c, int rel_base)
             // 表102(比特加载表):每 2bit 一个子载波组的阶数值(0-3,非位图,逐组列值)
             for (int k = 0; k < tbl_bytes - 1; ++k) {
                 const quint8 byte = (quint8)sat[3 + k];
-                // 阶数含义(表102 比特加载表:0 不使用 1 BPSK 2 QPSK 3 16QAM
+                // 阶数含义(表102 比特加载表:0 不使用 1 BPSK 2 QPSK 3 16QAM)
                 static const char* const kBitLoadZh[] = { "不使用", "BPSK", "QPSK", "16QAM" };
                 for (int j = 0; j < 4; ++j) {
                     const int v = (byte >> (2 * j)) & 0x03;
@@ -1451,15 +1454,6 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 add_fields(root.children, b, 0, kAssocReqTailSpec, kAssocReqTailSpecN,
                            head_size + 4);
                 apply_dicts(root.children);
-                // 相线可信程度说明(参考南网6.8.14):第一/第二/第三相线依次高/中/低可信
-                for (auto& ch : root.children) {
-                    if (ch.name.startsWith(QStringLiteral("CandidateLinePhase0")))
-                        ch.value += trl::L(" (高可信)");
-                    else if (ch.name.startsWith(QStringLiteral("CandidateLinePhase1")))
-                        ch.value += trl::L(" (中可信)");
-                    else if (ch.name.startsWith(QStringLiteral("CandidateLinePhase2")))
-                        ch.value += trl::L(" (低可信)");
-                }
                 // 代理类型(表41 关联请求 byte56):0=站点动态选择的代理,其它保留
                 for (auto& ch : root.children) {
                     if (ch.name.startsWith(QStringLiteral("ProxyType"))) {
@@ -1609,12 +1603,12 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 break;
             }
             case GW_2026_MMeType::MME_ASSOC_GATHER_IND: {
-                // MMeAssocGatherInd(关联汇总指示,5134):固定头 16B(表48)
+                // MMeAssocGatherInd(关联汇总指示,5.3.4):固定头 16B(表48)
                 // + 站点信息表(表49,每条 8B=MAC6+TEI12b+保留4b,16 起)
                 add_fields(root.children, b, 0, kAssocGatherIndSpec,
                            kAssocGatherIndSpecN, head_size + 4);
                 apply_dicts(root.children);
-                // 结果(51342):固定 0=允许加入网络,其它无效
+                // 结果(表48 字节0):固定 0=允许加入网络,其它无效
                 for (auto& ch : root.children) {
                     if (!ch.name.startsWith(QStringLiteral("AssocResult"))) continue;
                     quint8 ar = (quint8)get_bits(b, 0, 0, 8);
@@ -1622,7 +1616,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                         ar == 0 ? QStringLiteral("Allowed to join network")
                                 : QStringLiteral("Invalid"));
                 }
-                int sta_num = (int)get_bits(b, 11, 0, 8);  // 汇总站点数(51347)
+                int sta_num = (int)get_bits(b, 11, 0, 8);  // 汇总站点数(表48 字节11)
                 int off = 16;                              // 站点信息起点
                 // 拓扑事件:关联汇总(批量站点入网 + 代理);仅 AssocResult=0(允许加入网络)时更新拓扑
                 // 体不足 16B(固定头口径)时结果字节读 0 撞上成功语义,跳过事件生成。
@@ -2060,8 +2054,8 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                     } else if (ch.name.startsWith(QStringLiteral("TrainSeqFreqBand"))) {
                         // 表98:训练序列频段标识(0/1/2/4/5/6 有效,3/7 保留),单位 MHz
                         static const char* bands[] = {
-                            "1.953~11.963", "2.441~5.615", "0.781~2.930", "Reserved",
-                            "0.781~5.615", "0.781~11.963", "6.103~11.963", "Reserved"};
+                            "1.953~11.96", "2.441~5.615", "0.781~2.930", "Reserved",
+                            "0.781~5.615", "0.781~11.96", "6.08~11.962", "Reserved"};
                         const quint8 v = (quint8)get_bits(b, 3, 2, 3);
                         ch.value = QStringLiteral("%1 - %2 MHz").arg(v).arg(QLatin1String(bands[v]));
                     }
@@ -2257,6 +2251,13 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 // 吃2B;LineA/B/C 依次各消费各自计数)
                 add_fields(root.children, b, 0, kZeroCrossReportSpec,
                            kZeroCrossReportSpecN, head_size + 4);
+                for (auto& ch : root.children) {
+                    if (ch.name.startsWith(QStringLiteral("EdgeInfo ["))) {
+                        const int edge = int(get_bits(b, 1, 4, 2));
+                        const char* names[] = {"保留", "上升沿", "下降沿", "保留"};
+                        ch.value = QStringLiteral("%1 - %2").arg(edge).arg(trl::L(names[edge]));
+                    }
+                }
                 const int la = (int)get_bits(b, 3, 0, 8);
                 const int lb = (int)get_bits(b, 4, 0, 8);
                 const int lc = (int)get_bits(b, 5, 0, 8);
@@ -2296,8 +2297,10 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                         // 并停止(不把后续条目当 0 显示,read12 的 0 会被误读为
                         // 有效差分 0)
                         if (cur + 1 >= tab.size()) {
+                            // 口径与其他截断提示一致:需要/实际均按报文体(b)计,
+                            // 差值表从 b[10] 开始
                             add_truncated_node(g.children,
-                                truncated_note(cur + 2, tab.size()));
+                                truncated_note(10 + cur + 2, b.size()));
                             break;
                         }
                         MsduFieldNode d;
@@ -3233,6 +3236,8 @@ namespace {
 
 struct I18nReg {
     I18nReg() {
+        trl::register_en("上升沿", "Rising edge");
+        trl::register_en("下降沿", "Falling edge");
         trl::register_en("(差值数量异常)", "(Diff Count Anomaly)");
         trl::register_en("相线1/2/3=%1/%2/%3, 总数量=%4(规约应为各相之和+1)",
                          "Line 1/2/3=%1/%2/%3, Total=%4 (spec: sum of lines + 1)");

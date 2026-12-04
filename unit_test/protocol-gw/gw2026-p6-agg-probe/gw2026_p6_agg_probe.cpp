@@ -1,6 +1,6 @@
 // GW_2026 P6 聚合 MAC 帧拆分探针(V6 §6.4.6): 造帧见 gw2026_craft_p6.py(复用
 // gw2026-learn-probe 的 gw2026_craft 框架)。断言:
-//  1. 首子帧正常显示(摘要含聚合标记) + 树含 "Aggregate MAC Frame[0]" 组;
+//  1. 首子帧正常显示(摘要含聚合标记) + 后续子帧成组 "Aggregate MAC Frame[0]" 且起点正确;
 //  2. 每个子帧独立学习: topo_event=首子帧事件, topo_extra_events=后续子帧事件;
 //  3. 子帧 body 学习对均合并(tei_mac_pairs 含两子帧的 sta TEI)。
 #include <cstdio>
@@ -25,6 +25,16 @@ static bool tree_has_name(const QVector<MsduFieldNode>& nodes, const char* name)
     }
     return false;
 }
+
+static const MsduFieldNode* tree_find_name(const QVector<MsduFieldNode>& nodes, const char* name) {
+    for (const auto& n : nodes) {
+        if (n.name == QLatin1String(name)) return &n;
+        if (const auto* f = tree_find_name(n.children, name)) return f;
+    }
+    return nullptr;
+}
+
+#include "review_cases.h"
 
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
@@ -61,6 +71,10 @@ int main(int argc, char** argv) {
     check("P6 summary counts 2 frames", r.msdu.summary.contains(QStringLiteral("2 帧")));
     check("P6 tree has Aggregate MAC Frame[0]",
           tree_has_name(r.msdu.tree, "Aggregate MAC Frame[0]"));
+    // 后续子帧成组显示,且组起点=首子帧总长(旧实现只显示首帧,后续子帧整段丢失)
+    const MsduFieldNode* sub_grp = tree_find_name(r.msdu.tree, "Aggregate MAC Frame[0]");
+    check("P6 second subframe group starts after first subframe",
+          sub_grp && sub_grp->rel_start == r.msdu.total_len && sub_grp->rel_len > 0);
     // 2. 每个子帧独立学习: 首子帧事件 + 后续子帧事件(topo_extra_events)
     check("P6 topo_event = AssocCnf (first subframe)",
           r.msdu.topo_event.kind == TopoEventKind::AssocCnf);
@@ -77,6 +91,8 @@ int main(int argc, char** argv) {
     }
     check("P6 learned sub1 sta TEI 27", has27);
     check("P6 learned sub2 sta TEI 28", has28);
+
+    review_cases();
 
     std::printf("RESULT: %s\n", fails == 0 ? "ALL PASS" : "FAILURES");
     return fails == 0 ? 0 : 1;

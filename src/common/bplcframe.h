@@ -131,7 +131,7 @@ struct MpduInfo {
     quint64 beacon_cco_mac;   ///< CCO MAC 48-bit(载荷区 2,0,48,帧序显示)
     quint32 beacon_period_cnt;///< 信标周期计数(载荷区 8,0,32)
     quint8  beacon_rf_channel;///< 无线信道号(载荷区 12,0,8)
-    quint8  beacon_rf_option; ///< 无线 Option(载荷区 13,0,2;GW_2026 表38)
+    quint8  beacon_rf_option; ///< 无线 Option(载荷区 13,0,2;表21)
     quint8  beacon_mech_state;   ///< 信标机制状态 1-bit(GW_2026 表38 (13,2)):0=固定信标 1=竞争信标
     quint8  beacon_discover_en;  ///< 发现信标发送使能 1-bit(GW_2026 表38 (13,3)):0=未使能 1=使能
     int     beacon_item_num;  ///< 管理条目总数(载荷区 20 处 1B)
@@ -142,14 +142,14 @@ struct MpduInfo {
     quint8  sof_data_type;    ///< SOF 帧子类型 3-bit(表7 (7,0,3)):0=数据帧 1=信道探测 2=OFDMA下行 3=TDA下行
     quint8  sof_tf_symbol_pos;///< TF符号位置 2-bit(表7 (7,3,2)):0=不携带TF 1=数据载荷之前 2=数据载荷之后
     quint8  sof_tf_symbol_num;///< TF符号数 3-bit(表7 (7,5,3)):1-5=4/6/8/10/12 符号,其他保留
-    quint8  sof_fch_sym_num;  ///< FCH符号数 2-bit(表7 (9,7,2) 跨字节):0=短FCH 1=标准FCH 2=长FCH
+    quint8  sof_fch_sym_num;  ///< FC符号数 2-bit(表7 (9,4,2)):0=标准FC 1=长FC 2=短FC 3=保留
     quint8  sof_mod_mode;     ///< 数据载荷调制方式标识 1-bit(表7 (10,1)):0=分集拷贝模式 1=动态加载模式
     quint8  sof_mod_param;    ///< 数据载荷调制参数 5-bit(表7 (10,2,5)):分集拷贝=XXX.41 TMI编号/动态加载=物理块类型(表8)
-    quint8  sof_band;         ///< TF与数据载荷频段标识 3-bit(表7 (11,4,6),取值表49):0-2/4-6=频段,3/7=保留
+    quint8  sof_band;         ///< TF与数据载荷频段标识 3-bit(表7 (11,4,6),取值 4-1 表19):0-2/4-6=频段,3/7=保留
     quint8  sof_gain;         ///< 数据载荷增益 4-bit(表7 (11,7)+(12,0-2)):1.0000-1.9375 增幅配置值
     quint8  sof_load_table_id;///< 动态加载表ID标识 1-bit(表7 (12,3))
     // ---- GW_2026 载波信标(表5)新增字段 ----
-    quint8  beacon_fch_sym;   ///< 载波信标 FCH符号数 2-bit(表5 (11,3,2)):0=短FCH 1=标准FCH 2=长FCH
+    quint8  beacon_fch_sym;   ///< 载波信标 FC符号数 1-bit(表5 (11,3,1)):0=标准FC 1=长FC
     // ---- GW_2026 ACK 载波(表14 选择确认不反馈SNR)新增字段 ----
     quint8  ack_bru_snr_flag; ///< BRU SNR 反馈标志 1-bit(表14 (4,0)):0=不反馈 1=反馈
     quint8  ack_sat_id_flag;  ///< SAT ID 正确标志 1-bit(表14 (4,1)):0=SAT ID正确/无需 1=SAT ID不正确
@@ -161,12 +161,13 @@ struct MpduInfo {
     // ---- COORD(网间协调帧)----
     quint16 coord_duration;   ///< 协调时隙占用时长 16-bit(ms)
     quint16 coord_shift;      ///< 下次时隙偏移 16-bit(ms)
-    quint32 coord_neighbour_nid; ///< 邻居网络号 24-bit
-    quint8  coord_rf_channel; ///< 无线信道号 8-bit(表26 本网络无线信道编号)
-    quint8  coord_rsv0;       ///< 保留 4-bit(表26 字节12 bit0-3)
-    quint16 coord_rsv1;       ///< 保留 10-bit(表26 字节4-5)
-    quint8  coord_rsv2;       ///< 保留 1-bit(表26 字节7 bit0)
-    quint8  coord_rsv3;       ///< 保留 4-bit(表26 字节7 bit4-7)
+    quint32 coord_neighbour_nid; ///< 邻居网络号 16-bit(表16)
+    quint8  coord_rf_channel; ///< 无线信道号 8-bit(表16 本网络无线信道编号)
+    quint8  coord_rsv0;       ///< 字节12 bit0-3 整体(表16:bit0-1=NetRfOption,bit2-3=RSV)
+    // 南网相关问题不在本次复核流程,忽略。
+    quint16 coord_rsv1;       ///< 南网 COORD 保留 10-bit(字节4-5);国网 GW_2026 填 0
+    quint8  coord_rsv2;       ///< 南网 COORD 保留 1-bit(字节7 bit0);国网填 0
+    quint8  coord_rsv3;       ///< 南网 COORD 保留(字节7 高 6bit);国网填 0
     // 南网 NW_2021 COORD 额外字段(国网填 0)
     quint8  coord_band_end_flag;    ///< 频段时隙结束标志 1-bit(南网)
     quint16 coord_band_end_offset;  ///< 频段时隙结束偏移 16-bit(南网,×4ms)

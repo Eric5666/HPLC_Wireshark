@@ -28,34 +28,31 @@ kMinPlaybackDataBytes = 26
 def parse_hex(text):
     """把用户粘贴的十六进制文本解析为 bytes。
 
-    容忍：空格/换行/逗号/分号分隔、0x/0X 前缀、\\x 前缀、大写、连写（3c9c0024）。
-    遇到非十六进制字符直接忽略（常见于从日志里连注释一起复制）。
+    容忍：空白/逗号/分号/冒号分隔、0x/0X/反斜杠x 前缀、大写、连写（3c9c0024）。
+    严格性（避免同一串数字因分隔位置不同解出不同字节）：
+      - 单个 hex 字符的片段按 1 字节左补 0（如 "0x9" -> 0x09）；
+      - 长度 >1 的奇数位片段（如 "3c9"）报错，不猜测补位；
+      - 出现非十六进制字符（如日志文字）报错，不静默忽略。
+    出错时抛 ValueError。
     """
     s = text.strip()
     if not s:
         return b''
     for pref in ("0x", "0X", "\\x", "\\X"):
         s = s.replace(pref, " ")
+    for sep in ",;:":
+        s = s.replace(sep, " ")
     out = bytearray()
-    token = []
-
-    def flush():
-        if not token:
-            return
-        hexstr = "".join(token)
-        token.clear()
-        # 每 2 个 hex 字符 = 1 字节；奇数位左补 0（如 "9" -> 0x09）
-        if len(hexstr) % 2:
-            hexstr = "0" + hexstr
-        for i in range(0, len(hexstr), 2):
-            out.append(int(hexstr[i:i + 2], 16) & 0xFF)
-
-    for ch in s:
-        if ch in "0123456789abcdefABCDEF":
-            token.append(ch)
-        else:
-            flush()
-    flush()
+    for tok in s.split():
+        bad = [ch for ch in tok if ch not in "0123456789abcdefABCDEF"]
+        if bad:
+            raise ValueError("含非十六进制字符 %r（片段 %r）" % (bad[0], tok))
+        if len(tok) == 1:
+            tok = "0" + tok
+        elif len(tok) % 2:
+            raise ValueError("片段 %r 为奇数位（%d 位），无法确定字节边界" % (tok, len(tok)))
+        for i in range(0, len(tok), 2):
+            out.append(int(tok[i:i + 2], 16))
     return bytes(out)
 
 
@@ -148,7 +145,9 @@ def format_line(frame):
 def convert(text, is_rf=0, phr_mcs=0, option=0, channel=0, already_full=False):
     """把多行原始报文转换成输出文本行。返回 (lines, stats)。
 
-    输入约定：每个非空行 = 一帧原始报文。以 # 开头的行视为注释。
+    输入约定：每个非空行 = 一帧原始报文。# 之后为注释（整行或行尾）。
+    解析失败的行记入 errors 并跳过，其余行照常输出；already_full=True 时
+    phr_mcs/option/channel/is_rf 不参与（沿用输入 data 中原有的头字节）。
     """
     lines = []
     frames = 0
@@ -156,13 +155,13 @@ def convert(text, is_rf=0, phr_mcs=0, option=0, channel=0, already_full=False):
     errors = []
     warns = []
     for idx, raw in enumerate(text.splitlines(), 1):
-        s = raw.strip()
-        if not s or s.startswith("#"):
+        s = raw.split("#", 1)[0].strip()   # # 之后为注释(整行或行尾)
+        if not s:
             continue
         try:
             payload = parse_hex(s)
             if not payload:
-                continue
+                raise ValueError("解析后为空（无可识别字节）")
             data = build_data(payload, ts=0, phr_mcs=phr_mcs, option=option,
                               channel=channel, is_rf=is_rf,
                               already_full=already_full)
@@ -228,7 +227,18 @@ def selftest():
     # 6) 解析容错
     ck(parse_hex("3C 9C\t00\n0x24,3a;44") == bytes([0x3C, 0x9C, 0x00, 0x24, 0x3A, 0x44]),
        "parse_hex 容忍 0x/逗号/分号/制表/换行")
+    ck(parse_hex("3c:9c:00") == bytes([0x3C, 0x9C, 0x00]), "parse_hex 容忍冒号分隔")
     ck(parse_hex("3c9c0024") == bytes([0x3C, 0x9C, 0x00, 0x24]), "parse_hex 支持连写")
+    ck(parse_hex("0x9 0xA") == bytes([0x09, 0x0A]), "parse_hex 单个 hex 字符按 1 字节左补 0")
+
+    def raises(txt):
+        try:
+            parse_hex(txt)
+        except ValueError:
+            return True
+        return False
+    ck(raises("3c9 c0") and raises("3c 9c0"), "parse_hex 奇数位多字符片段报错(不按分隔位置猜补位)")
+    ck(raises("hello world") and raises("3c zz"), "parse_hex 非十六进制字符报错")
 
     # 7) already_full 模式：仅置 ts=0 并重算 dlen
     full = bytes([0xFF, 0xFF]) + bytes([1, 2, 3, 4]) + bytes([0x11, 0x22, 0x33, 0x01]) + b'\xAA\xBB'
@@ -241,6 +251,11 @@ def selftest():
     lines, st = convert("# 注释\n3C 9C 00 24\n\n3a44", is_rf=1)
     ck(len(lines) == 2 and st["frames"] == 2, "多行每行一帧，注释/空行跳过")
     ck(all(l.startswith("0x3c ") and l.endswith(" 0x3e") for l in lines), "每行都是完整 0x3c…0x3e")
+
+    # 8b) 非 hex 行报错而非静默消失；错误行不阻断其它行；行尾注释
+    lines, st = convert("3C 9C\nhello\n3A 44 # 行尾注释")
+    ck(len(lines) == 2 and len(st["errors"]) == 1 and st["errors"][0].startswith("第 2 行"),
+       "非 hex 行记为错误，其余行照常输出")
 
     # 9) 回放端最小长度约束
     lines, st = convert("AA BB CC", is_rf=0)
@@ -297,6 +312,8 @@ def launch_gui():
     ch_var = tk.StringVar(value="0")
     tk.Entry(opt, textvariable=ch_var, width=6).pack(side="left", padx=(2, 10))
     tk.Label(opt, text="（十六进制，默认 0）", fg="#888").pack(side="left")
+    hdr_widgets = [w for w in hdr.winfo_children() + opt.winfo_children()
+                   if isinstance(w, (tk.Radiobutton, tk.Entry))]
 
     mode = tk.Frame(root)
     mode.pack(fill="x", **pad)
@@ -306,6 +323,18 @@ def launch_gui():
                    variable=full_var, value=0).pack(side="left")
     tk.Radiobutton(mode, text="报文已含完整 data（仅把时间 4B 置 0 并重算 dlen）",
                    variable=full_var, value=1).pack(side="left")
+    full_hint = tk.Label(root, text="", anchor="w", fg="#c80")
+    full_hint.pack(fill="x", padx=8)
+
+    def on_mode_change(*_):
+        # 已含完整 data 时 isRF/phr_mcs/option/channel 沿用输入原值,控件禁用以免误以为生效
+        full = bool(full_var.get())
+        for w in hdr_widgets:
+            w.configure(state="disabled" if full else "normal")
+        full_hint.config(text="已含完整 data 模式：isRF / phr_mcs / option / channel 取自输入原字节，②③ 不生效"
+                         if full else "")
+
+    full_var.trace_add("write", on_mode_change)
 
     outf = tk.Frame(root)
     outf.pack(fill="x", **pad)
@@ -343,13 +372,15 @@ def launch_gui():
         return v
 
     def do_convert():
-        try:
-            phr = _int_of(phr_var.get(), "phr_mcs")
-            opv = _int_of(opt_var.get(), "option")
-            chv = _int_of(ch_var.get(), "channel")
-        except ValueError as e:
-            messagebox.showerror("参数错误", str(e))
-            return
+        phr = opv = chv = 0
+        if not full_var.get():   # 已含完整 data 时头字段不参与输出(控件已禁用),不校验
+            try:
+                phr = _int_of(phr_var.get(), "phr_mcs")
+                opv = _int_of(opt_var.get(), "option")
+                chv = _int_of(ch_var.get(), "channel")
+            except ValueError as e:
+                messagebox.showerror("参数错误", str(e))
+                return
         text = src.get("1.0", "end")
         lines, st = convert(text, is_rf=is_rf_var.get(), phr_mcs=phr, option=opv,
                             channel=chv, already_full=bool(full_var.get()))
@@ -357,39 +388,44 @@ def launch_gui():
         prev.delete("1.0", "end")
         prev.insert("1.0", "\n".join(lines))
         prev.configure(state="disabled")
-        if st.get("warns"):
-            status.config(text="转换完成：%d 帧 / %d 字节；%d 行回放端会丢弃（见弹窗）"
-                               % (st["frames"], st["bytes"], len(st["warns"])), fg="#c80")
-            messagebox.showwarning("部分帧过短", "\n".join(st["warns"][:20]))
-            if not st["errors"]:
-                path = path_var.get().strip()
-                if path:
-                    try:
-                        with open(path, "w", encoding="ascii", newline="\n") as f:
-                            f.write("\n".join(lines) + "\n")
-                    except OSError as e:
-                        messagebox.showerror("写文件失败", str(e))
-                return
-        if st["errors"]:
-            status.config(text="转换完成：%d 帧 / %d 字节；%d 行有问题"
-                               % (st["frames"], st["bytes"], len(st["errors"])), fg="#c00")
-            messagebox.showwarning("部分行失败", "\n".join(st["errors"][:20]))
-            return
+        errors, warns = st["errors"], st["warns"]
         if not lines:
-            status.config(text="没有可用输入（请粘贴十六进制报文）", fg="#c00")
+            if errors:
+                status.config(text="未写文件：%d 行全部解析失败（见弹窗）" % len(errors), fg="#c00")
+                messagebox.showerror("解析失败", "\n".join(errors[:20]))
+            else:
+                status.config(text="没有可用输入（请粘贴十六进制报文）", fg="#c00")
             return
         path = path_var.get().strip()
         if not path:
-            status.config(text="已转换 %d 帧，但未选择存储位置" % st["frames"], fg="#c80")
+            msg = "未写文件：已转换 %d 帧，但未选择存储位置" % st["frames"]
+            if errors:
+                msg += "；另有 %d 行解析失败（见弹窗）" % len(errors)
+            status.config(text=msg, fg="#c00")
+            if errors:
+                messagebox.showerror("部分行解析失败", "\n".join(errors[:20]))
+            return
+        if errors and not messagebox.askyesno(
+                "部分行解析失败",
+                "%d 行解析失败（将被跳过）：\n%s\n\n是否仍写出其余 %d 帧？"
+                % (len(errors), "\n".join(errors[:20]), st["frames"])):
+            status.config(text="未写文件：用户取消（%d 行解析失败）" % len(errors), fg="#c00")
             return
         try:
             with open(path, "w", encoding="ascii", newline="\n") as f:
                 f.write("\n".join(lines) + "\n")
         except OSError as e:
+            status.config(text="未写文件：写入失败 %s" % e, fg="#c00")
             messagebox.showerror("写文件失败", str(e))
             return
-        status.config(text="已转换 %d 帧 / %d 字节，已写入 %s"
-                           % (st["frames"], st["bytes"], path), fg="#0a7")
+        msg = "已写入 %d 帧 / %d 字节 → %s" % (st["frames"], st["bytes"], path)
+        if errors:
+            msg += "；跳过 %d 行解析失败" % len(errors)
+        if warns:
+            msg += "；%d 帧过短，回放端会丢弃（见弹窗）" % len(warns)
+        status.config(text=msg, fg="#c80" if (errors or warns) else "#0a7")
+        if warns:
+            messagebox.showwarning("部分帧过短", "\n".join(warns[:20]))
 
     tk.Button(root, text="开始转换", height=2, bg="#2d7", fg="#000",
               command=do_convert).pack(fill="x", **pad)

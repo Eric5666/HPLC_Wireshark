@@ -217,7 +217,7 @@ void GW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                     7, 3, 2);
                 tree_add_bit_field(sof, "TF Symbol Num",
                     tf_sym_txt(e.mpdu.sof_tf_symbol_num), 7, 5, 3);
-                // FC符号数(表9 (9,4,2))——注意与表7 (9,7,2) 位置不同
+                // FC符号数(表9 (9,4,2))——注意与表7 (9,4,2) 位置不同
                 tree_add_bit_field(sof, "FC Symbol Num",
                     fch_sym_txt(e.mpdu.sof_fch_sym_num), 9, 4, 2);
                 // 训练序列频段标识(表9 (9,6,3) 跨字节 9,6-7+10,0)
@@ -418,7 +418,7 @@ void GW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                 QStringLiteral("%1 - %2").arg(mcs).arg(mcs_desc), 11, 4, 4);
             tree_add_bit_field(sof, "Reserved", QString::number(e.mpdu.tmi_ext), 12, 0, 4);
         } else if (sof_st == GW_2026_SofDataType::DATA) {
-            // 载波数据帧(表7):TF与载荷频段标识(11,4,3,取值表49)/动态加载表ID标识(11,7)
+            // 载波数据帧(表7):TF与载荷频段标识(11,4,3,取值 4-1 表19)/动态加载表ID标识(11,7)
             // /数据载荷增益(12,0,4);信道评估(表9)/OFDMA(表10)/TDA(表12)
             // 的 byte9-12 为子类型专属布局,已在上方各分支渲染
             {
@@ -663,7 +663,7 @@ void GW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
             tree_add_bit_field(ack, "ExtFrameType",
                 known ? QString::number(et)
                       : QStringLiteral("%1 - Reserved (parsed as selective ACK)").arg(et),
-                12, 1, 4);
+                12, 0, 4);
         }
         break;
     }
