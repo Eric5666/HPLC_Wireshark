@@ -1349,6 +1349,63 @@ int main(int argc, char** argv) {
         }
     }
 
+    // r10: 表52 多任务续读:下一任务头试探(任务号 0~15 且 结果 0/1/2)
+    {
+        auto mk = [&](const QByteArray& tasks, int tcnt) {
+            QByteArray b(14, 0);
+            quint8* p = reinterpret_cast<quint8*>(b.data());
+            p[0] = 0x81; set_bits(p, 0, 6, 6, 14); set_bits(p, 1, 4, 1, 1);
+            QByteArray mh(8, 0); mh[7] = char(tcnt);
+            for (int i = 0; i < 6; ++i) mh[1 + i] = char(0x60 + i);
+            b.append(mh); b.append(tasks);
+            quint8* p2 = reinterpret_cast<quint8*>(b.data());
+            const int total = b.size() - 14;
+            p2[12] = quint8(total & 0xFF); p2[13] = quint8((total >> 8) & 0xFF);
+            const quint16 crc = crc16_modbus(reinterpret_cast<const quint8*>(b.constData()) + 12,
+                                             b.size() - 12);
+            p2[10] = quint8(crc & 0xFF); p2[11] = quint8((crc >> 8) & 0xFF);
+            return GW_2026_MsduParser::parse(app_msdu(0x00E7, b));
+        };
+        // 任务1(号 2, 成功): 项1 len3 + 项2 len0x20(>15 不像任务头) ; 任务2(号 3, 结果 1)
+        QByteArray t;
+        t.append(QByteArray("\x02\x00", 2));
+        t.append(QByteArray("\x03\xAA\xBB\xCC", 4));
+        QByteArray it2(1 + 0x20, char(0x5A)); it2[0] = char(0x20);
+        t.append(it2);
+        t.append(QByteArray("\x03\x01", 2));
+        const MsduInfo m = mk(t, 2);
+        const MsduFieldNode* t1 = find_exact(m.tree, QStringLiteral("任务[1]响应"));
+        const MsduFieldNode* t2 = find_exact(m.tree, QStringLiteral("任务[2]响应"));
+        check("r10: 任务1 续读到数据项2", t1 && find_first(t1->children, QStringLiteral("数据项2长度")));
+        const MsduFieldNode* n2 = t2 ? find_first(t2->children, QStringLiteral("任务号")) : nullptr;
+        const MsduFieldNode* r2 = t2 ? find_first(t2->children, QStringLiteral("响应结果")) : nullptr;
+        check("r10: 任务2 任务号=3", n2 && n2->value == QStringLiteral("3"));
+        check("r10: 任务2 结果=1", r2 && r2->value.startsWith(QStringLiteral("1 - ")));
+        check("r10: 不误报截断", find_first(m.tree, QStringLiteral("(消息截断)")) == nullptr);
+
+        // 项1 之后紧跟合法任务头(号 5, 结果 0) → 不续读,任务2 正确识别
+        QByteArray u;
+        u.append(QByteArray("\x02\x00", 2));
+        u.append(QByteArray("\x03\xAA\xBB\xCC", 4));
+        u.append(QByteArray("\x05\x00\x02\x11\x22", 5));
+        const MsduInfo m2 = mk(u, 2);
+        const MsduFieldNode* a1 = find_exact(m2.tree, QStringLiteral("任务[1]响应"));
+        const MsduFieldNode* a2 = find_exact(m2.tree, QStringLiteral("任务[2]响应"));
+        check("r10: 下一任务头像 → 任务1 不续读", a1 && !find_first(a1->children, QStringLiteral("数据项2长度")));
+        const MsduFieldNode* an2 = a2 ? find_first(a2->children, QStringLiteral("任务号")) : nullptr;
+        check("r10: 任务2 任务号=5", an2 && an2->value == QStringLiteral("5"));
+
+        // 任务号 >15 不像任务头 → 按数据项续读;但读完须留够后续任务头
+        QByteArray v;
+        v.append(QByteArray("\x02\x00", 2));
+        v.append(QByteArray("\x01\xAA", 2));
+        v.append(QByteArray("\x10\x01", 2));   // 0x10=16 >15: 不是任务头;但 len16 放不下 → 结束本任务
+        v.append(QByteArray("\x04\x02", 2));
+        const MsduInfo m3 = mk(v, 2);
+        const MsduFieldNode* c1 = find_exact(m3.tree, QStringLiteral("任务[1]响应"));
+        check("r10: 续读放不下 → 不续读", c1 && !find_first(c1->children, QStringLiteral("数据项2长度")));
+    }
+
     std::printf(g_fails ? "RESULT: %d FAIL\n" : "RESULT: ALL PASS\n", g_fails);
     return g_fails ? 1 : 0;
 }

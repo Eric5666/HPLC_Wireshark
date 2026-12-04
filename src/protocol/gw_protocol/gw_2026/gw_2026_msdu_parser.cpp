@@ -3215,21 +3215,35 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                                 // 数据项循环:每项 = 长度1B + 数据(标识+数据)。表52 未给任务内
                                 // 数据项个数,帧内无法区分「本任务下一数据项」与「下一任务/下一
                                 // 电表响应头」。保守定界:结果非 0(任务不存在/无冻结数据)时任务后
-                                // 无数据项;结果为 0 时解析首项,之后仅当本电表已无后续任务且剩余
-                                // 字节放不下下一电表响应头(8B)时才继续读后续数据项,避免把下一
-                                // 电表的 byte0(如 0x00=645 电表)误读为数据项长度。
+                                // 无数据项;结果为 0 时解析首项,之后:
+                                //  - 本电表还有后续任务:先试探当前位置是否像下一任务头(任务号 0~15
+                                //    有效[表46/表50] 且 响应结果 ∈ {0,1,2}[表52]),像则结束本任务;
+                                //    不像则按数据项继续读,且读完须仍留够后续任务头(每个 2B);
+                                //  - 本电表已无后续任务:仅当剩余字节放不下下一电表响应头(8B)时才
+                                //    继续读,避免把下一电表的 byte0(如 0x00=645 电表)误读为数据项长度。
+                                // 启发式局限:若某数据项长度字节 ≤15 且其后首字节 ≤2,会被当作下一任务头。
                                 if (rslt == 0) {
                                     const int tasks_left = tcnt - t - 1;
                                     int item_idx = 0;
                                     while (off < b.size()
                                            && (int)b.size() - off > 2 * tasks_left) {
-                                        if (item_idx >= 1
-                                            && !(tasks_left == 0 && (int)b.size() - off < 8))
-                                            break;
+                                        if (item_idx >= 1) {
+                                            if (tasks_left > 0) {
+                                                const bool looks_next_task = off + 1 < b.size()
+                                                    && (quint8)b[off] <= 15
+                                                    && (quint8)b[off + 1] <= 2;
+                                                if (looks_next_task) break;
+                                            } else if ((int)b.size() - off >= 8) {
+                                                break;
+                                            }
+                                        }
                                         const int ilen = (quint8)b[off];
                                         // 声明长度放不下:视为任务结束(余下字节属下一电表/任务),
                                         // 不消费、不标截断——表52 未给任务内数据项个数
                                         if (off + 1 + ilen > b.size()) break;
+                                        // 续读项(非首项)读完须仍留够后续任务头,否则视为本任务结束
+                                        if (item_idx >= 1
+                                            && off + 1 + ilen > (int)b.size() - 2 * tasks_left) break;
                                         f3.name = trl::L("数据项%1长度").arg(item_idx + 1);
                                         f3.value = QString::number(ilen);
                                         f3.rel_start = app_base + off; f3.rel_len = 1;
