@@ -2894,15 +2894,18 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                         f2.rel_start = app_base + off + 6; f2.rel_len = 1;
                         mg.children.append(f2);
                         off += 7;
-                        for (int t = 0; t < tcnt && off < b.size(); ++t, ++off) {
+                        int t = 0;
+                        for (; t < tcnt && off < b.size(); ++t, ++off) {
                             MsduFieldNode f3;
                             f3.name = trl::L("任务号%1").arg(t + 1);
                             f3.value = QString::number((quint8)b[off]);
                             f3.rel_start = app_base + off; f3.rel_len = 1;
                             mg.children.append(f3);
                         }
-                        if (tcnt > 0 && off >= b.size())
-                            add_truncated_node(mg.children, truncated_note(off, b.size()));
+                        // 循环是否提前停=真截断;恰好铺满缓冲区末尾(off==b.size())不算截断
+                        if (tcnt > 0 && t < tcnt)
+                            add_truncated_node(mg.children,
+                                truncated_note(off + (tcnt - t), b.size()));
                     }
                     if (n > 0 && off + 7 > b.size() && off < b.size())
                         add_truncated_node(root.children, truncated_note(off + 7, b.size()));
@@ -3132,15 +3135,17 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                         f2.rel_start = app_base + off + 6; f2.rel_len = 1;
                         mg.children.append(f2);
                         off += 7;
-                        for (int t = 0; t < icnt && off < b.size(); ++t, ++off) {
+                        int t = 0;
+                        for (; t < icnt && off < b.size(); ++t, ++off) {
                             MsduFieldNode f3;
                             f3.name = trl::L("数据项标识%1").arg(t + 1);
                             f3.value = QString::number((quint8)b[off]);
                             f3.rel_start = app_base + off; f3.rel_len = 1;
                             mg.children.append(f3);
                         }
-                        if (icnt > 0 && off >= b.size())
-                            add_truncated_node(mg.children, truncated_note(off, b.size()));
+                        if (icnt > 0 && t < icnt)
+                            add_truncated_node(mg.children,
+                                truncated_note(off + (icnt - t), b.size()));
                     }
                     if (n > 0 && off + 7 > b.size() && off < b.size())
                         add_truncated_node(root.children, truncated_note(off + 7, b.size()));
