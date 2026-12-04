@@ -975,11 +975,11 @@ print("\n== A10 扩展业务 ID 显示名 ==")
 do
     local bids = {
         {0x00A4, "配电信息上报", "Distribution Info Report"},
-        {0x00B0, "存储采集扩展配置", "Storage Collect Ext Config"},
-        {0x00B1, "存储数据广播时规", "Storage Data Broadcast Schedule"},
-        {0x00B2, "存储数据同步配置", "Storage Data Sync Config"},
-        {0x00C1, "认证", "Authentication"},
-        {0x00CC, "存储 HRF 中继心跳", "Store HRF Relay Heartbeat"},
+        {0x00B0, "存储采集扩展配置（非标）", "Storage Collect Ext Config (non-standard)"},
+        {0x00B1, "存储数据广播时规（非标）", "Storage Data Broadcast Schedule (non-standard)"},
+        {0x00B2, "存储数据同步配置（非标）", "Storage Data Sync Config (non-standard)"},
+        {0x00C1, "认证（非标）", "Authentication (non-standard)"},
+        {0x00CC, "存储 HRF 中继心跳（非标）", "Store HRF Relay Heartbeat (non-standard)"},
     }
     for _, b in ipairs(bids) do
         local rec = run_dissector(dissector_fn, build_app_sof(b[1], {}))

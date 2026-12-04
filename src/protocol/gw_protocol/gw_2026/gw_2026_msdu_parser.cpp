@@ -135,8 +135,8 @@ static QString packet_id_name(quint16 id) {
     switch (static_cast<GW_2026_AppBid>(id)) {
         case GW_2026_AppBid::TERMINAL_METER_READING: return trl::L("终端主动抄表");
         case GW_2026_AppBid::ROUTER_METER_READING: return trl::L("路由主动抄表");
-        case GW_2026_AppBid::TERMINAL_CONCURRENT_METER_READING:
-        case GW_2026_AppBid::TERMINAL_CONCURRENT_METER_READING_EXT: return trl::L("终端主动并发抄表");
+        case GW_2026_AppBid::TERMINAL_CONCURRENT_METER_READING: return trl::L("终端主动并发抄表");
+        case GW_2026_AppBid::TERMINAL_CONCURRENT_METER_READING_EXT: return trl::L("终端主动并发抄表（非标）");
         case GW_2026_AppBid::TIME_SYNC: return trl::L("校时");
         case GW_2026_AppBid::UNIDIRECTIONAL_SERVICE: return trl::L("单向业务报文");
         case GW_2026_AppBid::COMM_TEST: return trl::L("通信测试");
@@ -159,12 +159,13 @@ static QString packet_id_name(quint16 id) {
         case GW_2026_AppBid::QUERY_ID_INFO: return trl::L("查询ID信息");
         case GW_2026_AppBid::PRECISE_TIME_SYNC: return trl::L("精准校时");
         case GW_2026_AppBid::DISTRIBUTION_INFO_REPORT: return trl::L("配电信息上报");
-        // 以下为 Python 已实现但"表 2"未单列的应用报文(扩展补充)
-        case GW_2026_AppBid::STORAGE_COLLECT_EXT_CONFIG: return trl::L("存储采集扩展配置");
-        case GW_2026_AppBid::STORAGE_DATA_BROADCAST_SCHEDULE: return trl::L("存储数据广播时规");
-        case GW_2026_AppBid::STORAGE_DATA_SYNC_CONFIG: return trl::L("存储数据同步配置");
-        case GW_2026_AppBid::AUTHENTICATION: return trl::L("认证");
-        case GW_2026_AppBid::STORE_HRF_RELAY_HEARTBEAT: return trl::L("存储 HRF 中继心跳");
+        // 以下为 Python 已实现但"表 2"未单列的应用报文(扩展补充)，其中六个 ID 为非标 ID
+        // （不在 HDC2.0 与 HDC1.0 中，用户 2026-12-05 06:57 确认），显示名加注"（非标）"
+        case GW_2026_AppBid::STORAGE_COLLECT_EXT_CONFIG: return trl::L("存储采集扩展配置（非标）");
+        case GW_2026_AppBid::STORAGE_DATA_BROADCAST_SCHEDULE: return trl::L("存储数据广播时规（非标）");
+        case GW_2026_AppBid::STORAGE_DATA_SYNC_CONFIG: return trl::L("存储数据同步配置（非标）");
+        case GW_2026_AppBid::AUTHENTICATION: return trl::L("认证（非标）");
+        case GW_2026_AppBid::STORE_HRF_RELAY_HEARTBEAT: return trl::L("存储 HRF 中继心跳（非标）");
         case GW_2026_AppBid::MINUTE_COLLECT_TASK_CONFIG: return trl::L("分钟采集任务配置");
         case GW_2026_AppBid::MINUTE_COLLECT_TASK_READ: return trl::L("分钟采集任务数据读取");
         case GW_2026_AppBid::MULTI_USER_AGGREGATE_FRAME: return trl::L("多用户应用聚合帧");
@@ -3648,6 +3649,7 @@ struct I18nReg {
         trl::register_en("终端主动抄表", "Terminal meter reading");
         trl::register_en("路由主动抄表", "Router meter reading");
         trl::register_en("终端主动并发抄表", "Terminal concurrent meter reading");
+        trl::register_en("终端主动并发抄表（非标）", "Terminal concurrent meter reading (non-standard)");
         trl::register_en("校时", "Time sync");
         trl::register_en("站点版本信息", "STA Version Info");
         trl::register_en("错误路由类型", "Incorrect Route");
@@ -3677,10 +3679,15 @@ struct I18nReg {
         trl::register_en("精准校时", "Precise time sync");
         trl::register_en("配电信息上报", "Distribution info report");
         trl::register_en("存储采集扩展配置", "Storage collection extended configuration");
+        trl::register_en("存储采集扩展配置（非标）", "Storage collection extended configuration (non-standard)");
         trl::register_en("存储数据广播时规", "Storage data broadcast schedule");
+        trl::register_en("存储数据广播时规（非标）", "Storage data broadcast schedule (non-standard)");
         trl::register_en("存储数据同步配置", "Storage data sync configuration");
+        trl::register_en("存储数据同步配置（非标）", "Storage data sync configuration (non-standard)");
         trl::register_en("认证", "Authentication");
+        trl::register_en("认证（非标）", "Authentication (non-standard)");
         trl::register_en("存储 HRF 中继心跳", "Store HRF relay heartbeat");
+        trl::register_en("存储 HRF 中继心跳（非标）", "Store HRF relay heartbeat (non-standard)");
         trl::register_en("(未实现)", "(Not implemented)");
         trl::register_en("管理/抄表端口", "Management / meter-reading port");
         trl::register_en("升级端口", "Upgrade port");
