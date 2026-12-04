@@ -167,6 +167,32 @@ int main(int argc, char** argv) {
         }
     }
 
+    // ── N-R2-5: 载波频段字典(4-1 表19) 11.963 / 6.103 文案 ──
+    // 关联确认(表44) byte15 bit5-7 = 载波频段;值为 6/0 时确认 4-1 表19 文案
+    {
+        QByteArray body(40, '\0');
+        set_bits(reinterpret_cast<quint8*>(body.data()), 15, 5, 3, 6);
+        const MsduInfo m = GW_2026_MsduParser::parse(mme_msdu(0x0001, body));
+        QVector<const MsduFieldNode*> cf;
+        collect(m.tree, QStringLiteral("CarrierFreq"), cf);
+        check("n-r2-5: 载波频段节点存在(值6)", cf.size() == 1);
+        if (cf.size() == 1) {
+            check("n-r2-5: 值6 文案=6 - 6.103-11.963MHz",
+                  cf[0]->value == QStringLiteral("6 - 6.103-11.963MHz"));
+        }
+    }
+    {
+        QByteArray body(40, '\0');
+        const MsduInfo m = GW_2026_MsduParser::parse(mme_msdu(0x0001, body));
+        QVector<const MsduFieldNode*> cf;
+        collect(m.tree, QStringLiteral("CarrierFreq"), cf);
+        check("n-r2-5: 载波频段节点存在(值0)", cf.size() == 1);
+        if (cf.size() == 1) {
+            check("n-r2-5: 值0 文案=0 - 1.953-11.963MHz",
+                  cf[0]->value == QStringLiteral("0 - 1.953-11.963MHz"));
+        }
+    }
+
     std::printf(g_fails ? "RESULT: %d FAIL\n" : "RESULT: ALL PASS\n", g_fails);
     return g_fails ? 1 : 0;
 }

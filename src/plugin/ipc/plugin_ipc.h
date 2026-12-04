@@ -29,7 +29,7 @@ constexpr int kApiVersion = 1;
 ///          v6:MpduInfo 增 mcs(无线 MCS)
 ///          v7:ParseResult 增 dissect_fields(插件通用字段树);MpduInfo 删死字段
 ///             pb_index/coord_option/ack_search_freq
-constexpr int kWireFormatVersion = 7;
+constexpr int kWireFormatVersion = 8;   // v8: MsduInfo::business_id u8→u16(与盘块 v21 同因)
 
 /// @brief QDataStream 序列化版本(双方必须一致)
 constexpr int kStreamVersion = QDataStream::Qt_6_5;

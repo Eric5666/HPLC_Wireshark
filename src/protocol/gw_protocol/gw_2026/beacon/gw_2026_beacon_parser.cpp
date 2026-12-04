@@ -324,7 +324,7 @@ MsduInfo GW_2026_BeaconParser::parse_beacon(const QByteArray& payload, bool is_r
     }
 
     // 管理区 = gb[mgmt_off : -4]:首字节 ItemNum,随后 head(1B)+len(1B)+内容。
-    // 依 表22 信标管理信息格式,集中展示为一个分组
+    // 依 表23 信标管理信息格式,集中展示为一个分组
     const int item_num_off = lite ? 12 : 16;
     if (gb.size() <= item_num_off + 1) return out;
     quint8 item_num = (quint8)gb[item_num_off];
@@ -359,7 +359,7 @@ MsduInfo GW_2026_BeaconParser::parse_beacon(const QByteArray& payload, bool is_r
         int abs0 = pos;  // 条目数据在 gb 中的绝对偏移(供高亮)
         pos += item_len;
 
-        // 条目头/条目长度显式成行(表22 信标管理信息格式):长度字段大小 0xC0-0xFF 为 2B,0x00-0xBF 为 1B
+        // 条目头/条目长度显式成行(表23 信标管理信息格式):长度字段大小 0xC0-0xFF 为 2B,0x00-0xBF 为 1B
         MsduFieldNode hd;
         hd.name      = QStringLiteral("ItemHead [8b]");
         hd.value     = QStringLiteral("0x%1 - %2 - %3")

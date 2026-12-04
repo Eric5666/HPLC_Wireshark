@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-TEST_FRAME_CATALOG 生成器 v2 —— 修 4 条:
+TEST_FRAME_CATALOG 生成器 v2（已停用 N-R2-2：产出物未纳入版本库，见 __main__ 守卫）—— 修 4 条:
  1) 按 rowspan/colspan 展开表格网格 (关键)
  2) 修跨字节解析: 区分「字节号」与「比特位」, 不再把比特位当字节号
  3) 过滤非帧表 (STF/LTF 频域序列等)
@@ -198,7 +198,8 @@ def main():
             out.append("| 行号 | 章节 |")
             out.append("|---|---|")
             for i, h in heads[:34]:
-                out.append(f"| L{i} | {re.sub(r'^#+\\s*','',h)[:80]} |")
+                title = re.sub(r'^#+\s*', '', h)[:80]
+                out.append(f"| L{i} | {title} |")
             out.append("")
         fs = frame_summary(tables)
         if fs:
@@ -262,4 +263,12 @@ def main():
 
 
 if __name__ == "__main__":
+    # N-R2-2: 本生成器已停用 —— 产出物 docs/TEST_FRAME_CATALOG.md 未纳入版本库，
+    # 其「四协议全帧类型清单」已由 unit_test 探针与 docs 内部表级对照取代。
+    # 直接运行会重新生成一个未入库的大文件并让文档指向落空，故默认拒绝；
+    # 确需重建时显式设置 GW2026_ENABLE_FRAME_CATALOG=1。
+    if os.environ.get("GW2026_ENABLE_FRAME_CATALOG") != "1":
+        print("gen_frame_catalog.py 已停用(N-R2-2)：不再生成 docs/TEST_FRAME_CATALOG.md；"
+              "确需重建请设置 GW2026_ENABLE_FRAME_CATALOG=1")
+        raise SystemExit(0)
     main()

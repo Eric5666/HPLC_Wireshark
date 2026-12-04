@@ -44,7 +44,7 @@
 
 | 脚本 | 产出 |
 |---|---|
-| `gen_frame_catalog.py` | `TEST_FRAME_CATALOG` —— 按 rowspan/colspan 展开表格网格，区分「字节号 / 比特位」，生成帧字段目录 |
+| `gen_frame_catalog.py` | `TEST_FRAME_CATALOG` —— 按 rowspan/colspan 展开表格网格，区分「字节号 / 比特位」，生成帧字段目录（**已停用 N-R2-2**：产出物未入库；确需重建请设 `GW2026_ENABLE_FRAME_CATALOG=1`） |
 | `gen_frame_crossref.py` | 跨协议帧类型对照表（南网 BPLC / HDC1.0 / HDC2.0 / 南网 SPLC 四协议横向） |
 | `gen_tier3_matrix.py` | 3 级帧型矩阵（覆盖四协议全部 MMe 语义，含层级/方向/四协议表号与标识） |
 

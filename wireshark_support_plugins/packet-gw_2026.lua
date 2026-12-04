@@ -762,7 +762,6 @@ f.rsvd = ProtoField.uint8 ("gw_2026.rsvd", T("保留", "Reserved"), base.HEX)
 -- 信标帧可变区域保留位 (字节11 bit3-7)
 f.beacon_vf_rsv = ProtoField.uint8 ("gw_2026.beacon.vf.rsv", T("保留", "Reserved"), base.HEX, nil, 0xF8)
 -- SACK 帧保留 (字节8 bit3-7 和 字节11)
-f.sack_rsv = ProtoField.uint8 ("gw_2026.sack.rsv", T("保留", "Reserved"), base.HEX)
 -- 协调帧保留 (字节12 bit0-3)
 f.coord_rsv = ProtoField.uint8 ("gw_2026.coord.rsv", T("保留", "Reserved"), base.HEX, nil, 0x0C)
 f.coord_option = ProtoField.uint8("gw_2026.coord.option", T("本网络无线Option模式", "RF Option"), base.DEC, nil, 0x03)
@@ -857,7 +856,7 @@ f.cpr_phase = ProtoField.uint8 ("gw_2026.cproxy_req.phase", T("站点相线", "S
 f.cpr_phase_alt1 = ProtoField.uint8 ("gw_2026.cproxy_req.phase_alt1", T("备选相位1", "Alternative Line 1"), base.DEC, phase_vals_unknown, 0x0C)
 f.cpr_phase_alt2 = ProtoField.uint8 ("gw_2026.cproxy_req.phase_alt2", T("备选相位2", "Alternative Line 2"), base.DEC, phase_vals_unknown, 0x30)
 
--- 代理变更确认 (表51-53)
+-- 代理变更确认 (表51-52)
 f.cpc_result = ProtoField.uint8 ("gw_2026.cproxy_cnf.result", T("结果", "Result"), base.DEC, cproxy_result_vals)
 -- L-7: 保留位渲染(按复核清单, 对齐 C++ 口径显示原始值)
 f.cpr_sta_tei_rsv = ProtoField.uint8 ("gw_2026.cproxy_req.sta_tei_rsv", T("保留(TEI高位)", "Reserved (TEI high)"), base.HEX, nil, 0xF0)
@@ -897,7 +896,7 @@ f.cpb_e2e_seq = ProtoField.uint32 ("gw_2026.cproxy_bmp.e2e_seq", T("端到端序
 f.cpb_path_seq = ProtoField.uint32 ("gw_2026.cproxy_bmp.path_seq", T("路径序号", "Path Sequence Number"), base.DEC)
 f.cpb_child_bmp = ProtoField.bytes ("gw_2026.cproxy_bmp.child_bmp", T("子站点位图", "Child STA Bitmap"), base.NONE)
 
--- 离线指示 (表54-56)
+-- 离线指示 (表54-55)
 f.li_reason = ProtoField.uint16 ("gw_2026.leave.reason", T("原因", "Reason"), base.DEC, leave_reason_vals)
 f.li_sta_cnt = ProtoField.uint16 ("gw_2026.leave.sta_cnt", T("站点总数", "STA Count"), base.DEC)
 f.li_delay = ProtoField.uint16 ("gw_2026.leave.delay", T("延迟时间(秒)", "Delay Time (s)"), base.DEC)
@@ -1016,7 +1015,17 @@ f.mme_bl_src_tei = ProtoField.uint16 ("gw_2026.mme.bl.src_tei", T("源 TEI", "So
 f.mme_bl_dst_tei = ProtoField.uint16 ("gw_2026.mme.bl.dst_tei", T("目的 TEI", "Destination TEI"), base.DEC)
 f.mme_bl_param = ProtoField.uint8 ("gw_2026.mme.bl.param", T("子载波分组大小/拒绝原因", "Subcarrier Group Size / Reject Reason"), base.DEC)
 f.mme_bl_subc_group = ProtoField.uint8 ("gw_2026.mme.bl.subc_group", T("子载波分组大小", "Subcarrier Group Size"), base.DEC, nil, 0x03)
-f.mme_bl_train_band = ProtoField.uint8 ("gw_2026.mme.bl.train_band", T("训练序列频段标识", "Training Sequence Frequency Band"), base.DEC, nil, 0x1C)
+-- 表98 训练序列频段标识(3bit,7 档)
+local train_band_vals = {
+    [0] = T("1.953~11.96 MHz", "1.953~11.96 MHz"),
+    [1] = T("2.441~5.615 MHz", "2.441~5.615 MHz"),
+    [2] = T("0.781~2.930 MHz", "0.781~2.930 MHz"),
+    [3] = T("保留", "Reserved"),
+    [4] = T("0.781~5.615 MHz", "0.781~5.615 MHz"),
+    [5] = T("0.781~11.96 MHz", "0.781~11.96 MHz"),
+    [6] = T("6.08~11.962 MHz", "6.08~11.962 MHz"),
+}
+f.mme_bl_train_band = ProtoField.uint8 ("gw_2026.mme.bl.train_band", T("训练序列频段标识", "Training Sequence Frequency Band"), base.DEC, train_band_vals, 0x1C)
 f.mme_bl_rsv = ProtoField.uint8 ("gw_2026.mme.bl.rsv", T("保留", "Reserved"), base.HEX, nil, 0xE0)
 f.mme_grp_rsv = ProtoField.bytes ("gw_2026.mme.grp.rsv", T("保留(64bit)", "Reserved (64bit)"), base.NONE)
 f.mme_grp_num = ProtoField.uint8 ("gw_2026.mme.grp.num", T("邻居个数(含本站)", "Neighbour Count (incl. self)"), base.DEC)
@@ -1091,6 +1100,8 @@ f.ce_table = ProtoField.bytes ("gw_2026.ce.table", T("SAT 表", "SAT Table"), ba
 -- 应用层报文 APP_BASE (msdu_type=48, 表 报文ID)
 f.app_port = ProtoField.uint8 ("gw_2026.app.port", T("端口号", "Port Number"), base.HEX, app_port_vals)
 f.app_packet_id = ProtoField.uint16 ("gw_2026.app.packet_id", T("报文ID(低12bit业务)", "Packet ID (Low 12-Bit Business)"), base.HEX, app_packet_id_vals)
+f.app_version = ProtoField.uint8 ("gw_2026.app.version", T("协议版本号 [6b]", "Protocol Version [6b]"), base.DEC, nil, 0x3F)
+f.app_hdr_len = ProtoField.uint8 ("gw_2026.app.hdr_len", T("报文头长度 [6b]", "Header Length [6b]"), base.DEC)
 f.app_security = ProtoField.uint8 ("gw_2026.app.security", T("安全机制(PacketID高4bit)", "Security Mechanism (PacketID High 4 Bits)"), base.HEX, app_security_vals)
 f.app_ctrl_word = ProtoField.uint8 ("gw_2026.app.ctrl_word", T("报文控制字", "Packet Control Word"), base.HEX)
 f.app_payload = ProtoField.bytes ("gw_2026.app.payload", T("应用层载荷(Payload)", "Application Payload"), base.NONE)
@@ -1155,7 +1166,7 @@ gw.fields = {
     f.mac_icv_calc, f.mac_icv_ok,
     f.media_phr_mcs, f.media_option, f.media_channel, f.media_is_rf,
     f.col_orig_dst, f.col_orig_src,
-    f.rsvd, f.beacon_vf_rsv, f.sack_rsv, f.coord_rsv,
+    f.rsvd, f.beacon_vf_rsv, f.coord_rsv,
     f.sh_version, f.sh_msgtype, f.sh_msdulen,
     f.sh_aggregate, f.sh_rsv1, f.sh_msdu_crc, f.sh_msdu_crc_ok,
     f.mgmt_mmtype, f.mgmt_resv,
@@ -1221,7 +1232,7 @@ gw.fields = {
     f.rfdl_nbr_brusnr, f.rfdl_grp_tei, f.rfdl_grp_size, f.rfdl_grp_bitmap,
     f.ce_bru_valid, f.ce_sat_len, f.ce_bru_snr, f.ce_sat_id, f.ce_sat_mode,
     f.ce_grp_size, f.ce_tmi, f.ce_gain, f.ce_table,
-    f.app_port, f.app_packet_id, f.app_security, f.app_ctrl_word, f.app_payload,
+    f.app_port, f.app_packet_id, f.app_security, f.app_ctrl_word, f.app_version, f.app_hdr_len, f.app_payload,
     f.bmp_byte,
 }
 
@@ -2172,7 +2183,8 @@ local function dissect_net_conflict(tvb, tree, off)
     local nid_sz = tvb(off+7, 1):uint()   -- 网络号字节宽度(表74 byte7)
     tree:add(f.ncr_nbr_cnt, tvb(off+6, 1))
     tree:add(f.ncr_nid_width, tvb(off+7, 1))
-    -- 表75:邻居网络条目 = 每条 NID 按 byte7 宽度字段取(1/2/3B 都对);nid_sz=0 不解析
+    -- 表75:邻居网络条目 = 每条 NID 按 byte7 宽度字段取(1/2/3B 都对)
+    -- nid_sz=0 不解析条目——owner 2026-12-04 裁定(选 B:与 C++ 口径一致)
     local p = off + 8
     for i = 0, cnt - 1 do
         if nid_sz == 0 or p + nid_sz > tvb:len() then break end
@@ -2473,7 +2485,7 @@ local function dissect_rfdl_ie_content(tree, tvb, pos, elen, ie_type, carrier)
                 tree:add(f.rfdl_attr_aging, tvb(pos+13, 1))
             end
         elseif ie_type == 1 then
-            -- 站点路由信息(表87): 每条 2B = 下一跳 TEI 12b + 路由类型 4b(bit4-7)
+            -- 站点路由信息(载波表60/无线表87): 每条 2B = 下一跳 TEI 12b + 路由类型 4b(bit4-7)
             local n = math.floor(elen / 2)
             for i = 0, n - 1 do
                 local p = pos + i * 2
@@ -2704,8 +2716,7 @@ local function dissect_bitloading_train(tvb, tree, off, is_reject)
         local group_size = read_bits(tvb, (off+3)*8, 2)
         local train_band = read_bits(tvb, (off+3)*8+2, 3)
         add_val(tree, f.mme_bl_subc_group, tvb, off+3, 1, group_size)
-        local it = tree:add(f.mme_bl_train_band, tvb(off+3, 1), train_band)
-        it:append_text(string.format(T(" (%d)", " (%d)"), train_band))
+        tree:add(f.mme_bl_train_band, tvb(off+3, 1), train_band)
         tree:add(f.mme_bl_rsv, tvb(off+3, 1))
         local git = tree:add(f.mme_bl_param, tvb(off+3, 1), group_size)
         git:append_text((group_size <= 3) and
@@ -3205,6 +3216,20 @@ function gw.dissector(tvb, pinfo, tree)
                 -- 应用层载荷 = MSDU 去掉 4 字节 APP_BASE
                 local app_payload_len = msdu_len - 4
                 if app_payload_len > 0 and msdu_off + 4 + app_payload_len <= mac_tvb:len() then
+                    -- 应用层报文头(HDC2.0-4.3 各报文格式表):byte0 bits0-5 协议版本号(应=1),
+                    -- byte0 bits6-7 + byte1 bits0-3 报文头长度(6bit,各表期望值不同)
+                    if app_payload_len >= 2 then
+                        local pl = msdu_off + 4
+                        local b0 = mac_tvb(pl, 1):uint()
+                        local b1 = mac_tvb(pl + 1, 1):uint()
+                        local ver = band(b0, 0x3F)
+                        local hlen = band(math.floor(b0 / 64), 0x03) + band(b1, 0x0F) * 4
+                        local vit = app_tree:add(f.app_version, mac_tvb(pl, 1), ver)
+                        if ver ~= 1 then
+                            vit:append_text(T(" (异常,规约应=1)", " (invalid, spec=1)"))
+                        end
+                        app_tree:add(f.app_hdr_len, mac_tvb(pl, 2), hlen)
+                    end
                     add_span(app_tree, f.app_payload, mac_tvb, msdu_off + 4, app_payload_len)
                 end
                 -- info 列追加报文 ID 说明(业务 ID 已掩低 12bit)

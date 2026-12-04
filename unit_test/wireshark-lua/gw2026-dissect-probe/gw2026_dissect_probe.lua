@@ -145,8 +145,15 @@ local function make_tree(records)
                 return function(_, _, _, text)
                     records[#records + 1] = {name = "expert", value = text}
                 end
-            elseif k == "append_text" or k == "set_text"
-                or k == "add_proto_expert_info" then
+            elseif k == "append_text" or k == "set_text" then
+                -- 记录到最近一条 record, 供文案断言 (原先为 no-op)
+                return function(_, text)
+                    local last = records[#records]
+                    if last and text ~= nil then
+                        last.append = (last.append or "") .. tostring(text)
+                    end
+                end
+            elseif k == "add_proto_expert_info" then
                 return function() end
             end
         end,
@@ -425,6 +432,18 @@ local function field_texts(records, name, idx)
     return nil
 end
 
+-- 字段 append_text 文案 (check_txt 同类断言用)
+local function field_append(records, name, idx)
+    local n = 0
+    for _, r in ipairs(records) do
+        if r.name == name then
+            n = n + 1
+            if n == (idx or 1) then return r.append end
+        end
+    end
+    return nil
+end
+
 -- 跑一次 dissector, 返回 records
 local capture_frames = {}
 local function run_dissector(dissector_fn, frame_bytes, encap)
@@ -518,7 +537,7 @@ do
 end
 
 -- ---- A3: 表73/74 网络号宽度可变 (mmtype 0x000A) ----
-print("\n== A3 表73/74 网络冲突上报: NID 宽度按 byte7 ==")
+print("\n== A3 表74/75 网络冲突上报: NID 宽度按 byte7 ==")
 do
     -- CCO MAC(6) + 邻居数(1)=2 + 宽度(1)=2 + NID0(2B LE) + NID1(2B LE)
     local body = hex("AA BB CC DD EE FF  02  02  78 56  21 43")
@@ -544,7 +563,7 @@ do
 end
 
 -- ---- A4: 表79 奇序号取位 (mmtype 0x000C) ----
-print("\n== A4 表79 过零NTB差分: 奇序号取高位 ==")
+print("\n== A4 表80 过零NTB差分: 奇序号取高位 ==")
 do
     -- MMe body: TEI(2) + total(1)=2 + ph1(1)=2 + ph2(1)=0 + ph3(1)=0 + base_ntb(4) + 差分(3)=23 61 45
     -- 口径(owner 2026-12-04 裁定):总数量只算差分,la+lb+lc = total → total=2 与 ph1=2 一致
@@ -557,7 +576,7 @@ do
 end
 
 -- ---- A5: 表78 相位游标隔离 (mmtype 0x000C) ----
-print("\n== A5 表78 相位游标隔离: 奇数条不跨相重叠 ==")
+print("\n== A5 表80 相位游标隔离: 奇数条不跨相重叠 ==")
 do
     -- ph1=1(奇) + ph2=1 → ph2 首条应从 byte1 高4 起(不共用 byte0)
     -- 差分 3B: 11 22 33 → ph1 diff=0x211, ph2 diff=0x332
@@ -662,6 +681,35 @@ do
     check("L-5 子[1] TEI=0x302", child[2], 0x302)
 end
 
+-- ---- L-5b: 表47 路由子表保留位 + 计数越界截断 ----
+print("\n== L-5b 表47 路由子表: 保留位与截断标注 ==")
+do
+    -- 直连[0] byte1 = link(bit4)=1 | 保留(bit5-7)=3 -> 0x70; 子站点 byte1 保留(bit4-7)=5 -> 0x50
+    local body = {}
+    for i = 1, 60 do body[i] = 0x00 end
+    body[41] = 0x01; body[42] = 0x00  -- 直连数=1
+    body[43] = 0x01; body[44] = 0x00  -- 代理数=1
+    body[49] = 0x01; body[50] = 0x70  -- 直连[0]: TEI=0x101, link=1, 保留=3
+    body[51] = 0x01; body[52] = 0x00  -- 代理[0]: TEI=0x201, link=0
+    body[53] = 0x01; body[54] = 0x00  -- 代理[0] 子站点数=1
+    body[55] = 0x01; body[56] = 0x50  -- 子[0]: TEI=0x301, 保留=5
+    local rec = run_dissector(dissector_fn, build_sof(0x0001, body))
+    check("L-5b 直连保留(bit5-7)=3", field_vals(rec, "gw_2026.assoc_cnf.route.rsv")[1], 3)
+    check("L-5b 子站点保留(bit4-7)=5", field_vals(rec, "gw_2026.assoc_cnf.route.pco_child_rsv")[1], 5)
+    check("L-5b 无截断标注", #field_vals(rec, "gw_2026.assoc_cnf.route.truncated"), 0)
+end
+do
+    -- 直连数声明 2, 实际只给 1 条(总长 50B) -> 直连表截断
+    local body = {}
+    for i = 1, 50 do body[i] = 0x00 end
+    body[41] = 0x02; body[42] = 0x00
+    body[49] = 0x01; body[50] = 0x01
+    local rec = run_dissector(dissector_fn, build_sof(0x0001, body))
+    local tr = field_vals(rec, "gw_2026.assoc_cnf.route.truncated")
+    check("L-5b 直连表越界有截断标注", #tr, 1)
+    check("L-5b 截断文案", (tostring(tr[1] or ""):find("截断", 1, true) ~= nil), true)
+end
+
 -- ---- P3: 表25 路由参数条目 6 字段 (信标条目 0x01) ----
 print("\n== P3 表25 路由参数条目: 6 字段 16+16+8+8+8+8 ==")
 do
@@ -719,7 +767,7 @@ do
 end
 
 -- ---- L-9/L-10: 设备类型枚举 + 厂商代码 ASCII (mmtype 0x0000 关联请求) ----
-print("\n== L-9/L-10 表40/41: 设备类型 + 厂商代码 ASCII ==")
+print("\n== L-9/L-10 表41/42: 设备类型 + 厂商代码 ASCII ==")
 do
     local body = {}
     for i = 1, 88 do body[i] = 0x00 end
@@ -734,7 +782,7 @@ do
 end
 
 -- ---- L-6: 表50 代理变更原因枚举 (mmtype 0x0003) ----
-print("\n== L-6 表50 代理变更原因/代理类型枚举 ==")
+print("\n== L-6 表50/表41 代理变更原因/代理类型枚举 ==")
 do
     local body = {}
     for i = 1, 24 do body[i] = 0x00 end
@@ -867,6 +915,81 @@ do
     local pid = field_vals(rec, "gw_2026.app.packet_id")
     local sec = field_vals(rec, "gw_2026.app.security")
     check("A7 0x1006 低12bit=0x006", pid[1], 0x006)
+    check("A7 0x1006 安全机制=1", sec[1], 1)
+end
+
+-- ---- A8: N-R3-10 bitloading byte3 拆位 + 拒绝文案 ----
+print("\n== A8 信道评估请求/拒绝: byte3 拆位与拒绝文案 (表98/99) ==")
+do
+    -- 表98 请求 4B: srcTEI(0,12) dstTEI(2,12) + byte3
+    -- byte3 = 组大小1(bit0-1) | 频段2(bit2-4) | 保留5(bit5-7) = 0xA9
+    local rec = run_dissector(dissector_fn, build_sof(0x0011, {0x23, 0x61, 0x45, 0xA9}))
+    check("A8 请求 源TEI=0x123", field_vals(rec, "gw_2026.mme.bl.src_tei")[1], 0x123)
+    check("A8 请求 目的TEI=0x456", field_vals(rec, "gw_2026.mme.bl.dst_tei")[1], 0x456)
+    check("A8 子载波分组大小=1", field_vals(rec, "gw_2026.mme.bl.subc_group")[1], 1)
+    check("A8 训练序列频段=2", field_vals(rec, "gw_2026.mme.bl.train_band")[1], 2)
+    check("A8 保留(bit5-7)=5", field_vals(rec, "gw_2026.mme.bl.rsv")[1], 5)
+    check_txt("A8 频段2 文案", field_texts(rec, "gw_2026.mme.bl.train_band"),
+        {"0.781~2.930 MHz", "0.781~2.930MHz"})
+    local ap = field_append(rec, "gw_2026.mme.bl.param") or ""
+    check("A8 组大小文案含 6 个子载波一组", ap:find("6 个子载波一组", 1, true) ~= nil, true)
+end
+do
+    -- 表99 拒绝: byte3 整字节 = 1 (节点正在评估)
+    local rec = run_dissector(dissector_fn, build_sof(0x0012, {0x23, 0x61, 0x45, 0x01}))
+    check("A8 拒绝原因字段=1", field_vals(rec, "gw_2026.mme.bl.param")[1], 1)
+    local ap = field_append(rec, "gw_2026.mme.bl.param") or ""
+    check("A8 拒绝文案=节点正在评估", ap:find("节点正在评估", 1, true) ~= nil, true)
+end
+
+-- ---- A9: m14 网络冲突 nid_sz=0 不解析条目 ----
+print("\n== A9 网络冲突宽度=0: 不解析邻居条目 (表74/75) ==")
+do
+    -- CCO MAC(6) + 邻居数=2 + 宽度=0 + 后续字节(宽度0下不得被当作 NID 消费)
+    local rec = run_dissector(dissector_fn, build_sof(0x000A,
+        {0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF, 0x02, 0x00, 0x78, 0x56, 0x21, 0x43}))
+    check("A9 宽度字段=0", field_vals(rec, "gw_2026.ncr.nid_width")[1], 0)
+    check("A9 邻居条目不解析", #field_vals(rec, "gw_2026.ncr.nbr_nid"), 0)
+end
+
+-- ---- A10: 扩展业务 ID 显示名 (m13) ----
+print("\n== A10 扩展业务 ID 显示名 ==")
+do
+    local bids = {
+        {0x00A4, "配电信息上报", "Distribution Info Report"},
+        {0x00B0, "存储采集扩展配置", "Storage Collect Ext Config"},
+        {0x00B1, "存储数据广播时规", "Storage Data Broadcast Schedule"},
+        {0x00B2, "存储数据同步配置", "Storage Data Sync Config"},
+        {0x00C1, "认证", "Authentication"},
+        {0x00CC, "存储 HRF 中继心跳", "Store HRF Relay Heartbeat"},
+    }
+    for _, b in ipairs(bids) do
+        local rec = run_dissector(dissector_fn, build_app_sof(b[1], {}))
+        check(string.format("A10 0x%04X 低12bit", b[1]),
+            field_vals(rec, "gw_2026.app.packet_id")[1], band(b[1], 0x0FFF))
+        check_txt(string.format("A10 0x%04X 显示名", b[1]),
+            field_texts(rec, "gw_2026.app.packet_id"), {b[2], b[3]})
+    end
+end
+
+-- ---- A11: N-R2-5 载波频段字典 11.963 / 6.103 ----
+print("\n== A11 载波频段字典 (4-1 表19): 11.963 / 6.103 ==")
+do
+    local body = {}
+    for i = 1, 40 do body[i] = 0x00 end
+    body[16] = 0xC0       -- byte15 bit5-7 = 6
+    local rec = run_dissector(dissector_fn, build_sof(0x0001, body))
+    check("A11 载波频段值=6", field_vals(rec, "gw_2026.assoc_cnf.carrier_band")[1], 6)
+    check_txt("A11 频段6 文案", field_texts(rec, "gw_2026.assoc_cnf.carrier_band"),
+        {"6.103~11.963MHz", "6.103~11.963 MHz"})
+end
+do
+    local body = {}
+    for i = 1, 40 do body[i] = 0x00 end
+    local rec = run_dissector(dissector_fn, build_sof(0x0001, body))
+    check("A11 载波频段值=0", field_vals(rec, "gw_2026.assoc_cnf.carrier_band")[1], 0)
+    check_txt("A11 频段0 文案", field_texts(rec, "gw_2026.assoc_cnf.carrier_band"),
+        {"1.953~11.963MHz", "1.953~11.963 MHz"})
 end
 
 -- 表字段独立造帧:不从待测插件复制位域布局。
