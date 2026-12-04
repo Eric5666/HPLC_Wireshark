@@ -528,7 +528,7 @@ int main(int argc, char** argv) {
         const MsduFieldNode* tlen = find_first(m.tree, QStringLiteral("响应数据整体长度"));
         check("t51: 响应数据整体长度", tlen && tlen->value == QString::number(total));
         QVector<const MsduFieldNode*> mtrs;
-        collect(m.tree, QStringLiteral("电表[0]响应"), mtrs);
+        collect(m.tree, QStringLiteral("电表[1]响应"), mtrs);
         check("t51: 电表0 响应组存在", mtrs.size() == 1);
         if (mtrs.size() == 1) {
             const MsduFieldNode* pt = find_first(mtrs[0]->children, QStringLiteral("协议类型"));
@@ -536,7 +536,7 @@ int main(int argc, char** argv) {
                   pt && pt->value == QStringLiteral("0 - DL/T 645—2007"));
             const MsduFieldNode* dt = find_first(mtrs[0]->children, QStringLiteral("设备类型"));
             check("t51: 电表0 设备 0-电表", dt && dt->value == QStringLiteral("0 - 电表"));
-            const MsduFieldNode* t0 = find_first(mtrs[0]->children, QStringLiteral("任务[0]响应"));
+            const MsduFieldNode* t0 = find_first(mtrs[0]->children, QStringLiteral("任务[1]响应"));
             check("t51: 电表0 任务0 组存在", t0 != nullptr);
             if (t0) {
                 const MsduFieldNode* rslt = find_first(t0->children, QStringLiteral("响应结果"));
@@ -551,12 +551,12 @@ int main(int argc, char** argv) {
             }
         }
         QVector<const MsduFieldNode*> mtrs1;
-        collect(m.tree, QStringLiteral("电表[1]响应"), mtrs1);
+        collect(m.tree, QStringLiteral("电表[2]响应"), mtrs1);
         check("t51: 电表1 响应组存在", mtrs1.size() == 1);
         if (mtrs1.size() == 1) {
             const MsduFieldNode* dt = find_first(mtrs1[0]->children, QStringLiteral("设备类型"));
             check("t51: 电表1 设备 1-模块", dt && dt->value == QStringLiteral("1 - 模块"));
-            const MsduFieldNode* t0 = find_first(mtrs1[0]->children, QStringLiteral("任务[0]响应"));
+            const MsduFieldNode* t0 = find_first(mtrs1[0]->children, QStringLiteral("任务[1]响应"));
             const MsduFieldNode* rslt = t0 ? find_first(t0->children, QStringLiteral("响应结果")) : nullptr;
             check("t51: 电表1 任务0 结果 1-任务不存在(后无数据项)",
                   rslt && rslt->value == QStringLiteral("1 - 任务不存在"));
@@ -607,7 +607,7 @@ int main(int argc, char** argv) {
         check("t51c: 压缩标注含 LZ4算法",
               zdata && zdata->value.contains(QStringLiteral("LZ4算法")));
         check("t51c: 压缩载荷不做电表深解析",
-              find_first(m.tree, QStringLiteral("电表[0]响应")) == nullptr);
+              find_first(m.tree, QStringLiteral("电表[1]响应")) == nullptr);
         const MsduFieldNode* crcN = find_first(m.tree, QStringLiteral("CRC16校验"));
         check("t51c: CRC16 OK(压缩帧同样校验)",
               crcN && crcN->value.contains(QStringLiteral("OK")));
@@ -641,9 +641,9 @@ int main(int argc, char** argv) {
             const MsduFieldNode* ic = find_first(mgs[0]->children, QStringLiteral("数据项个数"));
             check("t53: 数据项个数 2", ic && ic->value == QStringLiteral("2"));
             const MsduFieldNode* id1 = find_first(mgs[0]->children, QStringLiteral("数据项标识1"));
-            check("t53: 数据项标识1 15", id1 && id1->value == QStringLiteral("15"));
+            check("t53: 数据项标识1 0f(hex)", id1 && id1->value == QStringLiteral("0f"));
             const MsduFieldNode* id2 = find_first(mgs[0]->children, QStringLiteral("数据项标识2"));
-            check("t53: 数据项标识2 30", id2 && id2->value == QStringLiteral("30"));
+            check("t53: 数据项标识2 1e(hex)", id2 && id2->value == QStringLiteral("1e"));
         }
         const MsduFieldNode* rsv53 = find_first(m.tree, QStringLiteral("保留 [3b](byte1 bit5-7)"));
         check("t53: 表53 byte1 bit5-7 保留=6", rsv53 && rsv53->value == QStringLiteral("6"));
@@ -681,7 +681,7 @@ int main(int argc, char** argv) {
         const MsduFieldNode* crcN = find_first(m.tree, QStringLiteral("CRC16校验"));
         check("t55: CRC16 OK", crcN && crcN->value.contains(QStringLiteral("OK")));
         QVector<const MsduFieldNode*> mtrs;
-        collect(m.tree, QStringLiteral("电表[0]响应"), mtrs);
+        collect(m.tree, QStringLiteral("电表[1]响应"), mtrs);
         check("t55: 电表0 响应组存在", mtrs.size() == 1);
         if (mtrs.size() == 1) {
             const MsduFieldNode* pt = find_first(mtrs[0]->children, QStringLiteral("协议类型"));
@@ -866,8 +866,10 @@ int main(int argc, char** argv) {
         quint8* p = reinterpret_cast<quint8*>(b.data());
         set_bits(p, 0, 6, 6, 5);
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E6, b));
-        check("r4: 报文头长度异常节点",
-              find_first(m.tree, QStringLiteral("(报文头长度异常)")) != nullptr);
+        const MsduFieldNode* hl = find_first(m.tree, QStringLiteral("报文头长度"));
+        check("r4: 报文头长度异常内联标注",
+              hl && hl->value == QStringLiteral("5 (异常,规约应为 2)")
+              && find_first(m.tree, QStringLiteral("(报文头长度异常)")) == nullptr);
     }
     // 响应数据整体长度异常(0x00E7 上行: 声明 99, 实际 8)
     {
@@ -878,8 +880,9 @@ int main(int argc, char** argv) {
         p[12] = char(99);
         p[21] = 0;
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E7, b));
-        check("r4: 响应数据整体长度异常节点",
-              find_first(m.tree, QStringLiteral("(响应数据整体长度异常)")) != nullptr);
+        const MsduFieldNode* rl = find_first(m.tree, QStringLiteral("响应数据整体长度"));
+        check("r4: 响应数据整体长度异常内联标注",
+              rl && rl->value.startsWith(QStringLiteral("99 (异常,实际 ")));
     }
     // BCD 非法半字节(0x00E6 门限值 0xFF 0xFF)
     {
@@ -904,7 +907,7 @@ int main(int argc, char** argv) {
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E7, b));
         check("r4: 恰好铺满不误报截断",
               find_first(m.tree, QStringLiteral("(消息截断)")) == nullptr);
-        check("r4: 任务0 存在", find_first(m.tree, QStringLiteral("任务[0]响应")) != nullptr);
+        check("r4: 任务0 存在", find_first(m.tree, QStringLiteral("任务[1]响应")) != nullptr);
     }
     // 电表后残留字节 -> 截断标注
     {
@@ -929,10 +932,11 @@ int main(int argc, char** argv) {
         set_bits(p, 4, 0, 16, 0x1234);
         p[6] = 0x68; p[7] = 0xAA; p[8] = 0x55; p[9] = 0x16;
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x0005, b));
-        const MsduFieldNode* an = find_first(m.tree, QStringLiteral("(报文头长度异常)"));
-        check("r4b: 0x0005 头长非 6 异常节点", an != nullptr);
-        check("r4b: 0x0005 头长异常值=0(规约应为 6)",
-              an && an->value == QStringLiteral("0 (规约应为 6)"));
+        const MsduFieldNode* an = find_first(m.tree, QStringLiteral("报文头长度"));
+        check("r4b: 0x0005 头长非 6 无独立异常节点",
+              find_first(m.tree, QStringLiteral("(报文头长度异常)")) == nullptr);
+        check("r4b: 0x0005 头长异常内联=0(规约应为 6)",
+              an && an->value == QStringLiteral("0 (异常,规约应为 6)"));
     }
     // 0x0005 体不足 6B -> 截断节点(期望 6, 实际 5)
     {
@@ -951,10 +955,11 @@ int main(int argc, char** argv) {
         p[1] = 0x30;                   // 方向位=1 上行;确认位=1 确认;头长字段保持 0
         set_bits(p, 2, 0, 16, 0x55AA); // 报文序号
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x0020, b));
-        const MsduFieldNode* an = find_first(m.tree, QStringLiteral("(报文头长度异常)"));
-        check("r4b: 0x0020 头长非 4 异常节点", an != nullptr);
-        check("r4b: 0x0020 头长异常值=0(规约应为 4)",
-              an && an->value == QStringLiteral("0 (规约应为 4)"));
+        const MsduFieldNode* an = find_first(m.tree, QStringLiteral("报文头长度"));
+        check("r4b: 0x0020 头长非 4 无独立异常节点",
+              find_first(m.tree, QStringLiteral("(报文头长度异常)")) == nullptr);
+        check("r4b: 0x0020 头长异常内联=0(规约应为 4)",
+              an && an->value == QStringLiteral("0 (异常,规约应为 4)"));
     }
     // 0x0005 声明长度小于余量 -> (转发数据长度与余量不符)节点
     {
@@ -966,10 +971,11 @@ int main(int argc, char** argv) {
         set_bits(p, 4, 0, 16, 0x1234);
         p[6] = 0x68; p[7] = 0xAA; p[8] = 0x55; p[9] = 0x16;
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x0005, b));
-        const MsduFieldNode* an = find_first(m.tree, QStringLiteral("(转发数据长度与余量不符)"));
-        check("r4b: 0x0005 声明长度小于余量异常节点", an != nullptr);
-        check("r4b: 0x0005 长度不符值=2(实际余量 4)",
-              an && an->value == QStringLiteral("2 (实际余量 4)"));
+        const MsduFieldNode* an = find_first(m.tree, QStringLiteral("转发数据长度"));
+        check("r4b: 0x0005 声明长度小于余量无独立异常节点",
+              find_first(m.tree, QStringLiteral("(转发数据长度与余量不符)")) == nullptr);
+        check("r4b: 0x0005 长度不符内联=2(实际余量 4)",
+              an && an->value == QStringLiteral("2 (异常,实际余量 4)"));
     }
     // 0x00E2 下行数据项个数超限(n=17): 超限节点 + 只解析前 16 项
     {
@@ -979,10 +985,11 @@ int main(int argc, char** argv) {
         p[15] = 17;                    // 数据项个数 n=17(表42 注2 最大 16)
         for (int i = 0; i < 17; ++i) p[16 + i * 5 + 4] = quint8(i + 1);  // 各回复长度
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E2, b));
-        const MsduFieldNode* an = find_first(m.tree, QStringLiteral("(数据项个数超限)"));
-        check("r4b: 0x00E2 数据项个数超限节点", an != nullptr);
-        check("r4b: 0x00E2 超限值=17(规约最大 16)",
-              an && an->value == QStringLiteral("17 (规约最大 16)"));
+        const MsduFieldNode* an = find_first(m.tree, QStringLiteral("数据项个数n"));
+        check("r4b: 0x00E2 数据项个数超限无独立节点",
+              find_first(m.tree, QStringLiteral("(数据项个数超限)")) == nullptr);
+        check("r4b: 0x00E2 超限内联=17(规约最大 16)",
+              an && an->value == QStringLiteral("17 (异常,规约最大 16)"));
         QVector<const MsduFieldNode*> items;
         collect(m.tree, QStringLiteral("数据项["), items);
         check("r4b: 0x00E2 超限后仍解析 16 数据项", items.size() == 16);
@@ -994,10 +1001,11 @@ int main(int argc, char** argv) {
         set_bits(p, 0, 6, 6, 10);      // 报文头长度 = 10
         set_bits(p, 1, 4, 4, 5);       // byte1 bit4-7 保留 = 5
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E2, b));
-        const MsduFieldNode* an = find_first(m.tree, QStringLiteral("(报文头长度异常)"));
-        check("r4b: 0x00E2 头长非 16/15 异常节点", an != nullptr);
-        check("r4b: 0x00E2 头长异常值=10(应为 16/15 之一)",
-              an && an->value == QStringLiteral("10 (应为 16/15 之一)"));
+        const MsduFieldNode* an = find_first(m.tree, QStringLiteral("报文头长度"));
+        check("r4b: 0x00E2 头长非 16/15 无独立异常节点",
+              find_first(m.tree, QStringLiteral("(报文头长度异常)")) == nullptr);
+        check("r4b: 0x00E2 头长异常内联=10(规约应为 16/15)",
+              an && an->value == QStringLiteral("10 (异常,规约应为 16/15)"));
         check("r4b: 0x00E2 头长不符无保留节点",
               find_first(m.tree, QStringLiteral("保留 [4b](byte1 bit4-7)")) == nullptr);
     }
@@ -1092,7 +1100,7 @@ int main(int argc, char** argv) {
         check("r5: 0x0005 dlen LSB-first==20", dlen && dlen->value == QStringLiteral("20"));
         check("r5: 0x0005 dlen 与余量一致不误报截断",
               find_first(m.tree, QStringLiteral("(消息截断)")) == nullptr
-              && find_first(m.tree, QStringLiteral("(转发数据长度与余量不符)")) == nullptr);
+              && !find_first(m.tree, QStringLiteral("转发数据长度"))->value.contains(QStringLiteral("异常")));
     }
     // 0x00E7 读取上行:电表0 任务成功(1 数据项) + 电表1 byte0=0x00(645 电表)→ 不得被吞为数据项
     {
@@ -1120,15 +1128,15 @@ int main(int argc, char** argv) {
         }
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E7, b));
         QVector<const MsduFieldNode*> m0s, m1s;
-        collect(m.tree, QStringLiteral("电表[0]响应"), m0s);
-        collect(m.tree, QStringLiteral("电表[1]响应"), m1s);
+        collect(m.tree, QStringLiteral("电表[1]响应"), m0s);
+        collect(m.tree, QStringLiteral("电表[2]响应"), m1s);
         check("r5: 多电表 电表0 无数据项2", m0s.size() == 1
               && find_first(m0s[0]->children, QStringLiteral("数据项2长度")) == nullptr);
         const MsduFieldNode* tc = m1s.size() == 1
             ? find_first(m1s[0]->children, QStringLiteral("任务个数")) : nullptr;
         check("r5: 多电表 电表1 任务个数 1", tc && tc->value == QStringLiteral("1"));
         const MsduFieldNode* t0 = m1s.size() == 1
-            ? find_first(m1s[0]->children, QStringLiteral("任务[0]响应")) : nullptr;
+            ? find_first(m1s[0]->children, QStringLiteral("任务[1]响应")) : nullptr;
         const MsduFieldNode* rs = t0 ? find_first(t0->children, QStringLiteral("响应结果")) : nullptr;
         check("r5: 多电表 电表1 任务0 结果 1", rs && rs->value == QStringLiteral("1 - 任务不存在"));
         check("r5: 多电表 不误报截断", find_first(m.tree, QStringLiteral("(消息截断)")) == nullptr);
@@ -1157,7 +1165,7 @@ int main(int argc, char** argv) {
         const MsduFieldNode* dc = find_first(m.tree, QStringLiteral("数据内容"));
         check("r5: 0x00E3 上行数据内容按长度定界", dc && dc->value == QStringLiteral("aa bb"));
         check("r5: 0x00E3 上行数据长度不符标注",
-              find_first(m.tree, QStringLiteral("(数据长度与余量不符)")) != nullptr);
+              find_first(m.tree, QStringLiteral("数据长度 [16b]"))->value == QStringLiteral("2 (异常,实际余量 5)"));
         check("r5: 0x00E3 方向位节点", find_first(m.tree, QStringLiteral("方向位")) != nullptr);
     }
     // 0x00E8 下行方向位节点
@@ -1265,6 +1273,64 @@ int main(int argc, char** argv) {
         char nm[96];
         std::snprintf(nm, sizeof nm, "r7: 0x00E3 %s截断时 byte1 保留仍显示=7", up ? "上行" : "下行");
         check(nm, r && r->value == QStringLiteral("7"));
+    }
+
+    // ── r8: 值解释风格统一(异常内联 / 1 基编号 / 标识 hex / 单位不丢 / 8bit 两位 hex) ──
+    {
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x0011, QByteArray(2, 0)));
+        const MsduFieldNode* pn = find_first(m.tree, QStringLiteral("PortNum"));
+        check("r8: PortNum 两位 hex", pn && pn->value.startsWith(QStringLiteral("0x11 - ")));
+        const MsduFieldNode* cw = find_first(m.tree, QStringLiteral("PacketCtrWord"));
+        check("r8: PacketCtrWord 两位 hex", cw && cw->value == QStringLiteral("0x00"));
+    }
+    {
+        // 协议版本号异常内联(版本 0)
+        QByteArray b(4, 0);
+        set_bits(reinterpret_cast<quint8*>(b.data()), 0, 6, 6, 2);
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E6, b));
+        const MsduFieldNode* v = find_first(m.tree, QStringLiteral("协议版本号"));
+        check("r8: 协议版本号异常内联", v && v->value == QStringLiteral("0 (异常,规约应为 1)"));
+    }
+    {
+        // 0x00E7 未知报文头长度 → 报文头长度值内联,不另起节点
+        QByteArray b(16, 0);
+        quint8* p = reinterpret_cast<quint8*>(b.data());
+        p[0] = 0x01; set_bits(p, 0, 6, 6, 9);
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E7, b));
+        const MsduFieldNode* hl = find_first(m.tree, QStringLiteral("报文头长度"));
+        check("r8: 0x00E7 未知头长内联", hl && hl->value == QStringLiteral("9 (异常,规约应为 6/15/4/14)"));
+    }
+    {
+        // 0x00E2 数据项个数 n=17 超限 → 内联;数据项编号 1 基
+        QByteArray b(16 + 5, 0);
+        quint8* p = reinterpret_cast<quint8*>(b.data());
+        p[0] = 0x01; set_bits(p, 0, 6, 6, 16);
+        p[15] = 17;
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E2, b));
+        const MsduFieldNode* n = find_first(m.tree, QStringLiteral("数据项个数n"));
+        check("r8: 数据项个数超限内联", n && n->value == QStringLiteral("17 (异常,规约最大 16)"));
+        check("r8: 数据项编号 1 基", find_exact(m.tree, QStringLiteral("数据项[1]")) != nullptr
+                                    && find_exact(m.tree, QStringLiteral("数据项[0]")) == nullptr);
+    }
+    {
+        // 0x00E7 设置下行 被动采集:采集周期仍带 [15s]
+        QByteArray b(16, 0);
+        quint8* p = reinterpret_cast<quint8*>(b.data());
+        p[0] = 0x01; set_bits(p, 0, 6, 6, 6);
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E7, b));
+        const MsduFieldNode* c = find_first(m.tree, QStringLiteral("采集周期"));
+        check("r8: 被动采集 采集周期保留单位",
+              c && c->name == QStringLiteral("采集周期 [15s]")
+                && c->value.startsWith(QStringLiteral("0 (")));
+    }
+    {
+        // 0x00E5 聚合帧编号 1 基
+        QByteArray b(4 + 6 + 2 + 1, 0);
+        quint8* p = reinterpret_cast<quint8*>(b.data());
+        p[0] = 0x01; set_bits(p, 0, 6, 6, 4); p[3] = 1; p[10] = 1;
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E5, b));
+        check("r8: 聚合帧编号 1 基", find_exact(m.tree, QStringLiteral("聚合帧[1]")) != nullptr
+                                    && find_exact(m.tree, QStringLiteral("聚合帧[0]")) == nullptr);
     }
 
     std::printf(g_fails ? "RESULT: %d FAIL\n" : "RESULT: ALL PASS\n", g_fails);

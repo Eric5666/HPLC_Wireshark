@@ -1126,7 +1126,6 @@ f.app_byte1_rsv4 = ProtoField.uint8 ("gw_2026.app.byte1_rsv4", T("保留 [4b](by
 f.app_byte1_rsv3 = ProtoField.uint8 ("gw_2026.app.byte1_rsv3", T("保留 [3b](byte1 bit5-7)", "Reserved [3b] (byte1 bit5-7)"), base.DEC, nil, 0xE0)
 f.app_byte1_rsv2 = ProtoField.uint8 ("gw_2026.app.byte1_rsv2", T("保留 [2b](byte1 bit6-7)", "Reserved [2b] (byte1 bit6-7)"), base.DEC, nil, 0xC0)
 f.app_comp_flag = ProtoField.uint8 ("gw_2026.app.comp_flag", T("数据压缩标志 [3b](byte1 bit5-7)", "Data Compression Flag [3b] (byte1 bit5-7)"), base.DEC, app_comp_vals, 0xE0)
-f.app_hdr_len_anomaly = ProtoField.string ("gw_2026.app.hdr_len_anomaly", T("(报文头长度异常)", "(Header Length Anomaly)"))
 f.app_security = ProtoField.uint8 ("gw_2026.app.security", T("安全机制(PacketID高4bit)", "Security Mechanism (PacketID High 4 Bits)"), base.HEX, app_security_vals)
 f.app_ctrl_word = ProtoField.uint8 ("gw_2026.app.ctrl_word", T("报文控制字", "Packet Control Word"), base.HEX)
 f.app_payload = ProtoField.bytes ("gw_2026.app.payload", T("应用层载荷(Payload)", "Application Payload"), base.NONE)
@@ -1258,7 +1257,7 @@ gw.fields = {
     f.ce_bru_valid, f.ce_sat_len, f.ce_bru_snr, f.ce_sat_id, f.ce_sat_mode,
     f.ce_grp_size, f.ce_tmi, f.ce_gain, f.ce_table,
     f.app_port, f.app_packet_id, f.app_business_id, f.app_security, f.app_ctrl_word, f.app_version, f.app_hdr_len, f.app_payload,
-    f.app_dir_bit, f.app_ack_bit, f.app_byte1_rsv4, f.app_byte1_rsv3, f.app_byte1_rsv2, f.app_comp_flag, f.app_hdr_len_anomaly,
+    f.app_dir_bit, f.app_ack_bit, f.app_byte1_rsv4, f.app_byte1_rsv3, f.app_byte1_rsv2, f.app_comp_flag,
     f.bmp_byte,
 }
 
@@ -3261,12 +3260,12 @@ function gw.dissector(tvb, pinfo, tree)
                         local hlen = band(math.floor(b0 / 64), 0x03) + band(b1, 0x0F) * 4
                         local vit = app_tree:add(f.app_version, mac_tvb(pl, 1), ver)
                         if ver ~= 1 then
-                            vit:append_text(T(" (异常,规约应=1)", " (invalid, spec=1)"))
+                            vit:append_text(T(" (异常,规约应为 1)", " (invalid, spec 1)"))
                         end
-                        app_tree:add(f.app_hdr_len, mac_tvb(pl, 2), hlen)
+                        local hit = app_tree:add(f.app_hdr_len, mac_tvb(pl, 2), hlen)
                         local dir_bit = band(b1, 0x10) / 16
                         local expect = nil       -- 报文头长度期望值(nil=无规约期望值,不校验)
-                        local expect_txt = nil   -- 异常文案期望值写法(多值时用,如 "6/15/4/14 之一")
+                        local expect_txt = nil   -- 异常文案期望值写法(多值时用,如 "6/15/4/14")
                         if business_id == 0x0005 then
                             -- HDC2.0-4.3 表57:byte1 bit4-7 保留
                             add_val(app_tree, f.app_byte1_rsv4, mac_tvb, pl + 1, 1, band(b1, 0xF0) / 16)
@@ -3286,7 +3285,7 @@ function gw.dissector(tvb, pinfo, tree)
                             elseif hlen == 15 then
                                 add_val(app_tree, f.app_byte1_rsv4, mac_tvb, pl + 1, 1, band(b1, 0xF0) / 16)
                                 expect = 15
-                            else expect_txt = T("16 或 15", "16 or 15") end
+                            else expect_txt = "16/15" end
                         elseif business_id == 0x00E3 then
                             -- HDC2.0-4.3 表44/45:byte1 bit4 方向位,bit5-7 保留
                             add_val(app_tree, f.app_dir_bit, mac_tvb, pl + 1, 1, dir_bit)
@@ -3321,7 +3320,7 @@ function gw.dissector(tvb, pinfo, tree)
                                 add_val(app_tree, f.app_comp_flag, mac_tvb, pl + 1, 1, band(b1, 0xE0) / 32)
                                 expect = 14
                             else
-                                expect_txt = T("6/15/4/14 之一", "6/15/4/14")
+                                expect_txt = "6/15/4/14"
                             end
                         elseif business_id == 0x00E8 then
                             -- HDC2.0-4.3 表53 下行:byte1 bit4 方向位(0=下行),bit5-7 保留;
@@ -3335,13 +3334,11 @@ function gw.dissector(tvb, pinfo, tree)
                                 expect = 12
                             end
                         end
-                        -- 报文头长度与期望值不符时追加异常节点(防御性标注,不影响后续字段)
+                        -- 报文头长度与期望值不符时在该字段后内联标注(与 C++ annotate_field 同口径,不另起节点)
                         if expect ~= nil and hlen ~= expect then
-                            app_tree:add(f.app_hdr_len_anomaly, mac_tvb(pl, 2),
-                                string.format("%d", hlen) .. T(" (规约应为 ", " (expected ") .. tostring(expect) .. ")")
+                            hit:append_text(T(" (异常,规约应为 ", " (invalid, spec ") .. tostring(expect) .. ")")
                         elseif expect_txt ~= nil then
-                            app_tree:add(f.app_hdr_len_anomaly, mac_tvb(pl, 2),
-                                string.format("%d", hlen) .. T(" (应为 ", " (expected one of ") .. expect_txt .. ")")
+                            hit:append_text(T(" (异常,规约应为 ", " (invalid, spec ") .. expect_txt .. ")")
                         end
                     end
                     add_span(app_tree, f.app_payload, mac_tvb, msdu_off + 4, app_payload_len)

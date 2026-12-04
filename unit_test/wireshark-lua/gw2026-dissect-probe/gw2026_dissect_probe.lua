@@ -105,7 +105,7 @@ end
 -- =========================================================================
 -- Tree stub (记录型): tree:add 记录 (field_name, value, range_len)
 -- =========================================================================
-local function make_tree(records)
+local function make_tree(records, own)
     local t = {}
     setmetatable(t, {
         __index = function(_, k)
@@ -135,9 +135,11 @@ local function make_tree(records)
                         else
                             v = (v == nil) and b or v   -- add(field, value) 简化形式
                         end
-                        records[#records + 1] = { name = a.__fname, value = v, rlen = rlen,
+                        local rec = { name = a.__fname, value = v, rlen = rlen,
                             text = (a.__vals and a.__vals[v] ~= nil) and a.__vals[v] or nil }
-                        return make_tree(records)       -- 字段 add 返回值可能被 append_text
+                        records[#records + 1] = rec
+                        -- 字段 add 返回值可能被 append_text:绑定到本条 record(与 Wireshark TreeItem 语义一致)
+                        return make_tree(records, rec)
                     end
                     return make_tree(records)
                 end
@@ -148,7 +150,7 @@ local function make_tree(records)
             elseif k == "append_text" or k == "set_text" then
                 -- 记录到最近一条 record, 供文案断言 (原先为 no-op)
                 return function(_, text)
-                    local last = records[#records]
+                    local last = own or records[#records]
                     if last and text ~= nil then
                         last.append = (last.append or "") .. tostring(text)
                     end
@@ -1027,7 +1029,7 @@ do
     local rec = run_dissector(dissector_fn, build_app_sof(0x0005,
         {0x81, 0x91, 0x03, 0x04, 0x12, 0x34, 0x68, 0xAA, 0x55, 0x16}))
     check("A12 表57 保留(bit4-7)=9", field_vals(rec, "gw_2026.app.byte1_rsv4")[1], 9)
-    check("A12 表57 头长=6 无异常节点", #field_vals(rec, "gw_2026.app.hdr_len_anomaly"), 0)
+    check("A12 表57 头长=6 无异常标注", field_append(rec, "gw_2026.app.hdr_len") == nil or not tostring(field_append(rec, "gw_2026.app.hdr_len")):find("异常", 1, true), true)
 end
 do
     -- 0x00E8 表53 下行: hlen=4, 方向位=0 下行, 保留(bit5-7)=6; byte0=0x01, byte1=0xC1
@@ -1045,8 +1047,8 @@ end
 do
     -- 0x0020 表16: hlen=5(规约应为 4) -> 报文头长度异常节点; byte0=0x41, byte1=0x01
     local rec = run_dissector(dissector_fn, build_app_sof(0x0020, {0x41, 0x01, 0xAA, 0x55}))
-    check_txt("A12 报文头长度异常文案", field_vals(rec, "gw_2026.app.hdr_len_anomaly")[1],
-        {"5 (规约应为 4)", "5 (expected 4)"})
+    check_substr("A12 报文头长度异常内联", field_append(rec, "gw_2026.app.hdr_len"),
+        {" (异常,规约应为 4)", " (invalid, spec 4)"})
 end
 do
     -- 表98 训练序列频段 7 号档=保留: byte3=0x1D(组大小 1 + 频段 7 + 保留 0)
@@ -1063,8 +1065,8 @@ do
     body[1] = 0x81; body[2] = 0x52
     local rec = run_dissector(dissector_fn, build_app_sof(0x00E2, body))
     check("A12 0x00E2 头长不符无保留节点", #field_vals(rec, "gw_2026.app.byte1_rsv4"), 0)
-    check_txt("A12 0x00E2 头长异常文案", field_vals(rec, "gw_2026.app.hdr_len_anomaly")[1],
-        {"10 (应为 16 或 15)", "10 (expected one of 16 or 15)"})
+    check_substr("A12 0x00E2 头长异常内联", field_append(rec, "gw_2026.app.hdr_len"),
+        {" (异常,规约应为 16/15)", " (invalid, spec 16/15)"})
 end
 
 -- 表字段独立造帧:不从待测插件复制位域布局。
