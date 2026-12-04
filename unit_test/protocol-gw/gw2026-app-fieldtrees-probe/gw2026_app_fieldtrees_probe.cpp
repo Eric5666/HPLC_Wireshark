@@ -1214,6 +1214,59 @@ int main(int argc, char** argv) {
         check("r6: 0x0020 无上行格式标注", find_first(m.tree, QStringLiteral("上行报文格式")) == nullptr);
     }
 
+    // ── r7: 字段树展示顺序/命名(保留位核对后修复) ──
+    {
+        // APP 头:安全机制紧跟 PacketID(它是 PacketID 高 4bit)
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x2004, QByteArray(2, 0)));
+        const MsduFieldNode* app = find_first(m.tree, QStringLiteral("APP"));
+        int ip = -1, is = -1;
+        if (app) for (int i = 0; i < app->children.size(); ++i) {
+            if (app->children[i].name.startsWith(QStringLiteral("PacketID"))) ip = i;
+            if (app->children[i].name.startsWith(QStringLiteral("安全机制"))) is = i;
+        }
+        check("r7: 安全机制紧跟 PacketID", ip >= 0 && is == ip + 1);
+    }
+    {
+        // 0x00E5:保留 [8b] 标注 byte2
+        QByteArray b(4, 0);
+        quint8* p = reinterpret_cast<quint8*>(b.data());
+        p[0] = 0x01; set_bits(p, 0, 6, 6, 4); p[2] = 0xA5; p[3] = 0;
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E5, b));
+        const MsduFieldNode* r = find_exact(m.tree, QStringLiteral("保留 [8b](byte2)"));
+        check("r7: 0x00E5 保留 [8b](byte2)=165", r && r->value == QStringLiteral("165"));
+    }
+    for (int up = 0; up < 2; ++up) {
+        // 0x00E3:byte1 bit5-7 保留紧跟方向位、排在报文序号之前
+        QByteArray b(up ? 23 : 20, 0);
+        quint8* p = reinterpret_cast<quint8*>(b.data());
+        p[0] = 0x01; set_bits(p, 0, 6, 6, up ? 23 : 20);
+        set_bits(p, 1, 4, 1, up); set_bits(p, 1, 5, 3, 5);
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E3, b));
+        const MsduFieldNode* app = find_first(m.tree, QStringLiteral("APP"));
+        int idir = -1, irsv = -1, iseq = -1;
+        if (app) for (int i = 0; i < app->children.size(); ++i) {
+            const QString& n = app->children[i].name;
+            if (n.startsWith(QStringLiteral("方向位"))) idir = i;
+            if (n == QStringLiteral("保留 [3b](byte1 bit5-7)")) irsv = i;
+            if (n.startsWith(QStringLiteral("报文序号"))) iseq = i;
+        }
+        char nm[96];
+        std::snprintf(nm, sizeof nm, "r7: 0x00E3 %s byte1 保留紧跟方向位且在序号前", up ? "上行" : "下行");
+        check(nm, idir >= 0 && irsv == idir + 1 && iseq > irsv
+                  && app->children[irsv].value == QStringLiteral("5"));
+    }
+    for (int up = 0; up < 2; ++up) {
+        // 0x00E3 截断帧:byte1 保留仍显示
+        QByteArray b(6, 0);
+        quint8* p = reinterpret_cast<quint8*>(b.data());
+        p[0] = 0x01; set_bits(p, 1, 4, 1, up); set_bits(p, 1, 5, 3, 7);
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E3, b));
+        const MsduFieldNode* r = find_exact(m.tree, QStringLiteral("保留 [3b](byte1 bit5-7)"));
+        char nm[96];
+        std::snprintf(nm, sizeof nm, "r7: 0x00E3 %s截断时 byte1 保留仍显示=7", up ? "上行" : "下行");
+        check(nm, r && r->value == QStringLiteral("7"));
+    }
+
     std::printf(g_fails ? "RESULT: %d FAIL\n" : "RESULT: ALL PASS\n", g_fails);
     return g_fails ? 1 : 0;
 }

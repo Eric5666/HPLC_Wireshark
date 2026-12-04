@@ -2459,7 +2459,11 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
             // packet_id = msdu_body[1] | msdu_body[2]<<8,故高 4bit 在 msdu_body[2] 高半字节
             sec.rel_start = head_size + 2;
             sec.rel_len   = 1;
-            root.children.append(sec);
+            // 紧跟 PacketID 行插入(它是 PacketID 的高 4bit),不排在 PacketCtrWord 之后
+            int at = root.children.size();
+            for (int i = 0; i < root.children.size(); ++i)
+                if (root.children[i].name.startsWith(QStringLiteral("PacketID"))) { at = i + 1; break; }
+            root.children.insert(at, sec);
         }
         // APP 载荷 = msdu_body[4:](APP_BASE 4B 之后)
         QByteArray b = msdu_body.mid(4);
@@ -2693,6 +2697,14 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 const bool down = get_bits(b, 1, 4, 1) == 0;
                 add_hdr_len_anomaly(root.children, e3_hlen, down ? 20 : 23);
                 add_dir_bit_node(root.children, b, app_base);
+                // 表44/45: byte1 bits5-7 保留(上下行同位),紧跟方向位,截断时也显示
+                {
+                    MsduFieldNode r;
+                    r.name = trl::L("保留 [3b](byte1 bit5-7)");
+                    r.value = QString::number((int)get_bits(b, 1, 5, 3));
+                    r.rel_start = app_base + 1; r.rel_len = 1;
+                    root.children.append(r);
+                }
                 if (down) {
                     // HDC2.0-4.3 表44 下行:报文序号(2-5) + byte6(协议类型+电表类型+保留) +
                     // 目的MAC(7-12) + 任务号(13) + 冻结时刻(14-19)
@@ -2718,10 +2730,6 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                         mtype == 2 ? trl::L("其他表计") : trl::L("保留"));
                     f.rel_start = app_base + 6; f.rel_len = 1;
                     root.children.append(f);
-                    f.name = trl::L("保留 [3b](byte1 bit5-7)");
-                    f.value = QString::number((int)get_bits(b, 1, 5, 3));
-                    f.rel_start = app_base + 1; f.rel_len = 1;
-                    root.children.append(f);
                     f.name = trl::L("保留 [3b](byte6 bit5-7)");
                     f.value = QString::number((b6 >> 5) & 0x7);
                     f.rel_start = app_base + 6; f.rel_len = 1;
@@ -2742,14 +2750,6 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                     // HDC2.0-4.3 表45 上行:报文序号(2-5) + byte6(协议类型+电表类型+响应结果) +
                     // 源MAC(7-12) + 任务号(13) + 冻结时刻(14-19) + 报文条数(20) + 数据长度(21-22) + 数据内容
                     if (b.size() < 23) { add_truncated_node(root.children, truncated_note(23, b.size())); break; }
-                    // 表45: byte1 bit4 方向位(1=上行), bits5-7 保留
-                    {
-                        MsduFieldNode r;
-                        r.name = trl::L("保留 [3b](byte1 bit5-7)");
-                        r.value = QString::number(get_bits(b, 1, 5, 3));
-                        r.rel_start = app_base + 1; r.rel_len = 1;
-                        root.children.append(r);
-                    }
 
                     MsduFieldNode f;
                     f.name = trl::L("报文序号 [32b]");
@@ -2830,7 +2830,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 f.value = QString::number((int)get_bits(b, 1, 4, 4));
                 f.rel_start = app_base + 1; f.rel_len = 1;
                 root.children.append(f);
-                f.name = trl::L("保留 [8b]");
+                f.name = trl::L("保留 [8b](byte2)");
                 f.value = QString::number((quint8)b[2]);
                 f.rel_start = app_base + 2; f.rel_len = 1;
                 root.children.append(f);
@@ -3779,7 +3779,7 @@ struct I18nReg {
         trl::register_en("数据内容", "Data Content");
         // 表47 汇总响应/拒绝
         trl::register_en("结果 [1b]", "Result [1b]");
-        trl::register_en("保留 [8b]", "Reserved [8b]");
+        trl::register_en("保留 [8b](byte2)", "Reserved [8b] (byte2)");
         trl::register_en("被动抄读", "Passive Reading");
         trl::register_en("主动上报", "Active Report");
         // 表48 数据项抄读汇聚(0x00E5)
