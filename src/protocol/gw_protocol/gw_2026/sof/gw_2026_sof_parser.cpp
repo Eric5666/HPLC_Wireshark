@@ -3,7 +3,7 @@
 /// @details HDC 2.0:SOF 按载波表7-表13/无线表18 分介质解析 FC 可变区域,
 ///          载波再按帧子类型(表7 byte7 bit0-2)分派:数据帧/信道评估帧(表9)/
 ///          OFDMA 下行帧(表10/11)/TDA 下行帧(表12/13);链路标识符已移至
-///          MAC 帧头 byte15(表2)。逐 PB 块 CRC24 校验与 MSDU 重组
+///          MAC 帧头 byte15(表3)。逐 PB 块 CRC24 校验与 MSDU 重组
 ///          (PB 头 START/END/seq 语义)。公共位域/CRC 工具见 fieldspec.h。
 #include "gw_2026_sof_parser.h"
 #include "gw_2026_pb_table.h"
@@ -44,7 +44,7 @@ QString assemble(const QByteArray& body, MpduInfo& info, MsduState& msdu,
     info.src_tei      = (quint16)get_bits_unchecked(p, 4, 0, 12);
     info.dst_tei      = (quint16)get_bits_unchecked(p, 5, 4, 12);
     info.frame_len    = (quint16)get_bits_unchecked(p, 8, 0, 12);
-    // 链路标识符(HDC 2.0 移至 MAC 帧头 byte15,表2;FC 内不再有此字段)
+    // 链路标识符(HDC 2.0 移至 MAC 帧头 byte15,表3;FC 内不再有此字段)
     info.link_id      = 0;
 
     int pb_size;

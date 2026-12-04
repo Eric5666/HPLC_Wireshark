@@ -170,7 +170,7 @@ static void review_cases() {
     for (int edge : {1, 2}) {
         QByteArray body(10, 0);
         body[1] = char(edge << 4);
-        body[2] = 1;  // 仅基准NTB,无差值
+        body[2] = 0;  // 无差值(null 口径:la+lb+lc = total = 0)
         const auto info = GW_2026_MsduParser::parse(review_mac(0x000C, body));
         const auto* n = review_node(info.tree, "EdgeInfo [");
         check("Review zero-cross edge parsed", n && n->value.startsWith(QString::number(edge)));

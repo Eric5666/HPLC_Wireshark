@@ -322,6 +322,12 @@ local app_packet_id_vals = {
     [0x00A1] = T("台区户变关系识别", "Transformer Area Relation Identification"),
     [0x00A2] = T("查询ID信息", "Query ID Info"),
     [0x00A3] = T("精准校时", "Precise Time Sync"),
+    [0x00A4] = T("配电信息上报", "Distribution Info Report"),
+    [0x00B0] = T("存储采集扩展配置", "Storage Collect Ext Config"),
+    [0x00B1] = T("存储数据广播时规", "Storage Data Broadcast Schedule"),
+    [0x00B2] = T("存储数据同步配置", "Storage Data Sync Config"),
+    [0x00C1] = T("认证", "Authentication"),
+    [0x00CC] = T("存储 HRF 中继心跳", "Store HRF Relay Heartbeat"),
     [0x00E2] = T("分钟采集任务配置", "Minute Collection Task Config"),
     [0x00E3] = T("分钟采集任务数据读取", "Minute Collection Task Data Read"),
     [0x00E5] = T("多用户应用聚合帧", "Multi-User Aggregate Frame"),
@@ -329,7 +335,7 @@ local app_packet_id_vals = {
     [0x00E7] = T("采集任务数据汇聚读取/设置", "Collection Task Aggregate Read/Set"),
     [0x00E8] = T("数据项抄读汇聚", "Data Item Aggregate Read"),
 }
--- PacketID 高 4bit 安全机制(表2/5.1.2);低 12bit 才是业务报文 ID
+-- PacketID 高 4bit 安全机制(HDC2.0-4.3 表2/5.1.2);低 12bit 才是业务报文 ID
 local app_security_vals = {
     [0] = T("明文传输", "Plaintext Transmission"),
     [1] = T("数据机密性保护", "Confidentiality Protection"),
@@ -687,8 +693,6 @@ f.beacon_rsv_b11 = ProtoField.uint8 ("gw_2026.beacon.rsv_b11", T("保留", "Rese
 f.beacon_vf_rsv2 = ProtoField.uint8 ("gw_2026.beacon.vf.rsv2", T("保留", "Reserved"), base.HEX, nil, 0x0F)
 
 -- SACK 帧可变区域 (表14 选择确认 / 表15 反馈SNR)
-f.sack_recv_result = ProtoField.uint8 ("gw_2026.sack.recv_result", T("接收结果", "Receive Result"), base.DEC, nil, 0x0F)
-f.sack_recv_status = ProtoField.uint8 ("gw_2026.sack.recv_status", T("接收状态", "Receive Status"), base.HEX, nil, 0xF0)
 f.sack_src_tei = ProtoField.uint16 ("gw_2026.sack.src_tei", T("源TEI", "Source TEI"), base.DEC)
 f.sack_dst_tei = ProtoField.uint16 ("gw_2026.sack.dst_tei", T("目的TEI", "Destination TEI"), base.DEC)
 f.sack_pb_count = ProtoField.uint8 ("gw_2026.sack.pb_count", T("接收物理块个数", "Received PB Count"), base.DEC, nil, 0x07)
@@ -827,6 +831,9 @@ f.ac_pco_tei = ProtoField.uint16 ("gw_2026.assoc_cnf.route.pco_tei", T("直连�
 f.ac_pco_link = ProtoField.uint8 ("gw_2026.assoc_cnf.route.pco_link", T("直连代理链路类型", "Direct PCO Link Type"), base.DEC, link_type_vals, 0x10)
 f.ac_pco_child_cnt = ProtoField.uint16 ("gw_2026.assoc_cnf.route.pco_child_cnt", T("该代理下子站点数", "PCO Child STA Count"), base.DEC)
 f.ac_pco_child_tei = ProtoField.uint16 ("gw_2026.assoc_cnf.route.pco_child_tei", T("子站点TEI", "Child STA TEI"), base.DEC)
+f.ac_route_rsv2 = ProtoField.uint8 ("gw_2026.assoc_cnf.route.rsv", T("保留(byte1 bit5-7)", "Reserved (byte1 bit5-7)"), base.HEX, nil, 0xE0)
+f.ac_pco_child_rsv = ProtoField.uint8 ("gw_2026.assoc_cnf.route.pco_child_rsv", T("保留(byte1 bit4-7)", "Reserved (byte1 bit4-7)"), base.HEX, nil, 0xF0)
+f.ac_route_truncated = ProtoField.string ("gw_2026.assoc_cnf.route.truncated", T("路由子表截断", "Route Subtable Truncated"), base.ASCII)
 
 -- 关联汇总指示 (表48-49)
 f.ag_result = ProtoField.uint8 ("gw_2026.assoc_gather.result", T("结果", "Result"), base.DEC, gather_result_vals)
@@ -1008,6 +1015,9 @@ f.rfccr_cco_mac = ProtoField.ether ("gw_2026.rfccr.cco_mac", T("CCO MAC地址", 
 f.mme_bl_src_tei = ProtoField.uint16 ("gw_2026.mme.bl.src_tei", T("源 TEI", "Source TEI"), base.DEC)
 f.mme_bl_dst_tei = ProtoField.uint16 ("gw_2026.mme.bl.dst_tei", T("目的 TEI", "Destination TEI"), base.DEC)
 f.mme_bl_param = ProtoField.uint8 ("gw_2026.mme.bl.param", T("子载波分组大小/拒绝原因", "Subcarrier Group Size / Reject Reason"), base.DEC)
+f.mme_bl_subc_group = ProtoField.uint8 ("gw_2026.mme.bl.subc_group", T("子载波分组大小", "Subcarrier Group Size"), base.DEC, nil, 0x03)
+f.mme_bl_train_band = ProtoField.uint8 ("gw_2026.mme.bl.train_band", T("训练序列频段标识", "Training Sequence Frequency Band"), base.DEC, nil, 0x1C)
+f.mme_bl_rsv = ProtoField.uint8 ("gw_2026.mme.bl.rsv", T("保留", "Reserved"), base.HEX, nil, 0xE0)
 f.mme_grp_rsv = ProtoField.bytes ("gw_2026.mme.grp.rsv", T("保留(64bit)", "Reserved (64bit)"), base.NONE)
 f.mme_grp_num = ProtoField.uint8 ("gw_2026.mme.grp.num", T("邻居个数(含本站)", "Neighbour Count (incl. self)"), base.DEC)
 f.mme_grp_tei = ProtoField.uint16 ("gw_2026.mme.grp.tei", T("邻居 TEI", "Neighbour TEI"), base.DEC)
@@ -1134,7 +1144,7 @@ gw.fields = {
     f.sack_remain_sta, f.sack_rsv0, f.sack_rsv1,
     f.mac_aggregate, f.mac_send_seq, f.mac_link_id,
     f.beacon_mcs, f.beacon_pbcode, f.beacon_rsv1, f.beacon_rsv_b11, f.beacon_vf_rsv2,
-    f.sack_recv_result, f.sack_recv_status, f.sack_src_tei, f.sack_dst_tei,
+    f.sack_src_tei, f.sack_dst_tei,
     f.sack_pb_count, f.sack_chan_qual, f.sack_site_load, f.sack_ext_type,
     f.coord_duration, f.coord_bw_offset, f.coord_nbr_nid, f.coord_rf_ch,
     f.mac_version, f.mac_ostei, f.mac_odtei, f.mac_send_type,
@@ -1150,6 +1160,7 @@ gw.fields = {
     f.sh_aggregate, f.sh_rsv1, f.sh_msdu_crc, f.sh_msdu_crc_ok,
     f.mgmt_mmtype, f.mgmt_resv,
     f.mme_bl_src_tei, f.mme_bl_dst_tei, f.mme_bl_param,
+    f.mme_bl_subc_group, f.mme_bl_train_band, f.mme_bl_rsv,
     f.mme_grp_rsv, f.mme_grp_num, f.mme_grp_tei, f.mme_grp_type, f.mme_grp_qplc, f.mme_grp_qrf,
     f.mme_gc_proxy_tei, f.mme_gc_rsv, f.mme_gc_num, f.mme_gc_tei,
     f.ar_sta_mac, f.ar_proxy_tei, f.ar_link_type, f.ar_phase, f.ar_phase_alt1, f.ar_phase_alt2, f.ar_dev_type,
@@ -1163,7 +1174,7 @@ gw.fields = {
     f.ac_pkg_idx, f.ac_assoc_rand, f.ac_reassoc_time, f.ac_e2e_seq,
     f.ac_path_seq, f.ac_direct_sta, f.ac_direct_proxy, f.ac_route_size,
     f.ac_route_sta_tei, f.ac_sta_link, f.ac_pco_tei, f.ac_pco_link,
-    f.ac_pco_child_cnt, f.ac_pco_child_tei,
+    f.ac_pco_child_cnt, f.ac_pco_child_tei, f.ac_route_rsv2, f.ac_pco_child_rsv, f.ac_route_truncated,
     f.ag_result, f.ag_sta_level, f.ag_cco_mac, f.ag_proxy_tei,
     f.ag_carrier_band, f.ag_gather_cnt, f.ag_sta_mac, f.ag_sta_tei,
     f.cpr_sta_tei, f.cpr_new_proxy, f.cpr_link_type, f.cpr_old_proxy,
@@ -1486,8 +1497,25 @@ local function dissect_sof_vf(tvb, tree, is_rf)
     end
 end
 
--- SACK 帧可变区域 (HDC 2.0: BRU SNR 反馈标志=1 → 表15 反馈SNR版; =0 → 表14 不反馈版)
-local function dissect_sack_vf(tvb, tree)
+-- SACK 帧可变区域 (HDC 2.0: 无线=表19; 载波: BRU SNR 反馈标志=1 → 表15 反馈SNR版; =0 → 表14 不反馈版)
+local function dissect_sack_vf(tvb, tree, is_rf)
+    if is_rf then
+        -- 表19(无线选择确认帧): (4,0,2) 保留, 无 BRU/SAT ID 标志;
+        -- 接收物理块个数(4,2,2)/接收状态(4,4,4)/源TEI(5,0,12)/目的TEI(6,4,12)/
+        -- (8,0,8) 保留/信道质量=信号强度(9,0,8)/站点负载(10,0,8)/(11,0,8) 保留/
+        -- 扩展帧类型(12,0,4);无剩余站点数字段。
+        tree:add(f.sack_rsv0, tvb(4, 1))               -- (4,0,2) 保留
+        add_val(tree, f.sack_rx_pb_num, tvb, 4, 1, read_bits(tvb, 4*8+2, 2))  -- (4,2,2)
+        add_val(tree, f.sack_rx_status, tvb, 4, 1, read_bits(tvb, 4*8+4, 4))  -- (4,4,4)
+        add_val(tree, f.sack_src_tei, tvb, 5, 2, read_bits(tvb, 5*8, 12))     -- (5,0,12)
+        add_val(tree, f.sack_dst_tei, tvb, 6, 2, read_bits(tvb, 6*8+4, 12))   -- (6,4,12)
+        tree:add(f.sack_rsv0, tvb(8, 1))               -- (8,0,8) 保留
+        add_val(tree, f.sack_chan_qual, tvb, 9, 1, read_bits(tvb, 9*8, 8))    -- (9,0,8) 信道质量=信号强度
+        add_val(tree, f.sack_site_load, tvb, 10, 1, read_bits(tvb, 10*8, 8))  -- (10,0,8)
+        tree:add(f.sack_rsv1, tvb(11, 1))               -- (11,0,8) 保留
+        add_val(tree, f.sack_ext_type, tvb, 12, 1, read_bits(tvb, 12*8, 4))  -- (12,0,4)
+        return
+    end
     tree:add(f.sack_bru, tvb(4, 1))              -- (4,0,1)
     tree:add(f.sack_satid, tvb(4, 1))            -- (4,1,1)
     local bru_flag = read_bits(tvb, 4*8, 1)
@@ -1618,12 +1646,6 @@ local function dissect_entry_slot_alloc(tvb, tree, off)
         add_val(tree, f.csma_slot_rsv, tvb, pos+2, 1, band(tvb(pos+2, 1):uint(), 0xFC) / 4)  -- L-7: bit2-7 保留
         pos = pos + 3
     end
-end
-
--- 无线路由参数条目 (已合并至表25, 旧表54)
-local function dissect_entry_rf_route(tvb, tree, off)
-    tree:add(f.ent_rf_dl_period, tvb(off, 1))
-    tree:add(f.ent_rf_age_cnt, tvb(off+1, 1))
 end
 
 -- 无线信道变更条目 (表31)
@@ -1938,21 +1960,36 @@ local function dissect_assoc_cnf(tvb, tree, off)
         -- 表47 路由子站点表 (off+48 起): N 条直连发现站点(2B/条) + 逐代理(4B 固定 + Mi 条子站点 2B/条)
         local p = off + 48
         for i = 0, sta_cnt - 1 do
-            if p + 2 > tvb:len() then break end
+            if p + 2 > tvb:len() then
+                tree:add(f.ac_route_truncated, tvb(p, 0),
+                    T("直连发现站点表截断", "Direct STA table truncated"))
+                break
+            end
             add_val(tree, f.ac_route_sta_tei, tvb, p, 2, read_bits(tvb, p*8, 12))
             add_val(tree, f.ac_sta_link, tvb, p+1, 1, band(tvb(p+1, 1):uint(), 0x10) / 16)  -- bit4
+            tree:add(f.ac_route_rsv2, tvb(p+1, 1))  -- bit5-7 保留
             p = p + 2
         end
         for i = 0, pco_cnt - 1 do
-            if p + 4 > tvb:len() then break end
+            if p + 4 > tvb:len() then
+                tree:add(f.ac_route_truncated, tvb(p, 0),
+                    T("直连代理表截断", "Direct PCO table truncated"))
+                break
+            end
             add_val(tree, f.ac_pco_tei, tvb, p, 2, read_bits(tvb, p*8, 12))
             add_val(tree, f.ac_pco_link, tvb, p+1, 1, band(tvb(p+1, 1):uint(), 0x10) / 16)  -- bit4
+            tree:add(f.ac_route_rsv2, tvb(p+1, 1))  -- bit5-7 保留
             local mi = tvb(p+2, 2):le_uint()
             add_le(tree, f.ac_pco_child_cnt, tvb, p+2, 2)
             p = p + 4
             for j = 0, mi - 1 do
-                if p + 2 > tvb:len() then break end
+                if p + 2 > tvb:len() then
+                    tree:add(f.ac_route_truncated, tvb(p, 0),
+                        T("代理子站点表截断", "PCO child STA table truncated"))
+                    break
+                end
                 add_val(tree, f.ac_pco_child_tei, tvb, p, 2, read_bits(tvb, p*8, 12))
+                tree:add(f.ac_pco_child_rsv, tvb(p+1, 1))  -- bit4-7 保留
                 p = p + 2
             end
         end
@@ -2132,14 +2169,13 @@ end
 local function dissect_net_conflict(tvb, tree, off)
     tree:add(f.ncr_cco_mac, tvb(off, 6))
     local cnt = tvb(off+6, 1):uint()
-    local nid_sz = tvb(off+7, 1):uint()   -- 网络号字节宽度(表74 byte7),默认 2
-    if nid_sz == 0 then nid_sz = 2 end
+    local nid_sz = tvb(off+7, 1):uint()   -- 网络号字节宽度(表74 byte7)
     tree:add(f.ncr_nbr_cnt, tvb(off+6, 1))
     tree:add(f.ncr_nid_width, tvb(off+7, 1))
-    -- 表75:邻居网络条目 = 每条 NID 按 byte7 宽度字段取(1/2/3B 都对)
+    -- 表75:邻居网络条目 = 每条 NID 按 byte7 宽度字段取(1/2/3B 都对);nid_sz=0 不解析
     local p = off + 8
     for i = 0, cnt - 1 do
-        if p + nid_sz > tvb:len() then break end
+        if nid_sz == 0 or p + nid_sz > tvb:len() then break end
         add_le(tree, f.ncr_nbr_nid, tvb, p, nid_sz)
         p = p + nid_sz
     end
@@ -2176,10 +2212,10 @@ local function dissect_zc_report(tvb, tree, off)
     local ph2 = tvb(off+4, 1):uint()
     local ph3 = tvb(off+5, 1):uint()
     local total = tvb(off+2, 1):uint()
-    if total > 0 and ph1 + ph2 + ph3 ~= total - 1 then
+    if total > 0 and ph1 + ph2 + ph3 ~= total then
         tree:add_expert_info(PI_PROTOCOL, PI_WARN,
-            T("告知总数量与各相线差值数量不一致(总数含基准NTB)",
-              "Total count differs from phase differences (includes base NTB)"))
+            T("告知总数量与各相线差值数量不一致(总数只算差分)",
+              "Total count differs from phase differences (total counts only diffs)"))
     end
     tree:add(f.zr_ph1_cnt, tvb(off+3, 1))
     tree:add(f.zr_ph2_cnt, tvb(off+4, 1))
@@ -2659,18 +2695,26 @@ local function dissect_ch_eval(tvb, tree, off)
 end
 
 -- 信道评估请求(表98)/拒绝(表99): 4B = 源TEI(0,12) + 目的TEI(2,12) + byte3
--- (请求: 子载波分组大小 0-3=4/6/8/12 个一组; 拒绝: 0x0 未定义/0x1 节点正在训练/0x2 训练节点已满)
+-- (请求: bit0-1 子载波分组大小 0-3=4/6/8/12 个一组, bit2-4 训练序列频段标识, bit5-7 保留;
+--  拒绝: 整字节 0x0 未定义/0x1 节点正在评估/0x2 评估节点已满)
 local function dissect_bitloading_train(tvb, tree, off, is_reject)
     add_val(tree, f.mme_bl_src_tei, tvb, off, 2, read_bits(tvb, off*8, 12))
     add_val(tree, f.mme_bl_dst_tei, tvb, off+1, 2, read_bits(tvb, (off+1)*8+4, 12))
-    local v = tvb(off+3, 1):uint()
-    local it = tree:add(f.mme_bl_param, tvb(off+3, 1), v)
     if not is_reject then
-        it:append_text((v <= 3) and
-            string.format(T(" (%d 个子载波一组)", " (%d subcarriers/group)"), ({4,6,8,12})[v+1])
+        local group_size = read_bits(tvb, (off+3)*8, 2)
+        local train_band = read_bits(tvb, (off+3)*8+2, 3)
+        add_val(tree, f.mme_bl_subc_group, tvb, off+3, 1, group_size)
+        local it = tree:add(f.mme_bl_train_band, tvb(off+3, 1), train_band)
+        it:append_text(string.format(T(" (%d)", " (%d)"), train_band))
+        tree:add(f.mme_bl_rsv, tvb(off+3, 1))
+        local git = tree:add(f.mme_bl_param, tvb(off+3, 1), group_size)
+        git:append_text((group_size <= 3) and
+            string.format(T(" (%d 个子载波一组)", " (%d subcarriers/group)"), ({4,6,8,12})[group_size+1])
             or T(" (保留)", " (Reserved)"))
     else
-        local rs = { T("未定义", "Undefined"), T("节点正在训练", "Node training in progress"), T("训练节点已满", "Training node full") }
+        local v = tvb(off+3, 1):uint()
+        local it = tree:add(f.mme_bl_param, tvb(off+3, 1), v)
+        local rs = { T("未定义", "Undefined"), T("节点正在评估", "Node assessment in progress"), T("评估节点已满", "Assessment node full") }
         it:append_text((v <= 2) and string.format(" (%s)", tostring(rs[v+1])) or T(" (保留)", " (Reserved)"))
     end
 end
@@ -2839,7 +2883,7 @@ function gw.dissector(tvb, pinfo, tree)
     elseif dt == 1 then
         dissect_sof_vf(tvb, vf_tree, is_rf)
     elseif dt == 2 then
-        dissect_sack_vf(tvb, vf_tree)
+        dissect_sack_vf(tvb, vf_tree, is_rf)
     elseif dt == 3 then
         dissect_coord_vf(tvb, vf_tree)
     end
@@ -3152,7 +3196,7 @@ function gw.dissector(tvb, pinfo, tree)
                 local app_tree = mac_tree:add(gw, mac_tvb(msdu_off), T("应用层报文", "Application Layer Packet"))
                 app_tree:add(f.app_port, mac_tvb(msdu_off, 1))
                 local packet_id = read_bits(mac_tvb, (msdu_off + 1) * 8, 16)
-                -- PacketID = 高 4bit 安全机制 + 低 12bit 业务报文 ID(表2/5.1.2)
+                -- PacketID = 高 4bit 安全机制 + 低 12bit 业务报文 ID(HDC2.0-4.3 表2/5.1.2)
                 local business_id = band(packet_id, APP_BUSINESS_ID_MASK)
                 local security_id = math.floor(packet_id / APP_SECURITY_ID_DIVISOR)
                 app_tree:add(f.app_packet_id, mac_tvb(msdu_off + 1, 2), business_id)

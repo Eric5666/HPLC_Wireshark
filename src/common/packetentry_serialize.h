@@ -477,7 +477,7 @@ inline void write_msdu_info(QDataStream& s, const MsduInfo& m, StrPool& pool) {
     write_u8(s, m.restart_count);
     write_u8(s, m.broadcast_direction);
     write_u8(s, m.route_hops_left);
-    write_u8(s, m.business_id);
+    write_u16(s, m.business_id);
     write_u8(s, m.app_packet_type);
     write_u16(s, m.mme_type);
     write_u8(s, m.trans_direction_flag);
@@ -513,7 +513,7 @@ inline void read_msdu_info(QDataStream& s, MsduInfo& m,
     read_u8(s, m.restart_count);
     read_u8(s, m.broadcast_direction);
     read_u8(s, m.route_hops_left);
-    read_u8(s, m.business_id);
+    read_u16(s, m.business_id);
     read_u8(s, m.app_packet_type);
     read_u16(s, m.mme_type);
     read_u8(s, m.trans_direction_flag);

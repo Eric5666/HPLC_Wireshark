@@ -547,7 +547,8 @@ end
 print("\n== A4 表79 过零NTB差分: 奇序号取高位 ==")
 do
     -- MMe body: TEI(2) + total(1)=2 + ph1(1)=2 + ph2(1)=0 + ph3(1)=0 + base_ntb(4) + 差分(3)=23 61 45
-    local body = hex("01 00  03  02 00 00  00 00 00 00  23 61 45")
+    -- 口径(owner 2026-12-04 裁定):总数量只算差分,la+lb+lc = total → total=2 与 ph1=2 一致
+    local body = hex("01 00  02  02 00 00  00 00 00 00  23 61 45")
     local rec = run_dissector(dissector_fn, build_sof(0x000C, body))
     local d = field_vals(rec, "gw_2026.zr.ph1_diff")
     check("A4 ph1 有 2 条差分", #d, 2)
@@ -560,7 +561,7 @@ print("\n== A5 表78 相位游标隔离: 奇数条不跨相重叠 ==")
 do
     -- ph1=1(奇) + ph2=1 → ph2 首条应从 byte1 高4 起(不共用 byte0)
     -- 差分 3B: 11 22 33 → ph1 diff=0x211, ph2 diff=0x332
-    local body = hex("01 00  03  01 01 00  00 00 00 00  11 22 33")
+    local body = hex("01 00  02  01 01 00  00 00 00 00  11 22 33")
     local rec = run_dissector(dissector_fn, build_sof(0x000C, body))
     local d1 = field_vals(rec, "gw_2026.zr.ph1_diff")
     local d2 = field_vals(rec, "gw_2026.zr.ph2_diff")
@@ -993,14 +994,16 @@ do
 end
 print("\n== R8 表79 沿信息与Q2总量 ==")
 for edge = 1, 2 do
+    -- total=0(无差值)且 la=lb=lc=0:口径 la+lb+lc=total 下为合法帧,不应告警
     local rec = run_dissector(dissector_fn, build_sof(0x000C,
-        {1, edge * 16, 1, 0, 0, 0, 0, 0, 0, 0}))
+        {1, edge * 16, 0, 0, 0, 0, 0, 0, 0, 0}))
     check("R8 edge", values(rec, "zr.edge")[1], edge)
     check("R8 no false reserved warning", #values(rec, "zr.tei_rsv"), 1)
     check("R8 legal report no warnings", #field_vals(rec, "expert"), 0)
 end
 do
-    local rec = run_dissector(dissector_fn, build_sof(0x000C, hex("01 00 02 02 00 00 00 00 00 00 23 61 45")))
+    -- total=1 但 ph1=2:口径 la+lb+lc=total 下不一致,应告警
+    local rec = run_dissector(dissector_fn, build_sof(0x000C, hex("01 00 01 02 00 00 00 00 00 00 23 61 45")))
     check("R8 inconsistent total warning", #field_vals(rec, "expert") > 0, true)
 end
 print("\n== R9 表2 单跳消息分发 ==")
@@ -1066,6 +1069,35 @@ do
     check("R12 StaLoad=0xA5 (10,0,8)", values(rec, "sack.site_load")[1], 0xA5)
     check("R12 ExtType=5 (12,0,4)", values(rec, "sack.ext_type")[1], 5)
     check("R12 无接收结果字段(表14 无此字段)", #values(rec, "sack.rx_res"), 0)
+end
+
+print("")
+print("== R13 表19 无线选择确认 ==")
+do
+    -- 16B SACK 帧(dt=2, encap=46 即无线): byte4 bits0-1 保留/bit2-3 RxPBNum/bit4-7 RxStatus,
+    -- 源TEI=0x123, 目的TEI=0x456, byte8 全保留, 信号强度=0x5A, 站点负载=0xA5, 扩展帧类型=5。
+    local f = zero_frame(16)
+    f[1] = 2              -- byte0: dt=2 (SACK)
+    f[2] = 0x01           -- byte1-2: NID=0x0001
+    f[5] = 0xA8           -- byte4: 保留(0-1) | RxPBNum=2 (2-3) | RxStatus=0xA (4-7)
+    f[6] = 0x23           -- byte5: 源TEI 低8
+    f[7] = 0x61           -- byte6: 源TEI 高4 | 目的TEI 低4
+    f[8] = 0x45           -- byte7: 目的TEI 高8
+    f[9] = 0x00           -- byte8: 全保留
+    f[10] = 0x5A          -- byte9: 信号强度(信道质量)
+    f[11] = 0xA5          -- byte10: 站点负载
+    f[12] = 0x00          -- byte11: 保留
+    f[13] = 0x05          -- byte12: 扩展帧类型=5
+    local rec = run_dissector(dissector_fn, f, 46)
+    check("R13 无线 RxPBNum=2 (4,2,2)", values(rec, "sack.rx_pb_num")[1], 2)
+    check("R13 无线 RxStatus=0xA (4,4,4)", values(rec, "sack.rx_status")[1], 0xA)
+    check("R13 无线 SrcTEI=0x123 (5,0,12)", values(rec, "sack.src_tei")[1], 0x123)
+    check("R13 无线 DstTEI=0x456 (6,4,12)", values(rec, "sack.dst_tei")[1], 0x456)
+    check("R13 信号强度=0x5A (9,0,8)", values(rec, "sack.chan_qual")[1], 0x5A)
+    check("R13 无线 StaLoad=0xA5 (10,0,8)", values(rec, "sack.site_load")[1], 0xA5)
+    check("R13 无线 ExtType=5 (12,0,4)", values(rec, "sack.ext_type")[1], 5)
+    check("R13 无线无 BRU 标志(表19 无此字段)", #values(rec, "sack.bru"), 0)
+    check("R13 无线无剩余站点数(表19 无此字段)", #values(rec, "sack.remain_sta"), 0)
 end
 
 -- 可选输出完整测试集到DLT_USER4 PCAP,便于真实tshark复核而非仅依赖桩。

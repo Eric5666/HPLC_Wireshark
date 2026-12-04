@@ -374,7 +374,7 @@ struct MsduInfo {
     quint8  restart_count;       ///< 重启次数 4-bit(国网 MSDU 头/南网 MAC 帧头);0xFF=未知/无此字段(=kRestartCountInvalid 本机哨兵)
     quint8  broadcast_direction; ///< 广播方向(南网 MAC 帧头 4-bit / 国网 MSDU_BASE 2-bit;表7:1下行/2上行,南网 0=保留/国网 0=双向;0xFF=未知/无此字段)
     quint8  route_hops_left;     ///< 路由剩余跳数/跳数(国网 MSDU_BASE RouteHopsLeftNum 4-bit / 南网 MAC 帧头 RouteHop 4-bit;0xFF=未知/无此字段)
-    quint8  business_id;         ///< 应用层 BID(业务标识;非应用层报文=0xFF,供整行着色)
+    quint16 business_id;         ///< 应用层 BID(低 12bit 业务报文 ID,HDC2.0-4.3 表2;非应用层报文=0xFF,供整行着色)
     quint8  app_packet_type;     ///< 应用层帧类型域 4-bit(南网表4;非 NW 应用层=0xFF)
     quint16 mme_type;            ///< 管理消息 MMe 类型(16bit;非管理消息=0xFFFF=kMMeTypeNone 本机约定,供整行着色)
     quint8  trans_direction_flag; ///< APP 业务报文头 TransDirectionFlag(byte1 bit7,表8:0下行/1上行;非 APP=0xFF,P2P Dir 列)
