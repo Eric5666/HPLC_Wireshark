@@ -39,3 +39,4 @@ cd build/run && ../golden/golden --record ../.. && git rm ../../v<旧版本>_n*.
 归集时入库的是 v3 格式 golden（`v3_n*.bin`），格式已演进到 v20，旧文件早已无法被读取器解码、
 再生字节也全部不同（README 记为"已过期"）。2026-11 起改为按 `block_version` 命名并重录 v20、
 删除 v3 文件，同时加 `--check` 模式接入 CI。
+2026-12-06：`block_version` 升到 21（`MsduInfo::business_id` u8→u16）后重录 v21、删除 v20 文件。
