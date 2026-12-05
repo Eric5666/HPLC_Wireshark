@@ -3217,7 +3217,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                                     tg.children.append(f3);
                                     off += 2;
                                     // 只解析首个数据项:长度由帧内声明,读前先做边界检查,
-                                    // 声明长度超出剩余字节时不得越界读,改为占位并附截断说明。
+                                    // 声明长度超出剩余字节时不得越界读,只附截断说明并消费余下字节。
                                     // 结果非 0(任务不存在/无冻结数据)时任务后无数据项。
                                     if (rslt == 0) {
                                         if (off >= b.size()) {
@@ -3239,8 +3239,11 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                                                 tg.children.append(f3);
                                                 off += 1 + ilen;
                                             } else {
+                                                // 声明长度越界:按截断标注并消费余下字节
+                                                // (与 0x00E8 同款处理对齐),不再另出占位节点
                                                 add_truncated_node(tg.children,
                                                     truncated_note(off + 1 + ilen, b.size()));
+                                                off = b.size();
                                             }
                                         }
                                     }
@@ -3248,10 +3251,22 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                             }
                             // 其余字节一律占位:后续数据项、后续任务、后续电表均不解析,
                             // 任务[*]/数据项[*]节点覆盖全部剩余字节、对应高亮。
-                            // 例外:任务个数为 0 时电表 1 已完整(恰 8B),剩余不足 8B 是截断的
-                            // 下一电表头,不占位,留给末尾截断标注。
+                            // 例外:任务个数为 0 时电表 1 已完整(恰 8B),余下字节属后续电表:
+                            // 不足 8B 是截断的下一电表头,不占位,留给末尾截断标注;
+                            // 足 8B 则在 APP 层以 电表[*]响应 占位,不挂到电表[1]的任务下。
                             const bool remainder_is_truncated_meter =
                                 (tcnt == 0 && (int)b.size() - off < 8);
+                            if (!trunc && tcnt == 0 && off < b.size()
+                                && !remainder_is_truncated_meter) {
+                                auto& pg = group(root.children, trl::L("电表[*]响应"));
+                                pg.rel_start = app_base + off; pg.rel_len = b.size() - off;
+                                MsduFieldNode f3;
+                                f3.name = trl::L("电表[*]数据");
+                                f3.value = QString(b.mid(off).toHex(' '));
+                                f3.rel_start = app_base + off; f3.rel_len = b.size() - off;
+                                pg.children.append(f3);
+                                off = b.size();
+                            }
                             if (!trunc && off < b.size() && !remainder_is_truncated_meter) {
                                 auto& pg = group(mg.children, trl::L("任务[*]响应"));
                                 pg.rel_start = app_base + off; pg.rel_len = b.size() - off;
@@ -3739,6 +3754,8 @@ struct I18nReg {
         trl::register_en("添加/删除标志 [1b]", "Add/Delete Flag [1b]");
         trl::register_en("任务[%1]响应", "Task [%1] Response");
         trl::register_en("任务[*]响应", "Task [*] Response");
+        trl::register_en("电表[*]响应", "Meter [*] Response");
+        trl::register_en("电表[*]数据", "Meter [*] Data");
         trl::register_en("电表[%1]响应", "Meter [%1] Response");
         trl::register_en("聚合帧[%1]", "Aggregate Frame [%1]");
         trl::register_en("数据项[%1]", "Data Item [%1]");

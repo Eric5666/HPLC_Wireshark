@@ -1529,7 +1529,7 @@ int main(int argc, char** argv) {
             check("r11: N-R5-3 占位 14 字节", phd && phd->rel_len == 14);
             check("r11: N-R5-3 不误报截断", find_first(m.tree, QStringLiteral("(消息截断)")) == nullptr);
         }
-        // 首项声明长度超出剩余字节:不得越界读,占位并附截断说明
+        // 首项声明长度超出剩余字节:不得越界读,只附截断说明、不另占位(避免同一字节两种解释)
         {
             QByteArray resp = mh1(1);
             resp.append(QByteArray("\x01\x00\x0A\xAA\xBB\xCC", 6));
@@ -1540,7 +1540,7 @@ int main(int argc, char** argv) {
             check("r11: 越界 数据项1不解析", t1 && !find_first(t1->children, QStringLiteral("数据项1长度")));
             const MsduFieldNode* ph = find_exact(m.tree, QStringLiteral("任务[*]响应"));
             const MsduFieldNode* phd = ph ? find_first(ph->children, QStringLiteral("数据项[*]数据")) : nullptr;
-            check("r11: 越界 占位 4 字节", phd && phd->rel_len == 4);
+            check("r11: 越界 不另占位", phd == nullptr);
             check("r11: 越界 附截断说明", find_first(m.tree, QStringLiteral("(消息截断)")) != nullptr);
             check("r11: 越界 无任务[2]响应", find_exact(m.tree, QStringLiteral("任务[2]响应")) == nullptr);
         }
@@ -1558,6 +1558,44 @@ int main(int argc, char** argv) {
         check("r12: 0x0003 PacketID 注释不含非标",
               pid3 && pid3->value.contains(QStringLiteral("终端主动并发抄表"))
                   && !pid3->value.contains(QStringLiteral("（非标）")));
+    }
+
+    // r13: 表52 占位边界:首项长度越界只标截断不另占位;任务个数=0 时余下完整电表头在 APP 层以 电表[*] 占位
+    {
+        auto mk = [&](const QByteArray& tasks, int tcnt) {
+            QByteArray b(14, 0); quint8* p = reinterpret_cast<quint8*>(b.data());
+            p[0] = 0x81; set_bits(p, 0, 6, 6, 14); set_bits(p, 1, 4, 1, 1);
+            QByteArray mh(8, 0); mh[7] = char(tcnt); b.append(mh); b.append(tasks);
+            quint8* p2 = reinterpret_cast<quint8*>(b.data()); const int total = b.size() - 14;
+            p2[12] = quint8(total & 0xFF); p2[13] = quint8((total >> 8) & 0xFF);
+            const quint16 crc = crc16_modbus(reinterpret_cast<const quint8*>(b.constData()) + 12,
+                                             b.size() - 12);
+            p2[10] = quint8(crc & 0xFF); p2[11] = quint8((crc >> 8) & 0xFF);
+            return GW_2026_MsduParser::parse(app_msdu(0x00E7, b));
+        };
+        const MsduInfo m = mk(QByteArray("\x02\x00\x09\xAA\xBB", 5), 1);
+        check("r13: 首项越界标截断", find_first(m.tree, QStringLiteral("(消息截断)")) != nullptr);
+        check("r13: 首项越界不另占位", find_exact(m.tree, QStringLiteral("任务[*]响应")) == nullptr);
+
+        QByteArray nm(8, 0);
+        for (int i = 0; i < 6; ++i) nm[1 + i] = char(0x70 + i);
+        nm[7] = 1;
+        const MsduInfo m2 = mk(nm, 0);
+        check("r13: 任务个数0 不挂 任务[*]", find_exact(m2.tree, QStringLiteral("任务[*]响应")) == nullptr);
+        const MsduFieldNode* mp = find_exact(m2.tree, QStringLiteral("电表[*]响应"));
+        const MsduFieldNode* md = mp ? find_first(mp->children, QStringLiteral("电表[*]数据")) : nullptr;
+        check("r13: 任务个数0 余下 8B 以 电表[*] 占位", md && md->rel_len == 8);
+        bool top = false;
+        for (const auto& n : m2.tree)
+            for (const auto& c : n.children)
+                if (c.name == QStringLiteral("电表[*]响应")) top = true;
+        check("r13: 电表[*] 与 电表[1] 同级", top || [&]{ for (const auto& n : m2.tree)
+            if (n.name == QStringLiteral("电表[*]响应")) return true; return false; }());
+        check("r13: 任务个数0 不误报截断", find_first(m2.tree, QStringLiteral("(消息截断)")) == nullptr);
+        QByteArray sh(5, 0);
+        const MsduInfo m3 = mk(sh, 0);
+        check("r13: 任务个数0 余下不足 8B 仍标截断", find_first(m3.tree, QStringLiteral("(消息截断)")) != nullptr
+              && find_exact(m3.tree, QStringLiteral("电表[*]响应")) == nullptr);
     }
 
     std::printf(g_fails ? "RESULT: %d FAIL\n" : "RESULT: ALL PASS\n", g_fails);

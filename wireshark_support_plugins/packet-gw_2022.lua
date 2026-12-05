@@ -286,6 +286,12 @@ local app_packet_id_vals = {
     [0x0012] = T("启动从节点主动注册", "Start slave active registration"),
     [0x0013] = T("停止从节点主动注册", "Stop slave active registration"),
     [0x0020] = T("确认/否认", "Ack/Nak"),
+    -- 以下六个(含上方 0x00B3)为非标 ID(不在 HDC2.0 与 HDC1.0 中),与 C++ 口径一致
+    [0x00B0] = T("存储采集扩展配置（非标）", "Storage Collect Ext Config (non-standard)"),
+    [0x00B1] = T("存储数据广播时规（非标）", "Storage Data Broadcast Schedule (non-standard)"),
+    [0x00B2] = T("存储数据同步配置（非标）", "Storage Data Sync Config (non-standard)"),
+    [0x00C1] = T("认证（非标）", "Authentication (non-standard)"),
+    [0x00CC] = T("存储 HRF 中继心跳（非标）", "Store HRF Relay Heartbeat (non-standard)"),
 }
 local beacon_type_vals = {
     [0] = T("发现信标", "Discovery Beacon"), [1] = T("代理信标", "Proxy Beacon"), [2] = T("中央信标", "Central Beacon"),
