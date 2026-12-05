@@ -1118,7 +1118,8 @@ f.app_port = ProtoField.uint8 ("gw_2026.app.port", T("端口号", "Port Number")
 f.app_packet_id = ProtoField.uint16 ("gw_2026.app.packet_id", T("报文ID", "Packet ID"), base.HEX)
 f.app_business_id = ProtoField.uint16 ("gw_2026.app.business_id", T("业务报文ID(PacketID低12bit)", "Business Packet ID (PacketID Low 12 Bits)"), base.HEX, app_packet_id_vals)
 f.app_version = ProtoField.uint8 ("gw_2026.app.version", T("协议版本号 [6b]", "Protocol Version [6b]"), base.DEC, nil, 0x3F)
-f.app_hdr_len = ProtoField.uint8 ("gw_2026.app.hdr_len", T("报文头长度 [6b]", "Header Length [6b]"), base.DEC)
+-- 报文头长度 6bit 跨 byte0 bit6-7 + byte1 bit0-3:按 2 字节小端取值,掩码 0x0FC0(bit6-11)
+f.app_hdr_len = ProtoField.uint16("gw_2026.app.hdr_len", T("报文头长度 [6b]", "Header Length [6b]"), base.DEC, nil, 0x0FC0)
 -- 应用层报文头 byte1 高 4 位(HDC2.0-4.3 各报文格式表):保留/方向位/确认位/数据压缩标志按表区分
 f.app_dir_bit = ProtoField.uint8 ("gw_2026.app.dir_bit", T("方向位 [1b](byte1 bit4)", "Direction Bit [1b] (byte1 bit4)"), base.DEC, app_dir_vals, 0x10)
 f.app_ack_bit = ProtoField.uint8 ("gw_2026.app.ack_bit", T("确认位 [1b](byte1 bit5)", "Ack Bit [1b] (byte1 bit5)"), base.DEC, app_ack_vals, 0x20)
@@ -3285,7 +3286,7 @@ function gw.dissector(tvb, pinfo, tree)
                         if ver ~= 1 then
                             vit:append_text(T(" (异常,规约应为 1)", " (invalid, spec 1)"))
                         end
-                        local hit = app_tree:add(f.app_hdr_len, mac_tvb(pl, 2), hlen)
+                        local hit = app_tree:add_le(f.app_hdr_len, mac_tvb(pl, 2))
                         local dir_bit = band(b1, 0x10) / 16
                         local expect = nil       -- 报文头长度期望值(nil=无规约期望值,不校验)
                         local expect_txt = nil   -- 异常文案期望值写法(多值时用,如 "6/15/4/14")

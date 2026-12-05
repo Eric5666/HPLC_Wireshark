@@ -109,7 +109,8 @@ local function make_tree(records, own)
     local t = {}
     setmetatable(t, {
         __index = function(_, k)
-            if k == "add" then
+            -- add_le: 桩内取值本就按小端(le_uint),与 add 同处理
+            if k == "add" or k == "add_le" then
                 return function(_, a, b, c)
                     if type(a) == "table" and a.__proto then
                         return make_tree(records)   -- 分组: 返回子 tree (共享 records)
@@ -1112,6 +1113,14 @@ do
     -- 0x00E6 上行 2B: byte0=0x81, byte1=0x10(方向位=1,头长=2)
     local rec = run_dissector(dissector_fn, build_app_sof(0x00E6, {0x81, 0x10}))
     check("A15 0x00E6 上行 2B 有截断节点", #field_vals(rec, "gw_2026.app.truncated"), 1)
+end
+
+-- ---- A18: 报文头长度字段 uint16 + 掩码 0x0FC0, add_le 取值(byte0 bit6-7 + byte1 bit0-3) ----
+print("\n== A18 报文头长度 uint16 掩码取值 ==")
+for _, c in ipairs({ {0x81, 0x01, 6}, {0x81, 0x13, 14}, {0xC1, 0x0F, 63} }) do
+    local rec = run_dissector(dissector_fn, build_app_sof(0x00E8, {c[1], c[2], 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}))
+    check(string.format("A18 头长 %02X %02X -> %d", c[1], c[2], c[3]),
+        field_vals(rec, "gw_2026.app.hdr_len")[1], c[3])
 end
 
 -- ---- A16: N-R6-2 0x0005 载荷 0 至 1 字节截断节点 (与 C++ 0x0005 分支同口径, 期望至少 6B) ----
