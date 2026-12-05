@@ -3244,13 +3244,25 @@ function gw.dissector(tvb, pinfo, tree)
                 app_tree:add(f.app_ctrl_word, mac_tvb(msdu_off + 3, 1))
                 -- 应用层载荷 = MSDU 去掉 4 字节 APP_BASE
                 local app_payload_len = msdu_len - 4
-                -- 与 C++ 0x0005 分支同口径:载荷不足 6B 时补截断节点(期望至少 6 字节);
-                -- 0x00E6 侧 C++ 同情形不补节点(仅静默置解析失败并回落载荷 hex),故此处只处理 0x0005。
+                -- 载荷不足 2B 时的截断节点(C++ 同口径):0x0005 下行不足 6B 补节点(期望 6),
+                -- 0x0020 不足 4B 补节点(期望 4);其余分支在 C++ 侧只静默置解析失败、不补节点。
                 -- 放在外层守卫之前,使 0 至 1 字节载荷也能补节点。
-                if business_id == 0x0005 and app_payload_len < 2 then
-                    app_tree:add(f.app_truncated, mac_tvb(msdu_off + 4, app_payload_len),
-                        T(string.format("消息截断：期望至少 6 字节，实际 %d 字节", app_payload_len),
-                          string.format("Message truncated: expected at least 6 bytes, got %d", app_payload_len)))
+                -- 取值范围按实际可用字节截取:MSDU 长度小于 4 时声明载荷为负、报文比声明短时
+                -- 声明载荷超出帧长,直接取 tvb 会报错;此处先算可用字节再取值,两种情形都只标截断。
+                local function add_short_trunc(expect_n, declared_len)
+                    local avail = mac_tvb:len() - (msdu_off + 4)
+                    if avail < 0 then avail = 0 end
+                    local show_len = math.min(math.max(declared_len, 0), avail)
+                    app_tree:add(f.app_truncated, mac_tvb(msdu_off + 4, show_len),
+                        T(string.format("消息截断：期望至少 %d 字节，实际 %d 字节", expect_n, show_len),
+                          string.format("Message truncated: expected at least %d bytes, got %d", expect_n, show_len)))
+                end
+                if app_payload_len < 2 then
+                    if business_id == 0x0005 then
+                        add_short_trunc(6, app_payload_len)
+                    elseif business_id == 0x0020 then
+                        add_short_trunc(4, app_payload_len)
+                    end
                 end
                 if app_payload_len > 0 and msdu_off + 4 + app_payload_len <= mac_tvb:len() then
                     -- 应用层报文头(HDC2.0-4.3 各报文格式表):byte0 bits0-5 协议版本号(应=1),
@@ -3364,6 +3376,32 @@ function gw.dissector(tvb, pinfo, tree)
                             hit:append_text(T(" (异常,规约应为 ", " (invalid, spec ") .. tostring(expect) .. ")")
                         elseif expect_txt ~= nil then
                             hit:append_text(T(" (异常,规约应为 ", " (invalid, spec ") .. expect_txt .. ")")
+                        end
+                        -- 各分支最小固定长度(C++ 同口径):载荷不足时补截断节点。
+                        -- 上行确认(0x0005/0x00E6,方向位=1)不足 4B 的节点已在上分支内补,此处不再重复;
+                        -- 0x00E5 与 0x00E6 下行在 C++ 侧不足时只静默置解析失败、不补节点,故不列入。
+                        -- 本段在外层守卫内,msdu_off+4+载荷长度不超出帧长,取值安全。
+                        local min_len = nil
+                        if business_id == 0x0005 and dir_bit == 0 then
+                            min_len = 6
+                        elseif business_id == 0x0020 then
+                            min_len = 4
+                        elseif business_id == 0x00E2 then
+                            if hlen == 16 then min_len = 16 elseif hlen == 15 then min_len = 15 end
+                        elseif business_id == 0x00E3 then
+                            min_len = (dir_bit == 0) and 20 or 23
+                        elseif business_id == 0x00E7 then
+                            if hlen == 6 then min_len = 16
+                            elseif hlen == 15 then min_len = 15
+                            elseif hlen == 4 and dir_bit == 0 then min_len = 11
+                            elseif hlen == 14 and dir_bit == 1 then min_len = 14 end
+                        elseif business_id == 0x00E8 then
+                            min_len = (dir_bit == 0) and 11 or 14
+                        end
+                        if min_len ~= nil and app_payload_len < min_len then
+                            app_tree:add(f.app_truncated, mac_tvb(pl, app_payload_len),
+                                T(string.format("消息截断：期望至少 %d 字节，实际 %d 字节", min_len, app_payload_len),
+                                  string.format("Message truncated: expected at least %d bytes, got %d", min_len, app_payload_len)))
                         end
                     end
                     add_span(app_tree, f.app_payload, mac_tvb, msdu_off + 4, app_payload_len)
