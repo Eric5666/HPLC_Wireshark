@@ -991,6 +991,15 @@ do
             field_texts(rec, "gw_2026.app.business_id"), {b[2], b[3]})
     end
 end
+do
+    -- N-R5-9: 0x00B3 已与 0x0003 拆分,显示名含(非标);0x0003 显示名不受影响,不含(非标)
+    local rec = run_dissector(dissector_fn, build_app_sof(0x00B3, {}))
+    check_txt("A10 0x00B3 显示名含非标", field_texts(rec, "gw_2026.app.business_id"),
+        {"终端主动并发抄表（非标）", "Terminal active concurrent meter-reading (non-standard)"})
+    local rec3 = run_dissector(dissector_fn, build_app_sof(0x0003, {}))
+    check_txt("A10 0x0003 显示名不含非标", field_texts(rec3, "gw_2026.app.business_id"),
+        {"终端主动并发抄表", "Terminal active concurrent meter-reading"})
+end
 
 -- ---- A11: N-R2-5 载波频段字典 11.963 / 6.103 ----
 print("\n== A11 载波频段字典 (4-1 表19): 11.963 / 6.103 ==")
@@ -1082,6 +1091,27 @@ do
     rec = run_dissector(dissector_fn, build_app_sof(0x00E8, body))
     check_substr("A14 0x00E8 上行头长 12 异常内联", field_append(rec, "gw_2026.app.hdr_len"),
         {" (异常,规约应为 14)", " (invalid, spec 14)"})
+end
+
+-- ---- A15: N-R5-10 上行确认短帧截断节点 (与 C++ try_uplink_confirm 同口径) ----
+print("\n== A15 上行确认短帧截断节点 (表16, 不足 4B) ==")
+do
+    -- 0x0005 上行 3B: byte0=0x01, byte1=0xB1(方向位=1,确认位=1,保留=2,头长=4)
+    local rec = run_dissector(dissector_fn, build_app_sof(0x0005, {0x01, 0xB1, 0x34}))
+    check("A15 0x0005 上行 3B 有截断节点", #field_vals(rec, "gw_2026.app.truncated"), 1)
+    check_substr("A15 0x0005 上行 3B 截断文案", tostring(field_vals(rec, "gw_2026.app.truncated")[1] or ""),
+        {"期望至少 4 字节，实际 3 字节", "expected at least 4 bytes, got 3"})
+    check("A15 0x0005 上行 3B 头长不校验", field_append(rec, "gw_2026.app.hdr_len") == nil, true)
+end
+do
+    -- 0x0005 上行 4B 足长: 无截断节点
+    local rec = run_dissector(dissector_fn, build_app_sof(0x0005, {0x01, 0xB1, 0x34, 0x12}))
+    check("A15 0x0005 上行 4B 无截断节点", #field_vals(rec, "gw_2026.app.truncated"), 0)
+end
+do
+    -- 0x00E6 上行 2B: byte0=0x81, byte1=0x10(方向位=1,头长=2)
+    local rec = run_dissector(dissector_fn, build_app_sof(0x00E6, {0x81, 0x10}))
+    check("A15 0x00E6 上行 2B 有截断节点", #field_vals(rec, "gw_2026.app.truncated"), 1)
 end
 do
     -- 0x0020 表16: hlen=5(规约应为 4) -> 报文头长度异常节点; byte0=0x41, byte1=0x01

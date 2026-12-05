@@ -1546,6 +1546,20 @@ int main(int argc, char** argv) {
         }
     }
 
+    // r12: N-R5-9 0x00B3 显示名拆分 (用户 2026-12-05 06:57 裁定 0x00B3 属非标 ID):
+    // 0x00B3 PacketID 注释含"终端主动并发抄表（非标）";0x0003 不受影响,注释不含"（非标）"
+    {
+        const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00B3, QByteArray()));
+        const MsduFieldNode* pid = find_first(m.tree, QStringLiteral("PacketID"));
+        check("r12: 0x00B3 PacketID 注释含非标",
+              pid && pid->value.contains(QStringLiteral("终端主动并发抄表（非标）")));
+        const MsduInfo m3 = GW_2026_MsduParser::parse(app_msdu(0x0003, QByteArray()));
+        const MsduFieldNode* pid3 = find_first(m3.tree, QStringLiteral("PacketID"));
+        check("r12: 0x0003 PacketID 注释不含非标",
+              pid3 && pid3->value.contains(QStringLiteral("终端主动并发抄表"))
+                  && !pid3->value.contains(QStringLiteral("（非标）")));
+    }
+
     std::printf(g_fails ? "RESULT: %d FAIL\n" : "RESULT: ALL PASS\n", g_fails);
     return g_fails ? 1 : 0;
 }

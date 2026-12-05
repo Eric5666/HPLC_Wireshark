@@ -1126,6 +1126,8 @@ f.app_byte1_rsv4 = ProtoField.uint8 ("gw_2026.app.byte1_rsv4", T("保留 [4b](by
 f.app_byte1_rsv3 = ProtoField.uint8 ("gw_2026.app.byte1_rsv3", T("保留 [3b](byte1 bit5-7)", "Reserved [3b] (byte1 bit5-7)"), base.DEC, nil, 0xE0)
 f.app_byte1_rsv2 = ProtoField.uint8 ("gw_2026.app.byte1_rsv2", T("保留 [2b](byte1 bit6-7)", "Reserved [2b] (byte1 bit6-7)"), base.DEC, nil, 0xC0)
 f.app_up_fmt = ProtoField.string ("gw_2026.app.up_fmt", T("上行报文格式", "Uplink Message Format"))
+-- 应用层截断节点:与 C++ add_truncated_node 同口径(仅上行确认短帧补,见应用层入口)
+f.app_truncated = ProtoField.string ("gw_2026.app.truncated", T("(消息截断)", "(Message truncated)"), base.ASCII)
 f.app_comp_flag = ProtoField.uint8 ("gw_2026.app.comp_flag", T("数据压缩标志 [3b](byte1 bit5-7)", "Data Compression Flag [3b] (byte1 bit5-7)"), base.DEC, app_comp_vals, 0xE0)
 f.app_security = ProtoField.uint8 ("gw_2026.app.security", T("安全机制(PacketID高4bit)", "Security Mechanism (PacketID High 4 Bits)"), base.HEX, app_security_vals)
 f.app_ctrl_word = ProtoField.uint8 ("gw_2026.app.ctrl_word", T("报文控制字", "Packet Control Word"), base.HEX)
@@ -1258,7 +1260,7 @@ gw.fields = {
     f.ce_bru_valid, f.ce_sat_len, f.ce_bru_snr, f.ce_sat_id, f.ce_sat_mode,
     f.ce_grp_size, f.ce_tmi, f.ce_gain, f.ce_table,
     f.app_port, f.app_packet_id, f.app_business_id, f.app_security, f.app_ctrl_word, f.app_version, f.app_hdr_len, f.app_payload,
-    f.app_dir_bit, f.app_ack_bit, f.app_byte1_rsv4, f.app_byte1_rsv3, f.app_byte1_rsv2, f.app_comp_flag, f.app_up_fmt,
+    f.app_dir_bit, f.app_ack_bit, f.app_byte1_rsv4, f.app_byte1_rsv3, f.app_byte1_rsv2, f.app_comp_flag, f.app_up_fmt, f.app_truncated,
     f.bmp_byte,
 }
 
@@ -3274,7 +3276,13 @@ function gw.dissector(tvb, pinfo, tree)
                             add_val(app_tree, f.app_dir_bit, mac_tvb, pl + 1, 1, dir_bit)
                             add_val(app_tree, f.app_ack_bit, mac_tvb, pl + 1, 1, band(b1, 0x20) / 32)
                             add_val(app_tree, f.app_byte1_rsv2, mac_tvb, pl + 1, 1, band(b1, 0xC0) / 64)
-                            if app_payload_len >= 4 then expect = 4 end
+                            if app_payload_len < 4 then
+                                -- 与 C++ try_uplink_confirm 同口径:不足 4B 的上行确认帧补截断节点
+                                -- (期望至少 4 字节);已截断的短帧不校验头长,不设 expect、不内联异常标注
+                                app_tree:add(f.app_truncated, mac_tvb(pl, app_payload_len),
+                                    T(string.format("消息截断：期望至少 4 字节，实际 %d 字节", app_payload_len),
+                                      string.format("Message truncated: expected at least 4 bytes, got %d", app_payload_len)))
+                            else expect = 4 end
                         elseif business_id == 0x0005 then
                             -- HDC2.0-4.3 表57:byte1 bit4-7 保留
                             add_val(app_tree, f.app_byte1_rsv4, mac_tvb, pl + 1, 1, band(b1, 0xF0) / 16)
