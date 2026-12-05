@@ -945,6 +945,47 @@ int main(int argc, char** argv) {
               tn && tn->value.contains(QStringLiteral("6"))
                  && tn->value.contains(QStringLiteral("5")));
     }
+    // N-R7-4: 短载荷下行在渲染头字段之前置解析失败:无协议版本号/报文头长度节点;
+    // 0x0005 下行有截断节点(期望 6);0x00E5/0x00E6 下行只静默置解析失败、无截断节点;
+    // 三者均回落 Payload 节点。足长对照:头字段节点应出现、无截断节点。
+    {
+        struct ShortCase { quint16 bid; QByteArray body; bool trunc; const char* tag; };
+        const ShortCase cases[] = {
+            {0x0005, QByteArray::fromHex("0101"), true, "0x0005 下行 2B"},
+            {0x0005, QByteArray(5, 0), true, "0x0005 下行 5B"},
+            {0x00E5, QByteArray::fromHex("0101"), false, "0x00E5 下行 2B"},
+            {0x00E5, QByteArray::fromHex("010100"), false, "0x00E5 下行 3B"},
+            {0x00E6, QByteArray::fromHex("0101"), false, "0x00E6 下行 2B"},
+            {0x00E6, QByteArray::fromHex("010100"), false, "0x00E6 下行 3B"},
+        };
+        for (const ShortCase& c : cases) {
+            const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(c.bid, c.body));
+            char nm[128];
+            std::snprintf(nm, sizeof nm, "N-R7-4: %s 无协议版本号节点", c.tag);
+            check(nm, find_exact(m.tree, QStringLiteral("协议版本号 [6b]")) == nullptr);
+            std::snprintf(nm, sizeof nm, "N-R7-4: %s 无报文头长度节点", c.tag);
+            check(nm, find_exact(m.tree, QStringLiteral("报文头长度 [6b]")) == nullptr);
+            std::snprintf(nm, sizeof nm, "N-R7-4: %s %s截断节点", c.tag, c.trunc ? "有" : "无");
+            check(nm, (find_first(m.tree, QStringLiteral("(消息截断)")) != nullptr) == c.trunc);
+            std::snprintf(nm, sizeof nm, "N-R7-4: %s 回落 Payload 节点", c.tag);
+            check(nm, find_exact(m.tree, QStringLiteral("Payload")) != nullptr);
+        }
+        const ShortCase full[] = {
+            {0x0005, QByteArray(6, 0), true, "0x0005 下行 6B"},
+            {0x00E5, QByteArray(4, 0), false, "0x00E5 下行 4B"},
+            {0x00E6, QByteArray(4, 0), false, "0x00E6 下行 4B"},
+        };
+        for (const ShortCase& c : full) {
+            const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(c.bid, c.body));
+            char nm[128];
+            std::snprintf(nm, sizeof nm, "N-R7-4: %s 有协议版本号节点", c.tag);
+            check(nm, find_exact(m.tree, QStringLiteral("协议版本号 [6b]")) != nullptr);
+            std::snprintf(nm, sizeof nm, "N-R7-4: %s 有报文头长度节点", c.tag);
+            check(nm, find_exact(m.tree, QStringLiteral("报文头长度 [6b]")) != nullptr);
+            std::snprintf(nm, sizeof nm, "N-R7-4: %s 无截断节点", c.tag);
+            check(nm, find_first(m.tree, QStringLiteral("(消息截断)")) == nullptr);
+        }
+    }
     // 0x0020 头长非 4 -> 报文头长度异常节点(值含规约期望 4)
     {
         QByteArray b(4, 0);
@@ -1595,6 +1636,13 @@ int main(int argc, char** argv) {
                 if (c.name == QStringLiteral("电表[1]响应")) m1_parent = &n;
             }
         check("r13: 电表[*] 与 电表[1] 同级", star_parent && star_parent == m1_parent);
+        // N-R7-2: 再锚定父节点就是 APP 节点;两者同被误挂到同一非 APP 父节点下时,
+        // 同级断言会放行,本断言抓住(父指针须指向字段树中名为 APP 的顶层节点)。
+        const MsduFieldNode* app_node = nullptr;
+        for (const auto& n : m2.tree)
+            if (n.name == QStringLiteral("APP")) app_node = &n;
+        check("r13: 电表[*] 与 电表[1] 父节点为 APP",
+              app_node && star_parent == app_node && m1_parent == app_node);
         check("r13: 任务个数0 不误报截断", find_first(m2.tree, QStringLiteral("(消息截断)")) == nullptr);
         QByteArray sh(5, 0);
         const MsduInfo m3 = mk(sh, 0);

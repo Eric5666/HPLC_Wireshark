@@ -314,43 +314,43 @@ local app_port_vals = {
     [0x1A] = T("安全端口", "Security port"),
 }
 local app_packet_id_vals = {
-    [0x0001] = T("终端主动抄表", "Terminal active meter-reading"),
-    [0x0002] = T("路由主动抄表", "Routing active meter-reading"),
-    [0x0003] = T("终端主动并发抄表", "Terminal active concurrent meter-reading"),
-    [0x00B3] = T("终端主动并发抄表（非标）", "Terminal active concurrent meter-reading (non-standard)"),
-    [0x0004] = T("校时", "Clock calibration"),
+    [0x0001] = T("终端主动抄表", "Terminal meter reading"),
+    [0x0002] = T("路由主动抄表", "Router meter reading"),
+    [0x0003] = T("终端主动并发抄表", "Terminal concurrent meter reading"),
+    [0x00B3] = T("终端主动并发抄表（非标）", "Terminal concurrent meter reading (non-standard)"),
+    [0x0004] = T("校时", "Time sync"),
     [0x0005] = T("单向业务报文", "Unidirectional Service Message"),
-    [0x0006] = T("通信测试", "Communication test"),
+    [0x0006] = T("通信测试", "Comm test"),
     [0x0008] = T("事件上报", "Event report"),
-    [0x0011] = T("查询从节点主动注册", "Query slave active registration"),
-    [0x0012] = T("启动从节点主动注册", "Start slave active registration"),
-    [0x0013] = T("停止从节点主动注册", "Stop slave active registration"),
-    [0x0020] = T("确认/否认", "Ack/Nak"),
-    [0x0030] = T("开始升级", "Start Upgrade"),
-    [0x0031] = T("停止升级", "Stop Upgrade"),
-    [0x0032] = T("传输文件数据", "Transfer File Data"),
-    [0x0033] = T("传输文件数据(单播转本地广播)", "Transfer File Data (Unicast to Local Broadcast)"),
-    [0x0034] = T("查询站点升级状态", "Query Node Upgrade Status"),
-    [0x0035] = T("执行升级", "Execute Upgrade"),
-    [0x0036] = T("查询站点信息", "Query Node Info"),
-    [0x0040] = T("抄控器 CCO", "Meter Controller CCO"),
-    [0x0041] = T("抄控器数据透传串口转发", "Meter Controller Serial Forwarding"),
-    [0x00A0] = T("鉴权安全", "Authentication Security"),
-    [0x00A1] = T("台区户变关系识别", "Transformer Area Relation Identification"),
-    [0x00A2] = T("查询ID信息", "Query ID Info"),
-    [0x00A3] = T("精准校时", "Precise Time Sync"),
-    [0x00A4] = T("配电信息上报", "Distribution Info Report"), -- HDC1.0-4.3 表2；HDC2.0-4.3 表2无此 ID
-    [0x00B0] = T("存储采集扩展配置（非标）", "Storage Collect Ext Config (non-standard)"),
-    [0x00B1] = T("存储数据广播时规（非标）", "Storage Data Broadcast Schedule (non-standard)"),
-    [0x00B2] = T("存储数据同步配置（非标）", "Storage Data Sync Config (non-standard)"),
+    [0x0011] = T("查询从节点主动注册", "Query slave node registration"),
+    [0x0012] = T("启动从节点主动注册", "Start slave node registration"),
+    [0x0013] = T("停止从节点主动注册", "Stop slave node registration"),
+    [0x0020] = T("确认/否认", "Confirm / Deny"),
+    [0x0030] = T("开始升级", "Start upgrade"),
+    [0x0031] = T("停止升级", "Stop upgrade"),
+    [0x0032] = T("传输文件数据", "Transfer file data"),
+    [0x0033] = T("传输文件数据(单播转本地广播)", "Transfer file data (unicast to local broadcast)"),
+    [0x0034] = T("查询站点升级状态", "Query node upgrade status"),
+    [0x0035] = T("执行升级", "Execute upgrade"),
+    [0x0036] = T("查询站点信息", "Query node info"),
+    [0x0040] = T("抄控器 CCO", "Meter-reading controller CCO"),
+    [0x0041] = T("抄控器数据透传串口转发", "Meter-reading controller transparent serial forwarding"),
+    [0x00A0] = T("鉴权安全", "Authentication security"),
+    [0x00A1] = T("台区户变关系识别", "Transformer-area relation detection"),
+    [0x00A2] = T("查询ID信息", "Query ID info"),
+    [0x00A3] = T("精准校时", "Precise time sync"),
+    [0x00A4] = T("配电信息上报", "Distribution info report"), -- HDC1.0-4.3 表2；HDC2.0-4.3 表2无此 ID
+    [0x00B0] = T("存储采集扩展配置（非标）", "Storage collection extended configuration (non-standard)"),
+    [0x00B1] = T("存储数据广播时规（非标）", "Storage data broadcast schedule (non-standard)"),
+    [0x00B2] = T("存储数据同步配置（非标）", "Storage data sync configuration (non-standard)"),
     [0x00C1] = T("认证（非标）", "Authentication (non-standard)"),
-    [0x00CC] = T("存储 HRF 中继心跳（非标）", "Store HRF Relay Heartbeat (non-standard)"),
+    [0x00CC] = T("存储 HRF 中继心跳（非标）", "Store HRF relay heartbeat (non-standard)"),
     [0x00E2] = T("分钟采集任务配置", "Minute Collection Task Config"),
     [0x00E3] = T("分钟采集任务数据读取", "Minute Collection Task Data Read"),
     [0x00E5] = T("多用户应用聚合帧", "Multi-User Aggregate Frame"),
-    [0x00E6] = T("告警温度门限配置", "Temperature Alarm Threshold Config"),
-    [0x00E7] = T("采集任务数据汇聚读取/设置", "Collection Task Aggregate Read/Set"),
-    [0x00E8] = T("数据项抄读汇聚", "Data Item Aggregate Read"),
+    [0x00E6] = T("告警温度门限配置", "Alarm Temperature Threshold Config"),
+    [0x00E7] = T("采集任务数据汇聚读取/设置", "Collection Task Data Aggregation Read/Set"),
+    [0x00E8] = T("数据项抄读汇聚", "Data Item Reading Aggregation"),
 }
 -- PacketID 高 4bit 安全机制(HDC2.0-4.3 表2/5.1.2);低 12bit 才是业务报文 ID
 local app_security_vals = {
@@ -3303,16 +3303,28 @@ function gw.dissector(tvb, pinfo, tree)
                         local b1 = mac_tvb(pl + 1, 1):uint()
                         local ver = band(b0, 0x3F)
                         local hlen = band(math.floor(b0 / 64), 0x03) + band(b1, 0x0F) * 4
-                        local vit = app_tree:add(f.app_version, mac_tvb(pl, 1), ver)
-                        if ver ~= 1 then
-                            vit:append_text(T(" (异常,规约应为 1)", " (invalid, spec 1)"))
-                        end
-                        local hit = app_tree:add_le(f.app_hdr_len, mac_tvb(pl, 2))
                         local dir_bit = band(b1, 0x10) / 16
+                        -- N-R7-4: 短载荷下行与 C++ 同口径:以下三分支在渲染头字段之前置解析失败,
+                        -- 不渲染协议版本号/报文头长度及各分支字段;0x0005 下行补截断节点(期望 6),
+                        -- 0x00E5/0x00E6 下行 C++ 只静默置解析失败、不补节点,故不补(下文 min_len 段
+                        -- 只给 0x0005/0x0020 设期望值,与该口径一致)。
+                        local short_downlink = (business_id == 0x0005 and dir_bit == 0 and app_payload_len < 6)
+                            or (business_id == 0x00E5 and app_payload_len < 4)
+                            or (business_id == 0x00E6 and dir_bit == 0 and app_payload_len < 4)
+                        local vit, hit
+                        if not short_downlink then
+                            vit = app_tree:add(f.app_version, mac_tvb(pl, 1), ver)
+                            if ver ~= 1 then
+                                vit:append_text(T(" (异常,规约应为 1)", " (invalid, spec 1)"))
+                            end
+                            hit = app_tree:add_le(f.app_hdr_len, mac_tvb(pl, 2))
+                        end
                         local expect = nil       -- 报文头长度期望值(nil=无规约期望值,不校验)
                         local expect_txt = nil   -- 异常文案期望值写法(多值时用,如 "6/15/4/14")
                         local has_crc16 = false  -- 0x00E7 读取上行(表51)/0x00E8 上行(表55)带 CRC16 校验域
-                        if (business_id == 0x0005 or business_id == 0x00E6) and dir_bit == 1 then
+                        if short_downlink then
+                            -- N-R7-4: 短载荷下行不渲染各分支字段(与 C++ 同口径)
+                        elseif (business_id == 0x0005 or business_id == 0x00E6) and dir_bit == 1 then
                             -- §5.15.2/§5.17.2 上行为表16 确认报文(与 C++ try_uplink_confirm 同口径):
                             -- byte1 bit4 方向位,bit5 确认位,bit6-7 保留;头长期望 4(不足 4B 的截断帧不校验)
                             app_tree:add(f.app_up_fmt, mac_tvb(pl + 1, 1), T("确认报文(表16)", "Confirm Message (Table 16)"))

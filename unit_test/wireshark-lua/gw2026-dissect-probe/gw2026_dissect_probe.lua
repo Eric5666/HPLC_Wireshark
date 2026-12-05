@@ -912,7 +912,7 @@ do
     check("A7 0x2004 packet_id=16bit整值", pid[1], 0x2004)
     check("A7 0x2004 business_id 低12bit=0x004", field_vals(rec, "gw_2026.app.business_id")[1], 0x004)
     check("A7 0x2004 安全机制=2", sec[1], 2)
-    check_txt("A7 0x2004 业务名=校时", field_texts(rec, "gw_2026.app.business_id"), {"校时", "Clock calibration"})
+    check_txt("A7 0x2004 业务名=校时", field_texts(rec, "gw_2026.app.business_id"), {"校时", "Time sync"})
     check_txt("A7 0x2004 安全名=完整性", field_texts(rec, "gw_2026.app.security"), {"数据完整性保护", "Integrity Protection"})
     check("A7 APP payload len=2", field_rlen(rec, "gw_2026.app.payload", 1), 2)
 end
@@ -924,7 +924,7 @@ do
     check("A7 0x3032 packet_id=16bit整值", pid[1], 0x3032)
     check("A7 0x3032 business_id 低12bit=0x032", field_vals(rec, "gw_2026.app.business_id")[1], 0x032)
     check("A7 0x3032 安全机制=3", sec[1], 3)
-    check_txt("A7 0x3032 业务名=传输文件数据", field_texts(rec, "gw_2026.app.business_id"), {"传输文件数据", "Transfer File Data"})
+    check_txt("A7 0x3032 业务名=传输文件数据", field_texts(rec, "gw_2026.app.business_id"), {"传输文件数据", "Transfer file data"})
     check_txt("A7 0x3032 安全名=全面保护", field_texts(rec, "gw_2026.app.security"), {"数据全面保护", "Full Protection"})
 end
 do
@@ -975,12 +975,12 @@ end
 print("\n== A10 扩展业务 ID 显示名 ==")
 do
     local bids = {
-        {0x00A4, "配电信息上报", "Distribution Info Report"},
-        {0x00B0, "存储采集扩展配置（非标）", "Storage Collect Ext Config (non-standard)"},
-        {0x00B1, "存储数据广播时规（非标）", "Storage Data Broadcast Schedule (non-standard)"},
-        {0x00B2, "存储数据同步配置（非标）", "Storage Data Sync Config (non-standard)"},
+        {0x00A4, "配电信息上报", "Distribution info report"},
+        {0x00B0, "存储采集扩展配置（非标）", "Storage collection extended configuration (non-standard)"},
+        {0x00B1, "存储数据广播时规（非标）", "Storage data broadcast schedule (non-standard)"},
+        {0x00B2, "存储数据同步配置（非标）", "Storage data sync configuration (non-standard)"},
         {0x00C1, "认证（非标）", "Authentication (non-standard)"},
-        {0x00CC, "存储 HRF 中继心跳（非标）", "Store HRF Relay Heartbeat (non-standard)"},
+        {0x00CC, "存储 HRF 中继心跳（非标）", "Store HRF relay heartbeat (non-standard)"},
     }
     for _, b in ipairs(bids) do
         local rec = run_dissector(dissector_fn, build_app_sof(b[1], {}))
@@ -996,10 +996,10 @@ do
     -- N-R5-9: 0x00B3 已与 0x0003 拆分,显示名含(非标);0x0003 显示名不受影响,不含(非标)
     local rec = run_dissector(dissector_fn, build_app_sof(0x00B3, {}))
     check_txt("A10 0x00B3 显示名含非标", field_texts(rec, "gw_2026.app.business_id"),
-        {"终端主动并发抄表（非标）", "Terminal active concurrent meter-reading (non-standard)"})
+        {"终端主动并发抄表（非标）", "Terminal concurrent meter reading (non-standard)"})
     local rec3 = run_dissector(dissector_fn, build_app_sof(0x0003, {}))
     check_txt("A10 0x0003 显示名不含非标", field_texts(rec3, "gw_2026.app.business_id"),
-        {"终端主动并发抄表", "Terminal active concurrent meter-reading"})
+        {"终端主动并发抄表", "Terminal concurrent meter reading"})
 end
 
 -- ---- A11: N-R2-5 载波频段字典 11.963 / 6.103 ----
@@ -1520,6 +1520,46 @@ do
     check("R12 StaLoad=0xA5 (10,0,8)", values(rec, "sack.site_load")[1], 0xA5)
     check("R12 ExtType=5 (12,0,4)", values(rec, "sack.ext_type")[1], 5)
     check("R12 无接收结果字段(表14 无此字段)", #values(rec, "sack.rx_res"), 0)
+end
+
+-- ---- A20: N-R7-4 短载荷下行不渲染头字段 (与 C++ 同口径) ----
+print("\n== A20 短载荷下行无头字段 (N-R7-4) ==")
+do
+    -- 0x0005 下行 2/5B: 无版本号/报文头长度节点, 有截断节点(期望 6); 6B 足长对照有头字段、无截断节点
+    for _, n in ipairs({2, 5}) do
+        local body = {0x81, 0x01}
+        for i = 3, n do body[i] = 0x00 end
+        local rec = run_dissector(dissector_fn, build_app_sof(0x0005, body))
+        check("A20 0x0005 下行载荷 " .. n .. "B 无版本号节点", #field_vals(rec, "gw_2026.app.version"), 0)
+        check("A20 0x0005 下行载荷 " .. n .. "B 无报文头长度节点", #field_vals(rec, "gw_2026.app.hdr_len"), 0)
+        check("A20 0x0005 下行载荷 " .. n .. "B 有截断节点", #field_vals(rec, "gw_2026.app.truncated"), 1)
+        check("A20 0x0005 下行载荷 " .. n .. "B 有载荷节点", #field_vals(rec, "gw_2026.app.payload"), 1)
+    end
+    local rec = run_dissector(dissector_fn, build_app_sof(0x0005, {0x81, 0x01, 0x00, 0x00, 0x00, 0x00}))
+    check("A20 0x0005 下行载荷 6B 有版本号节点", #field_vals(rec, "gw_2026.app.version"), 1)
+    check("A20 0x0005 下行载荷 6B 有报文头长度节点", #field_vals(rec, "gw_2026.app.hdr_len"), 1)
+    check("A20 0x0005 下行载荷 6B 无截断节点", #field_vals(rec, "gw_2026.app.truncated"), 0)
+end
+do
+    -- 0x00E5/0x00E6 下行 2/3B: 无版本号/报文头长度节点; C++ 只静默置解析失败、不补节点, 故无截断节点
+    for _, id in ipairs({0x00E5, 0x00E6}) do
+        for _, n in ipairs({2, 3}) do
+            local body = {0x81, 0x01}
+            for i = 3, n do body[i] = 0x00 end
+            local rec = run_dissector(dissector_fn, build_app_sof(id, body))
+            local tag = string.format("A20 0x%04X 下行载荷 %dB", id, n)
+            check(tag .. " 无版本号节点", #field_vals(rec, "gw_2026.app.version"), 0)
+            check(tag .. " 无报文头长度节点", #field_vals(rec, "gw_2026.app.hdr_len"), 0)
+            check(tag .. " 无截断节点", #field_vals(rec, "gw_2026.app.truncated"), 0)
+            check(tag .. " 有载荷节点", #field_vals(rec, "gw_2026.app.payload"), 1)
+        end
+        -- 足长对照: 4B 有头字段、无截断节点
+        local rec = run_dissector(dissector_fn, build_app_sof(id, {0x81, 0x01, 0x00, 0x00}))
+        local tag = string.format("A20 0x%04X 下行载荷 4B", id)
+        check(tag .. " 有版本号节点", #field_vals(rec, "gw_2026.app.version"), 1)
+        check(tag .. " 有报文头长度节点", #field_vals(rec, "gw_2026.app.hdr_len"), 1)
+        check(tag .. " 无截断节点", #field_vals(rec, "gw_2026.app.truncated"), 0)
+    end
 end
 
 print("")
