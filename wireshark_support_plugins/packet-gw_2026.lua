@@ -2210,7 +2210,7 @@ local function dissect_net_conflict(tvb, tree, off)
     tree:add(f.ncr_nbr_cnt, tvb(off+6, 1))
     tree:add(f.ncr_nid_width, tvb(off+7, 1))
     -- 表75:邻居网络条目 = 每条 NID 按 byte7 宽度字段取(1/2/3B 都对)
-    -- nid_sz=0 不解析条目(行为与 C++ 口径一致;0 的语义待用户裁定:跳过,或按表74 默认 2)
+    -- nid_sz=0 时跳过、不解析条目(行为与 C++ 口径一致;用户 2026-12-05 已裁定按当前处理方法)
     local p = off + 8
     for i = 0, cnt - 1 do
         if nid_sz == 0 or p + nid_sz > tvb:len() then break end

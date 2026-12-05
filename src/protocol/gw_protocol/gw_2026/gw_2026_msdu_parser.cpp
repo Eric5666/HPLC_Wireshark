@@ -2080,8 +2080,8 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 add_fields(root.children, b, 0, kNetworkConflictSpec,
                            kNetworkConflictSpecN, head_size + 4);
                 int cnt = (int)get_bits(b, 6, 0, 8);
-                // HDC2.0-4.2 表74:网络号字节宽度默认为 2;0 的语义规约未给,nid_sz=0 时暂不解析条目
-                // (跳过或默认 2 待用户裁定),行为暂不动
+                // HDC2.0-4.2 表74:网络号字节宽度默认为 2;nid_sz=0 时跳过、不解析条目
+                // (用户 2026-12-05 已裁定按当前处理方法)
                 int nid_sz = (int)get_bits(b, 7, 0, 8);
                 int off = 8;
                 if (nid_sz > 0 && cnt > 0 && off + nid_sz <= b.size()) {
