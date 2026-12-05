@@ -674,7 +674,7 @@ f.sof_tf_sym_pos = ProtoField.uint8 ("gw_2026.sof.tf_sym_pos", T("TF符号位置
 f.sof_tf_sym_num = ProtoField.uint8 ("gw_2026.sof.tf_sym_num", T("TF符号数", "TF Symbol Count"), base.DEC, nil, 0xE0)
 -- SOF 子类型专属字段(表9/10/12, 与 Qt 解析器同坐标;仅展示)
 f.sof_subc_group = ProtoField.uint8 ("gw_2026.sof.subc_group", T("子载波分组(表9:0=4个/1=6个一组)", "Subcarrier Group (4/6 per group)"), base.DEC, nil, 0x18)
-f.sof_train_band = ProtoField.uint8 ("gw_2026.sof.train_band", T("训练序列频段标识(表9)", "Training Seq Band"), base.DEC, nil, 0x70)
+f.sof_train_band = ProtoField.uint8 ("gw_2026.sof.train_band", T("训练序列频段标识(表9)", "Training Seq Band"), base.DEC, nil, nil)  -- (9,6,3) 跨字节, 不设掩码, 直接传值
 f.sof_train_sym = ProtoField.uint8 ("gw_2026.sof.train_sym", T("信道探测训练序列符号数(表9,(v+1)*2)", "Training Seq Symbols"), base.DEC, nil, 0xFE)
 f.sof_ext_dst = ProtoField.uint16 ("gw_2026.sof.ext_dst", T("扩展目的TEI(表9)", "Extended Dst TEI"), base.DEC)
 f.sof_sta_num = ProtoField.uint8 ("gw_2026.sof.sta_num", T("站点数(表10/12:1=2站/2=3站/3=4站)", "Station Count"), base.DEC, nil, 0x18)
@@ -736,7 +736,7 @@ f.sack_rx_pb_num = ProtoField.uint8 ("gw_2026.sack.rx_pb_num", T("已接收物�
 f.sack_rx_status = ProtoField.uint8 ("gw_2026.sack.rx_status", T("接收状态位图", "Receive Status Bitmap"), base.HEX, nil, nil)
 f.sack_remain_sta = ProtoField.uint8 ("gw_2026.sack.remain_sta", T("剩余等待站点个数", "Remaining Waiting STA Count"), base.DEC, nil, nil)
 f.sack_rsv0 = ProtoField.uint8 ("gw_2026.sack.rsv0", T("保留0(byte8 bit2-7)", "Reserved0 (byte8 bit2-7)"), base.HEX, nil, nil)
-f.sack_rf_rsv = ProtoField.uint8 ("gw_2026.sack.rf_rsv", T("RF SACK 保留(字节4 位0-2)", "RF SACK Reserved (byte4 bits0-2)"), base.HEX, nil, 0x07)
+f.sack_rf_rsv = ProtoField.uint8 ("gw_2026.sack.rf_rsv", T("RF SACK 保留(字节4 位0-1)", "RF SACK Reserved (byte4 bits0-1)"), base.HEX, nil, 0x03)
 f.sack_rsv1 = ProtoField.uint8 ("gw_2026.sack.rsv1", T("保留1(byte11)", "Reserved1 (byte11)"), base.HEX, nil, nil)
 
 -- 网间协调帧可变区域 (表16, 起始于 FC 字节4)
@@ -1458,7 +1458,7 @@ local function dissect_beacon_vf(tvb, tree, is_rf)
         -- 载波信标(表5): 分集拷贝基本模式(9,4,4) + 符号数(10,0,9) + 相线(11,1,2) + 保留(11,3,9)
         tree:add(f.beacon_div_mode, tvb(9, 1))
         add_val(tree, f.beacon_symbol_cnt, tvb, 10, 2, read_bits(tvb, 10*8, 9))
-        add_val(tree, f.beacon_phase, tvb, 11, 1, band(tvb(11, 1):uint(), 0x06) / 2)  -- 表5 byte11 bit1-2, 右移到 0-3
+        add_val(tree, f.beacon_phase, tvb, 11, 1, tvb(11, 1):uint())  -- 表5 byte11 bit1-2, 传原字节由掩码 0x06 取位
         tree:add(f.beacon_vf_rsv, tvb(11, 1))       -- 字节11 bit3-7 保留
         tree:add(f.beacon_vf_rsv2, tvb(12, 1))      -- 字节12 bit0-3 保留
     end
@@ -1491,8 +1491,8 @@ local function dissect_sof_vf(tvb, tree, is_rf)
             tree:add(f.sof_subc_group, tvb(7, 1))
             tree:add(f.sof_tf_sym_num, tvb(7, 1))
             add_val(tree, f.sof_fch_sym_num, tvb, 9, 1, read_bits(tvb, 9*8+4, 2))
-            add_val(tree, f.sof_train_band, tvb, 9, 1, read_bits(tvb, 9*8+6, 3))
-            add_val(tree, f.sof_train_sym, tvb, 10, 1, read_bits(tvb, 10*8+1, 7))
+            add_val(tree, f.sof_train_band, tvb, 9, 2, read_bits(tvb, 9*8+6, 3))
+            add_val(tree, f.sof_train_sym, tvb, 10, 1, tvb(10, 1):uint())
             add_val(tree, f.sof_ext_dst, tvb, 11, 2, read_bits(tvb, 11*8, 12))
         elseif ftype == 2 or ftype == 3 then
             -- OFDMA 下行(表10-11)/TDA 下行(表12-13)
@@ -1502,7 +1502,7 @@ local function dissect_sof_vf(tvb, tree, is_rf)
             add_val(tree, f.sof_pay_sym, tvb, 9, 2, read_bits(tvb, 9*8+6, 9))
             tree:add(f.sof_efc_sym, tvb(11, 1))
             tree:add(f.sof_plc_encrypt, tvb(10, 1))
-                        add_val(tree, f.sof_st0_div, tvb, 11, 1, read_bits(tvb, 11*8+3, 5))
+                        add_val(tree, f.sof_st0_div, tvb, 11, 1, tvb(11, 1):uint())
             if ftype == 3 then
                 add_val(tree, f.sof_st0_band, tvb, 12, 1, read_bits(tvb, 12*8, 3))
                 tree:add(f.sof_st0_tf, tvb(12, 1))
@@ -1524,7 +1524,7 @@ local function dissect_sof_vf(tvb, tree, is_rf)
                 for s = 1, sn do
                     local b = 16 + (s - 1) * 3
                     add_val(tree, f.efc1_st_tei, tvb, b, 2, read_bits(tvb, b*8, 12))
-                    add_val(tree, f.efc1_st_ru, tvb, b + 1, 1, read_bits(tvb, b*8+12, 4))
+                    add_val(tree, f.efc1_st_ru, tvb, b + 1, 1, tvb(b + 1, 1):uint())
                     add_val(tree, f.efc1_st_div, tvb, b + 2, 1, read_bits(tvb, b*8+16, 5))
                     add_val(tree, f.efc1_st_rsv, tvb, b + 2, 1, read_bits(tvb, b*8+21, 3))
                 end
@@ -1584,8 +1584,8 @@ local function dissect_sack_vf(tvb, tree, is_rf)
     if bru_flag == 1 then
         -- 表15(反馈SNR版): 接收物理块个数(4,2-3)/接收状态(4,4-7)/
         --   源TEI(5,0,12)/目的TEI(6,4,12)/BRU0-7 SNR(8-11,8×4b)
-        add_val(tree, f.sack15_pbn, tvb, 4, 1, read_bits(tvb, 4*8+2, 2))
-        add_val(tree, f.sack15_status, tvb, 4, 1, read_bits(tvb, 4*8+4, 4))
+        add_val(tree, f.sack15_pbn, tvb, 4, 1, tvb(4, 1):uint())
+        add_val(tree, f.sack15_status, tvb, 4, 1, tvb(4, 1):uint())
         add_val(tree, f.sack15_src, tvb, 5, 2, read_bits(tvb, 5*8, 12))
         add_val(tree, f.sack15_dst, tvb, 6, 2, read_bits(tvb, 6*8+4, 12))
         -- 档位: 0=无效值; v≥1 → SNR∈[-10+3(v-1), -7+3(v-1)]dB(以表15 行内定义为唯一依据)
@@ -1674,9 +1674,10 @@ local function dissect_entry_slot_alloc(tvb, tree, off)
     local bcsma_phase_cnt = band(byte1, 0xC0) / 64  -- bit6-7 → 0-3
     tree:add(f.ent_nc_beacon_cnt, tvb(off, 1))
     tree:add(f.ent_c_beacon_cnt, tvb(off+1, 1))
-    -- 位域字段须传右移后的值(否则 Wireshark 树显示 band(byte,mask) 未右移的整字节,如 0x30 而非 3)
-    add_val(tree, f.ent_csma_phase_cnt, tvb, off+1, 1, csma_phase_cnt)
-    add_val(tree, f.ent_bcsma_phase_cnt, tvb, off+1, 1, bcsma_phase_cnt)
+    -- 带掩码的位域字段须传原始字节:Wireshark 对传入值同样按掩码取位并右移(proto_tree_set_uint),
+    -- 传已右移的值会被二次掩码而显示为 0 或错值,过滤器也不匹配
+    add_val(tree, f.ent_csma_phase_cnt, tvb, off+1, 1, byte1)
+    add_val(tree, f.ent_bcsma_phase_cnt, tvb, off+1, 1, byte1)
     -- byte2 保留
     tree:add(f.ent_proxy_beacon_cnt, tvb(off+3, 1))
     tree:add(f.ent_beacon_slot_len, tvb(off+4, 1))
@@ -1690,22 +1691,22 @@ local function dissect_entry_slot_alloc(tvb, tree, off)
     for i = 1, nc_beacon_cnt do
         add_val(tree, f.ent_ncb_tei, tvb, pos, 2, read_bits(tvb, pos*8, 12))
         local ncb_byte = tvb(pos+1, 1):uint()
-        add_val(tree, f.ent_ncb_type, tvb, pos+1, 1, band(ncb_byte, 0x10) / 16)      -- bit4
-        add_val(tree, f.ent_ncb_rf_flag, tvb, pos+1, 1, band(ncb_byte, 0xE0) / 32)  -- bit5-7
+        add_val(tree, f.ent_ncb_type, tvb, pos+1, 1, ncb_byte)      -- bit4
+        add_val(tree, f.ent_ncb_rf_flag, tvb, pos+1, 1, ncb_byte)  -- bit5-7
         pos = pos + 2
     end
     -- CSMA时隙信息 (表29): 每条 3 字节 (长度 16b + 相线 2b + 保留 6b)
     for i = 1, csma_phase_cnt do
         add_le(tree, f.ent_csma_len, tvb, pos, 2)
         add_val(tree, f.ent_csma_phase, tvb, pos+2, 1, band(tvb(pos+2, 1):uint(), 0x03))
-        add_val(tree, f.csma_slot_rsv, tvb, pos+2, 1, band(tvb(pos+2, 1):uint(), 0xFC) / 4)  -- L-7: bit2-7 保留
+        add_val(tree, f.csma_slot_rsv, tvb, pos+2, 1, tvb(pos+2, 1):uint())  -- L-7: bit2-7 保留
         pos = pos + 3
     end
     -- 绑定CSMA时隙信息 (表30): 每条 3 字节 (长度 16b + 相线 2b + 保留 6b)
     for i = 1, bcsma_phase_cnt do
         add_le(tree, f.ent_bcsma_len, tvb, pos, 2)
         add_val(tree, f.ent_bcsma_phase, tvb, pos+2, 1, band(tvb(pos+2, 1):uint(), 0x03))
-        add_val(tree, f.csma_slot_rsv, tvb, pos+2, 1, band(tvb(pos+2, 1):uint(), 0xFC) / 4)  -- L-7: bit2-7 保留
+        add_val(tree, f.csma_slot_rsv, tvb, pos+2, 1, tvb(pos+2, 1):uint())  -- L-7: bit2-7 保留
         pos = pos + 3
     end
 end
@@ -1958,17 +1959,17 @@ local function dissect_assoc_req(tvb, tree, off)
         local p = off + 6 + i * 2
         add_val(tree, f.ar_proxy_tei, tvb, p, 2, read_bits(tvb, p*8, 12))
         tree:add(f.ar_link_type, tvb(p+1, 1))
-        add_val(tree, f.ar_link_rsv, tvb, p+1, 1, band(tvb(p+1, 1):uint(), 0xE0) / 32)  -- L-7: 候选链路 bit5-7 保留
+        add_val(tree, f.ar_link_rsv, tvb, p+1, 1, tvb(p+1, 1):uint())  -- L-7: 候选链路 bit5-7 保留
     end
     local ar_ph = tvb(off+16, 1):uint()
     add_val(tree, f.ar_phase, tvb, off+16, 1, band(ar_ph, 0x03))        -- bit0-1 主相线
-    add_val(tree, f.ar_phase_alt1, tvb, off+16, 1, band(ar_ph, 0x0C) / 4)   -- bit2-3 备选相位1
-    add_val(tree, f.ar_phase_alt2, tvb, off+16, 1, band(ar_ph, 0x30) / 16)  -- bit4-5 备选相位2
-    add_val(tree, f.ar_phase_rsv, tvb, off+16, 1, band(ar_ph, 0xC0) / 64)   -- L-7: bit6-7 保留
+    add_val(tree, f.ar_phase_alt1, tvb, off+16, 1, ar_ph)   -- bit2-3 备选相位1
+    add_val(tree, f.ar_phase_alt2, tvb, off+16, 1, ar_ph)  -- bit4-5 备选相位2
+    add_val(tree, f.ar_phase_rsv, tvb, off+16, 1, ar_ph)   -- L-7: bit6-7 保留
     tree:add(f.ar_dev_type, tvb(off+17, 1))
     tree:add(f.ar_mac_type, tvb(off+18, 1))
     tree:add(f.ar_module, tvb(off+19, 1))
-    add_val(tree, f.ar_module_rsv, tvb, off+19, 1, band(tvb(off+19, 1):uint(), 0xFC) / 4)  -- L-7: 模块类型 bit2-7 保留
+    add_val(tree, f.ar_module_rsv, tvb, off+19, 1, tvb(off+19, 1):uint())  -- L-7: 模块类型 bit2-7 保留
     add_le(tree, f.ar_assoc_rand, tvb, off+20, 4)
     add_span(tree, f.ar_vendor, tvb, off+24, 18)
     -- 站点版本信息 (表42)
@@ -2081,23 +2082,23 @@ end
 -- 代理变更请求 (表50)
 local function dissect_cproxy_req(tvb, tree, off)
     add_val(tree, f.cpr_sta_tei, tvb, off, 2, read_bits(tvb, off*8, 12))
-    add_val(tree, f.cpr_sta_tei_rsv, tvb, off+1, 1, band(tvb(off+1, 1):uint(), 0xF0) / 16)  -- L-7: byte1 bit4-7 保留
+    add_val(tree, f.cpr_sta_tei_rsv, tvb, off+1, 1, tvb(off+1, 1):uint())  -- L-7: byte1 bit4-7 保留
     for i = 0, 4 do
         local p = off + 2 + i * 2
         add_val(tree, f.cpr_new_proxy, tvb, p, 2, read_bits(tvb, p*8, 12))
         tree:add(f.cpr_link_type, tvb(p+1, 1))
-        add_val(tree, f.cpr_link_rsv, tvb, p+1, 1, band(tvb(p+1, 1):uint(), 0xE0) / 32)  -- L-7: 链路 bit5-7 保留
+        add_val(tree, f.cpr_link_rsv, tvb, p+1, 1, tvb(p+1, 1):uint())  -- L-7: 链路 bit5-7 保留
     end
     add_val(tree, f.cpr_old_proxy, tvb, off+12, 2, read_bits(tvb, (off+12)*8, 12))
-    add_val(tree, f.cpr_old_tei_rsv, tvb, off+13, 1, band(tvb(off+13, 1):uint(), 0xF0) / 16)  -- L-7: byte13 bit4-7 保留
+    add_val(tree, f.cpr_old_tei_rsv, tvb, off+13, 1, tvb(off+13, 1):uint())  -- L-7: byte13 bit4-7 保留
     tree:add(f.cpr_proxy_type, tvb(off+14, 1))
     tree:add(f.cpr_reason, tvb(off+15, 1))
     add_le(tree, f.cpr_e2e_seq, tvb, off+16, 4)
     local cpr_ph = tvb(off+20, 1):uint()
     add_val(tree, f.cpr_phase, tvb, off+20, 1, band(cpr_ph, 0x03))        -- bit0-1 主相线
-    add_val(tree, f.cpr_phase_alt1, tvb, off+20, 1, band(cpr_ph, 0x0C) / 4)   -- bit2-3 备选相位1
-    add_val(tree, f.cpr_phase_alt2, tvb, off+20, 1, band(cpr_ph, 0x30) / 16)  -- bit4-5 备选相位2
-    add_val(tree, f.cpr_phase_rsv, tvb, off+20, 1, band(cpr_ph, 0xC0) / 64)   -- L-7: bit6-7 保留
+    add_val(tree, f.cpr_phase_alt1, tvb, off+20, 1, cpr_ph)   -- bit2-3 备选相位1
+    add_val(tree, f.cpr_phase_alt2, tvb, off+20, 1, cpr_ph)  -- bit4-5 备选相位2
+    add_val(tree, f.cpr_phase_rsv, tvb, off+20, 1, cpr_ph)   -- L-7: bit6-7 保留
     add_span(tree, f.cpr_rsv, tvb, off+21, 3)  -- L-7: byte21-23 保留
 end
 
@@ -2109,9 +2110,9 @@ local function dissect_cproxy_cnf(tvb, tree, off)
     tree:add(f.cpc_byte3_rsv, tvb(off+3, 1))  -- L-7: byte3 保留
     add_val(tree, f.cpc_sta_tei, tvb, off+4, 2, read_bits(tvb, (off+4)*8, 12))
     tree:add(f.cpc_link_type, tvb(off+5, 1))
-    add_val(tree, f.cpc_sta_link_rsv, tvb, off+5, 1, band(tvb(off+5, 1):uint(), 0xE0) / 32)  -- L-7: 链路 bit5-7 保留
+    add_val(tree, f.cpc_sta_link_rsv, tvb, off+5, 1, tvb(off+5, 1):uint())  -- L-7: 链路 bit5-7 保留
     add_val(tree, f.cpc_proxy_tei, tvb, off+6, 2, read_bits(tvb, (off+6)*8, 12))
-    add_val(tree, f.cpc_proxy_link_rsv, tvb, off+7, 1, band(tvb(off+7, 1):uint(), 0xF0) / 16)  -- L-7: byte7 bit4-7 保留
+    add_val(tree, f.cpc_proxy_link_rsv, tvb, off+7, 1, tvb(off+7, 1):uint())  -- L-7: byte7 bit4-7 保留
     add_le(tree, f.cpc_e2e_seq, tvb, off+8, 4)
     add_le(tree, f.cpc_path_seq, tvb, off+12, 4)
     local child_cnt = read_bits(tvb, (off+16) * 8, 16)

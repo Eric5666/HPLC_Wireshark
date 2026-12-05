@@ -129,8 +129,9 @@ local function make_tree(records, own)
                         else
                             v = (v == nil) and b or v   -- add(field, value) 简化形式
                         end
-                        -- 真实 Wireshark 行为: 对带掩码的字段始终应用掩码, 不论是否传递了值
-                        if a.__ftype ~= "string" and a.__mask then
+                        -- 真实 Wireshark 行为: 对带掩码的整型字段始终应用掩码, 不论是否传递了值;
+                        -- bool 字段传入的是 true/false, 不做位运算
+                        if type(v) == "number" and a.__ftype ~= "string" and a.__mask then
                             v = band(v, a.__mask)
                             local mask = a.__mask
                             while mask > 0 and mask % 2 == 0 do
@@ -1521,6 +1522,53 @@ do
     check("R12 StaLoad=0xA5 (10,0,8)", values(rec, "sack.site_load")[1], 0xA5)
     check("R12 ExtType=5 (12,0,4)", values(rec, "sack.ext_type")[1], 5)
     check("R12 无接收结果字段(表14 无此字段)", #values(rec, "sack.rx_res"), 0)
+end
+
+-- ---- A21: 带掩码位域字段传原字节(Wireshark 对传入值同样按掩码取位并右移) ----
+print("\n== A21 位域字段传原字节 ==")
+do
+    -- 表9 信道探测帧: 训练序列频段 (9,6,3) 跨字节(不设掩码直接传值); 训练序列符号数 (10,1,7) 掩码 0xFE
+    local f = zero_frame(16)
+    f[1] = 1              -- dt=1 (SOF)
+    f[8] = 0x01           -- byte7: 帧子类型=1 信道探测
+    f[10] = 0x40          -- byte9: bit6=1, bit7=0
+    f[11] = 0xAB          -- byte10: bit0=1 | bit1-7=0x55
+    local rec = run_dissector(dissector_fn, f)
+    check("A21 表9 训练序列频段=5 (9,6,3 跨字节)", values(rec, "sof.train_band")[1], 5)
+    check("A21 表9 训练序列频段范围 2B", field_rlen(rec, "gw_2026.sof.train_band", 1), 2)
+    check("A21 表9 训练序列符号数=0x55 (10,1,7)", values(rec, "sof.train_sym")[1], 0x55)
+end
+do
+    -- 表10/11 OFDMA 下行: 站点0分集 (11,3,5) 掩码 0xF8; eFC 站点 RU (b+1,4,4) 掩码 0xF0
+    local f = zero_frame(32 + 4 * 72)   -- eFC 16B 后接物理块区(留足 PB 个数字段为 0 时的长度)
+    f[1] = 1
+    f[8] = 0x0A           -- byte7: 帧子类型=2 | 站点数=1 (bit3-4)
+    f[12] = 0xA8          -- byte11: bit3-7 = 0x15
+    f[18] = 0x90          -- byte17 (eFC 站点1 byte1): bit4-7 RU=9
+    f[19] = 0x03          -- byte18: 分集拷贝模式=3 (72B 物理块)
+    local rec = run_dissector(dissector_fn, f)
+    check("A21 表10 站点0分集=0x15 (11,3,5)", values(rec, "sof.st0_div")[1], 0x15)
+    check("A21 表11 eFC 站点 RU=9", values(rec, "efc1.st_ru")[1], 9)
+end
+do
+    -- 表15 SACK(反馈 SNR, BRU=1): RxPBNum (4,2,2) 掩码 0x0C, RxStatus (4,4,4) 掩码 0xF0
+    local f = zero_frame(16)
+    f[1] = 2
+    f[2] = 0x01
+    f[5] = 0xA9           -- byte4: BRU=1 | RxPBNum=2 | RxStatus=0xA
+    local rec = run_dissector(dissector_fn, f)
+    check("A21 表15 RxPBNum=2", values(rec, "sack15.pbn")[1], 2)
+    check("A21 表15 RxStatus=0xA", values(rec, "sack15.status")[1], 0xA)
+end
+do
+    -- 表19 无线 SACK: (4,0,2) 保留 掩码 0x03, 不与 RxPBNum (4,2,2) 重叠
+    local f = zero_frame(16)
+    f[1] = 2
+    f[2] = 0x01
+    f[5] = 0xAB           -- byte4: 保留=3 | RxPBNum=2 | RxStatus=0xA
+    local rec = run_dissector(dissector_fn, f, 46)
+    check("A21 表19 保留(4,0,2)=3", values(rec, "sack.rf_rsv")[1], 3)
+    check("A21 表19 RxPBNum=2 不受保留位影响", values(rec, "sack.rx_pb_num")[1], 2)
 end
 
 -- ---- A20: N-R7-4 短载荷下行不渲染头字段 (与 C++ 同口径) ----
