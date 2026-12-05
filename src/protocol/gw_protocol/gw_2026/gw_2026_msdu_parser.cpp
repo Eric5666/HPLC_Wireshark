@@ -3162,11 +3162,13 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                                        trl::L(" (异常,实际 %1)").arg(b.size() - 14));
                     }
                     if (comp == 0 && b.size() > 14) {
-                        // 未压缩:按HDC2.0-4.3 表52 逐电表解析 电表N响应(协议/设备类型/MAC/任务个数/任务响应)
+                        // 未压缩:按HDC2.0-4.3 表52 只解析首个电表的首个任务与首个数据项;
+                        // 表52 未给任务内数据项个数,帧内无法唯一确定任务内数据项结束位置,
+                        // 也不足以确定后续电表边界,故不猜测边界:其余字节一律以任务[*]/
+                        // 数据项[*]占位展示(用户 2026-12-05 裁定,按简单彻底的方案)。
                         int off = 14;
-                        int mi = 0;
-                        while (off + 8 <= b.size()) {
-                            auto& mg = group(root.children, trl::L("电表[%1]响应").arg(mi + 1));
+                        if (off + 8 <= b.size()) {
+                            auto& mg = group(root.children, trl::L("电表[%1]响应").arg(1));
                             const quint8 b0 = (quint8)b[off];
                             MsduFieldNode f2;
                             const int ptype = b0 & 0xF;
@@ -3196,83 +3198,74 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                             mg.children.append(f2);
                             off += 8;
                             bool trunc = false;
-                            for (int t = 0; t < tcnt; ++t) {
-                                if (off + 2 > b.size()) { trunc = true; break; }
-                                auto& tg = group(mg.children, trl::L("任务[%1]响应").arg(t + 1));
-                                MsduFieldNode f3;
-                                f3.name = trl::L("任务号");
-                                f3.value = QString::number((quint8)b[off]);
-                                f3.rel_start = app_base + off; f3.rel_len = 1;
-                                tg.children.append(f3);
-                                const int rslt = (quint8)b[off + 1];
-                                f3.name = trl::L("响应结果");
-                                f3.value = QStringLiteral("%1 - %2").arg(rslt).arg(
-                                    rslt == 0 ? trl::L("响应成功") :
-                                    rslt == 1 ? trl::L("任务不存在") :
-                                    rslt == 2 ? trl::L("无冻结数据") : trl::L("保留"));
-                                f3.rel_start = app_base + off + 1; f3.rel_len = 1;
-                                tg.children.append(f3);
-                                off += 2;
-                                // 数据项循环:每项 = 长度1B + 数据(标识+数据)。表52 未给任务内
-                                // 数据项个数,帧内无法区分「本任务下一数据项」与「下一任务/下一
-                                // 电表响应头」。保守定界:结果非 0(任务不存在/无冻结数据)时任务后
-                                // 无数据项;结果为 0 时解析首项,之后:
-                                //  - 本电表还有后续任务:先试探当前位置是否像下一任务头(任务号 0~15
-                                //    有效[表46/表50] 且 响应结果 ∈ {0,1,2}[表52]),像则结束本任务;
-                                //    不像则按数据项继续读,且读完须仍留够后续任务头(每个 2B);
-                                //  - 本电表已无后续任务:仅当剩余字节放不下下一电表响应头(8B)时才
-                                //    继续读,避免把下一电表的 byte0(如 0x00=645 电表)误读为数据项长度。
-                                // 启发式局限:若某数据项长度字节 ≤15 且其后首字节 ≤2,会被当作下一任务头。
-                                if (rslt == 0) {
-                                    const int tasks_left = tcnt - t - 1;
-                                    int item_idx = 0;
-                                    while (off < b.size()
-                                           && (int)b.size() - off > 2 * tasks_left) {
-                                        if (item_idx >= 1) {
-                                            if (tasks_left > 0) {
-                                                const bool looks_next_task = off + 1 < b.size()
-                                                    && (quint8)b[off] <= 15
-                                                    && (quint8)b[off + 1] <= 2;
-                                                if (looks_next_task) break;
-                                            } else if ((int)b.size() - off >= 8) {
-                                                break;
+                            if (tcnt > 0) {
+                                if (off + 2 > b.size()) { trunc = true; }
+                                else {
+                                    auto& tg = group(mg.children, trl::L("任务[%1]响应").arg(1));
+                                    MsduFieldNode f3;
+                                    f3.name = trl::L("任务号");
+                                    f3.value = QString::number((quint8)b[off]);
+                                    f3.rel_start = app_base + off; f3.rel_len = 1;
+                                    tg.children.append(f3);
+                                    const int rslt = (quint8)b[off + 1];
+                                    f3.name = trl::L("响应结果");
+                                    f3.value = QStringLiteral("%1 - %2").arg(rslt).arg(
+                                        rslt == 0 ? trl::L("响应成功") :
+                                        rslt == 1 ? trl::L("任务不存在") :
+                                        rslt == 2 ? trl::L("无冻结数据") : trl::L("保留"));
+                                    f3.rel_start = app_base + off + 1; f3.rel_len = 1;
+                                    tg.children.append(f3);
+                                    off += 2;
+                                    // 只解析首个数据项:长度由帧内声明,读前先做边界检查,
+                                    // 声明长度超出剩余字节时不得越界读,改为占位并附截断说明。
+                                    // 结果非 0(任务不存在/无冻结数据)时任务后无数据项。
+                                    if (rslt == 0) {
+                                        if (off >= b.size()) {
+                                            // 成功任务后已无任何字节可读长度字节时按截断标注
+                                            // (与 0x00E8 同款处理对齐:已配置任务按表42 数据项个数
+                                            // n>=1,成功响应按表52 应至少含 1 项)。
+                                            add_truncated_node(tg.children,
+                                                truncated_note(off + 1, b.size()));
+                                        } else {
+                                            const int ilen = (quint8)b[off];
+                                            if (off + 1 + ilen <= b.size()) {
+                                                f3.name = trl::L("数据项%1长度").arg(1);
+                                                f3.value = QString::number(ilen);
+                                                f3.rel_start = app_base + off; f3.rel_len = 1;
+                                                tg.children.append(f3);
+                                                f3.name = trl::L("数据项%1数据").arg(1);
+                                                f3.value = QString(b.mid(off + 1, ilen).toHex(' '));
+                                                f3.rel_start = app_base + off + 1; f3.rel_len = ilen;
+                                                tg.children.append(f3);
+                                                off += 1 + ilen;
+                                            } else {
+                                                add_truncated_node(tg.children,
+                                                    truncated_note(off + 1 + ilen, b.size()));
                                             }
                                         }
-                                        const int ilen = (quint8)b[off];
-                                        // 声明长度放不下:视为任务结束(余下字节属下一电表/任务),
-                                        // 不消费、不标截断——表52 未给任务内数据项个数
-                                        if (off + 1 + ilen > b.size()) break;
-                                        // 续读项(非首项)读完须仍留够后续任务头,否则视为本任务结束
-                                        if (item_idx >= 1
-                                            && off + 1 + ilen > (int)b.size() - 2 * tasks_left) break;
-                                        f3.name = trl::L("数据项%1长度").arg(item_idx + 1);
-                                        f3.value = QString::number(ilen);
-                                        f3.rel_start = app_base + off; f3.rel_len = 1;
-                                        tg.children.append(f3);
-                                        f3.name = trl::L("数据项%1数据").arg(item_idx + 1);
-                                        f3.value = QString(b.mid(off + 1, ilen).toHex(' '));
-                                        f3.rel_start = app_base + off + 1; f3.rel_len = ilen;
-                                        tg.children.append(f3);
-                                        off += 1 + ilen;
-                                        ++item_idx;
                                     }
-                                    // HDC2.0-4.3 表52 未给任务内数据项个数,零项成功与截断无法严格区分;
-                                    // 口径(与 0x00E8 同款处理对齐):成功任务后已无任何字节可读长度字节时
-                                    // 按截断标注。理由:已配置任务按表42 数据项个数 n>=1(删除任务 n=0
-                                    // 不参与抄读),成功响应按表52 应至少含 1 项,零项收尾更可能是截断
-                                    // 而非合法零项成功;若后续证实存在合法零项成功帧,再收窄口径。
-                                    // 多任务情形下后续任务头缺失已由任务头截断检查另行标注,此处只补
-                                    // 末任务长度字节缺失这一此前静默的缺口。
-                                    if (item_idx == 0 && tasks_left == 0 && off >= b.size())
-                                        add_truncated_node(tg.children,
-                                            truncated_note(off + 1, b.size()));
                                 }
+                            }
+                            // 其余字节一律占位:后续数据项、后续任务、后续电表均不解析,
+                            // 任务[*]/数据项[*]节点覆盖全部剩余字节、对应高亮。
+                            // 例外:任务个数为 0 时电表 1 已完整(恰 8B),剩余不足 8B 是截断的
+                            // 下一电表头,不占位,留给末尾截断标注。
+                            const bool remainder_is_truncated_meter =
+                                (tcnt == 0 && (int)b.size() - off < 8);
+                            if (!trunc && off < b.size() && !remainder_is_truncated_meter) {
+                                auto& pg = group(mg.children, trl::L("任务[*]响应"));
+                                pg.rel_start = app_base + off; pg.rel_len = b.size() - off;
+                                MsduFieldNode f3;
+                                f3.name = trl::L("数据项[*]数据");
+                                f3.value = QString(b.mid(off).toHex(' '));
+                                f3.rel_start = app_base + off; f3.rel_len = b.size() - off;
+                                pg.children.append(f3);
+                                off = b.size();
                             }
                             if (trunc) {
                                 add_truncated_node(mg.children, truncated_note(off + 2, b.size()));
                                 off = b.size();
                             }
-                            ++mi;
                         }
                         if (off < b.size())
                             add_truncated_node(root.children,
@@ -3745,11 +3738,13 @@ struct I18nReg {
         trl::register_en("启动/删除标志 [1b]", "Start/Delete Flag [1b]");
         trl::register_en("添加/删除标志 [1b]", "Add/Delete Flag [1b]");
         trl::register_en("任务[%1]响应", "Task [%1] Response");
+        trl::register_en("任务[*]响应", "Task [*] Response");
         trl::register_en("电表[%1]响应", "Meter [%1] Response");
         trl::register_en("聚合帧[%1]", "Aggregate Frame [%1]");
         trl::register_en("数据项[%1]", "Data Item [%1]");
         trl::register_en("数据项%1长度", "Data Item %1 Length");
         trl::register_en("数据项%1数据", "Data Item %1 Data");
+        trl::register_en("数据项[*]数据", "Data Item [*] Data");
         trl::register_en("数据项标识%1", "Data Item ID %1");
         trl::register_en("响应结果", "Response Result");
         trl::register_en("响应成功", "Response OK");

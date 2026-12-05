@@ -550,19 +550,16 @@ int main(int argc, char** argv) {
                       idata && idata->value == QStringLiteral("01 02 03 04"));
             }
         }
+        // 表52 简单彻底方案(用户 2026-12-05 裁定):只解析首个电表的首个任务与首个数据项,
+        // 其余字节一律任务[*]/数据项[*]占位,后续电表不再解析为电表组。
         QVector<const MsduFieldNode*> mtrs1;
         collect(m.tree, QStringLiteral("电表[2]响应"), mtrs1);
-        check("t51: 电表1 响应组存在", mtrs1.size() == 1);
-        if (mtrs1.size() == 1) {
-            const MsduFieldNode* dt = find_first(mtrs1[0]->children, QStringLiteral("设备类型"));
-            check("t51: 电表1 设备 1-模块", dt && dt->value == QStringLiteral("1 - 模块"));
-            const MsduFieldNode* t0 = find_first(mtrs1[0]->children, QStringLiteral("任务[1]响应"));
-            const MsduFieldNode* rslt = t0 ? find_first(t0->children, QStringLiteral("响应结果")) : nullptr;
-            check("t51: 电表1 任务0 结果 1-任务不存在(后无数据项)",
-                  rslt && rslt->value == QStringLiteral("1 - 任务不存在"));
-            const bool no_item_after_fail = t0 && find_first(t0->children, QStringLiteral("数据项1长度")) == nullptr;
-            check("t51: 失败任务后无数据项误读", no_item_after_fail);
-        }
+        check("t51: 电表1 不再解析为电表组", mtrs1.size() == 0);
+        const MsduFieldNode* ph = find_exact(m.tree, QStringLiteral("任务[*]响应"));
+        const MsduFieldNode* phd = ph ? find_first(ph->children, QStringLiteral("数据项[*]数据")) : nullptr;
+        check("t51: 其余字节任务星号占位 10 字节", phd && phd->rel_len == 10);
+        check("t51: 无任务[2]响应分组", find_exact(m.tree, QStringLiteral("任务[2]响应")) == nullptr);
+        check("t51: 其余字节占位不误报截断", find_first(m.tree, QStringLiteral("(消息截断)")) == nullptr);
         // CRC16 FAIL 对照:翻转 stored CRC 一个字节
         QByteArray bad = b;
         bad[10] = char(quint8(bad[10]) ^ 0xFF);
@@ -1132,13 +1129,12 @@ int main(int argc, char** argv) {
         collect(m.tree, QStringLiteral("电表[2]响应"), m1s);
         check("r5: 多电表 电表0 无数据项2", m0s.size() == 1
               && find_first(m0s[0]->children, QStringLiteral("数据项2长度")) == nullptr);
-        const MsduFieldNode* tc = m1s.size() == 1
-            ? find_first(m1s[0]->children, QStringLiteral("任务个数")) : nullptr;
-        check("r5: 多电表 电表1 任务个数 1", tc && tc->value == QStringLiteral("1"));
-        const MsduFieldNode* t0 = m1s.size() == 1
-            ? find_first(m1s[0]->children, QStringLiteral("任务[1]响应")) : nullptr;
-        const MsduFieldNode* rs = t0 ? find_first(t0->children, QStringLiteral("响应结果")) : nullptr;
-        check("r5: 多电表 电表1 任务0 结果 1", rs && rs->value == QStringLiteral("1 - 任务不存在"));
+        // 表52 简单彻底方案(用户 2026-12-05 裁定):后续电表不再解析为电表组,
+        // 其余字节一律任务[*]/数据项[*]占位。
+        check("r5: 多电表 电表1 不再解析为电表组", m1s.size() == 0);
+        const MsduFieldNode* ph5 = find_exact(m.tree, QStringLiteral("任务[*]响应"));
+        const MsduFieldNode* phd5 = ph5 ? find_first(ph5->children, QStringLiteral("数据项[*]数据")) : nullptr;
+        check("r5: 多电表 其余字节占位 10 字节", phd5 && phd5->rel_len == 10);
         check("r5: 多电表 不误报截断", find_first(m.tree, QStringLiteral("(消息截断)")) == nullptr);
         check("r5: 0x00E7 读取上行 方向位节点",
               find_first(m.tree, QStringLiteral("方向位")) != nullptr);
@@ -1349,7 +1345,8 @@ int main(int argc, char** argv) {
         }
     }
 
-    // r10: 表52 多任务续读:下一任务头试探(任务号 0~15 且 结果 0/1/2)
+    // r10: 表52 简单彻底方案(用户 2026-12-05 裁定,不猜测边界):只解析首个任务
+    // 与首个数据项,其余字节一律任务[*]/数据项[*]占位;不再试探下一任务头。
     {
         auto mk = [&](const QByteArray& tasks, int tcnt) {
             QByteArray b(14, 0);
@@ -1366,7 +1363,7 @@ int main(int argc, char** argv) {
             p2[10] = quint8(crc & 0xFF); p2[11] = quint8((crc >> 8) & 0xFF);
             return GW_2026_MsduParser::parse(app_msdu(0x00E7, b));
         };
-        // 任务1(号 2, 成功): 项1 len3 + 项2 len0x20(>15 不像任务头) ; 任务2(号 3, 结果 1)
+        // 任务1(号 2, 成功): 项1 len3 + 项2 len0x20 + 任务2(号 3, 结果 1)
         QByteArray t;
         t.append(QByteArray("\x02\x00", 2));
         t.append(QByteArray("\x03\xAA\xBB\xCC", 4));
@@ -1375,35 +1372,178 @@ int main(int argc, char** argv) {
         t.append(QByteArray("\x03\x01", 2));
         const MsduInfo m = mk(t, 2);
         const MsduFieldNode* t1 = find_exact(m.tree, QStringLiteral("任务[1]响应"));
-        const MsduFieldNode* t2 = find_exact(m.tree, QStringLiteral("任务[2]响应"));
-        check("r10: 任务1 续读到数据项2", t1 && find_first(t1->children, QStringLiteral("数据项2长度")));
-        const MsduFieldNode* n2 = t2 ? find_first(t2->children, QStringLiteral("任务号")) : nullptr;
-        const MsduFieldNode* r2 = t2 ? find_first(t2->children, QStringLiteral("响应结果")) : nullptr;
-        check("r10: 任务2 任务号=3", n2 && n2->value == QStringLiteral("3"));
-        check("r10: 任务2 结果=1", r2 && r2->value.startsWith(QStringLiteral("1 - ")));
+        check("r10: 任务1 只解析首项", t1 && find_first(t1->children, QStringLiteral("数据项1长度"))
+              && !find_first(t1->children, QStringLiteral("数据项2长度")));
+        const MsduFieldNode* n1 = t1 ? find_first(t1->children, QStringLiteral("任务号")) : nullptr;
+        check("r10: 任务1 任务号=2", n1 && n1->value == QStringLiteral("2"));
+        check("r10: 任务2 不再解析", find_exact(m.tree, QStringLiteral("任务[2]响应")) == nullptr);
+        const MsduFieldNode* ph = find_exact(m.tree, QStringLiteral("任务[*]响应"));
+        const MsduFieldNode* phd = ph ? find_first(ph->children, QStringLiteral("数据项[*]数据")) : nullptr;
+        check("r10: 其余字节占位 35 字节", phd && phd->rel_len == 35);
         check("r10: 不误报截断", find_first(m.tree, QStringLiteral("(消息截断)")) == nullptr);
 
-        // 项1 之后紧跟合法任务头(号 5, 结果 0) → 不续读,任务2 正确识别
+        // 项1 之后紧跟合法任务头(号 5, 结果 0) → 同样占位,不续读
         QByteArray u;
         u.append(QByteArray("\x02\x00", 2));
         u.append(QByteArray("\x03\xAA\xBB\xCC", 4));
         u.append(QByteArray("\x05\x00\x02\x11\x22", 5));
         const MsduInfo m2 = mk(u, 2);
         const MsduFieldNode* a1 = find_exact(m2.tree, QStringLiteral("任务[1]响应"));
-        const MsduFieldNode* a2 = find_exact(m2.tree, QStringLiteral("任务[2]响应"));
-        check("r10: 下一任务头像 → 任务1 不续读", a1 && !find_first(a1->children, QStringLiteral("数据项2长度")));
-        const MsduFieldNode* an2 = a2 ? find_first(a2->children, QStringLiteral("任务号")) : nullptr;
-        check("r10: 任务2 任务号=5", an2 && an2->value == QStringLiteral("5"));
+        check("r10: 下一任务头亦占位不续读", a1 && find_first(a1->children, QStringLiteral("数据项1长度"))
+              && !find_first(a1->children, QStringLiteral("数据项2长度")));
+        check("r10: 任务2 不再解析(帧二)", find_exact(m2.tree, QStringLiteral("任务[2]响应")) == nullptr);
+        const MsduFieldNode* ph2 = find_exact(m2.tree, QStringLiteral("任务[*]响应"));
+        const MsduFieldNode* phd2 = ph2 ? find_first(ph2->children, QStringLiteral("数据项[*]数据")) : nullptr;
+        check("r10: 其余字节占位 5 字节", phd2 && phd2->rel_len == 5);
+        check("r10: 不误报截断(帧二)", find_first(m2.tree, QStringLiteral("(消息截断)")) == nullptr);
 
-        // 任务号 >15 不像任务头 → 按数据项续读;但读完须留够后续任务头
+        // 任务号 >15 不像任务头 → 旧启发式按数据项续读;新方案一律占位
         QByteArray v;
         v.append(QByteArray("\x02\x00", 2));
         v.append(QByteArray("\x01\xAA", 2));
-        v.append(QByteArray("\x10\x01", 2));   // 0x10=16 >15: 不是任务头;但 len16 放不下 → 结束本任务
+        v.append(QByteArray("\x10\x01", 2));   // 0x10=16 >15: 不是任务头
         v.append(QByteArray("\x04\x02", 2));
         const MsduInfo m3 = mk(v, 2);
         const MsduFieldNode* c1 = find_exact(m3.tree, QStringLiteral("任务[1]响应"));
-        check("r10: 续读放不下 → 不续读", c1 && !find_first(c1->children, QStringLiteral("数据项2长度")));
+        check("r10: 续读放不下亦占位", c1 && find_first(c1->children, QStringLiteral("数据项1长度"))
+              && !find_first(c1->children, QStringLiteral("数据项2长度")));
+        check("r10: 任务2 不再解析(帧三)", find_exact(m3.tree, QStringLiteral("任务[2]响应")) == nullptr);
+        const MsduFieldNode* ph3 = find_exact(m3.tree, QStringLiteral("任务[*]响应"));
+        const MsduFieldNode* phd3 = ph3 ? find_first(ph3->children, QStringLiteral("数据项[*]数据")) : nullptr;
+        check("r10: 其余字节占位 4 字节", phd3 && phd3->rel_len == 4);
+        check("r10: 不误报截断(帧三)", find_first(m3.tree, QStringLiteral("(消息截断)")) == nullptr);
+    }
+
+    // r11: 表52 占位方案回归(N-R5-1 三帧误判帧 + N-R5-2 + N-R5-3 Case F + 首项越界):
+    // 不再出现幻影任务与假截断,首个任务与首个数据项加占位。
+    {
+        auto mk2 = [&](const QByteArray& resp) {
+            QByteArray b(14, 0);
+            quint8* p = reinterpret_cast<quint8*>(b.data());
+            p[0] = 0x81; set_bits(p, 0, 6, 6, 14); set_bits(p, 1, 4, 1, 1);
+            b.append(resp);
+            quint8* p2 = reinterpret_cast<quint8*>(b.data());
+            const int total = b.size() - 14;
+            p2[12] = quint8(total & 0xFF); p2[13] = quint8((total >> 8) & 0xFF);
+            const quint16 crc = crc16_modbus(reinterpret_cast<const quint8*>(b.constData()) + 12,
+                                             b.size() - 12);
+            p2[10] = quint8(crc & 0xFF); p2[11] = quint8((crc >> 8) & 0xFF);
+            return GW_2026_MsduParser::parse(app_msdu(0x00E7, b));
+        };
+        auto mh1 = [&](int tcnt) {
+            QByteArray mh(8, 0); mh[7] = char(tcnt);
+            for (int i = 0; i < 6; ++i) mh[1 + i] = char(0x60 + i);
+            return mh;
+        };
+        // N-R5-1 情形一:任务 0 项 2 长度字节 2 且首数据字节 1,长得像下一任务头(号 2,结果 1)
+        {
+            QByteArray resp = mh1(2);
+            resp.append(QByteArray("\x00\x00\x02\xAB\xCD\x02\x01\x02\x01\x00\x01\xFF", 12));
+            const MsduInfo m = mk2(resp);
+            const MsduFieldNode* t1 = find_exact(m.tree, QStringLiteral("任务[1]响应"));
+            const MsduFieldNode* n1 = t1 ? find_first(t1->children, QStringLiteral("任务号")) : nullptr;
+            check("r11: N-R5-1 情形一 任务1 任务号=0", n1 && n1->value == QStringLiteral("0"));
+            check("r11: N-R5-1 情形一 只解析首项", t1 && find_first(t1->children, QStringLiteral("数据项1长度"))
+                  && !find_first(t1->children, QStringLiteral("数据项2长度")));
+            check("r11: N-R5-1 情形一 无任务[2]响应", find_exact(m.tree, QStringLiteral("任务[2]响应")) == nullptr);
+            const MsduFieldNode* ph = find_exact(m.tree, QStringLiteral("任务[*]响应"));
+            const MsduFieldNode* phd = ph ? find_first(ph->children, QStringLiteral("数据项[*]数据")) : nullptr;
+            check("r11: N-R5-1 情形一 占位 7 字节", phd && phd->rel_len == 7);
+            check("r11: N-R5-1 情形一 不误报截断", find_first(m.tree, QStringLiteral("(消息截断)")) == nullptr);
+        }
+        // N-R5-1 情形二:645 风格标识 00 00 01 00 ee(任务 1 第 2 项 len5)
+        {
+            QByteArray resp = mh1(2);
+            resp.append(QByteArray("\x01\x00\x02\xAB\xCD\x05\x00\x00\x01\x00\xEE\x02\x00\x01\xFF", 15));
+            const MsduInfo m = mk2(resp);
+            const MsduFieldNode* t1 = find_exact(m.tree, QStringLiteral("任务[1]响应"));
+            const MsduFieldNode* n1 = t1 ? find_first(t1->children, QStringLiteral("任务号")) : nullptr;
+            check("r11: N-R5-1 情形二 任务1 任务号=1", n1 && n1->value == QStringLiteral("1"));
+            check("r11: N-R5-1 情形二 只解析首项", t1 && find_first(t1->children, QStringLiteral("数据项1长度"))
+                  && !find_first(t1->children, QStringLiteral("数据项2长度")));
+            check("r11: N-R5-1 情形二 无任务[2]响应", find_exact(m.tree, QStringLiteral("任务[2]响应")) == nullptr);
+            const MsduFieldNode* ph = find_exact(m.tree, QStringLiteral("任务[*]响应"));
+            const MsduFieldNode* phd = ph ? find_first(ph->children, QStringLiteral("数据项[*]数据")) : nullptr;
+            check("r11: N-R5-1 情形二 占位 10 字节", phd && phd->rel_len == 10);
+            check("r11: N-R5-1 情形二 不误报截断", find_first(m.tree, QStringLiteral("(消息截断)")) == nullptr);
+        }
+        // N-R5-1 边界情形:长度恰为 15、次字节 0x02,长得像任务头(号 15,结果 2)
+        {
+            QByteArray resp = mh1(2);
+            resp.append(QByteArray("\x01\x00\x02\xAB\xCD", 5));
+            QByteArray it2(1 + 15, 0); it2[0] = char(15); it2[1] = char(0x02);
+            resp.append(it2);
+            resp.append(QByteArray("\x02\x00\x01\xFF", 4));
+            const MsduInfo m = mk2(resp);
+            const MsduFieldNode* t1 = find_exact(m.tree, QStringLiteral("任务[1]响应"));
+            const MsduFieldNode* n1 = t1 ? find_first(t1->children, QStringLiteral("任务号")) : nullptr;
+            check("r11: N-R5-1 边界 任务1 任务号=1", n1 && n1->value == QStringLiteral("1"));
+            check("r11: N-R5-1 边界 只解析首项", t1 && find_first(t1->children, QStringLiteral("数据项1长度"))
+                  && !find_first(t1->children, QStringLiteral("数据项2长度")));
+            check("r11: N-R5-1 边界 无任务[2]响应", find_exact(m.tree, QStringLiteral("任务[2]响应")) == nullptr);
+            const MsduFieldNode* ph = find_exact(m.tree, QStringLiteral("任务[*]响应"));
+            const MsduFieldNode* phd = ph ? find_first(ph->children, QStringLiteral("数据项[*]数据")) : nullptr;
+            check("r11: N-R5-1 边界 占位 20 字节", phd && phd->rel_len == 20);
+            check("r11: N-R5-1 边界 不误报截断", find_first(m.tree, QStringLiteral("(消息截断)")) == nullptr);
+        }
+        // N-R5-2:项 2 声明长度 7,读完恰好留够后续任务头 2 字节;旧守卫放行并吞掉任务 1 头,
+        // 任务 1 被误读为号 1、结果 255 保留且无截断标注
+        {
+            QByteArray resp = mh1(2);
+            resp.append(QByteArray("\x00\x00\x02\xAB\xCD\x07\x11\x22\x33\x44\x55\x01\x00\x01\xFF", 15));
+            const MsduInfo m = mk2(resp);
+            const MsduFieldNode* t1 = find_exact(m.tree, QStringLiteral("任务[1]响应"));
+            const MsduFieldNode* n1 = t1 ? find_first(t1->children, QStringLiteral("任务号")) : nullptr;
+            check("r11: N-R5-2 任务1 任务号=0", n1 && n1->value == QStringLiteral("0"));
+            check("r11: N-R5-2 只解析首项", t1 && find_first(t1->children, QStringLiteral("数据项1长度"))
+                  && !find_first(t1->children, QStringLiteral("数据项2长度")));
+            check("r11: N-R5-2 无任务[2]响应", find_exact(m.tree, QStringLiteral("任务[2]响应")) == nullptr);
+            const MsduFieldNode* ph = find_exact(m.tree, QStringLiteral("任务[*]响应"));
+            const MsduFieldNode* phd = ph ? find_first(ph->children, QStringLiteral("数据项[*]数据")) : nullptr;
+            check("r11: N-R5-2 占位 10 字节", phd && phd->rel_len == 10);
+            check("r11: N-R5-2 不误报截断", find_first(m.tree, QStringLiteral("(消息截断)")) == nullptr);
+        }
+        // N-R5-3 Case F:电表 1 末任务 2 项,电表 2 跟随;旧 8B 条件提前截断并继发幻影电表与幻影任务
+        {
+            QByteArray resp;
+            QByteArray m1h(8, 0); m1h[0] = 0x01;
+            for (int i = 0; i < 6; ++i) m1h[1 + i] = char(0x11 + i);
+            m1h[7] = 1;
+            resp.append(m1h);
+            resp.append(QByteArray("\x01\x00\x02\xAB\xCD\x01\xEE", 7));
+            QByteArray m2h(8, 0); m2h[0] = 0x01;
+            for (int i = 0; i < 6; ++i) m2h[1 + i] = char(0x21 + i);
+            m2h[7] = 1;
+            resp.append(m2h);
+            resp.append(QByteArray("\x03\x00\x01\xFF", 4));
+            const MsduInfo m = mk2(resp);
+            QVector<const MsduFieldNode*> meters;
+            collect(m.tree, QStringLiteral("电表["), meters);
+            check("r11: N-R5-3 仅一电表组", meters.size() == 1);
+            const MsduFieldNode* t1 = find_exact(m.tree, QStringLiteral("任务[1]响应"));
+            const MsduFieldNode* n1 = t1 ? find_first(t1->children, QStringLiteral("任务号")) : nullptr;
+            check("r11: N-R5-3 任务1 任务号=1", n1 && n1->value == QStringLiteral("1"));
+            check("r11: N-R5-3 无任务[2]响应", find_exact(m.tree, QStringLiteral("任务[2]响应")) == nullptr);
+            const MsduFieldNode* ph = find_exact(m.tree, QStringLiteral("任务[*]响应"));
+            const MsduFieldNode* phd = ph ? find_first(ph->children, QStringLiteral("数据项[*]数据")) : nullptr;
+            check("r11: N-R5-3 占位 14 字节", phd && phd->rel_len == 14);
+            check("r11: N-R5-3 不误报截断", find_first(m.tree, QStringLiteral("(消息截断)")) == nullptr);
+        }
+        // 首项声明长度超出剩余字节:不得越界读,占位并附截断说明
+        {
+            QByteArray resp = mh1(1);
+            resp.append(QByteArray("\x01\x00\x0A\xAA\xBB\xCC", 6));
+            const MsduInfo m = mk2(resp);
+            const MsduFieldNode* t1 = find_exact(m.tree, QStringLiteral("任务[1]响应"));
+            const MsduFieldNode* n1 = t1 ? find_first(t1->children, QStringLiteral("任务号")) : nullptr;
+            check("r11: 越界 任务1已解析", n1 && n1->value == QStringLiteral("1"));
+            check("r11: 越界 数据项1不解析", t1 && !find_first(t1->children, QStringLiteral("数据项1长度")));
+            const MsduFieldNode* ph = find_exact(m.tree, QStringLiteral("任务[*]响应"));
+            const MsduFieldNode* phd = ph ? find_first(ph->children, QStringLiteral("数据项[*]数据")) : nullptr;
+            check("r11: 越界 占位 4 字节", phd && phd->rel_len == 4);
+            check("r11: 越界 附截断说明", find_first(m.tree, QStringLiteral("(消息截断)")) != nullptr);
+            check("r11: 越界 无任务[2]响应", find_exact(m.tree, QStringLiteral("任务[2]响应")) == nullptr);
+        }
     }
 
     std::printf(g_fails ? "RESULT: %d FAIL\n" : "RESULT: ALL PASS\n", g_fails);
