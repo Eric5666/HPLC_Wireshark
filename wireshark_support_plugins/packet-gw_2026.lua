@@ -3244,6 +3244,14 @@ function gw.dissector(tvb, pinfo, tree)
                 app_tree:add(f.app_ctrl_word, mac_tvb(msdu_off + 3, 1))
                 -- 应用层载荷 = MSDU 去掉 4 字节 APP_BASE
                 local app_payload_len = msdu_len - 4
+                -- 与 C++ 0x0005 分支同口径:载荷不足 6B 时补截断节点(期望至少 6 字节);
+                -- 0x00E6 侧 C++ 同情形不补节点(仅静默置解析失败并回落载荷 hex),故此处只处理 0x0005。
+                -- 放在外层守卫之前,使 0 至 1 字节载荷也能补节点。
+                if business_id == 0x0005 and app_payload_len < 2 then
+                    app_tree:add(f.app_truncated, mac_tvb(msdu_off + 4, app_payload_len),
+                        T(string.format("消息截断：期望至少 6 字节，实际 %d 字节", app_payload_len),
+                          string.format("Message truncated: expected at least 6 bytes, got %d", app_payload_len)))
+                end
                 if app_payload_len > 0 and msdu_off + 4 + app_payload_len <= mac_tvb:len() then
                     -- 应用层报文头(HDC2.0-4.3 各报文格式表):byte0 bits0-5 协议版本号(应=1),
                     -- byte0 bits6-7 + byte1 bits0-3 报文头长度(6bit,各表期望值不同);

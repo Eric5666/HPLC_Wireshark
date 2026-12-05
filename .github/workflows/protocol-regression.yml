@@ -590,7 +590,7 @@ jobs:
       # 期望值构成: 320(d09dc1c 基数) + 16(本地 A12 新增: 方向位/确认位/三档保留位/
       # 数据压缩标志/头长异常/频段7保留档/0x00E2头长不符无保留节点) + 9(用户侧净增) = 345;
       # + 11(A13 上行确认表16) + 2(A14 0x00E8 上行头长 14) + 2(A10 0x00B3/0x0003 显示名拆分)
-      # + 5(A15 上行确认短帧截断节点) = 365;
+      # + 5(A15 上行确认短帧截断节点) = 365; + 6(A16 0x0005 载荷 0 至 1 字节截断节点) = 371。
       # 三条旧中文子串断言改为中英双接受(check_substr), 调用行不变, 不计入增量。
       # 两侧单独实测: 本地 336(320+16)、用户侧 329(320+9);合入后默认/中文/裸跑三跑均为 365,
       # 336+329-345=320, 两侧新增无重叠。
@@ -598,7 +598,7 @@ jobs:
         run: |
           set -e
           bash unit_test/wireshark-lua/gw2026-dissect-probe/run.sh | tee "$RUNNER_TEMP/gw2026-dissect.out"
-          grep -qF "RESULT: ALL PASS (365/365 pass)" "$RUNNER_TEMP/gw2026-dissect.out"
+          grep -qF "RESULT: ALL PASS (371/371 pass)" "$RUNNER_TEMP/gw2026-dissect.out"
 
   # ---------------------------------------------------------------------------
   # L6 libFuzzer 目标(unit_test/fuzz):帧解析入口 get_bits / PB 组装 / add_fields,

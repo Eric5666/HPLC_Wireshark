@@ -1585,12 +1585,16 @@ int main(int argc, char** argv) {
         const MsduFieldNode* mp = find_exact(m2.tree, QStringLiteral("电表[*]响应"));
         const MsduFieldNode* md = mp ? find_first(mp->children, QStringLiteral("电表[*]数据")) : nullptr;
         check("r13: 任务个数0 余下 8B 以 电表[*] 占位", md && md->rel_len == 8);
-        bool top = false;
+        // 严格断言:电表[*]响应与电表[1]响应挂在同一父节点(应用层节点)下;
+        // 旧或关系会放行误挂到应用层之外顶层的形态(后一析取查顶层节点本身)。
+        const MsduFieldNode* star_parent = nullptr;
+        const MsduFieldNode* m1_parent = nullptr;
         for (const auto& n : m2.tree)
-            for (const auto& c : n.children)
-                if (c.name == QStringLiteral("电表[*]响应")) top = true;
-        check("r13: 电表[*] 与 电表[1] 同级", top || [&]{ for (const auto& n : m2.tree)
-            if (n.name == QStringLiteral("电表[*]响应")) return true; return false; }());
+            for (const auto& c : n.children) {
+                if (c.name == QStringLiteral("电表[*]响应")) star_parent = &n;
+                if (c.name == QStringLiteral("电表[1]响应")) m1_parent = &n;
+            }
+        check("r13: 电表[*] 与 电表[1] 同级", star_parent && star_parent == m1_parent);
         check("r13: 任务个数0 不误报截断", find_first(m2.tree, QStringLiteral("(消息截断)")) == nullptr);
         QByteArray sh(5, 0);
         const MsduInfo m3 = mk(sh, 0);

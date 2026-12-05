@@ -1113,6 +1113,33 @@ do
     local rec = run_dissector(dissector_fn, build_app_sof(0x00E6, {0x81, 0x10}))
     check("A15 0x00E6 上行 2B 有截断节点", #field_vals(rec, "gw_2026.app.truncated"), 1)
 end
+
+-- ---- A16: N-R6-2 0x0005 载荷 0 至 1 字节截断节点 (与 C++ 0x0005 分支同口径, 期望至少 6B) ----
+print("\n== A16 0x0005 载荷 0 至 1 字节截断节点 ==")
+do
+    -- 0x0005 载荷 1B: 补截断节点, 期望至少 6 字节
+    local rec = run_dissector(dissector_fn, build_app_sof(0x0005, {0x01}))
+    check("A16 0x0005 载荷 1B 有截断节点", #field_vals(rec, "gw_2026.app.truncated"), 1)
+    check_substr("A16 0x0005 载荷 1B 截断文案", tostring(field_vals(rec, "gw_2026.app.truncated")[1] or ""),
+        {"期望至少 6 字节，实际 1 字节", "expected at least 6 bytes, got 1"})
+end
+do
+    -- 0x0005 载荷 0B: 补截断节点, 期望至少 6 字节
+    local rec = run_dissector(dissector_fn, build_app_sof(0x0005, {}))
+    check("A16 0x0005 载荷 0B 有截断节点", #field_vals(rec, "gw_2026.app.truncated"), 1)
+    check_substr("A16 0x0005 载荷 0B 截断文案", tostring(field_vals(rec, "gw_2026.app.truncated")[1] or ""),
+        {"期望至少 6 字节，实际 0 字节", "expected at least 6 bytes, got 0"})
+end
+do
+    -- 0x00E6 载荷 1B: C++ 同情形不补节点(仅静默置解析失败并回落载荷 hex), 脚本侧同样不补
+    local rec = run_dissector(dissector_fn, build_app_sof(0x00E6, {0x81}))
+    check("A16 0x00E6 载荷 1B 无截断节点", #field_vals(rec, "gw_2026.app.truncated"), 0)
+end
+do
+    -- 0x00E6 载荷 0B: 同上, 不补节点
+    local rec = run_dissector(dissector_fn, build_app_sof(0x00E6, {}))
+    check("A16 0x00E6 载荷 0B 无截断节点", #field_vals(rec, "gw_2026.app.truncated"), 0)
+end
 do
     -- 0x0020 表16: hlen=5(规约应为 4) -> 报文头长度异常节点; byte0=0x41, byte1=0x01
     local rec = run_dissector(dissector_fn, build_app_sof(0x0020, {0x41, 0x01, 0xAA, 0x55}))
