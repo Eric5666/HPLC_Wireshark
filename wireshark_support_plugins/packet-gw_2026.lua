@@ -111,6 +111,23 @@ local function crc32_le(tvb, off, len)
     return bxor(crc, 0xFFFFFFFF)  -- 末取反
 end
 
+-- CRC-16/MODBUS (poly=0x8005 反射 0xA001, init=0xFFFF, 末不取反, LSB 先行)
+-- 与 C++ common/crc.h crc16_modbus 一致; GW2026 应用层 0x00E7 读取上行(表51)/0x00E8 上行(表55)校验域
+local function crc16_modbus(tvb, off, len)
+    local crc = 0xFFFF
+    for i = 0, len - 1 do
+        crc = bxor(crc, tvb(off + i, 1):uint())
+        for _ = 1, 8 do
+            if band(crc, 1) == 1 then
+                crc = bxor(math.floor(crc / 2), 0xA001)
+            else
+                crc = math.floor(crc / 2)
+            end
+        end
+    end
+    return crc
+end
+
 -- 语言开关: 读取 Wireshark 界面语言 (Edit→Preferences→Appearance→Language)
 -- Wireshark 4.x 把界面语言存于个人配置目录的 language 文件 (Windows: %APPDATA%\Wireshark\language,
 -- Linux/macOS: ~/.config/wireshark/language; 内容如 "language: en")
@@ -1129,6 +1146,9 @@ f.app_byte1_rsv2 = ProtoField.uint8 ("gw_2026.app.byte1_rsv2", T("保留 [2b](by
 f.app_up_fmt = ProtoField.string ("gw_2026.app.up_fmt", T("上行报文格式", "Uplink Message Format"))
 -- 应用层截断节点:与 C++ add_truncated_node 同口径(仅上行确认短帧补,见应用层入口)
 f.app_truncated = ProtoField.string ("gw_2026.app.truncated", T("(消息截断)", "(Message truncated)"), base.ASCII)
+f.app_crc16 = ProtoField.uint16 ("gw_2026.app.crc16", T("CRC16校验 [MODBUS]", "CRC16 Check [MODBUS]"), base.HEX)
+f.app_crc16_calc = ProtoField.uint16 ("gw_2026.app.crc16_calc", T("CRC16 计算值", "CRC16 Calculated"), base.HEX)
+f.app_crc16_ok = ProtoField.bool ("gw_2026.app.crc16_ok", T("CRC16 校验通过", "CRC16 Check Passed"), 8, nil, 0x01)
 f.app_comp_flag = ProtoField.uint8 ("gw_2026.app.comp_flag", T("数据压缩标志 [3b](byte1 bit5-7)", "Data Compression Flag [3b] (byte1 bit5-7)"), base.DEC, app_comp_vals, 0xE0)
 f.app_security = ProtoField.uint8 ("gw_2026.app.security", T("安全机制(PacketID高4bit)", "Security Mechanism (PacketID High 4 Bits)"), base.HEX, app_security_vals)
 f.app_ctrl_word = ProtoField.uint8 ("gw_2026.app.ctrl_word", T("报文控制字", "Packet Control Word"), base.HEX)
@@ -1262,6 +1282,7 @@ gw.fields = {
     f.ce_grp_size, f.ce_tmi, f.ce_gain, f.ce_table,
     f.app_port, f.app_packet_id, f.app_business_id, f.app_security, f.app_ctrl_word, f.app_version, f.app_hdr_len, f.app_payload,
     f.app_dir_bit, f.app_ack_bit, f.app_byte1_rsv4, f.app_byte1_rsv3, f.app_byte1_rsv2, f.app_comp_flag, f.app_up_fmt, f.app_truncated,
+    f.app_crc16, f.app_crc16_calc, f.app_crc16_ok,
     f.bmp_byte,
 }
 
@@ -3290,6 +3311,7 @@ function gw.dissector(tvb, pinfo, tree)
                         local dir_bit = band(b1, 0x10) / 16
                         local expect = nil       -- 报文头长度期望值(nil=无规约期望值,不校验)
                         local expect_txt = nil   -- 异常文案期望值写法(多值时用,如 "6/15/4/14")
+                        local has_crc16 = false  -- 0x00E7 读取上行(表51)/0x00E8 上行(表55)带 CRC16 校验域
                         if (business_id == 0x0005 or business_id == 0x00E6) and dir_bit == 1 then
                             -- §5.15.2/§5.17.2 上行为表16 确认报文(与 C++ try_uplink_confirm 同口径):
                             -- byte1 bit4 方向位,bit5 确认位,bit6-7 保留;头长期望 4(不足 4B 的截断帧不校验)
@@ -3357,6 +3379,7 @@ function gw.dissector(tvb, pinfo, tree)
                                 add_val(app_tree, f.app_dir_bit, mac_tvb, pl + 1, 1, dir_bit)
                                 add_val(app_tree, f.app_comp_flag, mac_tvb, pl + 1, 1, band(b1, 0xE0) / 32)
                                 expect = 14
+                                has_crc16 = true
                             else
                                 expect_txt = "6/15/4/14"
                             end
@@ -3370,6 +3393,7 @@ function gw.dissector(tvb, pinfo, tree)
                             else
                                 add_val(app_tree, f.app_comp_flag, mac_tvb, pl + 1, 1, band(b1, 0xE0) / 32)
                                 expect = 14
+                                has_crc16 = true
                             end
                         end
                         -- 报文头长度与期望值不符时在该字段后内联标注(与 C++ annotate_field 同口径,不另起节点)
@@ -3403,6 +3427,16 @@ function gw.dissector(tvb, pinfo, tree)
                             app_tree:add(f.app_truncated, mac_tvb(pl, app_payload_len),
                                 T(string.format("消息截断：期望至少 %d 字节，实际 %d 字节", min_len, app_payload_len),
                                   string.format("Message truncated: expected at least %d bytes, got %d", min_len, app_payload_len)))
+                        end
+                        -- CRC16 校验域(与 C++ 同口径):载荷 byte10-11,小端存储(低字节在前,用户 12-05 裁定);
+                        -- 校验范围 byte12(响应数据整体长度)起至载荷末尾,CRC-16/MODBUS。不足 14B 已补截断节点,不渲染。
+                        if has_crc16 and app_payload_len >= 14 then
+                            local crc_rx = mac_tvb(pl + 10, 2):le_uint()
+                            local crc_calc = crc16_modbus(mac_tvb, pl + 12, app_payload_len - 12)
+                            local cit = app_tree:add_le(f.app_crc16, mac_tvb(pl + 10, 2))
+                            cit:append_text((crc_rx == crc_calc) and " OK" or " FAIL")
+                            app_tree:add(f.app_crc16_calc, mac_tvb(pl + 10, 2), crc_calc)
+                            app_tree:add(f.app_crc16_ok, mac_tvb(pl + 10, 1), crc_rx == crc_calc)
                         end
                     end
                     add_span(app_tree, f.app_payload, mac_tvb, msdu_off + 4, app_payload_len)

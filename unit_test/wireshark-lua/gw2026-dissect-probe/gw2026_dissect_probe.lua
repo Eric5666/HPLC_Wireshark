@@ -1123,6 +1123,35 @@ for _, c in ipairs({ {0x81, 0x01, 6}, {0x81, 0x13, 14}, {0xC1, 0x0F, 63} }) do
         field_vals(rec, "gw_2026.app.hdr_len")[1], c[3])
 end
 
+-- ---- A19: 0x00E7 读取上行(表51)/0x00E8 上行(表55) CRC16 校验域(byte10-11 小端, MODBUS, 范围 byte12 至末尾) ----
+print("\n== A19 上行 CRC16 校验 ==")
+do
+    -- 响应数据整体长度 9 (09 00) + "123456789"; CRC16/MODBUS(09 00 31..39) = 0xC315, 小端存 15 C3
+    local resp = {0x09, 0x00, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39}
+    local function up_body(crc_lo, crc_hi)
+        local b = {0x81, 0x13, 0x01, 0x00, 0x26, 0x12, 0x05, 0x23, 0x15, 0x00, crc_lo, crc_hi}
+        for _, v in ipairs(resp) do b[#b + 1] = v end
+        return b
+    end
+    for _, id in ipairs({0x00E7, 0x00E8}) do
+        local tag = string.format("A19 0x%04X", id)
+        local rec = run_dissector(dissector_fn, build_app_sof(id, up_body(0x15, 0xC3)))
+        check(tag .. " CRC16 存储值(小端)", field_vals(rec, "gw_2026.app.crc16")[1], 0xC315)
+        check(tag .. " CRC16 计算值", field_vals(rec, "gw_2026.app.crc16_calc")[1], 0xC315)
+        check(tag .. " CRC16 通过", field_vals(rec, "gw_2026.app.crc16_ok")[1], true)
+        check(tag .. " CRC16 OK 文案", field_append(rec, "gw_2026.app.crc16"), " OK")
+        rec = run_dissector(dissector_fn, build_app_sof(id, up_body(0xC3, 0x15)))   -- 大端摆放 → 不通过
+        check(tag .. " CRC16 大端摆放不通过", field_vals(rec, "gw_2026.app.crc16_ok")[1], false)
+        check(tag .. " CRC16 FAIL 文案", field_append(rec, "gw_2026.app.crc16"), " FAIL")
+    end
+    -- 上行不足 14B: 只补截断节点, 不渲染 CRC16
+    local rec = run_dissector(dissector_fn, build_app_sof(0x00E8, {0x81, 0x13, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}))
+    check("A19 0x00E8 上行 13B 无 CRC16", #field_vals(rec, "gw_2026.app.crc16"), 0)
+    -- 下行(表53)无 CRC16 域
+    rec = run_dissector(dissector_fn, build_app_sof(0x00E8, {0x01, 0x01, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}))
+    check("A19 0x00E8 下行无 CRC16", #field_vals(rec, "gw_2026.app.crc16"), 0)
+end
+
 -- ---- A16: N-R6-2 0x0005 载荷 0 至 1 字节截断节点 (与 C++ 0x0005 分支同口径, 期望至少 6B) ----
 print("\n== A16 0x0005 载荷 0 至 1 字节截断节点 ==")
 do
