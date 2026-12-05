@@ -3036,13 +3036,13 @@ function gw.dissector(tvb, pinfo, tree)
                         local ssz = sof_pb_size(cmode)
                         if ssz <= 0 then
                             root:add_expert_info(PI_MALFORMED, PI_WARN,
-                                string.format(T("PB 大小非法(分集拷贝=%1)", "Invalid PB Size (DivCopy=%1)"), cmode))
+                                string.format(T("PB 大小非法(分集拷贝=%d)", "Invalid PB Size (DivCopy=%d)"), cmode))
                             return tvb:len()
                         end
                         if is_ofdma and ssz ~= 72 and ssz ~= 136 and ssz ~= 264 then
                             root:add_expert_info(PI_MALFORMED, PI_WARN,
-                                string.format(T("OFDMA PB 大小越界(分集拷贝=%1 → %2B，协议限 72/136/264)",
-                                    "OFDMA PB Size Out of Range (DivCopy=%1 -> %2B, Protocol Allows 72/136/264 Only)"), cmode, ssz))
+                                string.format(T("OFDMA PB 大小越界(分集拷贝=%d → %dB，协议限 72/136/264)",
+                                    "OFDMA PB Size Out of Range (DivCopy=%d -> %dB, Protocol Allows 72/136/264 Only)"), cmode, ssz))
                             return tvb:len()
                         end
                         local st_tree = root:add(gw, tvb(blk, 1),

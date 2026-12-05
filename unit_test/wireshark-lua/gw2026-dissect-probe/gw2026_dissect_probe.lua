@@ -1571,6 +1571,17 @@ do
     check("A21 表19 RxPBNum=2 不受保留位影响", values(rec, "sack.rx_pb_num")[1], 2)
 end
 
+-- ---- A22: OFDMA PB 大小告警格式串 (原 %1/%2 占位致 Lua 抛 invalid conversion, 整帧解析中断) ----
+print("\n== A22 OFDMA PB 大小告警 ==")
+for _, c in ipairs({{0x00, "72/136/264", "越界(分集拷贝=0 → 520B)"}, {0xF8, "=31)", "非法(分集拷贝=31)"}}) do
+    local f = zero_frame(32 + 4 * 72)
+    f[1] = 1
+    f[8] = 0x0A           -- byte7: 帧子类型=2 OFDMA | 站点数=1
+    f[12] = c[1]          -- byte11: 站点0 分集拷贝模式 (11,3,5)
+    local rec = run_dissector(dissector_fn, f)
+    check("A22 PB 大小" .. c[3] .. " 告警", has_warning(rec, c[2]), true)
+end
+
 -- ---- A20: N-R7-4 短载荷下行不渲染头字段 (与 C++ 同口径) ----
 print("\n== A20 短载荷下行无头字段 (N-R7-4) ==")
 do
