@@ -877,6 +877,42 @@ do
     check("L-7 CSMA[1] 相线保留位=0", cr[2], 0)
 end
 
+-- ---- L-7b: 保留位渲染补齐 (表41/50/51, N-R9-2) ----
+print("\n== L-7b 保留位渲染补齐: 表41 候选链路 / 表50 四处 / 表51 两处 ==")
+do
+    -- 表41 关联请求: 候选[0]链路字节 byte7 bit5-7 保留=7 (掩码 0xE0)
+    local body = {}
+    for i = 1, 88 do body[i] = 0x00 end
+    body[8] = 0xE0    -- byte7: 候选[0]链路保留 bit5-7=7
+    local rec = run_dissector(dissector_fn, build_sof(0x0000, body))
+    check("L-7b 表41 候选[0]链路保留=7 (bit5-7)", field_vals(rec, "gw_2026.assoc_req.link_rsv")[1], 7)
+end
+do
+    -- 表50 代理变更请求: byte1 bit4-7=15, 候选[0]链路 byte3 bit5-7=7,
+    -- byte13 bit4-7=15, byte20 bit6-7=3 (相线低 6 位 0x39 不变)
+    local body = {}
+    for i = 1, 24 do body[i] = 0x00 end
+    body[2] = 0xF0    -- byte1: 站点 TEI 高位保留 bit4-7=15
+    body[4] = 0xE0    -- byte3: 候选[0]链路保留 bit5-7=7
+    body[14] = 0xF0   -- byte13: 旧代理 TEI 高位保留 bit4-7=15
+    body[21] = 0xF9   -- byte20: 相线 0x39(bit0-5) + 保留 bit6-7=3
+    local rec = run_dissector(dissector_fn, build_sof(0x0003, body))
+    check("L-7b 表50 站点 TEI 高位保留=15 (byte1 bit4-7)", field_vals(rec, "gw_2026.cproxy_req.sta_tei_rsv")[1], 15)
+    check("L-7b 表50 候选[0]链路保留=7 (bit5-7)", field_vals(rec, "gw_2026.cproxy_req.link_rsv")[1], 7)
+    check("L-7b 表50 旧代理 TEI 高位保留=15 (byte13 bit4-7)", field_vals(rec, "gw_2026.cproxy_req.old_tei_rsv")[1], 15)
+    check("L-7b 表50 相线保留=3 (byte20 bit6-7)", field_vals(rec, "gw_2026.cproxy_req.phase_rsv")[1], 3)
+end
+do
+    -- 表51 代理变更确认: byte5 链路 bit5-7=7, byte7 代理 TEI 高位 bit4-7=15
+    local body = {}
+    for i = 1, 20 do body[i] = 0x00 end
+    body[6] = 0xE0    -- byte5: 站点链路保留 bit5-7=7
+    body[8] = 0xF0    -- byte7: 代理 TEI 高位保留 bit4-7=15
+    local rec = run_dissector(dissector_fn, build_sof(0x0004, body))
+    check("L-7b 表51 站点链路保留=7 (byte5 bit5-7)", field_vals(rec, "gw_2026.cproxy_cnf.sta_link_rsv")[1], 7)
+    check("L-7b 表51 代理 TEI 高位保留=15 (byte7 bit4-7)", field_vals(rec, "gw_2026.cproxy_cnf.proxy_link_rsv")[1], 15)
+end
+
 -- ---- P7 返工: 相线两套字典 + beacon_phase 右移 (=0 断言) ----
 print("\n== P7R 相线字典拆分: 0 值语义文案级断言 (表5/41=未知, 表24=全相线) ==")
 do
@@ -1518,6 +1554,7 @@ do
     check("R12 SrcTEI=0x123 (5,0,12)", values(rec, "sack.src_tei")[1], 0x123)
     check("R12 DstTEI=0x456 (6,4,12)", values(rec, "sack.dst_tei")[1], 0x456)
     check("R12 RemainSTA=2 (8,0,2)", values(rec, "sack.remain_sta")[1], 2)
+    check("R12 保留0=0x2A (8,2,6)", values(rec, "sack.rsv0")[1], 0x2A)
     check("R12 ChanQual=0x5A (9,0,8)", values(rec, "sack.chan_qual")[1], 0x5A)
     check("R12 StaLoad=0xA5 (10,0,8)", values(rec, "sack.site_load")[1], 0xA5)
     check("R12 ExtType=5 (12,0,4)", values(rec, "sack.ext_type")[1], 5)
@@ -1536,6 +1573,18 @@ do
     local rec = run_dissector(dissector_fn, f)
     check("A21 表9 训练序列频段=5 (9,6,3 跨字节)", values(rec, "sof.train_band")[1], 5)
     check("A21 表9 训练序列频段范围 2B", field_rlen(rec, "gw_2026.sof.train_band", 1), 2)
+    check("A21 表9 训练序列符号数=0x55 (10,1,7)", values(rec, "sof.train_sym")[1], 0x55)
+end
+do
+    -- 表9 信道探测帧非回文用例 (N-R9-3): byte9 bit6=1/bit7=0, byte10 bit0=0;
+    -- 低位在先得 1, 高位在先得 4, 可区分跨字节位序。
+    local f = zero_frame(16)
+    f[1] = 1              -- dt=1 (SOF)
+    f[8] = 0x01           -- byte7: 帧子类型=1 信道探测
+    f[10] = 0x40          -- byte9: bit6=1, bit7=0
+    f[11] = 0xAA          -- byte10: bit0=0 | bit1-7=0x55
+    local rec = run_dissector(dissector_fn, f)
+    check("A21 表9 训练序列频段=1 非回文 (9,6,3 跨字节)", values(rec, "sof.train_band")[1], 1)
     check("A21 表9 训练序列符号数=0x55 (10,1,7)", values(rec, "sof.train_sym")[1], 0x55)
 end
 do
@@ -1634,7 +1683,7 @@ do
     f[6] = 0x23           -- byte5: 源TEI 低8
     f[7] = 0x61           -- byte6: 源TEI 高4 | 目的TEI 低4
     f[8] = 0x45           -- byte7: 目的TEI 高8
-    f[9] = 0x00           -- byte8: 全保留
+    f[9] = 0xAB           -- byte8: 全保留
     f[10] = 0x5A          -- byte9: 信号强度(信道质量)
     f[11] = 0xA5          -- byte10: 站点负载
     f[12] = 0x00          -- byte11: 保留
@@ -1642,6 +1691,7 @@ do
     local rec = run_dissector(dissector_fn, f, 46)
     check("R13 无线 RxPBNum=2 (4,2,2)", values(rec, "sack.rx_pb_num")[1], 2)
     check("R13 无线 RxStatus=0xA (4,4,4)", values(rec, "sack.rx_status")[1], 0xA)
+    check("R13 无线 byte8 保留=0xAB", values(rec, "sack.rf_rsv8")[1], 0xAB)
     check("R13 无线 SrcTEI=0x123 (5,0,12)", values(rec, "sack.src_tei")[1], 0x123)
     check("R13 无线 DstTEI=0x456 (6,4,12)", values(rec, "sack.dst_tei")[1], 0x456)
     check("R13 信号强度=0x5A (9,0,8)", values(rec, "sack.chan_qual")[1], 0x5A)
@@ -1649,6 +1699,27 @@ do
     check("R13 无线 ExtType=5 (12,0,4)", values(rec, "sack.ext_type")[1], 5)
     check("R13 无线无 BRU 标志(表19 无此字段)", #values(rec, "sack.bru"), 0)
     check("R13 无线无剩余站点数(表19 无此字段)", #values(rec, "sack.remain_sta"), 0)
+end
+do
+    -- 奇数块数帧 (N-R9-1): byte4=0xAD (保留=1 | RxPBNum=3 | RxStatus=0xA);
+    -- 旧掩码 0x07 下保留位得 5, 新掩码 0x03 下得 1, 可区分新旧掩码。
+    local f = zero_frame(16)
+    f[1] = 2              -- byte0: dt=2 (SACK)
+    f[2] = 0x01           -- byte1-2: NID=0x0001
+    f[5] = 0xAD           -- byte4: 保留(0-1)=1 | RxPBNum=3 (2-3) | RxStatus=0xA (4-7)
+    f[6] = 0x23           -- byte5: 源TEI 低8
+    f[7] = 0x61           -- byte6: 源TEI 高4 | 目的TEI 低4
+    f[8] = 0x45           -- byte7: 目的TEI 高8
+    f[9] = 0x5A           -- byte8: 全保留
+    f[10] = 0x5A          -- byte9: 信号强度(信道质量)
+    f[11] = 0xA5          -- byte10: 站点负载
+    f[12] = 0x00          -- byte11: 保留
+    f[13] = 0x05          -- byte12: 扩展帧类型=5
+    local rec = run_dissector(dissector_fn, f, 46)
+    check("R13 奇数块数 保留(4,0,2)=1", values(rec, "sack.rf_rsv")[1], 1)
+    check("R13 奇数块数 RxPBNum=3 (4,2,2)", values(rec, "sack.rx_pb_num")[1], 3)
+    check("R13 奇数块数 RxStatus=0xA (4,4,4)", values(rec, "sack.rx_status")[1], 0xA)
+    check("R13 奇数块数 byte8 保留=0x5A", values(rec, "sack.rf_rsv8")[1], 0x5A)
 end
 
 -- 可选输出完整测试集到DLT_USER4 PCAP,便于真实tshark复核而非仅依赖桩。

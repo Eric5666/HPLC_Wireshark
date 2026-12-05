@@ -725,7 +725,6 @@ f.beacon_vf_rsv2 = ProtoField.uint8 ("gw_2026.beacon.vf.rsv2", T("保留", "Rese
 -- SACK 帧可变区域 (表14 选择确认 / 表15 反馈SNR)
 f.sack_src_tei = ProtoField.uint16 ("gw_2026.sack.src_tei", T("源TEI", "Source TEI"), base.DEC)
 f.sack_dst_tei = ProtoField.uint16 ("gw_2026.sack.dst_tei", T("目的TEI", "Destination TEI"), base.DEC)
-f.sack_pb_count = ProtoField.uint8 ("gw_2026.sack.pb_count", T("接收物理块个数", "Received PB Count"), base.DEC, nil, 0x07)
 f.sack_chan_qual = ProtoField.uint8 ("gw_2026.sack.chan_qual", T("信道质量(SNR,dB)", "Channel Quality (SNR, dB)"), base.DEC)
 f.sack_site_load = ProtoField.uint8 ("gw_2026.sack.site_load", T("站点负载(缓存报文数)", "STA Load (buffered packets)"), base.DEC)
 f.sack_ext_type = ProtoField.uint8 ("gw_2026.sack.ext_type", T("扩展帧类型", "Extended Frame Type"), base.DEC, nil, 0x0F)
@@ -735,8 +734,9 @@ f.sack_satid = ProtoField.uint8 ("gw_2026.sack.satid", T("SAT ID 反馈标志", 
 f.sack_rx_pb_num = ProtoField.uint8 ("gw_2026.sack.rx_pb_num", T("已接收物理块个数", "Received PB Count"), base.DEC, nil, nil)
 f.sack_rx_status = ProtoField.uint8 ("gw_2026.sack.rx_status", T("接收状态位图", "Receive Status Bitmap"), base.HEX, nil, nil)
 f.sack_remain_sta = ProtoField.uint8 ("gw_2026.sack.remain_sta", T("剩余等待站点个数", "Remaining Waiting STA Count"), base.DEC, nil, nil)
-f.sack_rsv0 = ProtoField.uint8 ("gw_2026.sack.rsv0", T("保留0(byte8 bit2-7)", "Reserved0 (byte8 bit2-7)"), base.HEX, nil, nil)
+f.sack_rsv0 = ProtoField.uint8 ("gw_2026.sack.rsv0", T("保留0(byte8 bit2-7)", "Reserved0 (byte8 bit2-7)"), base.HEX, nil, 0xFC)
 f.sack_rf_rsv = ProtoField.uint8 ("gw_2026.sack.rf_rsv", T("RF SACK 保留(字节4 位0-1)", "RF SACK Reserved (byte4 bits0-1)"), base.HEX, nil, 0x03)
+f.sack_rf_rsv8 = ProtoField.uint8 ("gw_2026.sack.rf_rsv8", T("RF SACK 保留(byte8)", "RF SACK Reserved (byte8)"), base.HEX, nil, nil)
 f.sack_rsv1 = ProtoField.uint8 ("gw_2026.sack.rsv1", T("保留1(byte11)", "Reserved1 (byte11)"), base.HEX, nil, nil)
 
 -- 网间协调帧可变区域 (表16, 起始于 FC 字节4)
@@ -1201,11 +1201,11 @@ gw.fields = {
     f.efc1_st_tei, f.efc1_st_ru, f.efc1_st_div, f.efc1_st_rsv,
     f.efd_st_tei, f.efd_st_sym, f.efd_st_band, f.efd_st_div, f.efd_st_rsv,
     f.sack15_pbn, f.sack15_status, f.sack15_src, f.sack15_dst, f.sack15_bru,
-    f.sack_remain_sta, f.sack_rsv0, f.sack_rf_rsv, f.sack_rsv1,
+    f.sack_remain_sta, f.sack_rsv0, f.sack_rf_rsv, f.sack_rf_rsv8, f.sack_rsv1,
     f.mac_aggregate, f.mac_send_seq, f.mac_link_id,
     f.beacon_mcs, f.beacon_pbcode, f.beacon_rsv1, f.beacon_rsv_b11, f.beacon_vf_rsv2,
     f.sack_src_tei, f.sack_dst_tei,
-    f.sack_pb_count, f.sack_chan_qual, f.sack_site_load, f.sack_ext_type,
+    f.sack_chan_qual, f.sack_site_load, f.sack_ext_type,
     f.coord_duration, f.coord_bw_offset, f.coord_nbr_nid, f.coord_rf_ch,
     f.mac_version, f.mac_ostei, f.mac_odtei, f.mac_send_type,
     f.mac_retry_limit, f.mac_rsv0, f.mac_msdu_seq, f.mac_msdu_type, f.mac_msdu_len,
@@ -1571,7 +1571,7 @@ local function dissect_sack_vf(tvb, tree, is_rf)
         add_val(tree, f.sack_rx_status, tvb, 4, 1, read_bits(tvb, 4*8+4, 4))  -- (4,4,4)
         add_val(tree, f.sack_src_tei, tvb, 5, 2, read_bits(tvb, 5*8, 12))     -- (5,0,12)
         add_val(tree, f.sack_dst_tei, tvb, 6, 2, read_bits(tvb, 6*8+4, 12))   -- (6,4,12)
-        tree:add(f.sack_rsv0, tvb(8, 1))               -- (8,0,8) 保留
+        tree:add(f.sack_rf_rsv8, tvb(8, 1))             -- (8,0,8) 保留
         add_val(tree, f.sack_chan_qual, tvb, 9, 1, read_bits(tvb, 9*8, 8))    -- (9,0,8) 信道质量=信号强度
         add_val(tree, f.sack_site_load, tvb, 10, 1, read_bits(tvb, 10*8, 8))  -- (10,0,8)
         tree:add(f.sack_rsv1, tvb(11, 1))               -- (11,0,8) 保留
@@ -1612,7 +1612,7 @@ local function dissect_sack_vf(tvb, tree, is_rf)
     add_val(tree, f.sack_src_tei, tvb, 5, 2, read_bits(tvb, 5*8, 12))     -- (5,0,12)
     add_val(tree, f.sack_dst_tei, tvb, 6, 2, read_bits(tvb, 6*8+4, 12))   -- (6,4,12)
     add_val(tree, f.sack_remain_sta, tvb, 8, 1, read_bits(tvb, 8*8, 2))   -- (8,0,2)
-    tree:add(f.sack_rsv0, tvb(8, 1))             -- (8,2,6)
+    add_val(tree, f.sack_rsv0, tvb, 8, 1, tvb(8, 1):uint())  -- (8,2,6) 掩码 0xFC, 只取保留位
     add_val(tree, f.sack_chan_qual, tvb, 9, 1, read_bits(tvb, 9*8, 8))    -- (9,0,8)
     add_val(tree, f.sack_site_load, tvb, 10, 1, read_bits(tvb, 10*8, 8))  -- (10,0,8)
     tree:add(f.sack_rsv1, tvb(11, 1))            -- (11,0,8)

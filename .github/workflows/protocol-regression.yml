@@ -596,15 +596,17 @@ jobs:
       # + 14(A19 0x00E7/0x00E8 上行 CRC16 小端存储与 MODBUS 校验) = 430;
       # + 33(A20 N-R7-4 短载荷下行无头字段: 0x0005 11, 0x00E5/0x00E6 各 11) = 463;
       # + 9(A21 带掩码位域字段传原字节: 表9/10/11/15/19)
-      # + 2(A22 OFDMA PB 大小告警格式串) = 474。
+      # + 2(A22 OFDMA PB 大小告警格式串) = 474;
+      # + 15(第九轮修复: N-R9-1 R13 奇数块数 3, N-R9-3 A21 非回文频段 2,
+      #   N-R9-2 L-7b 保留位补断言 7, N-R8-5 SACK 保留位 3) = 489。
       # 三条旧中文子串断言改为中英双接受(check_substr), 调用行不变, 不计入增量。
-      # 两侧单独实测: 本地 336(320+16)、用户侧 329(320+9);合入后默认/中文/裸跑三跑均为 474,
+      # 两侧单独实测: 本地 336(320+16)、用户侧 329(320+9);合入后默认/中文/裸跑三跑均为 489,
       # 336+329-345=320, 两侧新增无重叠。
       - name: Wireshark Lua gw2026 dissector field regression (gw2026-dissect-probe)
         run: |
           set -e
           bash unit_test/wireshark-lua/gw2026-dissect-probe/run.sh | tee "$RUNNER_TEMP/gw2026-dissect.out"
-          grep -qF "RESULT: ALL PASS (474/474 pass)" "$RUNNER_TEMP/gw2026-dissect.out"
+          grep -qF "RESULT: ALL PASS (489/489 pass)" "$RUNNER_TEMP/gw2026-dissect.out"
 
   # ---------------------------------------------------------------------------
   # L6 libFuzzer 目标(unit_test/fuzz):帧解析入口 get_bits / PB 组装 / add_fields,
