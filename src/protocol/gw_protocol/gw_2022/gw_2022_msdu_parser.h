@@ -63,12 +63,12 @@ enum class GW_2022_AppBid : quint16 {
     QUERY_ID_INFO                        = 0x00A2,  // 查询ID信息
     PRECISE_TIME_SYNC                    = 0x00A3,  // 精准校时
     DISTRIBUTION_INFO_REPORT             = 0x00A4,  // 配电信息上报(HDC1.0-4.3 表2；HDC2.0-4.3 表2无此 ID)
-    STORAGE_COLLECT_EXT_CONFIG           = 0x00B0,  // 存储采集扩展配置
-    STORAGE_DATA_BROADCAST_SCHEDULE      = 0x00B1,  // 存储数据广播时规
-    STORAGE_DATA_SYNC_CONFIG             = 0x00B2,  // 存储数据同步配置
-    TERMINAL_CONCURRENT_METER_READING_EXT = 0x00B3,  // 终端主动并发抄表(扩展)
-    AUTHENTICATION                       = 0x00C1,  // 认证
-    STORE_HRF_RELAY_HEARTBEAT            = 0x00CC,  // 存储 HRF 中继心跳
+    STORAGE_COLLECT_EXT_CONFIG           = 0x00B0,  // 存储采集扩展配置（非标）
+    STORAGE_DATA_BROADCAST_SCHEDULE      = 0x00B1,  // 存储数据广播时规（非标）
+    STORAGE_DATA_SYNC_CONFIG             = 0x00B2,  // 存储数据同步配置（非标）
+    TERMINAL_CONCURRENT_METER_READING_EXT = 0x00B3,  // 终端主动并发抄表(扩展)（非标）
+    AUTHENTICATION                       = 0x00C1,  // 认证（非标）
+    STORE_HRF_RELAY_HEARTBEAT            = 0x00CC,  // 存储 HRF 中继心跳（非标）
 };
 
 /// @brief 应用层报文端口号(APP_BASE.PortNum,表2 报文端口号,8bit)
