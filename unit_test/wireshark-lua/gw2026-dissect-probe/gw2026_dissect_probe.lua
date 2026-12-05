@@ -124,17 +124,18 @@ local function make_tree(records, own)
                                     v = b:bytes_str()   -- string 字段: 读 ASCII
                                 else
                                     v = b:le_uint()
-                                    if a.__mask then
-                                        v = band(v, a.__mask)
-                                        local mask = a.__mask
-                                        while mask > 0 and mask % 2 == 0 do
-                                            v = v / 2; mask = mask / 2
-                                        end
-                                    end
                                 end
                             end
                         else
                             v = (v == nil) and b or v   -- add(field, value) 简化形式
+                        end
+                        -- 真实 Wireshark 行为: 对带掩码的字段始终应用掩码, 不论是否传递了值
+                        if a.__ftype ~= "string" and a.__mask then
+                            v = band(v, a.__mask)
+                            local mask = a.__mask
+                            while mask > 0 and mask % 2 == 0 do
+                                v = v / 2; mask = mask / 2
+                            end
                         end
                         local rec = { name = a.__fname, value = v, rlen = rlen,
                             text = (a.__vals and a.__vals[v] ~= nil) and a.__vals[v] or nil }

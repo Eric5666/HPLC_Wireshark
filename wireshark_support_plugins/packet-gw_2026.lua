@@ -736,6 +736,7 @@ f.sack_rx_pb_num = ProtoField.uint8 ("gw_2026.sack.rx_pb_num", T("已接收物�
 f.sack_rx_status = ProtoField.uint8 ("gw_2026.sack.rx_status", T("接收状态位图", "Receive Status Bitmap"), base.HEX, nil, nil)
 f.sack_remain_sta = ProtoField.uint8 ("gw_2026.sack.remain_sta", T("剩余等待站点个数", "Remaining Waiting STA Count"), base.DEC, nil, nil)
 f.sack_rsv0 = ProtoField.uint8 ("gw_2026.sack.rsv0", T("保留0(byte8 bit2-7)", "Reserved0 (byte8 bit2-7)"), base.HEX, nil, nil)
+f.sack_rf_rsv = ProtoField.uint8 ("gw_2026.sack.rf_rsv", T("RF SACK 保留(字节4 位0-2)", "RF SACK Reserved (byte4 bits0-2)"), base.HEX, nil, 0x07)
 f.sack_rsv1 = ProtoField.uint8 ("gw_2026.sack.rsv1", T("保留1(byte11)", "Reserved1 (byte11)"), base.HEX, nil, nil)
 
 -- 网间协调帧可变区域 (表16, 起始于 FC 字节4)
@@ -1200,7 +1201,7 @@ gw.fields = {
     f.efc1_st_tei, f.efc1_st_ru, f.efc1_st_div, f.efc1_st_rsv,
     f.efd_st_tei, f.efd_st_sym, f.efd_st_band, f.efd_st_div, f.efd_st_rsv,
     f.sack15_pbn, f.sack15_status, f.sack15_src, f.sack15_dst, f.sack15_bru,
-    f.sack_remain_sta, f.sack_rsv0, f.sack_rsv1,
+    f.sack_remain_sta, f.sack_rsv0, f.sack_rf_rsv, f.sack_rsv1,
     f.mac_aggregate, f.mac_send_seq, f.mac_link_id,
     f.beacon_mcs, f.beacon_pbcode, f.beacon_rsv1, f.beacon_rsv_b11, f.beacon_vf_rsv2,
     f.sack_src_tei, f.sack_dst_tei,
@@ -1565,7 +1566,7 @@ local function dissect_sack_vf(tvb, tree, is_rf)
         -- 接收物理块个数(4,2,2)/接收状态(4,4,4)/源TEI(5,0,12)/目的TEI(6,4,12)/
         -- (8,0,8) 保留/信道质量=信号强度(9,0,8)/站点负载(10,0,8)/(11,0,8) 保留/
         -- 扩展帧类型(12,0,4);无剩余站点数字段。
-        tree:add(f.sack_rsv0, tvb(4, 1))               -- (4,0,2) 保留
+        tree:add(f.sack_rf_rsv, tvb(4, 1))               -- (4,0,2) 保留
         add_val(tree, f.sack_rx_pb_num, tvb, 4, 1, read_bits(tvb, 4*8+2, 2))  -- (4,2,2)
         add_val(tree, f.sack_rx_status, tvb, 4, 1, read_bits(tvb, 4*8+4, 4))  -- (4,4,4)
         add_val(tree, f.sack_src_tei, tvb, 5, 2, read_bits(tvb, 5*8, 12))     -- (5,0,12)
@@ -2027,7 +2028,7 @@ local function dissect_assoc_cnf(tvb, tree, off)
                 break
             end
             add_val(tree, f.ac_route_sta_tei, tvb, p, 2, read_bits(tvb, p*8, 12))
-            add_val(tree, f.ac_sta_link, tvb, p+1, 1, band(tvb(p+1, 1):uint(), 0x10) / 16)  -- bit4
+            add_val(tree, f.ac_sta_link, tvb, p+1, 1, tvb(p+1, 1):uint())  -- bit4
             tree:add(f.ac_route_rsv2, tvb(p+1, 1))  -- bit5-7 保留
             p = p + 2
         end
@@ -2038,7 +2039,7 @@ local function dissect_assoc_cnf(tvb, tree, off)
                 break
             end
             add_val(tree, f.ac_pco_tei, tvb, p, 2, read_bits(tvb, p*8, 12))
-            add_val(tree, f.ac_pco_link, tvb, p+1, 1, band(tvb(p+1, 1):uint(), 0x10) / 16)  -- bit4
+            add_val(tree, f.ac_pco_link, tvb, p+1, 1, tvb(p+1, 1):uint())  -- bit4
             tree:add(f.ac_route_rsv2, tvb(p+1, 1))  -- bit5-7 保留
             local mi = tvb(p+2, 2):le_uint()
             add_le(tree, f.ac_pco_child_cnt, tvb, p+2, 2)
@@ -2766,7 +2767,7 @@ local function dissect_bitloading_train(tvb, tree, off, is_reject)
         local group_size = read_bits(tvb, (off+3)*8, 2)
         local train_band = read_bits(tvb, (off+3)*8+2, 3)
         add_val(tree, f.mme_bl_subc_group, tvb, off+3, 1, group_size)
-        tree:add(f.mme_bl_train_band, tvb(off+3, 1), train_band)
+        tree:add(f.mme_bl_train_band, tvb(off+3, 1))
         tree:add(f.mme_bl_rsv, tvb(off+3, 1))
         local git = tree:add(f.mme_bl_param, tvb(off+3, 1), group_size)
         git:append_text((group_size <= 3) and
@@ -3317,7 +3318,7 @@ function gw.dissector(tvb, pinfo, tree)
                             if ver ~= 1 then
                                 vit:append_text(T(" (异常,规约应为 1)", " (invalid, spec 1)"))
                             end
-                            hit = app_tree:add_le(f.app_hdr_len, mac_tvb(pl, 2))
+                            hit = app_tree:add_le(f.app_hdr_len, mac_tvb(pl, 2), hlen * 64)
                         end
                         local expect = nil       -- 报文头长度期望值(nil=无规约期望值,不校验)
                         local expect_txt = nil   -- 异常文案期望值写法(多值时用,如 "6/15/4/14")
@@ -3328,9 +3329,9 @@ function gw.dissector(tvb, pinfo, tree)
                             -- §5.15.2/§5.17.2 上行为表16 确认报文(与 C++ try_uplink_confirm 同口径):
                             -- byte1 bit4 方向位,bit5 确认位,bit6-7 保留;头长期望 4(不足 4B 的截断帧不校验)
                             app_tree:add(f.app_up_fmt, mac_tvb(pl + 1, 1), T("确认报文(表16)", "Confirm Message (Table 16)"))
-                            add_val(app_tree, f.app_dir_bit, mac_tvb, pl + 1, 1, dir_bit)
-                            add_val(app_tree, f.app_ack_bit, mac_tvb, pl + 1, 1, band(b1, 0x20) / 32)
-                            add_val(app_tree, f.app_byte1_rsv2, mac_tvb, pl + 1, 1, band(b1, 0xC0) / 64)
+                            add_val(app_tree, f.app_dir_bit, mac_tvb, pl + 1, 1, b1)
+                            add_val(app_tree, f.app_ack_bit, mac_tvb, pl + 1, 1, b1)
+                            add_val(app_tree, f.app_byte1_rsv2, mac_tvb, pl + 1, 1, b1)
                             if app_payload_len < 4 then
                                 -- 与 C++ try_uplink_confirm 同口径:不足 4B 的上行确认帧补截断节点
                                 -- (期望至少 4 字节);已截断的短帧不校验头长,不设 expect、不内联异常标注
@@ -3340,56 +3341,56 @@ function gw.dissector(tvb, pinfo, tree)
                             else expect = 4 end
                         elseif business_id == 0x0005 then
                             -- HDC2.0-4.3 表57:byte1 bit4-7 保留
-                            add_val(app_tree, f.app_byte1_rsv4, mac_tvb, pl + 1, 1, band(b1, 0xF0) / 16)
+                            add_val(app_tree, f.app_byte1_rsv4, mac_tvb, pl + 1, 1, b1)
                             expect = 6
                         elseif business_id == 0x0020 then
                             -- HDC2.0-4.3 表16:byte1 bit4 方向位,bit5 确认位,bit6-7 保留
-                            add_val(app_tree, f.app_dir_bit, mac_tvb, pl + 1, 1, dir_bit)
-                            add_val(app_tree, f.app_ack_bit, mac_tvb, pl + 1, 1, band(b1, 0x20) / 32)
-                            add_val(app_tree, f.app_byte1_rsv2, mac_tvb, pl + 1, 1, band(b1, 0xC0) / 64)
+                            add_val(app_tree, f.app_dir_bit, mac_tvb, pl + 1, 1, b1)
+                            add_val(app_tree, f.app_ack_bit, mac_tvb, pl + 1, 1, b1)
+                            add_val(app_tree, f.app_byte1_rsv2, mac_tvb, pl + 1, 1, b1)
                             expect = 4
                         elseif business_id == 0x00E2 then
                             -- HDC2.0-4.3 表41/43:byte1 bit4-7 保留;无方向位,上下行以报文头长度区分
                             -- 与 C++ 侧同口径:保留节点移到头长守卫之后,头长既非 16 又非 15 时不渲染
                             if hlen == 16 then
-                                add_val(app_tree, f.app_byte1_rsv4, mac_tvb, pl + 1, 1, band(b1, 0xF0) / 16)
+                                add_val(app_tree, f.app_byte1_rsv4, mac_tvb, pl + 1, 1, b1)
                                 expect = 16
                             elseif hlen == 15 then
-                                add_val(app_tree, f.app_byte1_rsv4, mac_tvb, pl + 1, 1, band(b1, 0xF0) / 16)
+                                add_val(app_tree, f.app_byte1_rsv4, mac_tvb, pl + 1, 1, b1)
                                 expect = 15
                             else expect_txt = "16/15" end
                         elseif business_id == 0x00E3 then
                             -- HDC2.0-4.3 表44/45:byte1 bit4 方向位,bit5-7 保留
-                            add_val(app_tree, f.app_dir_bit, mac_tvb, pl + 1, 1, dir_bit)
-                            add_val(app_tree, f.app_byte1_rsv3, mac_tvb, pl + 1, 1, band(b1, 0xE0) / 32)
+                            add_val(app_tree, f.app_dir_bit, mac_tvb, pl + 1, 1, b1)
+                            add_val(app_tree, f.app_byte1_rsv3, mac_tvb, pl + 1, 1, b1)
                             expect = (dir_bit == 0) and 20 or 23
                         elseif business_id == 0x00E5 then
                             -- HDC2.0-4.3 表58:byte1 bit4-7 保留
-                            add_val(app_tree, f.app_byte1_rsv4, mac_tvb, pl + 1, 1, band(b1, 0xF0) / 16)
+                            add_val(app_tree, f.app_byte1_rsv4, mac_tvb, pl + 1, 1, b1)
                             expect = 4
                         elseif business_id == 0x00E6 then
                             -- HDC2.0-4.3 表60:byte1 bit4-7 保留
-                            add_val(app_tree, f.app_byte1_rsv4, mac_tvb, pl + 1, 1, band(b1, 0xF0) / 16)
+                            add_val(app_tree, f.app_byte1_rsv4, mac_tvb, pl + 1, 1, b1)
                             expect = 2
                         elseif business_id == 0x00E7 then
                             -- HDC2.0-4.3 表46/48/49/51:设置下行6/设置上行15/读取下行4/读取上行14
                             if hlen == 6 then
                                 -- 表46 设置下行:byte1 bit4-7 保留
-                                add_val(app_tree, f.app_byte1_rsv4, mac_tvb, pl + 1, 1, band(b1, 0xF0) / 16)
+                                add_val(app_tree, f.app_byte1_rsv4, mac_tvb, pl + 1, 1, b1)
                                 expect = 6
                             elseif hlen == 15 then
                                 -- 表48 设置上行:byte1 bit4-7 保留
-                                add_val(app_tree, f.app_byte1_rsv4, mac_tvb, pl + 1, 1, band(b1, 0xF0) / 16)
+                                add_val(app_tree, f.app_byte1_rsv4, mac_tvb, pl + 1, 1, b1)
                                 expect = 15
                             elseif hlen == 4 and dir_bit == 0 then
                                 -- 表49 读取下行:byte1 bit4 方向位(0=下行),bit5-7 保留
-                                add_val(app_tree, f.app_dir_bit, mac_tvb, pl + 1, 1, dir_bit)
-                                add_val(app_tree, f.app_byte1_rsv3, mac_tvb, pl + 1, 1, band(b1, 0xE0) / 32)
+                                add_val(app_tree, f.app_dir_bit, mac_tvb, pl + 1, 1, b1)
+                                add_val(app_tree, f.app_byte1_rsv3, mac_tvb, pl + 1, 1, b1)
                                 expect = 4
                             elseif hlen == 14 and dir_bit == 1 then
                                 -- 表51 读取上行:byte1 bit4 方向位(1=上行),bit5-7 数据压缩标志(非保留)
-                                add_val(app_tree, f.app_dir_bit, mac_tvb, pl + 1, 1, dir_bit)
-                                add_val(app_tree, f.app_comp_flag, mac_tvb, pl + 1, 1, band(b1, 0xE0) / 32)
+                                add_val(app_tree, f.app_dir_bit, mac_tvb, pl + 1, 1, b1)
+                                add_val(app_tree, f.app_comp_flag, mac_tvb, pl + 1, 1, b1)
                                 expect = 14
                                 has_crc16 = true
                             else
@@ -3398,12 +3399,12 @@ function gw.dissector(tvb, pinfo, tree)
                         elseif business_id == 0x00E8 then
                             -- HDC2.0-4.3 表53 下行:byte1 bit4 方向位(0=下行),bit5-7 保留;
                             -- 表55 上行:byte1 bit4 方向位(1=上行),bit5-7 数据压缩标志(非保留)
-                            add_val(app_tree, f.app_dir_bit, mac_tvb, pl + 1, 1, dir_bit)
+                            add_val(app_tree, f.app_dir_bit, mac_tvb, pl + 1, 1, b1)
                             if dir_bit == 0 then
-                                add_val(app_tree, f.app_byte1_rsv3, mac_tvb, pl + 1, 1, band(b1, 0xE0) / 32)
+                                add_val(app_tree, f.app_byte1_rsv3, mac_tvb, pl + 1, 1, b1)
                                 expect = 4
                             else
-                                add_val(app_tree, f.app_comp_flag, mac_tvb, pl + 1, 1, band(b1, 0xE0) / 32)
+                                add_val(app_tree, f.app_comp_flag, mac_tvb, pl + 1, 1, b1)
                                 expect = 14
                                 has_crc16 = true
                             end
