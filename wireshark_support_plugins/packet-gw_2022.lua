@@ -286,12 +286,26 @@ local app_packet_id_vals = {
     [0x0012] = T("启动从节点主动注册", "Start slave active registration"),
     [0x0013] = T("停止从节点主动注册", "Stop slave active registration"),
     [0x0020] = T("确认/否认", "Ack/Nak"),
-    -- 以下六个(含上方 0x00B3)为非标 ID(不在 HDC2.0 与 HDC1.0 中),与 C++ 口径一致
-    [0x00B0] = T("存储采集扩展配置（非标）", "Storage Collect Ext Config (non-standard)"),
-    [0x00B1] = T("存储数据广播时规（非标）", "Storage Data Broadcast Schedule (non-standard)"),
-    [0x00B2] = T("存储数据同步配置（非标）", "Storage Data Sync Config (non-standard)"),
+    [0x0030] = T("开始升级", "Start upgrade"),
+    [0x0031] = T("停止升级", "Stop upgrade"),
+    [0x0032] = T("传输文件数据", "Transfer file data"),
+    [0x0033] = T("传输文件数据(单播转本地广播)", "Transfer file data (unicast to local broadcast)"),
+    [0x0034] = T("查询站点升级状态", "Query node upgrade status"),
+    [0x0035] = T("执行升级", "Execute upgrade"),
+    [0x0036] = T("查询站点信息", "Query node info"),
+    [0x0040] = T("抄控器 CCO", "Meter-reading controller CCO"),
+    [0x0041] = T("抄控器数据透传串口转发", "Meter-reading controller transparent serial forwarding"),
+    [0x00A0] = T("鉴权安全", "Authentication security"),
+    [0x00A1] = T("台区户变关系识别", "Transformer-area relation detection"),
+    [0x00A2] = T("查询ID信息", "Query ID info"),
+    [0x00A3] = T("精准校时", "Precise time sync"),
+    [0x00A4] = T("配电信息上报", "Distribution info report"), -- HDC1.0-4.3 表2；HDC2.0-4.3 表2无此 ID
+    -- 以下六个(含上方 0x00B3)为非标 ID(不在 HDC2.0 与 HDC1.0 中),中英文与 C++ gw_2022 一致
+    [0x00B0] = T("存储采集扩展配置（非标）", "Storage collection extended configuration (non-standard)"),
+    [0x00B1] = T("存储数据广播时规（非标）", "Storage data broadcast schedule (non-standard)"),
+    [0x00B2] = T("存储数据同步配置（非标）", "Storage data sync configuration (non-standard)"),
     [0x00C1] = T("认证（非标）", "Authentication (non-standard)"),
-    [0x00CC] = T("存储 HRF 中继心跳（非标）", "Store HRF Relay Heartbeat (non-standard)"),
+    [0x00CC] = T("存储 HRF 中继心跳（非标）", "Store HRF relay heartbeat (non-standard)"),
 }
 local beacon_type_vals = {
     [0] = T("发现信标", "Discovery Beacon"), [1] = T("代理信标", "Proxy Beacon"), [2] = T("中央信标", "Central Beacon"),
