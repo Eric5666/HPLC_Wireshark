@@ -1,1 +1,16 @@
-{"updates": {"linux": {"changelog": "GW_2026（HDC2.0）按 4-2 V6 全面对齐：MAC/物理层表7/12/14/21/24/27/36/96-101、信标分版本、表83/MMType、P6 聚合MAC帧拆分<br/>应用层字段树：新增 7 个业务 ID、PacketID 安全机制、上行确认报文、非标 ID 加注；表52 只解析首任务首数据项；0x00E7/0x00E8 上行 CRC16<br/>Wireshark Lua：A/B 批对齐 V6，修复位域重复掩码与 PB 大小告警导致整帧中断；gw2022 报文 ID 值表补齐（部分 GW_2026 过滤器字段名有变化）<br/>工具：新增原始报文→0x3C/0x3E 封装 GUI 工具；回放时间戳一致性修复<br/>质量门禁：gw2026 探针 489 条三语言全过、mme 探针接入回归、存储 golden 重录（block_version 21）", "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.1.0/BPLC_STA_Monitor_v2.1.0_linux_x86_64.tar.gz", "latest-version": "2.1.0", "mandatory-update": false}, "windows": {"changelog": "GW_2026（HDC2.0）按 4-2 V6 全面对齐：MAC/物理层表7/12/14/21/24/27/36/96-101、信标分版本、表83/MMType、P6 聚合MAC帧拆分<br/>应用层字段树：新增 7 个业务 ID、PacketID 安全机制、上行确认报文、非标 ID 加注；表52 只解析首任务首数据项；0x00E7/0x00E8 上行 CRC16<br/>Wireshark Lua：A/B 批对齐 V6，修复位域重复掩码与 PB 大小告警导致整帧中断；gw2022 报文 ID 值表补齐（部分 GW_2026 过滤器字段名有变化）<br/>工具：新增原始报文→0x3C/0x3E 封装 GUI 工具；回放时间戳一致性修复<br/>质量门禁：gw2026 探针 489 条三语言全过、mme 探针接入回归、存储 golden 重录（block_version 21）", "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.1.0/BPLC_STA_Monitor_Setup_v2.1.0.exe", "latest-version": "2.1.0", "mandatory-update": false}}}
+{
+  "updates": {
+    "linux": {
+      "changelog": "GW_2026（HDC2.0）按 4-2 V6 全面对齐：MAC/物理层表7/12/14/21/24/27/36/96-101、信标分版本、表83/MMType、P6 聚合MAC帧拆分<br/>应用层字段树：新增 7 个业务 ID、PacketID 安全机制、上行确认报文、非标 ID 加注；表52 只解析首任务首数据项；0x00E7/0x00E8 上行 CRC16<br/>Wireshark Lua：A/B 批对齐 V6，修复位域重复掩码与 PB 大小告警导致整帧中断；gw2022 报文 ID 值表补齐（部分 GW_2026 过滤器字段名有变化）<br/>工具：新增原始报文→0x3C/0x3E 封装 GUI 工具；回放时间戳一致性修复<br/>质量门禁：gw2026 探针 489 条三语言全过、mme 探针接入回归、存储 golden 重录（block_version 21）",
+      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.2.0/BPLC_STA_Monitor_v2.2.0_linux_x86_64.tar.gz",
+      "latest-version": "2.2.0",
+      "mandatory-update": false
+    },
+    "windows": {
+      "changelog": "GW_2026（HDC2.0）按 4-2 V6 全面对齐：MAC/物理层表7/12/14/21/24/27/36/96-101、信标分版本、表83/MMType、P6 聚合MAC帧拆分<br/>应用层字段树：新增 7 个业务 ID、PacketID 安全机制、上行确认报文、非标 ID 加注；表52 只解析首任务首数据项；0x00E7/0x00E8 上行 CRC16<br/>Wireshark Lua：A/B 批对齐 V6，修复位域重复掩码与 PB 大小告警导致整帧中断；gw2022 报文 ID 值表补齐（部分 GW_2026 过滤器字段名有变化）<br/>工具：新增原始报文→0x3C/0x3E 封装 GUI 工具；回放时间戳一致性修复<br/>质量门禁：gw2026 探针 489 条三语言全过、mme 探针接入回归、存储 golden 重录（block_version 21）",
+      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.2.0/BPLC_STA_Monitor_Setup_v2.2.0.exe",
+      "latest-version": "2.2.0",
+      "mandatory-update": false
+    }
+  }
+}
