@@ -18,7 +18,7 @@ QMAKE_CFLAGS += -Wno-type-limits
 
 # Windows 资源:exe 文件图标 + 程序版本信息
 RC_ICONS = icons/app.ico
-VERSION = 2.1.0
+VERSION = 2.2.0
 QMAKE_TARGET_PRODUCT = "BPLC STA Monitor"
 QMAKE_TARGET_DESCRIPTION = "BPLC/HRF protocol STA frame monitor"
 QMAKE_TARGET_COPYRIGHT = "Copyright (c) 2026 aron566"
