@@ -237,7 +237,11 @@ jobs:
         run: |
           PKG=$(ls dist/BPLC_STA_Monitor_v*_linux_x86_64.tar.gz)
           for f in tools/frame_wrap/frame_wrap.sh tools/frame_wrap/frame_wrap_gui.py tools/frame_wrap/README.md; do
-            tar -tzf "$PKG" | grep -qx "\./$f" || { echo "::error::安装包缺失 $f"; exit 1; }
+            # 不用 grep -q:Actions 的 bash 默认带 -eo pipefail,grep -q 在长清单里
+            # 很早匹配到就提前退出,tar 往已关闭的管道写会收 SIGPIPE、整步以 141
+            # 误报失败(运行 71 实测)。去掉 -q 后 grep 会读完整个清单,tar 正常
+            # 结束;文件缺失时 grep 仍返回 1,检查能力不变。
+            tar -tzf "$PKG" | grep -x "\./$f" > /dev/null || { echo "::error::安装包缺失 $f"; exit 1; }
           done
           echo "安装包包含 frame_wrap(3 个文件)"
 
