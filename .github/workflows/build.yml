@@ -124,6 +124,7 @@ jobs:
         run: |
           cd release
           ls BPLC_STA_Monitor.exe crashpad_handler.exe
+          ls tools/frame_wrap/frame_wrap.bat tools/frame_wrap/frame_wrap_gui.py tools/frame_wrap/README.md
           rm -rf crashpad_db
           set +e
           timeout 20 ./BPLC_STA_Monitor.exe -platform offscreen
@@ -223,9 +224,22 @@ jobs:
         shell: bash
         run: bash src/crash/tests/run_backend_switch_tests.sh
 
+      - name: frame_wrap 自检(29 条断言)
+        shell: bash
+        run: python3 tools/frame_wrap/frame_wrap_gui.py --selftest
+
       - name: 构建 + 打包
         shell: bash
         run: bash scripts/package_linux.sh "${{ steps.ver.outputs.version }}"
+
+      - name: 检查安装包内容(frame_wrap)
+        shell: bash
+        run: |
+          PKG=$(ls dist/BPLC_STA_Monitor_v*_linux_x86_64.tar.gz)
+          for f in tools/frame_wrap/frame_wrap.sh tools/frame_wrap/frame_wrap_gui.py tools/frame_wrap/README.md; do
+            tar -tzf "$PKG" | grep -qx "\./$f" || { echo "::error::安装包缺失 $f"; exit 1; }
+          done
+          echo "安装包包含 frame_wrap(3 个文件)"
 
       - name: 真实应用崩溃可用性验证(打包产物 offscreen 启动 + SIGSEGV)
         shell: bash

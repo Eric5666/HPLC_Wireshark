@@ -99,6 +99,26 @@ if [ "$n" -ne 12 ]; then
     exit 1
 fi
 echo "插件目录分发件计数自检通过: 12 个"
+# 附 frame_wrap 报文封装工具(tools/frame_wrap:原始报文 → 0x3C/0x3E 封装 GUI):
+# 安装目录下 tools/frame_wrap/ 与仓库同路径(README 承诺的启动路径),NSIS 的
+# File /r 会原样装入安装目录,无需改 installer.nsi(.py/.bat/.md 均不在其排除表)。
+# Windows 只发 .bat 启动器 + .py + 说明,不发 Linux 用的 .sh。
+mkdir -p release/tools/frame_wrap
+cp -f tools/frame_wrap/frame_wrap.bat tools/frame_wrap/frame_wrap_gui.py \
+      tools/frame_wrap/README.md release/tools/frame_wrap/
+n=$(find release/tools/frame_wrap -type f | wc -l)
+if [ "$n" -ne 3 ]; then
+    echo "错误: frame_wrap 分发件应为 3 个, 实际 $n" >&2
+    exit 1
+fi
+# 打包后自检:与仓库源逐字节一致(与上面插件自检同款)。
+for f in frame_wrap.bat frame_wrap_gui.py README.md; do
+    if ! cmp -s "tools/frame_wrap/$f" "release/tools/frame_wrap/$f"; then
+        echo "错误: 打包 frame_wrap 与仓库源不一致: $f" >&2
+        exit 1
+    fi
+done
+echo "frame_wrap 分发件自检通过: 3 个"
 # 本软件使用说明书(中英文)md → pdf 附带
 mkdir -p release/docs
 bash scripts/md2pdf.sh docs/USER_MANUAL_zh-CN.md "release/docs/BPLC_STA_Monitor使用说明书.pdf"

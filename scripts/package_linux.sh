@@ -53,6 +53,27 @@ mkdir -p AppDir/usr/share/bplc_sta_monitor/wireshark_support_plugins
 cp -r wireshark_support_plugins/. AppDir/usr/share/bplc_sta_monitor/wireshark_support_plugins/
 rm -f AppDir/usr/share/bplc_sta_monitor/wireshark_support_plugins/*.c \
       AppDir/usr/share/bplc_sta_monitor/wireshark_support_plugins/*.bat
+# 附 frame_wrap 报文封装工具(tools/frame_wrap:原始报文 → 0x3C/0x3E 封装 GUI):
+# 放包根 tools/frame_wrap/(与 README 承诺的 ./tools/frame_wrap/frame_wrap.sh
+# 启动路径一致)。Linux 只发 .sh 启动器 + .py + 说明,不发 Windows 用的 .bat
+# (与上面 Wireshark 插件剔除 .bat 同款口径)。
+mkdir -p AppDir/tools/frame_wrap
+cp -f tools/frame_wrap/frame_wrap.sh tools/frame_wrap/frame_wrap_gui.py \
+      tools/frame_wrap/README.md AppDir/tools/frame_wrap/
+chmod +x AppDir/tools/frame_wrap/frame_wrap.sh
+n=$(find AppDir/tools/frame_wrap -type f | wc -l)
+if [ "$n" -ne 3 ]; then
+    echo "错误: frame_wrap 分发件应为 3 个, 实际 $n" >&2
+    exit 1
+fi
+# 打包后自检:与仓库源逐字节一致。
+for f in frame_wrap.sh frame_wrap_gui.py README.md; do
+    if ! cmp -s "tools/frame_wrap/$f" "AppDir/tools/frame_wrap/$f"; then
+        echo "错误: 打包 frame_wrap 与仓库源不一致: $f" >&2
+        exit 1
+    fi
+done
+echo "frame_wrap 分发件自检通过: 3 个"
 # ldd 收集所有 .so 依赖(含 Qt6)
 ldd AppDir/usr/bin/BPLC_STA_Monitor | grep -o '/[^ ]*\.so[^ ]*' | sort -u | while read -r lib; do
     cp -L "$lib" AppDir/usr/lib/ 2>/dev/null || true
@@ -121,6 +142,8 @@ cd usr/bin
 - \`usr/lib/\` — Qt6 及第三方运行时库
 - \`usr/share/bplc_sta_monitor/wireshark_support_plugins/\` — Wireshark 解析插件
   (\`packet-*.lua\` 放 Wireshark 插件目录,\`bplc_serial_extcap.py\` 为 extcap 抓包接口)
+- \`tools/frame_wrap/\` — 原始报文 → 0x3C/0x3E 封装 txt GUI 工具
+  (Linux 用 \`./tools/frame_wrap/frame_wrap.sh\` 启动,需 python3 + tkinter)
 - \`docs/\` — 用户手册(中英文)
 
 ## 详细文档
