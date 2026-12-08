@@ -2330,6 +2330,7 @@ struct I18nReg {
         trl::register_en(" (代理变更确认截断)", " (Change Proxy Confirm truncated)");
         trl::register_en(" (关联汇总截断)", " (Assoc Gather truncated)");
         trl::register_en("发现列表消息", "Discovery List Message");
+        trl::register_en("无线发现列表: STA %1", "RF Discovery List: STA %1");
         trl::register_en("单跳 MSDU 类型 %1", "Simple MSDU type %1");
         trl::register_en("MSDU 截断(长度 %1 > 可用 %2)", "MSDU truncated (len %1 > avail %2)");
         trl::register_en("MMe (截断)", "MMe (truncated)");

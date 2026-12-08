@@ -3658,6 +3658,8 @@ struct I18nReg {
         trl::register_en(" (关联汇总截断)", " (Assoc Gather truncated)");
         trl::register_en(" (信道冲突截断)", " (Channel Conflict truncated)");
         trl::register_en("发现列表消息", "Discovery List Message");
+        trl::register_en("无线发现列表: STA %1", "RF Discovery List: STA %1");
+        trl::register_en("载波发现列表: STA %1", "Carrier Discovery List: STA %1");
         trl::register_en("载波发现列表消息", "Carrier Discovery List Message");
         trl::register_en("信道评估参数更新", "Channel Evaluation Param Update");
         trl::register_en("单跳 MSDU 类型 %1", "Simple MSDU type %1");
