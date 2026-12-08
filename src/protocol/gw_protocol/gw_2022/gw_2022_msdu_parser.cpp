@@ -625,23 +625,23 @@ static const FieldSpec kMsduBaseSSpec[] = {
 };
 static const int kMsduBaseSSpecN = int(sizeof(kMsduBaseSSpec) / sizeof(kMsduBaseSSpec[0]));
 
-// ================= 无线发现列表(RFDL, 表123-137) =================
-// 单跳帧(MSDU_BASE_S)消息类型0 = 无线发现列表(表123),TLV 结构。
-// 参考:§5.1.1.4 单跳MAC帧头(表11) / §5.13.23 无线发现列表报文(表123-137)。
+// ================= 无线发现列表(RFDL, HDC1.0 4-2 表123-137) =================
+// 单跳帧(MSDU_BASE_S)消息类型0 = 无线发现列表(HDC1.0 4-2 表123),TLV 结构。
+// 参考:§5.1.1.4 单跳MAC帧头(HDC1.0 4-2 表11) / §5.1.3.23 无线发现列表报文(HDC1.0 4-2 表123-137)。
 
-/// 邻居节点信道信息组合类型字段位宽(表129 非位图版 / 表137 位图版)
+/// 邻居节点信道信息组合类型字段位宽(HDC1.0 4-2 表129 非位图版 / HDC1.0 4-2 表137 位图版)
 struct Gw2022RfdlChCombo {
     quint8 rcv;   ///< 接收率位宽(0/6/8)
     quint8 snr;   ///< 平均信噪比位宽(0/4/6)
     quint8 rssi;  ///< 信号强度位宽(0/4/6/8)
 };
 
-// 表129:非位图版(每条固定含 TEI 12b)
+// HDC1.0 4-2 表129:非位图版(每条固定含 TEI 12b)
 static const Gw2022RfdlChCombo kRfdlNonBitmap[] = {
     {8,0,0}, {0,4,0}, {0,0,8}, {0,0,4}, {8,4,0},
     {6,0,6}, {0,6,6}, {8,6,6}, {0,4,4}, {8,0,4},
 };
-// 表137:位图版(无 TEI,由位图索引定位)
+// HDC1.0 4-2 表137:位图版(无 TEI,由位图索引定位)
 static const Gw2022RfdlChCombo kRfdlBitmap[] = {
     {8,0,0}, {0,4,0}, {0,0,8}, {0,0,4}, {8,4,0},
     {8,0,8}, {0,6,6}, {8,6,6}, {8,4,4}, {0,4,4}, {8,0,4},
@@ -792,7 +792,7 @@ static void parse_rfdl(MsduInfo& out, const QByteArray& rfdl, int rel_base) {
     const QByteArray d = rfdl;
     if (d.size() < 7) { pa::warn("gw_2022:truncated", QStringLiteral("RFDL %1B<7B").arg(d.size())); append_summary(out, trl::L(" (RFDL 截断)")); return; }
 
-    // 表123 头:站点MAC 6B + 统计序号 1B
+    // HDC1.0 4-2 表123 头:站点MAC 6B + 统计序号 1B
     {
         MsduFieldNode mac;
         mac.name = QStringLiteral("STA MAC [48b]");
@@ -805,7 +805,7 @@ static void parse_rfdl(MsduInfo& out, const QByteArray& rfdl, int rel_base) {
         seq.rel_start = rel_base + 6; seq.rel_len = 1;
         out.tree.append(seq);
     }
-    // 拓扑事件:无线发现列表 → DiscoverList(发送节点快照)。表123 头只带发送节点 MAC,
+    // 拓扑事件:无线发现列表 → DiscoverList(发送节点快照)。HDC1.0 4-2 表123 头只带发送节点 MAC,
     // 发送节点 TEI 在 MPDU 源 TEI:此处登记 {TEI=0, MAC} 占位,由 GW_2022_Parser 拿到
     // mpdu.src_tei 后经 rfdl_bind_sender 回填并学习 TEI→MAC(见 rfdl_learn.h)
     {
@@ -909,7 +909,7 @@ static void parse_rfdl(MsduInfo& out, const QByteArray& rfdl, int rel_base) {
             g.rel_start = content_abs; g.rel_len = elen;
             if (content.size() < 1) { pa::warn("gw_2022:content_short", QStringLiteral("neighbor ch info <1B")); break; }
             const quint8 combo = (quint8)get_bits(content, 0, 0, 4);
-            if (combo > 9) {  // 组合类型越界(表129 仅 0-9):内容 hex 兜底,避免静默丢弃
+            if (combo > 9) {  // 组合类型越界(HDC1.0 4-2 表129 仅 0-9):内容 hex 兜底,避免静默丢弃
                 pa::warn("gw_2022:combo_unsupported", QStringLiteral("non-bitmap combo=%1>9").arg(combo));
                 g.value = QString(content.toHex(' '));
                 break;
@@ -950,7 +950,7 @@ static void parse_rfdl(MsduInfo& out, const QByteArray& rfdl, int rel_base) {
             g.rel_start = content_abs; g.rel_len = elen;
             if (content.size() < 2) { pa::warn("gw_2022:content_short", QStringLiteral("neighbor ch bitmap %1B<2B").arg(content.size())); break; }
             const quint8 combo = (quint8)get_bits(content, 0, 0, 4);
-            if (combo > 10) {  // 组合类型越界(表137 仅 0-10):内容 hex 兜底,避免静默丢弃
+            if (combo > 10) {  // 组合类型越界(HDC1.0 4-2 表137 仅 0-10):内容 hex 兜底,避免静默丢弃
                 pa::warn("gw_2022:combo_unsupported", QStringLiteral("bitmap combo=%1>10").arg(combo));
                 g.value = QString(content.toHex(' '));
                 break;
@@ -1104,7 +1104,7 @@ MsduInfo GW_2022_MsduParser::parse(const QByteArray& body) {
         if (msdu_len > body.size() - 4) msdu_len = body.size() - 4;  // 防声明长度越界
         QByteArray msdu_body = body.mid(4, msdu_len);
         if (static_cast<GW_2022_MsduSType>(msdu_type) == GW_2022_MsduSType::DISCOVERY_LIST) {
-            // 消息类型0 = 无线发现列表(表123),按 TLV 逐字段解析
+            // 消息类型0 = 无线发现列表(HDC1.0 4-2 表123),按 TLV 逐字段解析
             out.summary = trl::L("发现列表消息");
             parse_rfdl(out, msdu_body, 4);   // RFDL 载荷自单跳头(4B)之后
         } else {
