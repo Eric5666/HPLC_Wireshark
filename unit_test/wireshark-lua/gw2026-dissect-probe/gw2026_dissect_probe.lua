@@ -1722,6 +1722,24 @@ do
     check("R13 奇数块数 byte8 保留=0x5A", values(rec, "sack.rf_rsv8")[1], 0x5A)
 end
 
+print("\n== R14 发现列表 2B 信息单元长度小端 + 非位图邻居位流基址(表85/表88) ==")
+do
+    -- 单跳头(version=1, 消息类型0=无线发现列表, MSDU长度14) + STA MAC + 序号
+    -- + IE 0x82(类型2 非位图, 长度类型=2B) 长度 04 00(小端=4) + 内容 04 02 60 a5
+    local f = zero_frame(16 + 72)
+    f[1] = 1; f[11] = 8; f[13] = 0x10; f[17] = 0xC0
+    local sh = hex("01 00 0e 00  00 00 00 00 00 12  90  82 04 00  04 02 60 a5")
+    for i, b in ipairs(sh) do f[17 + i] = b end
+    local rec = run_dissector(dissector_fn, f)
+    check("R14 IE 2B 长度按小端=4", values(rec, "rfdl.ie.len")[1], 4)
+    check("R14 IE 内容未越界截断", has_warning(rec, "信息单元长度越界") or has_warning(rec, "IE length out of range"), false)
+    -- 组合类型4(TEI12+Rcv8+SNR4):04 | 02 60 a5 → TEI=2 接收率=86 SNR=10
+    -- (邻居位流须以 IE 内容为基址,而非 MAC tvb 起点)
+    check("R14 邻居 TEI=2", values(rec, "rfdl.nbr.tei")[1], 2)
+    check("R14 邻居接收率=86", values(rec, "rfdl.nbr.rate")[1], 86)
+    check("R14 邻居 SNR=10", values(rec, "rfdl.nbr.snr")[1], 10)
+end
+
 -- 可选输出完整测试集到DLT_USER4 PCAP,便于真实tshark复核而非仅依赖桩。
 local capture_path = os.getenv("GW2026_PCAP_OUT")
 if capture_path then

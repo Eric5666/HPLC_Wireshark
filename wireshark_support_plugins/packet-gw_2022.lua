@@ -238,7 +238,7 @@ local dt_vals = {
     [2] = T("SACK 选择确认帧", "SACK"), [3] = T("网间协调帧", "Coordination"),
 }
 local network_type_vals = { [0] = T("用电信息采集系统", "Electricity usage information collection system") }
-local std_ver_vals = { [0] = T("本标准(Q/GDW 12087.42)", "This standard (Q/GDW 12087.42)") }
+local std_ver_vals = { [0] = T("HDC 1.0(Q/GDW 12087.42)", "HDC 1.0 (Q/GDW 12087.42)") }
 local send_type_vals = {
     [0] = T("单播", "Unicast"), [1] = T("全网广播", "Full-network broadcast"), [2] = T("本地广播", "Local broadcast"), [3] = T("代理广播", "Proxy broadcast"),
 }
@@ -1908,9 +1908,10 @@ local function dissect_rfdl_ie_content(tree, tvb, pos, elen, ie_type, carrier)
             tree:add(gw, tvb(pos, 1), T("RSV [4b]", "RSV [4b]"))
             local cb = rfdl_combo_nonbitmap[combo+1]
             local entry_bits = 12 + cb[1] + cb[2] + cb[3] + cb[4]
-            local bitpos = 8
+            -- 邻居条目自内容 byte1 起;read_bits/rfdl_neighbour 用 tvb 绝对位,须加 pos 基址
+            local bitpos = (pos + 1) * 8
             local i = 0
-            while bitpos + entry_bits <= elen * 8 do
+            while bitpos + entry_bits <= (pos + elen) * 8 do
                 local tei = read_bits(tvb, bitpos, 12)
                 bitpos = rfdl_neighbour(tree, tvb, bitpos, cb, true, tei, i, nil, carrier)
                 i = i + 1
@@ -2062,9 +2063,10 @@ local function dissect_rfdl(tvb, tree, off, limit, carrier)
         tree:add(f.rfdl_ie_ltype, tvb(pos, 1))
         pos = pos + 1
         local len_bytes = (ltype ~= 0) and 2 or 1
-        local elen = tvb(pos, 1):uint()
-        if len_bytes == 2 then elen = elen * 256 + tvb(pos + 1, 1):uint() end
-        tree:add(f.rfdl_ie_len, tvb(pos, len_bytes))
+        if pos + len_bytes > limit then break end
+        -- 2B 长度小端(低字节在前),与全规约多字节字段约定一致
+        local elen = tvb(pos, len_bytes):le_uint()
+        tree:add_le(f.rfdl_ie_len, tvb(pos, len_bytes))
         pos = pos + len_bytes
         if pos + elen > tvb:len() then
             tree:add_expert_info(PI_MALFORMED, PI_WARN,

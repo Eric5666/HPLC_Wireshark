@@ -940,7 +940,9 @@ static void parse_rfdl(MsduInfo& out, const QByteArray& rfdl, int rel_base, bool
         const int len_bytes = long_len ? 2 : 1;
         if (pos + len_bytes > d.size()) { pa::warn("gw_2026:ie_overflow", QStringLiteral("IE len hdr @%1 exceeds %2").arg(pos).arg(d.size())); break; }
         quint32 elen = (quint8)d[pos];
-        if (len_bytes == 2) elen = ((quint32)(quint8)d[pos] << 8) | (quint8)d[pos + 1];
+        // 2B 长度小端(低字节在前),与全规约多字节字段约定一致;实抓 0x82 04 00 → 4,
+        // 与 MSDULen 精确吻合(大端误读为 1024 会越界截断后续信息单元)
+        if (len_bytes == 2) elen = (quint32)(quint8)d[pos] | ((quint32)(quint8)d[pos + 1] << 8);
         {
             MsduFieldNode l;
             l.name = QStringLiteral("IE[%1] Len [%2b]").arg(ie_idx).arg(len_bytes * 8);

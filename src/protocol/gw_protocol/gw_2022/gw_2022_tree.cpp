@@ -48,9 +48,9 @@ void GW_2022_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
     tree_add_bit_field(mpdu_base, "Net ID", QStringLiteral("0x%1")
         .arg(e.mpdu.net_id, 6, 16, QChar('0')), 1, 0, 24);
     {
-        // 标准版本号(表16):0=本标准,其他=待演进
+        // 标准版本号(表16):0=本标准(HDC 1.0),其他=待演进
         const QString ver = (e.mpdu.version == static_cast<quint8>(GW_2022_Version::THIS_STANDARD))
-            ? QStringLiteral("0 (This standard)")
+            ? QStringLiteral("0 (HDC 1.0)")
             : QStringLiteral("%1 (Reserved / to evolve)").arg(e.mpdu.version);
         tree_add_bit_field(mpdu_base, "Version", ver, 12, 4, 4);
     }
