@@ -2,14 +2,14 @@
   "updates": {
     "linux": {
       "changelog": "GW_2026 版本 0 发现列表修复：无线发现列表 2 字节信息单元长度改按小端读（原大端读成 1024 越界丢弃），C++ 两解析器与 Lua 两插件同改；Lua 非位图邻居位流改以信息单元内容为基址；版本 0 注释统一标 HDC 1.0<br/>单跳发现列表置 DiscoverList 事件种类并按 MPDU 源 TEI 学习 TEI→MAC，拓扑描述英文键补齐；回填学习探针配对数 16→18<br/>质量门禁：gw2026 探针 494 条全过，协议回归九个作业全绿",
-      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.2.0/BPLC_STA_Monitor_v2.2.0_linux_x86_64.tar.gz",
-      "latest-version": "2.2.0",
+      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.2.1/BPLC_STA_Monitor_v2.2.1_linux_x86_64.tar.gz",
+      "latest-version": "2.2.1",
       "mandatory-update": false
     },
     "windows": {
       "changelog": "GW_2026 版本 0 发现列表修复：无线发现列表 2 字节信息单元长度改按小端读（原大端读成 1024 越界丢弃），C++ 两解析器与 Lua 两插件同改；Lua 非位图邻居位流改以信息单元内容为基址；版本 0 注释统一标 HDC 1.0<br/>单跳发现列表置 DiscoverList 事件种类并按 MPDU 源 TEI 学习 TEI→MAC，拓扑描述英文键补齐；回填学习探针配对数 16→18<br/>质量门禁：gw2026 探针 494 条全过，协议回归九个作业全绿",
-      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.2.0/BPLC_STA_Monitor_Setup_v2.2.0.exe",
-      "latest-version": "2.2.0",
+      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.2.1/BPLC_STA_Monitor_Setup_v2.2.1.exe",
+      "latest-version": "2.2.1",
       "mandatory-update": false
     }
   }
