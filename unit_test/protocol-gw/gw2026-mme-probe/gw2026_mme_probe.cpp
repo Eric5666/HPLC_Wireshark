@@ -3,7 +3,8 @@
 //   ① 表83 无线信道冲突上报(0x0080):每邻居 2B(ch + Option),不是 1B;
 //   ② MMType 16 位分发:0x010A(高字节非 0)不得被当 0x000A 深解析;
 //   ③ 表46 关联确认路由表:代理条目 rel_start 累加前序代理的子站点字节(变长)。
-// 另含 rfdl-le:发现列表 2B 信息单元长度小端(GW_2022 委托帧实抓 + GW_2026 构造帧)
+// 另含 rfdl-le:发现列表 2B 信息单元长度小端(GW_2022 委托帧实抓 + GW_2026 构造帧);
+// rfdl-topo:单跳发现列表置 DiscoverList,发送方 TEI 取 MPDU 源 TEI 回填并学 TEI→MAC
 // 与版本 0 字段树注释 "0 (HDC 1.0)"。
 // 全部合成帧写真实 MSDU CRC32;CRC FAIL 会清空字段树(msdu_crc_gate),故必须正确。
 #include <cstdio>
@@ -255,6 +256,38 @@ int main(int argc, char** argv) {
         const MsduFieldNode* nt = find_first(r.msdu.tree, QStringLiteral("Neighbor[0]"));
         const MsduFieldNode* tei = nt ? find_first(nt->children, QStringLiteral("TEI")) : nullptr;
         check("rfdl-le: GW_2022 Neighbor[0] TEI=2", tei && tei->value == QStringLiteral("2"));
+        // 字段树 SNR 原始档位=10(与 Lua R14 对齐);拓扑采集值:接收率 86%、SNR 取档位下限 12 dB
+        const MsduFieldNode* sn = nt ? find_first(nt->children, QStringLiteral("SNR")) : nullptr;
+        check("rfdl-le: GW_2022 Neighbor[0] SNR 档位=10",
+              sn && sn->value.startsWith(QStringLiteral("10 ")));
+        bool rate_ok = false, snr_ok = false;
+        for (const auto& pr : r.msdu.topo_event.neighbor_rates)
+            if (pr.first == 2 && pr.second == 86) rate_ok = true;
+        for (const auto& pr : r.msdu.topo_event.neighbor_snrs)
+            if (pr.first == 2 && pr.second == 12) snr_ok = true;
+        check("rfdl-le: GW_2022 邻居2 接收率=86", rate_ok);
+        check("rfdl-le: GW_2022 邻居2 拓扑 SNR=12dB(档位10 下限)", snr_ok);
+
+        // rfdl-topo:无线发现列表置 DiscoverList,发送节点 TEI 取 MPDU 源 TEI(本帧=1,CCO),
+        // MAC 取表123 头(字节 12 00 00 00 00 00 → 0x000000000012 按小端位域)
+        const quint64 smac = get_bits(r.msdu_body, 4, 0, 48);
+        check("rfdl-topo: 实抓帧 MPDU 源 TEI=1", r.mpdu.src_tei == 1);
+        check("rfdl-topo: 实抓帧发送方 MAC 非 0", smac != 0);
+        check("rfdl-topo: GW_2022 kind=DiscoverList",
+              r.msdu.topo_event.kind == TopoEventKind::DiscoverList);
+        bool node_ok = false, tei0_left = false;
+        for (const auto& p : r.msdu.topo_event.nodes) {
+            if (p.tei == 1 && p.mac == smac) node_ok = true;
+            if (p.tei == 0) tei0_left = true;
+        }
+        check("rfdl-topo: GW_2022 nodes 含 {1, 发送方 MAC}", node_ok);
+        check("rfdl-topo: GW_2022 TEI=0 占位已回填", !tei0_left);
+        bool pair_ok = false;
+        for (const auto& p : r.msdu.tei_mac_pairs)
+            if (p.tei == 1 && p.mac == smac) pair_ok = true;
+        check("rfdl-topo: GW_2022 tei_mac_pairs 学到 {1, MAC}", pair_ok);
+        check("rfdl-topo: GW_2022 源 TEI=CCO 时 cco_mac=发送方 MAC",
+              r.msdu.topo_event.cco_mac == smac);
 
         // 版本号注释:委托帧走 GW_2022 字段树,版本 0 须标明 HDC 1.0
         PacketEntry e;
@@ -296,6 +329,43 @@ int main(int argc, char** argv) {
         const MsduFieldNode* nt = find_first(r.msdu.tree, QStringLiteral("Neighbor[0]"));
         const MsduFieldNode* tei = nt ? find_first(nt->children, QStringLiteral("TEI")) : nullptr;
         check("rfdl-le: GW_2026 Neighbor[0] TEI=2", tei && tei->value == QStringLiteral("2"));
+        // 源 TEI=0(无效):仍是 DiscoverList,但不学假对、不留 TEI=0 占位
+        check("rfdl-topo: GW_2026 kind=DiscoverList",
+              r.msdu.topo_event.kind == TopoEventKind::DiscoverList);
+        check("rfdl-topo: GW_2026 源 TEI=0 不学 TEI→MAC",
+              r.msdu.topo_event.nodes.isEmpty() && r.msdu.tei_mac_pairs.isEmpty());
+    }
+    // HDC 2.0 同帧、源 TEI=5(STA):回填 {5, MAC},不置 cco_mac
+    {
+        QByteArray mpdu(16 + 72, '\0');
+        mpdu[0] = 0x01; mpdu[4] = 0x05; mpdu[9] = 0x20; mpdu[12] = 0x10;   // 源 TEI=5
+        const quint32 fc = crc24_lsb(reinterpret_cast<const quint8*>(mpdu.constData()), 16);
+        mpdu[13] = char(fc & 0xFF); mpdu[14] = char((fc >> 8) & 0xFF); mpdu[15] = char((fc >> 16) & 0xFF);
+        const QByteArray msdu = QByteArray::fromHex("665544332211" "90" "820400" "040260a5");
+        QByteArray body;
+        body.append(char(0xC0));
+        body.append(QByteArray::fromHex("0100"));
+        body.append(char(msdu.size())); body.append(char(0));
+        body.append(msdu);
+        body.append(u32le(crc32_le(reinterpret_cast<const quint8*>(msdu.constData()), msdu.size() + 4)));
+        body.append(QByteArray(72 - 3 - body.size(), '\0'));
+        body.append(QByteArray(3, '\0'));
+        const quint32 pc = crc24_lsb(reinterpret_cast<const quint8*>(body.constData()), 72);
+        body[69] = char(pc & 0xFF); body[70] = char((pc >> 8) & 0xFF); body[71] = char((pc >> 16) & 0xFF);
+        mpdu.replace(16, 72, body);
+        const ParseResult r = parse_rf_mpdu(mpdu);
+        const quint64 smac = get_bits(msdu, 0, 0, 48);
+        check("rfdl-topo: STA 帧 accept 且源 TEI=5", r.accept && r.mpdu.src_tei == 5);
+        check("rfdl-topo: GW_2026 kind=DiscoverList",
+              r.msdu.topo_event.kind == TopoEventKind::DiscoverList);
+        check("rfdl-topo: GW_2026 nodes={5, MAC}",
+              r.msdu.topo_event.nodes.size() == 1 && r.msdu.topo_event.nodes[0].tei == 5
+              && r.msdu.topo_event.nodes[0].mac == smac);
+        bool pair_ok = false;
+        for (const auto& p : r.msdu.tei_mac_pairs)
+            if (p.tei == 5 && p.mac == smac) pair_ok = true;
+        check("rfdl-topo: GW_2026 tei_mac_pairs 学到 {5, MAC}", pair_ok);
+        check("rfdl-topo: STA 源不置 cco_mac", r.msdu.topo_event.cco_mac == 0);
     }
 
     std::printf(g_fails ? "RESULT: %d FAIL\n" : "RESULT: ALL PASS\n", g_fails);

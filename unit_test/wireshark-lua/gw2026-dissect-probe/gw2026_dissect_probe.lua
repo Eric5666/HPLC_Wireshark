@@ -1,5 +1,5 @@
 -- gw2026-dissect-probe: 无头 Lua 探针 (不依赖 tshark/Wireshark)
--- stub tvb/TreeItem/Proto/ProtoField/Field, 加载 packet-gw_2026.lua, 喂 V6 构造帧,
+-- stub tvb/TreeItem/Proto/ProtoField/Field, 加载 packet-gw_2026.lua(R15 另加载 packet-gw_2022.lua 入口), 喂 V6 构造帧,
 -- 记录 tree:add 的 (field_name, value, range_len) → 断言 A 批 A1-A6 字段值。
 --
 -- 运行: lua gw2026_dissect_probe.lua <plugin_dir>
@@ -47,7 +47,12 @@ local function make_range(bytes, off, len)
     setmetatable(r, {
         __index = function(_, k)
             if k == "uint" then
-                return function() return bytes[off + 1] or 0 end
+                -- 与 Wireshark TvbRange:uint() 一致:多字节按大端读(1 字节时即该字节)
+                return function()
+                    local v = 0
+                    for i = 0, len - 1 do v = v * 256 + (bytes[off + 1 + i] or 0) end
+                    return v
+                end
             elseif k == "le_uint" then
                 return function()
                     local v = 0
@@ -185,7 +190,7 @@ local ProtoField = {
 -- =========================================================================
 -- 加载插件, 捕获 gw.dissector
 -- =========================================================================
-local function load_plugin()
+local function load_plugin(plugin_name)
     local dissector_fn = nil
     local G = {}
     for k, v in pairs(_G) do G[k] = v end
@@ -216,7 +221,7 @@ local function load_plugin()
     end
     setmetatable(G, { __index = function(_, k) return new_stub() end })
 
-    local chunk, err = loadfile(PLUGIN_DIR .. "/" .. PLUGIN, "t", G)
+    local chunk, err = loadfile(PLUGIN_DIR .. "/" .. (plugin_name or PLUGIN), "t", G)
     if not chunk then return nil, "loadfile: " .. tostring(err) end
     local ok, perr = pcall(chunk)
     if not ok then return nil, "加载报错: " .. tostring(perr) end
@@ -1738,6 +1743,27 @@ do
     check("R14 邻居 TEI=2", values(rec, "rfdl.nbr.tei")[1], 2)
     check("R14 邻居接收率=86", values(rec, "rfdl.nbr.rate")[1], 86)
     check("R14 邻居 SNR=10", values(rec, "rfdl.nbr.snr")[1], 10)
+end
+
+print("\n== R15 packet-gw_2022.lua 入口: 版本0 实抓无线发现列表(表123/125 2B 长度小端) ==")
+do
+    -- GW_2026 会话下标准版本号=0 的 HRF 单跳无线发现列表实抓帧(MPDU 88B,源 TEI=1)。
+    -- packet-gw_2022.lua 是 GW 插件真实入口(先读版本号再分发),此前无任何探针跑它的解剖器;
+    -- 与 C++ gw2026-mme-probe rfdl-le 用同一帧,三项邻居值两侧对齐。
+    local dis22, err22 = load_plugin("packet-gw_2022.lua")
+    check("R15 packet-gw_2022.lua 加载", err22, nil)
+    if dis22 then
+        local f = hex("01 21 3b 87 01 f0 ff 01 b9 20 00 22 00 2c 69 10"
+            .. " c0 01 00 1e 00 00 00 00 00 00 12 90 00 0e 00 00 00 00 00 12 00 40 00 64 64 64 40 09"
+            .. " 82 04 00 04 02 60 a5 82 ed 1c 08 00 00 25"
+            .. string.rep(" 00", 27) .. " eb 3b d8")
+        local rec = run_dissector(dis22, f, 46)
+        local v22 = function(name) return field_vals(rec, "gw_2022." .. name) end
+        check("R15 IE[1] 2B 长度按小端=4", v22("rfdl.ie.len")[2], 4)
+        check("R15 邻居 TEI=2", v22("rfdl.nbr.tei")[1], 2)
+        check("R15 邻居接收率=86", v22("rfdl.nbr.rate")[1], 86)
+        check("R15 邻居 SNR=10", v22("rfdl.nbr.snr")[1], 10)
+    end
 end
 
 -- 可选输出完整测试集到DLT_USER4 PCAP,便于真实tshark复核而非仅依赖桩。

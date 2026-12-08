@@ -17,6 +17,7 @@
 #include "common/fieldtools.h"
 #include "common/bcd.h"
 #include "common/msdu_crc_state.h"
+#include "common/rfdl_learn.h"
 #include "crc.h"
 #include "QsLog.h"
 #include <QDateTime>
@@ -183,6 +184,8 @@ GW_2022_Parser::Result GW_2022_Parser::parse_inner(const BplcFrame& in, MsduStat
             // 仅当单块(整条 MSDU 连续位于本帧 17..)时才能把字段映射到 raw 高亮;
             // 多块重组时各 pb_body 在 raw 中被 pb_head/CRC 隔断,不连续,置 -1。
             r.msdu_raw_base = (r.mpdu.pb_num == 1) ? 17 : -1;
+            // 单跳发现列表:发送节点 TEI 取 MPDU 源 TEI,回填 DiscoverList 占位并学 TEI→MAC
+            rfdl_bind_sender(r.msdu, r.mpdu.src_tei);
         }
     } else if (ft == GW_2022_FrameType::BEACON) {
         // BEACON:FCH 摘要 + 载荷区解析(beacon 模块)

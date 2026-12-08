@@ -17,6 +17,7 @@ HEADERS += \
     $$PWD/fieldspec.h \
     $$PWD/pb_assembler.h \
     $$PWD/nw_app_bid.h \
-    $$PWD/msdu_crc_state.h
+    $$PWD/msdu_crc_state.h \
+    $$PWD/rfdl_learn.h
 
 INCLUDEPATH += $$PWD

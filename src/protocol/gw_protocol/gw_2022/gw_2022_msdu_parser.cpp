@@ -805,6 +805,16 @@ static void parse_rfdl(MsduInfo& out, const QByteArray& rfdl, int rel_base) {
         seq.rel_start = rel_base + 6; seq.rel_len = 1;
         out.tree.append(seq);
     }
+    // 拓扑事件:无线发现列表 → DiscoverList(发送节点快照)。表123 头只带发送节点 MAC,
+    // 发送节点 TEI 在 MPDU 源 TEI:此处登记 {TEI=0, MAC} 占位,由 GW_2022_Parser 拿到
+    // mpdu.src_tei 后经 rfdl_bind_sender 回填并学习 TEI→MAC(见 rfdl_learn.h)
+    {
+        const quint64 sender_mac = (quint64)get_bits(d, 0, 0, 48);
+        out.topo_event.kind = TopoEventKind::DiscoverList;
+        out.topo_event.sender_mac = sender_mac;
+        if (sender_mac) out.topo_event.nodes.append({0, sender_mac});
+        out.topo_event.desc = trl::L("无线发现列表: STA %1").arg(mac_str(sender_mac));
+    }
 
     // TLV 循环:信息单元类型(7b)+长度类型(1b)+长度(1/2B)+内容
     int pos = 7;

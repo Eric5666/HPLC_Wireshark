@@ -920,6 +920,15 @@ static void parse_rfdl(MsduInfo& out, const QByteArray& rfdl, int rel_base, bool
         seq.rel_start = rel_base + 6; seq.rel_len = 1;
         out.tree.append(seq);
     }
+    // 拓扑事件:无线/载波发现列表 → DiscoverList(发送节点快照)。头只带发送节点 MAC,
+    // 发送节点 TEI 在 MPDU 源 TEI:此处登记 {TEI=0, MAC} 占位,由协议解析器拿到
+    // mpdu.src_tei 后经 rfdl_bind_sender 回填并学习 TEI→MAC(见 rfdl_learn.h)。
+    // 载波版站点属性 IE 自带发送方 TEI 的学习对照旧保留(两者同值时回填去重)。
+    out.topo_event.kind = TopoEventKind::DiscoverList;
+    out.topo_event.sender_mac = sender_mac;
+    if (sender_mac) out.topo_event.nodes.append({0, sender_mac});
+    out.topo_event.desc = (carrier ? trl::L("载波发现列表: STA %1") : trl::L("无线发现列表: STA %1"))
+                              .arg(mac_str(sender_mac));
 
     // TLV 循环:信息单元类型(7b)+长度类型(1b)+长度(1/2B)+内容
     int pos = 7;
@@ -971,7 +980,8 @@ static void parse_rfdl(MsduInfo& out, const QByteArray& rfdl, int rel_base, bool
                     append_summary(out, trl::L(" (站点属性截断)"));
                 } else {
                 // TEI→MAC 学习(HDC2.0 4-2 表57/表58:头 MAC@0-5 为发送节点 MAC,IE TEI@0 为发送节点 TEI):
-                // 单跳 MSDU 无 MSDU_BASE 头,头对覆盖不到;无线版 HDC2.0 4-2 表86 IE 无发送方 TEI,故仅载波分支学。
+                // 单跳 MSDU 无 MSDU_BASE 头,头对覆盖不到;无线版 HDC2.0 4-2 表86 IE 无发送方 TEI,
+                // 其 TEI 由 MPDU 源 TEI 回填(rfdl_bind_sender,见 parse_rfdl 头部)。
                 const quint16 sender_tei = (quint16)get_bits(content, 0, 0, 12);
                 if (sender_tei && sender_mac) out.tei_mac_pairs.append({sender_tei, sender_mac});
                 out.topo_event.proxy_tei = (quint16)get_bits(content, 1, 4, 12);

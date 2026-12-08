@@ -15,6 +15,7 @@
 #include "gw_2026_coord_parser.h"
 #include "common/fieldtools.h"
 #include "common/msdu_crc_state.h"
+#include "common/rfdl_learn.h"
 #include "common/bcd.h"
 #include "crc.h"
 #include "QsLog.h"
@@ -264,7 +265,8 @@ GW_2026_Parser::Result GW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
                     break;
             }
         }
-        // FC 校验失败:不在此拒收,继续按 2.0 解析得到更具体的错误信息
+        // FC 校验失败:不在此拒收,落到下方再次 parse_mpdu_base,由其以同一条 FC CRC24 错误拒收;
+        // 版本号不可信,故不委托 GW_2022(与 Lua 入口先读版本再分发不同,见 packet-gw_2022.lua)
     }
 
     QString err;
@@ -400,6 +402,9 @@ GW_2026_Parser::Result GW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
             if (msdu_crc_allows_learning(candidate, pb_fallback_ok))
                 merge_msdu_learn(r.msdu, candidate);
         }
+        // 单跳发现列表(含聚合子帧/多站点合并进来的事件):发送节点 TEI 取 MPDU 源 TEI,
+        // 回填 DiscoverList 占位并学 TEI→MAC
+        rfdl_bind_sender(r.msdu, r.mpdu.src_tei);
     } else if (ft == GW_2026_FrameType::BEACON) {
         // BEACON:FC 摘要 + 载荷区解析(beacon 模块)
         r.mpdu.beacon_timestamp = (quint32)get_bits_unchecked(p, 4, 0, 32);
