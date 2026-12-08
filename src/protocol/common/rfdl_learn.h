@@ -1,7 +1,7 @@
 #pragma once
 /// @file rfdl_learn.h
 /// @brief 单跳发现列表(无线 RFDL / HDC2.0 载波发现列表)的发送方 TEI 回填
-/// @details 单跳帧 MSDU 无 MSDU_BASE 头,发现列表载荷头只带发送节点 MAC(表123/HDC2.0 4-2 表85/表57 @0-5),
+/// @details 单跳帧 MSDU 无 MSDU_BASE 头,发现列表载荷头只带发送节点 MAC(HDC1.0 4-2 表123/HDC2.0 4-2 表85/表57 @0-5),
 ///          发送节点 TEI 只在 MPDU 帧控制的源 TEI 里。MSDU 解析器看不到 MPDU,故 parse_rfdl
 ///          先登记 {TEI=0, 发送方 MAC} 占位,由协议解析器在拿到 mpdu.src_tei 后调本函数回填:
 ///          - 占位对改为 {src_tei, MAC},同时进 tei_mac_pairs(全局 TEI→MAC 映射学习);
