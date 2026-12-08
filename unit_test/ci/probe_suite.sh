@@ -128,7 +128,7 @@ p_protocol_gw_gw2026_learn_probe() {   # GW_2026 TEI↔MAC 学习(CRC32 学习�
     [ -x "$B" ] || B="$B.exe"
     run gw2026-learn 120 "$B" \
         "$(np "$UT/protocol-gw/gw2026-learn-probe/gw2026_learn.bin")" "$(np "$d/learn_report.txt")" \
-        && has "total=15 accepted=15 msdu_pairs=16" "ofdma=1 tda=1 stations=4 gather=1 assoc_cnf=5 discover=5"
+        && has "total=15 accepted=15 msdu_pairs=18" "ofdma=1 tda=1 stations=4 gather=1 assoc_cnf=5 discover=5"
 }
 p_protocol_gw_gw2026_multi_crc_probe() {   # Windows(qmake shadow build)产物在 build/<name>/release/ 下,Linux 在 build/<name>/
     build protocol-gw/gw2026-multi-crc-probe || return 1

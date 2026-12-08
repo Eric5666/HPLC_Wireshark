@@ -238,7 +238,7 @@ jobs:
               fail=1
             fi
           }
-          expect "total=15 accepted=15 msdu_pairs=16"
+          expect "total=15 accepted=15 msdu_pairs=18"
           expect "ofdma_tda_stations=4 gather=1 assoc_cnf=5 discover=5"
           # README 里说的"洞":短 MSDU 头的 AssocCnf 也必须学到站点 5
           if grep -F "FRAME 2 " build/learn_report.txt | grep -qF "pairs=[5:aa:bb:cc:dd:ee:05]"; then

@@ -21,7 +21,8 @@ OFDMA/TDA 全站、载波发现发送方对。
 ## 预期结果
 
 构造输入：exit 0，
-`total=15 accepted=15 msdu_pairs=16`，
+`total=15 accepted=15 msdu_pairs=18`（16→18：2026-12-08 起 GW_2022 无线发现列表
+FRAME 12/13 按 MPDU 源 TEI 回填学到 `9:…09`，见 `src/protocol/common/rfdl_learn.h`），
 `ofdma=1 tda=1 stations=4 gather=1 assoc_cnf=5 discover=5`。
 
 ### 新增帧（MSDU CRC 覆盖 PB CRC + 单跳简头 ICV，fix/msdu-icv-simple-header）
@@ -54,7 +55,7 @@ OFDMA/TDA 全站、载波发现发送方对。
 `GW TEI-MAC learning regression (CRC32-gated learning, gw2026-learn-probe)`），
 断言的是报告文件而不是 stdout：
 
-- `AGG total=15 accepted=15 msdu_pairs=16`
+- `AGG total=15 accepted=15 msdu_pairs=18`
 - `AGG ofdma_frames=1 tda_frames=1 ofdma_tda_stations=4 gather=1 assoc_cnf=5 discover=5`
 - `FRAME 2 … pairs=[5:aa:bb:cc:dd:ee:05]`（短 MSDU 头 AssocCnf 的"洞"）
 - `FRAME 7 … topo=AssocCnf pairs=[5:aa:bb:cc:dd:ee:05]`（坏 PB CRC 但 MSDU CRC 有效 ⇒ 学）
