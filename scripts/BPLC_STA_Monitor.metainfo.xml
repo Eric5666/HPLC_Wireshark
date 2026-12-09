@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream 上游元数据:供应用商店与打包工具识别本应用。
+     标识须与桌面文件名一致(BPLC_STA_Monitor.desktop),否则打包工具
+     仍报 upstream metadata 缺失。 -->
+<component type="desktop-application">
+  <id>BPLC_STA_Monitor</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <name>BPLC STA Monitor</name>
+  <name xml:lang="zh_CN">BPLC STA 监控</name>
+  <summary>HPLC/BPLC protocol STA frame monitor</summary>
+  <summary xml:lang="zh_CN">HPLC/BPLC 协议 STA 报文监控上位机</summary>
+  <description>
+    <p>Monitors HPLC/BPLC power line communication frames: capture, protocol dissection, topology view, and Wireshark dissector plugins.</p>
+    <p xml:lang="zh_CN">监控 HPLC/BPLC 电力线通信报文：抓包、协议解析、拓扑展示，并支持 Wireshark 解析插件。</p>
+  </description>
+  <launchable type="desktop-id">BPLC_STA_Monitor.desktop</launchable>
+  <provides>
+    <binary>BPLC_STA_Monitor</binary>
+  </provides>
+  <url type="homepage">https://github.com/aron566/HPLC_Wireshark</url>
+  <categories>
+    <category>Network</category>
+    <category>Utility</category>
+  </categories>
+</component>
