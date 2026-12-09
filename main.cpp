@@ -139,7 +139,7 @@ static void init_qslog() {
 int main(int argc, char* argv[]) {
     QCoreApplication::setOrganizationName("ZbMonitor");
     QCoreApplication::setApplicationName("BPLC_STA_Monitor");
-    QCoreApplication::setApplicationVersion("2.0.0");
+    QCoreApplication::setApplicationVersion(QStringLiteral(APP_VERSION_STRING));
 
     QApplication app(argc, argv);
 

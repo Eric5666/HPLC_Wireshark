@@ -63,7 +63,8 @@
 
 namespace {
 // 当前版本与仓库信息(介绍页见 kIntroPageUrl;更新检查地址见 config.ini [general] update_url)
-const QString kAppVersion = QStringLiteral("2.2.2");
+// 版本号取自工程文件 VERSION(编译宏 APP_VERSION_STRING),勿硬编码。
+const QString kAppVersion = QStringLiteral(APP_VERSION_STRING);
 const QString kModuleName = QStringLiteral("BPLC STA Monitor");
 const QString kAuthorName = QStringLiteral("aron566");
 const QString kAuthorEmail = QStringLiteral("aron566@163.com");
