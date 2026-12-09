@@ -126,7 +126,7 @@ bash scripts/md2pdf.sh docs/USER_MANUAL_en.md    "release/docs/BPLC_STA_Monitor_
 
 echo "== 3/3 NSIS 打包"
 mkdir -p dist
-SRCWIN=$(cygpath -w "$PWD/release")
+SRCWIN='..\release'
 "./tools/nsis-3.09/makensis.exe" -DVERSION="$VER" "-DSRC=$SRCWIN" scripts/installer.nsi
 ls -la "dist/BPLC_STA_Monitor_Setup_v${VER}.exe"
 echo "DONE: dist/BPLC_STA_Monitor_Setup_v${VER}.exe"

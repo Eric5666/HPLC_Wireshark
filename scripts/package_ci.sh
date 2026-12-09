@@ -122,7 +122,7 @@ if ! command -v makensis >/dev/null 2>&1; then
         export PATH="/c/Program Files/NSIS:$PATH"
     fi
 fi
-SRCWIN=$(cygpath -w "$PWD/release")
+SRCWIN='..\release'
 makensis -DVERSION="$VER" "-DSRC=$SRCWIN" scripts/installer.nsi
 ls -la "dist/BPLC_STA_Monitor_Setup_v${VER}.exe"
 echo "DONE: dist/BPLC_STA_Monitor_Setup_v${VER}.exe"
