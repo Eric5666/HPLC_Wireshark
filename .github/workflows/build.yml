@@ -246,7 +246,7 @@ jobs:
           # 解开检查内容(不依赖 FUSE),再离屏跑解开后的 AppRun
           rm -rf squashfs-root
           "$IMG" --appimage-extract > /dev/null
-          for f in BPLC_STA_Monitor.desktop BPLC_STA_Monitor.png AppRun usr/bin/BPLC_STA_Monitor usr/bin/bplc-plugin-host usr/bin/crashpad_handler tools/frame_wrap/frame_wrap.sh; do
+          for f in io.github.aron566.BPLC_STA_Monitor.desktop BPLC_STA_Monitor.png AppRun usr/bin/BPLC_STA_Monitor usr/bin/bplc-plugin-host usr/bin/crashpad_handler usr/share/metainfo/io.github.aron566.BPLC_STA_Monitor.metainfo.xml tools/frame_wrap/frame_wrap.sh; do
             [ -e "squashfs-root/$f" ] || { echo "::error::AppImage 缺失 $f"; exit 1; }
           done
           echo "AppImage 内容齐全(桌面文件/图标/AppRun/主程序/插件宿主/崩溃处理/报文封装工具)"
