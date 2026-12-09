@@ -89,6 +89,7 @@ chmod +x BPLC_STA_Monitor_v<版本>_linux_x86_64.AppImage
 
 - 在 Ubuntu 24.04（glibc 2.39）上构建，需要 glibc 2.39 或更新的发行版；更老的系统启动时会报 `GLIBC_2.xx not found`。
 - glibc、OpenGL、X11/xcb 核心库、fontconfig/freetype、dbus/glib 等系统库不随包，由系统提供，常见桌面发行版均已自带。
+- 例外：`libgpg-error.so.0` 留在包内，精简系统也能直接启动。
 - 程序内置更新下载的是压缩包；使用 AppImage 的，请到发布页手动下载新版 AppImage 替换。
 
 ## 3. 快速开始

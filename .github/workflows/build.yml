@@ -325,6 +325,7 @@ jobs:
             [ ! -e "$T/usr/lib/$lib" ] || { echo "::error::压缩包仍带系统库 $lib"; exit 1; }
           done
           [ -f "$T/usr/lib/libQt6Core.so.6" ] || { echo "::error::压缩包缺 Qt 主库"; exit 1; }
+          [ -f "$T/usr/lib/libgpg-error.so.0" ] || { echo "::error::压缩包缺 libgpg-error.so.0(精简系统上起不来)"; exit 1; }
           # 去掉 install-qt-action 设的 Qt 库路径,只用包内 usr/lib + 系统库解析
           for f in usr/bin/BPLC_STA_Monitor usr/bin/bplc-plugin-host usr/bin/crashpad_handler \
                    usr/lib/qt6/plugins/platforms/libqxcb.so usr/lib/qt6/plugins/platforms/libqwayland.so; do

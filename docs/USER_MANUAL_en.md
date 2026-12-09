@@ -87,6 +87,7 @@ Requirements and notes:
 
 - Built on Ubuntu 24.04 (glibc 2.39); a distribution with glibc 2.39 or newer is required. Older systems fail at startup with `GLIBC_2.xx not found`.
 - System libraries (glibc, OpenGL, core X11/xcb, fontconfig/freetype, dbus/glib) are not bundled and come from the system; common desktop distributions already ship them.
+- Exception: `libgpg-error.so.0` stays bundled, so minimal systems can start directly.
 - The built-in updater downloads the tarball. AppImage users should download the new AppImage from the release page and replace the old file.
 
 ## 3. Quick Start

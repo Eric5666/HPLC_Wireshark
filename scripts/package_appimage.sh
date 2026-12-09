@@ -10,6 +10,7 @@
 #
 # 注意:
 # - 系统库不打进包:剔除在 package_linux.sh 里做(压缩包同样剔除),见那里的说明。
+#   例外:libgpg-error.so.0 留在包里(见 package_linux.sh),精简系统也能直接启动。
 # - glibc 下限:在 ubuntu-24.04 上构建,只能在同等或更新的发行版上跑;
 #   要兼容 22.04 需换更老的构建镜像(构建流程目前仍为 ubuntu-24.04)。
 # - 内置更新仍走 tar.gz:update.json 的 Linux 地址是压缩包,镜像用户点
@@ -46,6 +47,7 @@ chmod +x AppDir/AppRun
 # 系统库已在 package_linux.sh 里按 excludelist 剔除(压缩包与镜像共用一份
 # 库清单),这里只复核
 [ -f AppDir/usr/lib/libQt6Core.so.6 ] || { echo "错误: AppDir 缺 Qt 主库" >&2; exit 1; }
+[ -f AppDir/usr/lib/libgpg-error.so.0 ] || { echo "错误: AppDir 缺 libgpg-error.so.0,请用当前 package_linux.sh 重建" >&2; exit 1; }
 for lib in libc.so.6 libstdc++.so.6 libGL.so.1 libX11.so.6 libdbus-1.so.3; do
     [ ! -e "AppDir/usr/lib/$lib" ] || { echo "错误: AppDir 里仍有系统库 $lib,请用当前 package_linux.sh 重建" >&2; exit 1; }
 done
