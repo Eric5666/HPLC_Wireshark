@@ -252,10 +252,28 @@ jobs:
             [ -e "squashfs-root/$f" ] || { echo "::error::AppImage 缺失 $f"; exit 1; }
           done
           echo "AppImage 内容齐全(桌面文件/图标/AppRun/主程序/插件宿主/崩溃处理/报文封装工具)"
-          QT_QPA_PLATFORM=offscreen timeout 20 squashfs-root/AppRun > /tmp/appimage-run.log 2>&1 || rc=$?
+          # 系统库必须已剔除(glibc/GL/X11/dbus/glib 等走目标系统),Qt 主库必须还在
+          for lib in libc.so.6 libstdc++.so.6 libGL.so.1 libX11.so.6 libdbus-1.so.3 libglib-2.0.so.0; do
+            [ ! -e "squashfs-root/usr/lib/$lib" ] || { echo "::error::AppImage 不应含系统库 $lib"; exit 1; }
+          done
+          [ -f squashfs-root/usr/lib/libQt6Core.so.6 ] || { echo "::error::AppImage 缺 Qt 主库 libQt6Core.so.6"; exit 1; }
+          echo "AppImage 系统库已剔除,Qt 主库在"
+          # 模拟挂载点只读:解开后的树全部去写权限,再离屏启动
+          chmod -R a-w squashfs-root
+          # XDG 目录指到临时目录:断言配置/日志/崩溃库落到用户目录,不写挂载点
+          # APPIMAGE 环境变量模拟 AppImage 运行时置位(解开后直接跑 AppRun 时
+          # 运行时不会置它,不置则走程序同目录,测不到重定向)。
+          XDG_TEST="$PWD/xdg-test"; mkdir -p "$XDG_TEST"
+          APPIMAGE="$PWD/$IMG" APPDIR="$PWD/squashfs-root" \
+            XDG_CONFIG_HOME="$XDG_TEST/config" XDG_DATA_HOME="$XDG_TEST/data" \
+            QT_QPA_PLATFORM=offscreen timeout 20 squashfs-root/AppRun > /tmp/appimage-run.log 2>&1 || rc=$?
           if [ "${rc:-0}" -ne 124 ]; then echo "::error::AppImage 离屏启动异常,退出码 ${rc:-0}"; tail -20 /tmp/appimage-run.log; exit 1; fi
           grep -q "BPLC_STA_Monitor start" /tmp/appimage-run.log || { echo "::error::AppImage 启动日志无启动记录"; tail -20 /tmp/appimage-run.log; exit 1; }
           echo "AppImage 离屏启动通过(20 秒仍在运行,有启动记录)"
+          [ -f "$XDG_TEST/config/ZbMonitor/BPLC_STA_Monitor/config.ini" ] || { echo "::error::AppImage 下配置未落到用户配置目录"; find "$XDG_TEST" -type f | head; exit 1; }
+          [ -f "$XDG_TEST/data/ZbMonitor/BPLC_STA_Monitor/logs/BPLC_STA_Monitor.log" ] || { echo "::error::AppImage 下日志未落到用户数据目录"; find "$XDG_TEST" -type f | head; exit 1; }
+          [ -d "$XDG_TEST/data/ZbMonitor/BPLC_STA_Monitor/crashpad_db" ] || { echo "::error::AppImage 下崩溃库未落到用户数据目录"; find "$XDG_TEST" | head; exit 1; }
+          echo "AppImage 只读启动通过:配置/日志/崩溃库均落到用户目录"
 
       - name: 检查安装包内容(frame_wrap)
         shell: bash
