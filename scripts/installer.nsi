@@ -35,9 +35,18 @@ XPStyle on
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "SimpChinese"
+!insertmacro MUI_LANGUAGE "English"
+
+; 自定义文字按语言两套:语言选定后自动取对应文字
+LangString SEC_MAIN_NAME ${LANG_SIMPCHINESE} "主程序"
+LangString SEC_MAIN_NAME ${LANG_ENGLISH} "Main Program"
+LangString UNINSTALL_SHORTCUT ${LANG_SIMPCHINESE} "卸载"
+LangString UNINSTALL_SHORTCUT ${LANG_ENGLISH} "Uninstall"
 
 ; 卸载运行中的程序(先尝试优雅退出;失败强制结束)
 Function .onInit
+  ; 语言选择:按系统界面语言预选,用户可改;须在一切界面文字出现之前
+  !insertmacro MUI_LANGDLL_DISPLAY
   nsExec::ExecToStack 'tasklist /FI "IMAGENAME eq BPLC_STA_Monitor.exe" /NH'
   Pop $0
   Pop $1
@@ -47,7 +56,7 @@ Function .onInit
   ${EndIf}
 FunctionEnd
 
-Section "主程序" SEC_MAIN
+Section "$(SEC_MAIN_NAME)" SEC_MAIN
   SetOutPath "$INSTDIR"
   ; 升级时先清理旧版可能遗留的文件(.o/.obj 等编译产物与旧 DLL 一律不带入)
   ; 注意:绝不能删 "$INSTDIR\plugins" —— 那是插件包总目录,用户从市场安装的
@@ -97,11 +106,16 @@ Section "主程序" SEC_MAIN
   CreateDirectory "$SMPROGRAMS\BPLC STA Monitor"
   CreateShortcut "$SMPROGRAMS\BPLC STA Monitor\BPLC STA Monitor.lnk" \
     "$INSTDIR\BPLC_STA_Monitor.exe" "" "$INSTDIR\BPLC_STA_Monitor.exe" 0
-  CreateShortcut "$SMPROGRAMS\BPLC STA Monitor\卸载.lnk" \
+  CreateShortcut "$SMPROGRAMS\BPLC STA Monitor\$(UNINSTALL_SHORTCUT).lnk" \
     "$INSTDIR\uninstall.exe"
   CreateShortcut "$DESKTOP\BPLC STA Monitor.lnk" \
     "$INSTDIR\BPLC_STA_Monitor.exe" "" "$INSTDIR\BPLC_STA_Monitor.exe" 0
 SectionEnd
+
+Function un.onInit
+  ; 卸载向导同样先按系统界面语言预选
+  !insertmacro MUI_LANGDLL_DISPLAY
+FunctionEnd
 
 Section "Uninstall"
   nsExec::Exec 'taskkill /IM BPLC_STA_Monitor.exe /F'
