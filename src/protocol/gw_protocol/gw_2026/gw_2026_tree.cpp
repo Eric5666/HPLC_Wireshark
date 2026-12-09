@@ -498,11 +498,15 @@ void GW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                     blk_off, 0, 8);
                 // PB Body
                 if (body_len > 0 && blk_off + header_len < raw_sz) {
+                    // 截断残块:只呈现实收字节数(声明块体长度一并给出)
+                    const int avail = qMin(body_len, raw_sz - (blk_off + header_len));
                     auto* pb = tree_add_item(sof,
                         multi ? QStringLiteral("PB Body (%1/%2)").arg(bi).arg(pb_num)
                               : QStringLiteral("PB Body"),
-                        QStringLiteral("%1 B").arg(body_len),
-                        blk_off + header_len, body_len);
+                        (avail < body_len)
+                            ? QStringLiteral("%1/%2 B (truncated)").arg(avail).arg(body_len)
+                            : QStringLiteral("%1 B").arg(body_len),
+                        blk_off + header_len, avail);
                     if (e.msdu.present && e.msdu.total_len > 0) {
                         int buf_off = bi * body_len;
                         int msdu_end_in_blk = e.msdu.total_len - buf_off;
@@ -530,15 +534,21 @@ void GW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                           : QStringLiteral("PB CRC24"),
                     have ? QStringLiteral("0x%1 %2").arg(crc, 6, 16, QChar('0'))
                                  .arg(pb_checked ? (okb ? "OK" : "FAIL") : "N/A")
-                         : (pb_checked ? (okb ? "OK" : "FAIL") : "N/A"),
+                         : (pb_checked ? QString(okb ? "OK" : "FAIL")
+                                       : QStringLiteral("N/A (truncated)")),
                     blk_off + e.mpdu.pb_size - 3, 3);
             }
             }
         }
 
         // MSDU 字段树挂载
+        // PB 截断(已收块数 < 声明块数):MSDU 仅为已收前缀,标注为部分解析
+        const bool pb_truncated = e.mpdu.pb_num > 0
+                               && e.mpdu.pb_crc_oks.size() < int(e.mpdu.pb_num);
+        const char* msdu_title = pb_truncated ? "MSDU (Partial, Truncated)"
+                                              : "MSDU (Reassembled)";
         if (e.msdu.present) {
-            auto* msdu = tree_add_item(root, "MSDU (Reassembled)",
+            auto* msdu = tree_add_item(root, msdu_title,
                 QStringLiteral("%1 B  %2").arg(e.msdu_body.size()).arg(e.msdu.summary));
             MsduRawMap rm;
             rm.base = e.msdu_raw_base;
@@ -553,7 +563,7 @@ void GW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
             tree_add_item(msdu, "Length", QString::number(e.msdu_body.size()));
             tree_render_msdu(msdu, e.msdu.tree, rm, e.msdu_body);
         } else if (!e.msdu_body.isEmpty()) {
-            auto* msdu = tree_add_item(root, "MSDU (Reassembled)",
+            auto* msdu = tree_add_item(root, msdu_title,
                 QStringLiteral("%1 B").arg(e.msdu_body.size()));
             tree_add_item(msdu, "Length", QString::number(e.msdu_body.size()));
             tree_add_item(msdu, "Hex", QString(e.msdu_body.toHex(' ')));

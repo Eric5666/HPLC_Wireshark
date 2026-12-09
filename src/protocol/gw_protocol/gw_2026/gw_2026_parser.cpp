@@ -285,9 +285,11 @@ GW_2026_Parser::Result GW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
     if (ft == GW_2026_FrameType::SOF) {
         // SOF:FC 字段 + 多 PB 重组(sof 模块)
         bool msdu_span_clean = false;
+        QByteArray partial_body;   // PB 截断时的已收前缀体流(仅展示)
         err = gw_2026_sof::assemble(r.payload_for_log, r.mpdu, msdu, r.msdu_body,
                                     r.meta.is_rf ? 0xFF : (quint8)r.meta.channel,
-                                    r.meta.is_rf, &msdu_span_clean);
+                                    r.meta.is_rf, &msdu_span_clean,
+                                    &partial_body);
         if (!err.isEmpty()) { r.reject_reason = err; r.accept = false; return r; }
         // MSDU 重组完整:解析 MAC 层字段
         if (!r.msdu_body.isEmpty()) {
@@ -385,7 +387,18 @@ GW_2026_Parser::Result GW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
                     }
                 }
             }
+        } else if (!partial_body.isEmpty()) {
+            // PB 截断照收:已收前缀体流尽力解析 MAC 字段,仅作展示。体流未经完整
+            // PB CRC 校验,剥离学习字段(不进拓扑、不学 TEI→MAC);帧仍按
+            // pb_crc_ok=false 标红,统计不计入「MSDU 重组完成」。
+            // 无完整块(仅残块)时体流自 FCH 16B + 1B 块头起连续,可映射 raw 高亮。
+            r.msdu = msdu_crc_strip_learning(GW_2026_MsduParser::parse(partial_body));
+            r.msdu_body = partial_body;
+            r.msdu_raw_base = (r.mpdu.pb_crc_oks.isEmpty()) ? 17 : -1;
         }
+        if (r.mpdu.pb_num > 0 && r.mpdu.pb_crc_oks.size() < int(r.mpdu.pb_num))
+            append_summary(r.msdu, trl::L(" (截断: PB 块不完整, 声明 %1 块仅收到 %2 块)")
+                .arg(r.mpdu.pb_num).arg(r.mpdu.pb_crc_oks.size()));
         // 多站点帧(OFDMA/TDA,HDC2.0 4-2 表10/11/12/13):各站 MSDU 只组装进 sof_stations,
         // 从未进通用解析;逐站解析仅合并学习(对 + 头对 + 首个 topo 事件),不改显示。
         // 注意:sof_parser 只在**站内序列号落位成功**时才填 st.msdu(否则留空),
@@ -476,6 +489,7 @@ namespace {
 struct I18nRegParser {
     I18nRegParser() {
         trl::register_en("空帧", "Empty Frame");
+        trl::register_en(" (截断: PB 块不完整, 声明 %1 块仅收到 %2 块)", " (truncated: %1 PB declared, %2 received)");
         trl::register_en("帧长过短", "Frame Too Short");
         trl::register_en("剥头后载荷过短(<4B)", "Payload Too Short After Header (<4B)");
         trl::register_en("剥头后空载荷", "Empty Payload After Header");

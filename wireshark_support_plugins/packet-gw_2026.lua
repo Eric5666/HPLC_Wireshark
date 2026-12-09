@@ -3107,7 +3107,30 @@ function gw.dissector(tvb, pinfo, tree)
             local blocks_done = 0
             for i = 0, pb_count - 1 do
                 local bstart = 16 + i * pbsz
-                if bstart + pbsz > tvb:len() then break end
+                if bstart + pbsz > tvb:len() then
+                    -- 截断照收: 声明块未收全, 残块头/已收块体照常呈现, 标注截断
+                    root:add_expert_info(PI_MALFORMED, PI_WARN,
+                        string.format(T("截断: PB 块不完整, 声明 %d 块仅收到 %d 块",
+                                        "Truncated: %d PB declared, %d received"),
+                                      pb_count, blocks_done))
+                    pinfo.cols.info = tostring(pinfo.cols.info) ..
+                        string.format(T(" (截断: 声明 %d 块仅收到 %d 块)",
+                                        " (truncated: %d PB declared, %d received)"),
+                                      pb_count, blocks_done)
+                    if bstart < tvb:len() then
+                        local avail = tvb:len() - bstart
+                        local pt = root:add(gw, tvb(bstart, avail),
+                            string.format(T("物理块 %d (截断, %d/%d B)", "PB %d (truncated, %d/%d B)"),
+                                          i, avail, pbsz))
+                        pt:add(f.pb_seq, tvb(bstart, 1))
+                        pt:add(f.pb_sof, tvb(bstart, 1))
+                        pt:add(f.pb_eof, tvb(bstart, 1))
+                        if avail > 1 then
+                            pt:add(f.pb_body, tvb(bstart + 1, math.min(avail - 1, pbsz - 4)))
+                        end
+                    end
+                    break
+                end
                 local blk_tree = root:add(gw, tvb(bstart, pbsz),
                     string.format(T("物理块 %d", "PB %d"), i))
                 blk_tree:add(f.pb_size, tvb(bstart, pbsz), pbsz)

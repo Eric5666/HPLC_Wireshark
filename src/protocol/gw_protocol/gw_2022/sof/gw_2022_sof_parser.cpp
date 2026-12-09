@@ -37,7 +37,8 @@ namespace gw_2022_sof {
 
 QString assemble(const QByteArray& body, MpduInfo& info, MsduState& msdu,
                  QByteArray& complete_msdu_body, quint8 band, bool is_rf,
-                 bool* msdu_span_clean) {
+                 bool* msdu_span_clean,
+                 QByteArray* partial_msdu_body) {
     const quint8* p = reinterpret_cast<const quint8*>(body.constData());
 
     // FCH 业务字段(相对 FCH 起点)
@@ -93,8 +94,10 @@ QString assemble(const QByteArray& body, MpduInfo& info, MsduState& msdu,
     lay.end_bit   = 7;      // bit7 = END
     const pb_asm::AssembleResult res =
         pb_asm::assemble_pb_blocks(body, info.pb_num, info.pb_size, lay);
-    if (res.truncated)
-        return trl::L("PB 块超出帧长");
+    // 截断(帧长不足以容纳全部声明块)照收:FCH/已收块照常呈现,pb_crc_ok=false 标红,
+    // 已收前缀体流经出参交调用方尽力解析(仅展示,不学习)。
+    if (res.truncated && partial_msdu_body)
+        *partial_msdu_body = pb_asm::truncated_prefix_body(body, res, pb_size, lay);
     // 逐块头/CRC 按**到达序**存(UI 的「乱序已重排」判定依赖线序;体流按 seq 序)
     pb_asm::arrival_order_blocks(res, &info.pb_heads, &info.pb_crc_oks);
     if (!res.blocks.isEmpty()) info.pb_head = res.blocks.first().head_byte;
@@ -120,7 +123,6 @@ QString assemble(const QByteArray& body, MpduInfo& info, MsduState& msdu,
 namespace {
 struct I18nRegSof {
     I18nRegSof() {
-        trl::register_en("PB 块超出帧长", "PB block exceeds frame length");
         trl::register_en("PB 大小/数量非法(band=%1 tmi=%2 ext=%3 num=%4 max=%5)",
                          "Invalid PB Size/Count (band=%1 tmi=%2 ext=%3 num=%4 max=%5)");
     }

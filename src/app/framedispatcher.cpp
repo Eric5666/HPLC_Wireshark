@@ -207,7 +207,11 @@ void FrameDispatcher::on_parsed(const PreparedEntryPtr& p) {
             case 3: key = rf ? FrameStatistics::KEY_COORD_HRF  : FrameStatistics::KEY_COORD_HPLC;  break;
         }
         m_stats.increment(key);
-        if (!e.msdu_body.isEmpty()) m_stats.increment(FrameStatistics::KEY_MSDU_COMPLETE);
+        // PB 截断帧(已收块数 < 声明块数)的 msdu_body 只是已收前缀,不算重组完成
+        const bool pb_truncated = e.mpdu.pb_num > 0
+                               && e.mpdu.pb_crc_oks.size() < int(e.mpdu.pb_num);
+        if (!e.msdu_body.isEmpty() && !pb_truncated)
+            m_stats.increment(FrameStatistics::KEY_MSDU_COMPLETE);
     } else {
         m_stats.increment(FrameStatistics::KEY_DROPPED);
     }

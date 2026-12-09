@@ -456,7 +456,7 @@ NW_2026_Parser::Result NW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
             pb_asm::arrival_order_blocks(res, &r.mpdu.pb_heads, &r.mpdu.pb_crc_oks);
             // pb_crc_ok 语义:全部声明块都已收到且 CRC24 通过(不只是已收块全过);
             // 截断帧即使已收块全过也为 false,与红行谓词“含截断”意图一致;
-            // NW_2021 同款口径(pb_crc_oks.size()==pb_num),GW 侧截断直接拒收。
+            // NW_2021 同款口径(pb_crc_oks.size()==pb_num);GW_2022/GW_2026 截断同样照收。
             r.mpdu.pb_crc_ok = res.all_crc_ok && !res.truncated && res.reassembly_ok;
             // 聚合级联拆分必须先过统一判据:序号缺块/越界/冲突时体流字节序不确定,
             // 拆出的级联 MAC 帧列表会指向错误内容,只保留 msdu_body 供高亮映射。

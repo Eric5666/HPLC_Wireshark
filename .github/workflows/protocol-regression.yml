@@ -602,11 +602,12 @@ jobs:
       # 三条旧中文子串断言改为中英双接受(check_substr), 调用行不变, 不计入增量。
       # 两侧单独实测: 本地 336(320+16)、用户侧 329(320+9);合入后默认/中文/裸跑三跑均为 489,
       # 336+329-345=320, 两侧新增无重叠。
+      # 之后另增 R15 等至 499;+ 6(R16 PB 截断照收: 国网 2022 入口 3, 2026 解剖器 3) = 505。
       - name: Wireshark Lua gw2026 dissector field regression (gw2026-dissect-probe)
         run: |
           set -e
           bash unit_test/wireshark-lua/gw2026-dissect-probe/run.sh | tee "$RUNNER_TEMP/gw2026-dissect.out"
-          grep -qF "RESULT: ALL PASS (499/499 pass)" "$RUNNER_TEMP/gw2026-dissect.out"
+          grep -qF "RESULT: ALL PASS (505/505 pass)" "$RUNNER_TEMP/gw2026-dissect.out"
 
   # ---------------------------------------------------------------------------
   # L6 libFuzzer 目标(unit_test/fuzz):帧解析入口 get_bits / PB 组装 / add_fields,

@@ -401,6 +401,55 @@ inline bool body_parseable_with_good_msdu_span(const AssembleResult& r,
         && msdu_span_avoids_bad_blocks(r.msdu_body, r.blocks, block_body_len, layout);
 }
 
+/// @brief 截断帧尽力取体:帧长不足以容纳全部声明块时,把已收完整块的块体与
+///        末尾残块(块头之后的剩余字节)按线序拼成前缀体流,供 MSDU 解析器尽量解析。
+/// @details 仅在以下条件同时成立时返回非空(否则返回空,调用方不做尽力解析):
+///          - res.truncated(确为截断);布局带序列号与起始标识(国网 PB 头);
+///          - 已收块与残块按线序依次到达:序列号 = 块位次,或全部块序列号相同(设备未填);
+///          - 首块(无完整块时即残块)起始标识 START=1,保证体流从 MSDU 起点开始;
+///          - 残块至少含块头之后 1 字节,或已收至少 1 个完整块。
+///          前缀体流未经完整 CRC 校验,调用方须剥离学习字段(不进拓扑),仅作展示。
+inline QByteArray truncated_prefix_body(const QByteArray& raw, const AssembleResult& res,
+                                        int pb_size, const PbLayout& layout) {
+    if (!res.truncated || layout.seq_byte < 0 || layout.start_bit < 0) return QByteArray();
+    if (layout.seq_byte >= layout.head_len) return QByteArray();
+    const int body_len = layout.body_len(pb_size);
+    if (body_len <= 0) return QByteArray();
+    const int k = res.blocks.size();
+    const int partial_at = layout.block_base + k * pb_size;
+    const int partial_body_at = partial_at + layout.head_len;
+    const bool have_partial_head = partial_at + layout.head_len <= raw.size();
+    const int partial_avail = have_partial_head ? int(raw.size()) - partial_body_at : 0;
+    if (k == 0 && partial_avail <= 0) return QByteArray();
+
+    auto head_at = [&](int off) -> quint8 { return quint8(raw[off]); };
+    auto seq_of = [&](int off) -> int {
+        return int(head_at(off + layout.seq_byte) & quint8(layout.seq_mask & 0xFF));
+    };
+    // 线序校验:序列号 = 位次,或全部相同(设备未填序列号)
+    QVector<int> heads;
+    for (int i = 0; i < k; ++i) heads.append(res.blocks[i].raw_offset);
+    if (have_partial_head) heads.append(partial_at);
+    if (heads.isEmpty()) return QByteArray();
+    bool in_order = true, uniform = true;
+    const int s0 = seq_of(heads[0]);
+    for (int i = 0; i < heads.size(); ++i) {
+        const int s = seq_of(heads[i]);
+        if (s != i) in_order = false;
+        if (s != s0) uniform = false;
+    }
+    if (!in_order && !uniform) return QByteArray();
+    if (!((head_at(heads[0]) >> layout.start_bit) & 0x1)) return QByteArray();
+
+    QByteArray body;
+    body.reserve(k * body_len + qMax(0, partial_avail));
+    for (int i = 0; i < k; ++i)
+        body += raw.mid(res.blocks[i].body_raw_offset, body_len);
+    if (partial_avail > 0)
+        body += raw.mid(partial_body_at, qMin(partial_avail, body_len));
+    return body;
+}
+
 }  // namespace pb_asm
 
 #endif  // BPLC_PB_ASSEMBLER_H

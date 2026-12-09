@@ -518,11 +518,12 @@ db_path=
 
 - FCH CRC24 错误
 - PB 配置非法
-- PB 块超出帧长
 - 帧长过短
 - 链路、NetID、TEI 或帧类型被解析过滤器拒绝
 
 查看 `Destination` 或 `Info` 列中的拒绝原因。
+
+PB 块未收全（帧长不足以容纳声明的 PB）不会 DROP：帧照常显示 FCH/SOF 字段，已收到的 MAC 字段尽量解析，`Info` 标注「截断」，行标红；截断帧不参与拓扑学习。
 
 ### 11.4 Delta 异常
 

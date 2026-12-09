@@ -27,10 +27,14 @@ namespace gw_2026_sof {
 ///                  失败块(国网口径,seq 序)。体流交付不依赖它(只要求重组完整);
 ///                  调用方仅在 MSDU CRC32 不可用时拿它作 PB 回退(见
 ///                  msdu_crc_allows_learning)。传 nullptr 则不回填。
-/// @return 空字符串 = 成功;非空 = 错误文案(调用方拒收该帧)
+/// @param partial_msdu_body [out,optional] 截断帧(帧长不足以容纳全部声明块)的
+///                  已收前缀体流(完整块体 + 残块剩余字节,见 pb_asm::truncated_prefix_body);
+///                  不满足线序/起始条件或未截断时置空。仅供展示,不得用于学习。
+/// @return 空字符串 = 成功(PB 截断亦照收,pb_crc_ok=false);非空 = 错误文案(调用方拒收该帧)
 QString assemble(const QByteArray& body, MpduInfo& info, MsduState& msdu,
                  QByteArray& complete_msdu_body, quint8 band = 0xFF,
-                 bool is_rf = false, bool* msdu_span_clean = nullptr);
+                 bool is_rf = false, bool* msdu_span_clean = nullptr,
+                 QByteArray* partial_msdu_body = nullptr);
 
 /// @brief 本站 MSDU span 是否避开全部 CRC 失败块(用户 2026-10-29 定,NW 同款
 /// 多块补定在 GW 的落点:多站点 OFDMA/TDA 逐站判定;单站点已由 assemble 的

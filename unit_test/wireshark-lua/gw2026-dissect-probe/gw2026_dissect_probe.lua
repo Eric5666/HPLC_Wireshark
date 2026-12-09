@@ -236,6 +236,13 @@ end
 -- SOF 帧构造: 给定 MMe body (不含 MMe 头 4B), 返回完整 MPDU bytes (1-based)
 -- FC(16B) + PB头(1B) + MSDU头(16B) + MMe头(4B) + MMe body + MSDU CRC32(4B)
 -- =========================================================================
+-- 补零到 FC 16B + 声明 PB(520B):合成帧按完整物理块长度送入,
+-- 避免被当作 PB 截断帧(截断会追加告警,干扰"无告警"类断言)
+local function pad_to_pb(f)
+    for i = #f + 1, 16 + 520 do f[i] = 0x00 end
+    return f
+end
+
 local function build_sof(mmtype, mme_body)
     local msdu_len = 4 + #mme_body   -- MMe 头 4B + body (11bit 字段)
     local f = {}
@@ -285,7 +292,7 @@ local function build_sof(mmtype, mme_body)
     -- MSDU CRC32 4B (body 之后, 不参与 body_tvb)
     local crc_off = mm + 4 + #mme_body
     f[crc_off+1] = 0x00; f[crc_off+2] = 0x00; f[crc_off+3] = 0x00; f[crc_off+4] = 0x00
-    return f
+    return pad_to_pb(f)
 end
 
 -- =========================================================================
@@ -1764,6 +1771,32 @@ do
         check("R15 邻居接收率=86", v22("rfdl.nbr.rate")[1], 86)
         check("R15 邻居 SNR=10", v22("rfdl.nbr.snr")[1], 10)
     end
+end
+
+print("\n== R16 PB 截断照收: 残块呈现 + 截断告警(国网 2022 入口 / 2026 解剖器) ==")
+do
+    -- 国网 2022 无线 SOF(表30):载荷 PB 大小码 2 → 72B,实收 FCH 16B + 23B(残块)。
+    -- FCH CRC24 正确;残块头 c0(START|END seq0)与已收 MAC 头照常呈现,追加截断告警。
+    local dis22 = load_plugin("packet-gw_2022.lua")
+    if dis22 then
+        local f = hex("01 21 3b 87 01 20 00 03 d0 20 00 20 00 f2 f0 b8"
+            .. " c0 10 00 02" .. string.rep(" 00", 16) .. " dc c3 40")
+        local rec = run_dissector(dis22, f, 46)
+        check("R16 2022 截断告警", has_warning(rec, "截断") or has_warning(rec, "Truncated"), true)
+        check("R16 2022 残块 PB 体已呈现", #field_vals(rec, "gw_2022.pb.body"), 1)
+        check("R16 2022 残块 MAC 源 TEI", field_vals(rec, "gw_2022.mac.ostei")[1], 1)
+    end
+    -- 国网 2026 SOF:声明 1 块 × 520B,只收前 60B
+    local full = build_sof(0x0003, {})
+    local cut = {}
+    for i = 1, 60 do cut[i] = full[i] end
+    local rec = run_dissector(dissector_fn, cut)
+    check("R16 2026 截断告警", has_warning(rec, "截断") or has_warning(rec, "Truncated"), true)
+    check("R16 2026 残块 PB 体已呈现", #field_vals(rec, "gw_2026.pb.body"), 1)
+    -- 完整长度帧不报截断
+    local rec_full = run_dissector(dissector_fn, full)
+    check("R16 2026 完整帧无截断告警",
+        has_warning(rec_full, "截断") or has_warning(rec_full, "Truncated"), false)
 end
 
 -- 可选输出完整测试集到DLT_USER4 PCAP,便于真实tshark复核而非仅依赖桩。

@@ -1645,9 +1645,10 @@ hplc &amp; beacon</div>
       <div class="faq-item">
         <button class="faq-q">帧显示为 DROP 是什么原因？<span class="ic">+</span></button>
         <div class="faq-a"><div class="faq-a-in">
-          常见原因：FCH CRC24 错误、PB 配置非法、PB 块超出帧长、帧长过短，
+          常见原因：FCH CRC24 错误、PB 配置非法、帧长过短，
           或链路 / NetID / TEI / 帧类型被解析过滤器拒绝。
           查看 <code>Destination</code> 或 <code>Info</code> 列中的拒绝原因即可定位。
+          PB 块未收全不会 DROP：照常显示 FCH 字段并尽量解析已收字节，Info 标「截断」、行标红。
         </div></div>
       </div>
       <div class="faq-item">
