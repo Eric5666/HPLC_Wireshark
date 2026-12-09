@@ -60,7 +60,36 @@ BPLC_STA_Monitor_Setup_v1.3.0.exe
 BPLC_STA_Monitor.exe
 ```
 
-程序配置文件和导出文件默认位于程序目录或用户选择的位置。AppImage 方式运行时挂载点只读，配置文件改走用户配置目录（`~/.config/ZbMonitor/BPLC_STA_Monitor/config.ini`），日志、崩溃库与插件改走用户数据目录（`~/.local/share/ZbMonitor/BPLC_STA_Monitor/`），均遵循 XDG 目录环境变量。
+程序配置文件和导出文件默认位于程序目录或用户选择的位置。
+
+### 2.3 Linux（压缩包 / AppImage）
+
+发布页提供两种 x86_64 Linux 包，任选其一：
+
+- 压缩包 `BPLC_STA_Monitor_v<版本>_linux_x86_64.tar.gz`，解压即用：
+
+```bash
+tar -xzf BPLC_STA_Monitor_v<版本>_linux_x86_64.tar.gz
+cd usr/bin
+./run.sh
+```
+
+  请经 `run.sh` 启动（它设置库路径与 Qt 插件路径），不要直接运行 `BPLC_STA_Monitor`。配置文件、日志（`logs/`）、崩溃库（`crashpad_db/`）和市场安装的插件（`plugins/`）都在 `usr/bin/` 下。
+
+- AppImage `BPLC_STA_Monitor_v<版本>_linux_x86_64.AppImage`，单文件：
+
+```bash
+chmod +x BPLC_STA_Monitor_v<版本>_linux_x86_64.AppImage
+./BPLC_STA_Monitor_v<版本>_linux_x86_64.AppImage
+```
+
+  没有 FUSE 的环境（容器、部分精简系统）加 `--appimage-extract-and-run` 参数运行。镜像挂载点只读，配置文件改放用户配置目录 `~/.config/ZbMonitor/BPLC_STA_Monitor/config.ini`；日志（`logs/`）、崩溃库（`crashpad_db/`）和市场安装的插件（`plugins/`）改放用户数据目录 `~/.local/share/ZbMonitor/BPLC_STA_Monitor/`。两处分别遵循 `XDG_CONFIG_HOME`、`XDG_DATA_HOME`。
+
+系统要求与注意事项：
+
+- 在 Ubuntu 24.04（glibc 2.39）上构建，需要 glibc 2.39 或更新的发行版；更老的系统启动时会报 `GLIBC_2.xx not found`。
+- glibc、OpenGL、X11/xcb 核心库、fontconfig/freetype、dbus/glib 等系统库不随包，由系统提供，常见桌面发行版均已自带。
+- 程序内置更新下载的是压缩包；使用 AppImage 的，请到发布页手动下载新版 AppImage 替换。
 
 ## 3. 快速开始
 

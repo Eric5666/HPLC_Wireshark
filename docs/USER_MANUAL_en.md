@@ -60,6 +60,35 @@ If the `release/` or installation directory contains the required Qt runtime DLL
 BPLC_STA_Monitor.exe
 ```
 
+### 2.3 Linux (tar.gz / AppImage)
+
+Two x86_64 Linux packages are published; use either one:
+
+- Tarball `BPLC_STA_Monitor_v<version>_linux_x86_64.tar.gz`, run in place after extracting:
+
+```bash
+tar -xzf BPLC_STA_Monitor_v<version>_linux_x86_64.tar.gz
+cd usr/bin
+./run.sh
+```
+
+  Always start through `run.sh` (it sets the library path and the Qt plugin path); do not run `BPLC_STA_Monitor` directly. The configuration file, logs (`logs/`), crash database (`crashpad_db/`) and plugins installed from the market (`plugins/`) all live under `usr/bin/`.
+
+- AppImage `BPLC_STA_Monitor_v<version>_linux_x86_64.AppImage`, a single file:
+
+```bash
+chmod +x BPLC_STA_Monitor_v<version>_linux_x86_64.AppImage
+./BPLC_STA_Monitor_v<version>_linux_x86_64.AppImage
+```
+
+  Where FUSE is unavailable (containers, some minimal systems), add `--appimage-extract-and-run`. The image mount is read-only, so the configuration file moves to the user config directory `~/.config/ZbMonitor/BPLC_STA_Monitor/config.ini`, and logs (`logs/`), the crash database (`crashpad_db/`) and market plugins (`plugins/`) move to the user data directory `~/.local/share/ZbMonitor/BPLC_STA_Monitor/`. These honor `XDG_CONFIG_HOME` and `XDG_DATA_HOME` respectively.
+
+Requirements and notes:
+
+- Built on Ubuntu 24.04 (glibc 2.39); a distribution with glibc 2.39 or newer is required. Older systems fail at startup with `GLIBC_2.xx not found`.
+- System libraries (glibc, OpenGL, core X11/xcb, fontconfig/freetype, dbus/glib) are not bundled and come from the system; common desktop distributions already ship them.
+- The built-in updater downloads the tarball. AppImage users should download the new AppImage from the release page and replace the old file.
+
 ## 3. Quick Start
 
 ### 3.1 Live Serial Capture

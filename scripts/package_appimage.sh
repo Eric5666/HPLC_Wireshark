@@ -9,10 +9,7 @@
 # 或 --appimage-extract 解开后跑 AppRun。
 #
 # 注意:
-# - 系统库不打进包:按 AppImage excludelist 剔除 glibc 全家、GL、X11/xcb、
-#   fontconfig/freetype、dbus/glib 等,由目标系统提供;否则换个发行版就
-#   可能启动即崩(系统 ld-linux 加载包里的 libc),打包的 libGL 还会绕开
-#   显卡驱动。Qt 自身的库保留。
+# - 系统库不打进包:剔除在 package_linux.sh 里做(压缩包同样剔除),见那里的说明。
 # - glibc 下限:在 ubuntu-24.04 上构建,只能在同等或更新的发行版上跑;
 #   要兼容 22.04 需换更老的构建镜像(构建流程目前仍为 ubuntu-24.04)。
 # - 内置更新仍走 tar.gz:update.json 的 Linux 地址是压缩包,镜像用户点
@@ -46,30 +43,12 @@ export QT_PLUGIN_PATH="$HERE/usr/lib/qt6/plugins"
 exec "$HERE/usr/bin/BPLC_STA_Monitor" "$@"
 EOF
 chmod +x AppDir/AppRun
-# 系统库不打进包(按 AppImage excludelist,另加 dbus/glib):
-# glibc 全家、libstdc++/libgcc_s、GL、X11/xcb、fontconfig/freetype、
-# dbus/glib 由目标系统提供。Qt 自身的库不在此列,保留。
-for lib in ld-linux.so.2 ld-linux-x86-64.so.2 libanl.so.1 libBrokenLocale.so.1 \
-    libcidn.so.1 libc.so.6 libdl.so.2 libm.so.6 libmvec.so.1 \
-    libnss_compat.so.2 libnss_dns.so.2 libnss_files.so.2 libnss_hesiod.so.2 \
-    libnss_nisplus.so.2 libnss_nis.so.2 libpthread.so.0 libresolv.so.2 \
-    librt.so.1 libthread_db.so.1 libutil.so.1 libstdc++.so.6 libGL.so.1 \
-    libEGL.so.1 libGLdispatch.so.0 libGLX.so.0 libOpenGL.so.0 libdrm.so.2 \
-    libglapi.so.0 libgbm.so.1 libxcb.so.1 libX11.so.6 libX11-xcb.so.1 \
-    libwayland-client.so.0 libasound.so.2 libfontconfig.so.1 libfreetype.so.6 \
-    libharfbuzz.so.0 libcom_err.so.2 libexpat.so.1 libgcc_s.so.1 \
-    libgpg-error.so.0 libICE.so.6 libSM.so.6 libusb-1.0.so.0 libuuid.so.1 \
-    libz.so.1 libjack.so.0 libpipewire-0.3.so.0 libxcb-dri3.so.0 \
-    libxcb-dri2.so.0 libfribidi.so.0 libgmp.so.10 libdbus-1.so.3 \
-    libglib-2.0.so.0 libgobject-2.0.so.0; do
-    rm -f "AppDir/usr/lib/$lib"
-done
-# 自检:Qt 主库必须还在,系统库必须已剔除
-[ -f AppDir/usr/lib/libQt6Core.so.6 ] || { echo "错误: 剔除系统库后 Qt 主库丢失" >&2; exit 1; }
+# 系统库已在 package_linux.sh 里按 excludelist 剔除(压缩包与镜像共用一份
+# 库清单),这里只复核
+[ -f AppDir/usr/lib/libQt6Core.so.6 ] || { echo "错误: AppDir 缺 Qt 主库" >&2; exit 1; }
 for lib in libc.so.6 libstdc++.so.6 libGL.so.1 libX11.so.6 libdbus-1.so.3; do
-    [ ! -e "AppDir/usr/lib/$lib" ] || { echo "错误: 系统库 $lib 未剔除" >&2; exit 1; }
+    [ ! -e "AppDir/usr/lib/$lib" ] || { echo "错误: AppDir 里仍有系统库 $lib,请用当前 package_linux.sh 重建" >&2; exit 1; }
 done
-echo "系统库已按 excludelist 剔除,剩余 $(ls AppDir/usr/lib/*.so* 2>/dev/null | wc -l) 个库"
 # 桌面文件与图标:图标名须与桌面文件 Icon 字段一致
 cp scripts/io.github.aron566.BPLC_STA_Monitor.desktop AppDir/io.github.aron566.BPLC_STA_Monitor.desktop
 mkdir -p AppDir/usr/share/icons/hicolor/256x256/apps

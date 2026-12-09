@@ -75,9 +75,12 @@ for f in frame_wrap.sh frame_wrap_gui.py README.md; do
     fi
 done
 echo "frame_wrap 分发件自检通过: 3 个"
-# ldd 收集所有 .so 依赖(含 Qt6)
-ldd AppDir/usr/bin/BPLC_STA_Monitor | grep -o '/[^ ]*\.so[^ ]*' | sort -u | while read -r lib; do
-    cp -L "$lib" AppDir/usr/lib/ 2>/dev/null || true
+# ldd 收集所有 .so 依赖(含 Qt6):主程序、插件宿主、崩溃转储辅助进程
+for exe in BPLC_STA_Monitor bplc-plugin-host crashpad_handler; do
+    [ -f "AppDir/usr/bin/$exe" ] || continue
+    ldd "AppDir/usr/bin/$exe" 2>/dev/null | grep -o '/[^ ]*\.so[^ ]*' | sort -u | while read -r lib; do
+        cp -L "$lib" AppDir/usr/lib/ 2>/dev/null || true
+    done
 done
 # Qt 插件(xcb 平台插件等)
 QT_PLUGINS="$(qmake -query QT_INSTALL_PLUGINS 2>/dev/null)"
@@ -113,7 +116,7 @@ fi
 # libQt6WaylandClient / libxcb-* 等不在其中,缺了在真实桌面上起不了界面
 # (offscreen 不需要它们,离屏自检测不出来)。对 Qt 安装目录里的原插件跑 ldd
 # (插件 RUNPATH 为 $ORIGIN/../../lib,在原位置才能解析到 Qt 库),
-# 把解析到的库收进 usr/lib;系统库由 AppImage 打包时按 excludelist 剔除。
+# 把解析到的库收进 usr/lib;系统库随后按 excludelist 统一剔除。
 missing=0
 for plug in $(cd AppDir/usr/lib/qt6/plugins && find . -name '*.so'); do
     src="$QT_PLUGINS/${plug#./}"
@@ -136,6 +139,33 @@ for lib in libQt6XcbQpa.so.6 libQt6WaylandClient.so.6; do
     [ -f "AppDir/usr/lib/$lib" ] || { echo "::error::平台插件依赖 $lib 未收进 usr/lib" >&2; exit 1; }
 done
 echo "收集到 $(ls AppDir/usr/lib/*.so* 2>/dev/null | wc -l) 个库"
+# 系统库不打进包(按 AppImage excludelist,另加 dbus/glib),压缩包与 AppImage
+# 共用:glibc 全家、libstdc++/libgcc_s、GL、X11/xcb 核心库、fontconfig/freetype、
+# dbus/glib 由目标系统提供。run.sh/AppRun 把 usr/lib 排在库路径最前,若包里
+# 带 libc,系统 ld-linux 会加载包里的 libc,版本不配即启动崩溃;打包的 libGL
+# 还会绕开显卡驱动。带 libc 也不能放宽兼容下限(下限取决于构建机 glibc)。
+# Qt 自身的库与 libxcb-cursor 等扩展库不在此列,保留。
+for lib in ld-linux.so.2 ld-linux-x86-64.so.2 libanl.so.1 libBrokenLocale.so.1 \
+    libcidn.so.1 libc.so.6 libdl.so.2 libm.so.6 libmvec.so.1 \
+    libnss_compat.so.2 libnss_dns.so.2 libnss_files.so.2 libnss_hesiod.so.2 \
+    libnss_nisplus.so.2 libnss_nis.so.2 libpthread.so.0 libresolv.so.2 \
+    librt.so.1 libthread_db.so.1 libutil.so.1 libstdc++.so.6 libGL.so.1 \
+    libEGL.so.1 libGLdispatch.so.0 libGLX.so.0 libOpenGL.so.0 libdrm.so.2 \
+    libglapi.so.0 libgbm.so.1 libxcb.so.1 libX11.so.6 libX11-xcb.so.1 \
+    libwayland-client.so.0 libasound.so.2 libfontconfig.so.1 libfreetype.so.6 \
+    libharfbuzz.so.0 libcom_err.so.2 libexpat.so.1 libgcc_s.so.1 \
+    libgpg-error.so.0 libICE.so.6 libSM.so.6 libusb-1.0.so.0 libuuid.so.1 \
+    libz.so.1 libjack.so.0 libpipewire-0.3.so.0 libxcb-dri3.so.0 \
+    libxcb-dri2.so.0 libfribidi.so.0 libgmp.so.10 libdbus-1.so.3 \
+    libglib-2.0.so.0 libgobject-2.0.so.0; do
+    rm -f "AppDir/usr/lib/$lib"
+done
+# 自检:Qt 主库必须还在,系统库必须已剔除
+[ -f AppDir/usr/lib/libQt6Core.so.6 ] || { echo "错误: 剔除系统库后 Qt 主库丢失" >&2; exit 1; }
+for lib in libc.so.6 libstdc++.so.6 libGL.so.1 libX11.so.6 libdbus-1.so.3; do
+    [ ! -e "AppDir/usr/lib/$lib" ] || { echo "错误: 系统库 $lib 未剔除" >&2; exit 1; }
+done
+echo "系统库已按 excludelist 剔除,剩余 $(ls AppDir/usr/lib/*.so* 2>/dev/null | wc -l) 个库"
 
 echo "== 3/4 启动脚本"
 cat > AppDir/usr/bin/run.sh <<'EOF'
@@ -171,7 +201,9 @@ cd usr/bin
 - \`usr/bin/crashpad_handler\` — 崩溃转储辅助进程(须与主程序同目录,勿删除)
 - 配置文件由程序首次启动时自动生成(带注释的完整模板); 包内不含任何配置文件
   (压缩包为程序同目录,AppImage 为用户配置目录)
-- \`usr/lib/\` — Qt6 及第三方运行时库
+- \`usr/lib/\` — Qt6 及第三方运行时库(glibc、OpenGL、X11、fontconfig、dbus 等
+  系统库不随包,由系统提供;需 glibc 不低于构建机版本,即 Ubuntu 24.04 / glibc 2.39
+  或更新的发行版)
 - \`usr/share/bplc_sta_monitor/wireshark_support_plugins/\` — Wireshark 解析插件
   (\`packet-*.lua\` 放 Wireshark 插件目录,\`bplc_serial_extcap.py\` 为 extcap 抓包接口)
 - \`tools/frame_wrap/\` — 原始报文 → 0x3C/0x3E 封装 txt GUI 工具

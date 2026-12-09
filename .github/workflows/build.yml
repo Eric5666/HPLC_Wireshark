@@ -315,6 +315,34 @@ jobs:
           done
           echo "安装包包含 frame_wrap(3 个文件)"
 
+      - name: 检查压缩包:系统库已剔除,只靠包内库与系统库能起 xcb 界面
+        shell: bash
+        run: |
+          PKG=$(ls dist/BPLC_STA_Monitor_v*_linux_x86_64.tar.gz | grep -v symbols)
+          T=$(mktemp -d)
+          tar -xzf "$PKG" -C "$T"
+          for lib in libc.so.6 libstdc++.so.6 libGL.so.1 libX11.so.6 libdbus-1.so.3; do
+            [ ! -e "$T/usr/lib/$lib" ] || { echo "::error::压缩包仍带系统库 $lib"; exit 1; }
+          done
+          [ -f "$T/usr/lib/libQt6Core.so.6" ] || { echo "::error::压缩包缺 Qt 主库"; exit 1; }
+          # 去掉 install-qt-action 设的 Qt 库路径,只用包内 usr/lib + 系统库解析
+          for f in usr/bin/BPLC_STA_Monitor usr/bin/bplc-plugin-host usr/bin/crashpad_handler \
+                   usr/lib/qt6/plugins/platforms/libqxcb.so usr/lib/qt6/plugins/platforms/libqwayland.so; do
+            if env -u LD_LIBRARY_PATH LD_LIBRARY_PATH="$T/usr/lib" ldd "$T/$f" | grep 'not found'; then
+              echo "::error::压缩包内 $f 依赖未收全"; exit 1
+            fi
+          done
+          rc=0
+          env -u LD_LIBRARY_PATH -u QT_PLUGIN_PATH -u QT_ROOT_DIR -u Qt6_DIR \
+            HOME="$T/home" QT_QPA_PLATFORM=xcb \
+            timeout 20 xvfb-run -a "$T/usr/bin/run.sh" > /tmp/tar-xcb.log 2>&1 || rc=$?
+          if [ "$rc" -ne 124 ]; then echo "::error::压缩包 xcb 启动异常,退出码 $rc"; tail -30 /tmp/tar-xcb.log; exit 1; fi
+          if grep -q "Could not load the Qt platform plugin\|could not connect to display" /tmp/tar-xcb.log; then
+            echo "::error::压缩包 xcb 平台插件加载失败"; tail -30 /tmp/tar-xcb.log; exit 1
+          fi
+          [ -f "$T/usr/bin/config.ini" ] || { echo "::error::压缩包启动后未在程序目录生成 config.ini"; exit 1; }
+          echo "压缩包:系统库已剔除,依赖齐全,xcb 启动通过(xvfb,20 秒仍在运行)"
+
       - name: 真实应用崩溃可用性验证(打包产物 offscreen 启动 + SIGSEGV)
         shell: bash
         run: bash src/crash/tests/run_app_crash_test.sh
