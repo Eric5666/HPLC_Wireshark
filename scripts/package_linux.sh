@@ -45,7 +45,8 @@ chmod +x AppDir/usr/bin/bplc-plugin-host
 cp 3rdparty/install/crashpad/bin/crashpad_handler AppDir/usr/bin/
 chmod +x AppDir/usr/bin/crashpad_handler
 # 配置文件【不入包】: 用户的 config.ini 绝不拷进发行包, 示范模板也不带。
-# 程序首次启动时会在 exe 同目录自动生成带注释的完整配置模板(src/app/appconfig.h)。
+# 程序首次启动时自动生成带注释的完整配置模板(压缩包为程序同目录;
+# AppImage 内挂载点只读,改走用户配置目录,见 src/app/appconfig.h)。
 # 附 Wireshark 解析插件:全量复制,仅剔除强平台相关的文件
 # (Windows 批处理 .bat、dissector C 源码 .c 不进 Linux 包,其余 .lua/.py/
 # 测试 pcap/文档等平台中立文件全部保留)
@@ -111,7 +112,7 @@ cat > AppDir/usr/bin/run.sh <<'EOF'
 #!/usr/bin/env bash
 # 解压即用启动器:设置库路径后启动主程序
 HERE="$(cd "$(dirname "$0")" && pwd)"
-export LD_LIBRARY_PATH="$HERE/../lib:$LD_LIBRARY_PATH"
+export LD_LIBRARY_PATH="$HERE/../lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export QT_PLUGIN_PATH="$HERE/../lib/qt6/plugins"
 exec "$HERE/BPLC_STA_Monitor" "$@"
 EOF
@@ -138,7 +139,8 @@ cd usr/bin
 - \`usr/bin/run.sh\` — 启动器(设置库路径与 Qt 插件路径)
 - \`usr/bin/bplc-plugin-host\` — 插件宿主进程(须与主程序同目录,勿删除)
 - \`usr/bin/crashpad_handler\` — 崩溃转储辅助进程(须与主程序同目录,勿删除)
-- 配置文件由程序首次启动时在程序同目录自动生成(带注释的完整模板); 包内不含任何配置文件
+- 配置文件由程序首次启动时自动生成(带注释的完整模板); 包内不含任何配置文件
+  (压缩包为程序同目录,AppImage 为用户配置目录)
 - \`usr/lib/\` — Qt6 及第三方运行时库
 - \`usr/share/bplc_sta_monitor/wireshark_support_plugins/\` — Wireshark 解析插件
   (\`packet-*.lua\` 放 Wireshark 插件目录,\`bplc_serial_extcap.py\` 为 extcap 抓包接口)

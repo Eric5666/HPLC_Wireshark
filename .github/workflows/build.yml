@@ -234,9 +234,11 @@ jobs:
 
       # AppImage 是 Linux 的标准单文件镜像:双击运行,也可注册到桌面;与压缩包
       # 并存(内置更新器仍用压缩包,见 update.json 的 linux 下载地址,本次不动)。
+      # SKIP_BUILD=1:复用上一步已建好的 AppDir,不重编(符号包与镜像同一次
+      # 构建产物一致,崩溃才能符号化)。
       - name: 构建 AppImage
         shell: bash
-        run: bash scripts/package_appimage.sh "${{ steps.ver.outputs.version }}"
+        run: SKIP_BUILD=1 bash scripts/package_appimage.sh "${{ steps.ver.outputs.version }}"
 
       - name: 检查 AppImage 内容与离屏启动
         shell: bash
