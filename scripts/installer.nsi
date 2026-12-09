@@ -1,5 +1,5 @@
 ﻿; BPLC STA Monitor 安装器(NSIS 3.x)
-; 特性:关闭运行中的程序 → 覆盖安装 → 开始菜单/桌面快捷方式 → 卸载器
+; 特性:关闭运行中的程序 → 覆盖安装 → 开始菜单/桌面快捷方式 → 卸载器 → 界面语言跟随系统(中/英文)
 ; 用法:makensis /DVERSION=1.0.1 /DSRC=release\app installer.nsi
 ;       产物 BPLC_STA_Monitor_Setup_v<VERSION>.exe
 
@@ -43,10 +43,21 @@ LangString SEC_MAIN_NAME ${LANG_ENGLISH} "Main Program"
 LangString UNINSTALL_SHORTCUT ${LANG_SIMPCHINESE} "卸载"
 LangString UNINSTALL_SHORTCUT ${LANG_ENGLISH} "Uninstall"
 
+; 按系统界面语言选安装语言:英文系统用英文,其余用简体中文;不弹选择框
+!macro SET_LANG_FROM_SYSTEM
+  System::Call 'kernel32::GetUserDefaultUILanguage() i .r0'
+  IntOp $R1 $R0 & 1023
+  ${If} $R1 == 9
+    StrCpy $LANGUAGE ${LANG_ENGLISH}
+  ${Else}
+    StrCpy $LANGUAGE ${LANG_SIMPCHINESE}
+  ${EndIf}
+!macroend
+
 ; 卸载运行中的程序(先尝试优雅退出;失败强制结束)
 Function .onInit
-  ; 语言选择:按系统界面语言预选,用户可改;须在一切界面文字出现之前
-  !insertmacro MUI_LANGDLL_DISPLAY
+  ; 默认跟随系统语言:英文系统用英文,其余用简体中文;不弹选择框
+  !insertmacro SET_LANG_FROM_SYSTEM
   nsExec::ExecToStack 'tasklist /FI "IMAGENAME eq BPLC_STA_Monitor.exe" /NH'
   Pop $0
   Pop $1
@@ -113,8 +124,8 @@ Section "$(SEC_MAIN_NAME)" SEC_MAIN
 SectionEnd
 
 Function un.onInit
-  ; 卸载向导同样先按系统界面语言预选
-  !insertmacro MUI_LANGDLL_DISPLAY
+  ; 卸载向导同样默认跟随系统语言
+  !insertmacro SET_LANG_FROM_SYSTEM
 FunctionEnd
 
 Section "Uninstall"
