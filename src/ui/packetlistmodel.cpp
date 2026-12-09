@@ -649,7 +649,7 @@ QVariant PacketListModel::data_color(const PacketEntry& e) const {
         case 0: return QColor(86, 156, 214);
         case 1: return QColor(106, 153, 78);
         case 2:  // ACK 选择确认帧:校验失败(≥1 PB CRC 未过)红色显著指示
-            // GW_2022(表25/36)/南网:byte4 bit0-3 = RxRes(0成功 1失败);
+            // GW_2022(HDC1.0 4-2 表24 载波/表35 无线 接收结果值)/南网:byte4 bit0-3 = RxRes(0成功 1失败);
             // GW_2026(表14)该 4bit 拆为 BRU SNR/SAT ID/RxPBNum,无 RxRes,
             // 用 PB 位图 RxStatus 判失败:接收物理块个数 RxPBNum(0-3 = 1-4 块)覆盖的
             // 低 RxPBNum+1 位中任一位为 0(该块 CRC 未过)即红。单块失败(RxPBNum=0、
