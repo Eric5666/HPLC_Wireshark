@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=BPLC STA Monitor
+Name[zh_CN]=BPLC STA 监控
+Comment=HPLC/BPLC protocol STA monitor
+Comment[zh_CN]=HPLC/BPLC 协议 STA 报文监控上位机
+Exec=BPLC_STA_Monitor
+Icon=BPLC_STA_Monitor
+Categories=Network;Utility;
+Terminal=false
+StartupWMClass=BPLC_STA_Monitor

@@ -158,6 +158,12 @@ for m in docs/USER_MANUAL_zh-CN.md docs/USER_MANUAL_en.md; do
 done
 
 echo "== 4/4 打包 tar.gz"
+# APPDIR_ONLY:只做到 AppDir 就停,供 package_appimage.sh 复用(不打 tar.gz、
+# 不生成符号包);AppDir 留在原地,调用方继续加工。
+if [ -n "$APPDIR_ONLY" ]; then
+    echo "APPDIR_ONLY: AppDir 已就绪,跳过 tar.gz 与符号包"
+    exit 0
+fi
 mkdir -p dist
 PKG="dist/BPLC_STA_Monitor_v${VER}_linux_${ARCH}.tar.gz"
 tar -czf "$PKG" -C AppDir .

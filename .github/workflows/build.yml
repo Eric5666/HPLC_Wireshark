@@ -232,6 +232,29 @@ jobs:
         shell: bash
         run: bash scripts/package_linux.sh "${{ steps.ver.outputs.version }}"
 
+      # AppImage 是 Linux 的标准单文件镜像:双击运行,也可注册到桌面;与压缩包
+      # 并存(内置更新器仍用压缩包,见 update.json 的 linux 下载地址,本次不动)。
+      - name: 构建 AppImage
+        shell: bash
+        run: bash scripts/package_appimage.sh "${{ steps.ver.outputs.version }}"
+
+      - name: 检查 AppImage 内容与离屏启动
+        shell: bash
+        run: |
+          IMG=$(ls dist/BPLC_STA_Monitor_v*_linux_x86_64.AppImage)
+          [ -x "$IMG" ] || { echo "::error::AppImage 不可执行: $IMG"; exit 1; }
+          # 解开检查内容(不依赖 FUSE),再离屏跑解开后的 AppRun
+          rm -rf squashfs-root
+          "$IMG" --appimage-extract > /dev/null
+          for f in BPLC_STA_Monitor.desktop BPLC_STA_Monitor.png AppRun usr/bin/BPLC_STA_Monitor usr/bin/bplc-plugin-host usr/bin/crashpad_handler tools/frame_wrap/frame_wrap.sh; do
+            [ -e "squashfs-root/$f" ] || { echo "::error::AppImage 缺失 $f"; exit 1; }
+          done
+          echo "AppImage 内容齐全(桌面文件/图标/AppRun/主程序/插件宿主/崩溃处理/报文封装工具)"
+          QT_QPA_PLATFORM=offscreen timeout 20 squashfs-root/AppRun > /tmp/appimage-run.log 2>&1 || rc=$?
+          if [ "${rc:-0}" -ne 124 ]; then echo "::error::AppImage 离屏启动异常,退出码 ${rc:-0}"; tail -20 /tmp/appimage-run.log; exit 1; fi
+          grep -q "BPLC_STA_Monitor start" /tmp/appimage-run.log || { echo "::error::AppImage 启动日志无启动记录"; tail -20 /tmp/appimage-run.log; exit 1; }
+          echo "AppImage 离屏启动通过(20 秒仍在运行,有启动记录)"
+
       - name: 检查安装包内容(frame_wrap)
         shell: bash
         run: |
@@ -256,6 +279,7 @@ jobs:
           path: |
             dist/BPLC_STA_Monitor_v*_linux_x86_64.tar.gz
             dist/BPLC_STA_Monitor_v*_linux_x86_64_symbols.tar.gz
+            dist/BPLC_STA_Monitor_v*_linux_x86_64.AppImage
 
       - name: 传 asset 到 Release(仅 tag 触发)
         if: github.event_name == 'push'
@@ -265,6 +289,7 @@ jobs:
           files: |
             dist/BPLC_STA_Monitor_v*_linux_x86_64.tar.gz
             dist/BPLC_STA_Monitor_v*_linux_x86_64_symbols.tar.gz
+            dist/BPLC_STA_Monitor_v*_linux_x86_64.AppImage
 
   # 发版清单与校验和:两个平台都把产物传进 Release 后,本 job 从 Release 下回
   # 全部 asset,用 scripts/update_json_release.py 改好 update.json 的
@@ -296,7 +321,8 @@ jobs:
             --pattern "BPLC_STA_Monitor_Setup_v${V}.exe" \
             --pattern "BPLC_STA_Monitor_v${V}_win64_symbols.tar.gz" \
             --pattern "BPLC_STA_Monitor_v${V}_linux_x86_64.tar.gz" \
-            --pattern "BPLC_STA_Monitor_v${V}_linux_x86_64_symbols.tar.gz"
+            --pattern "BPLC_STA_Monitor_v${V}_linux_x86_64_symbols.tar.gz" \
+            --pattern "BPLC_STA_Monitor_v${V}_linux_x86_64.AppImage"
           ls -la rel
 
       - name: 生成 update.json
@@ -320,6 +346,7 @@ jobs:
             "BPLC_STA_Monitor_v${V}_win64_symbols.tar.gz" \
             "BPLC_STA_Monitor_v${V}_linux_x86_64.tar.gz" \
             "BPLC_STA_Monitor_v${V}_linux_x86_64_symbols.tar.gz" \
+            "BPLC_STA_Monitor_v${V}_linux_x86_64.AppImage" \
             update.json > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
           {
