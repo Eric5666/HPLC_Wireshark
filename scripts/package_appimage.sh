@@ -33,6 +33,10 @@ cp scripts/io.github.aron566.BPLC_STA_Monitor.desktop AppDir/io.github.aron566.B
 mkdir -p AppDir/usr/share/icons/hicolor/256x256/apps
 cp icons/app.png AppDir/BPLC_STA_Monitor.png
 cp icons/app.png AppDir/usr/share/icons/hicolor/256x256/apps/BPLC_STA_Monitor.png
+# 桌面文件同时放进 usr/share/applications:元数据校验工具按应用商店
+# 规矩在那里找桌面文件,只放镜像根目录会报 desktop-file-not-found。
+mkdir -p AppDir/usr/share/applications
+cp scripts/io.github.aron566.BPLC_STA_Monitor.desktop AppDir/usr/share/applications/io.github.aron566.BPLC_STA_Monitor.desktop
 # 应用商店元数据(缺它打包工具会报 upstream metadata 缺失警告):
 # 标识须与桌面文件名一致,文件放在 usr/share/metainfo 下。
 # 打包工具只认 .appdata.xml 后缀,应用商店两种后缀都认,同一份源文件
@@ -42,6 +46,7 @@ cp scripts/BPLC_STA_Monitor.metainfo.xml AppDir/usr/share/metainfo/io.github.aro
 cp scripts/BPLC_STA_Monitor.metainfo.xml AppDir/usr/share/metainfo/io.github.aron566.BPLC_STA_Monitor.appdata.xml
 # 校验:桌面文件与图标缺一不可,否则 appimagetool 报错退出
 [ -f AppDir/io.github.aron566.BPLC_STA_Monitor.desktop ] || { echo "错误: 桌面文件缺失" >&2; exit 1; }
+[ -f AppDir/usr/share/applications/io.github.aron566.BPLC_STA_Monitor.desktop ] || { echo "错误: 桌面文件缺失" >&2; exit 1; }
 [ -f AppDir/BPLC_STA_Monitor.png ] || { echo "错误: 图标缺失" >&2; exit 1; }
 [ -f AppDir/usr/share/metainfo/io.github.aron566.BPLC_STA_Monitor.metainfo.xml ] || { echo "错误: 元数据文件缺失" >&2; exit 1; }
 [ -f AppDir/usr/share/metainfo/io.github.aron566.BPLC_STA_Monitor.appdata.xml ] || { echo "错误: 元数据文件缺失" >&2; exit 1; }
