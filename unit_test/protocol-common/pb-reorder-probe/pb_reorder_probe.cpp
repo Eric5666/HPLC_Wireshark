@@ -312,12 +312,13 @@ static void test_parsers() {
           check("gw22: B after A reassembles (no pollution)",
                 e2.isEmpty() && c2.size() == 4 * blen && i2.pb_crc_ok); }
     }
-    {   // 缺块(声明 4 块,帧只含 3 块)→ 判异常/不重组
+    {   // 缺块(声明 4 块,帧只含 3 块)→ PB 截断照收:不重组、pb_crc_ok=false、已收 3 块逐块保留
         MpduInfo info; MsduState msdu; QByteArray cp;
         QByteArray f = gw2022_frame(order, 3, true);
         set_bits(reinterpret_cast<quint8*>(f.data()), 9, 4, 4, 4);   // 声明 4 块
         const QString err = gw_2022_sof::assemble(f, info, msdu, cp, 0, false);
-        check("gw22: declared 4 / actual 3 -> rejected", !err.isEmpty());
+        check("gw22: declared 4 / actual 3 -> kept, not reassembled",
+              err.isEmpty() && cp.isEmpty() && !info.pb_crc_ok && info.pb_crc_oks.size() == 3);
     }
 }
 
