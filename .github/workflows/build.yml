@@ -209,6 +209,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y cmake libcurl4-openssl-dev zlib1g-dev
+          # Qt xcb/wayland 平台插件的运行库(打包时随插件收进包)+ xvfb(真实 xcb 启动自检)
+          sudo apt-get install -y libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 \
+            libxcb-image0 libxcb-render-util0 libxcb-shape0 libxcb-xkb1 \
+            libxkbcommon-x11-0 libwayland-cursor0 xvfb xauth
 
       - name: 构建 crash 依赖(sentry + crashpad)
         shell: bash
@@ -264,7 +268,10 @@ jobs:
           # APPIMAGE 环境变量模拟 AppImage 运行时置位(解开后直接跑 AppRun 时
           # 运行时不会置它,不置则走程序同目录,测不到重定向)。
           XDG_TEST="$PWD/xdg-test"; mkdir -p "$XDG_TEST"
-          APPIMAGE="$PWD/$IMG" APPDIR="$PWD/squashfs-root" \
+          # 去掉 install-qt-action 设的 Qt 库/插件路径:否则包里缺的库会从
+          # 构建机 Qt 目录补上,掩盖缺库
+          env -u LD_LIBRARY_PATH -u QT_PLUGIN_PATH -u QT_ROOT_DIR -u Qt6_DIR \
+            APPIMAGE="$PWD/$IMG" APPDIR="$PWD/squashfs-root" \
             XDG_CONFIG_HOME="$XDG_TEST/config" XDG_DATA_HOME="$XDG_TEST/data" \
             QT_QPA_PLATFORM=offscreen timeout 20 squashfs-root/AppRun > /tmp/appimage-run.log 2>&1 || rc=$?
           if [ "${rc:-0}" -ne 124 ]; then echo "::error::AppImage 离屏启动异常,退出码 ${rc:-0}"; tail -20 /tmp/appimage-run.log; exit 1; fi
@@ -274,6 +281,26 @@ jobs:
           [ -f "$XDG_TEST/data/ZbMonitor/BPLC_STA_Monitor/logs/BPLC_STA_Monitor.log" ] || { echo "::error::AppImage 下日志未落到用户数据目录"; find "$XDG_TEST" -type f | head; exit 1; }
           [ -d "$XDG_TEST/data/ZbMonitor/BPLC_STA_Monitor/crashpad_db" ] || { echo "::error::AppImage 下崩溃库未落到用户数据目录"; find "$XDG_TEST" | head; exit 1; }
           echo "AppImage 只读启动通过:配置/日志/崩溃库均落到用户目录"
+          # 平台插件依赖:只用包内 usr/lib + 系统库解析,xcb/wayland 不得有 not found
+          for p in platforms/libqxcb.so platforms/libqwayland.so; do
+            f="squashfs-root/usr/lib/qt6/plugins/$p"
+            [ -f "$f" ] || { echo "::error::AppImage 缺平台插件 $p"; exit 1; }
+            if env -u LD_LIBRARY_PATH LD_LIBRARY_PATH="$PWD/squashfs-root/usr/lib" ldd "$f" | grep 'not found'; then
+              echo "::error::平台插件 $p 依赖未收全"; exit 1
+            fi
+          done
+          echo "平台插件 xcb/wayland 依赖齐全"
+          # 真实 xcb 平台启动(xvfb):离屏插件不需要 XcbQpa/xcb-*,测不出缺库
+          rc=0
+          env -u LD_LIBRARY_PATH -u QT_PLUGIN_PATH -u QT_ROOT_DIR -u Qt6_DIR \
+            APPIMAGE="$PWD/$IMG" APPDIR="$PWD/squashfs-root" \
+            XDG_CONFIG_HOME="$XDG_TEST/config" XDG_DATA_HOME="$XDG_TEST/data" \
+            QT_QPA_PLATFORM=xcb timeout 20 xvfb-run -a squashfs-root/AppRun > /tmp/appimage-xcb.log 2>&1 || rc=$?
+          if [ "$rc" -ne 124 ]; then echo "::error::AppImage xcb 启动异常,退出码 $rc"; tail -30 /tmp/appimage-xcb.log; exit 1; fi
+          if grep -q "Could not load the Qt platform plugin\|could not connect to display" /tmp/appimage-xcb.log; then
+            echo "::error::AppImage xcb 平台插件加载失败"; tail -30 /tmp/appimage-xcb.log; exit 1
+          fi
+          echo "AppImage xcb 启动通过(xvfb,20 秒仍在运行)"
 
       - name: 检查安装包内容(frame_wrap)
         shell: bash

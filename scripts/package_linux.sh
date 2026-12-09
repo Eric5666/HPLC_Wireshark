@@ -88,6 +88,10 @@ if [ -n "$QT_PLUGINS" ] && [ -d "$QT_PLUGINS/platforms" ]; then
     # TLS 后端(更新检查/Sentry 上报走 HTTPS,缺它则 "No functional TLS backend")
     cp -r "$QT_PLUGINS/tls" AppDir/usr/lib/qt6/plugins/ 2>/dev/null || \
         echo "::warning::未找到 Qt TLS 插件($QT_PLUGINS/tls),HTTPS 功能将不可用"
+    # Wayland 平台插件运行时还要加载外壳/装饰/图形集成插件,缺了窗口建不出来
+    for d in wayland-shell-integration wayland-decoration-client wayland-graphics-integration-client; do
+        if [ -d "$QT_PLUGINS/$d" ]; then cp -r "$QT_PLUGINS/$d" AppDir/usr/lib/qt6/plugins/; fi
+    done
 fi
 # SQL 驱动(TOPO 历史存 SQLite:QSqlDatabase("QSQLITE") 打开数据库,缺它则
 # 驱动加载失败、拓扑历史写不进库)。只拷用到的 libqsqlite.so,不拷整目录
@@ -105,6 +109,32 @@ else
     echo "::error::未找到 Qt SQLite 驱动($QT_PLUGINS/sqldrivers/libqsqlite.so),TOPO 历史数据库将无法打开" >&2
     exit 1
 fi
+# 插件自身的依赖:上面的 ldd 只看主程序,平台插件依赖的 libQt6XcbQpa /
+# libQt6WaylandClient / libxcb-* 等不在其中,缺了在真实桌面上起不了界面
+# (offscreen 不需要它们,离屏自检测不出来)。对 Qt 安装目录里的原插件跑 ldd
+# (插件 RUNPATH 为 $ORIGIN/../../lib,在原位置才能解析到 Qt 库),
+# 把解析到的库收进 usr/lib;系统库由 AppImage 打包时按 excludelist 剔除。
+missing=0
+for plug in $(cd AppDir/usr/lib/qt6/plugins && find . -name '*.so'); do
+    src="$QT_PLUGINS/${plug#./}"
+    [ -f "$src" ] || continue
+    out="$(ldd "$src")"
+    if printf '%s\n' "$out" | grep -q 'not found'; then
+        echo "::warning::插件 ${plug#./} 有未解析依赖(构建机缺库):"
+        printf '%s\n' "$out" | grep 'not found'
+        case "$plug" in ./platforms/libqxcb.so|./platforms/libqwayland.so) missing=1 ;; esac
+    fi
+    printf '%s\n' "$out" | grep -o '/[^ ]*\.so[^ ]*' | sort -u | while read -r lib; do
+        if [ ! -e "AppDir/usr/lib/$(basename "$lib")" ]; then cp -L "$lib" AppDir/usr/lib/ 2>/dev/null || true; fi
+    done
+done
+if [ "$missing" -ne 0 ]; then
+    echo "::error::xcb/wayland 平台插件依赖不全,打出来的包在桌面上起不了界面" >&2
+    exit 1
+fi
+for lib in libQt6XcbQpa.so.6 libQt6WaylandClient.so.6; do
+    [ -f "AppDir/usr/lib/$lib" ] || { echo "::error::平台插件依赖 $lib 未收进 usr/lib" >&2; exit 1; }
+done
 echo "收集到 $(ls AppDir/usr/lib/*.so* 2>/dev/null | wc -l) 个库"
 
 echo "== 3/4 启动脚本"

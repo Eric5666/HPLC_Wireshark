@@ -54,7 +54,7 @@ inline QString ini_path() {
 
 /// @brief 配置文件读写句柄(IniFormat,UTF-8)
 /// @details 先建好父目录:AppImage 下用户配置目录默认不存在,QFile/QSettings
-///          不会自动建父目录,首次写模板/写键会静默失败(第 88 次构建流程实测)。
+///          不会自动建父目录,首次写模板/写键会静默失败。
 inline QSettings settings() {
     QDir().mkpath(QFileInfo(ini_path()).absolutePath());
     return QSettings(ini_path(), QSettings::IniFormat);

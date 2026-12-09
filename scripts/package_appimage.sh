@@ -46,7 +46,7 @@ export QT_PLUGIN_PATH="$HERE/usr/lib/qt6/plugins"
 exec "$HERE/usr/bin/BPLC_STA_Monitor" "$@"
 EOF
 chmod +x AppDir/AppRun
-# 系统库不打进包(AppImage excludelist,2026-12-09 版,另加 dbus/glib):
+# 系统库不打进包(按 AppImage excludelist,另加 dbus/glib):
 # glibc 全家、libstdc++/libgcc_s、GL、X11/xcb、fontconfig/freetype、
 # dbus/glib 由目标系统提供。Qt 自身的库不在此列,保留。
 for lib in ld-linux.so.2 ld-linux-x86-64.so.2 libanl.so.1 libBrokenLocale.so.1 \
