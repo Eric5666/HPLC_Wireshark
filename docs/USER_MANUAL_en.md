@@ -335,7 +335,7 @@ Configuration path:
 <application directory>\config.ini
 ```
 
-The file is created on first launch. Deleting it causes defaults to be regenerated on the next launch.
+The file is created on first launch. Deleting it causes defaults to be regenerated on the next launch. When run as an AppImage the file lives at `~/.config/ZbMonitor/BPLC_STA_Monitor/config.ini` (honors `XDG_CONFIG_HOME`).
 
 Main settings:
 
@@ -386,7 +386,7 @@ Language and theme changes made in the `Start` dialog are normally saved immedia
 
 The program generates a minidump crash dump (`*.dmp`) on crash to help diagnose issues:
 
-- By default the crashpad backend writes dumps to `crashpad_db\pending\` next to the executable (change with `[crash] db_path`).
+- By default the crashpad backend writes dumps to `crashpad_db\pending\` next to the executable (change with `[crash] db_path`); when run as an AppImage the dumps land under the user data directory at `~/.local/share/ZbMonitor/BPLC_STA_Monitor/crashpad_db/pending/` (honors `XDG_DATA_HOME`).
 - Set a Sentry DSN in `[crash] dsn` (or the `SENTRY_DSN` environment variable) to auto-upload crashes to a Sentry server; leave it empty to store locally only, with no network traffic.
 - `backend` accepts `auto` (default, prefers sentry), `sentry`, or `crashpad`; if the selected backend fails to install, it falls back automatically and the program still starts normally, just without crash capture.
 - Run with `--self-crash-test` to trigger a deterministic crash and verify capture works (produces one dump).

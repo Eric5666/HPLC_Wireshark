@@ -142,6 +142,9 @@ plugin.json   # manifest, see plugin_api/plugin_manifest.h
    is written. Limits: at most 4096 entries, 64 MB per entry, 256 MB total.
 
 Install dir: `<applicationDirPath>/plugins/<name>/` (next to the executable).
+Under AppImage the mount is read-only, so the install dir moves to the user
+data dir (`~/.local/share/ZbMonitor/BPLC_STA_Monitor/plugins/<name>/`,
+`$XDG_DATA_HOME` respected) and stays writable.
 On Linux, if the dir is not writable, installation requests elevation via
 pkexec(1).
 Each installed plugin gets `meta.json`: `{ "enabled": bool, "installed_at" }`.

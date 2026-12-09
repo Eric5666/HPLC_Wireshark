@@ -60,7 +60,7 @@ BPLC_STA_Monitor_Setup_v1.3.0.exe
 BPLC_STA_Monitor.exe
 ```
 
-程序配置文件和导出文件默认位于程序目录或用户选择的位置。
+程序配置文件和导出文件默认位于程序目录或用户选择的位置。AppImage 方式运行时挂载点只读，配置文件改走用户配置目录（`~/.config/ZbMonitor/BPLC_STA_Monitor/config.ini`），日志、崩溃库与插件改走用户数据目录（`~/.local/share/ZbMonitor/BPLC_STA_Monitor/`），均遵循 XDG 目录环境变量。
 
 ## 3. 快速开始
 
@@ -343,7 +343,7 @@ TIME: 2026-09-07 18:43:00.123
 <程序目录>\config.ini
 ```
 
-首次启动时自动创建。删除后下次启动会重新生成默认配置。
+首次启动时自动创建。删除后下次启动会重新生成默认配置。AppImage 方式运行时为 `~/.config/ZbMonitor/BPLC_STA_Monitor/config.ini`（遵循 `XDG_CONFIG_HOME`）。
 
 主要配置项：
 
@@ -394,7 +394,7 @@ db_path=
 
 程序崩溃时自动生成 minidump 转储文件（`*.dmp`），便于定位问题：
 
-- 默认使用 crashpad 后端，崩溃后 dump 落在 exe 同目录 `crashpad_db\pending\` 下（可用 `[crash] db_path` 改路径）。
+- 默认使用 crashpad 后端，崩溃后 dump 落在 exe 同目录 `crashpad_db\pending\` 下（可用 `[crash] db_path` 改路径）；AppImage 方式运行时落在用户数据目录 `~/.local/share/ZbMonitor/BPLC_STA_Monitor/crashpad_db/pending/` 下（遵循 `XDG_DATA_HOME`）。
 - 在 `[crash] dsn` 填入 Sentry DSN（或设环境变量 `SENTRY_DSN`）后，崩溃会自动上报到 Sentry 服务端；不填则只本地落盘，不产生网络流量。
 - `backend` 可选 `auto`（默认，优先 sentry）、`sentry`、`crashpad`；所选后端安装失败时会自动回退，程序照常启动，只是无崩溃捕获。
 - 命令行加 `--self-crash-test` 可触发一次确定性崩溃，用于验证转储功能是否正常（会生成一份 dump）。
