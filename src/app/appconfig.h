@@ -12,6 +12,8 @@
 #include <QSettings>
 #include <QCoreApplication>
 #include <QFile>
+#include <QDir>
+#include <QFileInfo>
 #include <QSet>
 #include <QByteArray>
 #include <QStandardPaths>
@@ -51,7 +53,12 @@ inline QString ini_path() {
 }
 
 /// @brief 配置文件读写句柄(IniFormat,UTF-8)
-inline QSettings settings() { return QSettings(ini_path(), QSettings::IniFormat); }
+/// @details 先建好父目录:AppImage 下用户配置目录默认不存在,QFile/QSettings
+///          不会自动建父目录,首次写模板/写键会静默失败(第 88 次构建流程实测)。
+inline QSettings settings() {
+    QDir().mkpath(QFileInfo(ini_path()).absolutePath());
+    return QSettings(ini_path(), QSettings::IniFormat);
+}
 
 /// @brief 把旧格式 ini 的保留段 [general]/[General] 及其组段 [%general] 迁移为非保留段 [app]
 /// @details 背景: "General" 是 QSettings INI 的**保留默认组名**, 该段的键会被映射到
@@ -198,6 +205,8 @@ inline void migrate_ini_groups(const QString& path) {
 /// @brief 初次启动生成默认配置文件(带中文注释模板);已存在则做一次旧段名迁移
 inline void ensure_default_file() {
     const QString path = ini_path();
+    // 先建好父目录:AppImage 下用户配置目录默认不存在,直接写文件会静默失败
+    QDir().mkpath(QFileInfo(path).absolutePath());
     if (QFile::exists(path)) { migrate_ini_groups(path); return; }
     const QByteArray tmpl =
         "; BPLC STA Monitor 配置文件(首次启动自动生成,删除后下次启动重建)\n"
