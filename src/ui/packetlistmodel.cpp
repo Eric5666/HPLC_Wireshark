@@ -651,10 +651,14 @@ QVariant PacketListModel::data_color(const PacketEntry& e) const {
         case 2:  // ACK 选择确认帧:校验失败(≥1 PB CRC 未过)红色显著指示
             // GW_2022(表25/36)/南网:byte4 bit0-3 = RxRes(0成功 1失败);
             // GW_2026(表14)该 4bit 拆为 BRU SNR/SAT ID/RxPBNum,无 RxRes,
-            // 用 PB 位图 RxStatus 全 0 判失败(全失败=无任何块 CRC 通过)
-            if ((e.protocol & 0x7F) == kProtocolGw2026)
-                return (e.mpdu.ack_rx_status == 0 && e.mpdu.ack_rx_pb_num > 0)
+            // 用 PB 位图 RxStatus 判失败:接收物理块个数 RxPBNum(0-3 = 1-4 块)覆盖的
+            // 低 RxPBNum+1 位中任一位为 0(该块 CRC 未过)即红。单块失败(RxPBNum=0、
+            // RxStatus bit0=0)与多块部分失败均标红;位图高于块数的位不参与判定。
+            if ((e.protocol & 0x7F) == kProtocolGw2026) {
+                const quint8 need = quint8((1u << ((e.mpdu.ack_rx_pb_num & 0x3) + 1)) - 1);
+                return ((e.mpdu.ack_rx_status & need) != need)
                            ? QColor(224, 64, 64) : QColor(196, 181, 79);
+            }
             // 非 GW_2026(HDC1.0) 仍用 ack_rx_res;GW_2026 该字段恒 0(走上一分支)
             if (e.mpdu.ack_rx_res == 1) return QColor(224, 64, 64);
             return QColor(196, 181, 79);

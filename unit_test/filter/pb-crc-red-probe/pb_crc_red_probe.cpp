@@ -229,6 +229,44 @@ int main(int argc, char** argv) {
                     kName[k], cands, nF, nP_ok, nP, nM_ok, nM, red_rows, int(rows.size()));
         CHECK(cands >= 2, "%s: at least 2 usable fixture frames (got %d)", kName[k], cands);
     }
+    // ACK 选择确认帧行色(接收状态异常即标红):
+    //   GW_2026:RxPBNum(0-3=1-4 块) 覆盖的低位中任一 RxStatus 位为 0 ⇒ 红;全过 ⇒ 黄
+    //   GW_2022:RxRes=1 ⇒ 红,0 ⇒ 黄
+    {
+        struct AckCase { quint8 proto, pbnum, status, rxres; bool red; const char* name; };
+        const AckCase cs[] = {
+            {kProtocolGw2026, 0, 0x0, 0, true,  "2026 1PB fail"},
+            {kProtocolGw2026, 0, 0x1, 0, false, "2026 1PB ok"},
+            {kProtocolGw2026, 0, 0xE, 0, true,  "2026 1PB fail, high bits set"},
+            {kProtocolGw2026, 1, 0x1, 0, true,  "2026 2PB partial (PB2 fail)"},
+            {kProtocolGw2026, 1, 0x3, 0, false, "2026 2PB ok"},
+            {kProtocolGw2026, 3, 0x0, 0, true,  "2026 4PB all fail"},
+            {kProtocolGw2026, 3, 0x7, 0, true,  "2026 4PB partial (PB4 fail)"},
+            {kProtocolGw2026, 3, 0xF, 0, false, "2026 4PB ok"},
+            {kProtocolGw2022, 0, 0x0, 1, true,  "2022 RxRes=1"},
+            {kProtocolGw2022, 0, 0x1, 0, false, "2022 RxRes=0"},
+        };
+        const QColor kAckOk(196, 181, 79);
+        QVector<PacketEntry> rows;
+        for (const auto& c : cs) {
+            PacketEntry e;
+            e.accepted = true; e.protocol = c.proto;
+            e.mpdu.frame_type = 2;
+            e.mpdu.fch_crc_checked = true; e.mpdu.fch_crc_ok = true;
+            e.mpdu.ack_rx_pb_num = c.pbnum; e.mpdu.ack_rx_status = c.status; e.mpdu.ack_rx_res = c.rxres;
+            CHECK(!frame_crc_red(e), "ACK %s: not red via frame_crc_red (isolates ACK rule)", c.name);
+            rows.append(e);
+        }
+        PacketListModel model;
+        for (int i = 0; i < rows.size(); ++i) { rows[i].index = i + 1; rows[i].search_text = make_search_text(rows[i]); }
+        model.append_packets(rows);
+        int n = 0;
+        for (const auto& c : cs) {
+            const QColor fg = model.data(model.index(n++, PacketListModel::COL_INFO), Qt::ForegroundRole).value<QColor>();
+            CHECK(fg == (c.red ? kRed : kAckOk), "ACK %s: expected %s", c.name, c.red ? "red" : "ack-ok");
+        }
+        std::printf("ACK color cases=%d\n", n);
+    }
     std::printf(g_fail ? "RESULT: FAIL (%d failed, %d ok)\n" : "RESULT: ALL PASS (%d failed, %d ok)\n", g_fail, g_ok);
     return g_fail ? 1 : 0;
 }

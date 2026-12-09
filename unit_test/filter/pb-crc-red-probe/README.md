@@ -32,3 +32,7 @@ fixture：`frames/frame-probe/nw_log_tail_pb_crc_fail.bin`、`nw_frame_20261021.
 bash build.sh                 # qmake: $QMAKE → $QT_ROOT/bin/qmake → PATH
 ./build/pb_crc_red_probe      # 可选参数: 仓库根目录;exit 0 = 全部断言通过
 ```
+
+## ACK 选择确认帧行色
+
+GW_2026：RxPBNum（0-3 = 1-4 块）覆盖的低位中任一 RxStatus 位为 0 即红，全过为黄；GW_2022：RxRes=1 即红。探针含 10 条构造用例（单块失败、部分失败、高位置位等），经真实 PacketListModel ForegroundRole 读回。
