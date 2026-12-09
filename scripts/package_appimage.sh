@@ -44,11 +44,11 @@ cp scripts/BPLC_STA_Monitor.metainfo.xml AppDir/usr/share/metainfo/io.github.aro
 [ -x AppDir/AppRun ] || { echo "错误: AppRun 缺失或不可执行" >&2; exit 1; }
 # 桌面文件快速校验(有 desktop-file-validate 时用,没有就跳过)
 if command -v desktop-file-validate >/dev/null 2>&1; then
-    desktop-file-validate AppDir/BPLC_STA_Monitor.desktop
+    desktop-file-validate AppDir/io.github.aron566.BPLC_STA_Monitor.desktop
 fi
 # 元数据格式校验(有 appstreamcli 时用,没有就跳过)
 if command -v appstreamcli >/dev/null 2>&1; then
-    appstreamcli validate AppDir/usr/share/metainfo/BPLC_STA_Monitor.metainfo.xml
+    appstreamcli validate AppDir/usr/share/metainfo/io.github.aron566.BPLC_STA_Monitor.metainfo.xml
 fi
 echo "AppRun/桌面文件/图标/元数据就绪"
 
