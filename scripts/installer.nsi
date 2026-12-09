@@ -27,6 +27,8 @@ Unicode true
 SetCompressor /SOLID lzma
 CRCCheck on
 XPStyle on
+; 安装向导左下角不显示默认的安装器品牌字样(空格即空白,空串会回落默认)
+BrandingText " "
 
 !define MUI_ICON "..\icons\app.ico"
 !define MUI_UNICON "..\icons\app.ico"
