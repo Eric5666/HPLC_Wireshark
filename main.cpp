@@ -125,7 +125,7 @@ static void init_qslog() {
     logger.setIncludeTimestamp(true);
 
     const QString log_dir =
-        QCoreApplication::applicationDirPath() + QStringLiteral("/logs");
+        appcfg::writable_data_dir() + QStringLiteral("/logs");
     QDir().mkpath(log_dir);
     const QString log_file = log_dir + QStringLiteral("/BPLC_STA_Monitor.log");
     logger.addDestination(DestinationFactory::MakeFileDestination(
@@ -155,6 +155,10 @@ int main(int argc, char* argv[]) {
         co.backend = appcfg::crash_backend().toStdString();
         co.dsn = appcfg::crash_dsn().toStdString();
         co.database_path = appcfg::crash_db_path().toStdString();
+        // 配置未指定 dump 目录时用默认目录(AppImage 下为用户数据目录,
+        // 挂载点只读,写不进;其余为程序同目录 crashpad_db)
+        if (co.database_path.empty())
+            co.database_path = appcfg::default_crash_db_path().toStdString();
         co.release = QCoreApplication::applicationVersion().toStdString();
         CrashHandler::install(co);
     }
@@ -176,8 +180,11 @@ int main(int argc, char* argv[]) {
     w.show();
 
     // 插件系统:扫描 plugins/ 并启动插件宿主进程(失败不影响主程序)
-    PluginManager::instance().load_all(
-        QCoreApplication::applicationDirPath() + QStringLiteral("/plugins"));
+    // 宿主插件根目录:随程序分发的 plugins/ + 市场安装目录(AppImage 下
+    // 两者不同,分开发布目录只读、市场目录可写;其余两者相同,去重后只扫一次)
+    PluginManager::instance().load_all(QStringList()
+        << QCoreApplication::applicationDirPath() + QStringLiteral("/plugins")
+        << PluginMarket::default_install_dir());
     // 退出时主动停掉全部 host 子进程,不留孤儿进程占着插件 DLL
     QObject::connect(&app, &QCoreApplication::aboutToQuit,
                      [] { PluginManager::instance().stop_all(); });
@@ -213,7 +220,8 @@ int main(int argc, char* argv[]) {
     if (plugins_dir.isEmpty() && QDir(default_plugins).exists())
         plugins_dir = default_plugins;
     // 插件搜索目录:命令行/默认目录 + 市场安装目录(用户自行安装的插件)
-    // 两者现在都指向 <exe>/plugins(插件包总目录),去重避免重复加载
+    // AppImage 下两者不同(分发目录只读、市场目录可写),都扫;其余两者
+    // 现在都指向 <exe>/plugins(插件包总目录),去重避免重复加载
     QStringList plugin_dirs;
     if (!plugins_dir.isEmpty()) plugin_dirs << plugins_dir;
     plugin_dirs << PluginMarket::default_install_dir();

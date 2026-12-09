@@ -126,6 +126,12 @@ public:
     ///          目录按 canonicalFilePath 去重:符号链接/相对路径指向同一
     ///          插件目录时只加载一次,不会覆盖并泄漏旧 Runtime。
     void load_all(const QString& plugins_dir);
+    /// @brief 扫描并启动多个插件根目录下的所有插件(同上,多目录版)
+    /// @details 各目录按序扫描;同一协议出现在多个目录时以后面的为准
+    ///          (与进程内引擎 load_plugin_dirs 的后来居上一致:市场安装
+    ///          目录后扫,用户新装的插件优先于随程序分发的同名插件)。
+    ///          目录本身先按 canonicalFilePath 去重。
+    void load_all(const QStringList& plugins_dirs);
     /// @brief 重启插件 host 子进程(供插件市场对话框的重启按钮调用,GUI 线程)
     /// @details 运行中的插件:先走 disable_plugin 异步杀进程并退役旧运行时,
     ///          再用登记的清单重建;已禁用插件:直接用登记的清单重建。
@@ -265,11 +271,16 @@ private:
     /// @details load_all / restart_all 共用:两者都必须以磁盘为准,
     ///          只遍历 m_known_manifests 会漏掉新装/新拷贝进来的插件。
     static QList<PluginManifest> scan_manifests(const QString& plugins_dir);
+    /// @brief 扫描多个目录得到去重后的清单列表(同上,多目录版)
+    /// @details 各目录按序扫描;同一协议出现在多个目录时以后面的为准
+    ///          (与 load_all(const QStringList&) 一致)。
+    static QList<PluginManifest> scan_manifests_all(
+        const QStringList& plugins_dirs);
 
     mutable QReadWriteLock m_plugins_lock;    ///< 保护 m_plugins 与 m_known_manifests(GUI 增删,worker 查找)
     QMap<QString, PluginRuntime*> m_plugins;  ///< key: protocol_id
     QMap<QString, PluginManifest> m_known_manifests;  ///< protocol_id → 清单(供 restart_plugin 重建;start_plugin 成功时登记)
-    QString m_plugins_dir;            ///< 最近一次 load_all 的插件根目录(restart_all 重扫用)
+    QStringList m_plugins_dirs;     ///< 最近一次 load_all 的插件根目录(restart_all 重扫用)
     std::atomic<quint64> m_socket_seq{0};  ///< socket 名序号:每次 start_plugin 递增,重启窗口内新旧不撞名
     QList<PluginRuntime*> m_retired;  ///< stop_all 退役的运行时本体:重对象
                                       ///< (进程/socket)已在 stop_all 内释放,

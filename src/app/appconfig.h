@@ -1,8 +1,10 @@
 /// @file appconfig.h
-/// @brief 应用配置文件(config.ini,exe 同目录,Qt IniFormat)
+/// @brief 应用配置文件(config.ini,Qt IniFormat)
 /// @details 首次启动自动生成带注释模板;后续由本模块统一读写。
 ///          承载:更新检查地址、语言、串口/回放参数、显示过滤器等。
 ///          兼容旧注册表:仅在 config.ini 不存在且注册表有值时迁移一次。
+///          可写位置:通常为 exe 同目录;AppImage 内挂载点只读,改用
+///          用户配置/数据目录(见 writable_config_dir/writable_data_dir)。
 #ifndef BPLC_APPCONFIG_H
 #define BPLC_APPCONFIG_H
 
@@ -12,12 +14,40 @@
 #include <QFile>
 #include <QSet>
 #include <QByteArray>
+#include <QStandardPaths>
 
 namespace appcfg {
 
-/// @brief config.ini 完整路径(exe 同目录)
+/// @brief 是否运行在 AppImage 内(AppImage 运行时置 APPIMAGE 环境变量)
+inline bool is_appimage() {
+    return !qgetenv("APPIMAGE").isEmpty();
+}
+
+/// @brief 可写配置目录:AppImage 下用 XDG 配置目录(挂载点只读,写不进),
+///        其余保持 exe 同目录。返回空时调用方退回 exe 同目录。
+inline QString writable_config_dir() {
+    if (is_appimage()) {
+        const QString d = QStandardPaths::writableLocation(
+            QStandardPaths::AppConfigLocation);
+        if (!d.isEmpty()) return d;
+    }
+    return QCoreApplication::applicationDirPath();
+}
+
+/// @brief 可写数据目录:AppImage 下用 XDG 数据目录(挂载点只读,写不进),
+///        其余保持 exe 同目录。返回空时调用方退回 exe 同目录。
+inline QString writable_data_dir() {
+    if (is_appimage()) {
+        const QString d = QStandardPaths::writableLocation(
+            QStandardPaths::AppDataLocation);
+        if (!d.isEmpty()) return d;
+    }
+    return QCoreApplication::applicationDirPath();
+}
+
+/// @brief config.ini 完整路径(通常 exe 同目录;AppImage 下为用户配置目录)
 inline QString ini_path() {
-    return QCoreApplication::applicationDirPath() + QStringLiteral("/config.ini");
+    return writable_config_dir() + QStringLiteral("/config.ini");
 }
 
 /// @brief 配置文件读写句柄(IniFormat,UTF-8)
@@ -206,7 +236,7 @@ inline void ensure_default_file() {
         "backend=auto\n"
         "; Sentry DSN(backend=sentry 时上报用);留空则只本地落盘不上报\n"
         "dsn=\n"
-        "; 本地 dump 目录(留空=exe 同目录 crashpad_db)\n"
+        "; 本地 dump 目录(留空=程序同目录 crashpad_db,AppImage 下为用户数据目录)\n"
         "db_path=\n"
         "\n"
         "[plugin]\n"
@@ -320,6 +350,12 @@ inline QString crash_dsn() {
 }
 inline QString crash_db_path() {
     return settings().value(QStringLiteral("crash/db_path")).toString().trimmed();
+}
+
+/// @brief 崩溃数据库默认目录(配置留空时用):通常 exe 同目录 crashpad_db;
+///        AppImage 下为用户数据目录 crashpad_db(挂载点只读,写不进)
+inline QString default_crash_db_path() {
+    return writable_data_dir() + QStringLiteral("/crashpad_db");
 }
 
 // ---- plugin ----

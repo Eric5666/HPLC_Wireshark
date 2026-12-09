@@ -228,9 +228,45 @@ QList<PluginManifest> PluginManager::scan_manifests(const QString& plugins_dir) 
     return out;
 }
 
+QList<PluginManifest> PluginManager::scan_manifests_all(
+    const QStringList& plugins_dirs) {
+    QList<PluginManifest> out;
+    QSet<QString> seen_dirs;   // canonical 根目录去重
+    QSet<QString> seen_pids;   // 协议 id 去重:后面的目录优先
+    for (const QString& dir : plugins_dirs) {
+        if (dir.isEmpty()) continue;
+        QString canon = QFileInfo(dir).canonicalFilePath();
+        if (canon.isEmpty()) canon = QDir::cleanPath(dir);
+#ifdef Q_OS_WIN
+        canon = canon.toLower();
+#endif
+        if (seen_dirs.contains(canon)) continue;
+        seen_dirs.insert(canon);
+        for (const PluginManifest& m : scan_manifests(dir)) {
+            if (seen_pids.contains(m.protocol_id)) {
+                // 同一协议已在前面的目录出现:后面的为准,替换旧清单
+                for (int i = 0; i < out.size(); ++i) {
+                    if (out[i].protocol_id == m.protocol_id) {
+                        out[i] = m;
+                        break;
+                    }
+                }
+                continue;
+            }
+            seen_pids.insert(m.protocol_id);
+            out.append(m);
+        }
+    }
+    return out;
+}
+
 void PluginManager::load_all(const QString& plugins_dir) {
-    m_plugins_dir = plugins_dir;   // 记下根目录:restart_all 要按它重扫
-    const QList<PluginManifest> manifests = scan_manifests(plugins_dir);
+    load_all(QStringList() << plugins_dir);
+}
+
+void PluginManager::load_all(const QStringList& plugins_dirs) {
+    m_plugins_dirs = plugins_dirs;  // 记下根目录:restart_all 要按它重扫
+    const QList<PluginManifest> manifests = scan_manifests_all(plugins_dirs);
     for (const PluginManifest& m : manifests) {
         if (!m.enabled) {
             // 市场层已禁用(meta.json enabled=false):不只是"不重新拉起",
@@ -761,11 +797,11 @@ bool PluginManager::restart_plugin(const QString& protocol_id) {
             }
         }
     }
-    if (!found && !m_plugins_dir.isEmpty()) {
+    if (!found && !m_plugins_dirs.isEmpty()) {
         // 未登记:restart_all 会把 meta.json 禁用的插件摘出登记(徽标语义:
         // 不算"需重启")。用户之后在市场改回启用再单独重启时,按磁盘重扫找回
         // 清单,否则 restart_plugin 永远返回 false、插件无法恢复。
-        for (const PluginManifest& sm : scan_manifests(m_plugins_dir)) {
+        for (const PluginManifest& sm : scan_manifests_all(m_plugins_dirs)) {
             if (sm.protocol_id == protocol_id) {
                 m = sm;
                 found = true;
@@ -807,7 +843,8 @@ PluginRestartAllResult PluginManager::restart_all() {
     // 以磁盘为准重扫:只遍历 m_known_manifests 会漏掉"装好但从未启动过"或
     // "刚拷进目录还没 load_all" 的插件,一键重载对它们完全无效。
     QList<PluginManifest> manifests;
-    if (!m_plugins_dir.isEmpty()) manifests = scan_manifests(m_plugins_dir);
+    if (!m_plugins_dirs.isEmpty())
+        manifests = scan_manifests_all(m_plugins_dirs);
     if (manifests.isEmpty()) {
         // 没有记录根目录(或目录已空):退回登记清单,保持旧行为
         QReadLocker rl(&m_plugins_lock);

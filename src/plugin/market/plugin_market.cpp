@@ -4,6 +4,8 @@
 
 #include "plugin_market.h"
 
+#include "appconfig.h"
+
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -283,9 +285,10 @@ PluginMarket::PluginMarket(QObject* parent) : QObject(parent) {
 PluginMarket::~PluginMarket() = default;
 
 QString PluginMarket::default_install_dir() {
-    // 插件包总目录:主程序安装目录下的 plugins/ 子目录(与随程序分发的
+    // 插件包总目录:通常为主程序安装目录下的 plugins/ 子目录(与随程序分发的
     // 插件同目录,统一由 load_plugin_dirs 扫描;per-user 安装目录可写,无需 UAC)。
-    return QCoreApplication::applicationDirPath() + QStringLiteral("/plugins");
+    // AppImage 内挂载点只读,改用用户数据目录下的 plugins/(见 appcfg)。
+    return appcfg::writable_data_dir() + QStringLiteral("/plugins");
 }
 
 QString PluginMarket::default_feed_url() {
