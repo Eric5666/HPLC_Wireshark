@@ -2,14 +2,14 @@
   "updates": {
     "linux": {
       "changelog": "Windows 安装器修复：卸载段丢失导致装完即自毁、卸载器不可用的缺陷修复；向导语言跟随系统，中文文件名手册进包<br/>Linux 新增 AppImage 单文件镜像，压缩包剔除系统库并收齐 xcb/wayland 依赖<br/>启动日志版本号与工程版本统一",
-      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.2.2/BPLC_STA_Monitor_v2.2.2_linux_x86_64.tar.gz",
-      "latest-version": "2.2.2",
+      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.2.3/BPLC_STA_Monitor_v2.2.3_linux_x86_64.tar.gz",
+      "latest-version": "2.2.3",
       "mandatory-update": false
     },
     "windows": {
       "changelog": "Windows 安装器修复：卸载段丢失导致装完即自毁、卸载器不可用的缺陷修复；向导语言跟随系统，中文文件名手册进包<br/>Linux 新增 AppImage 单文件镜像，压缩包剔除系统库并收齐 xcb/wayland 依赖<br/>启动日志版本号与工程版本统一",
-      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.2.2/BPLC_STA_Monitor_Setup_v2.2.2.exe",
-      "latest-version": "2.2.2",
+      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.2.3/BPLC_STA_Monitor_Setup_v2.2.3.exe",
+      "latest-version": "2.2.3",
       "mandatory-update": false
     }
   }
