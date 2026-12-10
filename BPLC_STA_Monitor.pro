@@ -18,7 +18,7 @@ QMAKE_CFLAGS += -Wno-type-limits
 
 # Windows 资源:exe 文件图标 + 程序版本信息
 RC_ICONS = icons/app.ico
-VERSION = 2.2.2
+VERSION = 2.2.3
 # 程序版本号唯一来源:VERSION;编译宏 APP_VERSION_STRING 供 main.cpp(启动日志
 # 与 applicationVersion)与 mainwindow.cpp(窗口标题/关于/更新检查)共用,
 # 勿再各处硬编码版本号。

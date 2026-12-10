@@ -1,13 +1,13 @@
 {
   "updates": {
     "linux": {
-      "changelog": "GW_2026 选择确认帧接收状态标红修复：按接收物理块个数覆盖的接收状态位图判定，任一块 CRC 未过即整行标红（原判据仅位图全 0 且块数≥2，单块失败与多块部分失败漏标）<br/>质量门禁：pb-crc-red 探针新增 10 条 ACK 行色用例，协议回归九个作业全绿",
+      "changelog": "Windows 安装器修复：卸载段丢失导致装完即自毁、卸载器不可用的缺陷修复；向导语言跟随系统，中文文件名手册进包<br/>Linux 新增 AppImage 单文件镜像，压缩包剔除系统库并收齐 xcb/wayland 依赖<br/>启动日志版本号与工程版本统一",
       "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.2.2/BPLC_STA_Monitor_v2.2.2_linux_x86_64.tar.gz",
       "latest-version": "2.2.2",
       "mandatory-update": false
     },
     "windows": {
-      "changelog": "GW_2026 选择确认帧接收状态标红修复：按接收物理块个数覆盖的接收状态位图判定，任一块 CRC 未过即整行标红（原判据仅位图全 0 且块数≥2，单块失败与多块部分失败漏标）<br/>质量门禁：pb-crc-red 探针新增 10 条 ACK 行色用例，协议回归九个作业全绿",
+      "changelog": "Windows 安装器修复：卸载段丢失导致装完即自毁、卸载器不可用的缺陷修复；向导语言跟随系统，中文文件名手册进包<br/>Linux 新增 AppImage 单文件镜像，压缩包剔除系统库并收齐 xcb/wayland 依赖<br/>启动日志版本号与工程版本统一",
       "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.2.2/BPLC_STA_Monitor_Setup_v2.2.2.exe",
       "latest-version": "2.2.2",
       "mandatory-update": false
