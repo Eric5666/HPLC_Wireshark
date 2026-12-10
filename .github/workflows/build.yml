@@ -138,6 +138,32 @@ jobs:
           fi
           echo "冒烟通过:无启动期崩溃"
 
+      - name: 冒烟:静默安装→断言产物→静默卸载→断言目录清空
+        shell: bash
+        env:
+          # MSYS/Git Bash 会把裸 /S 转成 S:/(盘符),静默开关传给安装器就废了
+          MSYS_NO_PATHCONV: 1
+          MSYS2_ARG_CONV_EXCL: '*'
+        run: |
+          set -e
+          SETUP=$(ls dist/BPLC_STA_Monitor_Setup_v*.exe | head -1)
+          echo "setup=$SETUP"
+          # per-user 静默安装(无需管理员;CI runner 用户即当前用户)
+          ./"$SETUP" /S
+          INST="$LOCALAPPDATA/Programs/BPLC_STA_Monitor"
+          ls "$INST/BPLC_STA_Monitor.exe" "$INST/uninstall.exe"
+          # 中文文档与英文文档都必须进包(File 通配漏非 ASCII 名是历史坑)
+          ls "$INST/docs/BPLC_STA_Monitor使用说明书.pdf" "$INST/docs/BPLC_STA_Monitor_User_Manual_EN.pdf"
+          # 静默卸载后目录应整体清空
+          "$INST/uninstall.exe" /S
+          sleep 5
+          if [ -d "$INST" ]; then
+            echo "::error::卸载后目录残留:"
+            find "$INST"
+            exit 1
+          fi
+          echo "冒烟通过:安装→卸载闭环正常"
+
       - name: 上传 Windows 安装包(仅手动触发时,供取包验证)
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v6

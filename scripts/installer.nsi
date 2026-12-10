@@ -1,14 +1,17 @@
 ﻿; BPLC STA Monitor 安装器(NSIS 3.x)
 ; 特性:关闭运行中的程序 → 覆盖安装 → 开始菜单/桌面快捷方式 → 卸载器 → 界面语言跟随系统(中/英文)
-; 用法:makensis /DVERSION=1.0.1 /DSRC=release\app installer.nsi
-;       产物 BPLC_STA_Monitor_Setup_v<VERSION>.exe
+; 用法:makensis /DVERSION=1.0.1 /DSRC=..\release installer.nsi
+;       (SRC 相对路径以本 .nsi 所在目录为基;产物 BPLC_STA_Monitor_Setup_v<VERSION>.exe)
 ;
 ; [修正] 来源分支 fix/nsis-installer-lang-select 的逻辑:
 ;   1) System::Call 返回值落在 $0，原脚本误读 $R0(未赋值恒 0)，改为 IntOp $R1 $0 & 1023;
-;   2) 语言口径改为「中文系统 → 简体中文，其余(英/法/德/日…) → 英文」。
+; 中文系统(含繁体 zh-TW/zh-HK/zh-MO)一律简体中文,其余(英/法/德/日…) → 英文
+; [口径] 主语言 ID = GetUserDefaultUILanguage() & 0x3FF,==4 即中文族(简繁主 ID 同为 4)
 
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
+!include "StrFunc.nsh"
+${StrStr}
 
 !ifndef VERSION
   !define VERSION "1.0.1"
@@ -46,11 +49,6 @@ BrandingText "BPLC STA Monitor"
 ; 自定义文字按语言两套:语言选定后自动取对应文字
 LangString SEC_MAIN_NAME ${LANG_SIMPCHINESE} "主程序"
 LangString SEC_MAIN_NAME ${LANG_ENGLISH} "Main Program"
-LangString UNINSTALL_SHORTCUT ${LANG_SIMPCHINESE} "卸载"
-LangString UNINSTALL_SHORTCUT ${LANG_ENGLISH} "Uninstall"
-; [补充] 卸载段名也本地化(原分支 Section "Uninstall" 写死英文,中文卸载页会露英文)
-LangString UNINST_SECTION_NAME ${LANG_SIMPCHINESE} "卸载"
-LangString UNINST_SECTION_NAME ${LANG_ENGLISH} "Uninstall"
 
 ; 按系统界面语言选安装语言:中文系统用简体中文,其余(英/法/德/日…)用英文;不弹选择框
 !macro SET_LANG_FROM_SYSTEM
@@ -62,6 +60,8 @@ LangString UNINST_SECTION_NAME ${LANG_ENGLISH} "Uninstall"
     StrCpy $LANGUAGE ${LANG_ENGLISH}
   ${EndIf}
 !macroend
+; 说明: 主语言 ID==4 覆盖全部中文 locale(zh-CN 0x0804/zh-SG 0x1004/zh-TW 0x0404/
+; zh-HK 0x0c04/zh-MO 0x1404),即繁体用户也会看到简体 —— 这是本安装器的既定口径
 
 ; 卸载运行中的程序(先尝试优雅退出;失败强制结束)
 Function .onInit
@@ -70,7 +70,10 @@ Function .onInit
   nsExec::ExecToStack 'tasklist /FI "IMAGENAME eq BPLC_STA_Monitor.exe" /NH'
   Pop $0
   Pop $1
-  ${If} $1 != ""
+  ; tasklist 无匹配时会输出本地化提示行("没有运行的任务…" / "INFO: No tasks…"),
+  ; 不能用非空判断,必须用 StrStr 找进程名本身
+  ${StrStr} $2 "$1" "BPLC_STA_Monitor.exe"
+  ${If} $2 != ""
     nsExec::Exec 'taskkill /IM BPLC_STA_Monitor.exe /F'
     Sleep 500
   ${EndIf}
@@ -126,7 +129,10 @@ Section "$(SEC_MAIN_NAME)" SEC_MAIN
   CreateDirectory "$SMPROGRAMS\BPLC STA Monitor"
   CreateShortcut "$SMPROGRAMS\BPLC STA Monitor\BPLC STA Monitor.lnk" \
     "$INSTDIR\BPLC_STA_Monitor.exe" "" "$INSTDIR\BPLC_STA_Monitor.exe" 0
-  CreateShortcut "$SMPROGRAMS\BPLC STA Monitor\$(UNINSTALL_SHORTCUT).lnk" \
+  ; 卸载快捷方式固定英文名 Uninstall.lnk:不随安装语言变化,避免中英两机升级后残留两个;
+  ; 兼容旧版:先删历史中文"卸载.lnk"(本分支早期版本创建过)
+  Delete "$SMPROGRAMS\BPLC STA Monitor\卸载.lnk"
+  CreateShortcut "$SMPROGRAMS\BPLC STA Monitor\Uninstall.lnk" \
     "$INSTDIR\uninstall.exe"
   CreateShortcut "$DESKTOP\BPLC STA Monitor.lnk" \
     "$INSTDIR\BPLC_STA_Monitor.exe" "" "$INSTDIR\BPLC_STA_Monitor.exe" 0
@@ -137,7 +143,7 @@ Function un.onInit
   !insertmacro SET_LANG_FROM_SYSTEM
 FunctionEnd
 
-Section "$(UNINST_SECTION_NAME)"
+Section "un.Uninstall"
   nsExec::Exec 'taskkill /IM BPLC_STA_Monitor.exe /F'
   Sleep 300
   Delete "$DESKTOP\BPLC STA Monitor.lnk"
