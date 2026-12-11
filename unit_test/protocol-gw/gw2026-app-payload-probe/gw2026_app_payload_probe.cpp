@@ -1,13 +1,16 @@
 // gw2026_app_payload_probe.cpp
 // GW_2026 应用层按规约解析回归(HDC2.0-4.3 §5.2-§5.12):
-//   0x0001-0x0004/0x0006/0x0008/0x0011-0x0013/0x0030-0x0036/0x0040/0x0041/0x00A1-0x00A3。
+//   0x0001-0x0004/0x0006/0x0008/0x0011-0x0013/0x0030-0x0036/0x0040/0x0041/0x00A1-0x00A3,
+//   以及转发数据的 DL/T 645 / DL/T 698.45 帧校验(前导 FE、规约类型与实际帧结构比对)。
 // 输入 vectors.txt(gen_vectors.py 生成,与 Lua 探针 unit_test/wireshark-lua/gw2026-app-payload-probe 共用),
 // 每条向量构造 16B MSDU 头 + APP_BASE + 载荷 + MSDU CRC32,经 GW_2026_MsduParser::parse 后:
-//   ① 把 APP 节点(PortNum/PacketID/安全机制/PacketCtrWord 之后)按「缩进 名 = 值 @载荷偏移+长度」
-//      输出,与 golden.txt 逐行比对(Lua 探针比对同一份 golden ⇒ 两边节点名/值/高亮范围一致);
-//   ② ok: 向量无回退节点、全部节点高亮范围落在载荷内;
-//      bad:/sec: 向量只有「(回退为原文)」+ Payload 两个节点,且两者 rel_start=载荷起点、rel_len=载荷长度;
-//      crc: 向量 MSDU CRC32 FAIL ⇒ 字段树只留 CRC 证据节点(msdu_crc_gate 现状);
+//   ① 把 APP 节点(PortNum/PacketID/安全机制/PacketCtrWord 之后)按「缩进 名 = 值 @载荷偏移+长度[ [ERR]]」
+//      输出(标红节点 severity=3 行尾加 [ERR];APP 头 PortNum 标红时首行输出「(APP PortNum) [ERR]」),
+//      与 golden.txt 逐行比对(Lua 探针比对同一份 golden ⇒ 两边节点名/值/高亮范围/标红一致);
+//   ② 全部向量:每个节点的高亮范围在载荷实际长度之内,且不越出最近一个带范围的祖先节点;
+//      ok: 无回退、无标红;bad: 无整体回退、至少一个标红节点(用户 2026-12-11 规则:局部 hex + 标红);
+//      short:/sec: 整体回退(实际 < 报文头长度 / 安全机制非明文)只有「(回退为原文)」+ Payload 两个节点,
+//      两者 rel_start=载荷起点、rel_len=载荷长度;crc: MSDU CRC32 FAIL ⇒ 字段树只留 CRC 证据节点;
 //   ③ 英文界面(trl::set_enabled(true))再跑一遍,与 golden_en.txt 比对(Lua 以 HPLC_RF_LANG=en 比对同一份)。
 // 用法: gw2026_app_payload_probe <vectors.txt> <golden.txt> <golden_en.txt> [--write-golden]
 #include <cstdio>
@@ -76,20 +79,38 @@ static void dump(const QVector<MsduFieldNode>& nodes, int depth, QStringList& ou
         const QString name = is_payload_name(n.name) ? QStringLiteral("Payload") : n.name;
         const QString rng = n.rel_start < 0 ? QStringLiteral("-")
             : QStringLiteral("%1+%2").arg(n.rel_start - kPayloadStart).arg(n.rel_len);
-        out << QStringLiteral("%1%2 = %3 @%4").arg(QString(depth * 2, QChar(' '))).arg(name).arg(n.value).arg(rng);
+        out << QStringLiteral("%1%2 = %3 @%4%5").arg(QString(depth * 2, QChar(' '))).arg(name).arg(n.value).arg(rng)
+                   .arg(n.severity >= 3 ? QStringLiteral(" [ERR]") : QString());
         dump(n.children, depth + 1, out);
     }
 }
 
-static bool all_in_range(const QVector<MsduFieldNode>& nodes, int len) {
+/// 每个节点的范围在 [lo, hi) 内(lo/hi 初值 = 载荷 [0, len),带范围的节点收紧为其子节点的父范围)
+static bool all_in_range(const QVector<MsduFieldNode>& nodes, int lo, int hi, QString* bad = nullptr) {
     for (const MsduFieldNode& n : nodes) {
+        int clo = lo, chi = hi;
         if (n.rel_start >= 0) {
             const int s = n.rel_start - kPayloadStart;
-            if (s < 0 || n.rel_len <= 0 || s + n.rel_len > len) return false;
+            if (s < lo || n.rel_len <= 0 || s + n.rel_len > hi) {
+                if (bad) *bad = QStringLiteral("%1 @%2+%3 越出 [%4,%5)").arg(n.name).arg(s).arg(n.rel_len).arg(lo).arg(hi);
+                return false;
+            }
+            clo = s; chi = s + n.rel_len;
         }
-        if (!all_in_range(n.children, len)) return false;
+        if (!all_in_range(n.children, clo, chi, bad)) return false;
     }
     return true;
+}
+static int count_err(const QVector<MsduFieldNode>& nodes) {
+    int k = 0;
+    for (const MsduFieldNode& n : nodes) k += (n.severity >= 3 ? 1 : 0) + count_err(n.children);
+    return k;
+}
+/// APP 头 4 节点中 PortNum 标红 ⇒ golden 首行「(APP PortNum) [ERR]」(Lua 同口径)
+static bool port_err(const MsduFieldNode& app) {
+    for (int i = 0; i < 4 && i < app.children.size(); ++i)
+        if (app.children[i].name.startsWith(QStringLiteral("PortNum")) && app.children[i].severity >= 3) return true;
+    return false;
 }
 
 static const MsduFieldNode* find_app(const QVector<MsduFieldNode>& tree) {
@@ -133,6 +154,7 @@ int main(int argc, char** argv) {
             trl::set_enabled(false);
             actual_en << QStringLiteral("## %1").arg(v.tag);
             if (const MsduFieldNode* an = find_app(me.tree)) {
+                if (port_err(*an)) actual_en << QStringLiteral("(APP PortNum) [ERR]");
                 QVector<MsduFieldNode> body;
                 for (int i = 4; i < an->children.size(); ++i) body.append(an->children[i]);
                 dump(body, 0, actual_en);
@@ -155,16 +177,25 @@ int main(int argc, char** argv) {
         QVector<MsduFieldNode> body;
         for (int i = 4; i < app_node->children.size(); ++i) body.append(app_node->children[i]);
         actual << QStringLiteral("## %1").arg(v.tag);
+        const bool perr = port_err(*app_node);
+        if (perr) actual << QStringLiteral("(APP PortNum) [ERR]");
         dump(body, 0, actual);
         const int len = v.body.size();
         const bool fallback = !body.isEmpty() && body[0].name == QStringLiteral("(回退为原文)");
+        QString why;
+        check(v.tag + QStringLiteral(" 全部节点高亮范围在载荷/父节点内"), all_in_range(body, 0, len, &why));
+        if (!why.isEmpty()) std::printf("    %s\n", why.toUtf8().constData());
+        const int nerr = count_err(body) + (perr ? 1 : 0);
         if (v.tag.startsWith(QStringLiteral("ok:"))) {
             ok_ids.insert(bid);
             check(v.tag + QStringLiteral(" 按规约解析(无回退)"), !body.isEmpty() && !fallback);
-            check(v.tag + QStringLiteral(" 高亮范围全在载荷内"), all_in_range(body, len));
+            check(v.tag + QStringLiteral(" 无标红节点"), nerr == 0);
             check(v.tag + QStringLiteral(" 首节点为协议版本号或协议类型"),
                   !body.isEmpty() && (body[0].name == QStringLiteral("协议版本号 [6b]")
                                       || body[0].name == QStringLiteral("协议类型")));
+        } else if (v.tag.startsWith(QStringLiteral("bad:"))) {
+            check(v.tag + QStringLiteral(" 不整体回退(局部 hex)"), !body.isEmpty() && !fallback);
+            check(v.tag + QStringLiteral(" 至少一个标红节点"), nerr > 0);
         } else {
             check(v.tag + QStringLiteral(" 回退原因节点"), fallback && !body[0].value.isEmpty());
             check(v.tag + QStringLiteral(" 回退只留原因 + Payload"), body.size() == 2);

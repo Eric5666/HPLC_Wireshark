@@ -54,7 +54,7 @@ static void test_counts() {
     {   // 字段节点:children 计数 0xFFFFFFFF
         QByteArray buf;
         QDataStream w(&buf, QIODevice::WriteOnly);
-        w << quint32(0) << quint32(0) << qint32(0) << qint32(1) << quint32(0xFFFFFFFFu);
+        w << quint32(0) << quint32(0) << qint32(0) << qint32(1) << quint8(0) << quint32(0xFFFFFFFFu);
         QDataStream r(buf);
         MsduFieldNode n;
         pser::read_field_node(r, n, table);
@@ -152,7 +152,7 @@ static void test_depth() {
         QByteArray buf;
         QDataStream w(&buf, QIODevice::WriteOnly);
         for (int i = 0; i < levels; ++i)
-            w << quint32(0) << quint32(0) << qint32(0) << qint32(1)
+            w << quint32(0) << quint32(0) << qint32(0) << qint32(1) << quint8(0)   // v22 severity
               << quint32(i + 1 < levels ? 1 : 0);
         return buf;
     };

@@ -2,7 +2,9 @@
 """生成 gw2026-app-payload-probe 的测试向量 vectors.txt(C++ 探针与 Lua 探针共用)。
 
 每行: 标签|PacketID(hex)|端口(hex)|MSDU 原始源 TEI|原始目的 TEI|crc(ok/bad)|应用层载荷 hex(APP_BASE 4B 之后)
-载荷按 HDC2.0-4.3 表3-40 逐字节构造;非法帧(bad:/sec:/crc:)验证回退原文 hex。
+载荷按 HDC2.0-4.3 表3-40 逐字节构造;转发数据按 DL/T 645 / DL/T 698.45 帧构造(CS / CRC-16/PPP 现算)。
+标签前缀:ok: 合法(无标红);bad: 非法但实际 ≥ 报文头长度(局部 hex + 标红);
+short: 实际 < 报文头长度(整体回退);sec: 安全机制非明文(整体回退);crc: MSDU CRC32 错(门控)。
 用法: python3 gen_vectors.py > vectors.txt
 """
 
@@ -23,7 +25,40 @@ def proto_len(proto, dlen):
 
 MAC_A = [0x11, 0x22, 0x33, 0x44, 0x55, 0x66]
 MAC_B = [0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6]
-F645 = [0x68, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x68, 0x11, 0x04, 0x33, 0x33, 0x34, 0x33, 0xB4, 0x16]
+
+
+def f645(addr, ctrl, data, cs_delta=0, l_delta=0, end=0x16):
+    """DL/T 645 帧:68 A0-A5 68 C L DATA CS 16;CS = 第一个 68 至 CS 前字节和 mod 256"""
+    b = [0x68] + addr + [0x68, ctrl, (len(data) + l_delta) & 0xFF] + data
+    return b + [(sum(b) + cs_delta) & 0xFF, end]
+
+
+def fcs16(bs):
+    """DL/T 698.45 HCS/FCS:CRC-16/PPP(反射多项式 0x8408,初值 0xFFFF,取反)"""
+    fcs = 0xFFFF
+    for x in bs:
+        fcs ^= x
+        for _ in range(8):
+            fcs = (fcs >> 1) ^ 0x8408 if fcs & 1 else fcs >> 1
+    return (~fcs) & 0xFFFF
+
+
+def f698(ctrl, sa, apdu, ca=0x00, logic=0, atype=0, hcs_delta=0, fcs_delta=0):
+    """DL/T 698.45 帧:68 L(2) C AF SA CA HCS(2) APDU FCS(2) 16;L = 68 与 16 之外的字节数"""
+    af = ((len(sa) - 1) & 0x0F) | ((logic & 3) << 4) | ((atype & 3) << 6)
+    ln = 2 + 1 + 1 + len(sa) + 1 + 2 + len(apdu) + 2
+    head = le(ln, 2) + [ctrl, af] + sa + [ca]
+    hcs = (fcs16(head) + hcs_delta) & 0xFFFF
+    body = head + le(hcs, 2) + apdu
+    fcs = (fcs16(body) + fcs_delta) & 0xFFFF
+    return [0x68] + body + le(fcs, 2) + [0x16]
+
+
+ADDR = [0x11, 0x11, 0x11, 0x11, 0x11, 0x11]
+F645 = f645(ADDR, 0x11, [0x33, 0x33, 0x34, 0x33])                  # 645-2007 读数据 DI 00 01 00 00(+33H)
+F645_B = f645([0x12, 0x34, 0x56, 0x78, 0x90, 0x00], 0x11, [0x33, 0x34, 0x34, 0x35])
+F645_97 = f645(ADDR, 0x01, [0x43, 0xC3])                            # 645-1997 读数据 DI 9010(+33H)
+F698 = f698(0x43, [0x01, 0x02, 0x03, 0x04, 0x05, 0x06], [0x05, 0x01, 0x00, 0x40, 0x01, 0x02, 0x00, 0x00])
 V = []
 
 
@@ -40,8 +75,8 @@ add("bad:0x0001 数据长度大于剩余", 0x0001, 0x11, 1, 5, head(8, 0) + prot
 add("bad:0x0001 下行重试标志非0", 0x0001, 0x11, 1, 5, head(8, 0x3) + mr_down[2:])
 add("ok:0x0002 下行 表3", 0x0002, 0x11, 1, 5, mr_down)
 add("bad:0x0002 协议版本号2", 0x0002, 0x11, 1, 5, head(8, 0, ver=2) + mr_down[2:])
-add("ok:0x0003 下行 表3 并发", 0x0003, 0x11, 1, 5, head(8, 0xB) + proto_len(3, 4) + le(7, 2) + [20, 5] + [0xAA, 0xBB, 0xCC, 0xDD])
-add("ok:0x0003 上行 表4 并发", 0x0003, 0x11, 5, 1, head(8, 0) + proto_len(3, 4) + le(7, 2) + le(0x0003, 2) + [0xAA, 0xBB, 0xCC, 0xDD])
+add("ok:0x0003 下行 表3 并发 透明传输", 0x0003, 0x11, 1, 5, head(8, 0xB) + proto_len(0, 4) + le(7, 2) + [20, 5] + [0xAA, 0xBB, 0xCC, 0xDD])
+add("ok:0x0003 上行 表4 并发 698 正确", 0x0003, 0x11, 5, 1, head(8, 0) + proto_len(3, len(F698)) + le(7, 2) + le(0x0003, 2) + F698)
 add("bad:0x0003 无法判定方向", 0x0003, 0x11, 5, 6, head(8, 0) + proto_len(3, 4) + le(7, 2) + le(0x0003, 2) + [0xAA, 0xBB, 0xCC, 0xDD])
 add("bad:0x0003 上行应答状态非0", 0x0003, 0x11, 5, 1, head(8, 0x2) + proto_len(3, 0) + le(7, 2) + le(0, 2))
 
@@ -79,7 +114,7 @@ reg_up = head(36, 0) + [2, 1] + MAC_A + MAC_B + le(9, 4) + [0] * 4 + MAC_B + MAC
 reg_up += [0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 2, 0x31] + [0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 3, 0x02]
 add("ok:0x0011 上行 表7+图11", 0x0011, 0x11, 5, 1, reg_up)
 add("bad:0x0011 上行电表数量与长度不符", 0x0011, 0x11, 5, 1, reg_up[:2] + [3] + reg_up[3:])
-add("bad:0x0011 报文头长度8", 0x0011, 0x11, 1, 5, head(8, 0) + [0] * 6)
+add("short:0x0011 报文头长度8 实际不足20", 0x0011, 0x11, 1, 5, head(8, 0) + [0] * 6)
 add("ok:0x0012 下行 表5", 0x0012, 0x11, 1, 0xFFF, head(8, 0x2) + [0, 0] + le(3, 4))
 add("bad:0x0012 注册参数0", 0x0012, 0x11, 1, 0xFFF, head(8, 0x0) + [0, 0] + le(3, 4))
 add("ok:0x0013 下行 表8", 0x0013, 0x11, 1, 0xFFF, head(8, 0) + [0, 0] + le(4, 4))
@@ -109,7 +144,7 @@ f3762 = [0x68, 0x0F, 0x00, 0x41, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x01,
 add("ok:0x0040 表39", 0x0040, 0x11, 5, 1, [0] + le(len(f3762), 2) + f3762)
 add("bad:0x0040 报文长度不符", 0x0040, 0x11, 5, 1, [0] + le(len(f3762) + 1, 2) + f3762)
 add("ok:0x0041 表40", 0x0041, 0x11, 5, 1, [0, 0x01] + le(9600, 4) + [0] * 4 + le(len(F645), 2) + F645)
-add("bad:0x0041 不足12字节", 0x0041, 0x11, 5, 1, [0, 0x01] + le(9600, 4) + [0] * 2)
+add("short:0x0041 不足12字节", 0x0041, 0x11, 5, 1, [0, 0x01] + le(9600, 4) + [0] * 2)
 
 # ---- 0x00A1 台区户变关系识别(表28-35,hlen=12) ----
 def area(dir_, start, phase, feature, ctype, data, seq=0x0021, mac=MAC_A):
@@ -142,6 +177,27 @@ def pts(dlen, data):
 
 add("ok:0x00A3 下行 表36", 0x00A3, 0x11, 1, 0xFFF, pts(len(ts_data), ts_data))
 add("bad:0x00A3 转发数据长度不符", 0x00A3, 0x11, 1, 0xFFF, pts(len(ts_data) - 1, ts_data))
+
+# ---- 用户 2026-12-11 新规则补充:长度声明/报文头/方向/转发数据 645·698 ----
+add("bad:0x0006 转发数据长度小于剩余(尾部多余)", 0x0006, 0x11, 1, 5, head(4, 0) + proto_len(2, len(F645)) + F645 + [0xEE, 0xEF])
+add("short:0x0008 实际不足报文头12", 0x0008, 0x11, 5, 1, ev(1, 1, 2, [])[:9])
+add("bad:0x0011 报文头长度10 实际够长", 0x0011, 0x11, 1, 5, head(10, 0) + [0, 0] + le(9, 4) + MAC_A + MAC_B)
+add("bad:0x0001 版本号3+长度大于剩余", 0x0001, 0x11, 1, 5, head(8, 0, ver=3) + proto_len(2, 30) + le(1, 2) + [10, 0] + F645)
+add("ok:0x0001 下行 645-1997 帧", 0x0001, 0x11, 1, 5, head(8, 0) + proto_len(2, len(F645_97)) + le(2, 2) + [10, 0] + F645_97)
+add("ok:0x0001 下行 645 前导FE×4", 0x0001, 0x11, 1, 5, head(8, 0) + proto_len(2, 4 + len(F645)) + le(3, 2) + [10, 0] + [0xFE] * 4 + F645)
+add("ok:0x0002 上行 698 前导FE×7", 0x0002, 0x11, 5, 1, head(8, 0) + proto_len(3, 7 + len(F698)) + le(4, 2) + [0, 0x01] + [0xFE] * 7 + F698)
+add("ok:0x0003 下行 并发 645 两帧", 0x0003, 0x11, 1, 5, head(8, 0x3) + proto_len(2, len(F645) + 2 + len(F645_B)) + le(5, 2) + [20, 5] + F645 + [0xFE, 0xFE] + F645_B)
+add("bad:0x0001 645 CS 错", 0x0001, 0x11, 1, 5, head(8, 0) + proto_len(2, len(F645)) + le(6, 2) + [10, 0] + f645(ADDR, 0x11, [0x33, 0x33, 0x34, 0x33], cs_delta=1))
+add("bad:0x0001 645 L 大于实际", 0x0001, 0x11, 1, 5, head(8, 0) + proto_len(2, len(F645)) + le(7, 2) + [10, 0] + f645(ADDR, 0x11, [0x33, 0x33, 0x34, 0x33], l_delta=5))
+add("bad:0x0006 645 结束符错", 0x0006, 0x11, 1, 5, head(4, 0) + proto_len(2, len(F645)) + f645(ADDR, 0x11, [0x33, 0x33, 0x34, 0x33], end=0x17))
+add("bad:0x0003 上行 698 HCS 错", 0x0003, 0x11, 5, 1, head(8, 0) + proto_len(3, len(F698)) + le(8, 2) + le(0, 2) + f698(0x43, [0x01, 0x02, 0x03, 0x04, 0x05, 0x06], [0x05, 0x01, 0x00, 0x40, 0x01, 0x02, 0x00, 0x00], hcs_delta=1))
+add("bad:0x0003 上行 698 FCS 错", 0x0003, 0x11, 5, 1, head(8, 0) + proto_len(3, len(F698)) + le(9, 2) + le(0, 2) + f698(0x43, [0x01, 0x02, 0x03, 0x04, 0x05, 0x06], [0x05, 0x01, 0x00, 0x40, 0x01, 0x02, 0x00, 0x00], fcs_delta=1))
+add("bad:0x0006 声明645 实际698", 0x0006, 0x11, 1, 5, head(4, 0) + proto_len(2, len(F698)) + F698)
+add("bad:0x0001 声明698 实际645 带FE", 0x0001, 0x11, 1, 5, head(8, 0) + proto_len(3, 2 + len(F645)) + le(10, 2) + [10, 0] + [0xFE, 0xFE] + F645)
+add("bad:0x0006 声明645 无法识别", 0x0006, 0x11, 1, 5, head(4, 0) + proto_len(2, 6) + [0x01, 0x02, 0x03, 0x04, 0x05, 0x06])
+add("bad:0x0006 645 帧后多出字节", 0x0006, 0x11, 1, 5, head(4, 0) + proto_len(2, len(F645) + 3) + F645 + [0x01, 0x02, 0x03])
+add("ok:0x0006 透明传输(645 帧不识别)", 0x0006, 0x11, 1, 5, head(4, 0) + proto_len(0, len(F645)) + F645)
+add("ok:0x0041 透传 645 帧(协议类型仅透明传输)", 0x0041, 0x11, 5, 1, [0, 0x01] + le(2400, 4) + [0] * 4 + le(len(F645_97), 2) + F645_97)
 
 print("# gw2026-app-payload-probe 测试向量(gen_vectors.py 生成,勿手改)")
 print("# 标签|PacketID|端口|原始源TEI|原始目的TEI|crc|应用层载荷hex")

@@ -173,13 +173,13 @@ p_protocol_gw_gw2026_app_fieldtrees_probe() {   # GW_2026 应用层字段树(7 �
     [ -x "$B" ] || B="$B.exe"
     run gw2026-app-fieldtrees 120 "$B" && has "RESULT: ALL PASS"
 }
-p_protocol_gw_gw2026_app_payload_probe() {   # HDC2.0-4.3 §5.2-§5.12 按规约解析 + 非法帧回退 hex(与 Lua 共用 golden)
+p_protocol_gw_gw2026_app_payload_probe() {   # HDC2.0-4.3 §5.2-§5.12 按规约解析 + 非法字段标红/局部 hex + 645/698 转发帧校验(与 Lua 共用 golden)
     build protocol-gw/gw2026-app-payload-probe || return 1
     local D="$UT/protocol-gw/gw2026-app-payload-probe"
     local B="$D/build/gw2026_app_payload_probe"
     [ -x "$B" ] || B="$B.exe"
     (cd "$D" && run gw2026-app-payload 120 "$B" vectors.txt golden.txt golden_en.txt) \
-        && OUT="$LOGD/gw2026-app-payload.out" && has "RESULT: ALL PASS (324 checks)"
+        && OUT="$LOGD/gw2026-app-payload.out" && has "RESULT: ALL PASS (425 checks)"
 }
 
 # ---- protocol-nw ----

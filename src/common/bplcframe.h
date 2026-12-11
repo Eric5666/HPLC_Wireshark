@@ -237,6 +237,7 @@ struct MsduFieldNode {
     QVector<MsduFieldNode> children;  ///< 子字段(分组/数组条目)
     int           rel_start; ///< 相对 msdu_body 的起始字节(-1=无对应字节,如分组头)
     int           rel_len;   ///< 覆盖字节数
+    quint8        severity = 0;  ///< 0=无 1=提示 2=警告 3=错误(标红,仅影响前景色;与 DissectField::severity 同语义)
 
     MsduFieldNode() : rel_start(-1), rel_len(0) {}
 };

@@ -40,3 +40,4 @@ cd build/run && ../golden/golden --record ../.. && git rm ../../v<旧版本>_n*.
 再生字节也全部不同（README 记为"已过期"）。2026-11 起改为按 `block_version` 命名并重录 v20、
 删除 v3 文件，同时加 `--check` 模式接入 CI。
 2026-12-06：`block_version` 升到 21（`MsduInfo::business_id` u8→u16）后重录 v21、删除 v20 文件。
+2026-12-11：`block_version` 升到 22（`MsduFieldNode::severity` 字段标红标志，GW_2026 应用层非法字段）后重录 v22、删除 v21 文件；合成条目每 4 条带一个 severity=3 节点，覆盖标红往返。

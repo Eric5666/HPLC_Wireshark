@@ -3,7 +3,9 @@
 --   读 C++ 探针共用的 vectors.txt 构造 SOF 帧 → 跑 gw.dissector → 记录 APP 控制字之后的
 --   app_spec_item / app_spec_group / app_payload 树项(含层级与字节范围)→ 生成与 C++ 探针同格式的
 --   「缩进 名 = 值 @载荷偏移+长度」行 → 与 golden.txt 逐行比对。另断言:
---   ok: 无回退节点且范围全在载荷内;bad:/sec: 只有回退原因 + 应用层载荷,两者范围 = 整个载荷;
+--   全部向量:每个节点范围在载荷实际长度之内且不越出最近一个带范围的祖先节点;
+--   ok: 无回退、无标红(expert);bad: 无整体回退、至少一个标红(add_expert_info PI_ERROR,行尾 [ERR]);
+--   short:/sec: 只有回退原因 + 应用层载荷,两者范围 = 整个载荷;端口号标红 ⇒ 首行「(APP PortNum) [ERR]」;
 --   crc: Lua 侧不门控(ICV 校验失败仍解析,与现状一致),只断言 ICV 校验不通过。
 -- 运行: lua gw2026_app_payload_probe.lua <plugin_dir> <vectors.txt> <golden.txt>
 -- 环境: lua5.3/5.4 (纯标准库);run.sh 先以 HPLC_RF_LANG=zh 比对 golden.txt,再以 en 比对 golden_en.txt
@@ -111,6 +113,7 @@ local function make_tree(records, own, depth)
                 end
             elseif k == "add_expert_info" then
                 return function(_, _, _, text)
+                    if own then own.err = text end
                     records[#records + 1] = { name = "expert", value = text, depth = depth }
                 end
             elseif k == "append_text" then
@@ -281,7 +284,13 @@ for _, v in ipairs(vecs) do
         check(v.tag .. " 有 APP 控制字", start ~= nil)
         local nodes, fallback = {}, false
         local len = #v.body
-        local in_range = true
+        local in_range, why = true, nil
+        local nerr = 0
+        local port_bad = false
+        local ranges = {}   -- depth → {lo, hi}(最近带范围祖先)
+        for _, r in ipairs(records) do
+            if r.name == "gw_2026.app.port" and r.err then port_bad = true end
+        end
         for i = (start or #records) + 1, #records do
             local r = records[i]
             if r.name == "gw_2026.app.spec_item" or r.name == "gw_2026.app.spec_group"
@@ -296,25 +305,44 @@ for _, v in ipairs(vecs) do
                     if value ~= "" then name = text:sub(1, #text - #value - 2) else name = text end
                 end
                 if #nodes == 0 and name == FALLBACK_NAME then fallback = true end
+                local d = r.depth - base_depth
+                local lo, hi = 0, len
+                for dd = d - 1, 0, -1 do
+                    if ranges[dd] then lo, hi = ranges[dd][1], ranges[dd][2]; break end
+                end
+                for dd = d, d + 64 do ranges[dd] = nil end
                 local rng = "-"
                 if r.roff ~= nil and r.name ~= "gw_2026.app.spec_group" then
-                    local s = r.roff - PAYLOAD_OFF
-                    rng = string.format("%d+%d", s, r.rlen)
-                    if s < 0 or r.rlen <= 0 or s + r.rlen > len then in_range = false end
+                    local s0 = r.roff - PAYLOAD_OFF
+                    rng = string.format("%d+%d", s0, r.rlen)
+                    if s0 < lo or r.rlen <= 0 or s0 + r.rlen > hi then
+                        in_range = false
+                        why = why or string.format("%s @%s 越出 [%d,%d)", name, rng, lo, hi)
+                    end
+                    ranges[d] = { s0, s0 + r.rlen }
                 end
-                nodes[#nodes + 1] = { line = string.rep("  ", r.depth - base_depth) .. name .. " = " .. value .. " @" .. rng,
-                    name = name, rng = rng, value = value, kind = r.name }
+                if r.err then nerr = nerr + 1 end
+                nodes[#nodes + 1] = { line = string.rep("  ", d) .. name .. " = " .. value .. " @" .. rng
+                    .. (r.err and " [ERR]" or ""), name = name, rng = rng, value = value, kind = r.name }
             end
         end
+        if port_bad then nerr = nerr + 1 end
         local is_ok = v.tag:sub(1, 3) == "ok:"
+        local is_bad = v.tag:sub(1, 4) == "bad:"
         actual[#actual + 1] = "## " .. v.tag
+        if port_bad then actual[#actual + 1] = "(APP PortNum) [ERR]" end
         for _, nd in ipairs(nodes) do
-            -- 合法帧上 Lua 照旧附加整段应用层载荷(app_payload),C++ 侧没有;golden 只比按规约节点
-            if not (is_ok and nd.kind == "gw_2026.app.payload") then actual[#actual + 1] = nd.line end
+            -- 非整体回退时 Lua 照旧附加整段应用层载荷(app_payload),C++ 侧没有;golden 只比按规约节点
+            if not (not fallback and nd.kind == "gw_2026.app.payload") then actual[#actual + 1] = nd.line end
         end
+        check(v.tag .. " 全部节点高亮范围在载荷/父节点内", in_range)
+        if why then print("    " .. why) end
         if is_ok then
             check(v.tag .. " 按规约解析(无回退)", #nodes > 0 and not fallback)
-            check(v.tag .. " 高亮范围全在载荷内", in_range)
+            check(v.tag .. " 无标红节点", nerr == 0)
+        elseif is_bad then
+            check(v.tag .. " 不整体回退(局部 hex)", #nodes > 0 and not fallback)
+            check(v.tag .. " 至少一个标红节点", nerr > 0)
         else
             local whole = string.format("0+%d", len)
             check(v.tag .. " 回退原因节点", fallback)

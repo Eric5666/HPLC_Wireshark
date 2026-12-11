@@ -614,12 +614,14 @@ jobs:
       # gw2026 应用层按规约解析(HDC2.0-4.3 §5.2-§5.12, packet-gw_2026.lua app_spec):喂
       # unit_test/protocol-gw/gw2026-app-payload-probe/vectors.txt(与 C++ 探针同一份,合法帧 + 非法帧),
       # 中文/英文界面各一遍,节点名/值/高亮范围与 C++ 探针生成的 golden.txt / golden_en.txt 逐行一致;
-      # 非法帧须回退为「回退原因 + 应用层载荷原文」且两者范围 = 整个载荷。每遍 328 项。
+      # 非法帧(bad:)局部 hex + 标红(expert PI_ERROR,golden 行尾 [ERR]);实际 < 报文头长度/非明文(short:/sec:)
+      # 整体回退为「回退原因 + 应用层载荷原文」且两者范围 = 整个载荷;转发数据 645/698 帧校验;
+      # 全部节点范围在载荷/父节点内。每遍 442 项。
       - name: Wireshark Lua gw2026 app payload regression (gw2026-app-payload-probe)
         run: |
           set -e
           bash unit_test/wireshark-lua/gw2026-app-payload-probe/run.sh | tee "$RUNNER_TEMP/gw2026-app-payload.out"
-          test "$(grep -cF "RESULT: ALL PASS (328/328 pass)" "$RUNNER_TEMP/gw2026-app-payload.out")" = 2
+          test "$(grep -cF "RESULT: ALL PASS (442/442 pass)" "$RUNNER_TEMP/gw2026-app-payload.out")" = 2
           grep -qF "GW2026 APP PAYLOAD: ALL PASS (zh+en)" "$RUNNER_TEMP/gw2026-app-payload.out"
 
   # ---------------------------------------------------------------------------
