@@ -237,7 +237,7 @@ int main(int argc, char* argv[]) {
         g[22] = 7;                     // len_raw=7 → 内容 5B
         g[23] = 0x01; g[24] = 0x00;    // TEI=1 (it[0] 12b)
         g[25] = 0xAA; g[26] = 0xBB; g[27] = 0xCC;  // it[2..4];it[4..9] 的 48b MAC 被截掉
-        auto info = GW_2022_BeaconParser::parse_beacon(payload);
+        auto info = GW_2022_BeaconParser::parse_beacon(payload, false);
         check("gw2022-beacon-stacap-5B",
               info.present && info.tei_mac_pairs.isEmpty(),
               QStringLiteral("present=%1 tei_mac_pairs=%2")

@@ -70,6 +70,39 @@ int main(int argc, char* argv[]) {
                     ok ? "PASS" : "FAIL");
         if (!ok) ++fails;
     }
+    // --- RF 精简中央信标实抓(HDC1.0 4-2 表27/表29/表56):MCS=1、PB 大小码=1(40B)、类型=2、NetSN=95 ---
+    // 旧代码把 (9,4,4) 的 MCS=1 当 TMI 查载波表得 520,长度门拦住致载荷全跳过;
+    // 新代码按 (10,0,4) 查无线表得 40,载荷应解析出固定头/管理条目/CRC32 成功。
+    ParseResult rf_lite;
+    QByteArray rf_lite_mpdu;
+    {
+        static const quint8 kMpdu[] = {
+            0x00, 0x21, 0x3b, 0x87, 0x46, 0x6a, 0xd1, 0x4e, 0x01, 0x10, 0x01, 0x00,
+            0x00, 0xc6, 0x00, 0x10, 0xd2, 0x5f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x12,
+            0xca, 0x3a, 0x05, 0x00, 0x01, 0x05, 0x13, 0x01, 0x00, 0x00, 0x04, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x12, 0x00, 0x34, 0xf7, 0xed, 0x4e, 0x85, 0x07,
+            0x00, 0xb7, 0x42, 0xcd, 0xe4, 0xa7, 0xbb, 0x36
+        };
+        rf_lite_mpdu = QByteArray(reinterpret_cast<const char*>(kMpdu), int(sizeof(kMpdu)));
+        BplcFrame in; in.meta.from_raw = true;
+        in.data = QByteArray(1, (char)1) + rf_lite_mpdu;
+        MsduState st; ParseFilter f;
+        rf_lite = parser.parse(in, st, f);
+        bool ok = rf_lite.accept && rf_lite.beacon.present
+                  && rf_lite.mpdu.beacon_type == 2 && rf_lite.mpdu.beacon_netsn == 95
+                  && rf_lite.mpdu.beacon_cco_mac == 0x120000000000ULL
+                  && rf_lite.mpdu.beacon_period_cnt == 342730
+                  && rf_lite.mpdu.beacon_item_num == 1
+                  && rf_lite.beacon.tei_mac_pairs.size() == 1
+                  && rf_lite.beacon.tei_mac_pairs[0].tei == 1
+                  && rf_lite.beacon.tei_mac_pairs[0].mac == 0x120000000000ULL;
+        std::printf("[RF LITE BEACON load] accept=%d present=%d type=%d netsn=%d period=%u items=%d pairs=%d => %s\n",
+                    rf_lite.accept, (int)rf_lite.beacon.present, rf_lite.mpdu.beacon_type,
+                    rf_lite.mpdu.beacon_netsn, rf_lite.mpdu.beacon_period_cnt,
+                    rf_lite.mpdu.beacon_item_num, (int)rf_lite.beacon.tei_mac_pairs.size(),
+                    ok ? "PASS" : "FAIL");
+        if (!ok) ++fails;
+    }
     // --- 树渲染 ---
     GW_2022_TreeBuilder builder;
     auto render = [&](const ParseResult& r, const QByteArray& raw, const char* tag) {
@@ -92,6 +125,7 @@ int main(int argc, char* argv[]) {
         p[11] |= 0xF8; p[12] = 0x15;
         render(plc, raw, "PLC BEACON tree");
     }
+    render(rf_lite, rf_lite_mpdu, "RF LITE BEACON tree");
     std::printf("RESULT: %s\n", fails == 0 ? "PASS" : "FAIL");
     return fails;
 }

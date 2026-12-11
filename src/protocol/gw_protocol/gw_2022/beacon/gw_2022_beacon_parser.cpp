@@ -213,13 +213,21 @@ static const FieldSpec kTsaHeadSpec[] = {
 };
 static const int kTsaHeadSpecN = int(sizeof(kTsaHeadSpec) / sizeof(kTsaHeadSpec[0]));
 
-MsduInfo GW_2022_BeaconParser::parse_beacon(const QByteArray& payload) {
+MsduInfo GW_2022_BeaconParser::parse_beacon(const QByteArray& payload, bool is_rf) {
     MsduInfo out;
     out.present = false;
     if (payload.size() < 40) return out;  // 16 FCH + 载荷头
     const quint8* p = reinterpret_cast<const quint8*>(payload.constData());
-    quint8 tmi = (quint8)get_bits_unchecked(p, 9, 4, 4);   // BEACON TMI 在 FCH b9 高 4bit
-    int pbsize = gw_2022_pb_size(tmi);
+    int pbsize;
+    if (is_rf) {
+        // 无线信标(HDC1.0 4-2 表27):(10,0,4) 为载荷 PB 大小码,0-5=16/40/72/136/264/520(表29);
+        // (9,4,4) 为 MCS,不是 TMI,不可查载波表
+        const quint8 code = (quint8)get_bits_unchecked(p, 10, 0, 4);
+        pbsize = gw_2022_rf_pb_size(code);
+    } else {
+        quint8 tmi = (quint8)get_bits_unchecked(p, 9, 4, 4);   // BEACON TMI 在 FCH b9 高 4bit
+        pbsize = gw_2022_pb_size(tmi);
+    }
     if (pbsize <= 0 || payload.size() < 16 + pbsize) return out;
 
     // gbBeaconMPDU = payload[16 : 16+PBSize-3](含载荷头 + 管理区 + 4B CRC32)

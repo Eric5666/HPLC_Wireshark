@@ -1799,6 +1799,29 @@ do
         has_warning(rec_full, "截断") or has_warning(rec_full, "Truncated"), false)
 end
 
+print("\n== R17 国网 2022 无线精简中央信标实抓: 载荷按 (10,0,4) 查表29 (HDC1.0 4-2 表27/表29) ==")
+do
+    -- 无线精简中央信标实抓 MPDU 56B: MCS=1、PB 大小码=1 → 40B、类型=2、NetSN=95。
+    -- 旧代码在载荷层把 (9,4,4) 的 MCS=1 当 TMI 查载波表得 520, BPCS/PBCS 越界错位;
+    -- 新代码按 (10,0,4) 查无线表得 40, 固定头/管理条目/CRC32/PB CRC24 均应正确呈现。
+    local dis22 = load_plugin("packet-gw_2022.lua")
+    if dis22 then
+        local f = hex("00 21 3b 87 46 6a d1 4e 01 10 01 00 00 c6 00 10"
+            .. " d2 5f 00 00 00 00 00 12 ca 3a 05 00 01 05 13 01 00 00 04 00 00"
+            .. " 00 00 00 12 00 34 f7 ed 4e 85 07 00 b7 42 cd e4 a7 bb 36")
+        local rec = run_dissector(dis22, f, 46)
+        local v22 = function(name) return field_vals(rec, "gw_2022." .. name) end
+        check("R17 2022 无线信标类型=2 中央", v22("beacon.type")[1], 2)
+        check("R17 2022 无线信标 NetSN=95", v22("beacon.net_seq")[1], 95)
+        check("R17 2022 无线信标 CCO MAC", v22("beacon.cco_mac")[1], 0x120000000000)
+        check("R17 2022 无线信标 BPC=342730", v22("beacon.bpc")[1], 342730)
+        check("R17 2022 无线信标 BPCS 通过", v22("beacon.bpcs_ok")[1], true)
+        check("R17 2022 无线信标 PB CRC24 已呈现", #v22("pb.pbcs"), 1)
+        check("R17 2022 无线信标条目头=0x05 精简站点信息", v22("beacon.ent.type")[1], 0x05)
+        check("R17 2022 无线信标条目长度=19", v22("beacon.ent.len")[1], 19)
+    end
+end
+
 -- 可选输出完整测试集到DLT_USER4 PCAP,便于真实tshark复核而非仅依赖桩。
 local capture_path = os.getenv("GW2026_PCAP_OUT")
 if capture_path then
