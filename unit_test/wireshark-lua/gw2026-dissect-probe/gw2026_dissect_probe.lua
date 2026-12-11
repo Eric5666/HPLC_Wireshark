@@ -1822,6 +1822,30 @@ do
     end
 end
 
+print("\n== R18 国网 2022 选择确认帧分介质: 载波表23 / 无线表34 ==")
+do
+    -- 同一组 FCH 字节: 字节4=0xA1(接收结果=1, 高4位 载波=接收状态 / 无线=保留),
+    -- 字节8=0x5B(载波=接收物理块个数3b+保留 / 无线=保留), 字节9=0x3C(载波=信噪比 / 无线=信号强度)
+    local dis22 = load_plugin("packet-gw_2022.lua")
+    if dis22 then
+        local f = hex("02 00 00 00 a1 23 61 45 5b 3c 07 22 00 00 00 00")
+        local rf = run_dissector(dis22, f, 46)
+        local vr = function(name) return field_vals(rf, "gw_2022." .. name) end
+        check("R18 无线 接收结果=1", vr("sack.recv_result")[1], 1)
+        check("R18 无线 不呈现接收状态", #vr("sack.recv_status"), 0)
+        check("R18 无线 不呈现接收物理块个数", #vr("sack.pb_count"), 0)
+        check("R18 无线 字节8 保留=0x5B", vr("sack.rf_rsv8")[1], 0x5B)
+        check("R18 无线 信号强度=60", vr("sack.rf_sig")[1], 60)
+        check("R18 无线 不呈现信噪比", #vr("sack.chan_qual"), 0)
+        local plc = run_dissector(dis22, f, 45)
+        local vp = function(name) return field_vals(plc, "gw_2022." .. name) end
+        check("R18 载波 接收状态已呈现", #vp("sack.recv_status"), 1)
+        check("R18 载波 接收物理块个数=3", vp("sack.pb_count")[1], 3)
+        check("R18 载波 信噪比=60", vp("sack.chan_qual")[1], 60)
+        check("R18 载波 不呈现无线信号强度", #vp("sack.rf_sig"), 0)
+    end
+end
+
 -- 可选输出完整测试集到DLT_USER4 PCAP,便于真实tshark复核而非仅依赖桩。
 local capture_path = os.getenv("GW2026_PCAP_OUT")
 if capture_path then
