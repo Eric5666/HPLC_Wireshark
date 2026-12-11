@@ -242,7 +242,7 @@ GW_2022_Parser::Result GW_2022_Parser::parse_inner(const BplcFrame& in, MsduStat
         }
     } else if (ft == GW_2022_FrameType::ACK) {
         // ACK(ack 模块)
-        gw_2022_ackp::parse_fch(p, r.mpdu);
+        gw_2022_ackp::parse_fch(p, r.mpdu, r.meta.is_rf);
     } else if (ft == GW_2022_FrameType::COORD) {
         // 网间协调帧 COORD(coord 模块)
         gw_2022_coordp::parse_fch(p, r.mpdu);
