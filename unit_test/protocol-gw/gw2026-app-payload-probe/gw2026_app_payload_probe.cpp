@@ -144,7 +144,7 @@ int main(int argc, char** argv) {
             const MsduFieldNode* crc = nullptr;
             for (const MsduFieldNode& n : m.tree)
                 if (n.name == QStringLiteral("MSDU CRC32")) crc = &n;
-            check(v.tag + QStringLiteral(" CRC32 FAIL"), crc && crc->value.endsWith(QStringLiteral("FAIL")));
+            check(v.tag + QStringLiteral(" CRC32 校验不通过"), crc && crc->value.endsWith(QStringLiteral("FAIL")));
             check(v.tag + QStringLiteral(" 门控后无 APP 字段"), find_app(m.tree) == nullptr);
             continue;
         }
