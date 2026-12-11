@@ -297,15 +297,16 @@ void GW_2022_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
             if (e.meta.is_rf) {
                 // 无线选择确认帧(表34):保留(4,4,4) / 源TEI / 目的TEI / 保留(8,0,8)
                 //   信道质量=信号强度(9,0,8) / 站点负载 / 保留(11,0,8)
+                // 保留字段按出现顺序编号 RSV0/RSV1/RSV2(见 docs/CODING_STYLE.md 1.2 (8))
                 const quint8 rsv4 = (e.raw_bytes.size() > 4)
                     ? quint8((quint8)e.raw_bytes[4] >> 4) : quint8(0);
-                tree_add_bit_field(ack, "Reserved", QString::number(rsv4), 4, 4, 4);
+                tree_add_bit_field(ack, "RSV0", QString::number(rsv4), 4, 4, 4);
                 tree_add_bit_field(ack, "Source TEI", QString::number(e.mpdu.src_tei), 5, 0, 12);
                 tree_add_bit_field(ack, "Destination TEI", QString::number(e.mpdu.dst_tei), 6, 4, 12);
-                tree_add_bit_field(ack, "Reserved", QString::number(e.mpdu.ack_rsv0), 8, 0, 8);
+                tree_add_bit_field(ack, "RSV1", QString::number(e.mpdu.ack_rsv0), 8, 0, 8);
                 tree_add_bit_field(ack, "Signal Strength", QString::number(e.mpdu.ack_channel_quality), 9, 0, 8);
                 tree_add_bit_field(ack, "STALoad", QString::number(e.mpdu.ack_sta_load), 10, 0, 8);
-                tree_add_bit_field(ack, "RSV1", QString::number(e.mpdu.ack_rsv1), 11, 0, 8);
+                tree_add_bit_field(ack, "RSV2", QString::number(e.mpdu.ack_rsv1), 11, 0, 8);
             } else {
                 {
                     const quint8 st = e.mpdu.ack_rx_status;
