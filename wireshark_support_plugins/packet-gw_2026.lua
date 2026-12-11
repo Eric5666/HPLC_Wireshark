@@ -1154,6 +1154,11 @@ f.app_comp_flag = ProtoField.uint8 ("gw_2026.app.comp_flag", T("数据压缩标�
 f.app_security = ProtoField.uint8 ("gw_2026.app.security", T("安全机制(PacketID高4bit)", "Security Mechanism (PacketID High 4 Bits)"), base.HEX, app_security_vals)
 f.app_ctrl_word = ProtoField.uint8 ("gw_2026.app.ctrl_word", T("报文控制字", "Packet Control Word"), base.HEX)
 f.app_payload = ProtoField.bytes ("gw_2026.app.payload", T("应用层载荷(Payload)", "Application Payload"), base.NONE)
+-- 应用层按规约解析节点(HDC2.0-4.3 §5.2-§5.12,app_spec_decode):
+-- 字段节点用通用 string 字段 + set_text("名: 值"),纯分组节点用 app_spec_group(无对应字节)
+f.app_spec_item = ProtoField.string ("gw_2026.app.spec_item", T("应用层字段", "Application Field"))
+f.app_spec_group = ProtoField.string ("gw_2026.app.spec_group", T("应用层字段组", "Application Field Group"))
+
 
 -- 位图逐字节解析节点 (string, 承载 "值 (TEI列表)" 文本)
 f.bmp_byte = ProtoField.string ("gw_2026.bmp.byte", T("位图字节", "Bitmap Byte"))
@@ -1394,6 +1399,823 @@ end
 -- 位图逐字节解析: bit 全局索引 = TEI (字节i的bit j → TEI = i*8+j)
 -- 每字节输出 "值 (TEI列表)", 如 "2 (TEI1)" / "0x83 (TEI0,TEI1,TEI7)"
 -- 顶层节点用 bytes 字段 field (显示原始 hex), 逐字节子节点用 string
+-- =========================================================================
+-- 按规约解析的应用层报文(HDC2.0-4.3 §5.2-§5.12)
+-- 覆盖 0x0001-0x0004/0x0006/0x0008/0x0011-0x0013/0x0030-0x0036/0x0040/0x0041/0x00A1-0x00A3。
+-- 与 C++ gw_2026_msdu_parser.cpp app_spec_* 逐字段同口径(用户 2026-12-11 裁定):
+--   ① 先校验后渲染:安全机制须为明文、端口号与表2一致、协议版本号=1、报文头长度=各表取值
+--      (未写数值的按该表字段布局字节数)、长度字段与剩余字节一致、数据项个数与剩余长度一致、
+--      规约写明「应为/允许取值」的字段在范围内、方向与该表上/下行结构一致;
+--   ② 任一不符 ⇒ 整个载荷回退原文 hex(应用层载荷字段)+ 一行回退原因,不部分渲染;
+--   ③ 规约未定义/保留部分只显示 hex;枚举保留取值标「保留」,不回退。
+-- 节点 off/len 为相对应用层载荷 b(APP_BASE 4B 之后)的字节号;探针 gw2026-app-payload-probe
+-- 用与 C++ 共享的 golden 文件比对两边节点名/值/范围。
+-- 全部函数挂在 app_spec 表下(主 chunk 局部变量数受 Lua 200 上限约束)。
+-- =========================================================================
+local app_spec = {}
+
+-- 整数位域(LSB 位序,与 C++ get_bits 一致;不用浮点 2^i,避免 Lua 5.4 打印成 "3.0")
+function app_spec.bits(c, byte, bit, len)
+    local v, pw = 0, 1
+    for i = 0, len - 1 do
+        local abs = bit + i
+        local bi = byte + math.floor(abs / 8)
+        local bb = c.B[bi] or 0
+        if math.floor(bb / (2 ^ (abs % 8))) % 2 == 1 then v = v + pw end
+        pw = pw * 2
+    end
+    return v
+end
+function app_spec.u8(c, off) return c.B[off] or 0 end
+function app_spec.fail(c, why) c.why = why; return false end
+function app_spec.add(list, name, value, off, len)
+    local n = { name = name, value = value, off = off, len = len, kids = {} }
+    list[#list + 1] = n
+    return n
+end
+function app_spec.group(list, name)
+    local n = { name = name, value = "", kids = {} }
+    list[#list + 1] = n
+    return n
+end
+function app_spec.num(v) return string.format("%d", v) end
+function app_spec.hex(c, off, len)
+    local t = {}
+    for i = 0, len - 1 do t[#t + 1] = string.format("%02x", app_spec.u8(c, off + i)) end
+    return table.concat(t, " ")
+end
+function app_spec.hexnum(v, digits) return string.format("0x%0" .. digits .. "x", v) end
+function app_spec.mac(c, off)
+    return string.format("%02x:%02x:%02x:%02x:%02x:%02x", app_spec.u8(c, off), app_spec.u8(c, off + 1),
+        app_spec.u8(c, off + 2), app_spec.u8(c, off + 3), app_spec.u8(c, off + 4), app_spec.u8(c, off + 5))
+end
+-- 保留字段 RSV<序号> [Nb]
+function app_spec.rsv(list, c, byte, bit, len)
+    local nb = math.floor((bit + len + 7) / 8)
+    app_spec.add(list, string.format("RSV%d [%db]", c.rsv, len), app_spec.num(app_spec.bits(c, byte, bit, len)), byte, nb)
+    c.rsv = c.rsv + 1
+end
+-- 枚举:dict = { [值] = 含义 };未列出为「保留」
+function app_spec.enum(v, dict)
+    local s = dict[v]
+    if s == nil then s = T("保留", "Reserved") end
+    return string.format("%d - %s", v, s)
+end
+function app_spec.proto(v)
+    return app_spec.enum(v, { [0] = T("透明传输", "Transparent Transmission"),
+        [2] = T("DL/T 645—2007", "DL/T 645—2007"), [3] = T("DL/T 698.45", "DL/T 698.45") })
+end
+local function bcd2dec_s(b)
+    local hi, lo = math.floor(b / 16), b % 16
+    if hi > 9 or lo > 9 then return -1 end
+    return hi * 10 + lo
+end
+-- 2 字节小端 BCD → 十进制整数;非法返回 -1
+function app_spec.bcd16(c, off)
+    local lo, hi = bcd2dec_s(app_spec.u8(c, off)), bcd2dec_s(app_spec.u8(c, off + 1))
+    if lo < 0 or hi < 0 then return -1 end
+    return hi * 100 + lo
+end
+function app_spec.fmt(zh, en, ...) return string.format(T(zh, en), ...) end
+
+function app_spec.head(out, c, expect_hlen, min_len)
+    if c.n < min_len then
+        return app_spec.fail(c, app_spec.fmt("载荷长度 %d 字节，不足规约固定部分 %d 字节",
+            "Payload Is %d Bytes, Shorter than the Fixed Part of %d Bytes", c.n, min_len))
+    end
+    local ver, hlen = app_spec.bits(c, 0, 0, 6), app_spec.bits(c, 0, 6, 6)
+    if ver ~= 1 then
+        return app_spec.fail(c, app_spec.fmt("协议版本号为 %d，规约应为 1", "Protocol Version Is %d, Spec Requires 1", ver))
+    end
+    if expect_hlen >= 0 and hlen ~= expect_hlen then
+        return app_spec.fail(c, app_spec.fmt("报文头长度为 %d，规约应为 %d", "Header Length Is %d, Spec Requires %d", hlen, expect_hlen))
+    end
+    app_spec.add(out, T("协议版本号 [6b]", "Protocol Version [6b]"), app_spec.num(ver), 0, 1)
+    app_spec.add(out, T("报文头长度 [6b]", "Header Length [6b]"), app_spec.num(hlen), 0, 2)
+    return true
+end
+function app_spec.short(c, need)
+    return app_spec.fail(c, app_spec.fmt("载荷长度 %d 字节，不足规约固定部分 %d 字节",
+        "Payload Is %d Bytes, Shorter than the Fixed Part of %d Bytes", c.n, need))
+end
+function app_spec.hlen_fail(c, hlen, expect_txt)
+    return app_spec.fail(c, string.format(T("报文头长度为 %d，规约应为 %s", "Header Length Is %d, Spec Requires %s"), hlen, expect_txt))
+end
+function app_spec.total(c, expect)
+    if c.n == expect then return true end
+    return app_spec.fail(c, app_spec.fmt("载荷长度 %d 字节，按规约应为 %d 字节", "Payload Is %d Bytes, Spec Requires %d Bytes", c.n, expect))
+end
+function app_spec.dlen(c, hdr, dlen)
+    if c.n - hdr == dlen then return true end
+    return app_spec.fail(c, app_spec.fmt("数据长度字段为 %d，实际剩余 %d 字节", "Data Length Field Is %d, but %d Bytes Remain", dlen, c.n - hdr))
+end
+function app_spec.value(c, field, v, expect)
+    return app_spec.fail(c, string.format(T("%s 取值 %d 与规约不符(应为 %s)", "%s Value %d Does Not Match the Spec (Expected %s)"), field, v, expect))
+end
+function app_spec.data(out, c, name, off, len)
+    if len > 0 then app_spec.add(out, name, app_spec.hex(c, off, len), off, len) end
+end
+function app_spec.no_dir(c)
+    return app_spec.fail(c, T("无法判定上下行(源/目的 TEI 均非 CCO)", "Cannot Determine Direction (Neither Source Nor Destination TEI Is CCO)"))
+end
+
+-- 0x0001/0x0002/0x0003 抄表(表3 下行 / 表4 上行,报文头长度 8)
+function app_spec.meter_read(out, c, bid, tei_dir)
+    local A = app_spec
+    local concurrent = (bid == 0x0003)
+    if not A.head(out, c, 8, 8) then return false end
+    local dir = concurrent and tei_dir or A.bits(c, 7, 0, 1)
+    if dir < 0 then return A.no_dir(c) end
+    local dlen = A.bits(c, 2, 4, 12)
+    if not A.dlen(c, 8, dlen) then return false end
+    local retry = { [0] = T("不重试", "No Retry"), [1] = T("重试", "Retry") }
+    if dir == 0 then
+        if not concurrent and A.bits(c, 1, 4, 4) ~= 0 then
+            return A.value(c, T("重试标志/最大重试次数", "Retry Flags/Max Retry Count"), A.bits(c, 1, 4, 4), "0")
+        end
+        A.add(out, T("未应答重试标志 [1b]", "No-Response Retry Flag [1b]"), A.enum(A.bits(c, 1, 4, 1), retry), 1, 1)
+        A.add(out, T("否认重试标志 [1b]", "Deny Retry Flag [1b]"), A.enum(A.bits(c, 1, 5, 1), retry), 1, 1)
+        A.add(out, T("最大重试次数 [2b]", "Max Retry Count [2b]"), A.num(A.bits(c, 1, 6, 2)), 1, 1)
+    else
+        if A.bits(c, 1, 4, 4) ~= 0 then
+            return A.value(c, T("应答状态", "Response Status"), A.bits(c, 1, 4, 4), "0")
+        end
+        A.add(out, T("应答状态 [4b]", "Response Status [4b]"), A.num(A.bits(c, 1, 4, 4)), 1, 1)
+    end
+    A.add(out, T("转发数据的规约类型 [4b]", "Forward Data Protocol Type [4b]"), A.proto(A.bits(c, 2, 0, 4)), 2, 1)
+    A.add(out, T("转发数据长度 [12b]", "Forward Data Length [12b]"), A.num(dlen), 2, 2)
+    A.add(out, T("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 4, 0, 16)), 4, 2)
+    if dir == 0 then
+        A.add(out, T("设备超时时间", "Device Timeout"),
+            A.num(A.u8(c, 6)) .. T(" (STA 单位 100ms，采集器单位 200ms)", " (STA unit 100ms, collector unit 200ms)"), 6, 1)
+        if concurrent then
+            A.add(out, T("报文间间隔 [10ms]", "Inter-Message Interval [10ms]"), A.num(A.u8(c, 7)), 7, 1)
+        else
+            A.add(out, T("方向位 [1b]", "Direction Bit [1b]"), A.enum(0, { [0] = T("下行", "Downlink") }), 7, 1)
+            A.rsv(out, c, 7, 1, 7)
+        end
+    elseif concurrent then
+        A.add(out, T("报文应答状态 [16b]", "Message Response Status [16b]"), A.hexnum(A.bits(c, 6, 0, 16), 4), 6, 2)
+    else
+        A.rsv(out, c, 6, 0, 8)
+        A.add(out, T("方向位 [1b]", "Direction Bit [1b]"), A.enum(1, { [1] = T("上行", "Uplink") }), 7, 1)
+        A.rsv(out, c, 7, 1, 7)
+    end
+    A.data(out, c, T("转发数据", "Forward Data"), 8, dlen)
+    return true
+end
+
+-- 0x0004 校时(表9,报文头 4B)
+function app_spec.time_sync(out, c)
+    local A = app_spec
+    if not A.head(out, c, 4, 4) then return false end
+    local dlen = A.bits(c, 2, 4, 12)
+    if not A.dlen(c, 4, dlen) then return false end
+    A.rsv(out, c, 1, 4, 4)
+    A.rsv(out, c, 2, 0, 4)
+    A.add(out, T("数据长度 [12b]", "Data Length [12b]"), A.num(dlen), 2, 2)
+    A.data(out, c, T("数据(DATA)", "Data (DATA)"), 4, dlen)
+    return true
+end
+
+-- 0x0006 通信测试(表15,报文头 4B)
+function app_spec.comm_test(out, c)
+    local A = app_spec
+    if not A.head(out, c, 4, 4) then return false end
+    local dlen = A.bits(c, 2, 4, 12)
+    if not A.dlen(c, 4, dlen) then return false end
+    A.rsv(out, c, 1, 4, 4)
+    A.add(out, T("转发数据的规约类型 [4b]", "Forward Data Protocol Type [4b]"), A.proto(A.bits(c, 2, 0, 4)), 2, 1)
+    A.add(out, T("转发数据长度 [12b]", "Forward Data Length [12b]"), A.num(dlen), 2, 2)
+    A.data(out, c, T("转发数据", "Forward Data"), 4, dlen)
+    return true
+end
+
+-- 0x0008 事件上报(表10-14,报文头 12B)
+function app_spec.event(out, c)
+    local A = app_spec
+    if not A.head(out, c, 12, 12) then return false end
+    local dir = A.bits(c, 1, 4, 1)
+    local func = A.bits(c, 1, 6, 6)
+    local dlen = A.bits(c, 2, 4, 12)
+    if func < 1 or func > (dir == 1 and 3 or 4) then
+        return A.value(c, T("功能码", "Function Code"), func, dir == 1 and "1-3" or "1-4")
+    end
+    if not A.dlen(c, 12, dlen) then return false end
+    local etype = 0
+    if dir == 1 and func ~= 1 and dlen >= 1 then etype = A.u8(c, 12) end
+    if etype == 1 or etype == 2 then
+        if dlen < 3 then
+            return A.fail(c, A.fmt("事件数据长度 %d 字节，不足表12固定部分 3 字节",
+                "Event Data Is %d Bytes, Shorter than the Fixed Part of Table 12 (3 Bytes)", dlen))
+        end
+    elseif etype == 3 or etype == 4 then
+        if dlen < 3 then
+            return A.fail(c, A.fmt("事件数据长度 %d 字节，不足表13固定部分 3 字节",
+                "Event Data Is %d Bytes, Shorter than the Fixed Part of Table 13 (3 Bytes)", dlen))
+        end
+        local n = A.bits(c, 13, 0, 16)
+        if dlen ~= 3 + 7 * n then
+            return A.fail(c, A.fmt("电表个数 %d 与数据长度 %d 不符(表13 应为 3+7×个数)",
+                "Meter Count %d Does Not Match Data Length %d (Table 13: 3+7×Count)", n, dlen))
+        end
+    elseif etype == 5 then
+        if dlen ~= 9 then
+            return A.fail(c, A.fmt("温度越限事件数据长度 %d 字节，表14 应为 9 字节",
+                "Over-Temperature Event Data Is %d Bytes, Table 14 Requires 9 Bytes", dlen))
+        end
+        if A.bcd16(c, 19) < 0 then return A.fail(c, T("上报温度 BCD 编码非法", "Invalid BCD in Reported Temperature")) end
+    end
+    A.add(out, T("方向位 [1b]", "Direction Bit [1b]"), A.enum(dir, { [0] = T("下行", "Downlink"), [1] = T("上行", "Uplink") }), 1, 1)
+    A.add(out, T("启动位 [1b]", "Start Bit [1b]"), A.enum(A.bits(c, 1, 5, 1),
+        { [0] = T("来自从动站", "From Responder"), [1] = T("来自启动站", "From Initiator") }), 1, 1)
+    local fdict
+    if dir == 0 then
+        fdict = { [1] = T("CCO 应答确认给 STA", "CCO Acknowledges STA"),
+            [2] = T("CCO 下发允许事件主动上报给 STA", "CCO Enables STA Event Reporting"),
+            [3] = T("CCO 下发禁止事件主动上报给 STA", "CCO Disables STA Event Reporting"),
+            [4] = T("CCO 应答事件缓存区满给 STA", "CCO Replies Event Buffer Full to STA") }
+    else
+        fdict = { [1] = T("STA 主动上报事件给 CCO(电表触发)", "STA Reports Event to CCO (Meter Triggered)"),
+            [2] = T("STA 主动上报事件给 CCO(模块触发)", "STA Reports Event to CCO (Module Triggered)"),
+            [3] = T("STA 主动上报事件给 CCO(采集器触发)", "STA Reports Event to CCO (Collector Triggered)") }
+    end
+    A.add(out, T("功能码 [6b]", "Function Code [6b]"), A.enum(func, fdict), 1, 2)
+    A.add(out, T("转发数据长度 [12b]", "Forward Data Length [12b]"), A.num(dlen), 2, 2)
+    A.add(out, T("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 4, 0, 16)), 4, 2)
+    A.add(out, T("电能表地址", "Meter MAC Address"), A.mac(c, 6), 6, 6)
+    if dlen == 0 then return true end
+    if dir == 1 and func == 1 then
+        A.data(out, c, T("电能表事件数据", "Meter Event Data"), 12, dlen)
+        return true
+    end
+    if etype < 1 or etype > 5 then
+        A.data(out, c, T("数据(DATA)", "Data (DATA)"), 12, dlen)
+        return true
+    end
+    local g = A.group(out, T("事件数据", "Event Data"))
+    A.add(g.kids, T("STA上报事件类型", "STA Event Type"), A.enum(etype, {
+        [1] = T("停电事件(位图)", "Power-Off Event (Bitmap)"), [2] = T("上电事件(位图)", "Power-On Event (Bitmap)"),
+        [3] = T("停电事件(地址)", "Power-Off Event (Address)"), [4] = T("上电事件(地址)", "Power-On Event (Address)"),
+        [5] = T("温度越限事件", "Over-Temperature Event") }), 12, 1)
+    if etype <= 2 then
+        local start = A.bits(c, 13, 0, 16)
+        A.add(g.kids, T("发生事件站点起始TEI", "Event Start TEI"), A.num(start), 13, 2)
+        if dlen > 3 then
+            local bm = A.add(g.kids, T("发生事件的节点位图", "Event Node Bitmap"), A.hex(c, 15, dlen - 3), 15, dlen - 3)
+            for i = 0, (dlen - 3) * 8 - 1 do
+                if A.bits(c, 15 + math.floor(i / 8), i % 8, 1) == 1 then
+                    A.add(bm.kids, string.format("TEI %d", start + i),
+                        A.fmt("在位图(第%d字节)", "In Bitmap (Byte %d)", math.floor(i / 8)), 15 + math.floor(i / 8), 1)
+                end
+            end
+        end
+    elseif etype <= 4 then
+        local n = A.bits(c, 13, 0, 16)
+        A.add(g.kids, T("发生事件的电表个数", "Event Meter Count"), A.num(n), 13, 2)
+        for i = 0, n - 1 do
+            local off = 15 + 7 * i
+            local m = A.group(g.kids, A.fmt("电表[%d]", "Meter[%d]", i + 1))
+            A.add(m.kids, T("电表地址", "Meter Address"), A.mac(c, off), off, 6)
+            A.add(m.kids, T("带电状态", "Power State"), A.enum(A.u8(c, off + 6),
+                { [0] = T("停电", "Power Off"), [1] = T("未停电", "Powered") }), off + 6, 1)
+        end
+    else
+        A.add(g.kids, T("发生事件站点地址", "Event Station Address"), A.mac(c, 13), 13, 6)
+        local t = A.bcd16(c, 19)
+        A.add(g.kids, T("上报温度", "Reported Temperature"), string.format("%d.%d ℃", math.floor(t / 10), t % 10), 19, 2)
+    end
+    return true
+end
+
+-- 0x0011 查询从节点注册结果(表6 下行 hlen 20 / 表7+图11 上行 hlen 36)
+function app_spec.reg_query(out, c)
+    local A = app_spec
+    if c.n < 2 then return A.short(c, 2) end
+    local hlen = A.bits(c, 0, 6, 6)
+    if hlen ~= 20 and hlen ~= 36 then return A.hlen_fail(c, hlen, "20/36") end
+    local up = (hlen == 36)
+    if not A.head(out, c, hlen, hlen) then return false end
+    if A.bits(c, 1, 5, 3) ~= 0 then
+        return A.value(c, T("从节点注册参数", "Slave Registration Parameter"), A.bits(c, 1, 5, 3), "0")
+    end
+    if not up then
+        if not A.total(c, 20) then return false end
+        A.add(out, T("强制应答标志 [1b]", "Forced Response Flag [1b]"), A.enum(A.bits(c, 1, 4, 1), {
+            [0] = T("STA 正在搜表不应答，搜表完成应答", "No Reply While STA Searching Meters, Reply When Done"),
+            [1] = T("强制应答", "Forced Response") }), 1, 1)
+        A.add(out, T("从节点注册参数 [3b]", "Slave Registration Parameter [3b]"), A.num(A.bits(c, 1, 5, 3)), 1, 1)
+        A.rsv(out, c, 2, 0, 16)
+        A.add(out, T("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 4, 0, 32)), 4, 4)
+        A.add(out, T("源MAC地址", "Source MAC Address"), A.mac(c, 8), 8, 6)
+        A.add(out, T("目的MAC地址", "Destination MAC Address"), A.mac(c, 14), 14, 6)
+        return true
+    end
+    local n = A.u8(c, 2)
+    if not A.total(c, 36 + 8 * n) then return false end
+    A.add(out, T("状态字段 [1b]", "Status Field [1b]"), A.enum(A.bits(c, 1, 4, 1), {
+        [0] = T("STA 搜表完成", "STA Meter Search Done"), [1] = T("STA 正在搜表", "STA Searching Meters") }), 1, 1)
+    A.add(out, T("从节点注册参数 [3b]", "Slave Registration Parameter [3b]"), A.num(A.bits(c, 1, 5, 3)), 1, 1)
+    A.add(out, T("电能表数量", "Meter Count"), A.num(n), 2, 1)
+    A.add(out, T("产品类型", "Product Type"), A.enum(A.u8(c, 3), { [0] = T("电能表", "Electricity Meter"),
+        [1] = T("I型采集器", "Type I Data Collector"), [2] = T("II型采集器", "Type II Data Collector") }), 3, 1)
+    A.add(out, T("设备地址", "Device Address"), A.mac(c, 4), 4, 6)
+    A.add(out, T("设备ID", "Device ID"), A.mac(c, 10), 10, 6)
+    A.add(out, T("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 16, 0, 32)), 16, 4)
+    A.rsv(out, c, 20, 0, 32)
+    A.add(out, T("源MAC地址", "Source MAC Address"), A.mac(c, 24), 24, 6)
+    A.add(out, T("目的MAC地址", "Destination MAC Address"), A.mac(c, 30), 30, 6)
+    for i = 0, n - 1 do
+        local off = 36 + 8 * i
+        local m = A.group(out, A.fmt("电能表[%d]", "Meter[%d]", i + 1))
+        A.add(m.kids, T("电能表地址", "Meter MAC Address"), A.mac(c, off), off, 6)
+        A.add(m.kids, T("规约类型", "Protocol Type"), A.num(A.u8(c, off + 6)), off + 6, 1)
+        A.add(m.kids, T("模块类型 [4b]", "Module Type [4b]"), A.num(A.bits(c, off + 7, 0, 4)), off + 7, 1)
+        A.rsv(m.kids, c, off + 7, 4, 4)
+    end
+    return true
+end
+
+-- 0x0012 启动(表5) / 0x0013 停止(表8)从节点注册,报文头长度 8
+function app_spec.reg_start_stop(out, c, start)
+    local A = app_spec
+    if not A.head(out, c, 8, 8) then return false end
+    if not A.total(c, 8) then return false end
+    if start then
+        if A.bits(c, 1, 4, 1) ~= 0 then
+            return A.value(c, T("强制应答标志", "Forced Response Flag"), A.bits(c, 1, 4, 1), "0")
+        end
+        if A.bits(c, 1, 5, 3) ~= 1 then
+            return A.value(c, T("从节点注册参数", "Slave Registration Parameter"), A.bits(c, 1, 5, 3), "1")
+        end
+        A.add(out, T("强制应答标志 [1b]", "Forced Response Flag [1b]"), A.enum(0, { [0] = T("非强制应答", "Not Forced") }), 1, 1)
+        A.add(out, T("从节点注册参数 [3b]", "Slave Registration Parameter [3b]"), A.num(A.bits(c, 1, 5, 3)), 1, 1)
+    else
+        A.rsv(out, c, 1, 4, 4)
+    end
+    A.rsv(out, c, 2, 0, 16)
+    A.add(out, T("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 4, 0, 32)), 4, 4)
+    return true
+end
+
+-- 0x0030-0x0036 升级(表17-26)
+function app_spec.upg_id(out, c, off)
+    app_spec.add(out, T("升级ID", "Upgrade ID"), app_spec.hexnum(app_spec.bits(c, off, 0, 32), 8), off, 4)
+end
+function app_spec.upg_start(out, c)
+    local A = app_spec
+    if c.n < 2 then return A.short(c, 2) end
+    local hlen = A.bits(c, 0, 6, 6)
+    if hlen ~= 20 and hlen ~= 8 then return A.hlen_fail(c, hlen, "20/8") end
+    if not A.head(out, c, hlen, hlen) or not A.total(c, hlen) then return false end
+    if hlen == 8 then
+        A.rsv(out, c, 1, 4, 4)
+        A.rsv(out, c, 2, 0, 8)
+        local rc = A.u8(c, 3)
+        A.add(out, T("开始升级结果码", "Start Upgrade Result Code"), string.format("%d - %s", rc,
+            rc == 0 and T("处理成功", "Succeeded") or T("处理失败", "Failed")), 3, 1)
+        A.upg_id(out, c, 4)
+        return true
+    end
+    if A.bits(c, 4, 0, 32) == 0 then return A.value(c, T("升级ID", "Upgrade ID"), 0, T("非 0", "Non-Zero")) end
+    local blk = A.bits(c, 10, 0, 16)
+    if blk ~= 100 and blk ~= 200 and blk ~= 300 and blk ~= 400 then
+        return A.value(c, T("升级块大小", "Upgrade Block Size"), blk, "100/200/300/400")
+    end
+    A.rsv(out, c, 1, 4, 4)
+    A.rsv(out, c, 2, 0, 16)
+    A.upg_id(out, c, 4)
+    A.add(out, T("升级时间窗 [分钟]", "Upgrade Time Window [Min]"), A.num(A.bits(c, 8, 0, 16)), 8, 2)
+    A.add(out, T("升级块大小 [字节]", "Upgrade Block Size [Bytes]"), A.num(blk), 10, 2)
+    A.add(out, T("升级文件大小 [字节]", "Upgrade File Size [Bytes]"), A.num(A.bits(c, 12, 0, 32)), 12, 4)
+    A.add(out, T("文件CRC校验", "File CRC"), A.hexnum(A.bits(c, 16, 0, 32), 8), 16, 4)
+    return true
+end
+function app_spec.upg_stop(out, c)
+    local A = app_spec
+    if not A.head(out, c, 8, 8) or not A.total(c, 8) then return false end
+    A.rsv(out, c, 1, 4, 4)
+    A.rsv(out, c, 2, 0, 16)
+    A.upg_id(out, c, 4)
+    return true
+end
+function app_spec.upg_data(out, c)
+    local A = app_spec
+    if not A.head(out, c, 12, 12) then return false end
+    local sz = A.bits(c, 2, 0, 16)
+    if not A.dlen(c, 12, sz) then return false end
+    A.rsv(out, c, 1, 4, 4)
+    A.add(out, T("数据块大小 [字节]", "Data Block Size [Bytes]"), A.num(sz), 2, 2)
+    A.upg_id(out, c, 4)
+    A.add(out, T("数据块编号", "Data Block Number"), A.num(A.bits(c, 8, 0, 32)), 8, 4)
+    A.data(out, c, T("数据块", "Data Block"), 12, sz)
+    return true
+end
+function app_spec.upg_status(out, c, tei_dir)
+    local A = app_spec
+    if not A.head(out, c, 12, 12) then return false end
+    if tei_dir < 0 then return A.no_dir(c) end
+    local n = A.bits(c, 2, 0, 16)
+    if tei_dir == 0 then
+        if not A.total(c, 12) then return false end
+        A.rsv(out, c, 1, 4, 4)
+        A.add(out, T("连续查询的块数", "Queried Block Count"), n == 0xFFFF
+            and string.format("%d - %s", n, T("查询所有的块状态", "Query All Blocks")) or A.num(n), 2, 2)
+        A.add(out, T("起始块号", "Start Block Number"), A.num(A.bits(c, 4, 0, 32)), 4, 4)
+        A.upg_id(out, c, 8)
+        return true
+    end
+    local bm = math.floor((n + 7) / 8)
+    if not A.total(c, 12 + bm) then return false end
+    A.add(out, T("升级状态 [4b]", "Upgrade State [4b]"), A.enum(A.bits(c, 1, 4, 4), {
+        [0] = T("空闲态", "Idle"), [1] = T("接收进行态", "Receiving"), [2] = T("接收完成态", "Receive Complete"),
+        [3] = T("升级进行态", "Upgrading"), [4] = T("试运行态", "Trial Run") }), 1, 1)
+    A.add(out, T("有效块数", "Valid Block Count"), A.num(n), 2, 2)
+    A.add(out, T("起始块号", "Start Block Number"), A.num(A.bits(c, 4, 0, 32)), 4, 4)
+    A.upg_id(out, c, 8)
+    A.data(out, c, T("位图", "Bitmap"), 12, bm)
+    return true
+end
+function app_spec.upg_exec(out, c)
+    local A = app_spec
+    if not A.head(out, c, 12, 12) or not A.total(c, 12) then return false end
+    A.rsv(out, c, 1, 4, 4)
+    A.add(out, T("等待复位时间 [秒]", "Reset Delay [s]"), A.num(A.bits(c, 2, 0, 16)), 2, 2)
+    A.upg_id(out, c, 4)
+    local trial = A.bits(c, 8, 0, 32)
+    A.add(out, T("试运行时间 [秒]", "Trial Run Time [s]"), trial == 0
+        and ("0 - " .. T("不需要试运行", "No Trial Run")) or A.num(trial), 8, 4)
+    return true
+end
+function app_spec.info_id(id)
+    local names = { [0x00] = T("厂商编号", "Vendor Code"), [0x01] = T("版本信息", "Version Info"),
+        [0x02] = "Bootloader", [0x03] = "CRC-32", [0x04] = T("文件长度", "File Length"),
+        [0x05] = T("产品类型", "Product Type") }
+    return string.format("0x%02x - %s", id, names[id] or T("保留", "Reserved"))
+end
+function app_spec.upg_info(out, c)
+    local A = app_spec
+    if c.n < 2 then return A.short(c, 2) end
+    local hlen = A.bits(c, 0, 6, 6)
+    if hlen ~= 4 and hlen ~= 8 then return A.hlen_fail(c, hlen, "4/8") end
+    if not A.head(out, c, hlen, hlen) then return false end
+    local n = A.u8(c, 3)
+    if hlen == 4 then
+        if not A.total(c, 4 + n) then return false end
+        A.rsv(out, c, 1, 4, 12)
+        A.add(out, T("信息列表元素个数", "Info List Element Count"), A.num(n), 3, 1)
+        if n > 0 then
+            local g = A.group(out, T("信息列表", "Info List"))
+            for i = 0, n - 1 do
+                A.add(g.kids, A.fmt("元素ID[%d]", "Element ID[%d]", i + 1), A.info_id(A.u8(c, 4 + i)), 4 + i, 1)
+            end
+        end
+        return true
+    end
+    local off = 8
+    for i = 0, n - 1 do
+        if off + 2 > c.n then
+            return A.fail(c, A.fmt("信息元素[%d]越界：需要 %d 字节，实际 %d 字节",
+                "Info Element[%d] Out of Range: Needs %d Bytes, Got %d", i + 1, off + 2, c.n))
+        end
+        local id, len = A.u8(c, off), A.u8(c, off + 1)
+        if off + 2 + len > c.n then
+            return A.fail(c, A.fmt("信息元素[%d]越界：需要 %d 字节，实际 %d 字节",
+                "Info Element[%d] Out of Range: Needs %d Bytes, Got %d", i + 1, off + 2 + len, c.n))
+        end
+        local want = -1
+        if id == 0x00 or id == 0x01 then want = 2 elseif id == 0x02 or id == 0x05 then want = 1
+        elseif id == 0x03 or id == 0x04 then want = 4 end
+        if want >= 0 and len ~= want then
+            return A.fail(c, string.format(T("信息元素 0x%02x 数据长度 %d 与表22规定 %d 字节不符",
+                "Info Element 0x%02x Data Length %d Does Not Match Table 22 (%d Bytes)"), id, len, want))
+        end
+        off = off + 2 + len
+    end
+    if not A.total(c, off) then return false end
+    A.rsv(out, c, 1, 4, 4)
+    A.rsv(out, c, 2, 0, 8)
+    A.add(out, T("信息数据列表元素个数", "Info Data List Element Count"), A.num(n), 3, 1)
+    A.upg_id(out, c, 4)
+    off = 8
+    for i = 0, n - 1 do
+        local id, len = A.u8(c, off), A.u8(c, off + 1)
+        local g = A.group(out, A.fmt("信息元素[%d]", "Info Element[%d]", i + 1))
+        A.add(g.kids, T("元素ID", "Element ID"), A.info_id(id), off, 1)
+        A.add(g.kids, T("元素数据长度", "Element Data Length"), A.num(len), off + 1, 1)
+        local d = off + 2
+        local v
+        if id == 0x00 then
+            v = string.char(A.u8(c, d), A.u8(c, d + 1))
+        elseif id == 0x02 then
+            v = A.num(A.u8(c, d))
+        elseif id == 0x03 then
+            v = A.hexnum(A.bits(c, d, 0, 32), 8)
+        elseif id == 0x04 then
+            v = A.num(A.bits(c, d, 0, 32))
+        elseif id == 0x05 then
+            v = A.enum(A.u8(c, d), { [0] = T("电能表", "Electricity Meter"),
+                [1] = T("I型采集器", "Type I Data Collector"), [2] = T("II型采集器", "Type II Data Collector") })
+        else
+            v = A.hex(c, d, len)
+        end
+        if len > 0 then A.add(g.kids, T("元素数据", "Element Data"), v, d, len) end
+        off = d + len
+    end
+    return true
+end
+
+-- 0x0040 抄控器-CCO(表39)/ 0x0041 抄控器数据透传串口转发(表40)
+function app_spec.ctrl_cco(out, c)
+    local A = app_spec
+    if c.n < 3 then return A.short(c, 3) end
+    local len = A.bits(c, 1, 0, 16)
+    if not A.dlen(c, 3, len) then return false end
+    A.add(out, T("协议类型", "Protocol Type"), A.enum(A.u8(c, 0), { [0] = T("Q/GDW 10376.2—2019 协议", "Q/GDW 10376.2—2019 Protocol") }), 0, 1)
+    A.add(out, T("报文长度", "Message Length"), A.num(len), 1, 2)
+    A.data(out, c, T("报文内容", "Message Content"), 3, len)
+    return true
+end
+function app_spec.ctrl_serial(out, c)
+    local A = app_spec
+    if c.n < 12 then return A.short(c, 12) end
+    local len = A.bits(c, 10, 0, 16)
+    if not A.dlen(c, 12, len) then return false end
+    A.add(out, T("协议类型", "Protocol Type"), A.enum(A.u8(c, 0), { [0] = T("透明传输", "Transparent Transmission") }), 0, 1)
+    A.add(out, T("启动标志 [1b]", "Start Flag [1b]"), A.enum(A.bits(c, 1, 0, 1), {
+        [0] = T("无需转发到串口", "No Serial Forwarding"), [1] = T("需要转发到串口", "Forward to Serial Port") }), 1, 1)
+    A.rsv(out, c, 1, 1, 7)
+    local baud = A.bits(c, 2, 0, 32)
+    A.add(out, T("串口波特率", "Serial Baud Rate"), baud == 0 and ("0 - " .. T("默认波特率", "Default Baud Rate")) or A.num(baud), 2, 4)
+    A.rsv(out, c, 6, 0, 32)
+    A.add(out, T("报文长度", "Message Length"), A.num(len), 10, 2)
+    A.data(out, c, T("报文内容", "Message Content"), 12, len)
+    return true
+end
+
+-- 0x00A1 台区户变关系识别(表28-35)
+function app_spec.seq_len(c, off)
+    if off + 4 > c.n then return -1 end
+    return 4 + 2 * (app_spec.u8(c, off + 1) + app_spec.u8(c, off + 2) + app_spec.u8(c, off + 3))
+end
+function app_spec.seq_check(c, off, feature)
+    if feature == 3 then return true end
+    local cnt = app_spec.u8(c, off + 1) + app_spec.u8(c, off + 2) + app_spec.u8(c, off + 3)
+    for i = 0, cnt - 1 do
+        if app_spec.bcd16(c, off + 4 + 2 * i) < 0 then
+            return app_spec.fail(c, T("台区特征值 BCD 编码非法", "Invalid BCD in Area Feature Value"))
+        end
+    end
+    return true
+end
+function app_spec.seq(out, c, off, feature, name)
+    local A = app_spec
+    local g = A.group(out, name)
+    A.rsv(g.kids, c, off, 0, 8)
+    A.add(g.kids, T("第一出线报告数量", "Line 1 Report Count"), A.num(A.u8(c, off + 1)), off + 1, 1)
+    A.add(g.kids, T("第二出线报告数量", "Line 2 Report Count"), A.num(A.u8(c, off + 2)), off + 2, 1)
+    A.add(g.kids, T("第三出线报告数量", "Line 3 Report Count"), A.num(A.u8(c, off + 3)), off + 3, 1)
+    local p = off + 4
+    local pre = feature == 1 and "V" or (feature == 2 and "F" or "T")
+    for line = 0, 2 do
+        local cnt = A.u8(c, off + 1 + line)
+        if cnt > 0 then
+            local lg = A.group(g.kids, A.fmt("第%d出线", "Line %d", line + 1))
+            for i = 0, cnt - 1 do
+                local v
+                if feature == 1 then
+                    local x = A.bcd16(c, p)
+                    v = string.format("%d.%d V", math.floor(x / 10), x % 10)
+                elseif feature == 2 then
+                    local x = A.bcd16(c, p)
+                    v = string.format("%d.%02d Hz", math.floor(x / 100), x % 100)
+                else
+                    local x = A.bits(c, p, 0, 16)
+                    if x >= 0x8000 then x = x - 0x10000 end
+                    v = A.num(x) .. T(" (单位 1/3125000 s)", " (unit 1/3125000 s)")
+                end
+                A.add(lg.kids, string.format("%s%d", pre, i + 1), v, p, 2)
+                p = p + 2
+            end
+        end
+    end
+end
+function app_spec.area(out, c)
+    local A = app_spec
+    if not A.head(out, c, 12, 12) then return false end
+    local feature, ctype = A.u8(c, 10), A.u8(c, 11)
+    local dlen = c.n - 12
+    local seq2 = false
+    if ctype == 1 then
+        if dlen ~= 8 then
+            return A.fail(c, A.fmt("台区特征采集启动数据长度 %d 字节，表30 应为 8 字节",
+                "Feature Collection Start Data Is %d Bytes, Table 30 Requires 8 Bytes", dlen))
+        end
+    elseif ctype == 2 or ctype == 4 then
+        if dlen ~= 0 then
+            return A.fail(c, A.fmt("采集类型 %d 数据域应为空，实际 %d 字节",
+                "Collection Type %d Requires Empty Data, Got %d Bytes", ctype, dlen))
+        end
+    elseif ctype == 5 then
+        if dlen ~= 10 then
+            return A.fail(c, A.fmt("台区判别结果信息数据长度 %d 字节，表35 应为 10 字节",
+                "Area Identification Result Data Is %d Bytes, Table 35 Requires 10 Bytes", dlen))
+        end
+    elseif ctype == 3 and feature >= 1 and feature <= 3 then
+        if dlen < 8 then
+            return A.fail(c, A.fmt("台区特征信息告知数据长度 %d 字节，不足表31固定部分 8 字节",
+                "Feature Notification Data Is %d Bytes, Shorter than the Fixed Part of Table 31 (8 Bytes)", dlen))
+        end
+        local mode = A.bits(c, 12, 12, 2)
+        local need = 8
+        local l1 = A.seq_len(c, 20)
+        if l1 < 0 then return A.fail(c, A.fmt("台区特征信息序列%d不足 4 字节", "Feature Sequence %d Shorter than 4 Bytes", 1)) end
+        need = need + l1
+        seq2 = (feature == 3 and mode == 3)
+        if seq2 then
+            local l2 = A.seq_len(c, 12 + need + 4)
+            if l2 < 0 then return A.fail(c, A.fmt("台区特征信息序列%d不足 4 字节", "Feature Sequence %d Shorter than 4 Bytes", 2)) end
+            need = need + 4 + l2
+        end
+        if dlen ~= need then
+            return A.fail(c, A.fmt("台区特征信息告知数据长度 %d 字节，按序列计应为 %d 字节",
+                "Feature Notification Data Is %d Bytes, Sequences Require %d Bytes", dlen, need))
+        end
+        if not A.seq_check(c, 20, feature) then return false end
+    end
+    A.add(out, T("方向位 [1b]", "Direction Bit [1b]"), A.enum(A.bits(c, 1, 4, 1), { [0] = T("下行", "Downlink"), [1] = T("上行", "Uplink") }), 1, 1)
+    A.add(out, T("启动位 [1b]", "Start Bit [1b]"), A.enum(A.bits(c, 1, 5, 1),
+        { [0] = T("来自从动站", "From Responder"), [1] = T("来自启动站", "From Initiator") }), 1, 1)
+    A.add(out, T("采集相位 [2b]", "Collection Phase [2b]"), A.enum(A.bits(c, 1, 6, 2), {
+        [0] = T("默认相位", "Default Phase"), [1] = T("CCO 第一出线相位", "CCO Line 1 Phase"),
+        [2] = T("CCO 第二出线相位", "CCO Line 2 Phase"), [3] = T("CCO 第三出线相位", "CCO Line 3 Phase") }), 1, 1)
+    A.add(out, T("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 2, 0, 16)), 2, 2)
+    A.add(out, T("MAC地址", "MAC Address"), A.mac(c, 4), 4, 6)
+    A.add(out, T("特征类型", "Feature Type"), A.enum(feature, { [1] = T("工频电压特征", "Mains Voltage Feature"),
+        [2] = T("工频频率特征", "Mains Frequency Feature"), [3] = T("工频周期特征", "Mains Period Feature") }), 10, 1)
+    A.add(out, T("采集类型", "Collection Type"), A.enum(ctype, {
+        [1] = T("台区特征采集启动", "Start Feature Collection"), [2] = T("台区特征信息收集", "Collect Feature Info"),
+        [3] = T("台区特征信息告知", "Feature Info Notification"), [4] = T("台区判别结果查询", "Area Identification Query"),
+        [5] = T("台区判别结果信息", "Area Identification Result") }), 11, 1)
+    if dlen == 0 then return true end
+    if ctype == 1 then
+        local g = A.group(out, T("数据(DATA)", "Data (DATA)"))
+        A.add(g.kids, T("起始NTB", "Start NTB"), A.num(A.bits(c, 12, 0, 32)), 12, 4)
+        A.add(g.kids, T("采集周期 [秒]", "Collection Period [s]"), A.num(A.u8(c, 16)), 16, 1)
+        A.add(g.kids, T("采集数量", "Collection Count"), A.num(A.u8(c, 17)), 17, 1)
+        A.add(g.kids, T("采集序列号", "Collection Sequence Number"), A.num(A.u8(c, 18)), 18, 1)
+        A.rsv(g.kids, c, 19, 0, 8)
+    elseif ctype == 5 then
+        local g = A.group(out, T("数据(DATA)", "Data (DATA)"))
+        A.add(g.kids, "TEI", A.num(A.bits(c, 12, 0, 16)), 12, 2)
+        A.add(g.kids, T("台区判别过程结束标志", "Identification Finished Flag"), A.enum(A.u8(c, 14), {
+            [0] = T("识别进行中", "In Progress"), [1] = T("识别过程结束", "Finished") }), 14, 1)
+        A.add(g.kids, T("台区识别结果", "Area Identification Result"), A.enum(A.u8(c, 15), {
+            [0] = T("识别结果未知", "Unknown"), [1] = T("是本台区", "Same Area"), [2] = T("不是本台区", "Different Area") }), 15, 1)
+        A.add(g.kids, T("正确隶属CCO地址", "Correct CCO Address"), A.mac(c, 16), 16, 6)
+    elseif ctype == 3 and feature >= 1 and feature <= 3 then
+        local g = A.group(out, T("数据(DATA)", "Data (DATA)"))
+        A.add(g.kids, "TEI [12b]", A.num(A.bits(c, 12, 0, 12)), 12, 2)
+        A.add(g.kids, T("采集方式 [2b]", "Collection Mode [2b]"), A.enum(A.bits(c, 12, 12, 2), {
+            [1] = T("下降沿采集", "Falling Edge"), [2] = T("上升沿采集", "Rising Edge"), [3] = T("双沿采集", "Both Edges") }), 13, 1)
+        A.rsv(g.kids, c, 13, 6, 2)
+        A.add(g.kids, T("采集序列号", "Collection Sequence Number"), A.num(A.u8(c, 14)), 14, 1)
+        A.add(g.kids, T("告知总数量", "Notified Total Count"), A.num(A.u8(c, 15)), 15, 1)
+        A.add(g.kids, T("起始采集NTB1", "Start Collection NTB1"), A.num(A.bits(c, 16, 0, 32)), 16, 4)
+        A.seq(g.kids, c, 20, feature, T("台区特征信息序列1", "Feature Sequence 1"))
+        if seq2 then
+            local o2 = 20 + A.seq_len(c, 20)
+            A.add(g.kids, T("起始采集NTB2", "Start Collection NTB2"), A.num(A.bits(c, o2, 0, 32)), o2, 4)
+            A.seq(g.kids, c, o2 + 4, feature, T("台区特征信息序列2", "Feature Sequence 2"))
+        end
+    else
+        A.data(out, c, T("数据(DATA)", "Data (DATA)"), 12, dlen)
+    end
+    return true
+end
+
+-- 0x00A2 查询ID信息(表37/38,附录A)
+function app_spec.query_id(out, c)
+    local A = app_spec
+    if c.n < 4 then return A.short(c, 4) end
+    local dir, idt, hlen = A.bits(c, 1, 4, 1), A.bits(c, 1, 5, 3), A.bits(c, 0, 6, 6)
+    local n = 0
+    if dir == 0 then
+        if not A.head(out, c, 4, 4) or not A.total(c, 4) then return false end
+    else
+        if hlen ~= 4 and hlen ~= 5 then return A.hlen_fail(c, hlen, "4/5") end
+        if not A.head(out, c, hlen, 5) then return false end
+        n = A.u8(c, 4)
+        local want = -1
+        if idt == 1 then want = 24 elseif idt == 0 or idt == 2 then want = 11 end
+        if want >= 0 and n ~= want then return A.value(c, T("ID长度N", "ID Length N"), n, A.num(want)) end
+        if not A.total(c, 6 + n) then return false end
+    end
+    A.add(out, T("方向位 [1b]", "Direction Bit [1b]"), A.enum(dir, { [0] = T("下行", "Downlink"), [1] = T("上行", "Uplink") }), 1, 1)
+    A.add(out, T("ID类型 [3b]", "ID Type [3b]"), A.enum(idt, {
+        [0] = T("模块ID(同历史扩展协议兼容)", "Module ID (Legacy Extension Compatible)"),
+        [1] = T("芯片ID", "Chip ID"), [2] = T("模块ID", "Module ID") }), 1, 1)
+    A.add(out, T("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 2, 0, 16)), 2, 2)
+    if dir == 0 then return true end
+    A.add(out, T("ID长度N", "ID Length N"), A.num(n), 4, 1)
+    if idt == 1 and n == 24 then
+        local g = A.add(out, T("ID信息", "ID Info"), A.hex(c, 5, n), 5, n)
+        A.add(g.kids, T("固定值(字节1-3)", "Fixed Value (Bytes 1-3)"), A.hex(c, 5, 3), 5, 3)
+        A.add(g.kids, T("固定值(字节4-6，中国电力科学研究院)", "Fixed Value (Bytes 4-6, CEPRI)"), A.hex(c, 8, 3), 8, 3)
+        A.add(g.kids, T("设备类型", "Device Type"), A.enum(A.u8(c, 11), { [1] = T("窄带载波通信单元", "Narrowband PLC Unit"),
+            [2] = T("高速载波通信单元", "High-Speed PLC Unit"), [3] = T("双模通信单元", "Dual-Mode Communication Unit") }), 11, 1)
+        A.add(g.kids, T("厂商代码", "Vendor Code"), A.hex(c, 12, 2), 12, 2)
+        A.add(g.kids, T("芯片型号", "Chip Model"), A.hex(c, 14, 2), 14, 2)
+        A.add(g.kids, T("设备序列号", "Device Serial Number"), A.hex(c, 16, 5), 16, 5)
+        A.add(g.kids, T("校验码", "Check Code"), A.hex(c, 21, 8), 21, 8)
+    else
+        A.data(out, c, T("ID信息", "ID Info"), 5, n)
+    end
+    A.add(out, T("设备类型", "Device Type"), A.enum(A.u8(c, 5 + n), {
+        [1] = T("抄控器", "Collector"), [2] = T("终端本地通信单元", "Terminal Local Communication Unit"),
+        [3] = T("单相电表通信单元", "Single-Phase Meter Communication Unit"), [4] = T("中继器", "Repeater"),
+        [5] = T("II型采集器", "Type II Data Collector"), [6] = T("I型采集器单元", "Type I Collector Unit"),
+        [7] = T("三相电表通信单元", "3-Phase Meter Comm Unit") }), 5 + n, 1)
+    return true
+end
+
+-- 0x00A3 精准校时(表36,报文头 8B)
+function app_spec.precise_time(out, c)
+    local A = app_spec
+    if not A.head(out, c, 8, 8) then return false end
+    local dlen = A.bits(c, 1, 4, 12)
+    if not A.dlen(c, 8, dlen) then return false end
+    A.add(out, T("转发数据长度 [12b]", "Forward Data Length [12b]"), A.num(dlen), 1, 2)
+    A.add(out, T("报文序号 [8b]", "Message Sequence [8b]"), A.num(A.u8(c, 3)), 3, 1)
+    A.add(out, "NTB", A.num(A.bits(c, 4, 0, 32)), 4, 4)
+    A.data(out, c, T("数据(DATA)", "Data (DATA)"), 8, dlen)
+    return true
+end
+
+-- 业务 ID → 表2 报文端口号(不在本组返回 nil)
+app_spec.PORT = {
+    [0x0001] = 0x11, [0x0002] = 0x11, [0x0003] = 0x11, [0x0004] = 0x11, [0x0006] = 0x11, [0x0008] = 0x11,
+    [0x0011] = 0x11, [0x0012] = 0x11, [0x0013] = 0x11, [0x0040] = 0x11, [0x0041] = 0x11,
+    [0x00A1] = 0x11, [0x00A2] = 0x11, [0x00A3] = 0x11,
+    [0x0030] = 0x12, [0x0031] = 0x12, [0x0032] = 0x12, [0x0033] = 0x12, [0x0034] = 0x12,
+    [0x0035] = 0x12, [0x0036] = 0x12,
+}
+-- 仅有下行报文的业务 ID
+app_spec.DOWN_ONLY = {
+    [0x0004] = true, [0x0006] = true, [0x0012] = true, [0x0013] = true, [0x0031] = true,
+    [0x0032] = true, [0x0033] = true, [0x0035] = true, [0x00A3] = true,
+}
+
+-- 解析入口:B = 载荷字节(0 基表),n = 载荷长度;返回 ok, nodes, why
+function app_spec.decode(B, n, bid, port, sec, tei_dir)
+    local A = app_spec
+    local c = { B = B, n = n, rsv = 0, why = nil }
+    local out = {}
+    local ok
+    if sec ~= 0 then
+        ok = A.fail(c, A.fmt("安全机制为 %d(非明文)，载荷不按明文结构解析",
+            "Security Mechanism %d (Not Plaintext), Payload Not Parsed as Plaintext", sec))
+    elseif port ~= A.PORT[bid] then
+        ok = A.fail(c, string.format(T("报文端口号 0x%02x 与表2规定 0x%02x 不符", "Port Number 0x%02x Does Not Match Table 2 (0x%02x)"),
+            port, A.PORT[bid]))
+    elseif A.DOWN_ONLY[bid] and tei_dir == 1 then
+        ok = A.fail(c, T("规约未定义该报文的上行格式", "Spec Defines No Uplink Format for This Message"))
+    elseif bid == 0x0001 or bid == 0x0002 or bid == 0x0003 then ok = A.meter_read(out, c, bid, tei_dir)
+    elseif bid == 0x0004 then ok = A.time_sync(out, c)
+    elseif bid == 0x0006 then ok = A.comm_test(out, c)
+    elseif bid == 0x0008 then ok = A.event(out, c)
+    elseif bid == 0x0011 then ok = A.reg_query(out, c)
+    elseif bid == 0x0012 then ok = A.reg_start_stop(out, c, true)
+    elseif bid == 0x0013 then ok = A.reg_start_stop(out, c, false)
+    elseif bid == 0x0030 then ok = A.upg_start(out, c)
+    elseif bid == 0x0031 then ok = A.upg_stop(out, c)
+    elseif bid == 0x0032 or bid == 0x0033 then ok = A.upg_data(out, c)
+    elseif bid == 0x0034 then ok = A.upg_status(out, c, tei_dir)
+    elseif bid == 0x0035 then ok = A.upg_exec(out, c)
+    elseif bid == 0x0036 then ok = A.upg_info(out, c)
+    elseif bid == 0x0040 then ok = A.ctrl_cco(out, c)
+    elseif bid == 0x0041 then ok = A.ctrl_serial(out, c)
+    elseif bid == 0x00A1 then ok = A.area(out, c)
+    elseif bid == 0x00A2 then ok = A.query_id(out, c)
+    elseif bid == 0x00A3 then ok = A.precise_time(out, c)
+    else ok = false end
+    return ok, out, c.why
+end
+
+-- 渲染节点到 Wireshark 树:v 为 MAC 帧视图,pl = 载荷在 v 中的起点
+function app_spec.render(tree, nodes, v, pl)
+    for _, nd in ipairs(nodes) do
+        local it
+        if nd.off ~= nil then
+            it = tree:add(f.app_spec_item, v(pl + nd.off, nd.len), nd.value)
+        else
+            it = tree:add(f.app_spec_group, nd.value)
+        end
+        if nd.value ~= "" then it:set_text(nd.name .. ": " .. nd.value) else it:set_text(nd.name) end
+        if #nd.kids > 0 then app_spec.render(it, nd.kids, v, pl) end
+    end
+end
+
 local function dissect_tei_bitmap(tvb, tree, off, size, field, label_zh, label_en)
     if size <= 0 or off + size > tvb:len() then return end
     local bmp_tree = add_span(tree, field, tvb, off, size)
@@ -3323,6 +4145,29 @@ function gw.dissector(tvb, pinfo, tree)
                         add_short_trunc(4, app_payload_len)
                     end
                 end
+                -- HDC2.0-4.3 §5.2-§5.12 报文(app_spec.PORT 有登记):先校验后渲染,校验失败整体回退为
+                -- 回退原因 + 应用层载荷原文(下方 app_payload),不走下方通用报文头分支(C++ app_spec_parse 同口径)
+                local spec_id = app_spec.PORT[business_id] ~= nil
+                if spec_id and (app_payload_len <= 0 or msdu_off + 4 + app_payload_len <= mac_tvb:len()) then
+                    local n = math.max(app_payload_len, 0)
+                    local pl = msdu_off + 4
+                    local B = {}
+                    for i = 0, n - 1 do B[i] = mac_tvb(pl + i, 1):uint() end
+                    -- 无方向位报文的上/下行:MSDU 原始源 TEI=1(CCO)⇒ 下行,原始目的 TEI=1 ⇒ 上行
+                    local ostei = read_bits(mac_tvb, mac_off * 8 + 4, 12)
+                    local odtei = read_bits(mac_tvb, (mac_off + 2) * 8, 12)
+                    local tei_dir = (ostei == 1) and 0 or ((odtei == 1) and 1 or -1)
+                    local ok, nodes, why = app_spec.decode(B, n, business_id, mac_tvb(msdu_off, 1):uint(),
+                        security_id, tei_dir)
+                    if ok then
+                        app_spec.render(app_tree, nodes, mac_tvb, pl)
+                    else
+                        local it
+                        if n > 0 then it = app_tree:add(f.app_spec_item, mac_tvb(pl, n), why)
+                        else it = app_tree:add(f.app_spec_item, why) end
+                        it:set_text(T("(回退为原文)", "(Raw Fallback)") .. ": " .. why)
+                    end
+                end
                 if app_payload_len > 0 and msdu_off + 4 + app_payload_len <= mac_tvb:len() then
                     -- 应用层报文头(HDC2.0-4.3 各报文格式表):byte0 bits0-5 协议版本号(应=1),
                     -- byte0 bits6-7 + byte1 bits0-3 报文头长度(6bit,各表期望值不同);
@@ -3334,7 +4179,7 @@ function gw.dissector(tvb, pinfo, tree)
                     -- 0x00E7 表46 设置下行6/表48 设置上行15/表49 读取下行4/表51 读取上行14;
                     -- 0x00E8 表53 下行4/表55 上行14(表55 文档标注12 与字段布局字节0-13 共14字节自相矛盾;
                     -- 用户 12-05 裁定按实际报文字段长度取14,与同布局的表51 一致,与 C++ 同口径)。
-                    if app_payload_len >= 2 then
+                    if app_payload_len >= 2 and not spec_id then
                         local pl = msdu_off + 4
                         local b0 = mac_tvb(pl, 1):uint()
                         local b1 = mac_tvb(pl + 1, 1):uint()

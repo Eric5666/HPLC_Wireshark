@@ -15,3 +15,7 @@ unit_test/ci/roundtrip/roundtrip_test.bin -text
 *.bat  text eol=crlf
 *.cmd  text eol=crlf
 *.sh   text eol=lf
+# gw2026-app-payload-probe 测试向量与 golden:C++/Lua 探针逐行比对,强制 LF(CRLF 检出会让每行多出 \r)
+unit_test/protocol-gw/gw2026-app-payload-probe/vectors.txt text eol=lf
+unit_test/protocol-gw/gw2026-app-payload-probe/golden.txt text eol=lf
+unit_test/protocol-gw/gw2026-app-payload-probe/golden_en.txt text eol=lf

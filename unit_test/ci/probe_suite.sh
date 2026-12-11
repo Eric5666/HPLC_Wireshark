@@ -173,6 +173,14 @@ p_protocol_gw_gw2026_app_fieldtrees_probe() {   # GW_2026 应用层字段树(7 �
     [ -x "$B" ] || B="$B.exe"
     run gw2026-app-fieldtrees 120 "$B" && has "RESULT: ALL PASS"
 }
+p_protocol_gw_gw2026_app_payload_probe() {   # HDC2.0-4.3 §5.2-§5.12 按规约解析 + 非法帧回退 hex(与 Lua 共用 golden)
+    build protocol-gw/gw2026-app-payload-probe || return 1
+    local D="$UT/protocol-gw/gw2026-app-payload-probe"
+    local B="$D/build/gw2026_app_payload_probe"
+    [ -x "$B" ] || B="$B.exe"
+    (cd "$D" && run gw2026-app-payload 120 "$B" vectors.txt golden.txt golden_en.txt) \
+        && OUT="$LOGD/gw2026-app-payload.out" && has "RESULT: ALL PASS (324 checks)" && lacks " FAIL"
+}
 
 # ---- protocol-nw ----
 p_protocol_nw_coord_probe() {   # NW_2021 COORD/版本分布统计(入库抓包)
@@ -344,6 +352,10 @@ p_common_i18n_concurrency_probe() {   # i18n 词典并发(M6),ThreadSanitizer
     lacks "WARNING: ThreadSanitizer" || f=1
     has "i18n_concurrency_probe: OK" "wrong=0" || f=1
     return $f
+}
+p_wireshark_lua_gw2026_app_payload_probe() {   # Lua app_spec 与 C++ 同 golden(zh+en);CI 在 wireshark-lua-linux job 直跑 run.sh
+    run gw2026-app-payload-lua 120 bash "$UT/wireshark-lua/gw2026-app-payload-probe/run.sh" \
+        && has "GW2026 APP PAYLOAD: ALL PASS (zh+en)"
 }
 p_wireshark_lua_lang_path_test() {   # Wireshark Lua 插件语言文件路径 + system_is_chinese(不需要 Wireshark)
     run lang-path 120 bash "$UT/wireshark-lua/lang-path-test/run.sh" && has "RESULT: ALL PASS (76/76 passed, 0 failures)"

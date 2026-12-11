@@ -1,0 +1,347 @@
+-- gw2026-app-payload-probe: 无头 Lua 探针 (不依赖 tshark/Wireshark)
+-- HDC2.0-4.3 §5.2-§5.12 按规约解析的应用层报文(packet-gw_2026.lua app_spec_decode):
+--   读 C++ 探针共用的 vectors.txt 构造 SOF 帧 → 跑 gw.dissector → 记录 APP 控制字之后的
+--   app_spec_item / app_spec_group / app_payload 树项(含层级与字节范围)→ 生成与 C++ 探针同格式的
+--   「缩进 名 = 值 @载荷偏移+长度」行 → 与 golden.txt 逐行比对。另断言:
+--   ok: 无回退节点且范围全在载荷内;bad:/sec: 只有回退原因 + 应用层载荷,两者范围 = 整个载荷;
+--   crc: Lua 侧不门控(ICV 校验失败仍解析,与现状一致),只断言 ICV 校验不通过。
+-- 运行: lua gw2026_app_payload_probe.lua <plugin_dir> <vectors.txt> <golden.txt>
+-- 环境: lua5.3/5.4 (纯标准库);run.sh 先以 HPLC_RF_LANG=zh 比对 golden.txt,再以 en 比对 golden_en.txt
+
+local PLUGIN_DIR = arg[1] or "wireshark_support_plugins"
+local VECTORS = arg[2]
+local GOLDEN = arg[3]
+local PLUGIN = "packet-gw_2026.lua"
+local EN = os.getenv("HPLC_RF_LANG") == "en"
+local FALLBACK_NAME = EN and "(Raw Fallback)" or "(回退为原文)"
+
+-- =========================================================================
+-- Tvb / TvbRange stub(字节精确,记录 off/len)
+-- =========================================================================
+local make_tvb
+local function make_range(bytes, off, len)
+    local r = {}
+    setmetatable(r, {
+        __index = function(_, k)
+            if k == "uint" then
+                return function()
+                    local v = 0
+                    for i = 0, len - 1 do v = v * 256 + (bytes[off + 1 + i] or 0) end
+                    return v
+                end
+            elseif k == "le_uint" then
+                return function()
+                    local v = 0
+                    for i = 0, len - 1 do v = v + (bytes[off + 1 + i] or 0) * 2 ^ (8 * i) end
+                    return v
+                end
+            elseif k == "len" then
+                return function() return len end
+            elseif k == "tvb" then
+                return function()
+                    local sub = {}
+                    for i = off + 1, off + len do sub[#sub + 1] = bytes[i] end
+                    return make_tvb(sub)
+                end
+            elseif k == "bytes_str" then
+                return function()
+                    local s = {}
+                    for i = 0, len - 1 do
+                        local c = bytes[off + 1 + i] or 0
+                        s[#s + 1] = string.char(c >= 32 and c <= 126 and c or 63)
+                    end
+                    return table.concat(s)
+                end
+            end
+        end,
+        __call = function(_, sub_off, sub_len)
+            sub_off = sub_off or 0
+            if sub_len == nil then sub_len = len - sub_off end
+            assert(sub_off >= 0 and sub_len >= 0 and sub_off + sub_len <= len,
+                string.format("TvbRange sub-range [%d,%d) exceeds %dB", sub_off, sub_off + sub_len, len))
+            return make_range(bytes, off + sub_off, sub_len)
+        end,
+    })
+    r.__range = true
+    r.__off = off
+    r.__len = len
+    return r
+end
+
+make_tvb = function(bytes)
+    local t = setmetatable({}, {
+        __call = function(_, off, len)
+            off = off or 0
+            if len == nil then len = #bytes - off end
+            assert(off >= 0 and len >= 0 and off + len <= #bytes,
+                string.format("Tvb range [%d,%d) exceeds %dB", off, off + len, #bytes))
+            return make_range(bytes, off, len)
+        end,
+    })
+    t.len = function() return #bytes end
+    return t
+end
+
+-- =========================================================================
+-- Tree stub:记录 (field, value, range off/len, depth, set_text 文案)
+-- =========================================================================
+local function make_tree(records, own, depth)
+    depth = depth or 0
+    local t = {}
+    setmetatable(t, {
+        __index = function(_, k)
+            if k == "add" or k == "add_le" then
+                return function(_, a, b, c)
+                    if type(a) == "table" and a.__proto then
+                        return make_tree(records, nil, depth + 1)
+                    elseif type(a) == "table" and a.__fname then
+                        local v = c
+                        local roff, rlen = nil, nil
+                        if type(b) == "table" and b.__range then
+                            roff, rlen = b.__off, b.__len
+                            if v == nil then v = b:le_uint() end
+                        else
+                            v = (v == nil) and b or v
+                        end
+                        local rec = { name = a.__fname, value = v, roff = roff, rlen = rlen, depth = depth }
+                        records[#records + 1] = rec
+                        return make_tree(records, rec, depth + 1)
+                    end
+                    return make_tree(records, nil, depth + 1)
+                end
+            elseif k == "add_expert_info" then
+                return function(_, _, _, text)
+                    records[#records + 1] = { name = "expert", value = text, depth = depth }
+                end
+            elseif k == "append_text" then
+                return function(_, text)
+                    local last = own or records[#records]
+                    if last and text ~= nil then last.append = (last.append or "") .. tostring(text) end
+                end
+            elseif k == "set_text" then
+                return function(_, text)
+                    local last = own or records[#records]
+                    if last and text ~= nil then last.text = tostring(text) end
+                end
+            elseif k == "add_proto_expert_info" then
+                return function() end
+            end
+        end,
+    })
+    return t
+end
+
+local function field_maker(ftype)
+    return function(name, label, base, vals, mask)
+        return { __fname = name, __ftype = ftype, __mask = mask, __vals = vals }
+    end
+end
+local ProtoField = {
+    uint8 = field_maker("uint8"), uint16 = field_maker("uint16"),
+    uint24 = field_maker("uint24"), uint32 = field_maker("uint32"),
+    uint64 = field_maker("uint64"), ether = field_maker("ether"),
+    string = field_maker("string"), bytes = field_maker("bytes"),
+    bool = field_maker("bool"), double = field_maker("double"),
+}
+
+local function load_plugin()
+    local dissector_fn = nil
+    local G = {}
+    for k, v in pairs(_G) do G[k] = v end
+    G._G = G
+    G.Proto = function(name, desc)
+        local p = { __proto = true, name = name, desc = desc }
+        return setmetatable(p, {
+            __newindex = function(_, k, v)
+                if k == "dissector" then dissector_fn = v end
+                rawset(p, k, v)
+            end,
+        })
+    end
+    G.ProtoField = ProtoField
+    G.Field = { new = function() return function() return 45 end end }   -- 载波 (USER0)
+    G.base = { DEC = 10, HEX = 16, OCT = 8, NONE = 0, ASCII = 1, RANGE = 2 }
+    G.wtap = {}
+    local function new_stub()
+        return setmetatable({}, {
+            __index = function(_, k)
+                if k == "PI_PROTOCOL" or k == "PI_WARN" or k == "PI_MALFORMED"
+                    or k == "PI_ERROR" or k == "PI_NOTE" then return 0 end
+                return new_stub()
+            end,
+            __call = function() return new_stub() end,
+        })
+    end
+    setmetatable(G, { __index = function(_, k) return new_stub() end })
+    local chunk, err = loadfile(PLUGIN_DIR .. "/" .. PLUGIN, "t", G)
+    if not chunk then return nil, "loadfile: " .. tostring(err) end
+    local ok, perr = pcall(chunk)
+    if not ok then return nil, "加载报错: " .. tostring(perr) end
+    if not dissector_fn then return nil, "未捕获 gw.dissector" end
+    return dissector_fn, nil
+end
+
+-- =========================================================================
+-- 帧构造:FC 16B + PB 头 1B + MSDU 头 16B + APP_BASE 4B + 载荷 + MSDU CRC32(标准 CRC-32)
+-- 应用层载荷在帧内起点 = 37(与 C++ 探针 rel_start 20 = MSDU 头 16 + APP_BASE 4 对应)
+-- =========================================================================
+local PAYLOAD_OFF = 37
+
+local function crc32(bytes, from, to)
+    local crc = 0xFFFFFFFF
+    for i = from, to do
+        crc = crc ~ bytes[i]
+        for _ = 1, 8 do
+            if crc & 1 == 1 then crc = (crc >> 1) ~ 0xEDB88320 else crc = crc >> 1 end
+        end
+    end
+    return (~crc) & 0xFFFFFFFF
+end
+
+local function build_frame(v)
+    local msdu_len = 4 + #v.body
+    local f = {}
+    for i = 1, 17 do f[i] = 0 end
+    f[1] = 0x01                    -- FC byte0: dt=1 (SOF)
+    f[2] = 0x34; f[3] = 0x12       -- NID
+    f[5] = 0x01; f[7] = 0x01       -- 源/目的 TEI(PHY 层)
+    local m = 17                   -- MSDU 头起点(0 基)
+    for i = 1, 16 do f[m + i] = 0 end
+    f[m + 1] = (v.src & 0x0F) << 4                 -- byte0: version=0 | OSTEI 低 4 位
+    f[m + 2] = (v.src >> 4) & 0xFF                 -- byte1: OSTEI 高 8 位
+    f[m + 3] = v.dst & 0xFF                        -- byte2: ODTEI 低 8 位
+    f[m + 4] = (v.dst >> 8) & 0x0F                 -- byte3: ODTEI 高 4 位 | send_type=0
+    f[m + 6] = 0x01                                -- msdu_seq
+    f[m + 8] = 48                                  -- msdu_type = 应用层
+    f[m + 9] = msdu_len & 0xFF
+    f[m + 10] = (msdu_len >> 8) & 0x07
+    local a = 33
+    f[a + 1] = v.port
+    f[a + 2] = v.pid & 0xFF
+    f[a + 3] = (v.pid >> 8) & 0xFF
+    f[a + 4] = 0x00
+    for i = 1, #v.body do f[a + 4 + i] = v.body[i] end
+    local crc = crc32(f, a + 1, a + 4 + #v.body)
+    if not v.crc_ok then crc = crc ~ 0x5A5A5A5A end
+    local c = a + 4 + #v.body
+    for i = 0, 3 do f[c + 1 + i] = (crc >> (8 * i)) & 0xFF end
+    return f
+end
+
+local function hex(bytes, from, len)
+    local t = {}
+    for i = from, from + len - 1 do t[#t + 1] = string.format("%02x", bytes[i + 1]) end
+    return table.concat(t, " ")
+end
+
+-- =========================================================================
+-- 主流程
+-- =========================================================================
+local fails, total = 0, 0
+local function check(name, ok)
+    total = total + 1
+    if not ok then fails = fails + 1 end
+    print(string.format("%-78s %s", name, ok and "PASS" or "FAIL"))
+end
+
+local dissector_fn, err = load_plugin()
+if not dissector_fn then print("FATAL: " .. tostring(err)); os.exit(2) end
+
+local vecs = {}
+for line in io.lines(VECTORS) do
+    if line ~= "" and line:sub(1, 1) ~= "#" then
+        local p = {}
+        for s in (line .. "|"):gmatch("([^|]*)|") do p[#p + 1] = s end
+        local body = {}
+        for i = 1, #p[7], 2 do body[#body + 1] = tonumber(p[7]:sub(i, i + 1), 16) end
+        vecs[#vecs + 1] = { tag = p[1], pid = tonumber(p[2], 16), port = tonumber(p[3], 16),
+            src = tonumber(p[4]), dst = tonumber(p[5]), crc_ok = (p[6] == "ok"), body = body }
+    end
+end
+check("vectors loaded (>= 60)", #vecs >= 60)
+
+local actual = {}
+for _, v in ipairs(vecs) do
+    local frame = build_frame(v)
+    local records = {}
+    local pinfo = { cols = { info = "" } }
+    local ok, perr = pcall(dissector_fn, make_tvb(frame), pinfo, make_tree(records))
+    check(v.tag .. " 解析无异常", ok)
+    if not ok then print("    " .. tostring(perr)) end
+    if v.tag:sub(1, 4) == "crc:" then
+        local icv_ok = nil
+        for _, r in ipairs(records) do if r.name == "gw_2026.mac.icv_ok" then icv_ok = r.value end end
+        check(v.tag .. " ICV 校验不通过", icv_ok == false)
+    else
+        -- APP 控制字之后的应用层节点
+        local start, base_depth = nil, 0
+        for i, r in ipairs(records) do
+            if r.name == "gw_2026.app.ctrl_word" then start = i; base_depth = r.depth end
+        end
+        check(v.tag .. " 有 APP 控制字", start ~= nil)
+        local nodes, fallback = {}, false
+        local len = #v.body
+        local in_range = true
+        for i = (start or #records) + 1, #records do
+            local r = records[i]
+            if r.name == "gw_2026.app.spec_item" or r.name == "gw_2026.app.spec_group"
+                or r.name == "gw_2026.app.payload" then
+                local name, value
+                if r.name == "gw_2026.app.payload" then
+                    name = "Payload"
+                    value = hex(frame, r.roff, r.rlen)
+                else
+                    value = tostring(r.value)
+                    local text = r.text or ""
+                    if value ~= "" then name = text:sub(1, #text - #value - 2) else name = text end
+                end
+                if #nodes == 0 and name == FALLBACK_NAME then fallback = true end
+                local rng = "-"
+                if r.roff ~= nil and r.name ~= "gw_2026.app.spec_group" then
+                    local s = r.roff - PAYLOAD_OFF
+                    rng = string.format("%d+%d", s, r.rlen)
+                    if s < 0 or r.rlen <= 0 or s + r.rlen > len then in_range = false end
+                end
+                nodes[#nodes + 1] = { line = string.rep("  ", r.depth - base_depth) .. name .. " = " .. value .. " @" .. rng,
+                    name = name, rng = rng, value = value, kind = r.name }
+            end
+        end
+        local is_ok = v.tag:sub(1, 3) == "ok:"
+        actual[#actual + 1] = "## " .. v.tag
+        for _, nd in ipairs(nodes) do
+            -- 合法帧上 Lua 照旧附加整段应用层载荷(app_payload),C++ 侧没有;golden 只比按规约节点
+            if not (is_ok and nd.kind == "gw_2026.app.payload") then actual[#actual + 1] = nd.line end
+        end
+        if is_ok then
+            check(v.tag .. " 按规约解析(无回退)", #nodes > 0 and not fallback)
+            check(v.tag .. " 高亮范围全在载荷内", in_range)
+        else
+            local whole = string.format("0+%d", len)
+            check(v.tag .. " 回退原因节点", fallback)
+            check(v.tag .. " 回退只留原因 + 应用层载荷", #nodes == 2 and nodes[2].kind == "gw_2026.app.payload")
+            check(v.tag .. " 原因与载荷高亮 = 整个载荷", #nodes == 2 and nodes[1].rng == whole and nodes[2].rng == whole)
+            check(v.tag .. " 载荷 hex 原文", #nodes == 2 and nodes[2].value == hex(frame, PAYLOAD_OFF, len))
+        end
+    end
+end
+
+-- golden 逐行比对
+local want = {}
+for line in io.lines(GOLDEN) do want[#want + 1] = line end
+local diff = 0
+for i = 1, math.max(#want, #actual) do
+    local a, b = want[i] or "<EOF>", actual[i] or "<EOF>"
+    if a ~= b then
+        diff = diff + 1
+        if diff <= 10 then print(string.format("  golden 差异 行%d:\n    want: %s\n    got:  %s", i, a, b)) end
+    end
+end
+check(string.format("字段树与 %s 逐行一致(%d 行)", GOLDEN:match("[^/]+$"), #actual), diff == 0)
+
+print("")
+if fails == 0 then
+    print(string.format("RESULT: ALL PASS (%d/%d pass)", total, total))
+else
+    print(string.format("RESULT: %d FAIL (%d/%d pass)", fails, total - fails, total))
+end
+os.exit(fails == 0 and 0 or 1)

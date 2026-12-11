@@ -1,0 +1,544 @@
+## ok:0x0001 下行 表3
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 8 @0+2
+No-Response Retry Flag [1b] = 0 - No Retry @1+1
+Deny Retry Flag [1b] = 0 - No Retry @1+1
+Max Retry Count [2b] = 0 @1+1
+Forward Data Protocol Type [4b] = 2 - DL/T 645—2007 @2+1
+Forward Data Length [12b] = 16 @2+2
+Message Sequence [16b] = 4660 @4+2
+Device Timeout = 10 (STA unit 100ms, collector unit 200ms) @6+1
+Direction Bit [1b] = 0 - Downlink @7+1
+RSV0 [7b] = 0 @7+1
+Forward Data = 68 11 11 11 11 11 11 68 11 04 33 33 34 33 b4 16 @8+16
+## ok:0x0001 上行 表4
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 8 @0+2
+Response Status [4b] = 0 @1+1
+Forward Data Protocol Type [4b] = 2 - DL/T 645—2007 @2+1
+Forward Data Length [12b] = 16 @2+2
+Message Sequence [16b] = 4660 @4+2
+RSV0 [8b] = 0 @6+1
+Direction Bit [1b] = 1 - Uplink @7+1
+RSV1 [7b] = 0 @7+1
+Forward Data = 68 11 11 11 11 11 11 68 11 04 33 33 34 33 b4 16 @8+16
+## bad:0x0001 数据长度大于剩余
+(Raw Fallback) = Data Length Field Is 20, but 16 Bytes Remain @0+24
+Payload = 01 02 42 01 01 00 0a 00 68 11 11 11 11 11 11 68 11 04 33 33 34 33 b4 16 @0+24
+## bad:0x0001 下行重试标志非0
+(Raw Fallback) = Retry Flags/Max Retry Count Value 3 Does Not Match the Spec (Expected 0) @0+24
+Payload = 01 32 02 01 34 12 0a 00 68 11 11 11 11 11 11 68 11 04 33 33 34 33 b4 16 @0+24
+## ok:0x0002 下行 表3
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 8 @0+2
+No-Response Retry Flag [1b] = 0 - No Retry @1+1
+Deny Retry Flag [1b] = 0 - No Retry @1+1
+Max Retry Count [2b] = 0 @1+1
+Forward Data Protocol Type [4b] = 2 - DL/T 645—2007 @2+1
+Forward Data Length [12b] = 16 @2+2
+Message Sequence [16b] = 4660 @4+2
+Device Timeout = 10 (STA unit 100ms, collector unit 200ms) @6+1
+Direction Bit [1b] = 0 - Downlink @7+1
+RSV0 [7b] = 0 @7+1
+Forward Data = 68 11 11 11 11 11 11 68 11 04 33 33 34 33 b4 16 @8+16
+## bad:0x0002 协议版本号2
+(Raw Fallback) = Protocol Version Is 2, Spec Requires 1 @0+24
+Payload = 02 02 02 01 34 12 0a 00 68 11 11 11 11 11 11 68 11 04 33 33 34 33 b4 16 @0+24
+## ok:0x0003 下行 表3 并发
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 8 @0+2
+No-Response Retry Flag [1b] = 1 - Retry @1+1
+Deny Retry Flag [1b] = 1 - Retry @1+1
+Max Retry Count [2b] = 2 @1+1
+Forward Data Protocol Type [4b] = 3 - DL/T 698.45 @2+1
+Forward Data Length [12b] = 4 @2+2
+Message Sequence [16b] = 7 @4+2
+Device Timeout = 20 (STA unit 100ms, collector unit 200ms) @6+1
+Inter-Message Interval [10ms] = 5 @7+1
+Forward Data = aa bb cc dd @8+4
+## ok:0x0003 上行 表4 并发
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 8 @0+2
+Response Status [4b] = 0 @1+1
+Forward Data Protocol Type [4b] = 3 - DL/T 698.45 @2+1
+Forward Data Length [12b] = 4 @2+2
+Message Sequence [16b] = 7 @4+2
+Message Response Status [16b] = 0x0003 @6+2
+Forward Data = aa bb cc dd @8+4
+## bad:0x0003 无法判定方向
+(Raw Fallback) = Cannot Determine Direction (Neither Source Nor Destination TEI Is CCO) @0+12
+Payload = 01 02 43 00 07 00 03 00 aa bb cc dd @0+12
+## bad:0x0003 上行应答状态非0
+(Raw Fallback) = Response Status Value 2 Does Not Match the Spec (Expected 0) @0+8
+Payload = 01 22 03 00 07 00 00 00 @0+8
+## ok:0x0004 下行 表9
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 4 @0+2
+RSV0 [4b] = 0 @1+1
+RSV1 [4b] = 0 @2+1
+Data Length [12b] = 18 @2+2
+Data (DATA) = 68 99 99 99 99 99 99 68 08 06 33 33 33 33 33 33 00 16 @4+18
+## bad:0x0004 报文头长度6
+(Raw Fallback) = Header Length Is 6, Spec Requires 4 @0+22
+Payload = 81 01 20 01 68 99 99 99 99 99 99 68 08 06 33 33 33 33 33 33 00 16 @0+22
+## sec:0x2004 完整性保护
+(Raw Fallback) = Security Mechanism 2 (Not Plaintext), Payload Not Parsed as Plaintext @0+22
+Payload = 01 01 20 01 68 99 99 99 99 99 99 68 08 06 33 33 33 33 33 33 00 16 @0+22
+## ok:0x0006 下行 表15
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 4 @0+2
+RSV0 [4b] = 0 @1+1
+Forward Data Protocol Type [4b] = 2 - DL/T 645—2007 @2+1
+Forward Data Length [12b] = 16 @2+2
+Forward Data = 68 11 11 11 11 11 11 68 11 04 33 33 34 33 b4 16 @4+16
+## bad:0x0006 上行未定义
+(Raw Fallback) = Spec Defines No Uplink Format for This Message @0+20
+Payload = 01 01 02 01 68 11 11 11 11 11 11 68 11 04 33 33 34 33 b4 16 @0+20
+## ok:0x0008 上行 模块触发 停电位图 表12
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 12 @0+2
+Direction Bit [1b] = 1 - Uplink @1+1
+Start Bit [1b] = 1 - From Initiator @1+1
+Function Code [6b] = 2 - STA Reports Event to CCO (Module Triggered) @1+2
+Forward Data Length [12b] = 5 @2+2
+Message Sequence [16b] = 258 @4+2
+Meter MAC Address = 11:22:33:44:55:66 @6+6
+Event Data =  @-
+  STA Event Type = 1 - Power-Off Event (Bitmap) @12+1
+  Event Start TEI = 16 @13+2
+  Event Node Bitmap = 05 80 @15+2
+    TEI 16 = In Bitmap (Byte 0) @15+1
+    TEI 18 = In Bitmap (Byte 0) @15+1
+    TEI 31 = In Bitmap (Byte 1) @16+1
+## ok:0x0008 上行 采集器触发 停电地址 表13
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 12 @0+2
+Direction Bit [1b] = 1 - Uplink @1+1
+Start Bit [1b] = 1 - From Initiator @1+1
+Function Code [6b] = 3 - STA Reports Event to CCO (Collector Triggered) @1+2
+Forward Data Length [12b] = 17 @2+2
+Message Sequence [16b] = 258 @4+2
+Meter MAC Address = 11:22:33:44:55:66 @6+6
+Event Data =  @-
+  STA Event Type = 3 - Power-Off Event (Address) @12+1
+  Event Meter Count = 2 @13+2
+  Meter[1] =  @-
+    Meter Address = 11:22:33:44:55:66 @15+6
+    Power State = 0 - Power Off @21+1
+  Meter[2] =  @-
+    Meter Address = a1:a2:a3:a4:a5:a6 @22+6
+    Power State = 1 - Powered @28+1
+## ok:0x0008 上行 模块触发 温度越限 表14
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 12 @0+2
+Direction Bit [1b] = 1 - Uplink @1+1
+Start Bit [1b] = 1 - From Initiator @1+1
+Function Code [6b] = 2 - STA Reports Event to CCO (Module Triggered) @1+2
+Forward Data Length [12b] = 9 @2+2
+Message Sequence [16b] = 258 @4+2
+Meter MAC Address = 11:22:33:44:55:66 @6+6
+Event Data =  @-
+  STA Event Type = 5 - Over-Temperature Event @12+1
+  Event Station Address = a1:a2:a3:a4:a5:a6 @13+6
+  Reported Temperature = 25.6 ℃ @19+2
+## ok:0x0008 上行 电表触发 事件状态字
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 12 @0+2
+Direction Bit [1b] = 1 - Uplink @1+1
+Start Bit [1b] = 1 - From Initiator @1+1
+Function Code [6b] = 1 - STA Reports Event to CCO (Meter Triggered) @1+2
+Forward Data Length [12b] = 16 @2+2
+Message Sequence [16b] = 258 @4+2
+Meter MAC Address = 11:22:33:44:55:66 @6+6
+Meter Event Data = 68 11 11 11 11 11 11 68 11 04 33 33 34 33 b4 16 @12+16
+## ok:0x0008 下行 CCO 应答确认
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 12 @0+2
+Direction Bit [1b] = 0 - Downlink @1+1
+Start Bit [1b] = 0 - From Responder @1+1
+Function Code [6b] = 1 - CCO Acknowledges STA @1+2
+Forward Data Length [12b] = 0 @2+2
+Message Sequence [16b] = 258 @4+2
+Meter MAC Address = 11:22:33:44:55:66 @6+6
+## bad:0x0008 地址方式个数与长度不符
+(Raw Fallback) = Meter Count 3 Does Not Match Data Length 17 (Table 13: 3+7×Count) @0+29
+Payload = 01 f3 10 01 02 01 11 22 33 44 55 66 03 03 00 11 22 33 44 55 66 00 a1 a2 a3 a4 a5 a6 01 @0+29
+## bad:0x0008 功能码0
+(Raw Fallback) = Function Code Value 0 Does Not Match the Spec (Expected 1-3) @0+12
+Payload = 01 33 00 00 02 01 11 22 33 44 55 66 @0+12
+## bad:0x0008 温度 BCD 非法
+(Raw Fallback) = Invalid BCD in Reported Temperature @0+21
+Payload = 01 b3 90 00 02 01 11 22 33 44 55 66 05 a1 a2 a3 a4 a5 a6 5a 02 @0+21
+## ok:0x0011 下行 表6
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 20 @0+2
+Forced Response Flag [1b] = 1 - Forced Response @1+1
+Slave Registration Parameter [3b] = 0 @1+1
+RSV0 [16b] = 0 @2+2
+Message Sequence [32b] = 9 @4+4
+Source MAC Address = 11:22:33:44:55:66 @8+6
+Destination MAC Address = a1:a2:a3:a4:a5:a6 @14+6
+## ok:0x0011 上行 表7+图11
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 36 @0+2
+Status Field [1b] = 0 - STA Meter Search Done @1+1
+Slave Registration Parameter [3b] = 0 @1+1
+Meter Count = 2 @2+1
+Product Type = 1 - Type I Data Collector @3+1
+Device Address = 11:22:33:44:55:66 @4+6
+Device ID = a1:a2:a3:a4:a5:a6 @10+6
+Message Sequence [32b] = 9 @16+4
+RSV0 [32b] = 0 @20+4
+Source MAC Address = a1:a2:a3:a4:a5:a6 @24+6
+Destination MAC Address = 11:22:33:44:55:66 @30+6
+Meter[1] =  @-
+  Meter MAC Address = 01:02:03:04:05:06 @36+6
+  Protocol Type = 2 @42+1
+  Module Type [4b] = 1 @43+1
+  RSV1 [4b] = 3 @43+1
+Meter[2] =  @-
+  Meter MAC Address = 07:08:09:0a:0b:0c @44+6
+  Protocol Type = 3 @50+1
+  Module Type [4b] = 2 @51+1
+  RSV2 [4b] = 0 @51+1
+## bad:0x0011 上行电表数量与长度不符
+(Raw Fallback) = Payload Is 52 Bytes, Spec Requires 60 Bytes @0+52
+Payload = 01 09 03 01 11 22 33 44 55 66 a1 a2 a3 a4 a5 a6 09 00 00 00 00 00 00 00 a1 a2 a3 a4 a5 a6 11 22 33 44 55 66 01 02 03 04 05 06 02 31 07 08 09 0a 0b 0c 03 02 @0+52
+## bad:0x0011 报文头长度8
+(Raw Fallback) = Header Length Is 8, Spec Requires 20/36 @0+8
+Payload = 01 02 00 00 00 00 00 00 @0+8
+## ok:0x0012 下行 表5
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 8 @0+2
+Forced Response Flag [1b] = 0 - Not Forced @1+1
+Slave Registration Parameter [3b] = 1 @1+1
+RSV0 [16b] = 0 @2+2
+Message Sequence [32b] = 3 @4+4
+## bad:0x0012 注册参数0
+(Raw Fallback) = Slave Registration Parameter Value 0 Does Not Match the Spec (Expected 1) @0+8
+Payload = 01 02 00 00 03 00 00 00 @0+8
+## ok:0x0013 下行 表8
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 8 @0+2
+RSV0 [4b] = 0 @1+1
+RSV1 [16b] = 0 @2+2
+Message Sequence [32b] = 4 @4+4
+## bad:0x0013 载荷多2字节
+(Raw Fallback) = Payload Is 10 Bytes, Spec Requires 8 Bytes @0+10
+Payload = 01 02 00 00 04 00 00 00 00 00 @0+10
+## ok:0x0030 下行 表17
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 20 @0+2
+RSV0 [4b] = 0 @1+1
+RSV1 [16b] = 0 @2+2
+Upgrade ID = 0x5a5a0001 @4+4
+Upgrade Time Window [Min] = 30 @8+2
+Upgrade Block Size [Bytes] = 200 @10+2
+Upgrade File Size [Bytes] = 51200 @12+4
+File CRC = 0xdeadbeef @16+4
+## ok:0x0030 上行 表23
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 8 @0+2
+RSV0 [4b] = 0 @1+1
+RSV1 [8b] = 0 @2+1
+Start Upgrade Result Code = 0 - Succeeded @3+1
+Upgrade ID = 0x5a5a0001 @4+4
+## bad:0x0030 升级块大小512
+(Raw Fallback) = Upgrade Block Size Value 512 Does Not Match the Spec (Expected 100/200/300/400) @0+20
+Payload = 01 05 00 00 01 00 5a 5a 1e 00 00 02 00 c8 00 00 00 00 00 00 @0+20
+## ok:0x0031 下行 表18
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 8 @0+2
+RSV0 [4b] = 0 @1+1
+RSV1 [16b] = 0 @2+2
+Upgrade ID = 0x00000000 @4+4
+## bad:0x0031 端口0x11
+(Raw Fallback) = Port Number 0x11 Does Not Match Table 2 (0x12) @0+8
+Payload = 01 02 00 00 00 00 00 00 @0+8
+## ok:0x0032 下行 表19
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 12 @0+2
+RSV0 [4b] = 0 @1+1
+Data Block Size [Bytes] = 8 @2+2
+Upgrade ID = 0x5a5a0001 @4+4
+Data Block Number = 3 @8+4
+Data Block = 01 02 03 04 05 06 07 08 @12+8
+## bad:0x0032 数据块大小与剩余不符
+(Raw Fallback) = Data Length Field Is 9, but 8 Bytes Remain @0+20
+Payload = 01 03 09 00 01 00 5a 5a 03 00 00 00 01 02 03 04 05 06 07 08 @0+20
+## ok:0x0033 本地广播 表19
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 12 @0+2
+RSV0 [4b] = 0 @1+1
+Data Block Size [Bytes] = 4 @2+2
+Upgrade ID = 0x5a5a0001 @4+4
+Data Block Number = 4 @8+4
+Data Block = 09 08 07 06 @12+4
+## ok:0x0034 下行 表20
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 12 @0+2
+RSV0 [4b] = 0 @1+1
+Queried Block Count = 65535 - Query All Blocks @2+2
+Start Block Number = 0 @4+4
+Upgrade ID = 0x5a5a0001 @8+4
+## ok:0x0034 上行 表24
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 12 @0+2
+Upgrade State [4b] = 1 - Receiving @1+1
+Valid Block Count = 10 @2+2
+Start Block Number = 0 @4+4
+Upgrade ID = 0x5a5a0001 @8+4
+Bitmap = ff 02 @12+2
+## bad:0x0034 上行位图多1字节
+(Raw Fallback) = Payload Is 15 Bytes, Spec Requires 14 Bytes @0+15
+Payload = 01 13 0a 00 00 00 00 00 01 00 5a 5a ff 02 00 @0+15
+## ok:0x0035 下行 表21
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 12 @0+2
+RSV0 [4b] = 0 @1+1
+Reset Delay [s] = 10 @2+2
+Upgrade ID = 0x5a5a0001 @4+4
+Trial Run Time [s] = 0 - No Trial Run @8+4
+## bad:0x0035 报文头长度8
+(Raw Fallback) = Header Length Is 8, Spec Requires 12 @0+12
+Payload = 01 02 0a 00 01 00 5a 5a 00 00 00 00 @0+12
+## ok:0x0036 下行 表22
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 4 @0+2
+RSV0 [12b] = 0 @1+2
+Info List Element Count = 3 @3+1
+Info List =  @-
+  Element ID[1] = 0x00 - Vendor Code @4+1
+  Element ID[2] = 0x03 - CRC-32 @5+1
+  Element ID[3] = 0x04 - File Length @6+1
+## ok:0x0036 上行 表25/26
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 8 @0+2
+RSV0 [4b] = 0 @1+1
+RSV1 [8b] = 0 @2+1
+Info Data List Element Count = 4 @3+1
+Upgrade ID = 0x5a5a0001 @4+4
+Info Element[1] =  @-
+  Element ID = 0x00 - Vendor Code @8+1
+  Element Data Length = 2 @9+1
+  Element Data = AB @10+2
+Info Element[2] =  @-
+  Element ID = 0x03 - CRC-32 @12+1
+  Element Data Length = 4 @13+1
+  Element Data = 0x12345678 @14+4
+Info Element[3] =  @-
+  Element ID = 0x04 - File Length @18+1
+  Element Data Length = 4 @19+1
+  Element Data = 51200 @20+4
+Info Element[4] =  @-
+  Element ID = 0x05 - Product Type @24+1
+  Element Data Length = 1 @25+1
+  Element Data = 1 - Type I Data Collector @26+1
+## bad:0x0036 元素0x03长度2
+(Raw Fallback) = Info Element 0x03 Data Length 2 Does Not Match Table 22 (4 Bytes) @0+12
+Payload = 01 02 00 01 01 00 5a 5a 03 02 11 22 @0+12
+## ok:0x0040 表39
+Protocol Type = 0 - Q/GDW 10376.2—2019 Protocol @0+1
+Message Length = 15 @1+2
+Message Content = 68 0f 00 41 00 00 00 00 00 00 03 01 00 45 16 @3+15
+## bad:0x0040 报文长度不符
+(Raw Fallback) = Data Length Field Is 16, but 15 Bytes Remain @0+18
+Payload = 00 10 00 68 0f 00 41 00 00 00 00 00 00 03 01 00 45 16 @0+18
+## ok:0x0041 表40
+Protocol Type = 0 - Transparent Transmission @0+1
+Start Flag [1b] = 1 - Forward to Serial Port @1+1
+RSV0 [7b] = 0 @1+1
+Serial Baud Rate = 9600 @2+4
+RSV1 [32b] = 0 @6+4
+Message Length = 16 @10+2
+Message Content = 68 11 11 11 11 11 11 68 11 04 33 33 34 33 b4 16 @12+16
+## bad:0x0041 不足12字节
+(Raw Fallback) = Payload Is 8 Bytes, Shorter than the Fixed Part of 12 Bytes @0+8
+Payload = 00 01 80 25 00 00 00 00 @0+8
+## ok:0x00A1 下行 采集启动 表30
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 12 @0+2
+Direction Bit [1b] = 0 - Downlink @1+1
+Start Bit [1b] = 1 - From Initiator @1+1
+Collection Phase [2b] = 0 - Default Phase @1+1
+Message Sequence [16b] = 33 @2+2
+MAC Address = 11:22:33:44:55:66 @4+6
+Feature Type = 1 - Mains Voltage Feature @10+1
+Collection Type = 1 - Start Feature Collection @11+1
+Data (DATA) =  @-
+  Start NTB = 16909060 @12+4
+  Collection Period [s] = 5 @16+1
+  Collection Count = 10 @17+1
+  Collection Sequence Number = 7 @18+1
+  RSV0 [8b] = 0 @19+1
+## ok:0x00A1 下行 信息收集(空)
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 12 @0+2
+Direction Bit [1b] = 0 - Downlink @1+1
+Start Bit [1b] = 1 - From Initiator @1+1
+Collection Phase [2b] = 0 - Default Phase @1+1
+Message Sequence [16b] = 33 @2+2
+MAC Address = 11:22:33:44:55:66 @4+6
+Feature Type = 1 - Mains Voltage Feature @10+1
+Collection Type = 2 - Collect Feature Info @11+1
+## ok:0x00A1 上行 电压告知 表31/32
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 12 @0+2
+Direction Bit [1b] = 1 - Uplink @1+1
+Start Bit [1b] = 1 - From Initiator @1+1
+Collection Phase [2b] = 1 - CCO Line 1 Phase @1+1
+Message Sequence [16b] = 33 @2+2
+MAC Address = 11:22:33:44:55:66 @4+6
+Feature Type = 1 - Mains Voltage Feature @10+1
+Collection Type = 3 - Feature Info Notification @11+1
+Data (DATA) =  @-
+  TEI [12b] = 291 @12+2
+  Collection Mode [2b] = 0 - Reserved @13+1
+  RSV0 [2b] = 0 @13+1
+  Collection Sequence Number = 7 @14+1
+  Notified Total Count = 4 @15+1
+  Start Collection NTB1 = 287454020 @16+4
+  Feature Sequence 1 =  @-
+    RSV1 [8b] = 0 @20+1
+    Line 1 Report Count = 2 @21+1
+    Line 2 Report Count = 1 @22+1
+    Line 3 Report Count = 0 @23+1
+    Line 1 =  @-
+      V1 = 220.5 V @24+2
+      V2 = 221.0 V @26+2
+    Line 2 =  @-
+      V1 = 219.9 V @28+2
+## ok:0x00A1 上行 频率告知 表33
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 12 @0+2
+Direction Bit [1b] = 1 - Uplink @1+1
+Start Bit [1b] = 1 - From Initiator @1+1
+Collection Phase [2b] = 2 - CCO Line 2 Phase @1+1
+Message Sequence [16b] = 33 @2+2
+MAC Address = 11:22:33:44:55:66 @4+6
+Feature Type = 2 - Mains Frequency Feature @10+1
+Collection Type = 3 - Feature Info Notification @11+1
+Data (DATA) =  @-
+  TEI [12b] = 291 @12+2
+  Collection Mode [2b] = 0 - Reserved @13+1
+  RSV0 [2b] = 0 @13+1
+  Collection Sequence Number = 8 @14+1
+  Notified Total Count = 1 @15+1
+  Start Collection NTB1 = 85 @16+4
+  Feature Sequence 1 =  @-
+    RSV1 [8b] = 0 @20+1
+    Line 1 Report Count = 1 @21+1
+    Line 2 Report Count = 0 @22+1
+    Line 3 Report Count = 0 @23+1
+    Line 1 =  @-
+      F1 = 49.98 Hz @24+2
+## ok:0x00A1 上行 周期双沿告知 表31/34
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 12 @0+2
+Direction Bit [1b] = 1 - Uplink @1+1
+Start Bit [1b] = 1 - From Initiator @1+1
+Collection Phase [2b] = 0 - Default Phase @1+1
+Message Sequence [16b] = 33 @2+2
+MAC Address = 11:22:33:44:55:66 @4+6
+Feature Type = 3 - Mains Period Feature @10+1
+Collection Type = 3 - Feature Info Notification @11+1
+Data (DATA) =  @-
+  TEI [12b] = 291 @12+2
+  Collection Mode [2b] = 3 - Both Edges @13+1
+  RSV0 [2b] = 0 @13+1
+  Collection Sequence Number = 9 @14+1
+  Notified Total Count = 2 @15+1
+  Start Collection NTB1 = 256 @16+4
+  Feature Sequence 1 =  @-
+    RSV1 [8b] = 0 @20+1
+    Line 1 Report Count = 1 @21+1
+    Line 2 Report Count = 0 @22+1
+    Line 3 Report Count = 0 @23+1
+    Line 1 =  @-
+      T1 = 5 (unit 1/3125000 s) @24+2
+  Start Collection NTB2 = 512 @26+4
+  Feature Sequence 2 =  @-
+    RSV2 [8b] = 0 @30+1
+    Line 1 Report Count = 1 @31+1
+    Line 2 Report Count = 0 @32+1
+    Line 3 Report Count = 0 @33+1
+    Line 1 =  @-
+      T1 = -5 (unit 1/3125000 s) @34+2
+## ok:0x00A1 下行 结果查询(空)
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 12 @0+2
+Direction Bit [1b] = 0 - Downlink @1+1
+Start Bit [1b] = 1 - From Initiator @1+1
+Collection Phase [2b] = 0 - Default Phase @1+1
+Message Sequence [16b] = 33 @2+2
+MAC Address = 11:22:33:44:55:66 @4+6
+Feature Type = 1 - Mains Voltage Feature @10+1
+Collection Type = 4 - Area Identification Query @11+1
+## ok:0x00A1 上行 判别结果 表35
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 12 @0+2
+Direction Bit [1b] = 1 - Uplink @1+1
+Start Bit [1b] = 0 - From Responder @1+1
+Collection Phase [2b] = 0 - Default Phase @1+1
+Message Sequence [16b] = 33 @2+2
+MAC Address = 11:22:33:44:55:66 @4+6
+Feature Type = 1 - Mains Voltage Feature @10+1
+Collection Type = 5 - Area Identification Result @11+1
+Data (DATA) =  @-
+  TEI = 291 @12+2
+  Identification Finished Flag = 1 - Finished @14+1
+  Area Identification Result = 2 - Different Area @15+1
+  Correct CCO Address = a1:a2:a3:a4:a5:a6 @16+6
+## bad:0x00A1 判别结果9字节
+(Raw Fallback) = Area Identification Result Data Is 9 Bytes, Table 35 Requires 10 Bytes @0+21
+Payload = 01 13 21 00 11 22 33 44 55 66 01 05 23 01 01 02 a1 a2 a3 a4 a5 @0+21
+## bad:0x00A1 电压 BCD 非法
+(Raw Fallback) = Invalid BCD in Area Feature Value @0+30
+Payload = 01 73 21 00 11 22 33 44 55 66 01 03 23 01 07 04 44 33 22 11 00 02 01 00 05 22 10 22 99 2f @0+30
+## bad:0x00A1 周期序列长度不符
+(Raw Fallback) = Feature Notification Data Is 25 Bytes, Sequences Require 24 Bytes @0+37
+Payload = 01 33 21 00 11 22 33 44 55 66 03 03 23 31 09 02 00 01 00 00 00 01 00 00 05 00 00 02 00 00 00 01 00 00 fb ff 00 @0+37
+## ok:0x00A2 下行 表37
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 4 @0+2
+Direction Bit [1b] = 0 - Downlink @1+1
+ID Type [3b] = 1 - Chip ID @1+1
+Message Sequence [16b] = 51 @2+2
+## ok:0x00A2 上行 芯片ID 表38/附录A
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 5 @0+2
+Direction Bit [1b] = 1 - Uplink @1+1
+ID Type [3b] = 1 - Chip ID @1+1
+Message Sequence [16b] = 51 @2+2
+ID Length N = 24 @4+1
+ID Info = 01 02 9c 01 c1 fb 03 12 34 56 78 01 02 03 04 05 e0 e1 e2 e3 e4 e5 e6 e7 @5+24
+  Fixed Value (Bytes 1-3) = 01 02 9c @5+3
+  Fixed Value (Bytes 4-6, CEPRI) = 01 c1 fb @8+3
+  Device Type = 3 - Dual-Mode Communication Unit @11+1
+  Vendor Code = 12 34 @12+2
+  Chip Model = 56 78 @14+2
+  Device Serial Number = 01 02 03 04 05 @16+5
+  Check Code = e0 e1 e2 e3 e4 e5 e6 e7 @21+8
+Device Type = 3 - Single-Phase Meter Communication Unit @29+1
+## ok:0x00A2 上行 模块ID
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 5 @0+2
+Direction Bit [1b] = 1 - Uplink @1+1
+ID Type [3b] = 2 - Module ID @1+1
+Message Sequence [16b] = 51 @2+2
+ID Length N = 11 @4+1
+ID Info = 00 01 02 03 04 05 06 07 08 09 0a @5+11
+Device Type = 7 - 3-Phase Meter Comm Unit @16+1
+## bad:0x00A2 芯片ID长度11
+(Raw Fallback) = ID Length N Value 11 Does Not Match the Spec (Expected 24) @0+17
+Payload = 41 31 33 00 0b 00 01 02 03 04 05 06 07 08 09 0a 07 @0+17
+## ok:0x00A3 下行 表36
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 8 @0+2
+Forward Data Length [12b] = 18 @1+2
+Message Sequence [8b] = 66 @3+1
+NTB = 168496141 @4+4
+Data (DATA) = 68 99 99 99 99 99 99 68 08 06 33 33 33 33 33 33 00 16 @8+18
+## bad:0x00A3 转发数据长度不符
+(Raw Fallback) = Data Length Field Is 17, but 18 Bytes Remain @0+26
+Payload = 01 12 01 42 0d 0c 0b 0a 68 99 99 99 99 99 99 68 08 06 33 33 33 33 33 33 00 16 @0+26

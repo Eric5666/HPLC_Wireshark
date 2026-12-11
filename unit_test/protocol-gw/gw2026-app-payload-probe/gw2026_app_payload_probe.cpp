@@ -1,0 +1,221 @@
+// gw2026_app_payload_probe.cpp
+// GW_2026 应用层按规约解析回归(HDC2.0-4.3 §5.2-§5.12):
+//   0x0001-0x0004/0x0006/0x0008/0x0011-0x0013/0x0030-0x0036/0x0040/0x0041/0x00A1-0x00A3。
+// 输入 vectors.txt(gen_vectors.py 生成,与 Lua 探针 unit_test/wireshark-lua/gw2026-app-payload-probe 共用),
+// 每条向量构造 16B MSDU 头 + APP_BASE + 载荷 + MSDU CRC32,经 GW_2026_MsduParser::parse 后:
+//   ① 把 APP 节点(PortNum/PacketID/安全机制/PacketCtrWord 之后)按「缩进 名 = 值 @载荷偏移+长度」
+//      输出,与 golden.txt 逐行比对(Lua 探针比对同一份 golden ⇒ 两边节点名/值/高亮范围一致);
+//   ② ok: 向量无回退节点、全部节点高亮范围落在载荷内;
+//      bad:/sec: 向量只有「(回退为原文)」+ Payload 两个节点,且两者 rel_start=载荷起点、rel_len=载荷长度;
+//      crc: 向量 MSDU CRC32 FAIL ⇒ 字段树只留 CRC 证据节点(msdu_crc_gate 现状);
+//   ③ 英文界面(trl::set_enabled(true))再跑一遍,与 golden_en.txt 比对(Lua 以 HPLC_RF_LANG=en 比对同一份)。
+// 用法: gw2026_app_payload_probe <vectors.txt> <golden.txt> <golden_en.txt> [--write-golden]
+#include <cstdio>
+#include <cstdint>
+#include <QCoreApplication>
+#include <QByteArray>
+#include <QFile>
+#include <QString>
+#include <QStringList>
+#include <QSet>
+#include <QTextStream>
+#include "bplcframe.h"
+#include "i18n.h"
+#include "fieldtools.h"
+#include "crc.h"
+#include "gw_protocol/gw_2026/gw_2026_msdu_parser.h"
+
+static int g_fails = 0;
+static int g_checks = 0;
+static void check(const QString& name, bool ok) {
+    ++g_checks;
+    std::printf("%-78s %s\n", name.toUtf8().constData(), ok ? "PASS" : "FAIL");
+    if (!ok) ++g_fails;
+}
+
+static const int kHeadSize = 16;            // 标准 MSDU 头(MACAddrFlag=0)
+static const int kPayloadStart = kHeadSize + 4;   // 应用层载荷在 MSDU 帧内的起点
+
+struct Vec {
+    QString tag;
+    quint16 packet_id = 0;
+    quint8 port = 0;
+    int src = 0;
+    int dst = 0;
+    bool crc_ok = true;
+    QByteArray body;
+};
+
+static QByteArray build_msdu(const Vec& v) {
+    QByteArray payload(4, 0);
+    payload[0] = char(v.port);
+    payload[1] = char(v.packet_id & 0xFF);
+    payload[2] = char((v.packet_id >> 8) & 0xFF);
+    payload[3] = 0;
+    payload.append(v.body);
+    QByteArray hdr(kHeadSize, 0);
+    quint8* h = reinterpret_cast<quint8*>(hdr.data());
+    set_bits(h, 0, 4, 12, quint64(v.src));
+    set_bits(h, 2, 0, 12, quint64(v.dst));
+    set_bits(h, 5, 0, 16, 1);
+    h[7] = 48;   // MSDUType = 应用层
+    set_bits(h, 8, 0, 11, quint64(payload.size()));
+    quint32 crc = crc32_le(reinterpret_cast<const quint8*>(payload.constData()), payload.size() + 4);
+    if (!v.crc_ok) crc ^= 0x5A5A5A5Au;
+    QByteArray tail(4, 0);
+    for (int i = 0; i < 4; ++i) tail[i] = char((crc >> (8 * i)) & 0xFF);
+    return hdr + payload + tail;
+}
+
+static bool is_payload_name(const QString& n) {
+    return n == QStringLiteral("Payload") || n == QStringLiteral("EventPacket Payload");
+}
+
+static void dump(const QVector<MsduFieldNode>& nodes, int depth, QStringList& out) {
+    for (const MsduFieldNode& n : nodes) {
+        const QString name = is_payload_name(n.name) ? QStringLiteral("Payload") : n.name;
+        const QString rng = n.rel_start < 0 ? QStringLiteral("-")
+            : QStringLiteral("%1+%2").arg(n.rel_start - kPayloadStart).arg(n.rel_len);
+        out << QStringLiteral("%1%2 = %3 @%4").arg(QString(depth * 2, QChar(' '))).arg(name).arg(n.value).arg(rng);
+        dump(n.children, depth + 1, out);
+    }
+}
+
+static bool all_in_range(const QVector<MsduFieldNode>& nodes, int len) {
+    for (const MsduFieldNode& n : nodes) {
+        if (n.rel_start >= 0) {
+            const int s = n.rel_start - kPayloadStart;
+            if (s < 0 || n.rel_len <= 0 || s + n.rel_len > len) return false;
+        }
+        if (!all_in_range(n.children, len)) return false;
+    }
+    return true;
+}
+
+static const MsduFieldNode* find_app(const QVector<MsduFieldNode>& tree) {
+    for (const MsduFieldNode& n : tree)
+        if (n.name == QStringLiteral("APP")) return &n;
+    return nullptr;
+}
+
+int main(int argc, char** argv) {
+    QCoreApplication app(argc, argv);
+    if (argc < 4) { std::fprintf(stderr, "usage: %s <vectors.txt> <golden.txt> <golden_en.txt> [--write-golden]\n", argv[0]); return 2; }
+    const bool write_golden = argc > 4 && QString::fromLocal8Bit(argv[4]) == QStringLiteral("--write-golden");
+    QFile vf(QString::fromLocal8Bit(argv[1]));
+    if (!vf.open(QIODevice::ReadOnly)) { std::fprintf(stderr, "cannot open vectors\n"); return 2; }
+    QVector<Vec> vecs;
+    for (const QByteArray& raw : vf.readAll().split('\n')) {
+        const QString line = QString::fromUtf8(raw).trimmed();
+        if (line.isEmpty() || line.startsWith(QLatin1Char('#'))) continue;
+        const QStringList p = line.split(QLatin1Char('|'));
+        if (p.size() != 7) { std::fprintf(stderr, "bad vector line: %s\n", raw.constData()); return 2; }
+        Vec v;
+        v.tag = p[0];
+        v.packet_id = quint16(p[1].toUInt(nullptr, 16));
+        v.port = quint8(p[2].toUInt(nullptr, 16));
+        v.src = p[3].toInt();
+        v.dst = p[4].toInt();
+        v.crc_ok = p[5] == QStringLiteral("ok");
+        v.body = QByteArray::fromHex(p[6].toLatin1());
+        vecs.append(v);
+    }
+    check(QStringLiteral("vectors loaded (>= 60)"), vecs.size() >= 60);
+
+    QStringList actual;
+    QStringList actual_en;
+    QSet<quint16> ok_ids;
+    for (const Vec& v : vecs) {
+        if (!v.tag.startsWith(QStringLiteral("crc:"))) {
+            // 英文界面同一帧(只出 dump,断言在中文一遍里做)
+            trl::set_enabled(true);
+            const MsduInfo me = GW_2026_MsduParser::parse(build_msdu(v));
+            trl::set_enabled(false);
+            actual_en << QStringLiteral("## %1").arg(v.tag);
+            if (const MsduFieldNode* an = find_app(me.tree)) {
+                QVector<MsduFieldNode> body;
+                for (int i = 4; i < an->children.size(); ++i) body.append(an->children[i]);
+                dump(body, 0, actual_en);
+            }
+        }
+        const MsduInfo m = GW_2026_MsduParser::parse(build_msdu(v));
+        const quint16 bid = v.packet_id & 0x0FFF;
+        if (v.tag.startsWith(QStringLiteral("crc:"))) {
+            const MsduFieldNode* crc = nullptr;
+            for (const MsduFieldNode& n : m.tree)
+                if (n.name == QStringLiteral("MSDU CRC32")) crc = &n;
+            check(v.tag + QStringLiteral(" CRC32 FAIL"), crc && crc->value.endsWith(QStringLiteral("FAIL")));
+            check(v.tag + QStringLiteral(" 门控后无 APP 字段"), find_app(m.tree) == nullptr);
+            continue;
+        }
+        const MsduFieldNode* app_node = find_app(m.tree);
+        check(v.tag + QStringLiteral(" 有 APP 节点"), app_node != nullptr);
+        if (!app_node) continue;
+        // APP 头 4 节点之后为载荷节点
+        QVector<MsduFieldNode> body;
+        for (int i = 4; i < app_node->children.size(); ++i) body.append(app_node->children[i]);
+        actual << QStringLiteral("## %1").arg(v.tag);
+        dump(body, 0, actual);
+        const int len = v.body.size();
+        const bool fallback = !body.isEmpty() && body[0].name == QStringLiteral("(回退为原文)");
+        if (v.tag.startsWith(QStringLiteral("ok:"))) {
+            ok_ids.insert(bid);
+            check(v.tag + QStringLiteral(" 按规约解析(无回退)"), !body.isEmpty() && !fallback);
+            check(v.tag + QStringLiteral(" 高亮范围全在载荷内"), all_in_range(body, len));
+            check(v.tag + QStringLiteral(" 首节点为协议版本号或协议类型"),
+                  !body.isEmpty() && (body[0].name == QStringLiteral("协议版本号 [6b]")
+                                      || body[0].name == QStringLiteral("协议类型")));
+        } else {
+            check(v.tag + QStringLiteral(" 回退原因节点"), fallback && !body[0].value.isEmpty());
+            check(v.tag + QStringLiteral(" 回退只留原因 + Payload"), body.size() == 2);
+            check(v.tag + QStringLiteral(" 原因高亮 = 整个载荷"),
+                  fallback && body[0].rel_start == kPayloadStart && body[0].rel_len == len);
+            check(v.tag + QStringLiteral(" Payload hex 原文 + 高亮 = 整个载荷"),
+                  body.size() == 2 && is_payload_name(body[1].name)
+                  && body[1].rel_start == kPayloadStart && body[1].rel_len == len
+                  && body[1].value == QString(v.body.toHex(' ')));
+            std::printf("    reason: %s\n", fallback ? body[0].value.toUtf8().constData() : "?");
+        }
+    }
+    // 每个业务 ID 至少一个合法帧
+    const quint16 ids[] = {0x0001, 0x0002, 0x0003, 0x0004, 0x0006, 0x0008, 0x0011, 0x0012, 0x0013,
+                           0x0030, 0x0031, 0x0032, 0x0033, 0x0034, 0x0035, 0x0036, 0x0040, 0x0041,
+                           0x00A1, 0x00A2, 0x00A3};
+    for (quint16 id : ids)
+        check(QStringLiteral("coverage: 0x%1 有合法帧").arg(id, 4, 16, QChar('0')), ok_ids.contains(id));
+
+    auto golden = [&](const QString& gpath, const QStringList& lines, const QString& actual_path) {
+        const QString text = lines.join(QLatin1Char('\n')) + QLatin1Char('\n');
+        if (write_golden) {
+            QFile gf(gpath);
+            if (!gf.open(QIODevice::WriteOnly | QIODevice::Truncate)) { check(QStringLiteral("写 ") + gpath, false); return; }
+            gf.write(text.toUtf8());
+            std::printf("golden written: %s (%lld lines)\n", gpath.toUtf8().constData(), (long long)lines.size());
+            return;
+        }
+        QFile gf(gpath);
+        const bool opened = gf.open(QIODevice::ReadOnly);
+        check(QStringLiteral("%1 可读").arg(gpath.section(QLatin1Char('/'), -1)), opened);
+        if (opened) {
+            const QStringList want = QString::fromUtf8(gf.readAll()).split(QLatin1Char('\n'));
+            const QStringList got = text.split(QLatin1Char('\n'));
+            int diff = 0;
+            for (int i = 0; i < qMax(want.size(), got.size()); ++i) {
+                const QString a = i < want.size() ? want[i] : QStringLiteral("<EOF>");
+                const QString b = i < got.size() ? got[i] : QStringLiteral("<EOF>");
+                if (a != b && diff++ < 10)
+                    std::printf("  golden 差异 行%d:\n    want: %s\n    got:  %s\n", i + 1,
+                                a.toUtf8().constData(), b.toUtf8().constData());
+            }
+            check(QStringLiteral("字段树与 %1 逐行一致(%2 行)").arg(gpath.section(QLatin1Char('/'), -1)).arg(lines.size()),
+                  diff == 0);
+        }
+        QFile af(actual_path);
+        if (af.open(QIODevice::WriteOnly | QIODevice::Truncate)) af.write(text.toUtf8());
+    };
+    golden(QString::fromLocal8Bit(argv[2]), actual, QStringLiteral("build/actual.txt"));
+    golden(QString::fromLocal8Bit(argv[3]), actual_en, QStringLiteral("build/actual_en.txt"));
+    std::printf(g_fails ? "RESULT: %d FAIL (%d checks)\n" : "RESULT: ALL PASS (%d checks)\n",
+                g_fails ? g_fails : g_checks, g_checks);
+    return g_fails ? 1 : 0;
+}

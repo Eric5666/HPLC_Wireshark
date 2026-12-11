@@ -611,6 +611,17 @@ jobs:
           bash unit_test/wireshark-lua/gw2026-dissect-probe/run.sh | tee "$RUNNER_TEMP/gw2026-dissect.out"
           grep -qF "RESULT: ALL PASS (523/523 pass)" "$RUNNER_TEMP/gw2026-dissect.out"
 
+      # gw2026 应用层按规约解析(HDC2.0-4.3 §5.2-§5.12, packet-gw_2026.lua app_spec):喂
+      # unit_test/protocol-gw/gw2026-app-payload-probe/vectors.txt(与 C++ 探针同一份,合法帧 + 非法帧),
+      # 中文/英文界面各一遍,节点名/值/高亮范围与 C++ 探针生成的 golden.txt / golden_en.txt 逐行一致;
+      # 非法帧须回退为「回退原因 + 应用层载荷原文」且两者范围 = 整个载荷。每遍 328 项。
+      - name: Wireshark Lua gw2026 app payload regression (gw2026-app-payload-probe)
+        run: |
+          set -e
+          bash unit_test/wireshark-lua/gw2026-app-payload-probe/run.sh | tee "$RUNNER_TEMP/gw2026-app-payload.out"
+          test "$(grep -cF "RESULT: ALL PASS (328/328 pass)" "$RUNNER_TEMP/gw2026-app-payload.out")" = 2
+          grep -qF "GW2026 APP PAYLOAD: ALL PASS (zh+en)" "$RUNNER_TEMP/gw2026-app-payload.out"
+
   # ---------------------------------------------------------------------------
   # L6 libFuzzer 目标(unit_test/fuzz):帧解析入口 get_bits / PB 组装 / add_fields,
   # 默认 30 秒有界短跑。CI 镜像本身无 clang/libFuzzer,但 ubuntu-24.04 runner 有
@@ -694,6 +705,7 @@ jobs:
               protocol-gw/gw2026-p6-agg-probe
               protocol-gw/gw2026-tree-probe
               protocol-gw/gw2026-app-fieldtrees-probe
+              protocol-gw/gw2026-app-payload-probe
               topo/topo-asof-mac-fallback-probe
               storage/golden
           - group: nw
