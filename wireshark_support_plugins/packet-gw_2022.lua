@@ -306,6 +306,15 @@ local app_packet_id_vals = {
     [0x00B2] = T("存储数据同步配置（非标）", "Storage data sync configuration (non-standard)"),
     [0x00C1] = T("认证（非标）", "Authentication (non-standard)"),
     [0x00CC] = T("存储 HRF 中继心跳（非标）", "Store HRF relay heartbeat (non-standard)"),
+    -- 以下 ID 不在 HDC1.0-4.3 表2,仅 HDC2.0-4.3 表2 有:名称按 HDC2.0-4.3 表2,与 C++ gw_2022 一致;
+    -- 报文 ID 字段另追加「(HDC2.0 定义)」标记(gw2022_app_spec.HDC20_ONLY)
+    [0x0005] = T("单向业务报文", "Unidirectional Service Message"),
+    [0x00E2] = T("分钟采集任务配置", "Minute Collection Task Config"),
+    [0x00E3] = T("分钟采集任务数据读取", "Minute Collection Task Data Read"),
+    [0x00E5] = T("多用户应用聚合帧", "Multi-User Aggregate Frame"),
+    [0x00E6] = T("告警温度门限配置", "Alarm Temperature Threshold Config"),
+    [0x00E7] = T("采集任务数据汇聚读取/设置", "Collection Task Data Aggregation Read/Set"),
+    [0x00E8] = T("数据项抄读汇聚", "Data Item Reading Aggregation"),
 }
 -- PacketID = 高 4bit 安全机制 + 低 12bit 业务报文 ID(HDC1.0-4.3 表2;对齐 bplcframe.h kAppBusinessIdMask)
 local APP_BUSINESS_ID_MASK = 0x0FFF
@@ -1066,7 +1075,8 @@ end
 -- =========================================================================
 -- 按规约解析的应用层报文(HDC1.0-4.3,Q/GDW 12087.43—2020 §5.2-§5.13)
 -- 覆盖 0x0001-0x0004/0x0006/0x0008/0x0011-0x0013/0x0030-0x0036/0x0040/0x0041/0x00A1-0x00A3
--- (HDC1.0-4.3 表2 中有格式定义的报文;0x00A0/0x00A4 正文无格式、0x0020 保持原逻辑 ⇒ 仍为载荷 hex)。
+-- (HDC1.0-4.3 表2 中有格式定义的报文;0x00A0/0x00A4 正文无格式、0x0020 保持原逻辑 ⇒ 仍为载荷 hex;
+-- 1.0 表2 无、仅 HDC2.0 表2 有的 0x0005/0x00E2/0x00E3/0x00E5-0x00E8 按 2.0 解析并标记,见 gw2022_app_spec.hdc20)。
 -- GW_2022 本地独立实现(不调用 packet-gw_2026.lua,协议解耦)。
 -- 与 C++ gw_2022_msdu_parser.cpp gw2022_app_spec_* / gw2022_app_fwd_* 逐字段同口径(用户 2026-12-11 18:11 细化规则):
 --   ① 实际载荷 ≥ 报文头长度 ⇒ 正常解析报文头;实际 < 报文头长度、安全机制非明文 ⇒ 整体回退
@@ -2127,6 +2137,603 @@ function gw2022_app_spec.precise_time(out, c)
     if h == 0 then A.tail(out, c, A.unparsed(), 8); return true end
     A.body(out, c, il, nil, 0, T("数据(DATA)", "Data (DATA)"), 8, dlen)
     return true
+end
+
+-- =========================================================================
+-- HDC1.0 表2 没有、仅 HDC2.0 表2 有的报文 ID(用户 2026-12-12 规则:
+-- 「HDC 1.0没有的报文ID，且只有HDC 2.0有可以使用2.0解析，但是要在报文ID字段树中标记出2.0」)。
+-- 清单:0x0005 单向业务报文(HDC2.0-4.3 表57,上行表16)、0x00E2 分钟采集任务配置(表41-43)、
+-- 0x00E3 分钟采集任务数据读取(表44/45)、0x00E5 多用户应用聚合帧(表58/59)、0x00E6 告警温度门限配置
+-- (表60,上行表16)、0x00E7 采集任务数据汇聚读取/设置(表46-52)、0x00E8 数据项抄读汇聚(表53-56)。
+-- 与 C++ gw_2022_msdu_parser.cpp gw2022_app_hdc20_parse / gw2022_app_spec_temp_threshold 逐节点同口径
+-- (二者按 GW_2026 C++ 当前对该 ID 的解析方式在 GW_2022 本地复制;不调用 packet-gw_2026.lua)。
+-- 节点 off/len 与 C++ 一致按原值记录(hdc20_f 不截取;C++ 该口径各分支自身已按实际长度守卫)。
+-- 报文 ID 字段值后追加「(HDC2.0 定义)」标记(只标记,不标红),见 dissector 应用层分支。
+-- =========================================================================
+gw2022_app_spec.HDC20_ONLY = {
+    [0x0005] = true, [0x00E2] = true, [0x00E3] = true, [0x00E5] = true,
+    [0x00E6] = true, [0x00E7] = true, [0x00E8] = true,
+}
+function gw2022_app_spec.hdc20_mark() return T("(HDC2.0 定义)", "(Defined in HDC2.0)") end
+-- 原值节点(off/len 不截取,对应 C++ rel_start = app_base + off, rel_len = len)
+function gw2022_app_spec.hdc20_f(list, name, value, off, len)
+    local n = { name = name, value = value, kids = {} }
+    if off ~= nil then n.off = off; n.len = len end
+    list[#list + 1] = n
+    return n
+end
+function gw2022_app_spec.hdc20_g(list, name)
+    local n = { name = name, value = "", kids = {} }
+    list[#list + 1] = n
+    return n
+end
+function gw2022_app_spec.hdc20_trunc(list, need, got)
+    list[#list + 1] = { name = T("(消息截断)", "(Message truncated)"), kids = {},
+        value = string.format(T("消息截断：期望至少 %d 字节，实际 %d 字节", "Message truncated: expected at least %d bytes, got %d"), need, got) }
+end
+-- 同层最后一个同名节点值后追加 note;找不到时追加同名节点(值为 note 去首尾空白)
+function gw2022_app_spec.hdc20_ann(list, name, note)
+    for i = #list, 1, -1 do
+        if list[i].name == name then list[i].value = list[i].value .. note; return end
+    end
+    list[#list + 1] = { name = name, value = (note:gsub("^%s+", ""):gsub("%s+$", "")), kids = {} }
+end
+function gw2022_app_spec.hdc20_anom_req(v) return string.format(T(" (异常,规约应为 %s)", " (invalid, spec %s)"), v) end
+-- 公共头:协议版本号(异常内联)+ 报文头长度;返回报文头长度,不足 2B 返回 -1
+function gw2022_app_spec.hdc20_head(out, c)
+    local A = gw2022_app_spec
+    if c.n < 2 then return -1 end
+    local ver, hlen = A.bits(c, 0, 0, 6), A.bits(c, 0, 6, 6)
+    A.hdc20_f(out, T("协议版本号 [6b]", "Protocol Version [6b]"),
+        A.num(ver) .. (ver == 1 and "" or A.hdc20_anom_req("1")), 0, 1)
+    A.hdc20_f(out, T("报文头长度 [6b]", "Header Length [6b]"), A.num(hlen), 0, 2)
+    return hlen
+end
+function gw2022_app_spec.hdc20_hlen_anom(out, hlen, expect)
+    if hlen < 0 or hlen == expect then return end
+    gw2022_app_spec.hdc20_ann(out, T("报文头长度 [6b]", "Header Length [6b]"), gw2022_app_spec.hdc20_anom_req(gw2022_app_spec.num(expect)))
+end
+function gw2022_app_spec.hdc20_ud(d) return d == 1 and T("上行", "Uplink") or T("下行", "Downlink") end
+function gw2022_app_spec.hdc20_dir(out, c)
+    local A = gw2022_app_spec
+    if c.n < 2 then return end
+    local d = A.bits(c, 1, 4, 1)
+    A.hdc20_f(out, T("方向位 [1b]", "Direction Bit [1b]"), string.format("%d - %s", d, A.hdc20_ud(d)), 1, 1)
+end
+function gw2022_app_spec.hdc20_kv(v, s) return string.format("%d - %s", v, s) end
+function gw2022_app_spec.hdc20_rsv() return T("保留", "Reserved") end
+-- 表16 确认报文体(0x0005/0x00E6 上行确认)
+function gw2022_app_spec.hdc20_confirm_body(out, c)
+    local A = gw2022_app_spec
+    A.hdc20_dir(out, c)
+    local cf = A.bits(c, 1, 5, 1)
+    A.hdc20_f(out, T("确认位 [1b]", "Confirm Bit [1b]"), A.hdc20_kv(cf, cf == 1 and T("确认", "Confirmed") or T("否认", "Denied")), 1, 1)
+    A.hdc20_f(out, T("保留 [2b](byte1 bit6-7)", "Reserved [2b] (byte1 bit6-7)"), A.num(A.bits(c, 1, 6, 2)), 1, 1)
+    A.hdc20_f(out, T("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 2, 0, 16)), 2, 2)
+end
+-- 0x0005 / 0x00E6 上行(方向位=1)按表16 确认报文;返回 true 表示已按上行处理
+function gw2022_app_spec.hdc20_uplink_confirm(out, c)
+    local A = gw2022_app_spec
+    if c.n < 2 or A.bits(c, 1, 4, 1) == 0 then return false end
+    A.hdc20_f(out, T("上行报文格式", "Uplink Format"), T("确认报文(表16)", "Confirm Message (Table 16)"))
+    if c.n < 4 then
+        A.hdc20_head(out, c)
+        A.hdc20_trunc(out, 4, c.n)
+        return true
+    end
+    local hlen = A.hdc20_head(out, c)
+    A.hdc20_hlen_anom(out, hlen, 4)
+    A.hdc20_confirm_body(out, c)
+    return true
+end
+-- 6 字节 BCD 冻结时刻 → "YY-MM-DD HH:MM:SS";非法 BCD 显示 "?"
+function gw2022_app_spec.hdc20_bcd_time(c, off)
+    local A = gw2022_app_spec
+    if off + 6 > c.n then return "" end
+    local p = {}
+    for i = 0, 5 do
+        local v = A.bcd2dec(A.u8(c, off + i))
+        p[#p + 1] = v < 0 and "?" or string.format("%02d", v)
+    end
+    return string.format("%s-%s-%s %s:%s:%s", p[1], p[2], p[3], p[4], p[5], p[6])
+end
+function gw2022_app_spec.hdc20_task(v)
+    return gw2022_app_spec.hdc20_kv(v, v == 0xFF and T("全部任务", "All Tasks")
+        or (v <= 15 and T("有效", "Valid") or gw2022_app_spec.hdc20_rsv()))
+end
+function gw2022_app_spec.hdc20_p2(v)   -- 协议类型(表42/44/45):2 = 645—2007,3 = 698.45
+    return gw2022_app_spec.hdc20_kv(v, v == 2 and T("DL/T 645—2007", "DL/T 645—2007")
+        or (v == 3 and T("DL/T 698.45", "DL/T 698.45") or gw2022_app_spec.hdc20_rsv()))
+end
+function gw2022_app_spec.hdc20_p0(v)   -- 协议类型(表47/52/56):0 = 645—2007,1 = 698.45
+    return gw2022_app_spec.hdc20_kv(v, v == 0 and T("DL/T 645—2007", "DL/T 645—2007")
+        or (v == 1 and T("DL/T 698.45", "DL/T 698.45") or gw2022_app_spec.hdc20_rsv()))
+end
+function gw2022_app_spec.hdc20_comp(v)
+    local s = ({ [0] = T("不启用", "Not Enabled"), [1] = T("LZ4算法", "LZ4 Algorithm"), [2] = T("LZMA", "LZMA") })[v]
+    return gw2022_app_spec.hdc20_kv(v, s or gw2022_app_spec.hdc20_rsv())
+end
+-- CRC16 校验域(表51/55:byte10-11 存值,范围 byte12 起到末尾,MODBUS)
+function gw2022_app_spec.hdc20_crc16(out, c)
+    local A = gw2022_app_spec
+    local stored = A.u8(c, 10) + A.u8(c, 11) * 256
+    local calc = 0
+    if c.n - 12 > 0 then
+        calc = 0xFFFF
+        for i = 12, c.n - 1 do
+            calc = bxor(calc, A.u8(c, i))
+            for _ = 1, 8 do
+                if calc % 2 == 1 then calc = bxor(math.floor(calc / 2), 0xA001) else calc = math.floor(calc / 2) end
+            end
+        end
+    end
+    A.hdc20_f(out, T("CRC16校验 [MODBUS]", "CRC16 Check [MODBUS]"),
+        string.format("0x%04x %s", stored, stored == calc and "OK" or "FAIL"), 10, 2)
+end
+-- 响应数据整体长度(byte12-13)+ 与实际不符内联标注
+function gw2022_app_spec.hdc20_resp_len(out, c)
+    local A = gw2022_app_spec
+    local name = T("响应数据整体长度 [16b]", "Response Data Total Length [16b]")
+    local rl = A.u8(c, 12) + A.u8(c, 13) * 256
+    A.hdc20_f(out, name, A.num(rl), 12, 2)
+    if rl ~= c.n - 14 then
+        A.hdc20_ann(out, name, string.format(T(" (异常,实际 %s)", " (invalid, actual %s)"), A.num(c.n - 14)))
+    end
+end
+-- 电表响应 byte0(协议类型 4b + 设备类型 1b + 保留 3b)+ MAC(1-6)
+function gw2022_app_spec.hdc20_meter_b0(mg, c, off)
+    local A = gw2022_app_spec
+    local b0 = A.u8(c, off)
+    A.hdc20_f(mg, T("协议类型 [4b]", "Protocol Type [4b]"), A.hdc20_p0(b0 % 16), off, 1)
+    local dt = math.floor(b0 / 16) % 2
+    A.hdc20_f(mg, T("设备类型 [1b]", "Device Type [1b]"), A.hdc20_kv(dt, dt == 1 and T("模块", "Module") or T("电表", "Meter")), off, 1)
+    A.hdc20_f(mg, T("保留 [3b](byte0 bit5-7)", "Reserved [3b] (byte0 bit5-7)"), A.num(math.floor(b0 / 32) % 8), off, 1)
+    A.hdc20_f(mg, T("电表MAC地址", "Meter MAC Address"), A.mac(c, off + 1), off + 1, 6)
+end
+function gw2022_app_spec.hdc20_compressed(out, c, comp)
+    local A = gw2022_app_spec
+    A.hdc20_f(out, T("电表响应数据(压缩)", "Meter Response Data (Compressed)"),
+        A.hex(c, 14, c.n - 14) .. " - " .. (comp == 1 and T("LZ4算法", "LZ4 Algorithm") or T("LZMA", "LZMA")), 14, c.n - 14)
+end
+
+-- ---- 0x0005 单向业务报文(HDC2.0-4.3 表57;上行 §5.15.2 为表16 确认报文) ----
+function gw2022_app_spec.hdc20_0005(out, c)
+    local A = gw2022_app_spec
+    if A.hdc20_uplink_confirm(out, c) then return true end
+    if c.n < 6 then A.hdc20_trunc(out, 6, c.n); return false end
+    local hlen = A.hdc20_head(out, c)
+    A.hdc20_hlen_anom(out, hlen, 6)   -- 表57 未给数值,按布局 byte0-5 共 6
+    A.hdc20_f(out, T("保留 [4b](byte1 bit4-7)", "Reserved [4b] (byte1 bit4-7)"), A.num(A.bits(c, 1, 4, 4)), 1, 1)
+    local proto, dlen = A.bits(c, 2, 0, 4), A.bits(c, 2, 4, 12)
+    local ps = ({ [0] = T("透明传输", "Transparent Transmission"), [2] = T("DL/T 645—2007", "DL/T 645—2007"),
+        [3] = T("DL/T 698.45", "DL/T 698.45") })[proto] or A.hdc20_rsv()
+    A.hdc20_f(out, T("转发数据的规约类型 [4b]", "Forward Data Protocol Type [4b]"), A.hdc20_kv(proto, ps), 2, 1)
+    local lname = T("转发数据长度 [12b]", "Forward Data Length [12b]")
+    A.hdc20_f(out, lname, A.num(dlen), 2, 2)
+    A.hdc20_f(out, T("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 4, 0, 16)), 4, 2)
+    local avail = math.min(dlen, c.n - 6)
+    A.hdc20_f(out, T("转发数据", "Forward Data"), A.hex(c, 6, avail), 6, avail)
+    if dlen > avail then
+        A.hdc20_trunc(out, 6 + dlen, c.n)
+    elseif dlen < c.n - 6 then
+        A.hdc20_ann(out, lname, string.format(T(" (异常,实际余量 %s)", " (invalid, actual remaining %s)"), A.num(c.n - 6)))
+    end
+    return true
+end
+
+-- ---- 0x00E2 分钟采集任务配置(HDC2.0-4.3 表41 下行/表42 任务配置信息/表43 上行) ----
+function gw2022_app_spec.hdc20_00e2(out, c)
+    local A = gw2022_app_spec
+    if c.n < 2 then return false end
+    local hl = A.hdc20_head(out, c)
+    if hl ~= 16 and hl ~= 15 then
+        A.hdc20_ann(out, T("报文头长度 [6b]", "Header Length [6b]"), A.hdc20_anom_req("16/15"))
+        return false
+    end
+    A.hdc20_f(out, T("保留 [4b](byte1 bit4-7)", "Reserved [4b] (byte1 bit4-7)"), A.num(A.bits(c, 1, 4, 4)), 1, 1)
+    local task_n, b13 = T("任务号", "Task Number"), 0
+    if hl == 16 then
+        if c.n < 16 then A.hdc20_trunc(out, 16, c.n); return true end
+        A.hdc20_f(out, T("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 2, 0, 32)), 2, 4)
+        local cfg = A.hdc20_g(out, T("任务配置信息", "Task Config Info")).kids
+        A.hdc20_f(cfg, T("目的MAC地址", "Destination MAC Address"), A.mac(c, 6), 6, 6)
+        A.hdc20_f(cfg, task_n, A.hdc20_task(A.u8(c, 12)), 12, 1)
+        b13 = A.u8(c, 13)
+        A.hdc20_f(cfg, T("启动/删除标志 [1b]", "Start/Delete Flag [1b]"),
+            A.hdc20_kv(b13 % 2, b13 % 2 == 1 and T("启用", "Enabled") or T("删除", "Delete")), 13, 1)
+        A.hdc20_f(cfg, T("协议类型 [3b]", "Protocol Type [3b]"), A.hdc20_p2(math.floor(b13 / 2) % 8), 13, 1)
+        local mt = math.floor(b13 / 16) % 4
+        local ms = ({ [0] = T("单相表", "Single-Phase Meter"), [1] = T("三相表", "Three-Phase Meter"),
+            [2] = T("其他表计", "Other Meter") })[mt] or A.hdc20_rsv()
+        A.hdc20_f(cfg, T("表类型 [2b]", "Meter Type [2b]"), A.hdc20_kv(mt, ms), 13, 1)
+        A.hdc20_f(cfg, T("保留 [2b](byte13 bit6-7)", "Reserved [2b] (byte13 bit6-7)"), A.num(math.floor(b13 / 64) % 4), 13, 1)
+        A.hdc20_f(cfg, T("采集周期 [分钟]", "Collection Period [min]"), A.num(A.u8(c, 14)), 14, 1)
+        local n = A.u8(c, 15)
+        local nn = T("数据项个数n", "Data Item Count n")
+        A.hdc20_f(cfg, nn, A.num(n), 15, 1)
+        if n > 16 then   -- 表42 注2:数据项个数 n 最大 16
+            A.hdc20_ann(cfg, nn, string.format(T(" (异常,规约最大 %s)", " (invalid, spec max %s)"), "16"))
+        end
+        local np = math.min(n, 16)
+        local off, i = 16, 0
+        while i < np and off + 5 <= c.n do
+            local ig = A.hdc20_g(cfg, string.format(T("数据项[%d]", "Data Item [%d]"), i + 1)).kids
+            A.hdc20_f(ig, T("数据项标识", "Data Item ID"), A.hex(c, off, 4), off, 4)
+            A.hdc20_f(ig, T("数据项回复长度", "Data Item Reply Length"), A.num(A.u8(c, off + 4)), off + 4, 1)
+            off = off + 5
+            i = i + 1
+        end
+        if i < np then A.hdc20_trunc(cfg, off + 5 * (np - i), c.n) end
+    else
+        if c.n < 15 then A.hdc20_trunc(out, 15, c.n); return true end
+        A.hdc20_f(out, T("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 2, 0, 32)), 2, 4)
+        A.hdc20_f(out, T("源MAC地址", "Source MAC Address"), A.mac(c, 6), 6, 6)
+        A.hdc20_f(out, task_n, A.hdc20_task(A.u8(c, 12)), 12, 1)
+        b13 = A.u8(c, 13)
+        A.hdc20_f(out, T("启动/删除标志 [1b]", "Start/Delete Flag [1b]"),
+            A.hdc20_kv(b13 % 2, b13 % 2 == 1 and T("启用", "Enabled") or T("删除", "Delete")), 13, 1)
+        local r = math.floor(b13 / 2) % 2
+        A.hdc20_f(out, T("结果 [1b]", "Result [1b]"), A.hdc20_kv(r, r == 1 and T("设置失败", "Set Failed") or T("设置成功", "Set OK")), 13, 1)
+        A.hdc20_f(out, T("保留 [6b](byte13 bit2-7)", "Reserved [6b] (byte13 bit2-7)"), A.num(math.floor(b13 / 4) % 64), 13, 1)
+        A.hdc20_f(out, T("采集周期 [分钟]", "Collection Period [min]"), A.num(A.u8(c, 14)), 14, 1)
+    end
+    return true
+end
+
+-- ---- 0x00E3 分钟采集任务数据读取(HDC2.0-4.3 表44 下行/表45 上行) ----
+function gw2022_app_spec.hdc20_00e3(out, c)
+    local A = gw2022_app_spec
+    if c.n < 2 then return false end
+    local hl = A.hdc20_head(out, c)
+    local down = A.bits(c, 1, 4, 1) == 0
+    A.hdc20_hlen_anom(out, hl, down and 20 or 23)
+    A.hdc20_dir(out, c)
+    A.hdc20_f(out, T("保留 [3b](byte1 bit5-7)", "Reserved [3b] (byte1 bit5-7)"), A.num(A.bits(c, 1, 5, 3)), 1, 1)
+    local need = down and 20 or 23
+    if c.n < need then A.hdc20_trunc(out, need, c.n); return true end
+    A.hdc20_f(out, T("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 2, 0, 32)), 2, 4)
+    local b6 = A.u8(c, 6)
+    A.hdc20_f(out, T("协议类型 [3b]", "Protocol Type [3b]"), A.hdc20_p2(b6 % 8), 6, 1)
+    local mt = math.floor(b6 / 8) % 4
+    local ms = ({ [0] = T("单相", "Single Phase"), [1] = T("三相", "Three Phase"),
+        [2] = T("其他表计", "Other Meter") })[mt] or A.hdc20_rsv()
+    A.hdc20_f(out, T("电表类型 [2b]", "Meter Type [2b]"), A.hdc20_kv(mt, ms), 6, 1)
+    if down then
+        A.hdc20_f(out, T("保留 [3b](byte6 bit5-7)", "Reserved [3b] (byte6 bit5-7)"), A.num(math.floor(b6 / 32) % 8), 6, 1)
+        A.hdc20_f(out, T("目的MAC地址", "Destination MAC Address"), A.mac(c, 7), 7, 6)
+    else
+        local r = math.floor(b6 / 32) % 8
+        local rs = ({ [0] = T("响应成功", "Response OK"), [1] = T("任务不存在", "Task Not Found"),
+            [2] = T("无冻结数据", "No Freeze Data"), [3] = T("其他原因", "Other Reason") })[r] or A.hdc20_rsv()
+        A.hdc20_f(out, T("响应结果 [3b]", "Response Result [3b]"), A.hdc20_kv(r, rs), 6, 1)
+        A.hdc20_f(out, T("源MAC地址", "Source MAC Address"), A.mac(c, 7), 7, 6)
+    end
+    A.hdc20_f(out, T("任务号", "Task Number"), A.num(A.u8(c, 13)), 13, 1)
+    A.hdc20_f(out, T("冻结时刻 [BCD]", "Freeze Time [BCD]"), A.hdc20_bcd_time(c, 14), 14, 6)
+    if down then return true end
+    A.hdc20_f(out, T("报文条数", "Message Count"), A.num(A.u8(c, 20)), 20, 1)
+    local dlen = A.bits(c, 21, 0, 16)
+    local dn = T("数据长度 [16b]", "Data Length [16b]")
+    A.hdc20_f(out, dn, A.num(dlen), 21, 2)
+    local avail = math.min(dlen, c.n - 23)
+    A.hdc20_f(out, T("数据内容", "Data Content"), A.hex(c, 23, avail), 23, avail)
+    if dlen > avail then
+        A.hdc20_trunc(out, 23 + dlen, c.n)
+    elseif dlen < c.n - 23 then
+        A.hdc20_ann(out, dn, string.format(T(" (异常,实际余量 %s)", " (invalid, actual remaining %s)"), A.num(c.n - 23)))
+    end
+    return true
+end
+
+-- ---- 0x00E5 多用户应用聚合帧(HDC2.0-4.3 表58/59) ----
+function gw2022_app_spec.hdc20_00e5(out, c)
+    local A = gw2022_app_spec
+    if c.n < 4 then return false end
+    local hl = A.hdc20_head(out, c)
+    A.hdc20_hlen_anom(out, hl, 4)
+    A.hdc20_f(out, T("保留 [4b](byte1 bit4-7)", "Reserved [4b] (byte1 bit4-7)"), A.num(A.bits(c, 1, 4, 4)), 1, 1)
+    A.hdc20_f(out, T("保留 [8b](byte2)", "Reserved [8b] (byte2)"), A.num(A.u8(c, 2)), 2, 1)
+    local n = A.u8(c, 3)
+    A.hdc20_f(out, T("聚合帧数量", "Aggregate Frame Count"), A.num(n), 3, 1)
+    local off, i = 4, 0
+    while i < n and off + 8 <= c.n do
+        local ag = A.hdc20_g(out, string.format(T("聚合帧[%d]", "Aggregate Frame [%d]"), i + 1)).kids
+        local L = A.u8(c, off + 6) + A.u8(c, off + 7) * 256
+        A.hdc20_f(ag, T("目的地址", "Destination Address"), A.mac(c, off), off, 6)
+        A.hdc20_f(ag, T("长度L [16b]", "Length L [16b]"), A.num(L), off + 6, 2)
+        if off + 8 + L <= c.n then
+            A.hdc20_f(ag, T("DATA", "DATA"), A.hex(c, off + 8, L), off + 8, L)
+        else
+            A.hdc20_trunc(ag, off + 8 + L, c.n)
+        end
+        off = off + 8 + L
+        i = i + 1
+    end
+    if i < n and off <= c.n then A.hdc20_trunc(out, off + 8, c.n) end
+    return true
+end
+
+-- ---- 0x00E6 告警温度门限配置(下行 HDC2.0-4.3 表60,报文头长度 2,定长 4B;上行 §5.17.2 为表16 确认报文) ----
+-- 下行规则(同 C++ gw2022_app_spec_temp_threshold):实际 < 2 ⇒ 整体回退;版本号≠1 / 报文头长度≠2 ⇒ 标红,
+-- 后者 byte2 起「未解析数据」;实际 2-3B ⇒ 报警门限值按实际字节 hex 标红;实际 > 4B ⇒「多余字节」标红;
+-- BCD 非法 ⇒ 报警门限值显示原文 hex 并标红。
+function gw2022_app_spec.temp_threshold(out, c)
+    local A = gw2022_app_spec
+    local h = A.head(out, c, 2)
+    if h < 0 then return false end
+    A.rsv(out, c, 1, 4, 4)
+    if h == 0 then A.tail(out, c, A.unparsed(), 2); return true end
+    local name = T("报警门限值 [BCD XXX.X ℃]", "Alarm Threshold [BCD XXX.X ℃]")
+    if c.n < 4 then
+        local i = A.add(out, c, name, A.hex(c, 2, c.n - 2), 2, c.n - 2)
+        A.err(out, i, A.fmt("载荷长度 %d 字节，按规约应为 %d 字节", "Payload Is %d Bytes, Spec Requires %d Bytes", c.n, 4))
+        return true
+    end
+    -- 小端在前:byte2 = 个位/小数位,byte3 = 百位/十位 ⇒ XXX.X
+    local t = A.bcd16(c, 2)
+    if t < 0 then
+        local i = A.add(out, c, name, A.hex(c, 2, 2), 2, 2)
+        A.err(out, i, T("报警门限值 BCD 编码非法", "Invalid BCD in Alarm Threshold"))
+    else
+        A.add(out, c, name, string.format("%d.%d ℃", math.floor(t / 10), t % 10), 2, 2)
+    end
+    A.extra(out, c, 4)
+    return true
+end
+
+-- ---- 0x00E7 采集任务数据汇聚读取/设置(HDC2.0-4.3 表46-52) ----
+-- 设置下行 表46/47 报文头长度 6;设置上行 表48 报文头长度 15;读取下行 表49/50 报文头长度 4 + 方向位 0;
+-- 读取上行 表51/52 报文头长度 14 + 方向位 1 + 数据压缩标志。
+function gw2022_app_spec.hdc20_00e7(out, c)
+    local A = gw2022_app_spec
+    if c.n < 2 then return false end
+    local hl = A.hdc20_head(out, c)
+    local dirb = A.bits(c, 1, 4, 1) ~= 0
+    if hl == 6 then
+        if c.n < 16 then A.hdc20_trunc(out, 16, c.n); return true end
+        A.hdc20_f(out, T("保留 [4b](byte1 bit4-7)", "Reserved [4b] (byte1 bit4-7)"), A.num(A.bits(c, 1, 4, 4)), 1, 1)
+        A.hdc20_f(out, T("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 2, 0, 32)), 2, 4)
+        A.hdc20_f(out, T("电表MAC地址", "Meter MAC Address"), A.mac(c, 6), 6, 6)
+        A.hdc20_f(out, T("任务号", "Task Number"), A.hdc20_task(A.u8(c, 12)), 12, 1)
+        local b13 = A.u8(c, 13)
+        A.hdc20_f(out, T("添加/删除标志 [1b]", "Add/Delete Flag [1b]"),
+            A.hdc20_kv(b13 % 2, b13 % 2 == 1 and T("添加", "Add") or T("删除", "Delete")), 13, 1)
+        A.hdc20_f(out, T("协议类型 [3b]", "Protocol Type [3b]"), A.hdc20_p0(math.floor(b13 / 2) % 8), 13, 1)
+        local dt = math.floor(b13 / 16) % 4
+        local ds = ({ [0] = T("电表", "Meter"), [1] = T("模块", "Module") })[dt] or A.hdc20_rsv()
+        A.hdc20_f(out, T("设备类型 [2b]", "Device Type [2b]"), A.hdc20_kv(dt, ds), 13, 1)
+        local tt = math.floor(b13 / 64) % 2
+        A.hdc20_f(out, T("任务类型 [1b]", "Task Type [1b]"),
+            A.hdc20_kv(tt, tt == 1 and T("主动上报", "Active Report") or T("被动抄读", "Passive Reading")), 13, 1)
+        A.hdc20_f(out, T("保留 [1b](byte13 bit7)", "Reserved [1b] (byte13 bit7)"), A.num(math.floor(b13 / 128) % 2), 13, 1)
+        local pv = A.num(A.u8(c, 14))
+        if tt == 0 then pv = pv .. T(" (被动采集,无实际意义)", " (passive collection, not meaningful)") end
+        A.hdc20_f(out, T("采集周期 [15s]", "Collection Period [15s]"), pv, 14, 1)
+        local n = A.u8(c, 15)
+        A.hdc20_f(out, T("数据项个数n", "Data Item Count n"), A.num(n), 15, 1)
+        local off, i = 16, 0
+        while i < n and off + 5 <= c.n do
+            local ig = A.hdc20_g(out, string.format(T("数据项[%d]", "Data Item [%d]"), i + 1)).kids
+            A.hdc20_f(ig, T("数据项标识", "Data Item ID"), A.hex(c, off, 4), off, 4)
+            A.hdc20_f(ig, T("数据项回复长度", "Data Item Reply Length"), A.num(A.u8(c, off + 4)), off + 4, 1)
+            off = off + 5
+            i = i + 1
+        end
+        if i < n then A.hdc20_trunc(out, off + 5 * (n - i), c.n) end
+    elseif hl == 4 and not dirb then
+        if c.n < 11 then A.hdc20_trunc(out, 11, c.n); return true end
+        A.hdc20_dir(out, c)
+        A.hdc20_f(out, T("保留 [3b](byte1 bit5-7)", "Reserved [3b] (byte1 bit5-7)"), A.num(A.bits(c, 1, 5, 3)), 1, 1)
+        A.hdc20_f(out, T("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 2, 0, 16)), 2, 2)
+        A.hdc20_f(out, T("冻结时标 [BCD]", "Freeze Timestamp [BCD]"), A.hdc20_bcd_time(c, 4), 4, 6)
+        local n = A.u8(c, 10)
+        A.hdc20_f(out, T("抄读表个数", "Read Meter Count"), A.num(n), 10, 1)
+        local off, i, inner = 11, 0, false
+        while i < n and off + 7 <= c.n do
+            local mg = A.hdc20_g(out, string.format(T("抄读表[%d]", "Read Meter [%d]"), i + 1)).kids
+            A.hdc20_f(mg, T("MAC地址", "MAC Address"), A.mac(c, off), off, 6)
+            local tc = A.u8(c, off + 6)
+            A.hdc20_f(mg, T("任务个数", "Task Count"), A.num(tc), off + 6, 1)
+            off = off + 7
+            local t = 0
+            while t < tc and off < c.n do
+                A.hdc20_f(mg, string.format(T("任务号%d", "Task Number %d"), t + 1), A.num(A.u8(c, off)), off, 1)
+                t = t + 1
+                off = off + 1
+            end
+            if tc > 0 and t < tc then
+                A.hdc20_trunc(mg, off + (tc - t), c.n)
+                inner = true
+            end
+            i = i + 1
+        end
+        if i < n and not inner then A.hdc20_trunc(out, off + 7, c.n) end
+    elseif hl == 15 then
+        if c.n < 15 then A.hdc20_trunc(out, 15, c.n); return true end
+        A.hdc20_f(out, T("保留 [4b](byte1 bit4-7)", "Reserved [4b] (byte1 bit4-7)"), A.num(A.bits(c, 1, 4, 4)), 1, 1)
+        A.hdc20_f(out, T("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 2, 0, 32)), 2, 4)
+        A.hdc20_f(out, T("电表MAC地址", "Meter MAC Address"), A.mac(c, 6), 6, 6)
+        A.hdc20_f(out, T("任务号", "Task Number"), A.hdc20_task(A.u8(c, 12)), 12, 1)
+        local b13 = A.u8(c, 13)
+        A.hdc20_f(out, T("添加/删除标志 [1b]", "Add/Delete Flag [1b]"),
+            A.hdc20_kv(b13 % 2, b13 % 2 == 1 and T("添加", "Add") or T("删除", "Delete")), 13, 1)
+        local r = math.floor(b13 / 2) % 2
+        A.hdc20_f(out, T("结果 [1b]", "Result [1b]"), A.hdc20_kv(r, r == 1 and T("设置失败", "Set Failed") or T("设置成功", "Set OK")), 13, 1)
+        A.hdc20_f(out, T("保留 [6b](byte13 bit2-7)", "Reserved [6b] (byte13 bit2-7)"), A.num(math.floor(b13 / 4) % 64), 13, 1)
+        A.hdc20_f(out, T("采集周期 [15s]", "Collection Period [15s]"), A.num(A.u8(c, 14)), 14, 1)
+    elseif dirb and hl == 14 then
+        if c.n < 14 then A.hdc20_trunc(out, 14, c.n); return true end
+        A.hdc20_dir(out, c)
+        local comp = A.bits(c, 1, 5, 3)
+        A.hdc20_f(out, T("数据压缩标志 [3b]", "Data Compression Flag [3b]"), A.hdc20_comp(comp), 1, 1)
+        A.hdc20_f(out, T("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 2, 0, 16)), 2, 2)
+        A.hdc20_f(out, T("冻结时标 [BCD]", "Freeze Timestamp [BCD]"), A.hdc20_bcd_time(c, 4), 4, 6)
+        A.hdc20_crc16(out, c)
+        A.hdc20_resp_len(out, c)
+        if comp == 0 and c.n > 14 then
+            -- 表52 只解析首个电表的首个任务与首个数据项,其余字节以 任务[*]/数据项[*]/电表[*] 占位(同 C++)
+            local off = 14
+            if off + 8 <= c.n then
+                local mg = A.hdc20_g(out, string.format(T("电表[%d]响应", "Meter [%d] Response"), 1)).kids
+                A.hdc20_meter_b0(mg, c, off)
+                local tc = A.u8(c, off + 7)
+                A.hdc20_f(mg, T("任务个数", "Task Count"), A.num(tc), off + 7, 1)
+                off = off + 8
+                local trunc = false
+                if tc > 0 then
+                    if off + 2 > c.n then
+                        trunc = true
+                    else
+                        local tg = A.hdc20_g(mg, string.format(T("任务[%d]响应", "Task [%d] Response"), 1)).kids
+                        A.hdc20_f(tg, T("任务号", "Task Number"), A.num(A.u8(c, off)), off, 1)
+                        local r = A.u8(c, off + 1)
+                        local rs = ({ [0] = T("响应成功", "Response OK"), [1] = T("任务不存在", "Task Not Found"),
+                            [2] = T("无冻结数据", "No Freeze Data") })[r] or A.hdc20_rsv()
+                        A.hdc20_f(tg, T("响应结果", "Response Result"), A.hdc20_kv(r, rs), off + 1, 1)
+                        off = off + 2
+                        if r == 0 then
+                            if off >= c.n then
+                                A.hdc20_trunc(tg, off + 1, c.n)
+                            else
+                                local il = A.u8(c, off)
+                                if off + 1 + il <= c.n then
+                                    A.hdc20_f(tg, string.format(T("数据项%d长度", "Data Item %d Length"), 1), A.num(il), off, 1)
+                                    A.hdc20_f(tg, string.format(T("数据项%d数据", "Data Item %d Data"), 1), A.hex(c, off + 1, il), off + 1, il)
+                                    off = off + 1 + il
+                                else
+                                    A.hdc20_trunc(tg, off + 1 + il, c.n)
+                                    off = c.n
+                                end
+                            end
+                        end
+                    end
+                end
+                local rem_trunc_meter = (tc == 0 and c.n - off < 8)
+                if not trunc and tc == 0 and off < c.n and not rem_trunc_meter then
+                    local pg = A.hdc20_f(out, T("电表[*]响应", "Meter [*] Response"), "", off, c.n - off)
+                    A.hdc20_f(pg.kids, T("电表[*]数据", "Meter [*] Data"), A.hex(c, off, c.n - off), off, c.n - off)
+                    off = c.n
+                end
+                if not trunc and off < c.n and not rem_trunc_meter then
+                    local pg = A.hdc20_f(mg, T("任务[*]响应", "Task [*] Response"), "", off, c.n - off)
+                    A.hdc20_f(pg.kids, T("数据项[*]数据", "Data Item [*] Data"), A.hex(c, off, c.n - off), off, c.n - off)
+                    off = c.n
+                end
+                if trunc then
+                    A.hdc20_trunc(mg, off + 2, c.n)
+                    off = c.n
+                end
+            end
+            if off < c.n then A.hdc20_trunc(out, off + 8, c.n) end
+        elseif comp ~= 0 and c.n > 14 then
+            A.hdc20_compressed(out, c, comp)
+        end
+    else
+        A.hdc20_ann(out, T("报文头长度 [6b]", "Header Length [6b]"), A.hdc20_anom_req("6/15/4/14"))
+        return false
+    end
+    return true
+end
+
+-- ---- 0x00E8 数据项抄读汇聚(HDC2.0-4.3 表53/54 下行,表55/56 上行;上下行以方向位区分) ----
+-- 表55 报文头长度标注 12 与字段布局 14 字节不一致,按 14(用户 12-05 裁定,同 GW_2026)。
+function gw2022_app_spec.hdc20_00e8(out, c)
+    local A = gw2022_app_spec
+    if c.n < 2 then return false end
+    local hl = A.hdc20_head(out, c)
+    local dirb = A.bits(c, 1, 4, 1) ~= 0
+    A.hdc20_hlen_anom(out, hl, dirb and 14 or 4)
+    A.hdc20_dir(out, c)
+    if not dirb then
+        if c.n < 11 then A.hdc20_trunc(out, 11, c.n); return true end
+        A.hdc20_f(out, T("保留 [3b](byte1 bit5-7)", "Reserved [3b] (byte1 bit5-7)"), A.num(A.bits(c, 1, 5, 3)), 1, 1)
+        A.hdc20_f(out, T("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 2, 0, 16)), 2, 2)
+        A.hdc20_f(out, T("冻结时标 [BCD]", "Freeze Timestamp [BCD]"), A.hdc20_bcd_time(c, 4), 4, 6)
+        local n = A.u8(c, 10)
+        A.hdc20_f(out, T("抄读表个数", "Read Meter Count"), A.num(n), 10, 1)
+        local off, i, inner = 11, 0, false
+        while i < n and off + 7 <= c.n do
+            local mg = A.hdc20_g(out, string.format(T("抄读表[%d]", "Read Meter [%d]"), i + 1)).kids
+            A.hdc20_f(mg, T("MAC地址", "MAC Address"), A.mac(c, off), off, 6)
+            local ic = A.u8(c, off + 6)
+            A.hdc20_f(mg, T("数据项个数", "Data Item Count"), A.num(ic), off + 6, 1)
+            off = off + 7
+            local t = 0
+            while t < ic and off < c.n do
+                A.hdc20_f(mg, string.format(T("数据项标识%d", "Data Item ID %d"), t + 1), string.format("%02x", A.u8(c, off)), off, 1)
+                t = t + 1
+                off = off + 1
+            end
+            if ic > 0 and t < ic then
+                A.hdc20_trunc(mg, off + (ic - t), c.n)
+                inner = true
+            end
+            i = i + 1
+        end
+        if i < n and not inner then A.hdc20_trunc(out, off + 7, c.n) end
+    else
+        if c.n < 14 then A.hdc20_trunc(out, 14, c.n); return true end
+        local comp = A.bits(c, 1, 5, 3)
+        A.hdc20_f(out, T("数据压缩标志 [3b]", "Data Compression Flag [3b]"), A.hdc20_comp(comp), 1, 1)
+        A.hdc20_f(out, T("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 2, 0, 16)), 2, 2)
+        A.hdc20_f(out, T("冻结时标 [BCD]", "Freeze Timestamp [BCD]"), A.hdc20_bcd_time(c, 4), 4, 6)
+        A.hdc20_crc16(out, c)
+        A.hdc20_resp_len(out, c)
+        if comp == 0 and c.n > 14 then
+            -- 表56 未压缩:电表N响应 = byte0 + MAC(1-6) + 数据项个数(7) + n×(长度1B + 数据)
+            local off, mi = 14, 0
+            while off + 8 <= c.n do
+                local mg = A.hdc20_g(out, string.format(T("电表[%d]响应", "Meter [%d] Response"), mi + 1)).kids
+                A.hdc20_meter_b0(mg, c, off)
+                local ic = A.u8(c, off + 7)
+                A.hdc20_f(mg, T("数据项个数", "Data Item Count"), A.num(ic), off + 7, 1)
+                off = off + 8
+                for t = 0, ic - 1 do
+                    if off + 1 > c.n then
+                        A.hdc20_trunc(mg, off + 1, c.n)
+                        off = c.n
+                        break
+                    end
+                    local il = A.u8(c, off)
+                    A.hdc20_f(mg, string.format(T("数据项%d长度", "Data Item %d Length"), t + 1), A.num(il), off, 1)
+                    if off + 1 + il <= c.n then
+                        A.hdc20_f(mg, string.format(T("数据项%d数据", "Data Item %d Data"), t + 1), A.hex(c, off + 1, il), off + 1, il)
+                        off = off + 1 + il
+                    else
+                        A.hdc20_trunc(mg, off + 1 + il, c.n)
+                        off = c.n
+                        break
+                    end
+                end
+                mi = mi + 1
+            end
+            if off < c.n then A.hdc20_trunc(out, off + 8, c.n) end
+        elseif comp ~= 0 and c.n > 14 then
+            A.hdc20_compressed(out, c, comp)
+        end
+    end
+    return true
+end
+
+-- 仅 HDC2.0 有的 ID 解析入口:返回 parsed, nodes, fallback_why
+--   parsed=false ⇒ 调用方在已出节点后补载荷原文(同 C++「Payload」节点);
+--   fallback_why ~= nil ⇒ 0x00E6 下行整体回退(回退原因 + 应用层载荷原文,同 C++ gw2022_app_spec_fallback)
+function gw2022_app_spec.hdc20(B, n, bid)
+    local A = gw2022_app_spec
+    local c = { B = B, n = n, rsv = 0, why = nil }
+    local out = {}
+    if bid == 0x0005 then return A.hdc20_0005(out, c), out, nil
+    elseif bid == 0x00E2 then return A.hdc20_00e2(out, c), out, nil
+    elseif bid == 0x00E3 then return A.hdc20_00e3(out, c), out, nil
+    elseif bid == 0x00E5 then return A.hdc20_00e5(out, c), out, nil
+    elseif bid == 0x00E6 then
+        if A.hdc20_uplink_confirm(out, c) then return true, out, nil end
+        if A.temp_threshold(out, c) then return true, out, nil end
+        return true, {}, c.why
+    elseif bid == 0x00E7 then return A.hdc20_00e7(out, c), out, nil
+    elseif bid == 0x00E8 then return A.hdc20_00e8(out, c), out, nil
+    end
+    return false, out, nil
 end
 
 -- 业务 ID → 报文端口号(HDC1.0-4.3 表2)
@@ -3646,6 +4253,9 @@ function gw.dissector(tvb, pinfo, tree)
                 pid_it:add(f.app_business_id, mac_tvb(msdu_off + 1, 2), business_id)
                 pid_it:add(f.app_security, mac_tvb(msdu_off + 2, 1), security_id)
                 app_tree:add(f.app_ctrl_word, mac_tvb(msdu_off + 3, 1))
+                -- HDC1.0 表2 无、仅 HDC2.0 表2 有的 ID:报文 ID 值后标记 2.0(只标记,不标红;C++ 同)
+                local hdc20_only = gw2022_app_spec.HDC20_ONLY[business_id] == true
+                if hdc20_only then pid_it:append_text(" " .. gw2022_app_spec.hdc20_mark()) end
                 -- 应用层载荷 = MSDU 去掉 4 字节 APP_BASE
                 local app_payload_len = msdu_len - 4
                 -- HDC1.0-4.3 §5.2-§5.13 有格式定义的报文(gw2022_app_spec.PORT 有登记):按规约解析,非法字段标红
@@ -3677,7 +4287,29 @@ function gw.dissector(tvb, pinfo, tree)
                         it:set_text(T("(回退为原文)", "(Raw Fallback)") .. ": " .. why)
                     end
                 end
-                if app_payload_len > 0 and msdu_off + 4 + app_payload_len <= mac_tvb:len() then
+                -- HDC1.0 表2 无、仅 HDC2.0 表2 有的 ID:按 HDC2.0-4.3 解析(C++ gw2022_app_hdc20_parse 同口径);
+                -- 未按格式解析时在已出节点后补「Payload」载荷原文(同 C++),此时不再重复附加应用层载荷
+                local skip_payload = false
+                if hdc20_only and app_payload_len >= 0 and msdu_off + 4 + app_payload_len <= mac_tvb:len() then
+                    local n = app_payload_len
+                    local pl = msdu_off + 4
+                    local B = {}
+                    for i = 0, n - 1 do B[i] = mac_tvb(pl + i, 1):uint() end
+                    local parsed, nodes, why = gw2022_app_spec.hdc20(B, n, business_id)
+                    if why ~= nil then
+                        local it
+                        if n > 0 then it = app_tree:add(f.app_spec_item, mac_tvb(pl, n), why)
+                        else it = app_tree:add(f.app_spec_item, why) end
+                        it:set_text(T("(回退为原文)", "(Raw Fallback)") .. ": " .. why)
+                    else
+                        if not parsed then
+                            gw2022_app_spec.hdc20_f(nodes, "Payload", gw2022_app_spec.hex({ B = B, n = n }, 0, n), 0, n)
+                            skip_payload = true
+                        end
+                        gw2022_app_spec.render(app_tree, nodes, mac_tvb, pl)
+                    end
+                end
+                if not skip_payload and app_payload_len > 0 and msdu_off + 4 + app_payload_len <= mac_tvb:len() then
                     add_span(app_tree, f.app_payload, mac_tvb, msdu_off + 4, app_payload_len)
                 end
                 -- info 列追加报文 ID 说明(业务 ID 已掩低 12bit)

@@ -6,7 +6,10 @@
 --   全部向量:每个节点范围在载荷实际长度之内且不越出最近一个带范围的祖先节点;
 --   ok: 无回退、无标红(expert);bad: 无整体回退、至少一个标红(add_expert_info PI_ERROR,行尾 [ERR]);
 --   short:/sec: 只有回退原因 + 应用层载荷,两者范围 = 整个载荷;端口号标红 ⇒ 首行「(APP PortNum) [ERR]」;
---   crc: Lua 侧不门控(ICV 校验失败仍解析,与现状一致),只断言 ICV 校验不通过。
+--   crc: Lua 侧不门控(ICV 校验失败仍解析,与现状一致),只断言 ICV 校验不通过;
+--   v2ok:/v2bad:(HDC1.0 表2 无、仅 HDC2.0 表2 有的 ID,用户 2026-12-12 规则):golden 首行
+--   「(APP PacketID) = 名称 (HDC2.0 定义)」(报文ID 值字符串 + append_text 标记);v2ok 无标红/「异常」内联/截断/
+--   回退/补 Payload,v2bad 至少一处异常;其余向量报文ID 不得带标记;每个此类 ID 至少一条 v2ok 与一条 v2bad。
 -- 运行: lua gw2022_app_payload_probe.lua <plugin_dir> <vectors.txt> <golden.txt>
 -- 环境: lua5.3/5.4 (纯标准库);run.sh 先以 HPLC_RF_LANG=zh 比对 golden.txt,再以 en 比对 golden_en.txt
 
@@ -105,7 +108,7 @@ local function make_tree(records, own, depth)
                         else
                             v = (v == nil) and b or v
                         end
-                        local rec = { name = a.__fname, value = v, roff = roff, rlen = rlen, depth = depth }
+                        local rec = { name = a.__fname, value = v, roff = roff, rlen = rlen, depth = depth, vals = a.__vals }
                         records[#records + 1] = rec
                         return make_tree(records, rec, depth + 1)
                     end
@@ -261,7 +264,24 @@ for line in io.lines(VECTORS) do
             src = tonumber(p[4]), dst = tonumber(p[5]), crc_ok = (p[6] == "ok"), body = body }
     end
 end
-check("vectors loaded (>= 60)", #vecs >= 60)
+check("vectors loaded (>= 120)", #vecs >= 120)
+local MARK = EN and "(Defined in HDC2.0)" or "(HDC2.0 定义)"
+local V2IDS = { 0x0005, 0x00E2, 0x00E3, 0x00E5, 0x00E6, 0x00E7, 0x00E8 }
+local v2ok_ids, v2bad_ids = {}, {}
+-- 异常判定(同 C++ v2_anomaly):标红 / 「异常」内联 / 截断节点 / 回退 / CRC16 FAIL / 补 Payload
+-- (补 Payload = 未按格式解析时的 app_spec_item「Payload」;dissector 照常附加的 app_payload 不算)
+local function v2_anomaly(nodes, nerr)
+    if nerr > 0 then return true end
+    for _, nd in ipairs(nodes) do
+        local v = nd.value or ""
+        if v:find("(异常", 1, true) or v:find("(invalid", 1, true) or nd.name == "(消息截断)"
+            or nd.name == "(Message truncated)" or nd.name == FALLBACK_NAME or v:sub(-5) == " FAIL"
+            or (nd.name == "Payload" and nd.kind ~= "gw_2022.app.payload") then
+            return true
+        end
+    end
+    return false
+end
 
 local actual = {}
 for _, v in ipairs(vecs) do
@@ -330,6 +350,19 @@ for _, v in ipairs(vecs) do
         local is_ok = v.tag:sub(1, 3) == "ok:"
         local is_bad = v.tag:sub(1, 4) == "bad:"
         actual[#actual + 1] = "## " .. v.tag
+        local pid_text = ""
+        for _, r in ipairs(records) do
+            if r.name == "gw_2022.app.packet_id" then
+                pid_text = ((r.vals and r.vals[r.value]) or "") .. (r.append or "")
+            end
+        end
+        local is_v2 = v.tag:sub(1, 2) == "v2"
+        if is_v2 then
+            actual[#actual + 1] = "(APP PacketID) = " .. pid_text
+            check(v.tag .. " 报文ID 标记 HDC2.0", pid_text:sub(-(#MARK + 1)) == " " .. MARK)
+        else
+            check(v.tag .. " 报文ID 无 HDC2.0 标记", not pid_text:find(MARK, 1, true))
+        end
         if port_bad then actual[#actual + 1] = "(APP PortNum) [ERR]" end
         local nspec = 0
         for _, nd in ipairs(nodes) do if nd.kind ~= "gw_2022.app.payload" then nspec = nspec + 1 end end
@@ -340,7 +373,16 @@ for _, v in ipairs(vecs) do
         end
         check(v.tag .. " 全部节点高亮范围在载荷/父节点内", in_range)
         if why then print("    " .. why) end
-        if is_ok then
+        local bid = v.pid & 0x0FFF
+        if v.tag:sub(1, 5) == "v2ok:" then
+            v2ok_ids[bid] = true
+            check(v.tag .. " 按 2.0 解析(无回退/标红/异常/截断/补 Payload)", nspec > 0 and not v2_anomaly(nodes, nerr))
+            check(v.tag .. " 首节点为协议版本号或上行报文格式", #nodes > 0 and (nodes[1].name == "协议版本号 [6b]"
+                or nodes[1].name == "Protocol Version [6b]" or nodes[1].name == "上行报文格式" or nodes[1].name == "Uplink Format"))
+        elseif v.tag:sub(1, 6) == "v2bad:" then
+            v2bad_ids[bid] = true
+            check(v.tag .. " 至少一处异常", v2_anomaly(nodes, nerr))
+        elseif is_ok then
             check(v.tag .. " 按规约解析(无回退)", #nodes > 0 and not fallback)
             check(v.tag .. " 无标红节点", nerr == 0)
         elseif is_bad then
@@ -358,6 +400,11 @@ for _, v in ipairs(vecs) do
             check(v.tag .. " 载荷 hex 原文", #nodes == 2 and nodes[2].value == hex(frame, PAYLOAD_OFF, len))
         end
     end
+end
+
+for _, id in ipairs(V2IDS) do
+    check(string.format("coverage: 0x%04x (HDC2.0) 有合法帧", id), v2ok_ids[id] == true)
+    check(string.format("coverage: 0x%04x (HDC2.0) 有异常帧", id), v2bad_ids[id] == true)
 end
 
 -- golden 逐行比对

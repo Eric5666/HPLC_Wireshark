@@ -629,12 +629,13 @@ jobs:
       # gw2022 应用层按规约解析(HDC1.0-4.3 §5.2-§5.13, packet-gw_2022.lua gw2022_app_spec):喂
       # unit_test/protocol-gw/gw2022-app-payload-probe/vectors.txt(与 C++ 探针同一份),中文/英文界面各一遍,
       # 与 C++ 探针生成的 golden.txt / golden_en.txt 逐行一致;规约类型 1 = DL/T 645—1997 按 645 帧校验;
-      # hex:(0x0020/0x00A0/0x00A4/1.0 无此 ID/非标)只出应用层载荷原文。每遍 497 项。
+      # hex:(0x0020/0x00A0/0x00A4/非标)只出应用层载荷原文;v2ok:/v2bad:(1.0 表2 无、仅 HDC2.0 表2 有的
+      # 0x0005/0x00E2/0x00E3/0x00E5/0x00E6/0x00E7/0x00E8)按 HDC2.0 解析,报文ID 带「(HDC2.0 定义)」标记。每遍 772 项。
       - name: Wireshark Lua gw2022 app payload regression (gw2022-app-payload-probe)
         run: |
           set -e
           bash unit_test/wireshark-lua/gw2022-app-payload-probe/run.sh | tee "$RUNNER_TEMP/gw2022-app-payload.out"
-          test "$(grep -cF "RESULT: ALL PASS (497/497 pass)" "$RUNNER_TEMP/gw2022-app-payload.out")" = 2
+          test "$(grep -cF "RESULT: ALL PASS (772/772 pass)" "$RUNNER_TEMP/gw2022-app-payload.out")" = 2
           grep -qF "GW2022 APP PAYLOAD: ALL PASS (zh+en)" "$RUNNER_TEMP/gw2022-app-payload.out"
 
   # ---------------------------------------------------------------------------

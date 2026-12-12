@@ -13,7 +13,12 @@
 //      short:/sec: 整体回退(实际 < 报文头长度 / 安全机制非明文)只有「(回退为原文)」+ Payload 两个节点,
 //      两者 rel_start=载荷起点、rel_len=载荷长度;hex: 只有 Payload 一个节点(原文 hex,高亮 = 整个载荷);
 //      crc: MSDU CRC32 FAIL ⇒ 字段树只留 CRC 证据节点;
-//   ③ 英文界面(trl::set_enabled(true))再跑一遍,与 golden_en.txt 比对(Lua 以 HPLC_RF_LANG=en 比对同一份)。
+//   ③ 英文界面(trl::set_enabled(true))再跑一遍,与 golden_en.txt 比对(Lua 以 HPLC_RF_LANG=en 比对同一份);
+//   ④ v2ok:/v2bad:(HDC1.0-4.3 表2 无、仅 HDC2.0-4.3 表2 有的 0x0005/0x00E2/0x00E3/0x00E5/0x00E6/0x00E7/0x00E8,
+//      用户 2026-12-12 规则「按 2.0 解析,报文 ID 字段树标记 2.0」):golden 首行「(APP PacketID) = 名称 (HDC2.0 定义)」;
+//      v2ok: 无回退、无标红、无「异常」内联、无截断节点、不补 Payload;v2bad: 至少一处异常(标红 / 「异常」内联 /
+//      截断 / 回退 / CRC16 FAIL / 未按格式解析补 Payload);其余向量的 PacketID 不得带该标记;
+//      每个此类 ID 至少一条 v2ok 与一条 v2bad。
 // 用法: gw2022_app_payload_probe <vectors.txt> <golden.txt> <golden_en.txt> [--write-golden]
 #include <cstdio>
 #include <cstdint>
@@ -115,6 +120,24 @@ static bool port_err(const MsduFieldNode& app) {
     return false;
 }
 
+/// HDC2.0-only 异常判定(见文件头 ④):标红 / 「异常」内联 / 截断节点 / 回退 / CRC16 FAIL / 补 Payload
+static bool v2_anomaly(const QVector<MsduFieldNode>& nodes) {
+    for (const MsduFieldNode& n : nodes) {
+        if (n.severity >= 3 || n.value.contains(QStringLiteral("(异常")) || n.name == QStringLiteral("(消息截断)")
+            || n.name == QStringLiteral("(回退为原文)") || n.value.endsWith(QStringLiteral(" FAIL"))
+            || is_payload_name(n.name))
+            return true;
+        if (v2_anomaly(n.children)) return true;
+    }
+    return false;
+}
+/// APP 头 PacketID 节点值
+static QString packet_id_value(const MsduFieldNode& app) {
+    for (int i = 0; i < 4 && i < app.children.size(); ++i)
+        if (app.children[i].name.startsWith(QStringLiteral("PacketID"))) return app.children[i].value;
+    return QString();
+}
+
 static const MsduFieldNode* find_app(const QVector<MsduFieldNode>& tree) {
     for (const MsduFieldNode& n : tree)
         if (n.name == QStringLiteral("APP")) return &n;
@@ -143,11 +166,14 @@ int main(int argc, char** argv) {
         v.body = QByteArray::fromHex(p[6].toLatin1());
         vecs.append(v);
     }
-    check(QStringLiteral("vectors loaded (>= 60)"), vecs.size() >= 60);
+    check(QStringLiteral("vectors loaded (>= 120)"), vecs.size() >= 120);
 
     QStringList actual;
     QStringList actual_en;
     QSet<quint16> ok_ids;
+    QSet<quint16> v2ok_ids;
+    QSet<quint16> v2bad_ids;
+    const QString v2mark = QStringLiteral("(HDC2.0 定义)");
     for (const Vec& v : vecs) {
         if (!v.tag.startsWith(QStringLiteral("crc:"))) {
             // 英文界面同一帧(只出 dump,断言在中文一遍里做)
@@ -156,6 +182,8 @@ int main(int argc, char** argv) {
             trl::set_enabled(false);
             actual_en << QStringLiteral("## %1").arg(v.tag);
             if (const MsduFieldNode* an = find_app(me.tree)) {
+                if (v.tag.startsWith(QStringLiteral("v2")))
+                    actual_en << QStringLiteral("(APP PacketID) = %1").arg(packet_id_value(*an).section(QStringLiteral(" - "), 1));
                 if (port_err(*an)) actual_en << QStringLiteral("(APP PortNum) [ERR]");
                 QVector<MsduFieldNode> body;
                 for (int i = 4; i < an->children.size(); ++i) body.append(an->children[i]);
@@ -179,6 +207,14 @@ int main(int argc, char** argv) {
         QVector<MsduFieldNode> body;
         for (int i = 4; i < app_node->children.size(); ++i) body.append(app_node->children[i]);
         actual << QStringLiteral("## %1").arg(v.tag);
+        const QString pidv = packet_id_value(*app_node);
+        const bool is_v2 = v.tag.startsWith(QStringLiteral("v2"));
+        if (is_v2) {
+            actual << QStringLiteral("(APP PacketID) = %1").arg(pidv.section(QStringLiteral(" - "), 1));
+            check(v.tag + QStringLiteral(" 报文ID 标记 HDC2.0"), pidv.endsWith(QStringLiteral(" ") + v2mark));
+        } else {
+            check(v.tag + QStringLiteral(" 报文ID 无 HDC2.0 标记"), !pidv.contains(v2mark));
+        }
         const bool perr = port_err(*app_node);
         if (perr) actual << QStringLiteral("(APP PortNum) [ERR]");
         dump(body, 0, actual);
@@ -188,7 +224,17 @@ int main(int argc, char** argv) {
         check(v.tag + QStringLiteral(" 全部节点高亮范围在载荷/父节点内"), all_in_range(body, 0, len, &why));
         if (!why.isEmpty()) std::printf("    %s\n", why.toUtf8().constData());
         const int nerr = count_err(body) + (perr ? 1 : 0);
-        if (v.tag.startsWith(QStringLiteral("ok:"))) {
+        if (v.tag.startsWith(QStringLiteral("v2ok:"))) {
+            v2ok_ids.insert(bid);
+            check(v.tag + QStringLiteral(" 按 2.0 解析(无回退/标红/异常/截断/补 Payload)"),
+                  !body.isEmpty() && nerr == 0 && !v2_anomaly(body));
+            check(v.tag + QStringLiteral(" 首节点为协议版本号或上行报文格式"),
+                  !body.isEmpty() && (body[0].name == QStringLiteral("协议版本号 [6b]")
+                                      || body[0].name == QStringLiteral("上行报文格式")));
+        } else if (v.tag.startsWith(QStringLiteral("v2bad:"))) {
+            v2bad_ids.insert(bid);
+            check(v.tag + QStringLiteral(" 至少一处异常"), v2_anomaly(body));
+        } else if (v.tag.startsWith(QStringLiteral("ok:"))) {
             ok_ids.insert(bid);
             check(v.tag + QStringLiteral(" 按规约解析(无回退)"), !body.isEmpty() && !fallback);
             check(v.tag + QStringLiteral(" 无标红节点"), nerr == 0);
@@ -223,6 +269,12 @@ int main(int argc, char** argv) {
                            0x00A1, 0x00A2, 0x00A3};
     for (quint16 id : ids)
         check(QStringLiteral("coverage: 0x%1 有合法帧").arg(id, 4, 16, QChar('0')), ok_ids.contains(id));
+    // 仅 HDC2.0 有的 ID:每个至少一条合法 + 一条异常
+    const quint16 v2ids[] = {0x0005, 0x00E2, 0x00E3, 0x00E5, 0x00E6, 0x00E7, 0x00E8};
+    for (quint16 id : v2ids) {
+        check(QStringLiteral("coverage: 0x%1 (HDC2.0) 有合法帧").arg(id, 4, 16, QChar('0')), v2ok_ids.contains(id));
+        check(QStringLiteral("coverage: 0x%1 (HDC2.0) 有异常帧").arg(id, 4, 16, QChar('0')), v2bad_ids.contains(id));
+    }
 
     auto golden = [&](const QString& gpath, const QStringList& lines, const QString& actual_path) {
         const QString text = lines.join(QLatin1Char('\n')) + QLatin1Char('\n');

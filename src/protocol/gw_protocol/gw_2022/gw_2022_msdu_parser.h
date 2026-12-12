@@ -69,6 +69,14 @@ enum class GW_2022_AppBid : quint16 {
     TERMINAL_CONCURRENT_METER_READING_EXT = 0x00B3,  // 终端主动并发抄表(扩展)（非标）
     AUTHENTICATION                       = 0x00C1,  // 认证（非标）
     STORE_HRF_RELAY_HEARTBEAT            = 0x00CC,  // 存储 HRF 中继心跳（非标）
+    // 以下 ID 不在 HDC1.0-4.3 表2,仅 HDC2.0-4.3 表2 有:按 HDC2.0 解析并在报文 ID 字段标记 2.0
+    UNIDIRECTIONAL_SERVICE               = 0x0005,  // 单向业务报文(HDC2.0-4.3 表57,上行表16)
+    MINUTE_COLLECT_TASK_CONFIG           = 0x00E2,  // 分钟采集任务配置(HDC2.0-4.3 表41-43)
+    MINUTE_COLLECT_TASK_READ             = 0x00E3,  // 分钟采集任务数据读取(HDC2.0-4.3 表44/45)
+    MULTI_USER_AGGREGATE_FRAME           = 0x00E5,  // 多用户应用聚合帧(HDC2.0-4.3 表58/59)
+    TEMP_ALARM_THRESHOLD_CONFIG          = 0x00E6,  // 告警温度门限配置(HDC2.0-4.3 表60,上行表16)
+    COLLECT_TASK_AGGREGATE_RW            = 0x00E7,  // 采集任务数据汇聚读取/设置(HDC2.0-4.3 表46-52)
+    DATA_ITEM_AGGREGATE_READ             = 0x00E8,  // 数据项抄读汇聚(HDC2.0-4.3 表53-56)
 };
 
 /// @brief 应用层报文端口号(APP_BASE.PortNum,表2 报文端口号,8bit)
