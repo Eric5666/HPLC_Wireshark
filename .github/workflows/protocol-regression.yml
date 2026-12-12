@@ -626,6 +626,17 @@ jobs:
           test "$(grep -cF "RESULT: ALL PASS (489/489 pass)" "$RUNNER_TEMP/gw2026-app-payload.out")" = 2
           grep -qF "GW2026 APP PAYLOAD: ALL PASS (zh+en)" "$RUNNER_TEMP/gw2026-app-payload.out"
 
+      # gw2022 应用层按规约解析(HDC1.0-4.3 §5.2-§5.13, packet-gw_2022.lua gw2022_app_spec):喂
+      # unit_test/protocol-gw/gw2022-app-payload-probe/vectors.txt(与 C++ 探针同一份),中文/英文界面各一遍,
+      # 与 C++ 探针生成的 golden.txt / golden_en.txt 逐行一致;规约类型 1 = DL/T 645—1997 按 645 帧校验;
+      # hex:(0x0020/0x00A0/0x00A4/1.0 无此 ID/非标)只出应用层载荷原文。每遍 497 项。
+      - name: Wireshark Lua gw2022 app payload regression (gw2022-app-payload-probe)
+        run: |
+          set -e
+          bash unit_test/wireshark-lua/gw2022-app-payload-probe/run.sh | tee "$RUNNER_TEMP/gw2022-app-payload.out"
+          test "$(grep -cF "RESULT: ALL PASS (497/497 pass)" "$RUNNER_TEMP/gw2022-app-payload.out")" = 2
+          grep -qF "GW2022 APP PAYLOAD: ALL PASS (zh+en)" "$RUNNER_TEMP/gw2022-app-payload.out"
+
   # ---------------------------------------------------------------------------
   # L6 libFuzzer 目标(unit_test/fuzz):帧解析入口 get_bits / PB 组装 / add_fields,
   # 默认 30 秒有界短跑。CI 镜像本身无 clang/libFuzzer,但 ubuntu-24.04 runner 有
@@ -710,6 +721,7 @@ jobs:
               protocol-gw/gw2026-tree-probe
               protocol-gw/gw2026-app-fieldtrees-probe
               protocol-gw/gw2026-app-payload-probe
+              protocol-gw/gw2022-app-payload-probe
               topo/topo-asof-mac-fallback-probe
               storage/golden
           - group: nw

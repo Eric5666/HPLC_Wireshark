@@ -181,6 +181,14 @@ p_protocol_gw_gw2026_app_payload_probe() {   # HDC2.0-4.3 §5.2-§5.12 按规约
     (cd "$D" && run gw2026-app-payload 120 "$B" vectors.txt golden.txt golden_en.txt) \
         && OUT="$LOGD/gw2026-app-payload.out" && has "RESULT: ALL PASS (466 checks)"
 }
+p_protocol_gw_gw2022_app_payload_probe() {   # GW_2022 HDC1.0-4.3 §5.2-§5.13 按规约解析 + 非法字段标红/局部 hex + 645(含 645—1997)/698 转发帧校验(与 Lua 共用 golden)
+    build protocol-gw/gw2022-app-payload-probe || return 1
+    local D="$UT/protocol-gw/gw2022-app-payload-probe"
+    local B="$D/build/gw2022_app_payload_probe"
+    [ -x "$B" ] || B="$B.exe"
+    (cd "$D" && run gw2022-app-payload 120 "$B" vectors.txt golden.txt golden_en.txt) \
+        && OUT="$LOGD/gw2022-app-payload.out" && has "RESULT: ALL PASS (473 checks)"
+}
 
 # ---- protocol-nw ----
 p_protocol_nw_coord_probe() {   # NW_2021 COORD/版本分布统计(入库抓包)
@@ -352,6 +360,10 @@ p_common_i18n_concurrency_probe() {   # i18n 词典并发(M6),ThreadSanitizer
     lacks "WARNING: ThreadSanitizer" || f=1
     has "i18n_concurrency_probe: OK" "wrong=0" || f=1
     return $f
+}
+p_wireshark_lua_gw2022_app_payload_probe() {   # Lua gw2022_app_spec 与 C++ 同 golden(zh+en);CI 在 wireshark-lua-linux job 直跑 run.sh
+    run gw2022-app-payload-lua 120 bash "$UT/wireshark-lua/gw2022-app-payload-probe/run.sh" \
+        && has "GW2022 APP PAYLOAD: ALL PASS (zh+en)"
 }
 p_wireshark_lua_gw2026_app_payload_probe() {   # Lua app_spec 与 C++ 同 golden(zh+en);CI 在 wireshark-lua-linux job 直跑 run.sh
     run gw2026-app-payload-lua 120 bash "$UT/wireshark-lua/gw2026-app-payload-probe/run.sh" \

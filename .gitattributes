@@ -19,3 +19,7 @@ unit_test/ci/roundtrip/roundtrip_test.bin -text
 unit_test/protocol-gw/gw2026-app-payload-probe/vectors.txt text eol=lf
 unit_test/protocol-gw/gw2026-app-payload-probe/golden.txt text eol=lf
 unit_test/protocol-gw/gw2026-app-payload-probe/golden_en.txt text eol=lf
+# gw2022-app-payload-probe 同理(GW_2022 HDC1.0-4.3 应用层,C++/Lua 共用)
+unit_test/protocol-gw/gw2022-app-payload-probe/vectors.txt text eol=lf
+unit_test/protocol-gw/gw2022-app-payload-probe/golden.txt text eol=lf
+unit_test/protocol-gw/gw2022-app-payload-probe/golden_en.txt text eol=lf
