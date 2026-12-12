@@ -179,7 +179,7 @@ p_protocol_gw_gw2026_app_payload_probe() {   # HDC2.0-4.3 §5.2-§5.12 按规约
     local B="$D/build/gw2026_app_payload_probe"
     [ -x "$B" ] || B="$B.exe"
     (cd "$D" && run gw2026-app-payload 120 "$B" vectors.txt golden.txt golden_en.txt) \
-        && OUT="$LOGD/gw2026-app-payload.out" && has "RESULT: ALL PASS (466 checks)"
+        && OUT="$LOGD/gw2026-app-payload.out" && has "RESULT: ALL PASS (642 checks)"
 }
 p_protocol_gw_gw2022_app_payload_probe() {   # GW_2022 HDC1.0-4.3 §5.2-§5.13 按规约解析 + 非法字段标红/局部 hex + 645(含 645—1997)/698 转发帧校验 + 仅 HDC2.0 有的 ID 按 2.0 解析并标记(与 Lua 共用 golden)
     build protocol-gw/gw2022-app-payload-probe || return 1

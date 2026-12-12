@@ -6,7 +6,10 @@
 --   全部向量:每个节点范围在载荷实际长度之内且不越出最近一个带范围的祖先节点;
 --   ok: 无回退、无标红(expert);bad: 无整体回退、至少一个标红(add_expert_info PI_ERROR,行尾 [ERR]);
 --   short:/sec: 只有回退原因 + 应用层载荷,两者范围 = 整个载荷;端口号标红 ⇒ 首行「(APP PortNum) [ERR]」;
---   crc: Lua 侧不门控(ICV 校验失败仍解析,与现状一致),只断言 ICV 校验不通过。
+--   crc: Lua 侧不门控(ICV 校验失败仍解析,与现状一致),只断言 ICV 校验不通过;
+--   iaok:/iabad:(0x0005/0x00E2/0x00E3/0x00E5/0x00E7/0x00E8,C++ 原内联标注口径,Lua app_spec.decode_ia 逐节点):
+--   iaok 无回退/标红/「异常」内联/截断/补 Payload,首节点为协议版本号或上行报文格式;iabad 至少一处异常且不标红;
+--   每个此类 ID 至少一条 iaok 与一条 iabad。
 -- 运行: lua gw2026_app_payload_probe.lua <plugin_dir> <vectors.txt> <golden.txt>
 -- 环境: lua5.3/5.4 (纯标准库);run.sh 先以 HPLC_RF_LANG=zh 比对 golden.txt,再以 en 比对 golden_en.txt
 
@@ -147,6 +150,7 @@ local ProtoField = {
     bool = field_maker("bool"), double = field_maker("double"),
 }
 
+local gw_proto = nil   -- 插件 Proto("gw_2026") 对象(断言 gw.fields 登记用)
 local function load_plugin()
     local dissector_fn = nil
     local G = {}
@@ -154,6 +158,7 @@ local function load_plugin()
     G._G = G
     G.Proto = function(name, desc)
         local p = { __proto = true, name = name, desc = desc }
+        if name == "gw_2026" then gw_proto = p end
         return setmetatable(p, {
             __newindex = function(_, k, v)
                 if k == "dissector" then dissector_fn = v end
@@ -261,15 +266,35 @@ for line in io.lines(VECTORS) do
             src = tonumber(p[4]), dst = tonumber(p[5]), crc_ok = (p[6] == "ok"), body = body }
     end
 end
-check("vectors loaded (>= 60)", #vecs >= 60)
+check("vectors loaded (>= 130)", #vecs >= 130)
+local IA_IDS = { 0x0005, 0x00E2, 0x00E3, 0x00E5, 0x00E7, 0x00E8 }
+local iaok_ids, iabad_ids = {}, {}
+-- 内联标注口径异常判定(同 C++ ia_anomaly):标红 / 「异常」内联 / 截断节点 / 回退 / CRC16 FAIL / 补 Payload
+-- (补 Payload = 未按格式解析时的 app_spec_item「Payload」;dissector 照常附加的 app_payload 不算)
+local function ia_anomaly(nodes, nerr)
+    if nerr > 0 then return true end
+    for _, nd in ipairs(nodes) do
+        local v = nd.value or ""
+        if v:find("(异常", 1, true) or v:find("(invalid", 1, true) or nd.name == "(消息截断)"
+            or nd.name == "(Message truncated)" or nd.name == FALLBACK_NAME or v:sub(-5) == " FAIL"
+            or (nd.name == "Payload" and nd.kind ~= "gw_2026.app.payload") then
+            return true
+        end
+    end
+    return false
+end
 
 local actual = {}
+local used_fields = {}   -- 全部向量渲染时用到的字段 → 首个向量标签
 for _, v in ipairs(vecs) do
     local frame = build_frame(v)
     local records = {}
     local pinfo = { cols = { info = "" } }
     local ok, perr = pcall(dissector_fn, make_tvb(frame), pinfo, make_tree(records))
     check(v.tag .. " 解析无异常", ok)
+    for _, r in ipairs(records) do
+        if r.name ~= "expert" and used_fields[r.name] == nil then used_fields[r.name] = v.tag end
+    end
     if not ok then print("    " .. tostring(perr)) end
     if v.tag:sub(1, 4) == "crc:" then
         local icv_ok = nil
@@ -337,7 +362,19 @@ for _, v in ipairs(vecs) do
         end
         check(v.tag .. " 全部节点高亮范围在载荷/父节点内", in_range)
         if why then print("    " .. why) end
-        if is_ok then
+        local bid = v.pid & 0x0FFF
+        local nspec = 0
+        for _, nd in ipairs(nodes) do if nd.kind ~= "gw_2026.app.payload" then nspec = nspec + 1 end end
+        if v.tag:sub(1, 5) == "iaok:" then
+            iaok_ids[bid] = true
+            check(v.tag .. " 逐节点解析(无回退/标红/异常/截断/补 Payload)", nspec > 0 and not ia_anomaly(nodes, nerr))
+            check(v.tag .. " 首节点为协议版本号或上行报文格式", #nodes > 0 and (nodes[1].name == "协议版本号 [6b]"
+                or nodes[1].name == "Protocol Version [6b]" or nodes[1].name == "上行报文格式" or nodes[1].name == "Uplink Format"))
+        elseif v.tag:sub(1, 6) == "iabad:" then
+            iabad_ids[bid] = true
+            check(v.tag .. " 至少一处异常", ia_anomaly(nodes, nerr))
+            check(v.tag .. " 不标红(内联标注口径)", nerr == 0)
+        elseif is_ok then
             check(v.tag .. " 按规约解析(无回退)", #nodes > 0 and not fallback)
             check(v.tag .. " 无标红节点", nerr == 0)
         elseif is_bad then
@@ -351,6 +388,26 @@ for _, v in ipairs(vecs) do
             check(v.tag .. " 载荷 hex 原文", #nodes == 2 and nodes[2].value == hex(frame, PAYLOAD_OFF, len))
         end
     end
+end
+
+-- 渲染用到的每个字段都登记在 gw.fields(未登记的字段在 Wireshark 里不能过滤;app_spec_item / app_spec_group
+-- 曾漏登记)
+do
+    local reg = {}
+    for _, fd in ipairs((gw_proto and rawget(gw_proto, "fields")) or {}) do reg[fd.__fname] = true end
+    check("gw.fields 登记 gw_2026.app.spec_item", reg["gw_2026.app.spec_item"] == true)
+    check("gw.fields 登记 gw_2026.app.spec_group", reg["gw_2026.app.spec_group"] == true)
+    local names = {}
+    for nm in pairs(used_fields) do names[#names + 1] = nm end
+    table.sort(names)
+    local missing = {}
+    for _, nm in ipairs(names) do if not reg[nm] then missing[#missing + 1] = nm .. "(" .. used_fields[nm] .. ")" end end
+    check(string.format("渲染用到的 %d 个字段均已登记进 gw.fields", #names), #missing == 0)
+    if #missing > 0 then print("    未登记: " .. table.concat(missing, ", ")) end
+end
+for _, id in ipairs(IA_IDS) do
+    check(string.format("coverage: 0x%04x (内联标注) 有合法帧", id), iaok_ids[id] == true)
+    check(string.format("coverage: 0x%04x (内联标注) 有异常帧", id), iabad_ids[id] == true)
 end
 
 -- golden 逐行比对

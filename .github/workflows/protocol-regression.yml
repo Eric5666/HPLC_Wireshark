@@ -607,6 +607,8 @@ jobs:
       # + 10(R18 国网 2022 选择确认帧分介质: 无线 6, 载波 4) = 523;
       # 0x00E6 下行改走 app_spec(表60 同 C++): A13 下行 4b 保留 1 项改为 RSV0/门限值/无标红 3 项(+2),
       # A20 0x00E6 由旧短载荷 11 项改为 1B 回退 2 + 2B/3B 各 5 + 4B 2 = 14 项(+3) = 528。
+      # 0x0005/0x00E2/0x00E3/0x00E5/0x00E7/0x00E8 改为与 C++ 逐节点同口径的 app_spec_item 后,A12-A20 中这些 ID
+      # 的断言逐条改按 app_spec_item 文案(报文头长度/保留位/方向位/压缩标志/CRC16/截断/Payload)核对,项数不变 = 528。
       - name: Wireshark Lua gw2026 dissector field regression (gw2026-dissect-probe)
         run: |
           set -e
@@ -618,12 +620,14 @@ jobs:
       # 中文/英文界面各一遍,节点名/值/高亮范围与 C++ 探针生成的 golden.txt / golden_en.txt 逐行一致;
       # 非法帧(bad:)局部 hex + 标红(expert PI_ERROR,golden 行尾 [ERR]);实际 < 报文头长度/非明文(short:/sec:)
       # 整体回退为「回退原因 + 应用层载荷原文」且两者范围 = 整个载荷;转发数据 645/698 帧校验;
-      # 全部节点范围在载荷/父节点内。0x00E6 下行(表60)同口径另有 9 条向量。每遍 489 项。
+      # 全部节点范围在载荷/父节点内。0x00E6 下行(表60)同口径另有 9 条向量;iaok:/iabad:(0x0005/0x00E2/
+      # 0x00E3/0x00E5/0x00E7/0x00E8,C++ 原内联标注口径,不标红)41 条逐节点一致;渲染用到的字段均登记进
+      # gw.fields(含 app_spec_item / app_spec_group)。每遍 709 项。
       - name: Wireshark Lua gw2026 app payload regression (gw2026-app-payload-probe)
         run: |
           set -e
           bash unit_test/wireshark-lua/gw2026-app-payload-probe/run.sh | tee "$RUNNER_TEMP/gw2026-app-payload.out"
-          test "$(grep -cF "RESULT: ALL PASS (489/489 pass)" "$RUNNER_TEMP/gw2026-app-payload.out")" = 2
+          test "$(grep -cF "RESULT: ALL PASS (709/709 pass)" "$RUNNER_TEMP/gw2026-app-payload.out")" = 2
           grep -qF "GW2026 APP PAYLOAD: ALL PASS (zh+en)" "$RUNNER_TEMP/gw2026-app-payload.out"
 
       # gw2022 应用层按规约解析(HDC1.0-4.3 §5.2-§5.13, packet-gw_2022.lua gw2022_app_spec):喂

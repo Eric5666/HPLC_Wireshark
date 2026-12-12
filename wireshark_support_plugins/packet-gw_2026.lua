@@ -111,23 +111,6 @@ local function crc32_le(tvb, off, len)
     return bxor(crc, 0xFFFFFFFF)  -- 末取反
 end
 
--- CRC-16/MODBUS (poly=0x8005 反射 0xA001, init=0xFFFF, 末不取反, LSB 先行)
--- 与 C++ common/crc.h crc16_modbus 一致; GW2026 应用层 0x00E7 读取上行(表51)/0x00E8 上行(表55)校验域
-local function crc16_modbus(tvb, off, len)
-    local crc = 0xFFFF
-    for i = 0, len - 1 do
-        crc = bxor(crc, tvb(off + i, 1):uint())
-        for _ = 1, 8 do
-            if band(crc, 1) == 1 then
-                crc = bxor(math.floor(crc / 2), 0xA001)
-            else
-                crc = math.floor(crc / 2)
-            end
-        end
-    end
-    return crc
-end
-
 -- 语言开关: 读取 Wireshark 界面语言 (Edit→Preferences→Appearance→Language)
 -- Wireshark 4.x 把界面语言存于个人配置目录的 language 文件 (Windows: %APPDATA%\Wireshark\language,
 -- Linux/macOS: ~/.config/wireshark/language; 内容如 "language: en")
@@ -1289,6 +1272,7 @@ gw.fields = {
     f.app_port, f.app_packet_id, f.app_business_id, f.app_security, f.app_ctrl_word, f.app_version, f.app_hdr_len, f.app_payload,
     f.app_dir_bit, f.app_ack_bit, f.app_byte1_rsv4, f.app_byte1_rsv3, f.app_byte1_rsv2, f.app_comp_flag, f.app_up_fmt, f.app_truncated,
     f.app_crc16, f.app_crc16_calc, f.app_crc16_ok,
+    f.app_spec_item, f.app_spec_group,
     f.bmp_byte,
 }
 
@@ -2509,6 +2493,568 @@ function app_spec.decode_e6(B, n)
     local out = {}
     local ok = app_spec.temp_threshold(out, c)
     return ok, out, c.why
+end
+
+-- =========================================================================
+-- 0x0005 单向业务报文(表57,上行表16)、0x00E2 分钟采集任务配置(表41-43)、0x00E3 分钟采集任务数据读取
+-- (表44/45)、0x00E5 多用户应用聚合帧(表58/59)、0x00E7 采集任务数据汇聚读取/设置(表46-52)、
+-- 0x00E8 数据项抄读汇聚(表53-56):与 C++ gw_2026_msdu_parser.cpp 对应 switch 分支逐节点同口径
+-- (原内联标注口径:异常以「(异常,…)」内联在字段值后、不足处补「(消息截断)」节点,不标红;
+-- 未按格式解析时调用方在已出节点后补「Payload」载荷原文,同 C++ parsed=false)。
+-- 节点 off/len 与 C++ 一致按原值记录(ia_f 不截取;C++ 各分支自身已按实际长度守卫)。
+-- 0x00E6 不在此列(下行走 app_spec.decode_e6 表60,上行走下方通用报文头分支)。
+-- =========================================================================
+-- 原值节点(off/len 不截取,对应 C++ rel_start = app_base + off, rel_len = len)
+function app_spec.ia_f(list, name, value, off, len)
+    local n = { name = name, value = value, kids = {} }
+    if off ~= nil then n.off = off; n.len = len end
+    list[#list + 1] = n
+    return n
+end
+function app_spec.ia_g(list, name)
+    local n = { name = name, value = "", kids = {} }
+    list[#list + 1] = n
+    return n
+end
+function app_spec.ia_trunc(list, need, got)
+    list[#list + 1] = { name = T("(消息截断)", "(Message truncated)"), kids = {},
+        value = string.format(T("消息截断：期望至少 %d 字节，实际 %d 字节", "Message truncated: expected at least %d bytes, got %d"), need, got) }
+end
+-- 同层最后一个同名节点值后追加 note;找不到时追加同名节点(值为 note 去首尾空白)
+function app_spec.ia_note(list, name, note)
+    for i = #list, 1, -1 do
+        if list[i].name == name then list[i].value = list[i].value .. note; return end
+    end
+    list[#list + 1] = { name = name, value = (note:gsub("^%s+", ""):gsub("%s+$", "")), kids = {} }
+end
+function app_spec.ia_anom_req(v) return string.format(T(" (异常,规约应为 %s)", " (invalid, spec %s)"), v) end
+-- 公共头:协议版本号(异常内联)+ 报文头长度;返回报文头长度,不足 2B 返回 -1
+function app_spec.ia_head(out, c)
+    local A = app_spec
+    if c.n < 2 then return -1 end
+    local ver, hlen = A.bits(c, 0, 0, 6), A.bits(c, 0, 6, 6)
+    A.ia_f(out, T("协议版本号 [6b]", "Protocol Version [6b]"),
+        A.num(ver) .. (ver == 1 and "" or A.ia_anom_req("1")), 0, 1)
+    A.ia_f(out, T("报文头长度 [6b]", "Header Length [6b]"), A.num(hlen), 0, 2)
+    return hlen
+end
+function app_spec.ia_hlen_anom(out, hlen, expect)
+    if hlen < 0 or hlen == expect then return end
+    app_spec.ia_note(out, T("报文头长度 [6b]", "Header Length [6b]"), app_spec.ia_anom_req(app_spec.num(expect)))
+end
+function app_spec.ia_ud(d) return d == 1 and T("上行", "Uplink") or T("下行", "Downlink") end
+function app_spec.ia_dir(out, c)
+    local A = app_spec
+    if c.n < 2 then return end
+    local d = A.bits(c, 1, 4, 1)
+    A.ia_f(out, T("方向位 [1b]", "Direction Bit [1b]"), string.format("%d - %s", d, A.ia_ud(d)), 1, 1)
+end
+function app_spec.ia_kv(v, s) return string.format("%d - %s", v, s) end
+function app_spec.ia_rsv() return T("保留", "Reserved") end
+-- 表16 确认报文体(0x0005/0x00E6 上行确认)
+function app_spec.ia_confirm_body(out, c)
+    local A = app_spec
+    A.ia_dir(out, c)
+    local cf = A.bits(c, 1, 5, 1)
+    A.ia_f(out, T("确认位 [1b]", "Confirm Bit [1b]"), A.ia_kv(cf, cf == 1 and T("确认", "Confirmed") or T("否认", "Denied")), 1, 1)
+    A.ia_f(out, T("保留 [2b](byte1 bit6-7)", "Reserved [2b] (byte1 bit6-7)"), A.num(A.bits(c, 1, 6, 2)), 1, 1)
+    A.ia_f(out, T("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 2, 0, 16)), 2, 2)
+end
+-- 0x0005 / 0x00E6 上行(方向位=1)按表16 确认报文;返回 true 表示已按上行处理
+function app_spec.ia_uplink_confirm(out, c)
+    local A = app_spec
+    if c.n < 2 or A.bits(c, 1, 4, 1) == 0 then return false end
+    A.ia_f(out, T("上行报文格式", "Uplink Format"), T("确认报文(表16)", "Confirm Message (Table 16)"))
+    if c.n < 4 then
+        A.ia_head(out, c)
+        A.ia_trunc(out, 4, c.n)
+        return true
+    end
+    local hlen = A.ia_head(out, c)
+    A.ia_hlen_anom(out, hlen, 4)
+    A.ia_confirm_body(out, c)
+    return true
+end
+-- 6 字节 BCD 冻结时刻 → "YY-MM-DD HH:MM:SS";非法 BCD 显示 "?"
+function app_spec.ia_bcd_time(c, off)
+    local A = app_spec
+    if off + 6 > c.n then return "" end
+    local p = {}
+    for i = 0, 5 do
+        local v = A.bcd2dec(A.u8(c, off + i))
+        p[#p + 1] = v < 0 and "?" or string.format("%02d", v)
+    end
+    return string.format("%s-%s-%s %s:%s:%s", p[1], p[2], p[3], p[4], p[5], p[6])
+end
+function app_spec.ia_task(v)
+    return app_spec.ia_kv(v, v == 0xFF and T("全部任务", "All Tasks")
+        or (v <= 15 and T("有效", "Valid") or app_spec.ia_rsv()))
+end
+function app_spec.ia_p2(v)   -- 协议类型(表42/44/45):2 = 645—2007,3 = 698.45
+    return app_spec.ia_kv(v, v == 2 and T("DL/T 645—2007", "DL/T 645—2007")
+        or (v == 3 and T("DL/T 698.45", "DL/T 698.45") or app_spec.ia_rsv()))
+end
+function app_spec.ia_p0(v)   -- 协议类型(表47/52/56):0 = 645—2007,1 = 698.45
+    return app_spec.ia_kv(v, v == 0 and T("DL/T 645—2007", "DL/T 645—2007")
+        or (v == 1 and T("DL/T 698.45", "DL/T 698.45") or app_spec.ia_rsv()))
+end
+function app_spec.ia_comp(v)
+    local s = ({ [0] = T("不启用", "Not Enabled"), [1] = T("LZ4算法", "LZ4 Algorithm"), [2] = T("LZMA", "LZMA") })[v]
+    return app_spec.ia_kv(v, s or app_spec.ia_rsv())
+end
+-- CRC16 校验域(表51/55:byte10-11 存值,范围 byte12 起到末尾,MODBUS)
+function app_spec.ia_crc16(out, c)
+    local A = app_spec
+    local stored = A.u8(c, 10) + A.u8(c, 11) * 256
+    local calc = 0
+    if c.n - 12 > 0 then
+        calc = 0xFFFF
+        for i = 12, c.n - 1 do
+            calc = bxor(calc, A.u8(c, i))
+            for _ = 1, 8 do
+                if calc % 2 == 1 then calc = bxor(math.floor(calc / 2), 0xA001) else calc = math.floor(calc / 2) end
+            end
+        end
+    end
+    A.ia_f(out, T("CRC16校验 [MODBUS]", "CRC16 Check [MODBUS]"),
+        string.format("0x%04x %s", stored, stored == calc and "OK" or "FAIL"), 10, 2)
+end
+-- 响应数据整体长度(byte12-13)+ 与实际不符内联标注
+function app_spec.ia_resp_len(out, c)
+    local A = app_spec
+    local name = T("响应数据整体长度 [16b]", "Response Data Total Length [16b]")
+    local rl = A.u8(c, 12) + A.u8(c, 13) * 256
+    A.ia_f(out, name, A.num(rl), 12, 2)
+    if rl ~= c.n - 14 then
+        A.ia_note(out, name, string.format(T(" (异常,实际 %s)", " (invalid, actual %s)"), A.num(c.n - 14)))
+    end
+end
+-- 电表响应 byte0(协议类型 4b + 设备类型 1b + 保留 3b)+ MAC(1-6)
+function app_spec.ia_meter_b0(mg, c, off)
+    local A = app_spec
+    local b0 = A.u8(c, off)
+    A.ia_f(mg, T("协议类型 [4b]", "Protocol Type [4b]"), A.ia_p0(b0 % 16), off, 1)
+    local dt = math.floor(b0 / 16) % 2
+    A.ia_f(mg, T("设备类型 [1b]", "Device Type [1b]"), A.ia_kv(dt, dt == 1 and T("模块", "Module") or T("电表", "Meter")), off, 1)
+    A.ia_f(mg, T("保留 [3b](byte0 bit5-7)", "Reserved [3b] (byte0 bit5-7)"), A.num(math.floor(b0 / 32) % 8), off, 1)
+    A.ia_f(mg, T("电表MAC地址", "Meter MAC Address"), A.mac(c, off + 1), off + 1, 6)
+end
+function app_spec.ia_compressed(out, c, comp)
+    local A = app_spec
+    A.ia_f(out, T("电表响应数据(压缩)", "Meter Response Data (Compressed)"),
+        A.hex(c, 14, c.n - 14) .. " - " .. (comp == 1 and T("LZ4算法", "LZ4 Algorithm") or T("LZMA", "LZMA")), 14, c.n - 14)
+end
+
+-- ---- 0x0005 单向业务报文(HDC2.0-4.3 表57;上行 §5.15.2 为表16 确认报文) ----
+function app_spec.ia_0005(out, c)
+    local A = app_spec
+    if A.ia_uplink_confirm(out, c) then return true end
+    if c.n < 6 then A.ia_trunc(out, 6, c.n); return false end
+    local hlen = A.ia_head(out, c)
+    A.ia_hlen_anom(out, hlen, 6)   -- 表57 未给数值,按布局 byte0-5 共 6
+    A.ia_f(out, T("保留 [4b](byte1 bit4-7)", "Reserved [4b] (byte1 bit4-7)"), A.num(A.bits(c, 1, 4, 4)), 1, 1)
+    local proto, dlen = A.bits(c, 2, 0, 4), A.bits(c, 2, 4, 12)
+    local ps = ({ [0] = T("透明传输", "Transparent Transmission"), [2] = T("DL/T 645—2007", "DL/T 645—2007"),
+        [3] = T("DL/T 698.45", "DL/T 698.45") })[proto] or A.ia_rsv()
+    A.ia_f(out, T("转发数据的规约类型 [4b]", "Forward Data Protocol Type [4b]"), A.ia_kv(proto, ps), 2, 1)
+    local lname = T("转发数据长度 [12b]", "Forward Data Length [12b]")
+    A.ia_f(out, lname, A.num(dlen), 2, 2)
+    A.ia_f(out, T("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 4, 0, 16)), 4, 2)
+    local avail = math.min(dlen, c.n - 6)
+    A.ia_f(out, T("转发数据", "Forward Data"), A.hex(c, 6, avail), 6, avail)
+    if dlen > avail then
+        A.ia_trunc(out, 6 + dlen, c.n)
+    elseif dlen < c.n - 6 then
+        A.ia_note(out, lname, string.format(T(" (异常,实际余量 %s)", " (invalid, actual remaining %s)"), A.num(c.n - 6)))
+    end
+    return true
+end
+
+-- ---- 0x00E2 分钟采集任务配置(HDC2.0-4.3 表41 下行/表42 任务配置信息/表43 上行) ----
+function app_spec.ia_00e2(out, c)
+    local A = app_spec
+    if c.n < 2 then return false end
+    local hl = A.ia_head(out, c)
+    if hl ~= 16 and hl ~= 15 then
+        A.ia_note(out, T("报文头长度 [6b]", "Header Length [6b]"), A.ia_anom_req("16/15"))
+        return false
+    end
+    A.ia_f(out, T("保留 [4b](byte1 bit4-7)", "Reserved [4b] (byte1 bit4-7)"), A.num(A.bits(c, 1, 4, 4)), 1, 1)
+    local task_n, b13 = T("任务号", "Task Number"), 0
+    if hl == 16 then
+        if c.n < 16 then A.ia_trunc(out, 16, c.n); return true end
+        A.ia_f(out, T("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 2, 0, 32)), 2, 4)
+        local cfg = A.ia_g(out, T("任务配置信息", "Task Config Info")).kids
+        A.ia_f(cfg, T("目的MAC地址", "Destination MAC Address"), A.mac(c, 6), 6, 6)
+        A.ia_f(cfg, task_n, A.ia_task(A.u8(c, 12)), 12, 1)
+        b13 = A.u8(c, 13)
+        A.ia_f(cfg, T("启动/删除标志 [1b]", "Start/Delete Flag [1b]"),
+            A.ia_kv(b13 % 2, b13 % 2 == 1 and T("启用", "Enabled") or T("删除", "Delete")), 13, 1)
+        A.ia_f(cfg, T("协议类型 [3b]", "Protocol Type [3b]"), A.ia_p2(math.floor(b13 / 2) % 8), 13, 1)
+        local mt = math.floor(b13 / 16) % 4
+        local ms = ({ [0] = T("单相表", "Single-Phase Meter"), [1] = T("三相表", "Three-Phase Meter"),
+            [2] = T("其他表计", "Other Meter") })[mt] or A.ia_rsv()
+        A.ia_f(cfg, T("表类型 [2b]", "Meter Type [2b]"), A.ia_kv(mt, ms), 13, 1)
+        A.ia_f(cfg, T("保留 [2b](byte13 bit6-7)", "Reserved [2b] (byte13 bit6-7)"), A.num(math.floor(b13 / 64) % 4), 13, 1)
+        A.ia_f(cfg, T("采集周期 [分钟]", "Collection Period [min]"), A.num(A.u8(c, 14)), 14, 1)
+        local n = A.u8(c, 15)
+        local nn = T("数据项个数n", "Data Item Count n")
+        A.ia_f(cfg, nn, A.num(n), 15, 1)
+        if n > 16 then   -- 表42 注2:数据项个数 n 最大 16
+            A.ia_note(cfg, nn, string.format(T(" (异常,规约最大 %s)", " (invalid, spec max %s)"), "16"))
+        end
+        local np = math.min(n, 16)
+        local off, i = 16, 0
+        while i < np and off + 5 <= c.n do
+            local ig = A.ia_g(cfg, string.format(T("数据项[%d]", "Data Item [%d]"), i + 1)).kids
+            A.ia_f(ig, T("数据项标识", "Data Item ID"), A.hex(c, off, 4), off, 4)
+            A.ia_f(ig, T("数据项回复长度", "Data Item Reply Length"), A.num(A.u8(c, off + 4)), off + 4, 1)
+            off = off + 5
+            i = i + 1
+        end
+        if i < np then A.ia_trunc(cfg, off + 5 * (np - i), c.n) end
+    else
+        if c.n < 15 then A.ia_trunc(out, 15, c.n); return true end
+        A.ia_f(out, T("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 2, 0, 32)), 2, 4)
+        A.ia_f(out, T("源MAC地址", "Source MAC Address"), A.mac(c, 6), 6, 6)
+        A.ia_f(out, task_n, A.ia_task(A.u8(c, 12)), 12, 1)
+        b13 = A.u8(c, 13)
+        A.ia_f(out, T("启动/删除标志 [1b]", "Start/Delete Flag [1b]"),
+            A.ia_kv(b13 % 2, b13 % 2 == 1 and T("启用", "Enabled") or T("删除", "Delete")), 13, 1)
+        local r = math.floor(b13 / 2) % 2
+        A.ia_f(out, T("结果 [1b]", "Result [1b]"), A.ia_kv(r, r == 1 and T("设置失败", "Set Failed") or T("设置成功", "Set OK")), 13, 1)
+        A.ia_f(out, T("保留 [6b](byte13 bit2-7)", "Reserved [6b] (byte13 bit2-7)"), A.num(math.floor(b13 / 4) % 64), 13, 1)
+        A.ia_f(out, T("采集周期 [分钟]", "Collection Period [min]"), A.num(A.u8(c, 14)), 14, 1)
+    end
+    return true
+end
+
+-- ---- 0x00E3 分钟采集任务数据读取(HDC2.0-4.3 表44 下行/表45 上行) ----
+function app_spec.ia_00e3(out, c)
+    local A = app_spec
+    if c.n < 2 then return false end
+    local hl = A.ia_head(out, c)
+    local down = A.bits(c, 1, 4, 1) == 0
+    A.ia_hlen_anom(out, hl, down and 20 or 23)
+    A.ia_dir(out, c)
+    A.ia_f(out, T("保留 [3b](byte1 bit5-7)", "Reserved [3b] (byte1 bit5-7)"), A.num(A.bits(c, 1, 5, 3)), 1, 1)
+    local need = down and 20 or 23
+    if c.n < need then A.ia_trunc(out, need, c.n); return true end
+    A.ia_f(out, T("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 2, 0, 32)), 2, 4)
+    local b6 = A.u8(c, 6)
+    A.ia_f(out, T("协议类型 [3b]", "Protocol Type [3b]"), A.ia_p2(b6 % 8), 6, 1)
+    local mt = math.floor(b6 / 8) % 4
+    local ms = ({ [0] = T("单相", "Single Phase"), [1] = T("三相", "Three Phase"),
+        [2] = T("其他表计", "Other Meter") })[mt] or A.ia_rsv()
+    A.ia_f(out, T("电表类型 [2b]", "Meter Type [2b]"), A.ia_kv(mt, ms), 6, 1)
+    if down then
+        A.ia_f(out, T("保留 [3b](byte6 bit5-7)", "Reserved [3b] (byte6 bit5-7)"), A.num(math.floor(b6 / 32) % 8), 6, 1)
+        A.ia_f(out, T("目的MAC地址", "Destination MAC Address"), A.mac(c, 7), 7, 6)
+    else
+        local r = math.floor(b6 / 32) % 8
+        local rs = ({ [0] = T("响应成功", "Response OK"), [1] = T("任务不存在", "Task Not Found"),
+            [2] = T("无冻结数据", "No Freeze Data"), [3] = T("其他原因", "Other Reason") })[r] or A.ia_rsv()
+        A.ia_f(out, T("响应结果 [3b]", "Response Result [3b]"), A.ia_kv(r, rs), 6, 1)
+        A.ia_f(out, T("源MAC地址", "Source MAC Address"), A.mac(c, 7), 7, 6)
+    end
+    A.ia_f(out, T("任务号", "Task Number"), A.num(A.u8(c, 13)), 13, 1)
+    A.ia_f(out, T("冻结时刻 [BCD]", "Freeze Time [BCD]"), A.ia_bcd_time(c, 14), 14, 6)
+    if down then return true end
+    A.ia_f(out, T("报文条数", "Message Count"), A.num(A.u8(c, 20)), 20, 1)
+    local dlen = A.bits(c, 21, 0, 16)
+    local dn = T("数据长度 [16b]", "Data Length [16b]")
+    A.ia_f(out, dn, A.num(dlen), 21, 2)
+    local avail = math.min(dlen, c.n - 23)
+    A.ia_f(out, T("数据内容", "Data Content"), A.hex(c, 23, avail), 23, avail)
+    if dlen > avail then
+        A.ia_trunc(out, 23 + dlen, c.n)
+    elseif dlen < c.n - 23 then
+        A.ia_note(out, dn, string.format(T(" (异常,实际余量 %s)", " (invalid, actual remaining %s)"), A.num(c.n - 23)))
+    end
+    return true
+end
+
+-- ---- 0x00E5 多用户应用聚合帧(HDC2.0-4.3 表58/59) ----
+function app_spec.ia_00e5(out, c)
+    local A = app_spec
+    if c.n < 4 then return false end
+    local hl = A.ia_head(out, c)
+    A.ia_hlen_anom(out, hl, 4)
+    A.ia_f(out, T("保留 [4b](byte1 bit4-7)", "Reserved [4b] (byte1 bit4-7)"), A.num(A.bits(c, 1, 4, 4)), 1, 1)
+    A.ia_f(out, T("保留 [8b](byte2)", "Reserved [8b] (byte2)"), A.num(A.u8(c, 2)), 2, 1)
+    local n = A.u8(c, 3)
+    A.ia_f(out, T("聚合帧数量", "Aggregate Frame Count"), A.num(n), 3, 1)
+    local off, i = 4, 0
+    while i < n and off + 8 <= c.n do
+        local ag = A.ia_g(out, string.format(T("聚合帧[%d]", "Aggregate Frame [%d]"), i + 1)).kids
+        local L = A.u8(c, off + 6) + A.u8(c, off + 7) * 256
+        A.ia_f(ag, T("目的地址", "Destination Address"), A.mac(c, off), off, 6)
+        A.ia_f(ag, T("长度L [16b]", "Length L [16b]"), A.num(L), off + 6, 2)
+        if off + 8 + L <= c.n then
+            A.ia_f(ag, T("DATA", "DATA"), A.hex(c, off + 8, L), off + 8, L)
+        else
+            A.ia_trunc(ag, off + 8 + L, c.n)
+        end
+        off = off + 8 + L
+        i = i + 1
+    end
+    if i < n and off <= c.n then A.ia_trunc(out, off + 8, c.n) end
+    return true
+end
+
+
+-- ---- 0x00E7 采集任务数据汇聚读取/设置(HDC2.0-4.3 表46-52) ----
+-- 设置下行 表46/47 报文头长度 6;设置上行 表48 报文头长度 15;读取下行 表49/50 报文头长度 4 + 方向位 0;
+-- 读取上行 表51/52 报文头长度 14 + 方向位 1 + 数据压缩标志。
+function app_spec.ia_00e7(out, c)
+    local A = app_spec
+    if c.n < 2 then return false end
+    local hl = A.ia_head(out, c)
+    local dirb = A.bits(c, 1, 4, 1) ~= 0
+    if hl == 6 then
+        if c.n < 16 then A.ia_trunc(out, 16, c.n); return true end
+        A.ia_f(out, T("保留 [4b](byte1 bit4-7)", "Reserved [4b] (byte1 bit4-7)"), A.num(A.bits(c, 1, 4, 4)), 1, 1)
+        A.ia_f(out, T("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 2, 0, 32)), 2, 4)
+        A.ia_f(out, T("电表MAC地址", "Meter MAC Address"), A.mac(c, 6), 6, 6)
+        A.ia_f(out, T("任务号", "Task Number"), A.ia_task(A.u8(c, 12)), 12, 1)
+        local b13 = A.u8(c, 13)
+        A.ia_f(out, T("添加/删除标志 [1b]", "Add/Delete Flag [1b]"),
+            A.ia_kv(b13 % 2, b13 % 2 == 1 and T("添加", "Add") or T("删除", "Delete")), 13, 1)
+        A.ia_f(out, T("协议类型 [3b]", "Protocol Type [3b]"), A.ia_p0(math.floor(b13 / 2) % 8), 13, 1)
+        local dt = math.floor(b13 / 16) % 4
+        local ds = ({ [0] = T("电表", "Meter"), [1] = T("模块", "Module") })[dt] or A.ia_rsv()
+        A.ia_f(out, T("设备类型 [2b]", "Device Type [2b]"), A.ia_kv(dt, ds), 13, 1)
+        local tt = math.floor(b13 / 64) % 2
+        A.ia_f(out, T("任务类型 [1b]", "Task Type [1b]"),
+            A.ia_kv(tt, tt == 1 and T("主动上报", "Active Report") or T("被动抄读", "Passive Reading")), 13, 1)
+        A.ia_f(out, T("保留 [1b](byte13 bit7)", "Reserved [1b] (byte13 bit7)"), A.num(math.floor(b13 / 128) % 2), 13, 1)
+        local pv = A.num(A.u8(c, 14))
+        if tt == 0 then pv = pv .. T(" (被动采集,无实际意义)", " (passive collection, not meaningful)") end
+        A.ia_f(out, T("采集周期 [15s]", "Collection Period [15s]"), pv, 14, 1)
+        local n = A.u8(c, 15)
+        A.ia_f(out, T("数据项个数n", "Data Item Count n"), A.num(n), 15, 1)
+        local off, i = 16, 0
+        while i < n and off + 5 <= c.n do
+            local ig = A.ia_g(out, string.format(T("数据项[%d]", "Data Item [%d]"), i + 1)).kids
+            A.ia_f(ig, T("数据项标识", "Data Item ID"), A.hex(c, off, 4), off, 4)
+            A.ia_f(ig, T("数据项回复长度", "Data Item Reply Length"), A.num(A.u8(c, off + 4)), off + 4, 1)
+            off = off + 5
+            i = i + 1
+        end
+        if i < n then A.ia_trunc(out, off + 5 * (n - i), c.n) end
+    elseif hl == 4 and not dirb then
+        if c.n < 11 then A.ia_trunc(out, 11, c.n); return true end
+        A.ia_dir(out, c)
+        A.ia_f(out, T("保留 [3b](byte1 bit5-7)", "Reserved [3b] (byte1 bit5-7)"), A.num(A.bits(c, 1, 5, 3)), 1, 1)
+        A.ia_f(out, T("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 2, 0, 16)), 2, 2)
+        A.ia_f(out, T("冻结时标 [BCD]", "Freeze Timestamp [BCD]"), A.ia_bcd_time(c, 4), 4, 6)
+        local n = A.u8(c, 10)
+        A.ia_f(out, T("抄读表个数", "Read Meter Count"), A.num(n), 10, 1)
+        local off, i, inner = 11, 0, false
+        while i < n and off + 7 <= c.n do
+            local mg = A.ia_g(out, string.format(T("抄读表[%d]", "Read Meter [%d]"), i + 1)).kids
+            A.ia_f(mg, T("MAC地址", "MAC Address"), A.mac(c, off), off, 6)
+            local tc = A.u8(c, off + 6)
+            A.ia_f(mg, T("任务个数", "Task Count"), A.num(tc), off + 6, 1)
+            off = off + 7
+            local t = 0
+            while t < tc and off < c.n do
+                A.ia_f(mg, string.format(T("任务号%d", "Task Number %d"), t + 1), A.num(A.u8(c, off)), off, 1)
+                t = t + 1
+                off = off + 1
+            end
+            if tc > 0 and t < tc then
+                A.ia_trunc(mg, off + (tc - t), c.n)
+                inner = true
+            end
+            i = i + 1
+        end
+        if i < n and not inner then A.ia_trunc(out, off + 7, c.n) end
+    elseif hl == 15 then
+        if c.n < 15 then A.ia_trunc(out, 15, c.n); return true end
+        A.ia_f(out, T("保留 [4b](byte1 bit4-7)", "Reserved [4b] (byte1 bit4-7)"), A.num(A.bits(c, 1, 4, 4)), 1, 1)
+        A.ia_f(out, T("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 2, 0, 32)), 2, 4)
+        A.ia_f(out, T("电表MAC地址", "Meter MAC Address"), A.mac(c, 6), 6, 6)
+        A.ia_f(out, T("任务号", "Task Number"), A.ia_task(A.u8(c, 12)), 12, 1)
+        local b13 = A.u8(c, 13)
+        A.ia_f(out, T("添加/删除标志 [1b]", "Add/Delete Flag [1b]"),
+            A.ia_kv(b13 % 2, b13 % 2 == 1 and T("添加", "Add") or T("删除", "Delete")), 13, 1)
+        local r = math.floor(b13 / 2) % 2
+        A.ia_f(out, T("结果 [1b]", "Result [1b]"), A.ia_kv(r, r == 1 and T("设置失败", "Set Failed") or T("设置成功", "Set OK")), 13, 1)
+        A.ia_f(out, T("保留 [6b](byte13 bit2-7)", "Reserved [6b] (byte13 bit2-7)"), A.num(math.floor(b13 / 4) % 64), 13, 1)
+        A.ia_f(out, T("采集周期 [15s]", "Collection Period [15s]"), A.num(A.u8(c, 14)), 14, 1)
+    elseif dirb and hl == 14 then
+        if c.n < 14 then A.ia_trunc(out, 14, c.n); return true end
+        A.ia_dir(out, c)
+        local comp = A.bits(c, 1, 5, 3)
+        A.ia_f(out, T("数据压缩标志 [3b]", "Data Compression Flag [3b]"), A.ia_comp(comp), 1, 1)
+        A.ia_f(out, T("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 2, 0, 16)), 2, 2)
+        A.ia_f(out, T("冻结时标 [BCD]", "Freeze Timestamp [BCD]"), A.ia_bcd_time(c, 4), 4, 6)
+        A.ia_crc16(out, c)
+        A.ia_resp_len(out, c)
+        if comp == 0 and c.n > 14 then
+            -- 表52 只解析首个电表的首个任务与首个数据项,其余字节以 任务[*]/数据项[*]/电表[*] 占位(同 C++)
+            local off = 14
+            if off + 8 <= c.n then
+                local mg = A.ia_g(out, string.format(T("电表[%d]响应", "Meter [%d] Response"), 1)).kids
+                A.ia_meter_b0(mg, c, off)
+                local tc = A.u8(c, off + 7)
+                A.ia_f(mg, T("任务个数", "Task Count"), A.num(tc), off + 7, 1)
+                off = off + 8
+                local trunc = false
+                if tc > 0 then
+                    if off + 2 > c.n then
+                        trunc = true
+                    else
+                        local tg = A.ia_g(mg, string.format(T("任务[%d]响应", "Task [%d] Response"), 1)).kids
+                        A.ia_f(tg, T("任务号", "Task Number"), A.num(A.u8(c, off)), off, 1)
+                        local r = A.u8(c, off + 1)
+                        local rs = ({ [0] = T("响应成功", "Response OK"), [1] = T("任务不存在", "Task Not Found"),
+                            [2] = T("无冻结数据", "No Freeze Data") })[r] or A.ia_rsv()
+                        A.ia_f(tg, T("响应结果", "Response Result"), A.ia_kv(r, rs), off + 1, 1)
+                        off = off + 2
+                        if r == 0 then
+                            if off >= c.n then
+                                A.ia_trunc(tg, off + 1, c.n)
+                            else
+                                local il = A.u8(c, off)
+                                if off + 1 + il <= c.n then
+                                    A.ia_f(tg, string.format(T("数据项%d长度", "Data Item %d Length"), 1), A.num(il), off, 1)
+                                    A.ia_f(tg, string.format(T("数据项%d数据", "Data Item %d Data"), 1), A.hex(c, off + 1, il), off + 1, il)
+                                    off = off + 1 + il
+                                else
+                                    A.ia_trunc(tg, off + 1 + il, c.n)
+                                    off = c.n
+                                end
+                            end
+                        end
+                    end
+                end
+                local rem_trunc_meter = (tc == 0 and c.n - off < 8)
+                if not trunc and tc == 0 and off < c.n and not rem_trunc_meter then
+                    local pg = A.ia_f(out, T("电表[*]响应", "Meter [*] Response"), "", off, c.n - off)
+                    A.ia_f(pg.kids, T("电表[*]数据", "Meter [*] Data"), A.hex(c, off, c.n - off), off, c.n - off)
+                    off = c.n
+                end
+                if not trunc and off < c.n and not rem_trunc_meter then
+                    local pg = A.ia_f(mg, T("任务[*]响应", "Task [*] Response"), "", off, c.n - off)
+                    A.ia_f(pg.kids, T("数据项[*]数据", "Data Item [*] Data"), A.hex(c, off, c.n - off), off, c.n - off)
+                    off = c.n
+                end
+                if trunc then
+                    A.ia_trunc(mg, off + 2, c.n)
+                    off = c.n
+                end
+            end
+            if off < c.n then A.ia_trunc(out, off + 8, c.n) end
+        elseif comp ~= 0 and c.n > 14 then
+            A.ia_compressed(out, c, comp)
+        end
+    else
+        A.ia_note(out, T("报文头长度 [6b]", "Header Length [6b]"), A.ia_anom_req("6/15/4/14"))
+        return false
+    end
+    return true
+end
+
+-- ---- 0x00E8 数据项抄读汇聚(HDC2.0-4.3 表53/54 下行,表55/56 上行;上下行以方向位区分) ----
+-- 表55 报文头长度标注 12 与字段布局 14 字节不一致,按 14(用户 12-05 裁定,同 GW_2026)。
+function app_spec.ia_00e8(out, c)
+    local A = app_spec
+    if c.n < 2 then return false end
+    local hl = A.ia_head(out, c)
+    local dirb = A.bits(c, 1, 4, 1) ~= 0
+    A.ia_hlen_anom(out, hl, dirb and 14 or 4)
+    A.ia_dir(out, c)
+    if not dirb then
+        if c.n < 11 then A.ia_trunc(out, 11, c.n); return true end
+        A.ia_f(out, T("保留 [3b](byte1 bit5-7)", "Reserved [3b] (byte1 bit5-7)"), A.num(A.bits(c, 1, 5, 3)), 1, 1)
+        A.ia_f(out, T("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 2, 0, 16)), 2, 2)
+        A.ia_f(out, T("冻结时标 [BCD]", "Freeze Timestamp [BCD]"), A.ia_bcd_time(c, 4), 4, 6)
+        local n = A.u8(c, 10)
+        A.ia_f(out, T("抄读表个数", "Read Meter Count"), A.num(n), 10, 1)
+        local off, i, inner = 11, 0, false
+        while i < n and off + 7 <= c.n do
+            local mg = A.ia_g(out, string.format(T("抄读表[%d]", "Read Meter [%d]"), i + 1)).kids
+            A.ia_f(mg, T("MAC地址", "MAC Address"), A.mac(c, off), off, 6)
+            local ic = A.u8(c, off + 6)
+            A.ia_f(mg, T("数据项个数", "Data Item Count"), A.num(ic), off + 6, 1)
+            off = off + 7
+            local t = 0
+            while t < ic and off < c.n do
+                A.ia_f(mg, string.format(T("数据项标识%d", "Data Item ID %d"), t + 1), string.format("%02x", A.u8(c, off)), off, 1)
+                t = t + 1
+                off = off + 1
+            end
+            if ic > 0 and t < ic then
+                A.ia_trunc(mg, off + (ic - t), c.n)
+                inner = true
+            end
+            i = i + 1
+        end
+        if i < n and not inner then A.ia_trunc(out, off + 7, c.n) end
+    else
+        if c.n < 14 then A.ia_trunc(out, 14, c.n); return true end
+        local comp = A.bits(c, 1, 5, 3)
+        A.ia_f(out, T("数据压缩标志 [3b]", "Data Compression Flag [3b]"), A.ia_comp(comp), 1, 1)
+        A.ia_f(out, T("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 2, 0, 16)), 2, 2)
+        A.ia_f(out, T("冻结时标 [BCD]", "Freeze Timestamp [BCD]"), A.ia_bcd_time(c, 4), 4, 6)
+        A.ia_crc16(out, c)
+        A.ia_resp_len(out, c)
+        if comp == 0 and c.n > 14 then
+            -- 表56 未压缩:电表N响应 = byte0 + MAC(1-6) + 数据项个数(7) + n×(长度1B + 数据)
+            local off, mi = 14, 0
+            while off + 8 <= c.n do
+                local mg = A.ia_g(out, string.format(T("电表[%d]响应", "Meter [%d] Response"), mi + 1)).kids
+                A.ia_meter_b0(mg, c, off)
+                local ic = A.u8(c, off + 7)
+                A.ia_f(mg, T("数据项个数", "Data Item Count"), A.num(ic), off + 7, 1)
+                off = off + 8
+                for t = 0, ic - 1 do
+                    if off + 1 > c.n then
+                        A.ia_trunc(mg, off + 1, c.n)
+                        off = c.n
+                        break
+                    end
+                    local il = A.u8(c, off)
+                    A.ia_f(mg, string.format(T("数据项%d长度", "Data Item %d Length"), t + 1), A.num(il), off, 1)
+                    if off + 1 + il <= c.n then
+                        A.ia_f(mg, string.format(T("数据项%d数据", "Data Item %d Data"), t + 1), A.hex(c, off + 1, il), off + 1, il)
+                        off = off + 1 + il
+                    else
+                        A.ia_trunc(mg, off + 1 + il, c.n)
+                        off = c.n
+                        break
+                    end
+                end
+                mi = mi + 1
+            end
+            if off < c.n then A.ia_trunc(out, off + 8, c.n) end
+        elseif comp ~= 0 and c.n > 14 then
+            A.ia_compressed(out, c, comp)
+        end
+    end
+    return true
+end
+
+-- 上述 6 个 ID 的解析入口:返回 parsed, nodes
+--   parsed=false ⇒ 调用方在已出节点后补载荷原文「Payload」(同 C++ parsed=false 分支)
+app_spec.IA_IDS = {
+    [0x0005] = true, [0x00E2] = true, [0x00E3] = true, [0x00E5] = true, [0x00E7] = true, [0x00E8] = true,
+}
+function app_spec.decode_ia(B, n, bid)
+    local A = app_spec
+    local c = { B = B, n = n, rsv = 0, why = nil }
+    local out = {}
+    local parsed = false
+    if bid == 0x0005 then parsed = A.ia_0005(out, c)
+    elseif bid == 0x00E2 then parsed = A.ia_00e2(out, c)
+    elseif bid == 0x00E3 then parsed = A.ia_00e3(out, c)
+    elseif bid == 0x00E5 then parsed = A.ia_00e5(out, c)
+    elseif bid == 0x00E7 then parsed = A.ia_00e7(out, c)
+    elseif bid == 0x00E8 then parsed = A.ia_00e8(out, c)
+    end
+    return parsed, out
 end
 
 -- 业务 ID → 报文端口号(表2)
@@ -4489,8 +5035,13 @@ function gw.dissector(tvb, pinfo, tree)
                 app_tree:add(f.app_ctrl_word, mac_tvb(msdu_off + 3, 1))
                 -- 应用层载荷 = MSDU 去掉 4 字节 APP_BASE
                 local app_payload_len = msdu_len - 4
-                -- 载荷不足 2B 时的截断节点(C++ 同口径):0x0005 下行不足 6B 补节点(期望 6),
-                -- 0x0020 不足 4B 补节点(期望 4);其余分支在 C++ 侧只静默置解析失败、不补节点。
+                -- 0x0005/0x00E2/0x00E3/0x00E5/0x00E7/0x00E8:按 C++ 对应分支逐节点出 app_spec_item(app_spec.decode_ia);
+                -- 载荷长度非负且在帧内时由该路径处理(含 0 至 1 字节载荷的截断节点)
+                local ia_id = app_spec.IA_IDS[business_id] == true
+                local ia_take = ia_id and app_payload_len >= 0 and msdu_off + 4 + app_payload_len <= mac_tvb:len()
+                -- 载荷不足 2B 时的截断节点(C++ 同口径):0x0005 下行不足 6B 补节点(期望 6;仅 MSDU 长度
+                -- 小于 4 或报文比声明短、未走 decode_ia 时),0x0020 不足 4B 补节点(期望 4);
+                -- 其余分支在 C++ 侧只静默置解析失败、不补节点。
                 -- 放在外层守卫之前,使 0 至 1 字节载荷也能补节点。
                 -- 取值范围按实际可用字节截取:MSDU 长度小于 4 时声明载荷为负、报文比声明短时
                 -- 声明载荷超出帧长,直接取 tvb 会报错;此处先算可用字节再取值,两种情形都只标截断。
@@ -4503,7 +5054,7 @@ function gw.dissector(tvb, pinfo, tree)
                           string.format("Message truncated: expected at least %d bytes, got %d", expect_n, show_len)))
                 end
                 if app_payload_len < 2 then
-                    if business_id == 0x0005 then
+                    if business_id == 0x0005 and not ia_take then
                         add_short_trunc(6, app_payload_len)
                     elseif business_id == 0x0020 then
                         add_short_trunc(4, app_payload_len)
@@ -4547,45 +5098,42 @@ function gw.dissector(tvb, pinfo, tree)
                         it:set_text(T("(回退为原文)", "(Raw Fallback)") .. ": " .. why)
                     end
                 end
-                if app_payload_len > 0 and msdu_off + 4 + app_payload_len <= mac_tvb:len() then
+                local skip_payload = false
+                if ia_take then
+                    local n = app_payload_len
+                    local pl = msdu_off + 4
+                    local B = {}
+                    for i = 0, n - 1 do B[i] = mac_tvb(pl + i, 1):uint() end
+                    local parsed, nodes = app_spec.decode_ia(B, n, business_id)
+                    if not parsed then
+                        -- 未按格式解析:已出节点后补载荷原文(同 C++ parsed=false「Payload」),不再重复附加应用层载荷
+                        app_spec.ia_f(nodes, "Payload", app_spec.hex({ B = B, n = n }, 0, n), 0, n)
+                        skip_payload = true
+                    end
+                    app_spec.render(app_tree, nodes, mac_tvb, pl)
+                end
+                if not skip_payload and app_payload_len > 0 and msdu_off + 4 + app_payload_len <= mac_tvb:len() then
                     -- 应用层报文头(HDC2.0-4.3 各报文格式表):byte0 bits0-5 协议版本号(应=1),
                     -- byte0 bits6-7 + byte1 bits0-3 报文头长度(6bit,各表期望值不同);
-                    -- byte1 bits4-7 由各表另行定义(保留/方向位/确认位/数据压缩标志),按业务报文 ID 分发渲染。
-                    -- 报文头长度期望值表(HDC2.0-4.3 md 为主,逐表核实):
-                    -- 0x0005 表57 未给取值,按布局字节0-5 共6字节;0x0020 表16 未给取值,按布局字节0-3 共4字节;
-                    -- 0x00E2 表41 下行16/表43 上行15;0x00E3 表44 下行20/表45 上行23;
-                    -- 0x00E5 表58 为4;0x00E6 下行(表60 为2)走上方 app_spec,上行按表16 为4;
-                    -- 0x00E7 表46 设置下行6/表48 设置上行15/表49 读取下行4/表51 读取上行14;
-                    -- 0x00E8 表53 下行4/表55 上行14(表55 文档标注12 与字段布局字节0-13 共14字节自相矛盾;
-                    -- 用户 12-05 裁定按实际报文字段长度取14,与同布局的表51 一致,与 C++ 同口径)。
-                    if app_payload_len >= 2 and not spec_id and not e6_down then
+                    -- byte1 bits4-7 由各表另行定义(保留/方向位/确认位),按业务报文 ID 分发渲染。
+                    -- 本通用分支只剩 0x0020(表16,按布局字节0-3 共4字节)、0x00E6 上行(表16 确认,期望 4)
+                    -- 与其余未按格式解析的 ID(只出版本号/报文头长度);0x0005/0x00E2/0x00E3/0x00E5/0x00E7/0x00E8
+                    -- 已由上方 app_spec.decode_ia 逐节点处理,0x00E6 下行由上方 app_spec(表60)处理。
+                    if app_payload_len >= 2 and not spec_id and not e6_down and not ia_take then
                         local pl = msdu_off + 4
                         local b0 = mac_tvb(pl, 1):uint()
                         local b1 = mac_tvb(pl + 1, 1):uint()
                         local ver = band(b0, 0x3F)
                         local hlen = band(math.floor(b0 / 64), 0x03) + band(b1, 0x0F) * 4
                         local dir_bit = band(b1, 0x10) / 16
-                        -- N-R7-4: 短载荷下行与 C++ 同口径:以下两分支在渲染头字段之前置解析失败,
-                        -- 不渲染协议版本号/报文头长度及各分支字段;0x0005 下行补截断节点(期望 6),
-                        -- 0x00E5 下行 C++ 只静默置解析失败、不补节点,故不补(下文 min_len 段
-                        -- 只给 0x0005/0x0020 设期望值,与该口径一致)。0x00E6 下行已由上方 app_spec 处理。
-                        local short_downlink = (business_id == 0x0005 and dir_bit == 0 and app_payload_len < 6)
-                            or (business_id == 0x00E5 and app_payload_len < 4)
-                        local vit, hit
-                        if not short_downlink then
-                            vit = app_tree:add(f.app_version, mac_tvb(pl, 1), ver)
-                            if ver ~= 1 then
-                                vit:append_text(T(" (异常,规约应为 1)", " (invalid, spec 1)"))
-                            end
-                            hit = app_tree:add_le(f.app_hdr_len, mac_tvb(pl, 2), hlen * 64)
+                        local vit = app_tree:add(f.app_version, mac_tvb(pl, 1), ver)
+                        if ver ~= 1 then
+                            vit:append_text(T(" (异常,规约应为 1)", " (invalid, spec 1)"))
                         end
+                        local hit = app_tree:add_le(f.app_hdr_len, mac_tvb(pl, 2), hlen * 64)
                         local expect = nil       -- 报文头长度期望值(nil=无规约期望值,不校验)
-                        local expect_txt = nil   -- 异常文案期望值写法(多值时用,如 "6/15/4/14")
-                        local has_crc16 = false  -- 0x00E7 读取上行(表51)/0x00E8 上行(表55)带 CRC16 校验域
-                        if short_downlink then
-                            -- N-R7-4: 短载荷下行不渲染各分支字段(与 C++ 同口径)
-                        elseif (business_id == 0x0005 or business_id == 0x00E6) and dir_bit == 1 then
-                            -- §5.15.2/§5.17.2 上行为表16 确认报文(与 C++ try_uplink_confirm 同口径):
+                        if business_id == 0x00E6 and dir_bit == 1 then
+                            -- §5.17.2 上行为表16 确认报文(与 C++ try_uplink_confirm 同口径):
                             -- byte1 bit4 方向位,bit5 确认位,bit6-7 保留;头长期望 4(不足 4B 的截断帧不校验)
                             app_tree:add(f.app_up_fmt, mac_tvb(pl + 1, 1), T("确认报文(表16)", "Confirm Message (Table 16)"))
                             add_val(app_tree, f.app_dir_bit, mac_tvb, pl + 1, 1, b1)
@@ -4598,113 +5146,22 @@ function gw.dissector(tvb, pinfo, tree)
                                     T(string.format("消息截断：期望至少 4 字节，实际 %d 字节", app_payload_len),
                                       string.format("Message truncated: expected at least 4 bytes, got %d", app_payload_len)))
                             else expect = 4 end
-                        elseif business_id == 0x0005 then
-                            -- HDC2.0-4.3 表57:byte1 bit4-7 保留
-                            add_val(app_tree, f.app_byte1_rsv4, mac_tvb, pl + 1, 1, b1)
-                            expect = 6
                         elseif business_id == 0x0020 then
                             -- HDC2.0-4.3 表16:byte1 bit4 方向位,bit5 确认位,bit6-7 保留
                             add_val(app_tree, f.app_dir_bit, mac_tvb, pl + 1, 1, b1)
                             add_val(app_tree, f.app_ack_bit, mac_tvb, pl + 1, 1, b1)
                             add_val(app_tree, f.app_byte1_rsv2, mac_tvb, pl + 1, 1, b1)
                             expect = 4
-                        elseif business_id == 0x00E2 then
-                            -- HDC2.0-4.3 表41/43:byte1 bit4-7 保留;无方向位,上下行以报文头长度区分
-                            -- 与 C++ 侧同口径:保留节点移到头长守卫之后,头长既非 16 又非 15 时不渲染
-                            if hlen == 16 then
-                                add_val(app_tree, f.app_byte1_rsv4, mac_tvb, pl + 1, 1, b1)
-                                expect = 16
-                            elseif hlen == 15 then
-                                add_val(app_tree, f.app_byte1_rsv4, mac_tvb, pl + 1, 1, b1)
-                                expect = 15
-                            else expect_txt = "16/15" end
-                        elseif business_id == 0x00E3 then
-                            -- HDC2.0-4.3 表44/45:byte1 bit4 方向位,bit5-7 保留
-                            add_val(app_tree, f.app_dir_bit, mac_tvb, pl + 1, 1, b1)
-                            add_val(app_tree, f.app_byte1_rsv3, mac_tvb, pl + 1, 1, b1)
-                            expect = (dir_bit == 0) and 20 or 23
-                        elseif business_id == 0x00E5 then
-                            -- HDC2.0-4.3 表58:byte1 bit4-7 保留
-                            add_val(app_tree, f.app_byte1_rsv4, mac_tvb, pl + 1, 1, b1)
-                            expect = 4
-                        elseif business_id == 0x00E7 then
-                            -- HDC2.0-4.3 表46/48/49/51:设置下行6/设置上行15/读取下行4/读取上行14
-                            if hlen == 6 then
-                                -- 表46 设置下行:byte1 bit4-7 保留
-                                add_val(app_tree, f.app_byte1_rsv4, mac_tvb, pl + 1, 1, b1)
-                                expect = 6
-                            elseif hlen == 15 then
-                                -- 表48 设置上行:byte1 bit4-7 保留
-                                add_val(app_tree, f.app_byte1_rsv4, mac_tvb, pl + 1, 1, b1)
-                                expect = 15
-                            elseif hlen == 4 and dir_bit == 0 then
-                                -- 表49 读取下行:byte1 bit4 方向位(0=下行),bit5-7 保留
-                                add_val(app_tree, f.app_dir_bit, mac_tvb, pl + 1, 1, b1)
-                                add_val(app_tree, f.app_byte1_rsv3, mac_tvb, pl + 1, 1, b1)
-                                expect = 4
-                            elseif hlen == 14 and dir_bit == 1 then
-                                -- 表51 读取上行:byte1 bit4 方向位(1=上行),bit5-7 数据压缩标志(非保留)
-                                add_val(app_tree, f.app_dir_bit, mac_tvb, pl + 1, 1, b1)
-                                add_val(app_tree, f.app_comp_flag, mac_tvb, pl + 1, 1, b1)
-                                expect = 14
-                                has_crc16 = true
-                            else
-                                expect_txt = "6/15/4/14"
-                            end
-                        elseif business_id == 0x00E8 then
-                            -- HDC2.0-4.3 表53 下行:byte1 bit4 方向位(0=下行),bit5-7 保留;
-                            -- 表55 上行:byte1 bit4 方向位(1=上行),bit5-7 数据压缩标志(非保留)
-                            add_val(app_tree, f.app_dir_bit, mac_tvb, pl + 1, 1, b1)
-                            if dir_bit == 0 then
-                                add_val(app_tree, f.app_byte1_rsv3, mac_tvb, pl + 1, 1, b1)
-                                expect = 4
-                            else
-                                add_val(app_tree, f.app_comp_flag, mac_tvb, pl + 1, 1, b1)
-                                expect = 14
-                                has_crc16 = true
-                            end
                         end
                         -- 报文头长度与期望值不符时在该字段后内联标注(与 C++ annotate_field 同口径,不另起节点)
                         if expect ~= nil and hlen ~= expect then
                             hit:append_text(T(" (异常,规约应为 ", " (invalid, spec ") .. tostring(expect) .. ")")
-                        elseif expect_txt ~= nil then
-                            hit:append_text(T(" (异常,规约应为 ", " (invalid, spec ") .. expect_txt .. ")")
                         end
-                        -- 各分支最小固定长度(C++ 同口径):载荷不足时补截断节点。
-                        -- 上行确认(0x0005/0x00E6,方向位=1)不足 4B 的节点已在上分支内补,此处不再重复;
-                        -- 0x00E5 下行在 C++ 侧不足时只静默置解析失败、不补节点,故不列入(0x00E6 下行走 app_spec)。
-                        -- 本段在外层守卫内,msdu_off+4+载荷长度不超出帧长,取值安全。
-                        local min_len = nil
-                        if business_id == 0x0005 and dir_bit == 0 then
-                            min_len = 6
-                        elseif business_id == 0x0020 then
-                            min_len = 4
-                        elseif business_id == 0x00E2 then
-                            if hlen == 16 then min_len = 16 elseif hlen == 15 then min_len = 15 end
-                        elseif business_id == 0x00E3 then
-                            min_len = (dir_bit == 0) and 20 or 23
-                        elseif business_id == 0x00E7 then
-                            if hlen == 6 then min_len = 16
-                            elseif hlen == 15 then min_len = 15
-                            elseif hlen == 4 and dir_bit == 0 then min_len = 11
-                            elseif hlen == 14 and dir_bit == 1 then min_len = 14 end
-                        elseif business_id == 0x00E8 then
-                            min_len = (dir_bit == 0) and 11 or 14
-                        end
-                        if min_len ~= nil and app_payload_len < min_len then
+                        -- 0x0020 最小固定长度 4(C++ 同口径):载荷不足时补截断节点
+                        if business_id == 0x0020 and app_payload_len < 4 then
                             app_tree:add(f.app_truncated, mac_tvb(pl, app_payload_len),
-                                T(string.format("消息截断：期望至少 %d 字节，实际 %d 字节", min_len, app_payload_len),
-                                  string.format("Message truncated: expected at least %d bytes, got %d", min_len, app_payload_len)))
-                        end
-                        -- CRC16 校验域(与 C++ 同口径):载荷 byte10-11,小端存储(低字节在前,用户 12-05 裁定);
-                        -- 校验范围 byte12(响应数据整体长度)起至载荷末尾,CRC-16/MODBUS。不足 14B 已补截断节点,不渲染。
-                        if has_crc16 and app_payload_len >= 14 then
-                            local crc_rx = mac_tvb(pl + 10, 2):le_uint()
-                            local crc_calc = crc16_modbus(mac_tvb, pl + 12, app_payload_len - 12)
-                            local cit = app_tree:add_le(f.app_crc16, mac_tvb(pl + 10, 2))
-                            cit:append_text((crc_rx == crc_calc) and " OK" or " FAIL")
-                            app_tree:add(f.app_crc16_calc, mac_tvb(pl + 10, 2), crc_calc)
-                            app_tree:add(f.app_crc16_ok, mac_tvb(pl + 10, 1), crc_rx == crc_calc)
+                                T(string.format("消息截断：期望至少 %d 字节，实际 %d 字节", 4, app_payload_len),
+                                  string.format("Message truncated: expected at least %d bytes, got %d", 4, app_payload_len)))
                         end
                     end
                     add_span(app_tree, f.app_payload, mac_tvb, msdu_off + 4, app_payload_len)

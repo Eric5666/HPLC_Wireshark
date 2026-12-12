@@ -4,7 +4,9 @@
 每行: 标签|PacketID(hex)|端口(hex)|MSDU 原始源 TEI|原始目的 TEI|crc(ok/bad)|应用层载荷 hex(APP_BASE 4B 之后)
 载荷按 HDC2.0-4.3 表3-40、表60(0x00E6 下行)逐字节构造;转发数据按 DL/T 645 / DL/T 698.45 帧构造(CS / CRC-16/PPP 现算)。
 标签前缀:ok: 合法(无标红);bad: 非法但实际 ≥ 报文头长度(局部 hex + 标红);
-short: 实际 < 报文头长度(整体回退);sec: 安全机制非明文(整体回退);crc: MSDU CRC32 错(门控)。
+short: 实际 < 报文头长度(整体回退);sec: 安全机制非明文(整体回退);crc: MSDU CRC32 错(门控);
+iaok:/iabad: 0x0005/0x00E2/0x00E3/0x00E5/0x00E7/0x00E8(C++ 原内联标注口径:异常「(异常,…)」内联在值后、
+截断补「(消息截断)」、未按格式解析补 Payload,均不标红)的合法/异常帧,Lua 与 C++ 逐节点一致。
 用法: python3 gen_vectors.py > vectors.txt
 """
 
@@ -211,6 +213,91 @@ add("bad:0x00E6 载荷 2 字节无数据", 0x00E6, 0x11, 1, 0xFFF, E6[:2])
 add("bad:0x00E6 报文头长度3", 0x00E6, 0x11, 1, 0xFFF, head(3, 0) + [0x00, 0x01])
 add("bad:0x00E6 协议版本号2", 0x00E6, 0x11, 1, 0xFFF, head(2, 0, ver=2) + [0x00, 0x01])
 add("short:0x00E6 载荷 1 字节", 0x00E6, 0x11, 1, 0xFFF, E6[:1])
+
+
+# ---- 0x0005/0x00E2/0x00E3/0x00E5/0x00E7/0x00E8:C++ 原内联标注口径(不标红),Lua 逐节点对齐 ----
+# iaok: 合法帧(无标红、无「异常」内联、无截断、无回退、不补 Payload);iabad: 异常帧(「异常」内联 / 截断 /
+# CRC16 FAIL / 未按格式解析补 Payload 至少其一)。
+def crc16_modbus(bs):
+    crc = 0xFFFF
+    for x in bs:
+        crc ^= x
+        for _ in range(8):
+            crc = (crc >> 1) ^ 0xA001 if crc & 1 else crc >> 1
+    return crc
+
+
+TIME = [0x26, 0x12, 0x11, 0x18, 0x26, 0x00]   # BCD 冻结时刻 26-12-11 18:26:00
+
+
+def rd_up(hi, seq, resp, crc_delta=0, rl_delta=0):
+    """0x00E7 读取上行(表51)/0x00E8 上行(表55):hlen14 + 序号2 + 时标6 + CRC16(2) + 长度(2) + 响应"""
+    tail = le(len(resp) + rl_delta, 2) + resp
+    return head(14, hi) + le(seq, 2) + TIME + le((crc16_modbus(tail) + crc_delta) & 0xFFFF, 2) + tail
+
+
+DI = [0x00, 0x01, 0x00, 0x00]
+# 0x0005 单向业务报文(表57 下行;上行表16 确认)
+add("iaok:0x0005 下行 表57 645 帧", 0x0005, 0x11, 1, 5, head(6, 0) + proto_len(2, len(F645)) + le(1, 2) + F645)
+add("iaok:0x0005 上行 表16 确认", 0x0005, 0x11, 5, 1, head(4, 0x3) + le(0x0102, 2))
+add("iabad:0x0005 转发数据长度大于实际", 0x0005, 0x11, 1, 5, head(6, 0) + proto_len(2, 30) + le(1, 2) + F645)
+add("iabad:0x0005 报文头长度8", 0x0005, 0x11, 1, 5, head(8, 0) + proto_len(2, len(F645)) + le(1, 2) + F645)
+add("iabad:0x0005 转发数据长度小于剩余", 0x0005, 0x11, 1, 5, head(6, 0) + proto_len(2, 4) + le(1, 2) + F645)
+add("iabad:0x0005 下行不足6字节", 0x0005, 0x11, 1, 5, head(6, 0) + [0x02, 0x00])
+add("iabad:0x0005 上行确认不足4字节", 0x0005, 0x11, 5, 1, head(4, 0x3) + [0x01])
+add("iabad:0x0005 上行确认报文头长度2", 0x0005, 0x11, 5, 1, head(2, 0x3) + le(0x0102, 2))
+# 0x00E2 分钟采集任务配置(表41/42 下行 hlen16;表43 上行 hlen15)
+e2_items = DI + [8] + [0x00, 0x00, 0x01, 0x02] + [4]
+add("iaok:0x00E2 下行 表41/42", 0x00E2, 0x11, 1, 5,
+    head(16, 0) + le(0x01020304, 4) + MAC_A + [3, 1 | (2 << 1) | (1 << 4), 15, 2] + e2_items)
+add("iaok:0x00E2 上行 表43", 0x00E2, 0x11, 5, 1, head(15, 0) + le(5, 4) + MAC_B + [3, 0x01, 15])
+add("iabad:0x00E2 报文头长度10", 0x00E2, 0x11, 1, 5, head(10, 0) + [0] * 8)
+add("iabad:0x00E2 下行数据项个数3 只有1项", 0x00E2, 0x11, 1, 5,
+    head(16, 0) + le(0x01020304, 4) + MAC_A + [3, 1 | (2 << 1), 15, 3] + DI + [8])
+add("iabad:0x00E2 下行数据项个数17", 0x00E2, 0x11, 1, 5,
+    head(16, 0) + le(0x01020304, 4) + MAC_A + [3, 1 | (2 << 1), 15, 17] + (DI + [8]) * 16)
+add("iabad:0x00E2 上行不足15字节", 0x00E2, 0x11, 5, 1, head(15, 0) + le(5, 4) + MAC_B[:3])
+# 0x00E3 分钟采集任务数据读取(表44 下行 hlen20;表45 上行 hlen23)
+add("iaok:0x00E3 下行 表44", 0x00E3, 0x11, 1, 5, head(20, 0) + le(7, 4) + [2 | (1 << 3)] + MAC_A + [3] + TIME)
+add("iaok:0x00E3 上行 表45", 0x00E3, 0x11, 5, 1,
+    head(23, 1) + le(7, 4) + [2 | (1 << 3)] + MAC_A + [3] + TIME + [1] + le(4, 2) + [1, 2, 3, 4])
+add("iabad:0x00E3 上行数据长度大于实际", 0x00E3, 0x11, 5, 1,
+    head(23, 1) + le(7, 4) + [2] + MAC_A + [3] + TIME + [1] + le(10, 2) + [1, 2, 3, 4])
+add("iabad:0x00E3 上行数据长度小于剩余", 0x00E3, 0x11, 5, 1,
+    head(23, 1) + le(7, 4) + [2] + MAC_A + [3] + TIME + [1] + le(2, 2) + [1, 2, 3, 4])
+add("iabad:0x00E3 下行不足20字节", 0x00E3, 0x11, 1, 5, head(20, 0) + le(7, 4) + [2] + MAC_A[:5])
+add("iabad:0x00E3 下行报文头长度23", 0x00E3, 0x11, 1, 5, head(23, 0) + le(7, 4) + [2] + MAC_A + [3] + TIME)
+# 0x00E5 多用户应用聚合帧(表58/59,hlen4)
+add("iaok:0x00E5 表58/59 两帧", 0x00E5, 0x11, 1, 5,
+    head(4, 0) + [0, 2] + MAC_A + le(3, 2) + [1, 2, 3] + MAC_B + le(2, 2) + [9, 8])
+add("iabad:0x00E5 聚合帧数量3 只有2帧", 0x00E5, 0x11, 1, 5,
+    head(4, 0) + [0, 3] + MAC_A + le(3, 2) + [1, 2, 3] + MAC_B + le(2, 2) + [9, 8])
+add("iabad:0x00E5 长度L大于实际", 0x00E5, 0x11, 1, 5, head(4, 0) + [0, 1] + MAC_A + le(9, 2) + [1, 2, 3])
+add("iabad:0x00E5 不足4字节(补 Payload)", 0x00E5, 0x11, 1, 5, head(4, 0) + [0])
+# 0x00E7 采集任务数据汇聚读取/设置(表46/47 设置下行 hlen6;表48 设置上行 hlen15;表49/50 读取下行 hlen4;
+# 表51/52 读取上行 hlen14)
+add("iaok:0x00E7 设置下行 表46/47", 0x00E7, 0x11, 1, 5,
+    head(6, 0) + le(9, 4) + MAC_A + [2, 1 | (1 << 6), 4, 1] + DI + [8])
+add("iaok:0x00E7 设置上行 表48", 0x00E7, 0x11, 5, 1, head(15, 0) + le(9, 4) + MAC_A + [2, 0x01, 4])
+add("iaok:0x00E7 读取下行 表49/50", 0x00E7, 0x11, 1, 5, head(4, 0) + le(0x11, 2) + TIME + [1] + MAC_A + [2, 1, 2])
+add("iaok:0x00E7 读取上行 表51/52", 0x00E7, 0x11, 5, 1, rd_up(1, 0x11, [0x00] + MAC_A + [1] + [2, 0] + [3, 0xA1, 0xA2, 0xA3]))
+add("iaok:0x00E7 读取上行 压缩 LZMA", 0x00E7, 0x11, 5, 1, rd_up(1 | (2 << 1), 0x14, [0x5D, 0x00, 0x00, 0x80]))
+add("iabad:0x00E7 报文头长度9", 0x00E7, 0x11, 1, 5, head(9, 0) + [0] * 10)
+add("iabad:0x00E7 读取上行 CRC16 错", 0x00E7, 0x11, 5, 1,
+    rd_up(1, 0x12, [0x00] + MAC_A + [1] + [2, 0] + [3, 0xA1, 0xA2, 0xA3], crc_delta=1))
+add("iabad:0x00E7 读取上行 响应长度不符", 0x00E7, 0x11, 5, 1,
+    rd_up(1, 0x13, [0x00] + MAC_A + [1] + [2, 0] + [3, 0xA1, 0xA2, 0xA3], rl_delta=2))
+add("iabad:0x00E7 读取下行 任务个数3 只有1个", 0x00E7, 0x11, 1, 5, head(4, 0) + le(0x15, 2) + TIME + [1] + MAC_A + [3, 1])
+add("iabad:0x00E7 设置下行 数据项个数2 只有1项", 0x00E7, 0x11, 1, 5,
+    head(6, 0) + le(9, 4) + MAC_A + [2, 1, 4, 2] + DI + [8])
+# 0x00E8 数据项抄读汇聚(表53/54 下行 hlen4;表55/56 上行 hlen14)
+add("iaok:0x00E8 下行 表53/54", 0x00E8, 0x11, 1, 5, head(4, 0) + le(3, 2) + TIME + [1] + MAC_A + [2, 0x01, 0x02])
+add("iaok:0x00E8 上行 表55/56", 0x00E8, 0x11, 5, 1, rd_up(1, 3, [0x00] + MAC_B + [2] + [2, 0xAA, 0xBB] + [1, 0xCC]))
+add("iaok:0x00E8 上行 压缩 LZ4", 0x00E8, 0x11, 5, 1, rd_up(1 | (1 << 1), 4, [0x5A, 0xA5, 0x00, 0x11]))
+add("iabad:0x00E8 上行 数据项长度越界", 0x00E8, 0x11, 5, 1, rd_up(1, 5, [0x00] + MAC_B + [1] + [9, 0xAA]))
+add("iabad:0x00E8 下行 报文头长度6", 0x00E8, 0x11, 1, 5, head(6, 0) + le(3, 2) + TIME + [1] + MAC_A + [1, 0x01])
+add("iabad:0x00E8 下行 数据项个数3 只有2个", 0x00E8, 0x11, 1, 5, head(4, 0) + le(6, 2) + TIME + [1] + MAC_A + [3, 0x01, 0x02])
+add("iabad:0x00E8 上行 不足14字节", 0x00E8, 0x11, 5, 1, head(14, 1) + le(7, 2) + TIME[:4])
 
 print("# gw2026-app-payload-probe 测试向量(gen_vectors.py 生成,勿手改)")
 print("# 标签|PacketID|端口|原始源TEI|原始目的TEI|crc|应用层载荷hex")
