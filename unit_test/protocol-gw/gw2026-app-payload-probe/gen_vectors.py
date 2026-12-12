@@ -2,7 +2,7 @@
 """生成 gw2026-app-payload-probe 的测试向量 vectors.txt(C++ 探针与 Lua 探针共用)。
 
 每行: 标签|PacketID(hex)|端口(hex)|MSDU 原始源 TEI|原始目的 TEI|crc(ok/bad)|应用层载荷 hex(APP_BASE 4B 之后)
-载荷按 HDC2.0-4.3 表3-40 逐字节构造;转发数据按 DL/T 645 / DL/T 698.45 帧构造(CS / CRC-16/PPP 现算)。
+载荷按 HDC2.0-4.3 表3-40、表60(0x00E6 下行)逐字节构造;转发数据按 DL/T 645 / DL/T 698.45 帧构造(CS / CRC-16/PPP 现算)。
 标签前缀:ok: 合法(无标红);bad: 非法但实际 ≥ 报文头长度(局部 hex + 标红);
 short: 实际 < 报文头长度(整体回退);sec: 安全机制非明文(整体回退);crc: MSDU CRC32 错(门控)。
 用法: python3 gen_vectors.py > vectors.txt
@@ -198,6 +198,19 @@ add("bad:0x0006 声明645 无法识别", 0x0006, 0x11, 1, 5, head(4, 0) + proto_
 add("bad:0x0006 645 帧后多出字节", 0x0006, 0x11, 1, 5, head(4, 0) + proto_len(2, len(F645) + 3) + F645 + [0x01, 0x02, 0x03])
 add("ok:0x0006 透明传输(645 帧不识别)", 0x0006, 0x11, 1, 5, head(4, 0) + proto_len(0, len(F645)) + F645)
 add("ok:0x0041 透传 645 帧(协议类型仅透明传输)", 0x0041, 0x11, 5, 1, [0, 0x01] + le(2400, 4) + [0] * 4 + le(len(F645_97), 2) + F645_97)
+
+# ---- 0x00E6 告警温度门限配置下行(表60,hlen=2,定长 4B;数据 BCD XXX.X ℃ 小端在前) ----
+# 上行(方向位=1)为表16 确认报文,不在本探针范围(见 gw2026-app-fieldtrees-probe r6 / Lua A13/A15)
+E6 = head(2, 0) + [0x00, 0x01]                                     # 81 00 00 01 = 实抓第 16461 帧载荷,10.0 ℃
+add("ok:0x00E6 下行 表60 10.0℃(实抓帧载荷)", 0x00E6, 0x11, 1, 0xFFF, E6)
+add("ok:0x00E6 下行 表60 85.0℃", 0x00E6, 0x11, 1, 0xFFF, head(2, 0) + [0x50, 0x08])
+add("bad:0x00E6 门限值 BCD 非法", 0x00E6, 0x11, 1, 0xFFF, head(2, 0) + [0x5A, 0x02])
+add("bad:0x00E6 载荷多 2 字节", 0x00E6, 0x11, 1, 0xFFF, E6 + [0xAA, 0xBB])
+add("bad:0x00E6 载荷少 1 字节", 0x00E6, 0x11, 1, 0xFFF, E6[:3])
+add("bad:0x00E6 载荷 2 字节无数据", 0x00E6, 0x11, 1, 0xFFF, E6[:2])
+add("bad:0x00E6 报文头长度3", 0x00E6, 0x11, 1, 0xFFF, head(3, 0) + [0x00, 0x01])
+add("bad:0x00E6 协议版本号2", 0x00E6, 0x11, 1, 0xFFF, head(2, 0, ver=2) + [0x00, 0x01])
+add("short:0x00E6 载荷 1 字节", 0x00E6, 0x11, 1, 0xFFF, E6[:1])
 
 print("# gw2026-app-payload-probe 测试向量(gen_vectors.py 生成,勿手改)")
 print("# 标签|PacketID|端口|原始源TEI|原始目的TEI|crc|应用层载荷hex")

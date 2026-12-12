@@ -1401,7 +1401,8 @@ end
 -- 顶层节点用 bytes 字段 field (显示原始 hex), 逐字节子节点用 string
 -- =========================================================================
 -- 按规约解析的应用层报文(HDC2.0-4.3 §5.2-§5.12)
--- 覆盖 0x0001-0x0004/0x0006/0x0008/0x0011-0x0013/0x0030-0x0036/0x0040/0x0041/0x00A1-0x00A3。
+-- 覆盖 0x0001-0x0004/0x0006/0x0008/0x0011-0x0013/0x0030-0x0036/0x0040/0x0041/0x00A1-0x00A3;
+-- 0x00E6 下行(表60)同口径(app_spec.temp_threshold / decode_e6)。
 -- 与 C++ gw_2026_msdu_parser.cpp app_spec_* / app_fwd_* 逐字段同口径(用户 2026-12-11 18:11 细化规则):
 --   ① 实际载荷 ≥ 报文头长度 ⇒ 正常解析报文头;实际 < 报文头长度、安全机制非明文 ⇒ 整体回退
 --      「(回退为原文)」+ 应用层载荷原文;
@@ -2473,6 +2474,41 @@ function app_spec.precise_time(out, c)
     if h == 0 then A.tail(out, c, A.unparsed(), 8); return true end
     A.body(out, c, il, nil, 0, T("数据(DATA)", "Data (DATA)"), 8, dlen)
     return true
+end
+
+-- 0x00E6 告警温度门限配置下行(表60;报文头长度 2,载荷定长 4B)。与 C++ app_spec_temp_threshold 同口径:
+-- 上行(方向位=1,表16 确认报文)仍走下方通用报文头分支,不经此处;实际 < 2 ⇒ 整体回退;
+-- 版本号≠1 / 报文头长度≠2 ⇒ 标红,后者 byte2 起「未解析数据」;实际 2-3B ⇒ 报警门限值按实际字节 hex 标红;
+-- 实际 > 4B ⇒「多余字节」标红;BCD 非法 ⇒ 报警门限值显示原文 hex 并标红。
+function app_spec.temp_threshold(out, c)
+    local A = app_spec
+    local h = A.head(out, c, 2)
+    if h < 0 then return false end
+    A.rsv(out, c, 1, 4, 4)
+    if h == 0 then A.tail(out, c, A.unparsed(), 2); return true end
+    local name = T("报警门限值 [BCD XXX.X ℃]", "Alarm Threshold [BCD XXX.X ℃]")
+    if c.n < 4 then
+        local i = A.add(out, c, name, A.hex(c, 2, c.n - 2), 2, c.n - 2)
+        A.err(out, i, A.fmt("载荷长度 %d 字节，按规约应为 %d 字节", "Payload Is %d Bytes, Spec Requires %d Bytes", c.n, 4))
+        return true
+    end
+    -- 小端在前:byte2 = 个位/小数位,byte3 = 百位/十位 ⇒ XXX.X
+    local t = A.bcd16(c, 2)
+    if t < 0 then
+        local i = A.add(out, c, name, A.hex(c, 2, 2), 2, 2)
+        A.err(out, i, T("报警门限值 BCD 编码非法", "Invalid BCD in Alarm Threshold"))
+    else
+        A.add(out, c, name, string.format("%d.%d ℃", math.floor(t / 10), t % 10), 2, 2)
+    end
+    A.extra(out, c, 4)
+    return true
+end
+-- 0x00E6 下行解析入口(不做端口/安全机制判定,与 C++ switch 分支同口径);返回 ok, nodes, why
+function app_spec.decode_e6(B, n)
+    local c = { B = B, n = n, rsv = 0, why = nil }
+    local out = {}
+    local ok = app_spec.temp_threshold(out, c)
+    return ok, out, c.why
 end
 
 -- 业务 ID → 报文端口号(表2)
@@ -4477,7 +4513,11 @@ function gw.dissector(tvb, pinfo, tree)
                 -- 并按规则局部 hex;仅实际 < 报文头长度、安全机制非明文时整体回退为回退原因 + 应用层载荷原文
                 -- (下方 app_payload);不走下方通用报文头分支(C++ app_spec_parse 同口径)
                 local spec_id = app_spec.PORT[business_id] ~= nil
-                if spec_id and (app_payload_len <= 0 or msdu_off + 4 + app_payload_len <= mac_tvb:len()) then
+                -- 0x00E6 下行(方向位=0,或载荷不足 2B 无法判方向)按表60 走 app_spec 同口径(C++ 同);
+                -- 上行(方向位=1)仍按表16 确认报文走下方通用报文头分支
+                local e6_down = business_id == 0x00E6 and (app_payload_len < 2 or msdu_off + 6 > mac_tvb:len()
+                    or band(mac_tvb(msdu_off + 5, 1):uint(), 0x10) == 0)
+                if (spec_id or e6_down) and (app_payload_len <= 0 or msdu_off + 4 + app_payload_len <= mac_tvb:len()) then
                     local n = math.max(app_payload_len, 0)
                     local pl = msdu_off + 4
                     local B = {}
@@ -4486,8 +4526,13 @@ function gw.dissector(tvb, pinfo, tree)
                     local ostei = read_bits(mac_tvb, mac_off * 8 + 4, 12)
                     local odtei = read_bits(mac_tvb, (mac_off + 2) * 8, 12)
                     local tei_dir = (ostei == 1) and 0 or ((odtei == 1) and 1 or -1)
-                    local ok, nodes, why, port_err = app_spec.decode(B, n, business_id, mac_tvb(msdu_off, 1):uint(),
-                        security_id, tei_dir)
+                    local ok, nodes, why, port_err
+                    if spec_id then
+                        ok, nodes, why, port_err = app_spec.decode(B, n, business_id, mac_tvb(msdu_off, 1):uint(),
+                            security_id, tei_dir)
+                    else
+                        ok, nodes, why = app_spec.decode_e6(B, n)
+                    end
                     if ok then
                         -- 端口号与表2不符:端口号字段标红写明原因(载荷结构由业务 ID 决定,照常解析)
                         if port_err then
@@ -4509,24 +4554,23 @@ function gw.dissector(tvb, pinfo, tree)
                     -- 报文头长度期望值表(HDC2.0-4.3 md 为主,逐表核实):
                     -- 0x0005 表57 未给取值,按布局字节0-5 共6字节;0x0020 表16 未给取值,按布局字节0-3 共4字节;
                     -- 0x00E2 表41 下行16/表43 上行15;0x00E3 表44 下行20/表45 上行23;
-                    -- 0x00E5 表58 为4;0x00E6 表60 为2;
+                    -- 0x00E5 表58 为4;0x00E6 下行(表60 为2)走上方 app_spec,上行按表16 为4;
                     -- 0x00E7 表46 设置下行6/表48 设置上行15/表49 读取下行4/表51 读取上行14;
                     -- 0x00E8 表53 下行4/表55 上行14(表55 文档标注12 与字段布局字节0-13 共14字节自相矛盾;
                     -- 用户 12-05 裁定按实际报文字段长度取14,与同布局的表51 一致,与 C++ 同口径)。
-                    if app_payload_len >= 2 and not spec_id then
+                    if app_payload_len >= 2 and not spec_id and not e6_down then
                         local pl = msdu_off + 4
                         local b0 = mac_tvb(pl, 1):uint()
                         local b1 = mac_tvb(pl + 1, 1):uint()
                         local ver = band(b0, 0x3F)
                         local hlen = band(math.floor(b0 / 64), 0x03) + band(b1, 0x0F) * 4
                         local dir_bit = band(b1, 0x10) / 16
-                        -- N-R7-4: 短载荷下行与 C++ 同口径:以下三分支在渲染头字段之前置解析失败,
+                        -- N-R7-4: 短载荷下行与 C++ 同口径:以下两分支在渲染头字段之前置解析失败,
                         -- 不渲染协议版本号/报文头长度及各分支字段;0x0005 下行补截断节点(期望 6),
-                        -- 0x00E5/0x00E6 下行 C++ 只静默置解析失败、不补节点,故不补(下文 min_len 段
-                        -- 只给 0x0005/0x0020 设期望值,与该口径一致)。
+                        -- 0x00E5 下行 C++ 只静默置解析失败、不补节点,故不补(下文 min_len 段
+                        -- 只给 0x0005/0x0020 设期望值,与该口径一致)。0x00E6 下行已由上方 app_spec 处理。
                         local short_downlink = (business_id == 0x0005 and dir_bit == 0 and app_payload_len < 6)
                             or (business_id == 0x00E5 and app_payload_len < 4)
-                            or (business_id == 0x00E6 and dir_bit == 0 and app_payload_len < 4)
                         local vit, hit
                         if not short_downlink then
                             vit = app_tree:add(f.app_version, mac_tvb(pl, 1), ver)
@@ -4583,10 +4627,6 @@ function gw.dissector(tvb, pinfo, tree)
                             -- HDC2.0-4.3 表58:byte1 bit4-7 保留
                             add_val(app_tree, f.app_byte1_rsv4, mac_tvb, pl + 1, 1, b1)
                             expect = 4
-                        elseif business_id == 0x00E6 then
-                            -- HDC2.0-4.3 表60:byte1 bit4-7 保留
-                            add_val(app_tree, f.app_byte1_rsv4, mac_tvb, pl + 1, 1, b1)
-                            expect = 2
                         elseif business_id == 0x00E7 then
                             -- HDC2.0-4.3 表46/48/49/51:设置下行6/设置上行15/读取下行4/读取上行14
                             if hlen == 6 then
@@ -4632,7 +4672,7 @@ function gw.dissector(tvb, pinfo, tree)
                         end
                         -- 各分支最小固定长度(C++ 同口径):载荷不足时补截断节点。
                         -- 上行确认(0x0005/0x00E6,方向位=1)不足 4B 的节点已在上分支内补,此处不再重复;
-                        -- 0x00E5 与 0x00E6 下行在 C++ 侧不足时只静默置解析失败、不补节点,故不列入。
+                        -- 0x00E5 下行在 C++ 侧不足时只静默置解析失败、不补节点,故不列入(0x00E6 下行走 app_spec)。
                         -- 本段在外层守卫内,msdu_off+4+载荷长度不超出帧长,取值安全。
                         local min_len = nil
                         if business_id == 0x0005 and dir_bit == 0 then

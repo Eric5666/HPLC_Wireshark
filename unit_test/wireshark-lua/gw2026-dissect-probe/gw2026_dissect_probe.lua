@@ -474,6 +474,24 @@ local function field_append(records, name, idx)
     return nil
 end
 
+-- app_spec 渲染的节点(spec_item 带范围 / spec_group 无范围)按序列出: { text = set_text 文案, err = 是否紧跟 expert }
+local function spec_nodes(records)
+    local out = {}
+    for _, r in ipairs(records) do
+        if r.name == "gw_2026.app.spec_item" or r.name == "gw_2026.app.spec_group" then
+            out[#out + 1] = { text = r.append, err = false }
+        elseif r.name == "expert" and #out > 0 and not out[#out].err then
+            out[#out].err = true
+        end
+    end
+    return out
+end
+local function spec_errs(records)
+    local n = 0
+    for _, nd in ipairs(spec_nodes(records)) do if nd.err then n = n + 1 end end
+    return n
+end
+
 -- 跑一次 dissector, 返回 records
 local capture_frames = {}
 local function run_dissector(dissector_fn, frame_bytes, encap)
@@ -1124,11 +1142,15 @@ do
         {" (异常,规约应为 4)", " (invalid, spec 4)"})
 end
 do
-    -- 0x00E6 下行(方向位=0)仍按表60: 4b 保留, 无上行格式节点; byte0=0x81, byte1=0x00
+    -- 0x00E6 下行(方向位=0)按表60 走 app_spec(与 C++ app_spec_temp_threshold 同口径):
+    -- RSV0 [4b] + 报警门限值, 无上行格式节点、无标红; byte0=0x81, byte1=0x00, 数据 50 08 = 85.0 ℃
     local rec = run_dissector(dissector_fn, build_app_sof(0x00E6, {0x81, 0x00, 0x50, 0x08}))
     check("A13 0x00E6 下行 无上行格式", #field_vals(rec, "gw_2026.app.up_fmt"), 0)
-    check("A13 0x00E6 下行 4b 保留=0", field_vals(rec, "gw_2026.app.byte1_rsv4")[1], 0)
+    check_txt("A13 0x00E6 下行 RSV0 [4b]=0", field_append(rec, "gw_2026.app.spec_item", 3), {"RSV0 [4b]: 0"})
+    check_txt("A13 0x00E6 下行 报警门限值 85.0 ℃", field_append(rec, "gw_2026.app.spec_item", 4),
+        {"报警门限值 [BCD XXX.X ℃]: 85.0 ℃", "Alarm Threshold [BCD XXX.X ℃]: 85.0 ℃"})
     check("A13 0x00E6 下行 头长=2 无异常", field_append(rec, "gw_2026.app.hdr_len") == nil, true)
+    check("A13 0x00E6 下行 无标红", spec_errs(rec), 0)
 end
 do
     -- 0x00E8 表55 上行头长按字段布局 14(用户裁定): 14 无异常; byte0=0x81, byte1=0x13(hlen 高4位 3 + 方向位 1)
@@ -1219,12 +1241,12 @@ do
         {"期望至少 6 字节，实际 0 字节", "expected at least 6 bytes, got 0"})
 end
 do
-    -- 0x00E6 载荷 1B: C++ 同情形不补节点(仅静默置解析失败并回落载荷 hex), 脚本侧同样不补
+    -- 0x00E6 载荷 1B: 不足报文头长度 2 ⇒ 整体回退(回退原因 + 载荷 hex, 与 C++ 同口径), 不补截断节点
     local rec = run_dissector(dissector_fn, build_app_sof(0x00E6, {0x81}))
     check("A16 0x00E6 载荷 1B 无截断节点", #field_vals(rec, "gw_2026.app.truncated"), 0)
 end
 do
-    -- 0x00E6 载荷 0B: 同上, 不补节点
+    -- 0x00E6 载荷 0B: 同上(只有回退原因), 不补截断节点
     local rec = run_dissector(dissector_fn, build_app_sof(0x00E6, {}))
     check("A16 0x00E6 载荷 0B 无截断节点", #field_vals(rec, "gw_2026.app.truncated"), 0)
 end
@@ -1321,7 +1343,7 @@ do
         {"期望至少 14 字节，实际 2 字节", "expected at least 14 bytes, got 2"})
 end
 do
-    -- C++ 侧只静默置解析失败、不补节点的分支, 脚本侧同样不补: 0x00E5、0x00E6 下行
+    -- C++ 侧不补截断节点的分支, 脚本侧同样不补: 0x00E5(静默置解析失败)、0x00E6 下行(app_spec 数据不足标红)
     local rec = run_dissector(dissector_fn, build_app_sof(0x00E5, {0x81, 0x00}))
     check("A17 0x00E5 载荷 2B 无截断节点", #field_vals(rec, "gw_2026.app.truncated"), 0)
     rec = run_dissector(dissector_fn, build_app_sof(0x00E6, {0x81, 0x00}))
@@ -1662,8 +1684,9 @@ do
     check("A20 0x0005 下行载荷 6B 无截断节点", #field_vals(rec, "gw_2026.app.truncated"), 0)
 end
 do
-    -- 0x00E5/0x00E6 下行 2/3B: 无版本号/报文头长度节点; C++ 只静默置解析失败、不补节点, 故无截断节点
-    for _, id in ipairs({0x00E5, 0x00E6}) do
+    -- 0x00E5 下行 2/3B: 无版本号/报文头长度节点; C++ 只静默置解析失败、不补节点, 故无截断节点
+    -- (0x00E6 下行改走 app_spec, 见下方 A20 0x00E6 段)
+    for _, id in ipairs({0x00E5}) do
         for _, n in ipairs({2, 3}) do
             local body = {0x81, 0x01}
             for i = 3, n do body[i] = 0x00 end
@@ -1681,6 +1704,34 @@ do
         check(tag .. " 有报文头长度节点", #field_vals(rec, "gw_2026.app.hdr_len"), 1)
         check(tag .. " 无截断节点", #field_vals(rec, "gw_2026.app.truncated"), 0)
     end
+end
+
+do
+    -- 0x00E6 下行(表60, app_spec 同 C++): 实际 < 报文头长度 2 ⇒ 整体回退; 2/3B ⇒ 报文头照常、
+    -- 报警门限值按实际字节 hex 并标红(载荷长度 N 字节，按规约应为 4 字节); 4B 合法无标红;
+    -- 均不渲染旧通用报文头字段(gw_2026.app.version/hdr_len), 不补截断节点
+    local rec = run_dissector(dissector_fn, build_app_sof(0x00E6, {0x81}))
+    check_substr("A20 0x00E6 下行载荷 1B 整体回退", tostring(field_append(rec, "gw_2026.app.spec_item", 1)),
+        {"(回退为原文): 载荷长度 1 字节，不足报文头长度 2 字节",
+         "(Raw Fallback): Payload Is 1 Bytes, Shorter than the Header Length of 2 Bytes"})
+    check("A20 0x00E6 下行载荷 1B 只有回退原因", #field_vals(rec, "gw_2026.app.spec_item"), 1)
+    for _, n in ipairs({2, 3}) do
+        local body = {0x81, 0x00}
+        for i = 3, n do body[i] = 0x00 end
+        rec = run_dissector(dissector_fn, build_app_sof(0x00E6, body))
+        local tag = string.format("A20 0x00E6 下行载荷 %dB", n)
+        check(tag .. " 无旧版本号节点", #field_vals(rec, "gw_2026.app.version"), 0)
+        check(tag .. " 无截断节点", #field_vals(rec, "gw_2026.app.truncated"), 0)
+        local nodes = spec_nodes(rec)
+        check(tag .. " 节点数 4(版本/头长/RSV0/门限值)", #nodes, 4)
+        check_substr(tag .. " 门限值标红原因", tostring(nodes[4] and nodes[4].text),
+            {string.format("载荷长度 %d 字节，按规约应为 4 字节", n), string.format("Payload Is %d Bytes, Spec Requires 4 Bytes", n)})
+        check(tag .. " 只有门限值标红", spec_errs(rec) == 1 and nodes[4] ~= nil and nodes[4].err, true)
+    end
+    rec = run_dissector(dissector_fn, build_app_sof(0x00E6, {0x81, 0x00, 0x00, 0x01}))
+    check_txt("A20 0x00E6 下行载荷 4B 门限值 10.0 ℃", field_append(rec, "gw_2026.app.spec_item", 4),
+        {"报警门限值 [BCD XXX.X ℃]: 10.0 ℃", "Alarm Threshold [BCD XXX.X ℃]: 10.0 ℃"})
+    check("A20 0x00E6 下行载荷 4B 无标红", spec_errs(rec), 0)
 end
 
 print("")

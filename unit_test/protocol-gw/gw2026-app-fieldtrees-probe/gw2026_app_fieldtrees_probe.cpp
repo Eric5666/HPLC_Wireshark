@@ -364,6 +364,7 @@ int main(int argc, char** argv) {
     // 85.0℃ → BCD 850 → nibbles 千百十个 = 0850 → raw=0x0850 → b[2]=0x50, b[3]=0x08
     {
         QByteArray b(4, 0);
+        b[0] = char(0x81);               // 协议版本号 1 + 报文头长度 2(表60 规定值;不符时门限值不解析)
         b[2] = 0x50; b[3] = 0x08;        // 小端在前:低字节在前
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E6, b));
         check("t60: present", m.present);
@@ -372,6 +373,7 @@ int main(int argc, char** argv) {
               th && th->value == QStringLiteral("85.0 ℃"));
         // 12.5℃ → BCD 125 → raw=0x0125 → b[2]=0x25, b[3]=0x01
         QByteArray b2(4, 0);
+        b2[0] = char(0x81);
         b2[2] = 0x25; b2[3] = 0x01;
         const MsduInfo m2 = GW_2026_MsduParser::parse(app_msdu(0x00E6, b2));
         const MsduFieldNode* th2 = find_first(m2.tree, QStringLiteral("报警门限值"));
@@ -759,8 +761,8 @@ int main(int argc, char** argv) {
         const MsduFieldNode* hl = find_first(m.tree, QStringLiteral("报文头长度"));
         check("r4: 协议版本号值=1", ver && ver->value == QStringLiteral("1"));
         check("r4: 报文头长度值=2", hl && hl->value == QStringLiteral("2"));
-        const MsduFieldNode* rsv = find_first(m.tree, QStringLiteral("保留 [4b](byte1 bit4-7)"));
-        check("r4: 表60 byte1 bit4-7 保留节点", rsv != nullptr);
+        const MsduFieldNode* rsv = find_exact(m.tree, QStringLiteral("RSV0 [4b]"));
+        check("r4: 表60 byte1 bit4-7 保留节点 RSV0", rsv && rsv->rel_len == 1);
     }
     // 表16 byte1 bit6-7 保留(0x0020)
     {
@@ -864,9 +866,14 @@ int main(int argc, char** argv) {
         set_bits(p, 0, 6, 6, 5);
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E6, b));
         const MsduFieldNode* hl = find_first(m.tree, QStringLiteral("报文头长度"));
-        check("r4: 报文头长度异常内联标注",
-              hl && hl->value == QStringLiteral("5 (异常,规约应为 2)")
+        // 0x00E6 下行按本组规则:报文头长度不符 ⇒ 该字段标红写明原因,数据起点不确定 ⇒ byte2 起「未解析数据」
+        check("r4: 0x00E6 报文头长度不符标红",
+              hl && hl->value == QStringLiteral("5 (规约应为 2)") && hl->severity == 3
               && find_first(m.tree, QStringLiteral("(报文头长度异常)")) == nullptr);
+        const MsduFieldNode* un = find_exact(m.tree, QStringLiteral("未解析数据"));
+        check("r4: 0x00E6 报文头长度不符 byte2 起未解析数据",
+              un && un->value == QStringLiteral("00 00") && un->rel_len == 2
+              && find_first(m.tree, QStringLiteral("报警门限值")) == nullptr);
     }
     // 响应数据整体长度异常(0x00E7 上行: 声明 99, 实际 8)
     {
@@ -889,8 +896,10 @@ int main(int argc, char** argv) {
         p[2] = char(0xFF); p[3] = char(0xFF);
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E6, b));
         const MsduFieldNode* v = find_first(m.tree, QStringLiteral("报警门限值"));
-        check("r4: BCD 非法半字节标注",
-              v && v->value.contains(QStringLiteral("非法BCD")));
+        // 非法 BCD ⇒ 值显示原文 hex 并标红写明原因(同 0x0008 表14 上报温度)
+        check("r4: BCD 非法门限值原文 hex 标红",
+              v && v->value == QStringLiteral("ff ff (报警门限值 BCD 编码非法)") && v->severity == 3
+              && v->rel_len == 2);
     }
     // 任务列表恰好铺满缓冲区末尾 -> 不得误报截断
     {
@@ -946,8 +955,9 @@ int main(int argc, char** argv) {
                  && tn->value.contains(QStringLiteral("5")));
     }
     // N-R7-4: 短载荷下行在渲染头字段之前置解析失败:无协议版本号/报文头长度节点;
-    // 0x0005 下行有截断节点(期望 6);0x00E5/0x00E6 下行只静默置解析失败、无截断节点;
-    // 三者均回落 Payload 节点。足长对照:头字段节点应出现、无截断节点。
+    // 0x0005 下行有截断节点(期望 6);0x00E5 下行只静默置解析失败、无截断节点;
+    // 两者均回落 Payload 节点。足长对照:头字段节点应出现、无截断节点。
+    // (0x00E6 下行改按本组规则,见下方 e6 段:实际 < 报文头长度 2 才整体回退,2-3B 头照常、门限值标红)
     {
         struct ShortCase { quint16 bid; QByteArray body; bool trunc; const char* tag; };
         const ShortCase cases[] = {
@@ -955,8 +965,6 @@ int main(int argc, char** argv) {
             {0x0005, QByteArray(5, 0), true, "0x0005 下行 5B"},
             {0x00E5, QByteArray::fromHex("0101"), false, "0x00E5 下行 2B"},
             {0x00E5, QByteArray::fromHex("010100"), false, "0x00E5 下行 3B"},
-            {0x00E6, QByteArray::fromHex("0101"), false, "0x00E6 下行 2B"},
-            {0x00E6, QByteArray::fromHex("010100"), false, "0x00E6 下行 3B"},
         };
         for (const ShortCase& c : cases) {
             const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(c.bid, c.body));
@@ -985,6 +993,43 @@ int main(int argc, char** argv) {
             std::snprintf(nm, sizeof nm, "N-R7-4: %s 无截断节点", c.tag);
             check(nm, find_first(m.tree, QStringLiteral("(消息截断)")) == nullptr);
         }
+    }
+    // e6: 0x00E6 下行(表60)长度规则(与 Lua app_spec.temp_threshold 同口径):
+    // 实际 < 报文头长度 2 ⇒ 整体回退(回退原因 + Payload,范围 = 整个载荷);
+    // 2-3B ⇒ 报文头照常,报警门限值按实际字节 hex 并标红;> 4B ⇒「多余字节」标红;均无截断节点
+    {
+        const MsduInfo m1 = GW_2026_MsduParser::parse(app_msdu(0x00E6, QByteArray::fromHex("81")));
+        const MsduFieldNode* fb = find_exact(m1.tree, QStringLiteral("(回退为原文)"));
+        check("e6: 0x00E6 下行 1B 整体回退", fb && fb->value == QStringLiteral("载荷长度 1 字节，不足报文头长度 2 字节")
+                                              && fb->rel_len == 1);
+        const MsduFieldNode* pl = find_exact(m1.tree, QStringLiteral("Payload"));
+        check("e6: 0x00E6 下行 1B 回落 Payload", pl && pl->value == QStringLiteral("81") && pl->rel_len == 1);
+        check("e6: 0x00E6 下行 1B 无协议版本号", find_exact(m1.tree, QStringLiteral("协议版本号 [6b]")) == nullptr);
+        struct E6Len { const char* hex; const char* val; int rlen; const char* tag; };
+        const E6Len shorts[] = {
+            {"8100", "载荷长度 2 字节，按规约应为 4 字节", 0, "2B"},
+            {"810000", "00 (载荷长度 3 字节，按规约应为 4 字节)", 1, "3B"},
+        };
+        for (const E6Len& e : shorts) {
+            const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E6, QByteArray::fromHex(e.hex)));
+            char nm[128];
+            std::snprintf(nm, sizeof nm, "e6: 0x00E6 下行 %s 有协议版本号/报文头长度", e.tag);
+            check(nm, find_exact(m.tree, QStringLiteral("协议版本号 [6b]")) != nullptr
+                      && find_exact(m.tree, QStringLiteral("报文头长度 [6b]")) != nullptr);
+            const MsduFieldNode* th = find_exact(m.tree, QStringLiteral("报警门限值 [BCD XXX.X ℃]"));
+            std::snprintf(nm, sizeof nm, "e6: 0x00E6 下行 %s 门限值按实际字节 hex 标红", e.tag);
+            check(nm, th && th->value == QString::fromUtf8(e.val) && th->severity == 3
+                      && (e.rlen == 0 ? th->rel_start < 0 : th->rel_len == e.rlen));
+            std::snprintf(nm, sizeof nm, "e6: 0x00E6 下行 %s 无截断节点、无 Payload", e.tag);
+            check(nm, find_first(m.tree, QStringLiteral("(消息截断)")) == nullptr
+                      && find_exact(m.tree, QStringLiteral("Payload")) == nullptr);
+        }
+        const MsduInfo m6 = GW_2026_MsduParser::parse(app_msdu(0x00E6, QByteArray::fromHex("81000001aabb")));
+        const MsduFieldNode* th6 = find_exact(m6.tree, QStringLiteral("报警门限值 [BCD XXX.X ℃]"));
+        check("e6: 0x00E6 下行 6B 门限值 10.0 ℃ 不标红", th6 && th6->value == QStringLiteral("10.0 ℃") && th6->severity == 0);
+        const MsduFieldNode* ex = find_exact(m6.tree, QStringLiteral("多余字节"));
+        check("e6: 0x00E6 下行 6B 多余字节标红", ex && ex->value == QStringLiteral("aa bb (载荷长度 6 字节，按规约应为 4 字节)")
+                                                  && ex->severity == 3 && ex->rel_len == 2);
     }
     // 0x0020 头长非 4 -> 报文头长度异常节点(值含规约期望 4)
     {
@@ -1326,7 +1371,8 @@ int main(int argc, char** argv) {
         set_bits(reinterpret_cast<quint8*>(b.data()), 0, 6, 6, 2);
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E6, b));
         const MsduFieldNode* v = find_first(m.tree, QStringLiteral("协议版本号"));
-        check("r8: 协议版本号异常内联", v && v->value == QStringLiteral("0 (异常,规约应为 1)"));
+        // 0x00E6 下行按本组规则:版本号≠1 ⇒ 标红写明原因
+        check("r8: 0x00E6 协议版本号不符标红", v && v->value == QStringLiteral("0 (规约应为 1)") && v->severity == 3);
     }
     {
         // 0x00E7 未知报文头长度 → 报文头长度值内联,不另起节点

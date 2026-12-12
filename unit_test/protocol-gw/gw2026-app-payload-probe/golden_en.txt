@@ -1112,3 +1112,47 @@ Serial Baud Rate = 2400 @2+4
 RSV1 [32b] = 0 @6+4
 Message Length = 14 @10+2
 Message Content = 68 11 11 11 11 11 11 68 01 02 43 c3 3f 16 @12+14
+## ok:0x00E6 下行 表60 10.0℃(实抓帧载荷)
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 2 @0+2
+RSV0 [4b] = 0 @1+1
+Alarm Threshold [BCD XXX.X ℃] = 10.0 ℃ @2+2
+## ok:0x00E6 下行 表60 85.0℃
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 2 @0+2
+RSV0 [4b] = 0 @1+1
+Alarm Threshold [BCD XXX.X ℃] = 85.0 ℃ @2+2
+## bad:0x00E6 门限值 BCD 非法
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 2 @0+2
+RSV0 [4b] = 0 @1+1
+Alarm Threshold [BCD XXX.X ℃] = 5a 02 (Invalid BCD in Alarm Threshold) @2+2 [ERR]
+## bad:0x00E6 载荷多 2 字节
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 2 @0+2
+RSV0 [4b] = 0 @1+1
+Alarm Threshold [BCD XXX.X ℃] = 10.0 ℃ @2+2
+Extra Bytes = aa bb (Payload Is 6 Bytes, Spec Requires 4 Bytes) @4+2 [ERR]
+## bad:0x00E6 载荷少 1 字节
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 2 @0+2
+RSV0 [4b] = 0 @1+1
+Alarm Threshold [BCD XXX.X ℃] = 00 (Payload Is 3 Bytes, Spec Requires 4 Bytes) @2+1 [ERR]
+## bad:0x00E6 载荷 2 字节无数据
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 2 @0+2
+RSV0 [4b] = 0 @1+1
+Alarm Threshold [BCD XXX.X ℃] = Payload Is 2 Bytes, Spec Requires 4 Bytes @- [ERR]
+## bad:0x00E6 报文头长度3
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 3 (Spec Requires 2) @0+2 [ERR]
+RSV0 [4b] = 0 @1+1
+Unparsed Data = 00 01 @2+2
+## bad:0x00E6 协议版本号2
+Protocol Version [6b] = 2 (Spec Requires 1) @0+1 [ERR]
+Header Length [6b] = 2 @0+2
+RSV0 [4b] = 0 @1+1
+Alarm Threshold [BCD XXX.X ℃] = 10.0 ℃ @2+2
+## short:0x00E6 载荷 1 字节
+(Raw Fallback) = Payload Is 1 Bytes, Shorter than the Header Length of 2 Bytes @0+1
+Payload = 81 @0+1

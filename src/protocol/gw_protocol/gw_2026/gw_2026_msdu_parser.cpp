@@ -1367,7 +1367,8 @@ static QString bcd_timestamp(const QByteArray& six) {
 }
 
 // ================= 按规约解析的应用层报文(HDC2.0-4.3 §5.2-§5.12) =================
-// 覆盖 0x0001-0x0004/0x0006/0x0008/0x0011-0x0013/0x0030-0x0036/0x0040/0x0041/0x00A1-0x00A3。
+// 覆盖 0x0001-0x0004/0x0006/0x0008/0x0011-0x0013/0x0030-0x0036/0x0040/0x0041/0x00A1-0x00A3;
+// 0x00E6 下行(表60)同口径(app_spec_temp_threshold,由下方 switch 在上行表16 分派之后调用)。
 // 规则(用户 2026-12-11 18:11 细化,替换上一轮「任一校验失败整体回退」):
 //   ① 实际载荷 ≥ 该报文报文头长度(各表取值;未写明数值的按该表字段布局字节数)⇒ 正常解析报文头各字段;
 //      实际载荷 < 报文头长度、安全机制非明文 ⇒ 整体回退「(回退为原文)」+ 原文 hex(@0+全长);
@@ -2500,6 +2501,52 @@ static bool app_spec_parse(QVector<MsduFieldNode>& out, AppSpecCtx& c, quint16 b
         case 0x00A3: return app_spec_precise_time(out, c);
         default: return c.fail(QString());
     }
+}
+
+// ---- 0x00E6 告警温度门限配置下行(HDC2.0-4.3 表60;报文头长度 2,载荷定长 4B)----
+// 上行(§5.17.2)为表16 确认报文,由调用方先经 try_uplink_confirm 分派(方向位=1),不经此处。
+// 规则同本组:实际 < 2 ⇒ 整体回退;协议版本号≠1 / 报文头长度≠2 ⇒ 该字段标红,后者使数据起点不确定 ⇒
+// byte2 起「未解析数据」;实际 2-3B ⇒ 报警门限值按实际字节出 hex 并标红;实际 > 4B ⇒「多余字节」标红;
+// 数据 BCD 非法 ⇒ 报警门限值显示原文 hex 并标红(同 0x0008 表14 上报温度)。
+static bool app_spec_temp_threshold(QVector<MsduFieldNode>& out, AppSpecCtx& c) {
+    const int h = app_spec_head(out, c, 2);
+    if (h < 0) return false;
+    app_spec_rsv(out, c, 1, 4, 4);
+    if (h == 0) { app_spec_tail(out, c, app_spec_unparsed(), 2); return true; }
+    const QString name = trl::L("报警门限值 [BCD XXX.X ℃]");
+    const QString len_why = trl::L("载荷长度 %1 字节，按规约应为 %2 字节").arg(c.n).arg(4);
+    if (c.n < 4) {
+        const int i = app_spec_add(out, c, name, app_spec_hex(c, 2, c.n - 2), 2, c.n - 2);
+        app_spec_err(out, i, len_why);
+        return true;
+    }
+    // 小端在前:byte2 = 个位/小数位,byte3 = 百位/十位 ⇒ XXX.X
+    const int t = app_spec_bcd16(c, 2);
+    if (t < 0) {
+        const int i = app_spec_add(out, c, name, app_spec_hex(c, 2, 2), 2, 2);
+        app_spec_err(out, i, trl::L("报警门限值 BCD 编码非法"));
+    } else {
+        app_spec_add(out, c, name, QStringLiteral("%1.%2 ℃").arg(t / 10).arg(t % 10), 2, 2);
+    }
+    app_spec_extra(out, c, 4);
+    return true;
+}
+
+/// 整体回退:回退原因 + 载荷原文 hex(两者同高亮整个载荷);载荷为空时只留原因
+static void app_spec_fallback(QVector<MsduFieldNode>& out, const QString& why, const QByteArray& b,
+                              int app_base, bool event_pkt) {
+    MsduFieldNode w;
+    w.name = trl::L("(回退为原文)");
+    w.value = why;
+    if (!b.isEmpty()) { w.rel_start = app_base; w.rel_len = int(b.size()); }
+    out.append(w);
+    if (b.isEmpty()) return;
+    MsduFieldNode raw;
+    raw.name = event_pkt ? QStringLiteral("EventPacket Payload") : QStringLiteral("Payload");
+    raw.value = QString(b.toHex(' '));
+    raw.rel_start = app_base;
+    raw.rel_len   = int(b.size());
+    out.append(raw);
 }
 
 // ================= 主解析 =================
@@ -3654,20 +3701,8 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                             pc.value += QStringLiteral(" (%1)").arg(ctx.port_err);
                         }
             } else {
-                // 回退:回退原因 + 载荷原文 hex(两者同高亮整个载荷);载荷为空时只留原因
-                MsduFieldNode why;
-                why.name = trl::L("(回退为原文)");
-                why.value = ctx.why;
-                if (!b.isEmpty()) { why.rel_start = app_base; why.rel_len = b.size(); }
-                root.children.append(why);
-                MsduFieldNode raw;
-                raw.name = (business_id == static_cast<quint16>(GW_2026_AppBid::EVENT_REPORT))
-                    ? QStringLiteral("EventPacket Payload")
-                    : QStringLiteral("Payload");
-                raw.value = QString(b.toHex(' '));
-                raw.rel_start = app_base;
-                raw.rel_len   = b.size();
-                if (!b.isEmpty()) root.children.append(raw);
+                app_spec_fallback(root.children, ctx.why, b, app_base,
+                                  business_id == static_cast<quint16>(GW_2026_AppBid::EVENT_REPORT));
             }
         }
         // spec_id 已整体处理,其余 ID 走原有分支
@@ -4062,36 +4097,15 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 break;
             }
             case GW_2026_AppBid::TEMP_ALARM_THRESHOLD_CONFIG: {
-                // 告警温度门限配置(HDC2.0-4.3 表60):数据(2-3) BCD XXX.X ℃ 小端在前。
+                // 告警温度门限配置(HDC2.0-4.3 §5.17)。
                 // 上行(§5.17.2)为表16 确认报文:byte1 bit4 方向位=1 时按表16 解析(下行该位为保留=0)
                 if (try_uplink_confirm(root.children, b, app_base)) break;
-                if (b.size() < 4) { parsed = false; break; }
-                add_hdr_len_anomaly(root.children,
-                                    add_app_head_fields(root.children, b, app_base), 2);
-                // 表60: byte1 bits4-7 保留
-                {
-                    MsduFieldNode r;
-                    r.name = trl::L("保留 [4b](byte1 bit4-7)");
-                    r.value = QString::number(get_bits(b, 1, 4, 4));
-                    r.rel_start = app_base + 1; r.rel_len = 1;
-                    root.children.append(r);
-                }
-
-                // 小端在前:bytes2-3 = [低字节][高字节],即 BCD 百位/十位在高字节
-                const quint16 raw = (quint16)((quint8)b[2] | ((quint16)(quint8)b[3] << 8));
-                // BCD XXX.X:千位百位十位个位 + 小数位 → XXX.X
-                const int n12 = (raw >> 12) & 0xF, n8 = (raw >> 8) & 0xF;
-                const int n4 = (raw >> 4) & 0xF, n0 = raw & 0xF;
-                const int bcd = n12 * 1000 + n8 * 100 + n4 * 10 + n0;
-                MsduFieldNode f;
-                f.name = trl::L("报警门限值 [BCD XXX.X ℃]");
-                f.value = QStringLiteral("%1.%2 ℃").arg(bcd / 10).arg(bcd % 10);
-                if (n12 > 9 || n8 > 9 || n4 > 9 || n0 > 9) {
-                    // 非法 BCD 半字节(>9):值仍按位展开,追加异常标注
-                    f.value += trl::L(" (非法BCD半字节)");
-                }
-                f.rel_start = app_base + 2; f.rel_len = 2;
-                root.children.append(f);
+                // 下行按表60,口径同 §5.2-§5.12 按规约解析的报文(app_spec_temp_threshold):
+                // 非法字段标红 + 局部 hex,仅实际 < 报文头长度整体回退
+                AppSpecCtx ctx(b, app_base);
+                QVector<MsduFieldNode> e6;
+                if (app_spec_temp_threshold(e6, ctx)) root.children += e6;
+                else app_spec_fallback(root.children, ctx.why, b, app_base, false);
                 break;
             }
             case GW_2026_AppBid::COLLECT_TASK_AGGREGATE_RW: {
@@ -4784,7 +4798,6 @@ struct I18nReg {
         trl::register_en(" (异常,实际 %1)", " (invalid, actual %1)");
         trl::register_en(" (异常,规约最大 %1)", " (invalid, spec max %1)");
         trl::register_en(" (被动采集,无实际意义)", " (passive collection, not meaningful)");
-        trl::register_en(" (非法BCD半字节)", " (invalid BCD nibble)");
         trl::register_en("网络诊断", "MMeDiagnose");
         trl::register_en("在位图(第%1字节)", "In Bitmap (Byte %1)");
         trl::register_en("Segment[%1]", "Segment[%1]");
@@ -4928,7 +4941,7 @@ struct I18nReg {
         trl::register_en("告警温度门限配置", "Alarm Temperature Threshold Config");
         trl::register_en("采集任务数据汇聚读取/设置", "Collection Task Data Aggregation Read/Set");
         trl::register_en("数据项抄读汇聚", "Data Item Reading Aggregation");
-        // 表42 采集任务配置/读取(任务号/任务类型/抄读表个数等)
+        // 表41-56 采集任务配置/读取(0x00E2/0x00E3/0x00E7/0x00E8:任务号/任务类型/抄读表个数等)
         trl::register_en("任务号", "Task Number");
         trl::register_en("任务号%1", "Task Number %1");
         trl::register_en("任务类型 [1b]", "Task Type [1b]");
@@ -4956,23 +4969,25 @@ struct I18nReg {
         trl::register_en("响应成功", "Response OK");
         trl::register_en("任务不存在", "Task Not Found");
         trl::register_en("其他原因", "Other Reason");
-        // 表42/43 电表类型与相线
+        // 表43-45 电表类型与相线(0x00E2/0x00E3)
         trl::register_en("电表类型 [2b]", "Meter Type [2b]");
         trl::register_en("单相表", "Single-Phase Meter");
         trl::register_en("三相表", "Three-Phase Meter");
         trl::register_en("单相", "Single Phase");
         trl::register_en("三相", "Three Phase");
         trl::register_en("其他表计", "Other Meter");
-        // 表43 采集数据读取(冻结/时刻等)
+        // 表43-45/50/51/54/55 冻结时刻/冻结时标(0x00E2/0x00E3/0x00E7/0x00E8)
         trl::register_en("冻结时标 [BCD]", "Freeze Timestamp [BCD]");
         trl::register_en("冻结时刻 [BCD]", "Freeze Time [BCD]");
         trl::register_en("无冻结数据", "No Freeze Data");
+        // 表60 告警温度门限配置(0x00E6)
         trl::register_en("报警门限值 [BCD XXX.X ℃]", "Alarm Threshold [BCD XXX.X ℃]");
-        // 表44 多用户应用聚合帧
+        trl::register_en("报警门限值 BCD 编码非法", "Invalid BCD in Alarm Threshold");
+        // 表58 多用户应用聚合帧(0x00E5);报文序号为表16/表46-57 等共用
         trl::register_en("聚合帧数量", "Aggregate Frame Count");
         trl::register_en("报文序号 [16b]", "Message Sequence [16b]");
         trl::register_en("报文序号 [32b]", "Message Sequence [32b]");
-        // 表45 告警温度门限
+        // 表41-56 设备类型/方向位;表16 确认报文(0x0020,及 0x0005/0x00E6 上行)
         trl::register_en("模块", "Module");
         trl::register_en("上行", "Uplink");
         trl::register_en("下行", "Downlink");
@@ -4982,7 +4997,7 @@ struct I18nReg {
         trl::register_en("确认位 [1b]", "Confirm Bit [1b]");
         trl::register_en("上行报文格式", "Uplink Format");
         trl::register_en("确认报文(表16)", "Confirm Message (Table 16)");
-        // 表46 采集任务数据汇聚
+        // 表46-56 采集任务数据汇聚/数据项抄读汇聚(0x00E7/0x00E8)
         trl::register_en("数据项个数", "Data Item Count");
         trl::register_en("数据项个数n", "Data Item Count n");
         trl::register_en("数据项标识", "Data Item ID");
@@ -4990,12 +5005,12 @@ struct I18nReg {
         trl::register_en("数据项1长度", "Data Item 1 Length");
         trl::register_en("数据项1数据", "Data Item 1 Data");
         trl::register_en("数据内容", "Data Content");
-        // 表47 汇总响应/拒绝
+        // 表47/48/52 结果、表47 被动抄读/主动上报(0x00E7);表58 保留字节(0x00E5)
         trl::register_en("结果 [1b]", "Result [1b]");
         trl::register_en("保留 [8b](byte2)", "Reserved [8b] (byte2)");
         trl::register_en("被动抄读", "Passive Reading");
         trl::register_en("主动上报", "Active Report");
-        // 表48 数据项抄读汇聚(0x00E5)
+        // 表44/45 报文条数(0x00E3);表59 长度L/目的地址(0x00E5);各表 MAC 地址
         trl::register_en("报文条数", "Message Count");
         trl::register_en("长度L [16b]", "Length L [16b]");
         trl::register_en("源MAC地址", "Source MAC Address");
@@ -5003,12 +5018,12 @@ struct I18nReg {
         trl::register_en("电表MAC地址", "Meter MAC Address");
         trl::register_en("MAC地址", "MAC Address");
         trl::register_en("目的地址", "Destination Address");
-        // 表49/50 响应(0x00E6/0x00E7/0x00E8)
+        // 表43/48 设置结果、表47/48 添加/删除标志(0x00E2/0x00E7)
         trl::register_en("设置成功", "Set OK");
         trl::register_en("设置失败", "Set Failed");
         trl::register_en("删除", "Delete");
         trl::register_en("添加", "Add");
-        // 表16 确认位 / 表41-43 启动(添加)/删除标志分支
+        // 表16 确认位 / 表42/43 启动/删除标志分支
         trl::register_en("确认", "Confirmed");
         trl::register_en("否认", "Denied");
         trl::register_en("启用", "Enabled");
@@ -5016,17 +5031,17 @@ struct I18nReg {
         trl::register_en("响应数据整体长度 [16b]", "Response Data Total Length [16b]");
         trl::register_en("数据长度 [16b]", "Data Length [16b]");
         trl::register_en("响应结果 [3b]", "Response Result [3b]");
-        // 表49 转发数据(0x00E8)
+        // 转发数据(表3/4/15/57)与协议类型(表41-56)
         trl::register_en("转发数据", "Forward Data");
         trl::register_en("转发数据长度 [12b]", "Forward Data Length [12b]");
         trl::register_en("协议类型 [4b]", "Protocol Type [4b]");
         trl::register_en("协议类型 [3b]", "Protocol Type [3b]");
         trl::register_en("转发数据的规约类型 [4b]", "Forward Data Protocol Type [4b]");
         trl::register_en("透明传输", "Transparent Transmission");
-        // 表51/55 DL/T 规约
+        // 表3/4/15/42-57 规约类型/协议类型中的 DL/T 规约
         trl::register_en("DL/T 645—2007", "DL/T 645—2007");
         trl::register_en("DL/T 698.45", "DL/T 698.45");
-        // 表54 通用字段
+        // 表47/52/56 设备类型等通用字段
         trl::register_en("设备类型 [1b]", "Device Type [1b]");
         trl::register_en("设备类型 [2b]", "Device Type [2b]");
         trl::register_en("表类型 [2b]", "Meter Type [2b]");

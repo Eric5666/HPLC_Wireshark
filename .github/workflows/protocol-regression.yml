@@ -604,24 +604,26 @@ jobs:
       # 336+329-345=320, 两侧新增无重叠。
       # 之后另增 R15 等至 499;+ 6(R16 PB 截断照收: 国网 2022 入口 3, 2026 解剖器 3) = 505;
       # + 8(R17 国网 2022 无线精简中央信标实抓: 类型/NetSN/CCO MAC/BPC/BPCS 通过/PB CRC24/条目头/条目长度) = 513;
-      # + 10(R18 国网 2022 选择确认帧分介质: 无线 6, 载波 4) = 523。
+      # + 10(R18 国网 2022 选择确认帧分介质: 无线 6, 载波 4) = 523;
+      # 0x00E6 下行改走 app_spec(表60 同 C++): A13 下行 4b 保留 1 项改为 RSV0/门限值/无标红 3 项(+2),
+      # A20 0x00E6 由旧短载荷 11 项改为 1B 回退 2 + 2B/3B 各 5 + 4B 2 = 14 项(+3) = 528。
       - name: Wireshark Lua gw2026 dissector field regression (gw2026-dissect-probe)
         run: |
           set -e
           bash unit_test/wireshark-lua/gw2026-dissect-probe/run.sh | tee "$RUNNER_TEMP/gw2026-dissect.out"
-          grep -qF "RESULT: ALL PASS (523/523 pass)" "$RUNNER_TEMP/gw2026-dissect.out"
+          grep -qF "RESULT: ALL PASS (528/528 pass)" "$RUNNER_TEMP/gw2026-dissect.out"
 
       # gw2026 应用层按规约解析(HDC2.0-4.3 §5.2-§5.12, packet-gw_2026.lua app_spec):喂
       # unit_test/protocol-gw/gw2026-app-payload-probe/vectors.txt(与 C++ 探针同一份,合法帧 + 非法帧),
       # 中文/英文界面各一遍,节点名/值/高亮范围与 C++ 探针生成的 golden.txt / golden_en.txt 逐行一致;
       # 非法帧(bad:)局部 hex + 标红(expert PI_ERROR,golden 行尾 [ERR]);实际 < 报文头长度/非明文(short:/sec:)
       # 整体回退为「回退原因 + 应用层载荷原文」且两者范围 = 整个载荷;转发数据 645/698 帧校验;
-      # 全部节点范围在载荷/父节点内。每遍 442 项。
+      # 全部节点范围在载荷/父节点内。0x00E6 下行(表60)同口径另有 9 条向量。每遍 489 项。
       - name: Wireshark Lua gw2026 app payload regression (gw2026-app-payload-probe)
         run: |
           set -e
           bash unit_test/wireshark-lua/gw2026-app-payload-probe/run.sh | tee "$RUNNER_TEMP/gw2026-app-payload.out"
-          test "$(grep -cF "RESULT: ALL PASS (442/442 pass)" "$RUNNER_TEMP/gw2026-app-payload.out")" = 2
+          test "$(grep -cF "RESULT: ALL PASS (489/489 pass)" "$RUNNER_TEMP/gw2026-app-payload.out")" = 2
           grep -qF "GW2026 APP PAYLOAD: ALL PASS (zh+en)" "$RUNNER_TEMP/gw2026-app-payload.out"
 
   # ---------------------------------------------------------------------------

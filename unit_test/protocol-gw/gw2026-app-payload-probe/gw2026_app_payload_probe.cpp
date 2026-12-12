@@ -1,6 +1,6 @@
 // gw2026_app_payload_probe.cpp
 // GW_2026 应用层按规约解析回归(HDC2.0-4.3 §5.2-§5.12):
-//   0x0001-0x0004/0x0006/0x0008/0x0011-0x0013/0x0030-0x0036/0x0040/0x0041/0x00A1-0x00A3,
+//   0x0001-0x0004/0x0006/0x0008/0x0011-0x0013/0x0030-0x0036/0x0040/0x0041/0x00A1-0x00A3、0x00E6 下行(表60),
 //   以及转发数据的 DL/T 645 / DL/T 698.45 帧校验(前导 FE、规约类型与实际帧结构比对)。
 // 输入 vectors.txt(gen_vectors.py 生成,与 Lua 探针 unit_test/wireshark-lua/gw2026-app-payload-probe 共用),
 // 每条向量构造 16B MSDU 头 + APP_BASE + 载荷 + MSDU CRC32,经 GW_2026_MsduParser::parse 后:
@@ -211,7 +211,7 @@ int main(int argc, char** argv) {
     // 每个业务 ID 至少一个合法帧
     const quint16 ids[] = {0x0001, 0x0002, 0x0003, 0x0004, 0x0006, 0x0008, 0x0011, 0x0012, 0x0013,
                            0x0030, 0x0031, 0x0032, 0x0033, 0x0034, 0x0035, 0x0036, 0x0040, 0x0041,
-                           0x00A1, 0x00A2, 0x00A3};
+                           0x00A1, 0x00A2, 0x00A3, 0x00E6};
     for (quint16 id : ids)
         check(QStringLiteral("coverage: 0x%1 有合法帧").arg(id, 4, 16, QChar('0')), ok_ids.contains(id));
 
