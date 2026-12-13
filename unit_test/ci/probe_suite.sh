@@ -367,7 +367,7 @@ p_wireshark_lua_gw2022_app_payload_probe() {   # Lua gw2022_app_spec 与 C++ 同
 }
 p_wireshark_lua_gw2026_app_payload_probe() {   # Lua app_spec 与 C++ 同 golden(zh+en);CI 在 wireshark-lua-linux job 直跑 run.sh
     run gw2026-app-payload-lua 120 bash "$UT/wireshark-lua/gw2026-app-payload-probe/run.sh" \
-        && has "GW2026 APP PAYLOAD: ALL PASS (zh+en)"
+        && has "GW2026 APP PAYLOAD: ALL PASS (zh+en)" && count "RESULT: ALL PASS (750/750 pass)" 2
 }
 p_wireshark_lua_lang_path_test() {   # Wireshark Lua 插件语言文件路径 + system_is_chinese(不需要 Wireshark)
     run lang-path 120 bash "$UT/wireshark-lua/lang-path-test/run.sh" && has "RESULT: ALL PASS (76/76 passed, 0 failures)"

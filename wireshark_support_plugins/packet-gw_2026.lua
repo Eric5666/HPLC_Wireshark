@@ -3057,6 +3057,139 @@ function app_spec.decode_ia(B, n, bid)
     return parsed, out
 end
 
+-- ---- 上述 6 个 ID 的专用过滤字段(隐藏) ----
+-- 可见树已按 C++ 逐节点出 app_spec_item(decode_ia);为保留 850fd50 时这 6 个 ID 的专用过滤字段
+-- (gw_2026.app.version / hdr_len / dir_bit / ack_bit / byte1_rsv4 / byte1_rsv3 / byte1_rsv2 / comp_flag /
+-- up_fmt / truncated / crc16 / crc16_calc / crc16_ok / payload),按原分支逐项补出并 set_hidden:
+-- 不出现在详情树中(可见文本与 golden 不变),仍可在显示过滤器 / 列 / tshark -e 中使用。
+-- 取值与 850fd50 原分支逐条一致(含短载荷下行不出版本号/头长、0x00E2 头长非 16/15 不出保留位、
+-- 0x00E7 只按 6/15/4+下行/14+上行 出分支字段、CRC16 小端存值 / MODBUS 计算值 / 存值==计算值)。
+-- TreeItem:set_hidden 自 Wireshark 1.x 起提供(1.11.3 起返回自身),3.x / 4.x 均可用。
+-- 调用方保证 pl + n 不超出 v(ia_take 守卫);payload_shown = 可见树已附加 gw_2026.app.payload。
+function app_spec.ia_hidden(tree, v, pl, n, bid, payload_shown)
+    local function hide(it)
+        if it ~= nil then it:set_hidden(true) end
+        return it
+    end
+    local ht = {}
+    function ht.add(_, ...) return hide(tree:add(...)) end
+    function ht.add_le(_, ...) return hide(tree:add_le(...)) end
+    local function trunc(need, got)
+        local txt = T(string.format("消息截断：期望至少 %d 字节，实际 %d 字节", need, got),
+              string.format("Message truncated: expected at least %d bytes, got %d", need, got))
+        -- 0 字节载荷无可高亮字节:只带值、不带范围(块体视图不接受 0 长范围)
+        if got > 0 then ht:add(f.app_truncated, v(pl, got), txt) else ht:add(f.app_truncated, txt) end
+    end
+    -- 0x0005 载荷 0 至 1 字节:原外层守卫前的截断节点(期望 6)
+    if n < 2 and bid == 0x0005 then trunc(6, math.max(n, 0)) end
+    if n <= 0 then return end
+    if n >= 2 then
+        local b0 = v(pl, 1):uint()
+        local b1 = v(pl + 1, 1):uint()
+        local ver = band(b0, 0x3F)
+        local hlen = band(math.floor(b0 / 64), 0x03) + band(b1, 0x0F) * 4
+        local dir_bit = band(b1, 0x10) / 16
+        local short_downlink = (bid == 0x0005 and dir_bit == 0 and n < 6) or (bid == 0x00E5 and n < 4)
+        local hit
+        if not short_downlink then
+            local vit = ht:add(f.app_version, v(pl, 1), ver)
+            if ver ~= 1 then vit:append_text(T(" (异常,规约应为 1)", " (invalid, spec 1)")) end
+            hit = ht:add_le(f.app_hdr_len, v(pl, 2), hlen * 64)
+        end
+        local expect, expect_txt, has_crc16 = nil, nil, false
+        if short_downlink then
+            -- 短载荷下行:不出版本号 / 报文头长度 / 分支字段(原 N-R7-4 口径)
+        elseif bid == 0x0005 and dir_bit == 1 then
+            -- §5.15.2 上行为表16 确认报文
+            ht:add(f.app_up_fmt, v(pl + 1, 1), T("确认报文(表16)", "Confirm Message (Table 16)"))
+            add_val(ht, f.app_dir_bit, v, pl + 1, 1, b1)
+            add_val(ht, f.app_ack_bit, v, pl + 1, 1, b1)
+            add_val(ht, f.app_byte1_rsv2, v, pl + 1, 1, b1)
+            if n < 4 then trunc(4, n) else expect = 4 end
+        elseif bid == 0x0005 then
+            add_val(ht, f.app_byte1_rsv4, v, pl + 1, 1, b1)   -- 表57
+            expect = 6
+        elseif bid == 0x00E2 then
+            if hlen == 16 or hlen == 15 then                    -- 表41 / 表43
+                add_val(ht, f.app_byte1_rsv4, v, pl + 1, 1, b1)
+                expect = hlen
+            else expect_txt = "16/15" end
+        elseif bid == 0x00E3 then                               -- 表44 / 表45
+            add_val(ht, f.app_dir_bit, v, pl + 1, 1, b1)
+            add_val(ht, f.app_byte1_rsv3, v, pl + 1, 1, b1)
+            expect = (dir_bit == 0) and 20 or 23
+        elseif bid == 0x00E5 then                               -- 表58
+            add_val(ht, f.app_byte1_rsv4, v, pl + 1, 1, b1)
+            expect = 4
+        elseif bid == 0x00E7 then                               -- 表46 / 48 / 49 / 51
+            if hlen == 6 or hlen == 15 then
+                add_val(ht, f.app_byte1_rsv4, v, pl + 1, 1, b1)
+                expect = hlen
+            elseif hlen == 4 and dir_bit == 0 then
+                add_val(ht, f.app_dir_bit, v, pl + 1, 1, b1)
+                add_val(ht, f.app_byte1_rsv3, v, pl + 1, 1, b1)
+                expect = 4
+            elseif hlen == 14 and dir_bit == 1 then
+                add_val(ht, f.app_dir_bit, v, pl + 1, 1, b1)
+                add_val(ht, f.app_comp_flag, v, pl + 1, 1, b1)
+                expect = 14
+                has_crc16 = true
+            else
+                expect_txt = "6/15/4/14"
+            end
+        elseif bid == 0x00E8 then                               -- 表53 / 表55
+            add_val(ht, f.app_dir_bit, v, pl + 1, 1, b1)
+            if dir_bit == 0 then
+                add_val(ht, f.app_byte1_rsv3, v, pl + 1, 1, b1)
+                expect = 4
+            else
+                add_val(ht, f.app_comp_flag, v, pl + 1, 1, b1)
+                expect = 14
+                has_crc16 = true
+            end
+        end
+        if hit ~= nil then
+            if expect ~= nil and hlen ~= expect then
+                hit:append_text(T(" (异常,规约应为 ", " (invalid, spec ") .. tostring(expect) .. ")")
+            elseif expect_txt ~= nil then
+                hit:append_text(T(" (异常,规约应为 ", " (invalid, spec ") .. expect_txt .. ")")
+            end
+        end
+        -- 各分支最小固定长度(0x0005 上行确认不足 4B 已在上方补;0x00E5 下行原口径不补)
+        local min_len = nil
+        if bid == 0x0005 and dir_bit == 0 then min_len = 6
+        elseif bid == 0x00E2 then
+            if hlen == 16 or hlen == 15 then min_len = hlen end
+        elseif bid == 0x00E3 then min_len = (dir_bit == 0) and 20 or 23
+        elseif bid == 0x00E7 then
+            if hlen == 6 then min_len = 16
+            elseif hlen == 15 then min_len = 15
+            elseif hlen == 4 and dir_bit == 0 then min_len = 11
+            elseif hlen == 14 and dir_bit == 1 then min_len = 14 end
+        elseif bid == 0x00E8 then min_len = (dir_bit == 0) and 11 or 14
+        end
+        if min_len ~= nil and n < min_len then trunc(min_len, n) end
+        -- CRC16 校验域:byte10-11 小端存值,范围 byte12 至载荷末尾,CRC-16/MODBUS
+        if has_crc16 and n >= 14 then
+            local crc_rx = v(pl + 10, 2):le_uint()
+            local crc_calc = 0xFFFF
+            for i = 12, n - 1 do
+                crc_calc = bxor(crc_calc, v(pl + i, 1):uint())
+                for _ = 1, 8 do
+                    if band(crc_calc, 1) == 1 then crc_calc = bxor(math.floor(crc_calc / 2), 0xA001)
+                    else crc_calc = math.floor(crc_calc / 2) end
+                end
+            end
+            local cit = ht:add_le(f.app_crc16, v(pl + 10, 2))
+            cit:append_text((crc_rx == crc_calc) and " OK" or " FAIL")
+            ht:add(f.app_crc16_calc, v(pl + 10, 2), crc_calc)
+            ht:add(f.app_crc16_ok, v(pl + 10, 1), crc_rx == crc_calc)
+        end
+    end
+    -- 应用层载荷:原分支总附加;可见树未附加(未按格式解析、已出「Payload」)时补隐藏项
+    if not payload_shown then add_span(ht, f.app_payload, v, pl, n) end
+end
+
 -- 业务 ID → 报文端口号(表2)
 app_spec.PORT = {
     [0x0001] = 0x11, [0x0002] = 0x11, [0x0003] = 0x11, [0x0004] = 0x11, [0x0006] = 0x11, [0x0008] = 0x11,
@@ -5111,6 +5244,10 @@ function gw.dissector(tvb, pinfo, tree)
                         skip_payload = true
                     end
                     app_spec.render(app_tree, nodes, mac_tvb, pl)
+                    -- 850fd50 时的专用过滤字段(app.crc16/crc16_ok/comp_flag/version/hdr_len/…)补为隐藏字段:
+                    -- 详情树不可见、可见文本不变,显示过滤器仍可用;应用层载荷可见时不重复
+                    app_spec.ia_hidden(app_tree, mac_tvb, pl, n, business_id,
+                        (not skip_payload) and n > 0)
                 end
                 if not skip_payload and app_payload_len > 0 and msdu_off + 4 + app_payload_len <= mac_tvb:len() then
                     -- 应用层报文头(HDC2.0-4.3 各报文格式表):byte0 bits0-5 协议版本号(应=1),

@@ -609,11 +609,14 @@ jobs:
       # A20 0x00E6 由旧短载荷 11 项改为 1B 回退 2 + 2B/3B 各 5 + 4B 2 = 14 项(+3) = 528。
       # 0x0005/0x00E2/0x00E3/0x00E5/0x00E7/0x00E8 改为与 C++ 逐节点同口径的 app_spec_item 后,A12-A20 中这些 ID
       # 的断言逐条改按 app_spec_item 文案(报文头长度/保留位/方向位/压缩标志/CRC16/截断/Payload)核对,项数不变 = 528。
+      # + 76(A23 这 6 个 ID 的 850fd50 原专用过滤字段恢复为隐藏字段 set_hidden:可见树无专用字段、隐藏
+      # version/hdr_len/dir_bit/ack_bit/byte1_rsv4/3/2/comp_flag/up_fmt/truncated/crc16/crc16_calc/crc16_ok/payload
+      # 取值同原分支,CRC16 OK/FAIL 各一例 × 0x00E7/0x00E8;field_vals 等只看可见项) = 604。
       - name: Wireshark Lua gw2026 dissector field regression (gw2026-dissect-probe)
         run: |
           set -e
           bash unit_test/wireshark-lua/gw2026-dissect-probe/run.sh | tee "$RUNNER_TEMP/gw2026-dissect.out"
-          grep -qF "RESULT: ALL PASS (528/528 pass)" "$RUNNER_TEMP/gw2026-dissect.out"
+          grep -qF "RESULT: ALL PASS (604/604 pass)" "$RUNNER_TEMP/gw2026-dissect.out"
 
       # gw2026 应用层按规约解析(HDC2.0-4.3 §5.2-§5.12, packet-gw_2026.lua app_spec):喂
       # unit_test/protocol-gw/gw2026-app-payload-probe/vectors.txt(与 C++ 探针同一份,合法帧 + 非法帧),
@@ -622,12 +625,14 @@ jobs:
       # 整体回退为「回退原因 + 应用层载荷原文」且两者范围 = 整个载荷;转发数据 645/698 帧校验;
       # 全部节点范围在载荷/父节点内。0x00E6 下行(表60)同口径另有 9 条向量;iaok:/iabad:(0x0005/0x00E2/
       # 0x00E3/0x00E5/0x00E7/0x00E8,C++ 原内联标注口径,不标红)41 条逐节点一致;渲染用到的字段均登记进
-      # gw.fields(含 app_spec_item / app_spec_group)。每遍 709 项。
+      # gw.fields(含 app_spec_item / app_spec_group)。这 6 个 ID 的 850fd50 原专用过滤字段为隐藏字段(不进 golden),
+      # 每条 iaok:/iabad: 另断言隐藏字段只用原字段名、范围在载荷内、app.payload 恰 1 条、CRC16 与可见节点一致(+41)。
+      # 每遍 750 项。
       - name: Wireshark Lua gw2026 app payload regression (gw2026-app-payload-probe)
         run: |
           set -e
           bash unit_test/wireshark-lua/gw2026-app-payload-probe/run.sh | tee "$RUNNER_TEMP/gw2026-app-payload.out"
-          test "$(grep -cF "RESULT: ALL PASS (709/709 pass)" "$RUNNER_TEMP/gw2026-app-payload.out")" = 2
+          test "$(grep -cF "RESULT: ALL PASS (750/750 pass)" "$RUNNER_TEMP/gw2026-app-payload.out")" = 2
           grep -qF "GW2026 APP PAYLOAD: ALL PASS (zh+en)" "$RUNNER_TEMP/gw2026-app-payload.out"
 
       # gw2022 应用层按规约解析(HDC1.0-4.3 §5.2-§5.13, packet-gw_2022.lua gw2022_app_spec):喂

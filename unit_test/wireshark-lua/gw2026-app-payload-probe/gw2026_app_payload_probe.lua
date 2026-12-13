@@ -9,7 +9,9 @@
 --   crc: Lua 侧不门控(ICV 校验失败仍解析,与现状一致),只断言 ICV 校验不通过;
 --   iaok:/iabad:(0x0005/0x00E2/0x00E3/0x00E5/0x00E7/0x00E8,C++ 原内联标注口径,Lua app_spec.decode_ia 逐节点):
 --   iaok 无回退/标红/「异常」内联/截断/补 Payload,首节点为协议版本号或上行报文格式;iabad 至少一处异常且不标红;
---   每个此类 ID 至少一条 iaok 与一条 iabad。
+--   每个此类 ID 至少一条 iaok 与一条 iabad。这 6 个 ID 另出 850fd50 原专用过滤字段的隐藏项(set_hidden):
+--   不进 golden(详情树不可见);每条 iaok/iabad 断言隐藏项只用原字段名、范围在载荷内、app.payload(可见+隐藏)
+--   恰 1 条、隐藏 crc16 / crc16_ok 与可见 CRC16 节点「0x存值 OK/FAIL」一致。
 -- 运行: lua gw2026_app_payload_probe.lua <plugin_dir> <vectors.txt> <golden.txt>
 -- 环境: lua5.3/5.4 (纯标准库);run.sh 先以 HPLC_RF_LANG=zh 比对 golden.txt,再以 en 比对 golden_en.txt
 
@@ -131,6 +133,11 @@ local function make_tree(records, own, depth)
                 end
             elseif k == "add_proto_expert_info" then
                 return function() end
+            elseif k == "set_hidden" then
+                -- 隐藏字段(TreeItem:set_hidden):详情树不显示 ⇒ 不进 golden;仍登记、可过滤
+                return function(_, b)
+                    if own then own.hidden = (b ~= false) end
+                end
             end
         end,
     })
@@ -284,6 +291,13 @@ local function ia_anomaly(nodes, nerr)
     return false
 end
 
+-- 6 个 ID 的隐藏专用过滤字段只能是 850fd50 时的原字段
+local HIDDEN_OK = {}
+for _, nm in ipairs({"version", "hdr_len", "dir_bit", "ack_bit", "byte1_rsv4", "byte1_rsv3", "byte1_rsv2",
+    "comp_flag", "up_fmt", "truncated", "crc16", "crc16_calc", "crc16_ok", "payload"}) do
+    HIDDEN_OK["gw_2026.app." .. nm] = true
+end
+
 local actual = {}
 local used_fields = {}   -- 全部向量渲染时用到的字段 → 首个向量标签
 for _, v in ipairs(vecs) do
@@ -318,8 +332,8 @@ for _, v in ipairs(vecs) do
         end
         for i = (start or #records) + 1, #records do
             local r = records[i]
-            if r.name == "gw_2026.app.spec_item" or r.name == "gw_2026.app.spec_group"
-                or r.name == "gw_2026.app.payload" then
+            if not r.hidden and (r.name == "gw_2026.app.spec_item" or r.name == "gw_2026.app.spec_group"
+                or r.name == "gw_2026.app.payload") then
                 local name, value
                 if r.name == "gw_2026.app.payload" then
                     name = "Payload"
@@ -365,6 +379,38 @@ for _, v in ipairs(vecs) do
         local bid = v.pid & 0x0FFF
         local nspec = 0
         for _, nd in ipairs(nodes) do if nd.kind ~= "gw_2026.app.payload" then nspec = nspec + 1 end end
+        if v.tag:sub(1, 5) == "iaok:" or v.tag:sub(1, 6) == "iabad:" then
+            -- 隐藏专用过滤字段(850fd50 原字段):只用原字段名、范围在载荷内;app.payload 可见 + 隐藏恰 1 条;
+            -- 可见 CRC16 节点「0x存值 OK/FAIL」与隐藏 crc16 / crc16_ok 一致
+            local okh, whyh = true, nil
+            local npay, hcrc, hcrc_ok = 0, nil, nil
+            for i = (start or #records) + 1, #records do
+                local r = records[i]
+                if r.name == "gw_2026.app.payload" then npay = npay + 1 end
+                if r.hidden then
+                    if not HIDDEN_OK[r.name] then okh = false; whyh = whyh or ("非原字段 " .. r.name) end
+                    if r.roff ~= nil and (r.roff < PAYLOAD_OFF or r.roff + r.rlen > PAYLOAD_OFF + len) then
+                        okh = false; whyh = whyh or (r.name .. " 越出载荷")
+                    end
+                    if r.name == "gw_2026.app.crc16" then hcrc = r.value end
+                    if r.name == "gw_2026.app.crc16_ok" then hcrc_ok = r.value end
+                end
+            end
+            if len > 0 and npay ~= 1 then okh = false; whyh = whyh or ("app.payload " .. npay .. " 条") end
+            local vcrc = nil
+            for _, nd in ipairs(nodes) do
+                if nd.name == "CRC16校验 [MODBUS]" or nd.name == "CRC16 Check [MODBUS]" then vcrc = nd.value end
+            end
+            if vcrc ~= nil then
+                if hcrc ~= tonumber(vcrc:match("^0x(%x+)") or "", 16) or hcrc_ok ~= (vcrc:sub(-3) == " OK") then
+                    okh = false; whyh = whyh or ("CRC16 隐藏值与可见 " .. vcrc .. " 不一致")
+                end
+            elseif hcrc ~= nil then
+                okh = false; whyh = whyh or "有隐藏 CRC16 无可见 CRC16"
+            end
+            check(v.tag .. " 隐藏专用字段(原字段名/范围/payload 恰 1 条/CRC16 一致)", okh)
+            if whyh then print("    " .. whyh) end
+        end
         if v.tag:sub(1, 5) == "iaok:" then
             iaok_ids[bid] = true
             check(v.tag .. " 逐节点解析(无回退/标红/异常/截断/补 Payload)", nspec > 0 and not ia_anomaly(nodes, nerr))
