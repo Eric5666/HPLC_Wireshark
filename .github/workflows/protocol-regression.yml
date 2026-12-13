@@ -611,12 +611,14 @@ jobs:
       # 的断言逐条改按 app_spec_item 文案(报文头长度/保留位/方向位/压缩标志/CRC16/截断/Payload)核对,项数不变 = 528。
       # + 76(A23 这 6 个 ID 的 850fd50 原专用过滤字段恢复为隐藏字段 set_hidden:可见树无专用字段、隐藏
       # version/hdr_len/dir_bit/ack_bit/byte1_rsv4/3/2/comp_flag/up_fmt/truncated/crc16/crc16_calc/crc16_ok/payload
-      # 取值同原分支,CRC16 OK/FAIL 各一例 × 0x00E7/0x00E8;field_vals 等只看可见项) = 604。
+      # 取值同原分支,CRC16 OK/FAIL 各一例 × 0x00E7/0x00E8;field_vals 等只看可见项)
+      # + 4(R9 单跳保留消息类型 2:bytes 字段只带 range、范围 = MSDU 7B、说明文字走 append_text;
+      # 桩另对每帧检查 ProtoField.bytes 显式值须为等长原始串,违例即判失败,防越界读堆内存) = 608。
       - name: Wireshark Lua gw2026 dissector field regression (gw2026-dissect-probe)
         run: |
           set -e
           bash unit_test/wireshark-lua/gw2026-dissect-probe/run.sh | tee "$RUNNER_TEMP/gw2026-dissect.out"
-          grep -qF "RESULT: ALL PASS (604/604 pass)" "$RUNNER_TEMP/gw2026-dissect.out"
+          grep -qF "RESULT: ALL PASS (608/608 pass)" "$RUNNER_TEMP/gw2026-dissect.out"
 
       # gw2026 应用层按规约解析(HDC2.0-4.3 §5.2-§5.12, packet-gw_2026.lua app_spec):喂
       # unit_test/protocol-gw/gw2026-app-payload-probe/vectors.txt(与 C++ 探针同一份,合法帧 + 非法帧),

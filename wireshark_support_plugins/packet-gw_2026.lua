@@ -5060,10 +5060,14 @@ function gw.dissector(tvb, pinfo, tree)
                         mac_tree:add(gw, mac_tvb(msdu_off), T("IPv4 报文", "IPv4 Packet"))
                     end
                 elseif msg_type ~= 128 then
-                    -- 其他类型保留: hex 展示
-                    if msdu_off < mac_tvb:len() then
-                        mac_tree:add(f.rfdl_ie_data, mac_tvb(msdu_off),
-                            string.format(T("保留类型 %d 载荷", "Reserved type %d payload"), msg_type))
+                    -- 其他类型保留: hex 展示, 范围限于 MSDU(不含尾部 CRC32/填充)。
+                    -- ProtoField.bytes 的第三参数是字段的原始字节值: wslua 按 range 长度从该
+                    -- Lua 串拷贝(不校验串长), 传说明文字会越界读堆内存, 显示值逐次运行不同;
+                    -- 说明文字只能 append_text。
+                    local n = math.min(msdu_end, mac_tvb:len()) - msdu_off
+                    if n > 0 then
+                        local it = add_span(mac_tree, f.rfdl_ie_data, mac_tvb, msdu_off, n)
+                        it:append_text(" (" .. string.format(T("保留类型 %d 载荷", "Reserved type %d payload"), msg_type) .. ")")
                     end
                 end
                 -- 单跳 MSDU CRC32 (覆盖 MSDU, 不含 4B 单跳头): 展示并校验

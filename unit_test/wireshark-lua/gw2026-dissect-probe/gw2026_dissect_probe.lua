@@ -110,6 +110,8 @@ end
 -- =========================================================================
 -- Tree stub (记录型): tree:add 记录 (field_name, value, range_len)
 -- =========================================================================
+-- 桩外契约违例(真实 Wireshark 会出错/读越界的调用): run_dissector 逐帧计入失败
+local stub_violations = {}
 local function make_tree(records, own)
     local t = {}
     setmetatable(t, {
@@ -124,6 +126,16 @@ local function make_tree(records, own)
                         local rlen = nil
                         if type(b) == "table" and b.__range then
                             rlen = b.__len
+                            -- 真实 wslua(4.4 wslua_tree.c): FT_BYTES 带显式值时
+                            -- proto_tree_add_bytes(.., range.len, luaL_checkstring(值)),按 range
+                            -- 长度从该串拷贝且不校验串长;值不是等长原始字节串 ⇒ 越界读堆内存,
+                            -- 显示内容逐次运行不同。桩内直接判违例。
+                            if c ~= nil and a.__ftype == "bytes"
+                                and not (type(c) == "string" and #c == rlen) then
+                                stub_violations[#stub_violations + 1] = string.format(
+                                    "%s: bytes 字段显式值须为 %d 字节原始串, 实为 %s(%s)",
+                                    a.__fname, rlen, type(c), tostring(c))
+                            end
                             if v == nil then
                                 if a.__ftype == "string" then
                                     v = b:bytes_str()   -- string 字段: 读 ASCII
@@ -565,7 +577,13 @@ local function run_dissector(dissector_fn, frame_bytes, encap)
     local tvb = make_tvb(frame_bytes)
     local pinfo = { cols = { info = "" } }
     local tree = make_tree(records)
+    for i = #stub_violations, 1, -1 do stub_violations[i] = nil end
     local ok, perr = pcall(dissector_fn, tvb, pinfo, tree, encap)
+    if #stub_violations > 0 then
+        total = total + 1
+        fails = fails + 1
+        for _, msg in ipairs(stub_violations) do print("  FAIL stub contract: " .. msg) end
+    end
     if not ok then
         fails = fails + 1
         print("  FAIL dissector exception: " .. tostring(perr))
@@ -1738,6 +1756,20 @@ for _, msg_type in ipairs({0, 1, 2}) do
     local rec = run_dissector(dissector_fn, f)
     check("R9 type " .. msg_type .. " discovery header", #values(rec, "rfdl.sta_mac"), msg_type <= 1 and 1 or 0)
     check("R9 no channel-eval misdispatch", #values(rec, "ce.bru_valid"), 0)
+    if msg_type == 2 then
+        -- 保留类型载荷: bytes 字段只带 range(值=MSDU 原始字节),说明文字走 append_text;
+        -- 范围 = MSDU 长度 7B(不含尾部 CRC32/填充)。曾把说明串当 bytes 值传入,真实
+        -- tshark 下按 range 长度越界读堆内存,-V 输出逐次运行不同。
+        local ie = nil
+        for _, r in ipairs(rec) do if r.name == "gw_2026.rfdl.ie.data" then ie = r end end
+        check("R9 type 2 reserved payload node", ie ~= nil, true)
+        if ie then
+            check("R9 type 2 range = MSDU 7B", ie.rlen, 7)
+            check("R9 type 2 no explicit bytes value", type(ie.value) ~= "string", true)
+            check_substr("R9 type 2 label via append_text", ie.append or "",
+                {"保留类型 2 载荷", "Reserved type 2 payload"})
+        end
+    end
 end
 
 
