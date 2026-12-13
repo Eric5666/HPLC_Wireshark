@@ -187,7 +187,7 @@ p_protocol_gw_gw2022_app_payload_probe() {   # GW_2022 HDC1.0-4.3 §5.2-§5.13 �
     local B="$D/build/gw2022_app_payload_probe"
     [ -x "$B" ] || B="$B.exe"
     (cd "$D" && run gw2022-app-payload 120 "$B" vectors.txt golden.txt golden_en.txt) \
-        && OUT="$LOGD/gw2022-app-payload.out" && has "RESULT: ALL PASS (718 checks)"
+        && OUT="$LOGD/gw2022-app-payload.out" && has "RESULT: ALL PASS (739 checks)"
 }
 
 # ---- protocol-nw ----

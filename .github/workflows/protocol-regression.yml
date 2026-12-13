@@ -646,7 +646,7 @@ jobs:
         run: |
           set -e
           bash unit_test/wireshark-lua/gw2022-app-payload-probe/run.sh | tee "$RUNNER_TEMP/gw2022-app-payload.out"
-          test "$(grep -cF "RESULT: ALL PASS (772/772 pass)" "$RUNNER_TEMP/gw2022-app-payload.out")" = 2
+          test "$(grep -cF "RESULT: ALL PASS (796/796 pass)" "$RUNNER_TEMP/gw2022-app-payload.out")" = 2
           grep -qF "GW2022 APP PAYLOAD: ALL PASS (zh+en)" "$RUNNER_TEMP/gw2022-app-payload.out"
 
   # ---------------------------------------------------------------------------

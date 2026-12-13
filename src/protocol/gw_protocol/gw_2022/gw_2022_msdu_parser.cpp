@@ -1546,7 +1546,8 @@ static bool gw2022_app_spec_comm_test(QVector<MsduFieldNode>& out, Gw2022AppSpec
 }
 
 // ---- 0x0008 事件上报(HDC1.0-4.3 表26-31;上下行同格式,报文头 12B,数据自 byte12)----
-// 与 HDC2.0 不同:1.0 模块触发事件类型只有 1-4(表30 位图 / 表31 地址),无 2.0 的类型 5 温度越限(表14)。
+// 1.0 模块触发事件类型只有 1-4(表30 位图 / 表31 地址);类型 5 温度越限 1.0 无、仅 HDC2.0-4.3 表14 有:
+// 按 2.0 表14 解析,并在「STA上报事件类型」值后追加「(HDC2.0 定义)」标记(只标记,不标红;同报文 ID 规则)。
 static bool gw2022_app_spec_event(QVector<MsduFieldNode>& out, Gw2022AppSpecCtx& c) {
     const int h = gw2022_app_spec_head(out, c, 12);
     if (h < 0) return false;
@@ -1583,14 +1584,16 @@ static bool gw2022_app_spec_event(QVector<MsduFieldNode>& out, Gw2022AppSpecCtx&
     } else if (dir == 1 && func == 1) {
         // HDC1.0-4.3 §5.5:电表触发的事件数据 = 电能表主动上报事件状态字报文(无规约类型字段,透传 hex)
         gw2022_app_spec_tail(out, c, trl::L("电能表事件数据"), 12, lim);
-    } else if (dir == 0 || type < 1 || type > 4) {
-        // 下行报文中无数据(HDC1.0-4.3 §5.5);下行数据域与其他事件类型在 HDC1.0-4.3 中未定义:原文 hex
+    } else if (dir == 0 || type < 1 || type > 5) {
+        // 下行报文中无数据(HDC1.0-4.3 §5.5);下行数据域与其他事件类型在 HDC1.0/2.0-4.3 中均未定义:原文 hex
         gw2022_app_spec_tail(out, c, trl::L("数据(DATA)"), 12, lim);
     } else {
         QVector<MsduFieldNode> g;
-        const int it = gw2022_app_spec_add(g, c, trl::L("STA上报事件类型"),
-                     gw2022_app_spec_enum(type, {{1, trl::L("停电事件(位图)")}, {2, trl::L("上电事件(位图)")},
-                                          {3, trl::L("停电事件(地址)")}, {4, trl::L("上电事件(地址)")}}), 12, 1, lim);
+        QString tv = gw2022_app_spec_enum(type, {{1, trl::L("停电事件(位图)")}, {2, trl::L("上电事件(位图)")},
+                                          {3, trl::L("停电事件(地址)")}, {4, trl::L("上电事件(地址)")},
+                                          {5, trl::L("温度越限事件")}});
+        if (type == 5) tv += QStringLiteral(" %1").arg(trl::L("(HDC2.0 定义)"));
+        const int it = gw2022_app_spec_add(g, c, trl::L("STA上报事件类型"), tv, 12, 1, lim);
         if (type <= 2) {
             // 表30:起始 TEI(13-14) + 节点位图(15 起,第 1 个 bit 代表起始 TEI);仅列 bit=1
             if (dlen < 3) {
@@ -1611,7 +1614,7 @@ static bool gw2022_app_spec_event(QVector<MsduFieldNode>& out, Gw2022AppSpecCtx&
                     g[ib].children = bm;
                 }
             }
-        } else {   // 表31 地址方式(类型 3/4)
+        } else if (type <= 4) {   // 表31 地址方式(类型 3/4)
             if (dlen < 3) {
                 gw2022_app_spec_err(g, it, trl::L("事件数据长度 %1 字节，不足表31固定部分 3 字节").arg(dlen));
                 gw2022_app_spec_tail(g, c, gw2022_app_spec_unparsed(), 13, lim);
@@ -1633,6 +1636,23 @@ static bool gw2022_app_spec_event(QVector<MsduFieldNode>& out, Gw2022AppSpecCtx&
                         g[m].children = mk;
                     }
                 }
+            }
+        } else {
+            // HDC2.0-4.3 表14:发生事件站点地址 6B + 上报温度 BCD 2B(XXX.X ℃,小端在前)= 9B(含类型)
+            if (dlen != 9)
+                gw2022_app_spec_err(g, it, trl::L("温度越限事件数据长度 %1 字节，表14 应为 9 字节").arg(dlen));
+            if (dlen < 9) {
+                gw2022_app_spec_tail(g, c, gw2022_app_spec_unparsed(), 13, lim);
+            } else {
+                gw2022_app_spec_add(g, c, trl::L("发生事件站点地址"), mac_str(c.bits(13, 0, 48)), 13, 6, lim);
+                const int t = gw2022_app_spec_bcd16(c, 19);
+                if (t < 0) {
+                    const int iT = gw2022_app_spec_add(g, c, trl::L("上报温度"), gw2022_app_spec_hex(c, 19, 2), 19, 2, lim);
+                    gw2022_app_spec_err(g, iT, trl::L("上报温度 BCD 编码非法"));
+                } else {
+                    gw2022_app_spec_add(g, c, trl::L("上报温度"), QStringLiteral("%1.%2 ℃").arg(t / 10).arg(t % 10), 19, 2, lim);
+                }
+                gw2022_app_spec_tail(g, c, gw2022_app_spec_extra_name(), 21, lim);
             }
         }
         const int ig = gw2022_app_spec_grp(out, trl::L("事件数据"));
@@ -5080,6 +5100,11 @@ struct I18nReg {
         trl::register_en("抄读表个数", "Read Meter Count");
         trl::register_en("报文条数", "Message Count");
         trl::register_en("报警门限值 BCD 编码非法", "Invalid BCD in Alarm Threshold");
+        trl::register_en("温度越限事件", "Over-Temperature Event");
+        trl::register_en("上报温度 BCD 编码非法", "Invalid BCD in Reported Temperature");
+        trl::register_en("发生事件站点地址", "Event Station Address");
+        trl::register_en("上报温度", "Reported Temperature");
+        trl::register_en("温度越限事件数据长度 %1 字节，表14 应为 9 字节", "Over-Temperature Event Data Is %1 Bytes, Table 14 Requires 9 Bytes");
         trl::register_en("报警门限值 [BCD XXX.X ℃]", "Alarm Threshold [BCD XXX.X ℃]");
         trl::register_en("数据内容", "Data Content");
         trl::register_en("数据压缩标志 [3b]", "Data Compression Flag [3b]");

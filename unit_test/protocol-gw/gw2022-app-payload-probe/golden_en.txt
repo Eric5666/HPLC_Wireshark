@@ -224,7 +224,7 @@ Event Data =  @-
   Meter[2] =  @-
     Meter Address = a1:a2:a3:a4:a5:a6 @22+6
     Power State = 1 - Powered @28+1
-## ok:0x0008 上行 模块触发 类型5(1.0 未定义,hex)
+## ok:0x0008 上行 模块触发 类型5 温度越限(HDC2.0 表14,事件类型标记 2.0)
 Protocol Version [6b] = 1 @0+1
 Header Length [6b] = 12 @0+2
 Direction Bit [1b] = 1 - Uplink @1+1
@@ -233,7 +233,59 @@ Function Code [6b] = 2 - STA Reports Event to CCO (Module Triggered) @1+2
 Forward Data Length [12b] = 9 @2+2
 Message Sequence [16b] = 258 @4+2
 Meter MAC Address = 11:22:33:44:55:66 @6+6
-Data (DATA) = 05 a1 a2 a3 a4 a5 a6 56 02 @12+9
+Event Data =  @-
+  STA Event Type = 5 - Over-Temperature Event (Defined in HDC2.0) @12+1
+  Event Station Address = a1:a2:a3:a4:a5:a6 @13+6
+  Reported Temperature = 25.6 ℃ @19+2
+## bad:0x0008 类型5 温度 BCD 非法
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 12 @0+2
+Direction Bit [1b] = 1 - Uplink @1+1
+Start Bit [1b] = 1 - From Initiator @1+1
+Function Code [6b] = 2 - STA Reports Event to CCO (Module Triggered) @1+2
+Forward Data Length [12b] = 9 @2+2
+Message Sequence [16b] = 258 @4+2
+Meter MAC Address = 11:22:33:44:55:66 @6+6
+Event Data =  @-
+  STA Event Type = 5 - Over-Temperature Event (Defined in HDC2.0) @12+1
+  Event Station Address = a1:a2:a3:a4:a5:a6 @13+6
+  Reported Temperature = 5a 02 (Invalid BCD in Reported Temperature) @19+2 [ERR]
+## bad:0x0008 类型5 长度不足9
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 12 @0+2
+Direction Bit [1b] = 1 - Uplink @1+1
+Start Bit [1b] = 1 - From Initiator @1+1
+Function Code [6b] = 2 - STA Reports Event to CCO (Module Triggered) @1+2
+Forward Data Length [12b] = 7 @2+2
+Message Sequence [16b] = 258 @4+2
+Meter MAC Address = 11:22:33:44:55:66 @6+6
+Event Data =  @-
+  STA Event Type = 5 - Over-Temperature Event (Defined in HDC2.0) (Over-Temperature Event Data Is 7 Bytes, Table 14 Requires 9 Bytes) @12+1 [ERR]
+  Unparsed Data = a1 a2 a3 a4 a5 a6 @13+6
+## bad:0x0008 类型5 长度超9(尾部多余)
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 12 @0+2
+Direction Bit [1b] = 1 - Uplink @1+1
+Start Bit [1b] = 1 - From Initiator @1+1
+Function Code [6b] = 2 - STA Reports Event to CCO (Module Triggered) @1+2
+Forward Data Length [12b] = 10 @2+2
+Message Sequence [16b] = 258 @4+2
+Meter MAC Address = 11:22:33:44:55:66 @6+6
+Event Data =  @-
+  STA Event Type = 5 - Over-Temperature Event (Defined in HDC2.0) (Over-Temperature Event Data Is 10 Bytes, Table 14 Requires 9 Bytes) @12+1 [ERR]
+  Event Station Address = a1:a2:a3:a4:a5:a6 @13+6
+  Reported Temperature = 25.6 ℃ @19+2
+  Extra Bytes = ee @21+1
+## ok:0x0008 上行 模块触发 类型6(1.0/2.0 均未定义)
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 12 @0+2
+Direction Bit [1b] = 1 - Uplink @1+1
+Start Bit [1b] = 1 - From Initiator @1+1
+Function Code [6b] = 2 - STA Reports Event to CCO (Module Triggered) @1+2
+Forward Data Length [12b] = 9 @2+2
+Message Sequence [16b] = 258 @4+2
+Meter MAC Address = 11:22:33:44:55:66 @6+6
+Data (DATA) = 06 a1 a2 a3 a4 a5 a6 56 02 @12+9
 ## ok:0x0008 上行 电表触发 事件状态字
 Protocol Version [6b] = 1 @0+1
 Header Length [6b] = 12 @0+2

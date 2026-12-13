@@ -1536,7 +1536,8 @@ function gw2022_app_spec.comm_test(out, c)
     return true
 end
 
--- 0x0008 事件上报(HDC1.0-4.3 表26-31,报文头 12B;1.0 模块触发事件类型只有 1-4,无 2.0 的类型 5 温度越限)
+-- 0x0008 事件上报(HDC1.0-4.3 表26-31,报文头 12B;1.0 模块触发事件类型只有 1-4)
+-- 类型 5 温度越限 1.0 无、仅 HDC2.0-4.3 表14 有:按 2.0 表14 解析,事件类型值后追加「(HDC2.0 定义)」(只标记,不标红)
 function gw2022_app_spec.event(out, c)
     local A = gw2022_app_spec
     local h = A.head(out, c, 12)
@@ -1575,13 +1576,16 @@ function gw2022_app_spec.event(out, c)
         A.tail(out, c, T("数据(DATA)", "Data (DATA)"), 12, lim)
     elseif dir == 1 and func == 1 then
         A.tail(out, c, T("电能表事件数据", "Meter Event Data"), 12, lim)
-    elseif dir == 0 or typ < 1 or typ > 4 then
+    elseif dir == 0 or typ < 1 or typ > 5 then
         A.tail(out, c, T("数据(DATA)", "Data (DATA)"), 12, lim)
     else
         local g = {}
-        local it = A.add(g, c, T("STA上报事件类型", "STA Event Type"), A.enum(typ, {
+        local tv = A.enum(typ, {
             [1] = T("停电事件(位图)", "Power-Off Event (Bitmap)"), [2] = T("上电事件(位图)", "Power-On Event (Bitmap)"),
-            [3] = T("停电事件(地址)", "Power-Off Event (Address)"), [4] = T("上电事件(地址)", "Power-On Event (Address)") }), 12, 1, lim)
+            [3] = T("停电事件(地址)", "Power-Off Event (Address)"), [4] = T("上电事件(地址)", "Power-On Event (Address)"),
+            [5] = T("温度越限事件", "Over-Temperature Event") })
+        if typ == 5 then tv = tv .. " " .. A.hdc20_mark() end
+        local it = A.add(g, c, T("STA上报事件类型", "STA Event Type"), tv, 12, 1, lim)
         if typ <= 2 then
             if dlen < 3 then
                 A.err(g, it, A.fmt("事件数据长度 %d 字节，不足表30固定部分 3 字节",
@@ -1602,7 +1606,7 @@ function gw2022_app_spec.event(out, c)
                     g[ib].kids = bm
                 end
             end
-        else   -- 表31 地址方式(类型 3/4)
+        elseif typ <= 4 then   -- 表31 地址方式(类型 3/4)
             if dlen < 3 then
                 A.err(g, it, A.fmt("事件数据长度 %d 字节，不足表31固定部分 3 字节",
                     "Event Data Is %d Bytes, Shorter than the Fixed Part of Table 31 (3 Bytes)", dlen))
@@ -1625,6 +1629,26 @@ function gw2022_app_spec.event(out, c)
                         g[m].kids = mk
                     end
                 end
+            end
+        else
+            -- HDC2.0-4.3 表14:发生事件站点地址 6B + 上报温度 BCD 2B(XXX.X ℃,小端在前)= 9B(含类型)
+            if dlen ~= 9 then
+                A.err(g, it, A.fmt("温度越限事件数据长度 %d 字节，表14 应为 9 字节",
+                    "Over-Temperature Event Data Is %d Bytes, Table 14 Requires 9 Bytes", dlen))
+            end
+            if dlen < 9 then
+                A.tail(g, c, A.unparsed(), 13, lim)
+            else
+                A.add(g, c, T("发生事件站点地址", "Event Station Address"), A.mac(c, 13), 13, 6, lim)
+                local t = A.bcd16(c, 19)
+                if t < 0 then
+                    local iT = A.add(g, c, T("上报温度", "Reported Temperature"), A.hex(c, 19, 2), 19, 2, lim)
+                    A.err(g, iT, T("上报温度 BCD 编码非法", "Invalid BCD in Reported Temperature"))
+                else
+                    A.add(g, c, T("上报温度", "Reported Temperature"),
+                        string.format("%d.%d ℃", math.floor(t / 10), t % 10), 19, 2, lim)
+                end
+                A.tail(g, c, A.extra_name(), 21, lim)
             end
         end
         local ig = A.grp(out, T("事件数据", "Event Data"))
