@@ -149,6 +149,31 @@ inline bool msdu_crc_allows_learning(const MsduInfo& msdu, bool pb_fallback_ok) 
         || (state == MsduCrcState::NotAvailable && pb_fallback_ok);
 }
 
+/// @brief 应用层(表2 帧长/透传长度/645/698 帧)校验失败扫描(递归)
+/// @details 用户 2026-12 需求:应用层 645/698 帧识别与长度/校验和校验,长度字段非法
+///          标红并写明原因。失败节点约定:节点名前缀属于下列集合且 value 含 "FAIL"
+///          (与 MSDU CRC32 节点的 OK/FAIL 口径一致,语言无关):
+///            PacketLen —— 表2 帧长(6.3.5:业务报文域+业务扩展域总字节数)
+///            FwdLen    —— 转发数据长度(表12/13/14/16/25/26)
+///            MsgLen    —— 报文长度(表90/91)、报文列表对象内条目长度(表23)
+///            ListLen   —— 报文列表对象长度(表22/24)
+///            "645 "    —— DL/T 645-2007 帧头各域(645 Len/CS/End)
+///            "698 "    —— DL/T 698.45-2017 帧头各域(698 L/HCS/FCS/End)
+inline bool app_check_failed_scan(const QVector<MsduFieldNode>& nodes) {
+    for (const MsduFieldNode& n : nodes) {
+        if ((n.name.startsWith(QLatin1String("PacketLen"))
+             || n.name.startsWith(QLatin1String("FwdLen"))
+             || n.name.startsWith(QLatin1String("MsgLen"))
+             || n.name.startsWith(QLatin1String("ListLen"))
+             || n.name.startsWith(QLatin1String("645 "))
+             || n.name.startsWith(QLatin1String("698 ")))
+            && n.value.contains(QLatin1String("FAIL")))
+            return true;
+        if (app_check_failed_scan(n.children)) return true;
+    }
+    return false;
+}
+
 /// @brief 信标树 PB CRC24 失败扫描(递归;信标载荷区 PB 块只记树节点,不进 mpdu.pb_crc_oks)
 inline bool beacon_pb_crc_failed(const QVector<MsduFieldNode>& nodes) {
     for (const MsduFieldNode& n : nodes) {
@@ -168,8 +193,10 @@ inline bool beacon_pb_crc_failed(const QVector<MsduFieldNode>& nodes) {
 ///           3. 已尝试组装且帧级未通过(含截断;合法 0 块帧 pb_size=0 不进此条);
 ///           4. MSDU 帧尾 CRC32 失败;
 ///           5. 信标载荷 CRC32(BPCS)失败;
-///           6. 信标 PB 块 CRC24 失败(信标 PB 失败只标红、不阻断学习,与 MSDU CRC 覆盖
-///              PB CRC 同口径)。
+///          6. 信标 PB 块 CRC24 失败(信标 PB 失败只标红、不阻断学习,与 MSDU CRC 覆盖
+///             PB CRC 同口径);
+///          7. 应用层校验失败(用户 2026-12:表2 帧长/透传长度非法,645 CS、698 HCS/FCS
+///             校验不符——失败节点值含 "FAIL",见 app_check_failed_scan)。
 inline bool frame_crc_red(const PacketEntry& e) {
     if (e.mpdu.fch_crc_checked && !e.mpdu.fch_crc_ok) return true;
     for (bool ok : e.mpdu.pb_crc_oks)
@@ -180,6 +207,7 @@ inline bool frame_crc_red(const PacketEntry& e) {
     // 学习阻断由 update_tei_mac 另行负责(见 packetlistmodel.cpp)。
     if (e.beacon.present && msdu_crc_state(e.beacon) == MsduCrcState::Fail) return true;
     if (e.beacon.present && beacon_pb_crc_failed(e.beacon.tree)) return true;
+    if (e.msdu.present && app_check_failed_scan(e.msdu.tree)) return true;
     return false;
 }
 

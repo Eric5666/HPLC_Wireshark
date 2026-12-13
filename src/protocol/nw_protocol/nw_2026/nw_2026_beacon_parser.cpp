@@ -264,352 +264,365 @@ MsduInfo NW_2026_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
 
     auto& root = group(out.tree, QStringLiteral("Beacon Load [%1B]").arg(gb.size()));
 
-    // 固定头(表51,统一载波/无线;精简信标为表154 专用 12B 头,按精简信标标志分派)
-    const bool reduce_beacon = ((quint8)get_bits(gb, 0, 4, 1) != 0);
-    if (reduce_beacon)
-        add_fields(root.children, gb, 0, kLiteBeaconLoadSpec, kLiteBeaconLoadSpecN);
-    else
-        add_fields(root.children, gb, 0, kBeaconLoadSpec, kBeaconLoadSpecN);
+    if (!bpcs_ok) {
+        // BPCS(表51 帧载荷校验序列)校验失败:载荷内容不可信(误码/厂家自定义/透传)。
+        // 按「校验失败回退原文 hex」策略(用户 2026-12)整段以原文 hex 呈现并保留
+        // 字节级高亮;不再解释固定头/管理条目,也不产出 TEI/MAC 学习。
+        // BPCS/保留字节/块尾检查序列仍按位置呈现(见函数尾段)。
+        MsduFieldNode hx;
+        hx.name      = QStringLiteral("Content (raw) [%1B]").arg(gb.size());
+        hx.value     = QString::fromLatin1(gb.toHex(' ').toUpper());
+        hx.rel_start = 0;
+        hx.rel_len   = gb.size();
+        root.children.append(hx);
+    } else {
+        // 固定头(表51,统一载波/无线;精简信标为表154 专用 12B 头,按精简信标标志分派)
+        const bool reduce_beacon = ((quint8)get_bits(gb, 0, 4, 1) != 0);
+        if (reduce_beacon)
+            add_fields(root.children, gb, 0, kLiteBeaconLoadSpec, kLiteBeaconLoadSpecN);
+        else
+            add_fields(root.children, gb, 0, kBeaconLoadSpec, kBeaconLoadSpecN);
 
-    // 值解释:信标类型(表25)/组网标志(表26)/多网络优选(表27)/开始关联(表28)/
-    //         精简信标标志(表137,仅无线)
-    const quint8 beacon_type = (quint8)get_bits(gb, 0, 0, 3);
-    for (auto& ch : root.children) {
-        if (ch.name.startsWith(QStringLiteral("BeaconType"))) {
-            ch.value = QStringLiteral("%1 - %2").arg(ch.value, beacon_type_name(beacon_type));
-        } else if (ch.name.startsWith(QStringLiteral("NetWorkingFlag"))) {
-            const quint8 v = (quint8)get_bits(gb, 0, 3, 1);
-            ch.value = QStringLiteral("%1 - %2").arg(v).arg(
-                v ? trl::L("组网完成") : trl::L("组网未完成"));
-        } else if (ch.name.startsWith(QStringLiteral("MultiNetChooseFuncFlag"))) {
-            const quint8 v = (quint8)get_bits(gb, 0, 5, 1);
-            ch.value = QStringLiteral("%1 - %2").arg(v).arg(
-                v ? trl::L("使能网络评估") : trl::L("未使能网络评估"));
-        } else if (ch.name.startsWith(QStringLiteral("AssociationFlag"))) {
-            const quint8 v = (quint8)get_bits(gb, 0, 6, 1);
-            ch.value = QStringLiteral("%1 - %2").arg(v).arg(
-                v ? trl::L("允许站点发起关联请求")
-                  : trl::L("不允许站点发起关联请求"));
-        } else if (ch.name.startsWith(QStringLiteral("ReduceBeaconFlag"))) {
-            const quint8 v = (quint8)get_bits(gb, 0, 4, 1);
-            ch.value = QStringLiteral("%1 - %2").arg(v).arg(
-                v ? trl::L("精简信标帧") : trl::L("标准信标帧"));
-        } else if (ch.name.startsWith(QStringLiteral("PLCCapInd"))) {
-            // PLC能力指示(表51):0支持BPLC / 1支持BPLC和SPLC / 其他保留
-            const quint8 v = (quint8)get_bits(gb, 2, 6, 2);
-            ch.value = QStringLiteral("%1 - %2").arg(v).arg(
-                v == 0 ? trl::L("支持BPLC") : v == 1 ? trl::L("支持BPLC和SPLC") : trl::L("保留"));
-        } else if (ch.name.startsWith(QStringLiteral("ChannelNum"))) {
-            const quint8 v = (quint8)get_bits(gb, 4, 0, 1);
-            ch.value = QStringLiteral("%1 - %2").arg(v).arg(
-                v ? trl::L("多通道通信模块") : trl::L("单通道模块"));
-        } else if (ch.name.startsWith(QStringLiteral("NetVersion"))) {
-            // 网络版本号(表51):0 BPLC版本 / 1 SPLC版本 / 其他保留
-            const quint8 v = (quint8)get_bits(gb, 4, 1, 3);
-            ch.value = QStringLiteral("%1 - %2").arg(v).arg(
-                v == 0 ? trl::L("BPLC版本") : v == 1 ? trl::L("SPLC版本") : trl::L("保留"));
-        } else if (ch.name.startsWith(QStringLiteral("BeaconMechStatus"))) {
-            const quint8 v = (quint8)get_bits(gb, 4, 4, 1);
-            ch.value = QStringLiteral("%1 - %2").arg(v).arg(
-                v ? trl::L("分散信标机制") : trl::L("集中信标机制"));
-        } else if (ch.name.startsWith(QStringLiteral("DiscoverBeaconEnable"))) {
-            const quint8 v = (quint8)get_bits(gb, 4, 5, 1);
-            ch.value = QStringLiteral("%1 - %2").arg(v).arg(
-                v ? trl::L("允许发送发现信标") : trl::L("不允许发送发现信标"));
-        }
-    }
-
-    // 信标管理信息(表29):标准信标 gb[6 : gb.size()-5],精简信标(表154)固定头 12B,
-    // 管理区自 byte12 起(仅含 0x0E 条目);首字节条目数,随后 头+长度+内容
-    const int mgmt_start = reduce_beacon ? 12 : 6;
-    const int mgmt_end   = gb.size() - 5;  // BPCS 起点
-    if (mgmt_end > mgmt_start + 1) {
-        const quint8 item_num = (quint8)gb[mgmt_start];
-        auto& mg = group(root.children, QStringLiteral("Beacon Mgmt Info"));
-        MsduFieldNode in;
-        in.name      = QStringLiteral("ItemNum [8b]");
-        in.value     = QString::number(item_num);
-        in.rel_start = mgmt_start;
-        in.rel_len   = 1;
-        mg.children.append(in);
-
-        int pos = mgmt_start + 1;
-        for (int n = 0; n < item_num && pos < mgmt_end; ++n) {
-            const int head_abs = pos;
-            const quint8 head = (quint8)gb[pos++];
-            const NW_2026_BeaconItemType head_type =
-                static_cast<NW_2026_BeaconItemType>(head);
-            // 长度字段大小:时隙分配(0x02)用 2B,其余 1B(表31)
-            const int len_bytes =
-                (head_type == NW_2026_BeaconItemType::TIME_SLOT_ALLOC
-                 || head_type == NW_2026_BeaconItemType::PROXY_ROLE) ? 2 : 1;
-            if (pos + len_bytes > mgmt_end) break;
-            quint32 len_raw = 0;
-            for (int k = 0; k < len_bytes; ++k)
-                len_raw |= (quint32)(quint8)gb[pos + k] << (8 * k);
-            pos += len_bytes;
-            // 条目内容长:时隙分配 len-3(头1+长度2),其余 len-2(头1+长度1)
-            const int item_len = (head_type == NW_2026_BeaconItemType::TIME_SLOT_ALLOC)
-                                     ? int(len_raw) - 3 : int(len_raw) - 2;
-            if (item_len < 0 || pos + item_len > mgmt_end) break;
-            const QByteArray it = gb.mid(pos, item_len);
-            const int abs0 = pos;
-            pos += item_len;
-
-            auto& grp = group(mg.children,
-                trl::L("Item[%1] %2 (%3B)").arg(n).arg(beacon_item_head_name(head)).arg(item_len));
-            MsduFieldNode hd;
-            hd.name      = QStringLiteral("ItemHead [8b]");
-            hd.value     = QStringLiteral("0x%1 - %2").arg(head, 2, 16, QChar('0'))
-                               .arg(beacon_item_head_name(head));
-            hd.rel_start = head_abs;
-            hd.rel_len   = 1;
-            grp.children.append(hd);
-            MsduFieldNode ln;
-            ln.name      = (len_bytes == 2) ? QStringLiteral("ItemLen [16b]")
-                                            : QStringLiteral("ItemLen [8b]");
-            ln.value     = QString::number(len_raw);
-            ln.rel_start = head_abs + 1;
-            ln.rel_len   = len_bytes;
-            grp.children.append(ln);
-
-            switch (head_type) {
-            case NW_2026_BeaconItemType::STA_CAPABILITY: {  // 站点能力条目(SPLC 第4部分 表61)
-                add_fields(grp.children, it, 0, kStaCapSpec, kStaCapSpecN, abs0);
-                // 学习 TEI→SourceMAC(SPLC 第4部分 表61:TEI byte1 12b + SourceMAC byte4 48b;GW_2026 信标同型已学)
-                {
-                    const quint16 tei = (quint16)get_bits(it, 1, 0, 12);
-                    const quint64 mac = get_bits(it, 4, 0, 48);
-                    if (tei != 0 && mac)
-                        out.tei_mac_pairs.append({tei, mac});
-                }
-                annotate_unit(grp.children, "LinkMinCommSuccessRate", QStringLiteral("%"));
-                for (auto& ch : grp.children) {
-                    if (ch.name.startsWith(QStringLiteral("STALine"))) {
-                        const quint8 l = (quint8)get_bits(it, 0, 6, 2);
-                        ch.value = QStringLiteral("%1 - %2").arg(l).arg(line_name(l));
-                    } else if (ch.name.startsWith(QStringLiteral("Role"))) {
-                        const quint8 r = (quint8)get_bits(it, 2, 4, 4);
-                        ch.value = QStringLiteral("%1 - %2").arg(r).arg(role_name(r));
-                    } else if (ch.name.startsWith(QStringLiteral("BeaconUsageFlag"))) {
-                        const quint8 v = (quint8)get_bits(it, 3, 0, 8);
-                        ch.value = QStringLiteral("%1 - %2").arg(v).arg(
-                            v ? trl::L("使用信标评估信道") : trl::L("不使用信标评估信道"));
-                    }
-                }
-                break;
+        // 值解释:信标类型(表25)/组网标志(表26)/多网络优选(表27)/开始关联(表28)/
+        //         精简信标标志(表137,仅无线)
+        const quint8 beacon_type = (quint8)get_bits(gb, 0, 0, 3);
+        for (auto& ch : root.children) {
+            if (ch.name.startsWith(QStringLiteral("BeaconType"))) {
+                ch.value = QStringLiteral("%1 - %2").arg(ch.value, beacon_type_name(beacon_type));
+            } else if (ch.name.startsWith(QStringLiteral("NetWorkingFlag"))) {
+                const quint8 v = (quint8)get_bits(gb, 0, 3, 1);
+                ch.value = QStringLiteral("%1 - %2").arg(v).arg(
+                    v ? trl::L("组网完成") : trl::L("组网未完成"));
+            } else if (ch.name.startsWith(QStringLiteral("MultiNetChooseFuncFlag"))) {
+                const quint8 v = (quint8)get_bits(gb, 0, 5, 1);
+                ch.value = QStringLiteral("%1 - %2").arg(v).arg(
+                    v ? trl::L("使能网络评估") : trl::L("未使能网络评估"));
+            } else if (ch.name.startsWith(QStringLiteral("AssociationFlag"))) {
+                const quint8 v = (quint8)get_bits(gb, 0, 6, 1);
+                ch.value = QStringLiteral("%1 - %2").arg(v).arg(
+                    v ? trl::L("允许站点发起关联请求")
+                      : trl::L("不允许站点发起关联请求"));
+            } else if (ch.name.startsWith(QStringLiteral("ReduceBeaconFlag"))) {
+                const quint8 v = (quint8)get_bits(gb, 0, 4, 1);
+                ch.value = QStringLiteral("%1 - %2").arg(v).arg(
+                    v ? trl::L("精简信标帧") : trl::L("标准信标帧"));
+            } else if (ch.name.startsWith(QStringLiteral("PLCCapInd"))) {
+                // PLC能力指示(表51):0支持BPLC / 1支持BPLC和SPLC / 其他保留
+                const quint8 v = (quint8)get_bits(gb, 2, 6, 2);
+                ch.value = QStringLiteral("%1 - %2").arg(v).arg(
+                    v == 0 ? trl::L("支持BPLC") : v == 1 ? trl::L("支持BPLC和SPLC") : trl::L("保留"));
+            } else if (ch.name.startsWith(QStringLiteral("ChannelNum"))) {
+                const quint8 v = (quint8)get_bits(gb, 4, 0, 1);
+                ch.value = QStringLiteral("%1 - %2").arg(v).arg(
+                    v ? trl::L("多通道通信模块") : trl::L("单通道模块"));
+            } else if (ch.name.startsWith(QStringLiteral("NetVersion"))) {
+                // 网络版本号(表51):0 BPLC版本 / 1 SPLC版本 / 其他保留
+                const quint8 v = (quint8)get_bits(gb, 4, 1, 3);
+                ch.value = QStringLiteral("%1 - %2").arg(v).arg(
+                    v == 0 ? trl::L("BPLC版本") : v == 1 ? trl::L("SPLC版本") : trl::L("保留"));
+            } else if (ch.name.startsWith(QStringLiteral("BeaconMechStatus"))) {
+                const quint8 v = (quint8)get_bits(gb, 4, 4, 1);
+                ch.value = QStringLiteral("%1 - %2").arg(v).arg(
+                    v ? trl::L("分散信标机制") : trl::L("集中信标机制"));
+            } else if (ch.name.startsWith(QStringLiteral("DiscoverBeaconEnable"))) {
+                const quint8 v = (quint8)get_bits(gb, 4, 5, 1);
+                ch.value = QStringLiteral("%1 - %2").arg(v).arg(
+                    v ? trl::L("允许发送发现信标") : trl::L("不允许发送发现信标"));
             }
-            case NW_2026_BeaconItemType::TIME_SLOT_ALLOC: {  // 时隙分配条目(表34 + 表35/36/37)
-                add_fields(grp.children, it, 0, kTsaHeadSpec, kTsaHeadSpecN, abs0);
-                annotate_unit(grp.children, "BeaconSlotLen", QStringLiteral("00us"));
-                annotate_unit(grp.children, "CSMASlotSize", QStringLiteral("0ms"));
-                annotate_unit(grp.children, "TDMASlotLen", QStringLiteral("00us"));
-                annotate_unit(grp.children, "BeaconPeriodLen", QStringLiteral("00us"));
-                const int noncco = (int)get_bits(it, 0, 0, 8);
-                const int csma   = (int)get_bits(it, 2, 0, 8);
-                const int bind   = (int)get_bits(it, 7, 0, 8);
-                int o = 24;  // 固定头 24B(byte0-23),可变长区从 byte24 起
-                // 非中央信标信息(2B/条,表35):TEI 12b + 信标类型 1b + 保留 3b
-                if (noncco > 0) {
-                    auto& ng = group(grp.children, QStringLiteral("NonCCOBeaconInfo [%1]").arg(noncco));
-                    for (int i = 0; i < noncco && o + 2 <= it.size(); ++i) {
-                        auto& sg = group(ng.children, QStringLiteral("NonCCO[%1] (2B)").arg(i), QString());
-                        const quint16 tei = (quint16)get_bits(it, o, 0, 12);
-                        const quint8 bt  = (quint8)get_bits(it, o + 1, 4, 1);
-                        slot_leaf(sg.children, QStringLiteral("TEI [12b]"),
-                                  QString::number(tei), abs0 + o, 2);
-                        QString bt_desc;
-                        switch (bt) {
-                            case 0: bt_desc = trl::L("发现信标"); break;
-                            case 1: bt_desc = trl::L("代理信标"); break;
-                            default: break;  // 信标类型为 1 位字段,仅 0/1,default 不可达
+        }
+
+        // 信标管理信息(表29):标准信标 gb[6 : gb.size()-5],精简信标(表154)固定头 12B,
+        // 管理区自 byte12 起(仅含 0x0E 条目);首字节条目数,随后 头+长度+内容
+        const int mgmt_start = reduce_beacon ? 12 : 6;
+        const int mgmt_end   = gb.size() - 5;  // BPCS 起点
+        if (mgmt_end > mgmt_start + 1) {
+            const quint8 item_num = (quint8)gb[mgmt_start];
+            auto& mg = group(root.children, QStringLiteral("Beacon Mgmt Info"));
+            MsduFieldNode in;
+            in.name      = QStringLiteral("ItemNum [8b]");
+            in.value     = QString::number(item_num);
+            in.rel_start = mgmt_start;
+            in.rel_len   = 1;
+            mg.children.append(in);
+
+            int pos = mgmt_start + 1;
+            for (int n = 0; n < item_num && pos < mgmt_end; ++n) {
+                const int head_abs = pos;
+                const quint8 head = (quint8)gb[pos++];
+                const NW_2026_BeaconItemType head_type =
+                    static_cast<NW_2026_BeaconItemType>(head);
+                // 长度字段大小:时隙分配(0x02)用 2B,其余 1B(表31)
+                const int len_bytes =
+                    (head_type == NW_2026_BeaconItemType::TIME_SLOT_ALLOC
+                     || head_type == NW_2026_BeaconItemType::PROXY_ROLE) ? 2 : 1;
+                if (pos + len_bytes > mgmt_end) break;
+                quint32 len_raw = 0;
+                for (int k = 0; k < len_bytes; ++k)
+                    len_raw |= (quint32)(quint8)gb[pos + k] << (8 * k);
+                pos += len_bytes;
+                // 条目内容长:时隙分配 len-3(头1+长度2),其余 len-2(头1+长度1)
+                const int item_len = (head_type == NW_2026_BeaconItemType::TIME_SLOT_ALLOC)
+                                         ? int(len_raw) - 3 : int(len_raw) - 2;
+                if (item_len < 0 || pos + item_len > mgmt_end) break;
+                const QByteArray it = gb.mid(pos, item_len);
+                const int abs0 = pos;
+                pos += item_len;
+
+                auto& grp = group(mg.children,
+                    trl::L("Item[%1] %2 (%3B)").arg(n).arg(beacon_item_head_name(head)).arg(item_len));
+                MsduFieldNode hd;
+                hd.name      = QStringLiteral("ItemHead [8b]");
+                hd.value     = QStringLiteral("0x%1 - %2").arg(head, 2, 16, QChar('0'))
+                                   .arg(beacon_item_head_name(head));
+                hd.rel_start = head_abs;
+                hd.rel_len   = 1;
+                grp.children.append(hd);
+                MsduFieldNode ln;
+                ln.name      = (len_bytes == 2) ? QStringLiteral("ItemLen [16b]")
+                                                : QStringLiteral("ItemLen [8b]");
+                ln.value     = QString::number(len_raw);
+                ln.rel_start = head_abs + 1;
+                ln.rel_len   = len_bytes;
+                grp.children.append(ln);
+
+                switch (head_type) {
+                case NW_2026_BeaconItemType::STA_CAPABILITY: {  // 站点能力条目(SPLC 第4部分 表61)
+                    add_fields(grp.children, it, 0, kStaCapSpec, kStaCapSpecN, abs0);
+                    // 学习 TEI→SourceMAC(SPLC 第4部分 表61:TEI byte1 12b + SourceMAC byte4 48b;GW_2026 信标同型已学)
+                    {
+                        const quint16 tei = (quint16)get_bits(it, 1, 0, 12);
+                        const quint64 mac = get_bits(it, 4, 0, 48);
+                        if (tei != 0 && mac)
+                            out.tei_mac_pairs.append({tei, mac});
+                    }
+                    annotate_unit(grp.children, "LinkMinCommSuccessRate", QStringLiteral("%"));
+                    for (auto& ch : grp.children) {
+                        if (ch.name.startsWith(QStringLiteral("STALine"))) {
+                            const quint8 l = (quint8)get_bits(it, 0, 6, 2);
+                            ch.value = QStringLiteral("%1 - %2").arg(l).arg(line_name(l));
+                        } else if (ch.name.startsWith(QStringLiteral("Role"))) {
+                            const quint8 r = (quint8)get_bits(it, 2, 4, 4);
+                            ch.value = QStringLiteral("%1 - %2").arg(r).arg(role_name(r));
+                        } else if (ch.name.startsWith(QStringLiteral("BeaconUsageFlag"))) {
+                            const quint8 v = (quint8)get_bits(it, 3, 0, 8);
+                            ch.value = QStringLiteral("%1 - %2").arg(v).arg(
+                                v ? trl::L("使用信标评估信道") : trl::L("不使用信标评估信道"));
                         }
-                        slot_leaf(sg.children, QStringLiteral("Beacon Type [1b]"),
-                                  QStringLiteral("%1 - %2").arg(bt).arg(bt_desc),
-                                  abs0 + o + 1, 1);
-                        slot_leaf(sg.children, QStringLiteral("RSV [3b]"),
-                                  QString::number((quint8)get_bits(it, o + 1, 5, 3)),
-                                  abs0 + o + 1, 1);
-                        o += 2;
                     }
+                    break;
                 }
-                // CSMA 时隙信息(4B/条,表36):CSMA 时隙长度 24b + 相线 8b
-                if (csma > 0) {
-                    auto& cg = group(grp.children, QStringLiteral("CSMASlotInfo [%1]").arg(csma));
-                    for (int i = 0; i < csma && o + 4 <= it.size(); ++i) {
-                        auto& sg = group(cg.children, QStringLiteral("CSMA[%1] (4B)").arg(i), QString());
-                        const quint32 len = (quint32)get_bits(it, o, 0, 24);
-                        const quint8 ln  = (quint8)get_bits(it, o + 3, 0, 8);
-                        slot_leaf(sg.children, QStringLiteral("CSMA Slot Len [24b]"),
-                                  QStringLiteral("%1 x100us").arg(len), abs0 + o, 3);
-                        slot_leaf(sg.children, QStringLiteral("Line [8b]"),
-                                  QStringLiteral("%1 - %2").arg(ln).arg(line_name(ln)),
-                                  abs0 + o + 3, 1);
-                        o += 4;
+                case NW_2026_BeaconItemType::TIME_SLOT_ALLOC: {  // 时隙分配条目(表34 + 表35/36/37)
+                    add_fields(grp.children, it, 0, kTsaHeadSpec, kTsaHeadSpecN, abs0);
+                    annotate_unit(grp.children, "BeaconSlotLen", QStringLiteral("00us"));
+                    annotate_unit(grp.children, "CSMASlotSize", QStringLiteral("0ms"));
+                    annotate_unit(grp.children, "TDMASlotLen", QStringLiteral("00us"));
+                    annotate_unit(grp.children, "BeaconPeriodLen", QStringLiteral("00us"));
+                    const int noncco = (int)get_bits(it, 0, 0, 8);
+                    const int csma   = (int)get_bits(it, 2, 0, 8);
+                    const int bind   = (int)get_bits(it, 7, 0, 8);
+                    int o = 24;  // 固定头 24B(byte0-23),可变长区从 byte24 起
+                    // 非中央信标信息(2B/条,表35):TEI 12b + 信标类型 1b + 保留 3b
+                    if (noncco > 0) {
+                        auto& ng = group(grp.children, QStringLiteral("NonCCOBeaconInfo [%1]").arg(noncco));
+                        for (int i = 0; i < noncco && o + 2 <= it.size(); ++i) {
+                            auto& sg = group(ng.children, QStringLiteral("NonCCO[%1] (2B)").arg(i), QString());
+                            const quint16 tei = (quint16)get_bits(it, o, 0, 12);
+                            const quint8 bt  = (quint8)get_bits(it, o + 1, 4, 1);
+                            slot_leaf(sg.children, QStringLiteral("TEI [12b]"),
+                                      QString::number(tei), abs0 + o, 2);
+                            QString bt_desc;
+                            switch (bt) {
+                                case 0: bt_desc = trl::L("发现信标"); break;
+                                case 1: bt_desc = trl::L("代理信标"); break;
+                                default: break;  // 信标类型为 1 位字段,仅 0/1,default 不可达
+                            }
+                            slot_leaf(sg.children, QStringLiteral("Beacon Type [1b]"),
+                                      QStringLiteral("%1 - %2").arg(bt).arg(bt_desc),
+                                      abs0 + o + 1, 1);
+                            slot_leaf(sg.children, QStringLiteral("RSV [3b]"),
+                                      QString::number((quint8)get_bits(it, o + 1, 5, 3)),
+                                      abs0 + o + 1, 1);
+                            o += 2;
+                        }
                     }
-                }
-                // 绑定 CSMA 时隙信息(4B/条,表37):绑定长度 24b + 相线 8b
-                if (bind > 0) {
-                    auto& bg = group(grp.children, QStringLiteral("BindingCSMASlotInfo [%1]").arg(bind));
-                    for (int i = 0; i < bind && o + 4 <= it.size(); ++i) {
-                        auto& sg = group(bg.children, QStringLiteral("Binding[%1] (4B)").arg(i), QString());
-                        const quint32 len = (quint32)get_bits(it, o, 0, 24);
-                        const quint8 ln  = (quint8)get_bits(it, o + 3, 0, 8);
-                        slot_leaf(sg.children, QStringLiteral("Binding Slot Len [24b]"),
-                                  QStringLiteral("%1 x100us").arg(len), abs0 + o, 3);
-                        slot_leaf(sg.children, QStringLiteral("Line [8b]"),
-                                  QStringLiteral("%1 - %2").arg(ln).arg(line_name(ln)),
-                                  abs0 + o + 3, 1);
-                        o += 4;
+                    // CSMA 时隙信息(4B/条,表36):CSMA 时隙长度 24b + 相线 8b
+                    if (csma > 0) {
+                        auto& cg = group(grp.children, QStringLiteral("CSMASlotInfo [%1]").arg(csma));
+                        for (int i = 0; i < csma && o + 4 <= it.size(); ++i) {
+                            auto& sg = group(cg.children, QStringLiteral("CSMA[%1] (4B)").arg(i), QString());
+                            const quint32 len = (quint32)get_bits(it, o, 0, 24);
+                            const quint8 ln  = (quint8)get_bits(it, o + 3, 0, 8);
+                            slot_leaf(sg.children, QStringLiteral("CSMA Slot Len [24b]"),
+                                      QStringLiteral("%1 x100us").arg(len), abs0 + o, 3);
+                            slot_leaf(sg.children, QStringLiteral("Line [8b]"),
+                                      QStringLiteral("%1 - %2").arg(ln).arg(line_name(ln)),
+                                      abs0 + o + 3, 1);
+                            o += 4;
+                        }
                     }
-                }
-                break;
-            }
-            case NW_2026_BeaconItemType::ROUTE_PARAM: {  // 路由参数条目(表38)
-                add_fields(grp.children, it, 0, kRouteParamSpec, kRouteParamSpecN, abs0);
-                annotate_unit(grp.children, "RoutePeriod", QStringLiteral("s"));
-                annotate_unit(grp.children, "NextRouteEstTime", QStringLiteral("s"));
-                break;
-            }
-            case NW_2026_BeaconItemType::BAND_CHANGE: {  // 频段变更条目(表39)
-                add_fields(grp.children, it, 0, kBandChangeSpec, kBandChangeSpecN, abs0);
-                annotate_unit(grp.children, "SwitchRemainTime", QStringLiteral("ms"));
-                for (auto& ch : grp.children) {
-                    if (ch.name.startsWith(QStringLiteral("TargetBand"))) {
-                        const quint8 b = (quint8)get_bits(it, 0, 0, 8);
-                        ch.value = QStringLiteral("%1 - %2").arg(b).arg(
-                            b <= 2 ? QStringLiteral("Band %1").arg(b) : trl::L("保留"));
+                    // 绑定 CSMA 时隙信息(4B/条,表37):绑定长度 24b + 相线 8b
+                    if (bind > 0) {
+                        auto& bg = group(grp.children, QStringLiteral("BindingCSMASlotInfo [%1]").arg(bind));
+                        for (int i = 0; i < bind && o + 4 <= it.size(); ++i) {
+                            auto& sg = group(bg.children, QStringLiteral("Binding[%1] (4B)").arg(i), QString());
+                            const quint32 len = (quint32)get_bits(it, o, 0, 24);
+                            const quint8 ln  = (quint8)get_bits(it, o + 3, 0, 8);
+                            slot_leaf(sg.children, QStringLiteral("Binding Slot Len [24b]"),
+                                      QStringLiteral("%1 x100us").arg(len), abs0 + o, 3);
+                            slot_leaf(sg.children, QStringLiteral("Line [8b]"),
+                                      QStringLiteral("%1 - %2").arg(ln).arg(line_name(ln)),
+                                      abs0 + o + 3, 1);
+                            o += 4;
+                        }
                     }
+                    break;
                 }
-                break;
-            }
-            case NW_2026_BeaconItemType::CALENDAR_SYNC: {  // 万年历同步条目(表40)
-                add_fields(grp.children, it, 0, kCalendarSyncSpec, kCalendarSyncSpecN, abs0);
-                for (auto& ch : grp.children) {
-                    if (ch.name.startsWith(QStringLiteral("CCOCalendarTime"))) {
-                        ch.value += trl::L(" s (自 2000-01-01 00:00:00 起)");
-                    } else if (ch.name.startsWith(QStringLiteral("CCOCalendarNTB"))) {
-                        ch.value += trl::L(" (40ns/tick)");
+                case NW_2026_BeaconItemType::ROUTE_PARAM: {  // 路由参数条目(表38)
+                    add_fields(grp.children, it, 0, kRouteParamSpec, kRouteParamSpecN, abs0);
+                    annotate_unit(grp.children, "RoutePeriod", QStringLiteral("s"));
+                    annotate_unit(grp.children, "NextRouteEstTime", QStringLiteral("s"));
+                    break;
+                }
+                case NW_2026_BeaconItemType::BAND_CHANGE: {  // 频段变更条目(表39)
+                    add_fields(grp.children, it, 0, kBandChangeSpec, kBandChangeSpecN, abs0);
+                    annotate_unit(grp.children, "SwitchRemainTime", QStringLiteral("ms"));
+                    for (auto& ch : grp.children) {
+                        if (ch.name.startsWith(QStringLiteral("TargetBand"))) {
+                            const quint8 b = (quint8)get_bits(it, 0, 0, 8);
+                            ch.value = QStringLiteral("%1 - %2").arg(b).arg(
+                                b <= 2 ? QStringLiteral("Band %1").arg(b) : trl::L("保留"));
+                        }
                     }
+                    break;
                 }
-                break;
-            }
-            case NW_2026_BeaconItemType::BAND_PROBE: {  // 频段探测条目(附录B 表B-1)
-                add_fields(grp.children, it, 0, kBandProbeSpec, kBandProbeSpecN, abs0);
-                for (auto& ch : grp.children) {
-                    if (ch.name.startsWith(QStringLiteral("ProbeBand"))) {
-                        const quint8 b = (quint8)get_bits(it, 0, 0, 8);
-                        ch.value = QStringLiteral("%1 - %2").arg(b).arg(
-                            b == 1 ? QStringLiteral("Band 1") : trl::L("保留"));
-                    } else if (ch.name.startsWith(QStringLiteral("BindCSMASlotLID"))) {
-                        ch.value += trl::L(" (固定77)");
+                case NW_2026_BeaconItemType::CALENDAR_SYNC: {  // 万年历同步条目(表40)
+                    add_fields(grp.children, it, 0, kCalendarSyncSpec, kCalendarSyncSpecN, abs0);
+                    for (auto& ch : grp.children) {
+                        if (ch.name.startsWith(QStringLiteral("CCOCalendarTime"))) {
+                            ch.value += trl::L(" s (自 2000-01-01 00:00:00 起)");
+                        } else if (ch.name.startsWith(QStringLiteral("CCOCalendarNTB"))) {
+                            ch.value += trl::L(" (40ns/tick)");
+                        }
                     }
+                    break;
                 }
-                break;
-            }
-            case NW_2026_BeaconItemType::ROUTE_PARAM_RF: {  // 无线路由参数条目(坐标同第2部分表152)
-                add_fields(grp.children, it, 0, kRfRouteParamSpec, kRfRouteParamSpecN, abs0);
-                annotate_unit(grp.children, "RFDiscoverPeriod", QStringLiteral("s"));
-                annotate_unit(grp.children, "RFAgingCycles", trl::L(" 周期"));
-                break;
-            }
-            case NW_2026_BeaconItemType::RF_CHANNEL_CHANGE: {  // 无线信道变更条目(坐标同第2部分表153)
-                add_fields(grp.children, it, 0, kRfChannelChangeSpec, kRfChannelChangeSpecN, abs0);
-                annotate_unit(grp.children, "SwitchRemainTime", QStringLiteral("ms"));
-                break;
-            }
-            case NW_2026_BeaconItemType::SIMPLE_STA_SLOT: {  // 精简信标站点信息及时隙条目(坐标同 BPLC 第2部分 表155)
-                add_fields(grp.children, it, 0, kLiteStaSlotSpec, kLiteStaSlotSpecN, abs0);
-                // 学习 TEI→BeaconSTAMAC(BPLC 第2部分 表155:TEI byte0 12b + BeaconSTAMAC byte4 48b;GW_2026 信标同型已学)
-                {
-                    const quint16 tei = (quint16)get_bits(it, 0, 0, 12);
-                    const quint64 mac = get_bits(it, 4, 0, 48);
-                    if (tei != 0 && mac)
-                        out.tei_mac_pairs.append({tei, mac});
-                }
-                annotate_unit(grp.children, "CSMASlotLen", QStringLiteral("ms"));
-                for (auto& ch : grp.children) {
-                    if (ch.name.startsWith(QStringLiteral("Role"))) {
-                        const quint8 r = (quint8)get_bits(it, 3, 0, 4);
-                        ch.value = QStringLiteral("%1 - %2").arg(r).arg(role_name(r));
-                    } else if (ch.name.startsWith(QStringLiteral("CarrierBand"))) {
-                        const quint8 b = (quint8)get_bits(it, 8, 4, 2);
-                        ch.value = QStringLiteral("%1 - %2").arg(b).arg(lite_band_name(b));
+                case NW_2026_BeaconItemType::BAND_PROBE: {  // 频段探测条目(附录B 表B-1)
+                    add_fields(grp.children, it, 0, kBandProbeSpec, kBandProbeSpecN, abs0);
+                    for (auto& ch : grp.children) {
+                        if (ch.name.startsWith(QStringLiteral("ProbeBand"))) {
+                            const quint8 b = (quint8)get_bits(it, 0, 0, 8);
+                            ch.value = QStringLiteral("%1 - %2").arg(b).arg(
+                                b == 1 ? QStringLiteral("Band 1") : trl::L("保留"));
+                        } else if (ch.name.startsWith(QStringLiteral("BindCSMASlotLID"))) {
+                            ch.value += trl::L(" (固定77)");
+                        }
                     }
+                    break;
                 }
-                break;
-            }
-            case NW_2026_BeaconItemType::BEACON_MECH_SWITCH: {  // 信标机制切换条目(表71,内容 5B)
-                add_fields(grp.children, it, 0, kBeaconMechSwitchSpec, kBeaconMechSwitchSpecN, abs0);
-                for (auto& ch : grp.children) {
-                    if (ch.name.startsWith(QStringLiteral("MechID"))) {
-                        const quint8 m = (quint8)it[0];
-                        ch.value = (m == 0) ? QStringLiteral("0 - %1").arg(trl::L("集中信标机制"))
-                                 : (m == 1) ? QStringLiteral("1 - %1").arg(trl::L("分散信标机制"))
-                                            : QStringLiteral("%1 - %2").arg(m).arg(trl::L("保留"));
-                    } else if (ch.name.startsWith(QStringLiteral("SwitchNTB"))) {
-                        ch.value += QStringLiteral(" (NTB)");
+                case NW_2026_BeaconItemType::ROUTE_PARAM_RF: {  // 无线路由参数条目(坐标同第2部分表152)
+                    add_fields(grp.children, it, 0, kRfRouteParamSpec, kRfRouteParamSpecN, abs0);
+                    annotate_unit(grp.children, "RFDiscoverPeriod", QStringLiteral("s"));
+                    annotate_unit(grp.children, "RFAgingCycles", trl::L(" 周期"));
+                    break;
+                }
+                case NW_2026_BeaconItemType::RF_CHANNEL_CHANGE: {  // 无线信道变更条目(坐标同第2部分表153)
+                    add_fields(grp.children, it, 0, kRfChannelChangeSpec, kRfChannelChangeSpecN, abs0);
+                    annotate_unit(grp.children, "SwitchRemainTime", QStringLiteral("ms"));
+                    break;
+                }
+                case NW_2026_BeaconItemType::SIMPLE_STA_SLOT: {  // 精简信标站点信息及时隙条目(坐标同 BPLC 第2部分 表155)
+                    add_fields(grp.children, it, 0, kLiteStaSlotSpec, kLiteStaSlotSpecN, abs0);
+                    // 学习 TEI→BeaconSTAMAC(BPLC 第2部分 表155:TEI byte0 12b + BeaconSTAMAC byte4 48b;GW_2026 信标同型已学)
+                    {
+                        const quint16 tei = (quint16)get_bits(it, 0, 0, 12);
+                        const quint64 mac = get_bits(it, 4, 0, 48);
+                        if (tei != 0 && mac)
+                            out.tei_mac_pairs.append({tei, mac});
                     }
+                    annotate_unit(grp.children, "CSMASlotLen", QStringLiteral("ms"));
+                    for (auto& ch : grp.children) {
+                        if (ch.name.startsWith(QStringLiteral("Role"))) {
+                            const quint8 r = (quint8)get_bits(it, 3, 0, 4);
+                            ch.value = QStringLiteral("%1 - %2").arg(r).arg(role_name(r));
+                        } else if (ch.name.startsWith(QStringLiteral("CarrierBand"))) {
+                            const quint8 b = (quint8)get_bits(it, 8, 4, 2);
+                            ch.value = QStringLiteral("%1 - %2").arg(b).arg(lite_band_name(b));
+                        }
+                    }
+                    break;
                 }
-                break;
-            }
-            case NW_2026_BeaconItemType::PROXY_ROLE: {  // 代理角色条目(表72,长度字段 2B,可变长)
-                // 内容:N×12b 代理节点 TEI 连续位流;代理站点个数为奇数时末尾 4b 保留对齐
-                const int content_bits = it.size() * 8;
-                int n = content_bits / 12;
-                const bool odd_pad = (content_bits % 12) != 0;
-                if (odd_pad) n = (content_bits - 4) / 12;
-                for (int i = 0; i < n; ++i) {
-                    auto& pg = group(grp.children, QStringLiteral("ProxyTEI[%1]").arg(i));
-                    MsduFieldNode t;
-                    t.name  = QStringLiteral("TEI [12b]");
-                    // get_bits 签名 (data, byte_off, bit_off, bits):12b 跨 nibble 须换算字节/位偏移
-                    t.value = QString::number((quint16)get_bits(it, (i * 12) / 8, (i * 12) % 8, 12));
-                    t.rel_start = abs0 + (i * 12) / 8;
-                    t.rel_len   = ((i * 12) % 8 + 12 + 7) / 8;
-                    pg.children.append(t);
-                    pg.rel_start = t.rel_start;
-                    pg.rel_len   = t.rel_len;
+                case NW_2026_BeaconItemType::BEACON_MECH_SWITCH: {  // 信标机制切换条目(表71,内容 5B)
+                    add_fields(grp.children, it, 0, kBeaconMechSwitchSpec, kBeaconMechSwitchSpecN, abs0);
+                    for (auto& ch : grp.children) {
+                        if (ch.name.startsWith(QStringLiteral("MechID"))) {
+                            const quint8 m = (quint8)it[0];
+                            ch.value = (m == 0) ? QStringLiteral("0 - %1").arg(trl::L("集中信标机制"))
+                                     : (m == 1) ? QStringLiteral("1 - %1").arg(trl::L("分散信标机制"))
+                                                : QStringLiteral("%1 - %2").arg(m).arg(trl::L("保留"));
+                        } else if (ch.name.startsWith(QStringLiteral("SwitchNTB"))) {
+                            ch.value += QStringLiteral(" (NTB)");
+                        }
+                    }
+                    break;
                 }
-                if (odd_pad) {
-                    MsduFieldNode r;
-                    r.name  = QStringLiteral("RSV [4b]");
-                    r.value = QString::number((quint8)get_bits(it, (n * 12) / 8, (n * 12) % 8, 4));
-                    r.rel_start = abs0 + (n * 12) / 8;
-                    r.rel_len   = 1;
-                    grp.children.append(r);
+                case NW_2026_BeaconItemType::PROXY_ROLE: {  // 代理角色条目(表72,长度字段 2B,可变长)
+                    // 内容:N×12b 代理节点 TEI 连续位流;代理站点个数为奇数时末尾 4b 保留对齐
+                    const int content_bits = it.size() * 8;
+                    int n = content_bits / 12;
+                    const bool odd_pad = (content_bits % 12) != 0;
+                    if (odd_pad) n = (content_bits - 4) / 12;
+                    for (int i = 0; i < n; ++i) {
+                        auto& pg = group(grp.children, QStringLiteral("ProxyTEI[%1]").arg(i));
+                        MsduFieldNode t;
+                        t.name  = QStringLiteral("TEI [12b]");
+                        // get_bits 签名 (data, byte_off, bit_off, bits):12b 跨 nibble 须换算字节/位偏移
+                        t.value = QString::number((quint16)get_bits(it, (i * 12) / 8, (i * 12) % 8, 12));
+                        t.rel_start = abs0 + (i * 12) / 8;
+                        t.rel_len   = ((i * 12) % 8 + 12 + 7) / 8;
+                        pg.children.append(t);
+                        pg.rel_start = t.rel_start;
+                        pg.rel_len   = t.rel_len;
+                    }
+                    if (odd_pad) {
+                        MsduFieldNode r;
+                        r.name  = QStringLiteral("RSV [4b]");
+                        r.value = QString::number((quint8)get_bits(it, (n * 12) / 8, (n * 12) % 8, 4));
+                        r.rel_start = abs0 + (n * 12) / 8;
+                        r.rel_len   = 1;
+                        grp.children.append(r);
+                    }
+                    break;
                 }
-                break;
+                default: {  // 厂家自定义/保留:内容 hex
+                    MsduFieldNode body;
+                    body.name      = QStringLiteral("Content [%1B]").arg(item_len);
+                    body.value     = QString::fromLatin1(it.toHex(' ').toUpper());
+                    body.rel_start = abs0;
+                    body.rel_len   = item_len;
+                    grp.children.append(body);
+                    break;
+                }
+                }
             }
-            default: {  // 厂家自定义/保留:内容 hex
-                MsduFieldNode body;
-                body.name      = QStringLiteral("Content [%1B]").arg(item_len);
-                body.value     = QString::fromLatin1(it.toHex(' ').toUpper());
-                body.rel_start = abs0;
-                body.rel_len   = item_len;
-                grp.children.append(body);
-                break;
-            }
-            }
-        }
 
-        // 管理条目之后的填充区(条目消费终点 pos 到 BPCS 前):正常全 0x00,
-        // 非零时展示前 8B 便于发现未识别条目/异常。
-        if (pos < mgmt_end) {
-            const int pad_len = mgmt_end - pos;
-            bool all_zero = true;
-            for (int k = pos; k < mgmt_end && all_zero; ++k)
-                all_zero = (gb[k] == 0);
-            MsduFieldNode pad;
-            pad.name = QStringLiteral("PB Padding");
-            pad.value = all_zero
-                ? QStringLiteral("%1 B (0x00 fill)").arg(pad_len)
-                : trl::L("%1 B (含非 0x00: %2 ...)")
-                      .arg(pad_len)
-                      .arg(QString::fromLatin1(gb.mid(pos, qMin(pad_len, 8)).toHex(' ')));
-            pad.rel_start = pos;
-            pad.rel_len   = pad_len;
-            root.children.append(pad);
+            // 管理条目之后的填充区(条目消费终点 pos 到 BPCS 前):正常全 0x00,
+            // 非零时展示前 8B 便于发现未识别条目/异常。
+            if (pos < mgmt_end) {
+                const int pad_len = mgmt_end - pos;
+                bool all_zero = true;
+                for (int k = pos; k < mgmt_end && all_zero; ++k)
+                    all_zero = (gb[k] == 0);
+                MsduFieldNode pad;
+                pad.name = QStringLiteral("PB Padding");
+                pad.value = all_zero
+                    ? QStringLiteral("%1 B (0x00 fill)").arg(pad_len)
+                    : trl::L("%1 B (含非 0x00: %2 ...)")
+                          .arg(pad_len)
+                          .arg(QString::fromLatin1(gb.mid(pos, qMin(pad_len, 8)).toHex(' ')));
+                pad.rel_start = pos;
+                pad.rel_len   = pad_len;
+                root.children.append(pad);
+            }
         }
     }
 

@@ -916,6 +916,50 @@ f.app_packet_sn = ProtoField.uint16 ("nw_2021.app.packet_sn", T("帧序号", "Pa
 f.app_packet_len = ProtoField.uint16 ("nw_2021.app.packet_len", T("帧长(字节)", "Packet Length (bytes)"), base.DEC)
 f.app_payload = ProtoField.bytes ("nw_2021.app.payload", T("应用层载荷(APP Data)", "Application Payload (APP Data)"), base.NONE)
 
+-- 应用层业务数据单元(透传家族,SPLC 第5部分 表12-16/22-26/90/91)+ 内嵌 645/698 帧校验
+-- 与 Qt nw_2021_msdu_parser.cpp parse_app/parse_app_transparent/parse_dl6xx 同口径
+f.app_sdu          = ProtoField.string("nw_2021.app.sdu",         T("业务数据单元", "Service Data Unit"))
+f.app_fwd_src      = ProtoField.string("nw_2021.app.fwd.src",     T("源地址", "Source Address"))
+f.app_fwd_dst      = ProtoField.string("nw_2021.app.fwd.dst",     T("目的地址", "Destination Address"))
+f.app_fwd_timeout  = ProtoField.string("nw_2021.app.fwd.tmo",     T("设备超时时间(×100ms)", "Device Timeout (x100ms)"))
+f.app_fwd_rsv      = ProtoField.string("nw_2021.app.fwd.rsv",     T("保留", "Reserved"))
+f.app_fwd_len      = ProtoField.string("nw_2021.app.fwd.len",     T("转发数据长度", "Forward Data Length"))
+f.app_biz_code     = ProtoField.string("nw_2021.app.biz_code",    T("业务代码(表15)", "Business Code (Table 15)"))
+f.app_intv         = ProtoField.string("nw_2021.app.intv",        T("报文间间隔(×10ms)", "Message Interval (x10ms)"))
+f.app_cfg          = ProtoField.string("nw_2021.app.cfg",         T("配置字", "Config Word"))
+f.app_resp_state   = ProtoField.string("nw_2021.app.resp_state",  T("应答状态", "Response State"))
+f.app_list_len     = ProtoField.string("nw_2021.app.list_len",    T("报文列表对象长度", "Message List Length"))
+f.app_list         = ProtoField.string("nw_2021.app.list",        T("报文列表对象(表23)", "Message List Object (Table 23)"))
+f.app_msg_cnt      = ProtoField.string("nw_2021.app.msg_cnt",     T("报文条数", "Message Count"))
+f.app_msg_len      = ProtoField.string("nw_2021.app.msg_len",     T("报文长度", "Message Length"))
+f.app_msg_data     = ProtoField.bytes ("nw_2021.app.msg_data",    T("报文内容", "Message Data"), base.NONE)
+f.app_reader_pt    = ProtoField.string("nw_2021.app.reader.pt",   T("协议类型", "Protocol Type"))
+f.app_reader_seq   = ProtoField.string("nw_2021.app.reader.seq",  T("序号", "Sequence"))
+f.app_reader_baud  = ProtoField.string("nw_2021.app.reader.baud", T("串口波特率", "UART Baud Rate"))
+f.app_reader_start = ProtoField.string("nw_2021.app.reader.start", T("启动标志", "Start Flag"))
+f.app_dl645        = ProtoField.string("nw_2021.app.dl645",       T("DL/T 645-2007 帧", "DL/T 645-2007 Frame"))
+f.app_dl645_fe     = ProtoField.string("nw_2021.app.dl645.fe",    T("前导符号 FE", "Preamble FE"))
+f.app_dl645_s68    = ProtoField.string("nw_2021.app.dl645.s68",   T("起始符 68H", "Start Symbol 68H"))
+f.app_dl645_addr   = ProtoField.bytes ("nw_2021.app.dl645.addr",  T("表地址 A0-A5(BCD 低字节在前)", "Meter Address A0-A5"), base.NONE)
+f.app_dl645_ctrl   = ProtoField.string("nw_2021.app.dl645.ctrl",  T("控制码 C", "Control Code C"))
+f.app_dl645_len    = ProtoField.string("nw_2021.app.dl645.len",   T("数据长度 L", "Data Length L"))
+f.app_dl645_data   = ProtoField.bytes ("nw_2021.app.dl645.data",  T("数据域 DATA", "DATA"), base.NONE)
+f.app_dl645_cs     = ProtoField.string("nw_2021.app.dl645.cs",    T("校验和 CS", "Checksum CS"))
+f.app_dl645_end    = ProtoField.string("nw_2021.app.dl645.end",   T("结束符 16H", "End Symbol 16H"))
+f.app_dl698        = ProtoField.string("nw_2021.app.dl698",       T("DL/T 698.45-2017 帧", "DL/T 698.45-2017 Frame"))
+f.app_dl698_fe     = ProtoField.string("nw_2021.app.dl698.fe",    T("前导符号 FE", "Preamble FE"))
+f.app_dl698_s68    = ProtoField.string("nw_2021.app.dl698.s68",   T("起始符 68H", "Start Symbol 68H"))
+f.app_dl698_len    = ProtoField.string("nw_2021.app.dl698.len",   T("帧数据长度 L", "Frame Data Length L"))
+f.app_dl698_ctrl   = ProtoField.string("nw_2021.app.dl698.ctrl",  T("控制域 C", "Control Field C"))
+f.app_dl698_sa0    = ProtoField.string("nw_2021.app.dl698.sa0",   T("SA0", "SA0"))
+f.app_dl698_sa     = ProtoField.bytes ("nw_2021.app.dl698.sa",    T("服务器地址 SA", "Server Address SA"), base.NONE)
+f.app_dl698_ca     = ProtoField.string("nw_2021.app.dl698.ca",    T("客户机地址 CA", "Client Address CA"))
+f.app_dl698_hcs    = ProtoField.string("nw_2021.app.dl698.hcs",   T("帧头校验 HCS", "Header Check HCS"))
+f.app_dl698_apdu   = ProtoField.bytes ("nw_2021.app.dl698.apdu",  T("链路用户数据 APDU", "Link User Data APDU"), base.NONE)
+f.app_dl698_fcs    = ProtoField.string("nw_2021.app.dl698.fcs",   T("帧校验 FCS", "Frame Check FCS"))
+f.app_dl698_end    = ProtoField.string("nw_2021.app.dl698.end",   T("结束符 16H", "End Symbol 16H"))
+f.app_ext          = ProtoField.string("nw_2021.app.ext",         T("业务扩展域", "Extended Domain"))
+
 
 -- 媒介头 (串口混合采集 USER4/USER5 格式: [phr_mcs][option][channel][isRF], 之后纯 MPDU)
 f.media_phr_mcs = ProtoField.uint8 ("nw_2021.media.phr_mcs", T("PHR MCS", "PHR MCS"), base.HEX)
@@ -1019,6 +1063,15 @@ nw.fields = {
     f.app_ctrl_rsv0, f.app_ctrl_rsv1, f.app_ext_flag, f.app_respond_flag,
     f.app_start_flag, f.app_trans_dir, f.app_business_id, f.app_bid_desc,
     f.app_version, f.app_packet_sn, f.app_packet_len, f.app_payload,
+    f.app_sdu, f.app_fwd_src, f.app_fwd_dst, f.app_fwd_timeout, f.app_fwd_rsv,
+    f.app_fwd_len, f.app_biz_code, f.app_intv, f.app_cfg, f.app_resp_state,
+    f.app_list_len, f.app_list, f.app_msg_cnt, f.app_msg_len, f.app_msg_data,
+    f.app_reader_pt, f.app_reader_seq, f.app_reader_baud, f.app_reader_start,
+    f.app_dl645, f.app_dl645_fe, f.app_dl645_s68, f.app_dl645_addr, f.app_dl645_ctrl,
+    f.app_dl645_len, f.app_dl645_data, f.app_dl645_cs, f.app_dl645_end,
+    f.app_dl698, f.app_dl698_fe, f.app_dl698_s68, f.app_dl698_len, f.app_dl698_ctrl,
+    f.app_dl698_sa0, f.app_dl698_sa, f.app_dl698_ca, f.app_dl698_hcs,
+    f.app_dl698_apdu, f.app_dl698_fcs, f.app_dl698_end, f.app_ext,
     f.media_phr_mcs, f.media_option, f.media_channel, f.media_is_rf,
     f.col_orig_dst, f.col_orig_src,
     f.rf_mac, f.rf_seq, f.rf_ie_type, f.rf_ie_ltype, f.rf_ie_len,
@@ -1100,6 +1153,27 @@ local function view_slice(v, delta)
     })
     s.len = function() return v.len() - delta end
     if type(v) == "table" then s.body = v.body end   -- 真实 tvb 无 body(无需分段)
+    return s
+end
+
+-- 逻辑视图的定长子视图(delta 起、最长 len 字节):APP 体必须按 MSDU 帧头声明的
+-- msdu_len 裁剪, 否则块体视图会把 PB 块尾填充算进应用层载荷(帧长/645/698 校验失真).
+-- 真实 tvb 用 Range 子集; 视图按上限裁剪(delegate 原视图, 跨块逻辑不变).
+local function view_clamp(v, delta, len)
+    if type(v) ~= "table" then
+        return v(delta, math.min(len, v:len() - delta))
+    end
+    local avail = v.len() - delta
+    local n = math.min(len, avail)
+    local s = setmetatable({}, {
+        __call = function(_, off, l)
+            off = off or 0
+            if l == nil then l = n - off end
+            return v(off + delta, l)
+        end,
+    })
+    s.len = function() return n end
+    if type(v) == "table" then s.body = v.body end
     return s
 end
 
@@ -1945,6 +2019,420 @@ local function mme_body_sta_mac_tei(mmtype, tvb)
 end
 
 -- =========================================================================
+-- 应用层内嵌 DL/T 645-2007 / DL/T 698.45-2017 帧识别与校验(用户 2026-12 需求)
+-- 口径(帧级: 645 不深解数据标识, 698 不深解 APDU 对象; 与 Qt nw_2021_msdu_parser.cpp 同口径):
+--   · FE 前导 0~4 容忍(645-2007 帧格式; 698.45-2017 5.1.1 前导 FEH×4);
+--   · 645 签名 68H@0 且 68H@7, 698 次之(68H@0); 长度域声明 > 实际可用
+--     → 长度字段文本附非法原因 + expert error, 载荷按实际可用展示(高亮不越界);
+--   · 校验: 645 CS = 帧头 68H~DATA 末累加和模 256;
+--           698 HCS/FCS = CRC16-X25(698.45-2017 附录 A: HCS 覆盖帧长度+控制域+地址域,
+--           FCS 覆盖帧长度~链路用户数据末, 校验值低字节在前).
+-- =========================================================================
+
+-- CRC16-X25(poly=0x8408 反射, init=0xFFFF, xorout=0xFFFF; 698.45-2017 附录 A)
+local function crc16_x25(tvb, off, len)
+    local crc = 0xFFFF
+    for i = 0, len - 1 do
+        crc = bxor(crc, tvb(off + i, 1):uint())
+        for _ = 1, 8 do
+            if band(crc, 1) == 1 then
+                crc = bxor(math.floor(crc / 2), 0x8408)
+            else
+                crc = math.floor(crc / 2)
+            end
+        end
+    end
+    return bxor(crc, 0xFFFF)
+end
+
+-- 字节 hex 文本(空格分隔大写)
+local function hex_txt(tvb, off, len)
+    local t = {}
+    for i = 0, len - 1 do t[#t + 1] = string.format("%02X", tvb(off + i, 1):uint()) end
+    return table.concat(t, " ")
+end
+
+-- 长度非法文案(声明 > 实际可用)
+local function len_err_text(declared, actual)
+    return T(string.format(" - 非法:声明 %d 大于实际可用 %d(帧截断) [FAIL]", declared, actual),
+             string.format(" - Illegal: declared %d > actual %d (truncated) [FAIL]", declared, actual))
+end
+
+-- 业务代码释义(表15: 0x00 透传 645 报文 0x01 精准对时 0x02 负荷曲线采集与存储 0x12 模块监测)
+local function biz_code_name(code)
+    if code == 0x00 then return T("透传 645 报文", "DL/T 645 passthrough")
+    elseif code == 0x01 then return T("精准对时", "Precise Time Sync")
+    elseif code == 0x02 then return T("负荷曲线采集与存储", "Load Curve Collection & Storage")
+    elseif code == 0x12 then return T("模块监测", "Module Monitoring") end
+    return T("保留", "Reserved")
+end
+
+-- 载荷起点是否为 645/698 候选(FE 前导 0~4 后 68H)
+local function meter_frame_sig(tvb, off, endp)
+    local s, fe = off, 0
+    while s < endp and tvb(s, 1):uint() == 0xFE and fe < 4 do s = s + 1; fe = fe + 1 end
+    if s >= endp or tvb(s, 1):uint() ~= 0x68 then return false end
+    return (endp - s >= 10) or (endp - s >= 3)   -- 645(需 68H@7)/698 候选
+end
+
+-- 解析一帧 DL/T 645-2007; 返回下一帧起点(截断返回 endp, 未识别返回 0)
+local function dissect_dl645(tree, tvb, off, s, endp, problems)
+    local sz = endp - s
+    -- 先按数据长度域预算本帧范围: 组高亮只覆盖本帧(多帧串联/尾部填充不并入, 高亮不越界)
+    local dlen = tvb(s + 9, 1):uint()
+    local span = (dlen <= 200 and sz >= 12 + dlen) and (s + 12 + dlen) or endp
+    local g = tree:add(f.app_dl645, tvb(off, span - off), string.format("[%dB]", span - off))
+    if s > off then
+        g:add(f.app_dl645_fe, tvb(off, s - off),
+              T(string.format("前导 FE ×%d", s - off), string.format("Preamble FE x%d", s - off)))
+    end
+    g:add(f.app_dl645_s68, tvb(s, 1), "0x68")
+    g:add(f.app_dl645_addr, tvb(s + 1, 6))     -- A0~A5 BCD 低字节在前
+    g:add(f.app_dl645_s68, tvb(s + 7, 1), "0x68")
+    -- 控制码: D7 传送方向(0 主站命令/1 从站应答), D6 从站异常标志, 低 6 位功能码
+    local ctrl = tvb(s + 8, 1):uint()
+    local ctrl_desc = band(ctrl, 0x80) ~= 0 and T("从站应答帧", "Slave Response Frame")
+                                             or T("主站命令帧", "Master Command Frame")
+    if band(ctrl, 0x40) ~= 0 then ctrl_desc = ctrl_desc .. " " .. T("异常应答", "Exception Response") end
+    g:add(f.app_dl645_ctrl, tvb(s + 8, 1), string.format("0x%02X - %s", ctrl, ctrl_desc))
+    -- 数据域长度(1B, 645-2007 上限 200)
+    local tail_avail = sz - 10                     -- L 之后实际可用(DATA+CS+16H)
+    local len_bad = (dlen > 200) or (dlen + 2 > tail_avail)
+    local len_txt
+    if dlen > 200 then
+        len_txt = T(string.format("%d - 非法:超出规约上限 200 [FAIL]", dlen),
+                    string.format("%d - Illegal: exceeds the 200-byte limit [FAIL]", dlen))
+    elseif len_bad then
+        len_txt = string.format("%d", dlen) .. len_err_text(dlen, math.max(tail_avail - 2, 0))
+    else
+        len_txt = string.format("%d", dlen)
+    end
+    local len_item = g:add(f.app_dl645_len, tvb(s + 9, 1), len_txt)
+    if len_bad then
+        len_item:add_expert_info(PI_MALFORMED, PI_ERROR,
+            T("645 数据长度非法(超限/帧截断)", "645 DATA length illegal (over limit/truncated)"))
+        problems[#problems + 1] = T("645 Len 非法", "645 Len FAIL")
+    end
+    local data_len = math.min(dlen, math.max(tail_avail, 0))
+    if data_len > 0 then g:add(f.app_dl645_data, tvb(s + 10, data_len)) end
+    -- 校验和: 帧头 68H~DATA 末累加和模 256
+    if dlen <= 200 and tail_avail >= dlen + 1 then
+        local cs_stored = tvb(s + 10 + dlen, 1):uint()
+        local cs_calc = 0
+        for i = s, s + 9 + dlen do cs_calc = cs_calc + tvb(i, 1):uint() end
+        cs_calc = cs_calc % 256
+        local ok = (cs_stored == cs_calc)
+        local it = g:add(f.app_dl645_cs, tvb(s + 10 + dlen, 1),
+            ok and string.format("0x%02X OK", cs_stored)
+               or string.format("0x%02X FAIL(%s)", cs_stored,
+                    T(string.format("计算 0x%02X", cs_calc), string.format("computed 0x%02X", cs_calc))))
+        if not ok then
+            it:add_expert_info(PI_MALFORMED, PI_ERROR,
+                T("645 校验和不符", "645 checksum mismatch"))
+            problems[#problems + 1] = "645 CS FAIL"
+        end
+    end
+    if dlen <= 200 and tail_avail >= dlen + 2 then
+        local end_sym = tvb(s + 11 + dlen, 1):uint()
+        local it = g:add(f.app_dl645_end, tvb(s + 11 + dlen, 1),
+            end_sym == 0x16 and "0x16 OK"
+            or string.format("0x%02X FAIL(%s)", end_sym, T("应为 16H", "expected 16H")))
+        if end_sym ~= 0x16 then
+            it:add_expert_info(PI_MALFORMED, PI_ERROR,
+                T("645 结束符非法", "645 end symbol illegal"))
+            problems[#problems + 1] = "645 End FAIL"
+        end
+        return span                                    -- 完整帧
+    end
+    return span                                        -- 截断: 该帧之后不再识别
+end
+
+-- 解析一帧 DL/T 698.45-2017; 返回下一帧起点(截断返回 endp, 未识别返回 0)
+local function dissect_dl698(tree, tvb, off, s, endp, problems)
+    local sz = endp - s
+    -- 先按帧数据长度预算本帧范围: 组高亮只覆盖本帧(多帧串联/尾部填充不并入, 高亮不越界)
+    local len_known = (sz >= 3)
+    local lraw, fdlen = 0, 0
+    if len_known then
+        lraw = tvb(s + 1, 1):uint() + tvb(s + 2, 1):uint() * 256
+        fdlen = band(lraw, 0x3FFF)
+    end
+    local span = endp
+    if len_known and band(lraw, 0x8000) == 0 and fdlen <= sz - 2 then
+        span = s + 2 + fdlen
+    end
+    local g = tree:add(f.app_dl698, tvb(off, span - off), string.format("[%dB]", span - off))
+    if s > off then
+        g:add(f.app_dl698_fe, tvb(off, s - off),
+              T(string.format("前导 FE ×%d", s - off), string.format("Preamble FE x%d", s - off)))
+    end
+    g:add(f.app_dl698_s68, tvb(s, 1), "0x68")
+    if not len_known then return span end
+    local tail_avail = sz - 2
+    local len_bad = false
+    local len_txt
+    if band(lraw, 0x8000) ~= 0 then
+        len_txt = T(string.format("%d - 非法:bit15 保留位非零 [FAIL]", fdlen),
+                    string.format("%d - Illegal: reserved bit15 set [FAIL]", fdlen))
+        len_bad = true
+    elseif fdlen > tail_avail then
+        len_txt = T(string.format("%d - 非法:帧长 %d 大于实际可用 %d(帧截断) [FAIL]", fdlen, fdlen, tail_avail),
+                    string.format("%d - Illegal: frame length %d > actual %d (truncated) [FAIL]", fdlen, fdlen, tail_avail))
+        len_bad = true
+    else
+        len_txt = string.format("%d", fdlen)
+    end
+    if band(lraw, 0x4000) ~= 0 then
+        len_txt = len_txt .. T("(bit14 置位:2026 版千字节单位)", "(bit14 set: 2026-edition KB unit)")
+    end
+    local len_item = g:add(f.app_dl698_len, tvb(s + 1, 2), len_txt)
+    if len_bad then
+        len_item:add_expert_info(PI_MALFORMED, PI_ERROR,
+            T("698 帧长度非法(帧截断/保留位)", "698 frame length illegal (truncated/reserved)"))
+        problems[#problems + 1] = T("698 L 非法", "698 L FAIL")
+    end
+    -- 控制域(D7 DIR/D6 PRM/D5 分帧标识/D4 保留/D3 扰码 SC/D2-0 功能码)
+    if sz >= 4 then
+        local c = tvb(s + 3, 1):uint()
+        local fc = band(c, 0x07)
+        local fc_desc = (fc == 1) and T("链路管理", "Link Management")
+                     or (fc == 3) and T("用户数据", "User Data") or T("保留", "Reserved")
+        g:add(f.app_dl698_ctrl, tvb(s + 3, 1),
+              string.format(T("0x%02X (DIR=%d PRM=%d 分帧=%d SC=%d FC=%d %s)",
+                              "0x%02X (DIR=%d PRM=%d segmented=%d SC=%d FC=%d %s)"), c,
+                  band(c, 0x80) / 128, band(c, 0x40) / 64, band(c, 0x20) / 32,
+                  band(c, 0x08) / 8, fc, fc_desc))
+    end
+    -- 地址域: SA0(1B)+SA(n 字节)+CA(1B); SA0 低 4 位 = 地址字节数-1
+    local a_len = 0
+    if sz >= 5 then
+        local sa0 = tvb(s + 4, 1):uint()
+        local n = band(sa0, 0x0F) + 1
+        local typ = band(sa0, 0xC0) / 64
+        local type_desc = (typ == 0) and T("单地址", "Single Address")
+                       or (typ == 1) and T("通配地址", "Wildcard Address")
+                       or (typ == 2) and T("组地址", "Group Address") or T("广播地址", "Broadcast Address")
+        g:add(f.app_dl698_sa0, tvb(s + 4, 1),
+              string.format("0x%02X - %s, %s %d, %s %d", sa0, type_desc,
+                  T("逻辑", "logic"), band(sa0, 0x30) / 16, T("地址字节数", "address bytes"), n))
+        if s + 5 + n <= endp then
+            g:add(f.app_dl698_sa, tvb(s + 5, n))
+            if s + 5 + n < endp then
+                g:add(f.app_dl698_ca, tvb(s + 5 + n, 1),
+                      string.format("0x%02X", tvb(s + 5 + n, 1):uint()))
+                a_len = n + 2
+            end
+        end
+    end
+    -- HCS(2B 低字节在前): 覆盖帧长度+控制域+地址域; 链路用户数据长 = L-(2+1+A+2+2)
+    local apdu_off, apdu_decl = 0, -1
+    if a_len > 0 then
+        local hcs_off = s + 4 + a_len
+        if hcs_off + 2 <= endp then
+            local hcs_stored = tvb(hcs_off, 1):uint() + tvb(hcs_off + 1, 1):uint() * 256
+            local hcs_calc = crc16_x25(tvb, s + 1, 3 + a_len)
+            local ok = (hcs_stored == hcs_calc)
+            local it = g:add(f.app_dl698_hcs, tvb(hcs_off, 2),
+                ok and string.format("0x%04X OK", hcs_stored)
+                   or string.format("0x%04X FAIL(%s)", hcs_stored,
+                        T(string.format("计算 0x%04X", hcs_calc), string.format("computed 0x%04X", hcs_calc))))
+            if not ok then
+                it:add_expert_info(PI_MALFORMED, PI_ERROR,
+                    T("698 HCS 校验不符", "698 HCS mismatch"))
+                problems[#problems + 1] = "698 HCS FAIL"
+            end
+            apdu_off = hcs_off + 2
+            apdu_decl = fdlen - 7 - a_len
+            if apdu_decl < 0 then
+                len_item:append_text(T(string.format(" - 非法:L 小于帧头最小值 %d [FAIL]", 7 + a_len),
+                                       string.format(" - Illegal: L below header minimum %d [FAIL]", 7 + a_len)))
+                len_item:add_expert_info(PI_MALFORMED, PI_ERROR,
+                    T("698 L 与地址域不符", "698 L inconsistent with address field"))
+                problems[#problems + 1] = T("698 L 非法", "698 L FAIL")
+                len_bad = true
+            end
+        end
+    end
+    if apdu_off > 0 then
+        local apdu_avail = endp - apdu_off
+        local apdu_show = (apdu_decl < 0) and apdu_avail or math.min(apdu_decl, apdu_avail)
+        if apdu_show > 0 then g:add(f.app_dl698_apdu, tvb(apdu_off, apdu_show)) end
+    end
+    -- FCS(2B 低字节在前): 覆盖帧长度~链路用户数据末; 完整帧才校验
+    if a_len > 0 and apdu_decl >= 0 and not len_bad then
+        local fcs_off = apdu_off + apdu_decl
+        if fcs_off + 2 <= endp then
+            local fcs_stored = tvb(fcs_off, 1):uint() + tvb(fcs_off + 1, 1):uint() * 256
+            local fcs_calc = crc16_x25(tvb, s + 1, fcs_off - (s + 1))
+            local ok = (fcs_stored == fcs_calc)
+            local it = g:add(f.app_dl698_fcs, tvb(fcs_off, 2),
+                ok and string.format("0x%04X OK", fcs_stored)
+                   or string.format("0x%04X FAIL(%s)", fcs_stored,
+                        T(string.format("计算 0x%04X", fcs_calc), string.format("computed 0x%04X", fcs_calc))))
+            if not ok then
+                it:add_expert_info(PI_MALFORMED, PI_ERROR,
+                    T("698 FCS 校验不符", "698 FCS mismatch"))
+                problems[#problems + 1] = "698 FCS FAIL"
+            end
+            if fcs_off + 2 < endp then
+                local end_sym = tvb(fcs_off + 2, 1):uint()
+                local it2 = g:add(f.app_dl698_end, tvb(fcs_off + 2, 1),
+                    end_sym == 0x16 and "0x16 OK"
+                    or string.format("0x%02X FAIL(%s)", end_sym, T("应为 16H", "expected 16H")))
+                if end_sym ~= 0x16 then
+                    it2:add_expert_info(PI_MALFORMED, PI_ERROR,
+                        T("698 结束符非法", "698 end symbol illegal"))
+                    problems[#problems + 1] = "698 End FAIL"
+                end
+                return span                   -- 完整帧 = 68H + 帧数据长度 + 16H
+            end
+        end
+    end
+    return span
+end
+
+-- 识别并解析一帧 645/698(645 优先: FE 前导后 68H@0 且 68H@7)
+local function dissect_dl_meter_frame(tree, tvb, off, endp, problems)
+    local s, fe = off, 0
+    while s < endp and tvb(s, 1):uint() == 0xFE and fe < 4 do s = s + 1; fe = fe + 1 end
+    if s >= endp or tvb(s, 1):uint() ~= 0x68 then return 0 end
+    if endp - s >= 10 and tvb(s + 7, 1):uint() == 0x68 then
+        return dissect_dl645(tree, tvb, off, s, endp, problems)
+    end
+    if endp - s >= 3 then
+        return dissect_dl698(tree, tvb, off, s, endp, problems)
+    end
+    return 0
+end
+
+-- 连续识别多帧(上限 8 帧, 防病态载荷反复解析)
+local function dissect_dl_meter_stream(tree, tvb, off, endp, problems)
+    local p = off
+    for _ = 1, 8 do
+        if p >= endp then break end
+        local nxt = dissect_dl_meter_frame(tree, tvb, p, endp, problems)
+        if nxt == 0 or nxt <= p then break end
+        p = nxt
+    end
+end
+
+-- 透传类业务数据单元(表12/13/14/16/22/24/25/26/90/91)逐字段解析 + 载荷内 645/698
+local function dissect_app_sdu(tree, tvb, region_off, region_end, ptype, bid, dir, problems)
+    local hdr
+    if ptype == 1 and bid == 0x02 then
+        hdr = (dir == 0) and 18 or 17
+    elseif ptype == 4 and bid == 0x00 then
+        hdr = 4
+    elseif ptype == 4 and bid == 0x01 then
+        hdr = 12
+    else
+        hdr = 16
+    end
+    local du = tree:add(f.app_sdu, tvb(region_off, region_end - region_off),
+                        string.format("[%dB]", region_end - region_off))
+    if region_end - region_off < hdr then
+        du:add(f.app_fwd_rsv, tvb(region_off, region_end - region_off),
+               T("(字段截断)", "(Field Truncated)"))
+        return
+    end
+    if ptype == 4 and bid == 0x00 then
+        -- 表90 抄控器-CCO 协议: 协议类型+序号+报文长度
+        du:add(f.app_reader_pt, tvb(region_off, 1), string.format("0x%02X", tvb(region_off, 1):uint()))
+        du:add(f.app_reader_seq, tvb(region_off + 1, 1), string.format("%d", tvb(region_off + 1, 1):uint()))
+    elseif ptype == 4 and bid == 0x01 then
+        -- 表91 数据透传串口转发: 协议类型+启动标志+波特率+序号+保留(3B)+报文长度
+        local b0 = tvb(region_off, 1):uint()
+        local b1 = tvb(region_off + 1, 1):uint()
+        du:add(f.app_reader_pt, tvb(region_off, 1), string.format("0x%02X", b0))
+        du:add(f.app_reader_start, tvb(region_off + 1, 1), string.format("%d", band(b1, 0x01)))
+        du:add(f.app_fwd_rsv, tvb(region_off + 1, 1), string.format("0x%02X", band(b1, 0xFE)))
+        local baud = 0
+        for i = 0, 3 do baud = baud + tvb(region_off + 2 + i, 1):uint() * 2 ^ (8 * i) end
+        du:add(f.app_reader_baud, tvb(region_off + 2, 4), string.format("%d", baud))
+        du:add(f.app_reader_seq, tvb(region_off + 6, 1), string.format("%d", tvb(region_off + 6, 1):uint()))
+        du:add(f.app_fwd_rsv, tvb(region_off + 7, 3), hex_txt(tvb, region_off + 7, 3))
+    else
+        du:add(f.app_fwd_src, tvb(region_off, 6), mac_to_str(tvb, region_off))
+        du:add(f.app_fwd_dst, tvb(region_off + 6, 6), mac_to_str(tvb, region_off + 6))
+        if ptype == 1 and bid == 0x02 then
+            if dir == 0 then
+                du:add(f.app_cfg, tvb(region_off + 12, 1), string.format("0x%02X", tvb(region_off + 12, 1):uint()))
+                du:add(f.app_intv, tvb(region_off + 13, 1), string.format("%d", tvb(region_off + 13, 1):uint()))
+                du:add(f.app_fwd_timeout, tvb(region_off + 14, 1), string.format("%d", tvb(region_off + 14, 1):uint()))
+                du:add(f.app_fwd_rsv, tvb(region_off + 15, 1), string.format("0x%02X", tvb(region_off + 15, 1):uint()))
+            else
+                du:add(f.app_resp_state, tvb(region_off + 12, 1), string.format("%d", tvb(region_off + 12, 1):uint()))
+                du:add(f.app_fwd_rsv, tvb(region_off + 13, 2), hex_txt(tvb, region_off + 13, 2))
+            end
+        elseif ptype == 1 and bid == 0x01 then
+            local code = tvb(region_off + 13, 1):uint()
+            du:add(f.app_fwd_rsv, tvb(region_off + 12, 1), string.format("0x%02X", tvb(region_off + 12, 1):uint()))
+            du:add(f.app_biz_code, tvb(region_off + 13, 1),
+                   string.format("0x%02X - %s", code, biz_code_name(code)))
+        elseif dir == 0 then
+            du:add(f.app_fwd_timeout, tvb(region_off + 12, 1), string.format("%d", tvb(region_off + 12, 1):uint()))
+            du:add(f.app_fwd_rsv, tvb(region_off + 13, 1), string.format("0x%02X", tvb(region_off + 13, 1):uint()))
+        else
+            du:add(f.app_fwd_rsv, tvb(region_off + 12, 2), hex_txt(tvb, region_off + 12, 2))
+        end
+    end
+    -- 声明长度(转发数据/报文/报文列表对象) vs 实际可用
+    local declared = tvb(region_off + hdr - 2, 1):uint() + tvb(region_off + hdr - 1, 1):uint() * 256
+    local c_off = region_off + hdr
+    local c_avail = region_end - c_off
+    local len_item
+    if ptype == 4 then
+        len_item = du:add(f.app_msg_len, tvb(region_off + hdr - 2, 2), string.format("%d", declared))
+    elseif ptype == 1 and bid == 0x02 then
+        len_item = du:add(f.app_list_len, tvb(region_off + hdr - 2, 2), string.format("%d", declared))
+    else
+        len_item = du:add(f.app_fwd_len, tvb(region_off + hdr - 2, 2), string.format("%d", declared))
+    end
+    if declared > c_avail then
+        len_item:append_text(len_err_text(declared, c_avail))
+        len_item:add_expert_info(PI_MALFORMED, PI_ERROR,
+            T("声明长度大于实际可用", "Declared length exceeds actual data"))
+        problems[#problems + 1] = T("长度非法", "Len FAIL")
+    end
+    if ptype == 1 and bid == 0x02 then
+        -- 报文列表对象(表23): 报文条数 + n×[16b(低 12 位=报文长度)+报文内容]
+        local obj = du:add(f.app_list, tvb(c_off, math.max(c_avail, 0)),
+                           string.format("[%dB]", math.max(c_avail, 0)))
+        if c_avail < 1 then return end
+        local cnt = tvb(c_off, 1):uint()
+        obj:add(f.app_msg_cnt, tvb(c_off, 1), string.format("%d", cnt))
+        local p = c_off + 1
+        for _ = 1, cnt do
+            if p + 2 > region_end then break end
+            local elen = band(tvb(p, 1):uint() + tvb(p + 1, 1):uint() * 256, 0x0FFF)
+            local d_avail = region_end - (p + 2)
+            local show = math.min(elen, math.max(d_avail, 0))
+            local ent = obj:add(f.app_msg_len, tvb(p, 2), string.format("%d", elen))
+            if elen > d_avail then
+                ent:append_text(len_err_text(elen, math.max(d_avail, 0)))
+                ent:add_expert_info(PI_MALFORMED, PI_ERROR,
+                    T("报文长度大于实际可用", "Message length exceeds actual data"))
+                problems[#problems + 1] = T("报文长度非法", "MsgLen FAIL")
+            end
+            if show > 0 then
+                if meter_frame_sig(tvb, p + 2, p + 2 + show) then
+                    dissect_dl_meter_frame(ent, tvb, p + 2, p + 2 + show, problems)
+                else
+                    ent:add(f.app_msg_data, tvb(p + 2, show))
+                end
+            end
+            p = p + 2 + show
+        end
+        return
+    end
+    if meter_frame_sig(tvb, c_off, region_end) then
+        dissect_dl_meter_stream(du, tvb, c_off, region_end, problems)
+    elseif c_avail > 0 then
+        du:add(f.app_msg_data, tvb(c_off, c_avail))
+    end
+end
+
+-- =========================================================================
 -- APP 应用层报文 (通道控制信息 4B + 业务报文头 8B + APP Data)
 -- =========================================================================
 local function dissect_app(tvb, tree, pinfo)
@@ -1972,18 +2460,60 @@ local function dissect_app(tvb, tree, pinfo)
     end
     tree:add(f.app_version, tvb(7, 1))
     add_le(tree, f.app_packet_sn, tvb, 8, 2)
-    add_le(tree, f.app_packet_len, tvb, 10, 2)
+    -- 帧长(表2/6.3.5: 业务报文域 L0 + 业务扩展域 L1 总字节数)与实际载荷比对:
+    -- 声明 > 实际 ⇒ 载荷按实际展示, 帧长字段标非法原因(行标红由 Qt frame_crc_red 同口径)
+    local problems = {}
+    local pkt_len = tvb(10, 1):uint() + tvb(11, 1):uint() * 256
+    local payload_avail = tvb:len() - 12
+    local len_item = add_le(tree, f.app_packet_len, tvb, 10, 2)
+    if pkt_len > payload_avail then
+        len_item:append_text(T(string.format(" - 非法:帧长 %d 大于实际 %d(帧截断) [FAIL]", pkt_len, payload_avail),
+                               string.format(" - Illegal: declared %d > actual %d (truncated) [FAIL]", pkt_len, payload_avail)))
+        len_item:add_expert_info(PI_MALFORMED, PI_ERROR,
+            T("帧长(表2)大于实际载荷", "Packet length (Table 2) exceeds actual payload"))
+        problems[#problems + 1] = T("帧长非法", "PacketLen FAIL")
+    end
     -- 应用层载荷 (业务报文头之后, 含业务扩展域)
     if tvb:len() > 12 then
         add_span(tree, f.app_payload, tvb, 12, nil)
     end
-    -- info 列追加帧类型 + BID 释义
+    -- 业务报文域边界(6.3.5); 扩展域自尾部定位(长度 1B 值 = 域内其余字节数)
+    local region_end = 12 + payload_avail
+    if pkt_len > 0 and pkt_len < payload_avail then region_end = 12 + pkt_len end
+    local ext_flag = read_bits(tvb, 5 * 8 + 4, 1)
+    if ext_flag == 1 and pkt_len > 0 and pkt_len <= payload_avail then
+        for v = 0, math.min(255, pkt_len - 1) do
+            local pos = 12 + pkt_len - 1 - v
+            if pos < 12 then break end
+            if tvb(pos, 1):uint() == v then
+                if v >= 2 then
+                    tree:add(f.app_ext, tvb(pos, v + 1), hex_txt(tvb, pos, v + 1))
+                end
+                region_end = pos
+                break
+            end
+        end
+    end
+    -- 透传家族: 业务数据单元逐字段 + 载荷内 645/698; 其他业务: APP Data 起点嗅探
+    local dir = band(tvb(5, 1):uint(), 0x80) / 128
+    local fwd = (packet_type == 1 and ((port == 0x11 and (bid == 0x00 or bid == 0x02))
+                    or (port == 0x13 and (bid == 0x01 or bid == 0x03))))
+             or (packet_type == 4 and (bid == 0x00 or bid == 0x01))
+    if fwd and region_end > 12 then
+        dissect_app_sdu(tree, tvb, 12, region_end, packet_type, bid, dir, problems)
+    elseif region_end > 12 then
+        dissect_dl_meter_stream(tree, tvb, 12, region_end, problems)
+    end
+    -- info 列追加帧类型 + BID 释义(应用层解析告警一并追加)
     local pt_name = app_packet_type_vals[packet_type] or string.format("0x%X", packet_type)
     local cur_info = tostring(pinfo.cols.info)
     if bid_name then
         pinfo.cols.info = cur_info .. string.format(" APP[%s BID=0x%02X %s]", pt_name, bid, bid_name)
     else
         pinfo.cols.info = cur_info .. string.format(" APP[%s BID=0x%02X]", pt_name, bid)
+    end
+    if #problems > 0 then
+        pinfo.cols.info = tostring(pinfo.cols.info) .. " [" .. table.concat(problems, ", ") .. "]"
     end
 end
 
@@ -2368,7 +2898,9 @@ local function dissect_mac_frame(tvb, tree, pinfo, snid, sof_src_tei)
             end
         else
             local app_tree = mac_tree:add(nw, tvb(msdu_off, payload_len), T("应用层报文", "Application Layer Packet"))
-            local ok, err = pcall(dissect_app, body_tvb, app_tree, pinfo)
+            -- APP 体按 msdu_len 裁剪: 块体视图含 PB 块尾填充, 不裁剪会让帧长/645/698 校验读到填充
+            local app_tvb = view_clamp(tvb, msdu_off, payload_len)
+            local ok, err = pcall(dissect_app, app_tvb, app_tree, pinfo)
             if not ok then
                 app_tree:add_expert_info(PI_MALFORMED, PI_WARN,
                     T("应用层报文解析失败(可能截断): ", "APP parse failed (possibly truncated): ") .. tostring(err))

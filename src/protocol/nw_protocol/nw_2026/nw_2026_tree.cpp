@@ -1043,4 +1043,14 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
         break;
     }
     }
+
+    // 拒收帧(FCH CRC24/eFC CRC24/PB 参数非法等):载荷不可按规约解释。
+    // 按「校验失败回退原文 hex」策略(用户 2026-12)追加原文 hex 节点 ——
+    // FCH 字段照常呈现(拒绝原因见 Info 列),字节级高亮联动保留。
+    if (!e.accepted && e.raw_bytes.size() > 16) {
+        const QByteArray pl = e.raw_bytes.mid(16);
+        tree_add_item(root, QStringLiteral("Payload (raw) [%1B]").arg(pl.size()),
+                      QString::fromLatin1(pl.toHex(' ').toUpper()),
+                      16, pl.size());
+    }
 }

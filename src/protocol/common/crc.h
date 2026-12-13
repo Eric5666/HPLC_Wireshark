@@ -42,6 +42,19 @@ inline quint32 crc24_lsb(const quint8* d, int len) {
     return crc & 0xFFFFFF;
 }
 
+/// 通用 CRC-16/X-25(poly=0x8408(0x1021 反射),init=0xFFFF,xorout=0xFFFF,LSB 先行);
+/// DL/T 698.45-2017 附录 A:HCS(覆盖帧长度+控制域+地址域)与 FCS(覆盖帧长度至
+/// 链路用户数据末)同算法,校验值 2B 低字节在前——NW_2026 应用层 698 报文校验
+inline quint16 crc16_x25(const quint8* d, int len) {
+    quint16 crc = 0xFFFF;
+    for (int i = 0; i < len; ++i) {
+        crc ^= d[i];
+        for (int j = 0; j < 8; ++j)
+            crc = (crc & 0x0001) ? quint16((crc >> 1) ^ 0x8408) : quint16(crc >> 1);
+    }
+    return quint16(crc ^ 0xFFFF);
+}
+
 /// 通用 CRC-16/MODBUS(poly=0x8005,反射 0xA001,init=0xFFFF,末不取反,LSB 先行);
 /// GW2026 应用层采集任务数据汇聚/数据项抄读汇聚上行报文 CRC16 校验域同算法
 /// (HDC2.0-4.3 表51/表55:范围从响应数据长度到数据结束,校验对象长度由调用方给定)

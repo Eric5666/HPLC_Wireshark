@@ -1,0 +1,45 @@
+// NW_2021 wasmoon(真实 Lua 5.4) 运行 harness:
+//   node -e "require('./harness_nw2021.js')()"                → app_smoke_nw2021.lua(应用层 645/698 校验)
+//   node -e "require('./harness_nw2021.js')('xxx.lua')"       → 指定脚本
+// (直接 node <file> 会触发 wasmoon 在 Node24 下的 environ_get 断言, -e 入口可稳定绕过)
+const fs = require("fs");
+const path = require("path");
+const { LuaFactory } = require("wasmoon");
+
+module.exports = async function (extraLua) {
+  const factory = new LuaFactory();
+  const engine = await factory.createEngine();
+  // packet-nw_2021.lua 查找顺序: 本目录 → 交付包 wireshark_support_plugins/
+  const candidates = [
+    path.join(__dirname, "packet-nw_2021.lua"),
+    path.join(__dirname, "..", "..", "wireshark_support_plugins", "packet-nw_2021.lua"),
+  ];
+  const luaPath = candidates.find((p) => fs.existsSync(p));
+  if (!luaPath) {
+    console.error("packet-nw_2021.lua not found (本目录或 ../../wireshark_support_plugins/)");
+    return false;
+  }
+  let ok = false;
+  let failedFile = null;
+  const files = [
+    path.join(__dirname, "stub_nw2021.lua"),
+    luaPath,
+    path.join(__dirname, extraLua || "app_smoke_nw2021.lua"),
+  ];
+  for (const f of files) {
+    const src = fs.readFileSync(f, "utf8");
+    try {
+      await engine.doString(src);
+    } catch (e) {
+      failedFile = f;
+      console.error("RUNTIME ERROR in " + f + ": " + (e && e.message ? e.message : e));
+      break;
+    }
+  }
+  if (!failedFile) {
+    try { ok = await engine.global.get("smoke_ok"); } catch (_) { ok = false; }
+  }
+  try { engine.global.close(); } catch (_) { /* ignore */ }
+  console.log(ok ? "SMOKE: ALL PASS" : "SMOKE: FAILED");
+  return ok;
+};
