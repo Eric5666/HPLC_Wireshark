@@ -204,7 +204,7 @@ add("bad:0x0006 声明645 实际698", 0x0006, 0x11, 1, 5, head(4, 0) + proto_len
 add("bad:0x0001 声明698 实际645 带FE", 0x0001, 0x11, 1, 5, head(8, 0) + proto_len(3, 2 + len(F645)) + le(10, 2) + [10, 0] + [0xFE, 0xFE] + F645)
 add("bad:0x0006 声明645 无法识别", 0x0006, 0x11, 1, 5, head(4, 0) + proto_len(2, 6) + [0x01, 0x02, 0x03, 0x04, 0x05, 0x06])
 add("bad:0x0006 645 帧后多出字节", 0x0006, 0x11, 1, 5, head(4, 0) + proto_len(2, len(F645) + 3) + F645 + [0x01, 0x02, 0x03])
-add("ok:0x0006 透明传输(645 帧不识别)", 0x0006, 0x11, 1, 5, head(4, 0) + proto_len(0, len(F645)) + F645)
+add("ok:0x0006 透明传输(645 帧自动识别)", 0x0006, 0x11, 1, 5, head(4, 0) + proto_len(0, len(F645)) + F645)
 add("ok:0x0041 透传 645 帧(协议类型仅透明传输)", 0x0041, 0x11, 5, 1, [0, 0x01] + le(2400, 4) + [0] * 4 + le(len(F645_97), 2) + F645_97)
 
 # ---- HDC1.0 差异补充:规约类型 1 = DL/T 645—1997(HDC1.0-4.3 表7/表11/表33) ----
@@ -212,7 +212,7 @@ add("ok:0x0001 下行 规约类型1 645-1997", 0x0001, 0x11, 1, 5, head(8, 0) + 
 add("ok:0x0003 下行 并发 规约类型1 两帧", 0x0003, 0x11, 1, 5, head(8, 0x3) + proto_len(1, len(F645_97) + len(F645_97)) + le(12, 2) + [20, 5] + F645_97 + F645_97)
 add("ok:0x0006 下行 规约类型1 645 帧", 0x0006, 0x11, 1, 5, head(4, 0) + proto_len(1, len(F645)) + F645)
 add("bad:0x0006 声明645-1997 实际698", 0x0006, 0x11, 1, 5, head(4, 0) + proto_len(1, len(F698)) + F698)
-add("ok:0x0003 下行 并发 规约类型4(保留)只出hex", 0x0003, 0x11, 1, 5, head(8, 0x3) + proto_len(4, len(F645)) + le(13, 2) + [20, 5] + F645)
+add("ok:0x0003 下行 并发 规约类型4(保留)自动识别", 0x0003, 0x11, 1, 5, head(8, 0x3) + proto_len(4, len(F645)) + le(13, 2) + [20, 5] + F645)
 
 # ---- HDC1.0-4.3 无格式定义 / 保持原逻辑的 ID:载荷原文 hex ----
 add("hex:0x0020 确认/否认(保持原 hex)", 0x0020, 0x11, 5, 1, head(4, 0x3) + le(0x1234, 2))
@@ -396,6 +396,25 @@ mf_fwd("bad:0x0006 声明698 DLMS HDLC 帧长度不符", 3, H_BADLEN)
 mf_fwd("bad:0x0006 声明698 DLMS HDLC 帧类型非A", 3, H_BADTYPE)
 mf_fwd("bad:0x0006 声明698 实际 DLMS Wrapper Get-Response", 3, W_GETRSP)
 mf_fwd("bad:0x0006 声明645 实际 DLMS Wrapper Get-Request", 2, W_GETREQ)
+
+
+# ---- 透明传输/保留规约类型/0x0041 报文内容自动识别(用户 2026-12-13 20:02 裁定):
+# 645/698(完整校验)→ DLMS HDLC → DLMS wrapper → Modbus;识别出挂「识别为 X」+ 完整字段(不标红),
+# 帧后不识别字节为「帧后多余字节」(不标红);识别不出只保留原 hex、不标红。
+mf_fwd("ok:0x0006 透明传输 自动识别 645", 0, F645)
+mf_fwd("ok:0x0006 透明传输 自动识别 698 带FE", 0, [0xFE, 0xFE] + F698)
+mf_fwd("ok:0x0006 透明传输 自动识别 Modbus 03 请求", 0, MB03_REQ)
+mf_fwd("ok:0x0006 透明传输 自动识别 Modbus 请求+响应两帧", 0, MB03_REQ + MB03_RSP)
+mf_fwd("ok:0x0006 透明传输 自动识别 DLMS HDLC Get-Request", 0, H_GET)
+mf_fwd("ok:0x0006 透明传输 自动识别 DLMS Wrapper", 0, W_GETRSP)
+mf_fwd("ok:0x0006 透明传输 两帧 645 + 帧后多余字节", 0, F645 + F645_B + [0x01, 0x02, 0x03])
+mf_fwd("ok:0x0006 透明传输 无法识别(只出 hex 不标红)", 0, [0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08])
+mf_fwd("ok:0x0006 透明传输 645 CS 错(完整校验不过,不识别)", 0, f645(ADDR, 0x11, [0x33, 0x33, 0x34, 0x33], cs_delta=1))
+mf_fwd("bad:0x0006 透明传输 Modbus 字节数不符(识别后字段标红)", 0, MB03_BC)
+mf_fwd("ok:0x0006 保留规约类型 自动识别 Modbus 06", 4, MB06)
+add("ok:0x0041 透传 自动识别 698", 0x0041, 0x11, 5, 1, [0, 0x01] + le(9600, 4) + [0] * 4 + le(len(F698), 2) + F698)
+add("ok:0x0041 透传 自动识别 Modbus 10 请求", 0x0041, 0x11, 5, 1, [0, 0x01] + le(9600, 4) + [0] * 4 + le(len(MB10_REQ), 2) + MB10_REQ)
+add("ok:0x0041 透传 无法识别(只出 hex 不标红)", 0x0041, 0x11, 5, 1, [0, 0x01] + le(9600, 4) + [0] * 4 + le(4, 2) + [0xAA, 0xBB, 0xCC, 0xDD])
 
 
 print("# gw2022-app-payload-probe 测试向量(gen_vectors.py 生成,勿手改)")

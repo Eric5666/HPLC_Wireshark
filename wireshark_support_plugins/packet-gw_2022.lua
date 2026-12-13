@@ -1276,19 +1276,23 @@ function gw2022_app_spec.load_meter_frame()
     return m
 end
 gw2022_app_spec.mf, gw2022_app_spec.mf_err = gw2022_app_spec.load_meter_frame()
--- 转发数据 [off, e) 按规约类型校验,字段挂到 kids;out[ip] 为规约类型节点
+-- 转发数据 [off, e) 按规约类型校验,字段挂到 kids;out[ip] 为规约类型节点。
+-- 规约类型 1/2(645)/3(698)按声明校验;透明传输/保留(及 0x0041 报文内容,proto = -1)自动识别
+-- (用户 2026-12-13 20:02 裁定):识别出挂「识别为 X」+ 完整字段,识别不出只保留原 hex、不标红。
 function gw2022_app_spec.fwd(kids, out, ip, c, proto, off, e)
     local A = gw2022_app_spec
-    if proto ~= 1 and proto ~= 2 and proto ~= 3 then return end
+    local declared = proto == 1 or proto == 2 or proto == 3
     local MF = A.mf
     if not MF then
+        if not declared then return end
         local i = A.add(kids, c, T("转发帧解析", "Forwarded Frame Decoding"), "", off, e - off, e)
         A.err(kids, i, string.format(T("公共模块 hplc_meter_frame.lua 未加载，仅显示原始数据（%s）",
             "Shared Module hplc_meter_frame.lua Not Loaded, Showing Raw Data Only (%s)"), tostring(A.mf_err)))
         return
     end
     -- 规约类型 1(645—1997)/2(645—2007)帧结构相同,均期望 645 结构
-    local want = (proto == 3) and MF.DLT698 or MF.DLT645
+    local want = MF.NONE
+    if proto == 3 then want = MF.DLT698 elseif declared then want = MF.DLT645 end
     MF.decode(A, T, kids, out, ip, c, want, off, e)
 end
 function gw2022_app_spec.body(out, c, il, ip, proto, name, off, declared)
@@ -1772,12 +1776,12 @@ function gw2022_app_spec.ctrl_cco(out, c)
     A.body(out, c, il, nil, 0, T("报文内容", "Message Content"), 3, len)
     return true
 end
--- 0x0041 抄控器数据透传串口转发(HDC1.0-4.3 表72,报文头 12B;协议类型仅 0 = 透明传输,报文内容 hex)
+-- 0x0041 抄控器数据透传串口转发(HDC1.0-4.3 表72,报文头 12B;协议类型仅 0 = 透明传输,报文内容自动识别)
 function gw2022_app_spec.ctrl_serial(out, c)
     local A = gw2022_app_spec
     if c.n < 12 then return A.short(c, 12) end
     local len = A.bits(c, 10, 0, 16)
-    A.add(out, c, T("协议类型", "Protocol Type"), A.enum(A.u8(c, 0), { [0] = T("透明传输", "Transparent Transmission") }), 0, 1)
+    local ip = A.add(out, c, T("协议类型", "Protocol Type"), A.enum(A.u8(c, 0), { [0] = T("透明传输", "Transparent Transmission") }), 0, 1)
     A.add(out, c, T("启动标志 [1b]", "Start Flag [1b]"), A.enum(A.bits(c, 1, 0, 1),
         { [0] = T("无需转发到串口", "No Serial Forwarding"), [1] = T("需要转发到串口", "Forward to Serial Port") }), 1, 1)
     A.rsv(out, c, 1, 1, 7)
@@ -1785,7 +1789,8 @@ function gw2022_app_spec.ctrl_serial(out, c)
     A.add(out, c, T("串口波特率", "Serial Baud Rate"), (baud == 0) and ("0 - " .. T("默认波特率", "Default Baud Rate")) or A.num(baud), 2, 4)
     A.rsv(out, c, 6, 0, 32)
     local il = A.add(out, c, T("报文长度", "Message Length"), A.num(len), 10, 2)
-    A.body(out, c, il, nil, 0, T("报文内容", "Message Content"), 12, len)
+    -- 报文内容自动识别 645/698/DLMS/Modbus(proto = -1;用户 2026-12-13 20:02 裁定)
+    A.body(out, c, il, ip, -1, T("报文内容", "Message Content"), 12, len)
     return true
 end
 

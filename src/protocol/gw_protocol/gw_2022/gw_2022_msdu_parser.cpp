@@ -1267,7 +1267,7 @@ static QString gw2022_app_spec_no_dir() { return trl::L("无法判定上下行(�
 // Lua 侧 wireshark_support_plugins/hplc_meter_frame.lua);本文件只负责「规约类型」取值 → 期望规约的映射,
 // 以及把本解析器的节点助手适配给公共模板。规则见 meter_frame.h(用户 2026-12-11 裁定)。
 //   · 规约类型 1(DL/T 645—1997)与 2(DL/T 645—2007)均按 645 帧结构校验(HDC1.0-4.3 表7/表11);
-//   · 规约类型为透明传输/保留:只显示 hex,不识别、不标红;
+//   · 规约类型为透明传输/保留:自动识别(645/698 → DLMS HDLC → DLMS wrapper → Modbus),识别不出只显示 hex、不标红;
 //   · 并发抄表(HDC1.0-4.3 §5.2.1.2,规约类型 1/2)可连续多帧,逐帧解析为「第N帧」。
 struct Gw2022MeterFrameOps {
     static int add(QVector<MsduFieldNode>& out, const Gw2022AppSpecCtx& c, const QString& name, const QString& value,
@@ -1289,7 +1289,8 @@ static void gw2022_app_fwd_decode(QVector<MsduFieldNode>& kids, QVector<MsduFiel
     // 规约类型 1(645—1997)/2(645—2007)帧结构相同,均期望 645 结构
     const meter_frame::MeterFrameKind want = (proto == 3) ? meter_frame::MeterFrameKind::Dlt698
         : (proto == 1 || proto == 2) ? meter_frame::MeterFrameKind::Dlt645 : meter_frame::MeterFrameKind::None;
-    if (want == meter_frame::MeterFrameKind::None) return;   // 透明传输/保留:只显示 hex
+    // 透明传输/保留(及 0x0041 报文内容,proto = -1):want = None ⇒ 自动识别(用户 2026-12-13 20:02 裁定),
+    // 识别出挂「识别为 X」+ 完整字段;识别不出不加节点、不标红(只保留原 hex)
     meter_frame::tree_decode<Gw2022MeterFrameOps>(kids, out, ip, c, want, off, end);
 }
 /// 长度字段声明的数据体:il = 长度字段节点,ip = 规约类型节点(-1 = 无规约类型,只出 hex)。
@@ -1782,11 +1783,12 @@ static bool gw2022_app_spec_ctrl_cco(QVector<MsduFieldNode>& out, Gw2022AppSpecC
     return true;
 }
 // ---- 0x0041 抄控器数据透传串口转发(HDC1.0-4.3 表72;上下行同格式;报文头 12B)----
-// 协议类型仅定义 0 = 透明传输 ⇒ 报文内容只出 hex。
+// 协议类型仅定义 0 = 透明传输;报文内容按公共模块自动识别 645/698/DLMS/Modbus(用户 2026-12-13 20:02 裁定),
+// 识别不出只出 hex、不标红。
 static bool gw2022_app_spec_ctrl_serial(QVector<MsduFieldNode>& out, Gw2022AppSpecCtx& c) {
     if (c.n < 12) return gw2022_app_spec_short(c, 12);
     const int len = (int)c.bits(10, 0, 16);
-    gw2022_app_spec_add(out, c, trl::L("协议类型"), gw2022_app_spec_enum(c.u8(0), {{0, trl::L("透明传输")}}), 0, 1);
+    const int ip = gw2022_app_spec_add(out, c, trl::L("协议类型"), gw2022_app_spec_enum(c.u8(0), {{0, trl::L("透明传输")}}), 0, 1);
     gw2022_app_spec_add(out, c, trl::L("启动标志 [1b]"),
                  gw2022_app_spec_enum((int)c.bits(1, 0, 1), {{0, trl::L("无需转发到串口")}, {1, trl::L("需要转发到串口")}}), 1, 1);
     gw2022_app_spec_rsv(out, c, 1, 1, 7);
@@ -1795,7 +1797,7 @@ static bool gw2022_app_spec_ctrl_serial(QVector<MsduFieldNode>& out, Gw2022AppSp
                  ? QStringLiteral("0 - %1").arg(trl::L("默认波特率")) : QString::number(baud), 2, 4);
     gw2022_app_spec_rsv(out, c, 6, 0, 32);
     const int il = gw2022_app_spec_add(out, c, trl::L("报文长度"), QString::number(len), 10, 2);
-    gw2022_app_spec_body(out, c, il, -1, 0, trl::L("报文内容"), 12, len);
+    gw2022_app_spec_body(out, c, il, ip, -1, trl::L("报文内容"), 12, len);   // 报文内容自动识别(proto = -1)
     return true;
 }
 

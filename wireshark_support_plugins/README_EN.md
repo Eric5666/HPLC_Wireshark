@@ -31,7 +31,7 @@ and shipping them only clutters the installed directory.
 | `packet-gw_2026.lua` | **SGCC GW_2026 / HDC 2.0 Lua dissector (entered via gw_2022 version delegation)** | ✅ |
 | `packet-nw_2021.lua` | **CSG NW_2021 Lua dissector (BPLC; entry with version dispatch)** | ✅ |
 | `packet-nw_2026.lua` | **CSG NW_2026 / SPLC 2026 Lua dissector (entered via nw_2021 version delegation; also entered by carrier SOF frames with version≠2 but PB-header aggregation flag=1 — aggregated BPLC frames, Table 20 layout + cascade MAC frame splitting)** | ✅ |
-| `hplc_meter_frame.lua` | **Shared frame recognition module** (forwarded-frame detection, checks and field trees: DL/T 645 / DL/T 698.45 plus Modbus RTU and DLMS/COSEM HDLC / wrapper; loaded by `packet-gw_2022.lua` / `packet-gw_2026.lua` from the same directory, so keep it next to them; if it is missing the plugins still load and forwarded data is shown as hex with an error node) | ✅ |
+| `hplc_meter_frame.lua` | **Shared frame recognition module** (forwarded-frame detection, checks and field trees: DL/T 645 / DL/T 698.45 plus Modbus RTU and DLMS/COSEM HDLC / wrapper; transparent/reserved protocol types and 0x0041 message content are auto-detected ("Detected as X" plus full fields, otherwise hex only); loaded by `packet-gw_2022.lua` / `packet-gw_2026.lua` from the same directory, so keep it next to them; if it is missing the plugins still load and forwarded data is shown as hex with an error node) | ✅ |
 | `bin2pcap.py` | BIN replay file → pcap (auto protocol detect, `--gw`/`--nw` to force) | ✅ |
 | `serial2pcap.py` | **Live serial capture → pcap** (`--gw`/`--nw` to force protocol) | ✅ |
 | `BPLC_Serial_Capture.bat` + `bplc_serial_extcap.py` | **Native serial capture inside Wireshark (extcap)** | ✅ |
