@@ -577,12 +577,13 @@ jobs:
           lua5.4 -v
 
       # 四个 dissector 加载期:语言文件路径跨平台 + system_is_chinese 只在 Windows 查注册表
-      # (非 Windows 不得 io.popen、cwd 不得冒出 nul 文件);run.sh 在 mktemp -d 空目录里跑
+      # (非 Windows 不得 io.popen、cwd 不得冒出 nul 文件);run.sh 在 mktemp -d 空目录里跑;
+      # 另 5 项:公共模块 hplc_meter_frame.lua 同目录加载 + 缺失时 gw 插件仍可加载(76 → 81)
       - name: Wireshark Lua language-file path / system language regression (lang-path-test)
         run: |
           set -e
           bash unit_test/wireshark-lua/lang-path-test/run.sh | tee "$RUNNER_TEMP/lang-path.out"
-          grep -qF "RESULT: ALL PASS (76/76 passed, 0 failures)" "$RUNNER_TEMP/lang-path.out"
+          grep -qF "RESULT: ALL PASS (81/81 passed, 0 failures)" "$RUNNER_TEMP/lang-path.out"
 
       # gw2026 Lua 解码探针(无头, 不依赖 tshark): stub tvb/TreeItem, 喂 V6 构造帧,
       # 断言 A 批 A1-A6 字段值(时隙分配/表83邻居Option/表73-74 NID宽度/表79差分取位/

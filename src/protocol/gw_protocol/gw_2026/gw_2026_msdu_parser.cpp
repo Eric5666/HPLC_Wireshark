@@ -9,6 +9,7 @@
 #include "i18n.h"
 #include "parse_anomaly.h"
 #include "common/msdu_crc_state.h"
+#include "common/meter_frame_tree.h"
 #include <QtEndian>
 #include <cstdint>
 #include <initializer_list>
@@ -1382,7 +1383,7 @@ static QString bcd_timestamp(const QByteArray& six) {
 //      按「未解析数据」hex 显示;
 //   ④ 数据体内部结构校验失败(个数与长度不符、TLV 铺不满、BCD 非法)⇒ 出错字段标红,
 //      从无法继续的位置起「未解析数据」hex;
-//   ⑤ 转发数据按「转发数据的规约类型」校验 DL/T 645 / DL/T 698.45 帧(app_fwd_*,见下),
+//   ⑤ 转发数据按「转发数据的规约类型」校验 DL/T 645 / DL/T 698.45 帧(公共模块 common/meter_frame*.h,见下),
 //      透明传输/保留取值只显示 hex;
 //   ⑥ 规约保留/未定义内容只出 hex(联动,不标红)。
 // 标红 = MsduFieldNode::severity = 3(与插件 DissectField::severity 同语义、同前景色),原因附在值后「(原因)」。
@@ -1533,180 +1534,33 @@ static bool app_spec_dir_bad(QVector<MsduFieldNode>& out, AppSpecCtx& c, const Q
 }
 static QString app_spec_no_dir() { return trl::L("无法判定上下行(源/目的 TEI 均非 CCO)"); }
 
-// ================= 转发数据:DL/T 645 / DL/T 698.45 帧校验(GW_2026 本地实现,不做跨协议公共模块) =================
-// 用户 2026-12-11 裁定:
-//   · 先跳过任意个前导 0xFE(「前导 FE×N」节点联动);
-//   · 按帧结构识别:645 = 68 + 6B 地址 + 68(第 1、8 字节均为 0x68);
-//     698 = 68 + L(2B,bit0-13 长度,bit14 单位 0 字节/1 千字节)且 68 后第 L+1 字节为 0x16、HCS 正确;
-//   · 识别结果与「规约类型」一致 ⇒ 按该规约校验;不一致 ⇒ 规约类型字段标红「声明 X，实际帧结构为 Y」,
-//     按识别出的规约校验显示;两者都识别不出 ⇒ hex(声明为 645/698 时规约类型标红「实际帧结构无法识别」);
+// ================= 转发数据:DL/T 645 / DL/T 698.45 帧校验 =================
+// 识别/校验与字段树在公共模块 common/meter_frame.h + common/meter_frame_tree.h(GW_2022 / GW_2026 共用,
+// Lua 侧 wireshark_support_plugins/hplc_meter_frame.lua);本文件只负责「规约类型」取值 → 期望规约的映射,
+// 以及把本解析器的节点助手适配给公共模板。规则见 meter_frame.h(用户 2026-12-11 裁定)。
 //   · 规约类型为透明传输/保留:只显示 hex,不识别、不标红;
-//   · 645 校验:两个 0x68、L 与实际一致、CS = 第一个 0x68 至 CS 前字节和 mod 256、结束符 0x16;
-//     DL/T 645-1997 与 -2007 帧结构相同,一并支持;并发抄表(§5.2.1.2)可连续多帧,逐帧解析为「第N帧」;
-//   · 698 校验:L 与实际一致、HCS/FCS = CRC-16/PPP(FCS16:反射多项式 0x8408、初值 0xFFFF、结果取反,低字节在前)、
-//     结束符 0x16;地址域 SA 首字节 AF:bit0-3 = 地址长度-1、bit4-5 逻辑地址、bit6-7 地址类型;
-//   · 通过 ⇒ 帧字段 + 「校验结果 = 校验正确」;失败字段标红写明原因(如「CS 计算值 0x5A，帧中 0x5B」)。
-static int app_fwd_fcs16(const AppSpecCtx& c, int off, int len) {
-    unsigned fcs = 0xFFFF;
-    for (int i = 0; i < len; ++i) {
-        fcs ^= unsigned(c.u8(off + i));
-        for (int k = 0; k < 8; ++k) fcs = (fcs & 1u) ? ((fcs >> 1) ^ 0x8408u) : (fcs >> 1);
+//   · 并发抄表(§5.2.1.2)可连续多帧,逐帧解析为「第N帧」。
+struct Gw2026MeterFrameOps {
+    static int add(QVector<MsduFieldNode>& out, const AppSpecCtx& c, const QString& name, const QString& value,
+                   int off, int len, int lim) { return app_spec_add(out, c, name, value, off, len, lim); }
+    static void err(QVector<MsduFieldNode>& out, int idx, const QString& why) { app_spec_err(out, idx, why); }
+    static int tail(QVector<MsduFieldNode>& out, const AppSpecCtx& c, const QString& name, int off, int lim) {
+        return app_spec_tail(out, c, name, off, lim);
     }
-    return int((~fcs) & 0xFFFFu);
-}
-static int app_fwd_fe(const AppSpecCtx& c, int p, int end) {
-    int k = 0;
-    while (p + k < end && c.u8(p + k) == 0xFE) ++k;
-    return k;
-}
-static bool app_fwd_is645(const AppSpecCtx& c, int p, int end) {
-    return p + 7 < end && c.u8(p) == 0x68 && c.u8(p + 7) == 0x68;
-}
-/// 698 帧末结束符位置(0x16 所在字节);不像 698 返回 -1。need_hcs:还要求 HCS 正确
-static int app_fwd_698_last(const AppSpecCtx& c, int p, int end, bool need_hcs) {
-    if (p + 3 > end || c.u8(p) != 0x68) return -1;
-    const int lraw = c.u8(p + 1) | (c.u8(p + 2) << 8);
-    const int flen = (lraw & 0x3FFF) * ((lraw & 0x4000) ? 1024 : 1);
-    const int last = p + 1 + flen;
-    if (flen < 3 || last >= end || c.u8(last) != 0x16) return -1;
-    if (!need_hcs) return last;
-    const int alen = (c.u8(p + 4) & 0x0F) + 1;
-    const int hcs = p + 6 + alen;
-    if (hcs + 4 > last) return -1;
-    if ((c.u8(hcs) | (c.u8(hcs + 1) << 8)) != app_fwd_fcs16(c, p + 1, hcs - (p + 1))) return -1;
-    return last;
-}
-/// 「帧不完整」:off 起至 end 的 hex 标红
-static void app_fwd_trunc(QVector<MsduFieldNode>& fr, const AppSpecCtx& c, int off, int end, int need, int got) {
-    const int i = app_spec_tail(fr, c, app_spec_unparsed(), off, end);
-    if (i >= 0) app_spec_err(fr, i, trl::L("帧不完整：需要 %1 字节，实际 %2 字节").arg(need).arg(got));
-}
-static QString app_fwd_hexb(int v) { return QStringLiteral("0x%1").arg(v, 2, 16, QChar('0')); }
-/// 一帧 DL/T 645:p = 第一个 0x68,end = 数据区末(不含);返回帧末(不含)
-static int app_fwd_645(QVector<MsduFieldNode>& fr, const AppSpecCtx& c, int p, int end) {
-    app_spec_add(fr, c, trl::L("起始符"), app_fwd_hexb(0x68), p, 1, end);
-    app_spec_add(fr, c, trl::L("地址域 A0-A5"), app_spec_rhex(c, p + 1, 6), p + 1, 6, end);
-    app_spec_add(fr, c, trl::L("起始符"), app_fwd_hexb(0x68), p + 7, 1, end);
-    if (p + 10 > end) { app_fwd_trunc(fr, c, p + 8, end, 12, end - p); return end; }
-    app_spec_add(fr, c, trl::L("控制码 C"), app_fwd_hexb(c.u8(p + 8)), p + 8, 1, end);
-    const int L = c.u8(p + 9);
-    const int il = app_spec_add(fr, c, trl::L("数据长度 L"), QString::number(L), p + 9, 1, end);
-    const int rem = end - (p + 10);   // L 之后的字节(应 = L + CS + 结束符)
-    if (L + 2 > rem) {
-        app_spec_err(fr, il, trl::L("数据长度字段为 %1，实际剩余 %2 字节").arg(L).arg(qMax(0, rem - 2)));
-        app_spec_tail(fr, c, trl::L("数据域(+33H)"), p + 10, end);
-        return end;
-    }
-    bool ok = true;
-    if (L > 0) app_spec_add(fr, c, trl::L("数据域(+33H)"), app_spec_hex(c, p + 10, L), p + 10, L, end);
-    int sum = 0;
-    for (int i = p; i < p + 10 + L; ++i) sum += c.u8(i);
-    sum &= 0xFF;
-    const int cs = c.u8(p + 10 + L);
-    const int ics = app_spec_add(fr, c, trl::L("校验码 CS"), app_fwd_hexb(cs), p + 10 + L, 1, end);
-    if (cs != sum) {
-        app_spec_err(fr, ics, trl::L("CS 计算值 %1，帧中 %2").arg(app_fwd_hexb(sum), app_fwd_hexb(cs)));
-        ok = false;
-    }
-    const int e = c.u8(p + 11 + L);
-    const int ie = app_spec_add(fr, c, trl::L("结束符"), app_fwd_hexb(e), p + 11 + L, 1, end);
-    if (e != 0x16) { app_spec_err(fr, ie, app_spec_req(QStringLiteral("0x16"))); ok = false; }
-    if (ok) app_spec_add(fr, c, trl::L("校验结果"), trl::L("校验正确"), p, 12 + L, end);
-    return p + 12 + L;
-}
-/// 一帧 DL/T 698.45:p = 0x68,last = 0x16 所在字节(app_fwd_698_last 已确认);返回帧末(不含)
-static int app_fwd_698(QVector<MsduFieldNode>& fr, const AppSpecCtx& c, int p, int last) {
-    const int end = last + 1;
-    app_spec_add(fr, c, trl::L("起始符"), app_fwd_hexb(0x68), p, 1, end);
-    const int lraw = c.u8(p + 1) | (c.u8(p + 2) << 8);
-    app_spec_add(fr, c, trl::L("长度域 L"), (lraw & 0x4000)
-                 ? QStringLiteral("%1 KB").arg(lraw & 0x3FFF) : trl::L("%1 字节").arg(lraw & 0x3FFF), p + 1, 2, end);
-    if (p + 5 > last) { app_fwd_trunc(fr, c, p + 3, end, 12, end - p); return end; }
-    app_spec_add(fr, c, trl::L("控制域 C"), app_fwd_hexb(c.u8(p + 3)), p + 3, 1, end);
-    const int af = c.u8(p + 4);
-    const int alen = (af & 0x0F) + 1;
-    app_spec_add(fr, c, trl::L("地址特征 AF"), app_fwd_hexb(af) + trl::L(" (地址类型 %1，逻辑地址 %2，地址长度 %3)")
-                 .arg((af >> 6) & 3).arg((af >> 4) & 3).arg(alen), p + 4, 1, end);
-    const int hcs = p + 6 + alen;
-    if (hcs + 4 > last) { app_fwd_trunc(fr, c, p + 5, end, 12 + alen - 1, end - p); return end; }
-    app_spec_add(fr, c, trl::L("服务器地址 SA"), app_spec_rhex(c, p + 5, alen), p + 5, alen, end);
-    app_spec_add(fr, c, trl::L("客户机地址 CA"), app_fwd_hexb(c.u8(p + 5 + alen)), p + 5 + alen, 1, end);
-    bool ok = true;
-    const int hrx = c.u8(hcs) | (c.u8(hcs + 1) << 8);
-    const int hcalc = app_fwd_fcs16(c, p + 1, hcs - (p + 1));
-    const int ih = app_spec_add(fr, c, trl::L("帧头校验 HCS"), app_spec_hexnum(hrx, 4), hcs, 2, end);
-    if (hrx != hcalc) {
-        app_spec_err(fr, ih, trl::L("HCS 计算值 %1，帧中 %2").arg(app_spec_hexnum(hcalc, 4), app_spec_hexnum(hrx, 4)));
-        ok = false;
-    }
-    const int fcs = last - 2;
-    if (fcs > hcs + 2)
-        app_spec_add(fr, c, trl::L("用户数据 APDU"), app_spec_hex(c, hcs + 2, fcs - hcs - 2), hcs + 2, fcs - hcs - 2, end);
-    const int frx = c.u8(fcs) | (c.u8(fcs + 1) << 8);
-    const int fcalc = app_fwd_fcs16(c, p + 1, fcs - (p + 1));
-    const int iF = app_spec_add(fr, c, trl::L("帧校验 FCS"), app_spec_hexnum(frx, 4), fcs, 2, end);
-    if (frx != fcalc) {
-        app_spec_err(fr, iF, trl::L("FCS 计算值 %1，帧中 %2").arg(app_spec_hexnum(fcalc, 4), app_spec_hexnum(frx, 4)));
-        ok = false;
-    }
-    app_spec_add(fr, c, trl::L("结束符"), app_fwd_hexb(0x16), last, 1, end);
-    if (ok) app_spec_add(fr, c, trl::L("校验结果"), trl::L("校验正确"), p, end - p, end);
-    return end;
-}
+    static QString hex(const AppSpecCtx& c, int off, int len) { return app_spec_hex(c, off, len); }
+    static QString rhex(const AppSpecCtx& c, int off, int len) { return app_spec_rhex(c, off, len); }
+    static QString hexnum(quint64 v, int digits) { return app_spec_hexnum(v, digits); }
+    static QString req(const QString& v) { return app_spec_req(v); }
+    static QString unparsed() { return app_spec_unparsed(); }
+    static QString extra_name() { return app_spec_extra_name(); }
+};
 /// 转发数据 [off, end) 按规约类型 proto 校验,字段挂到 kids;out[ip] 为规约类型节点(不符时标红)
 static void app_fwd_decode(QVector<MsduFieldNode>& kids, QVector<MsduFieldNode>& out, int ip,
                            const AppSpecCtx& c, int proto, int off, int end) {
-    if (proto != 2 && proto != 3) return;   // 透明传输/保留:只显示 hex
-    const QString n645 = QStringLiteral("DL/T 645"), n698 = QStringLiteral("DL/T 698.45");
-    const QString decl = proto == 2 ? n645 : n698;
-    int p = off;
-    int kind = 0;   // 2 = 645, 3 = 698
-    QVector<QVector<MsduFieldNode>> frames;
-    QVector<QPair<int, int>> spans;
-    while (p < end) {
-        const int k = app_fwd_fe(c, p, end);
-        const int q = p + k;
-        int last = -1, fk = 0;
-        if (kind == 0) {
-            if (proto == 2 && app_fwd_is645(c, q, end)) fk = 2;
-            else if (proto == 3 && (last = app_fwd_698_last(c, q, end, true)) >= 0) fk = 3;
-            else if (proto == 3 && (last = app_fwd_698_last(c, q, end, false)) >= 0) fk = 3;
-            else if ((last = app_fwd_698_last(c, q, end, true)) >= 0) fk = 3;
-            else if (app_fwd_is645(c, q, end)) fk = 2;
-            if (fk == 0) {
-                app_spec_err(out, ip, trl::L("声明 %1，实际帧结构无法识别").arg(decl));
-                return;
-            }
-            if (fk != proto)
-                app_spec_err(out, ip, trl::L("声明 %1，实际帧结构为 %2").arg(decl, fk == 2 ? n645 : n698));
-            kind = fk;
-        } else {
-            // 后续帧:须与首帧同规约,否则剩余字节为帧后多余字节
-            if (kind == 2 && app_fwd_is645(c, q, end)) fk = 2;
-            else if (kind == 3 && (last = app_fwd_698_last(c, q, end, true)) >= 0) fk = 3;
-            if (fk == 0) {
-                QVector<MsduFieldNode> tail;
-                const int i = app_spec_tail(tail, c, app_spec_extra_name(), p, end);
-                if (i >= 0) app_spec_err(tail, i, trl::L("帧后多出 %1 字节").arg(end - p));
-                frames.append(tail);
-                spans.append(qMakePair(-1, 0));
-                break;
-            }
-        }
-        QVector<MsduFieldNode> fr;
-        if (k > 0) app_spec_add(fr, c, trl::L("前导 FE×%1").arg(k), app_spec_hex(c, p, k), p, k, end);
-        const int fe = (fk == 2) ? app_fwd_645(fr, c, q, end) : app_fwd_698(fr, c, q, last);
-        frames.append(fr);
-        spans.append(qMakePair(p, fe - p));
-        p = fe;
-    }
-    int real = 0;
-    for (const auto& s : spans) real += (s.first >= 0) ? 1 : 0;
-    for (int i = 0; i < frames.size(); ++i) {
-        if (real <= 1 || spans[i].first < 0) { kids += frames[i]; continue; }
-        const int g = app_spec_add(kids, c, trl::L("第%1帧").arg(i + 1), QString(), spans[i].first, spans[i].second, end);
-        kids[g].children = frames[i];
-    }
+    const meter_frame::MeterFrameKind want = (proto == 3) ? meter_frame::MeterFrameKind::Dlt698
+        : (proto == 2) ? meter_frame::MeterFrameKind::Dlt645 : meter_frame::MeterFrameKind::None;
+    if (want == meter_frame::MeterFrameKind::None) return;   // 透明传输/保留:只显示 hex
+    meter_frame::tree_decode<Gw2026MeterFrameOps>(kids, out, ip, c, want, off, end);
 }
 /// 长度字段声明的数据体:il = 长度字段节点,ip = 规约类型节点(-1 = 无规约类型,只出 hex)。
 /// 声明 > 实际 ⇒ 按实际剩余 hex、长度字段标红;声明 < 实际 ⇒ 按声明解析 + 「多余字节」、长度字段标红。

@@ -1559,187 +1559,43 @@ function app_spec.no_dir()
     return T("无法判定上下行(源/目的 TEI 均非 CCO)", "Cannot Determine Direction (Neither Source Nor Destination TEI Is CCO)")
 end
 
--- ---- 转发数据:DL/T 645 / DL/T 698.45 帧校验(与 C++ app_fwd_* 同口径)----
-function app_spec.fcs16(c, off, len)
-    local fcs = 0xFFFF
-    for i = 0, len - 1 do
-        fcs = bxor(fcs, app_spec.u8(c, off + i))
-        for _ = 1, 8 do
-            if fcs % 2 == 1 then fcs = bxor(math.floor(fcs / 2), 0x8408) else fcs = math.floor(fcs / 2) end
-        end
+-- ---- 转发数据:DL/T 645 / DL/T 698.45 帧校验 ----
+-- 识别/校验/字段树在公共模块 hplc_meter_frame.lua(与本插件同目录,GW_2022 / GW_2026 共用;
+-- 与 C++ src/protocol/common/meter_frame.h / meter_frame_tree.h 同口径)。本插件只负责「规约类型」→ 期望规约映射。
+-- 加载:按本文件所在目录 dofile,结果缓存在 _G.HPLC_METER_FRAME(两个插件共用一份);
+-- 文件缺失/加载失败时插件照常注册,转发数据只显示 hex 并在其下挂一个标红的错误节点。
+function app_spec.load_meter_frame()
+    local g = _G
+    if type(g) == "table" then
+        local cached = rawget(g, "HPLC_METER_FRAME")
+        if type(cached) == "table" and rawget(cached, "API_VERSION") == 1 then return cached end
     end
-    return bxor(fcs, 0xFFFF)
+    local src = ""
+    local ok, info = pcall(function() return debug.getinfo(1, "S") end)
+    if ok and type(info) == "table" and type(info.source) == "string" then src = info.source end
+    local dir = ""
+    if src:sub(1, 1) == "@" then dir = src:sub(2):match("^(.*[/\\])") or "" end
+    local path = dir .. "hplc_meter_frame.lua"
+    local lok, m = pcall(dofile, path)
+    if not lok then return nil, tostring(m) end
+    if type(m) ~= "table" or rawget(m, "API_VERSION") ~= 1 then return nil, path .. ": unexpected module" end
+    if type(g) == "table" then rawset(g, "HPLC_METER_FRAME", m) end
+    return m
 end
-function app_spec.fe(c, p, e)
-    local k = 0
-    while p + k < e and app_spec.u8(c, p + k) == 0xFE do k = k + 1 end
-    return k
-end
-function app_spec.is645(c, p, e)
-    return p + 7 < e and app_spec.u8(c, p) == 0x68 and app_spec.u8(c, p + 7) == 0x68
-end
-function app_spec.last698(c, p, e, need_hcs)
-    local A = app_spec
-    if p + 3 > e or A.u8(c, p) ~= 0x68 then return -1 end
-    local lraw = A.u8(c, p + 1) + A.u8(c, p + 2) * 256
-    local flen = (lraw % 16384) * ((math.floor(lraw / 16384) % 2 == 1) and 1024 or 1)
-    local last = p + 1 + flen
-    if flen < 3 or last >= e or A.u8(c, last) ~= 0x16 then return -1 end
-    if not need_hcs then return last end
-    local alen = A.u8(c, p + 4) % 16 + 1
-    local hcs = p + 6 + alen
-    if hcs + 4 > last then return -1 end
-    if A.u8(c, hcs) + A.u8(c, hcs + 1) * 256 ~= A.fcs16(c, p + 1, hcs - (p + 1)) then return -1 end
-    return last
-end
-function app_spec.trunc(fr, c, off, e, need, got)
-    local i = app_spec.tail(fr, c, app_spec.unparsed(), off, e)
-    if i then
-        app_spec.err(fr, i, app_spec.fmt("帧不完整：需要 %d 字节，实际 %d 字节", "Incomplete Frame: Needs %d Bytes, Got %d", need, got))
-    end
-end
-function app_spec.f645(fr, c, p, e)
-    local A = app_spec
-    A.add(fr, c, T("起始符", "Start Byte"), A.hexb(0x68), p, 1, e)
-    A.add(fr, c, T("地址域 A0-A5", "Address A0-A5"), A.rhex(c, p + 1, 6), p + 1, 6, e)
-    A.add(fr, c, T("起始符", "Start Byte"), A.hexb(0x68), p + 7, 1, e)
-    if p + 10 > e then A.trunc(fr, c, p + 8, e, 12, e - p); return e end
-    A.add(fr, c, T("控制码 C", "Control Code C"), A.hexb(A.u8(c, p + 8)), p + 8, 1, e)
-    local L = A.u8(c, p + 9)
-    local il = A.add(fr, c, T("数据长度 L", "Data Length L"), A.num(L), p + 9, 1, e)
-    local rem = e - (p + 10)
-    if L + 2 > rem then
-        A.err(fr, il, A.dlen_why(L, math.max(0, rem - 2)))
-        A.tail(fr, c, T("数据域(+33H)", "Data Field (+33H)"), p + 10, e)
-        return e
-    end
-    local ok = true
-    if L > 0 then A.add(fr, c, T("数据域(+33H)", "Data Field (+33H)"), A.hex(c, p + 10, L), p + 10, L, e) end
-    local sum = 0
-    for i = p, p + 9 + L do sum = sum + A.u8(c, i) end
-    sum = sum % 256
-    local cs = A.u8(c, p + 10 + L)
-    local ics = A.add(fr, c, T("校验码 CS", "Checksum CS"), A.hexb(cs), p + 10 + L, 1, e)
-    if cs ~= sum then
-        A.err(fr, ics, string.format(T("CS 计算值 %s，帧中 %s", "CS Calculated %s, Frame Has %s"), A.hexb(sum), A.hexb(cs)))
-        ok = false
-    end
-    local en = A.u8(c, p + 11 + L)
-    local ie = A.add(fr, c, T("结束符", "End Byte"), A.hexb(en), p + 11 + L, 1, e)
-    if en ~= 0x16 then A.err(fr, ie, A.req("0x16")); ok = false end
-    if ok then A.add(fr, c, T("校验结果", "Check Result"), T("校验正确", "Check Passed"), p, 12 + L, e) end
-    return p + 12 + L
-end
-function app_spec.f698(fr, c, p, last)
-    local A = app_spec
-    local e = last + 1
-    A.add(fr, c, T("起始符", "Start Byte"), A.hexb(0x68), p, 1, e)
-    local lraw = A.u8(c, p + 1) + A.u8(c, p + 2) * 256
-    local lv
-    if math.floor(lraw / 16384) % 2 == 1 then lv = string.format("%d KB", lraw % 16384)
-    else lv = string.format(T("%d 字节", "%d Bytes"), lraw % 16384) end
-    A.add(fr, c, T("长度域 L", "Length Field L"), lv, p + 1, 2, e)
-    if p + 5 > last then A.trunc(fr, c, p + 3, e, 12, e - p); return e end
-    A.add(fr, c, T("控制域 C", "Control Field C"), A.hexb(A.u8(c, p + 3)), p + 3, 1, e)
-    local af = A.u8(c, p + 4)
-    local alen = af % 16 + 1
-    A.add(fr, c, T("地址特征 AF", "Address Flag AF"), A.hexb(af) .. string.format(
-        T(" (地址类型 %d，逻辑地址 %d，地址长度 %d)", " (Address Type %d, Logical Address %d, Address Length %d)"),
-        math.floor(af / 64) % 4, math.floor(af / 16) % 4, alen), p + 4, 1, e)
-    local hcs = p + 6 + alen
-    if hcs + 4 > last then A.trunc(fr, c, p + 5, e, 12 + alen - 1, e - p); return e end
-    A.add(fr, c, T("服务器地址 SA", "Server Address SA"), A.rhex(c, p + 5, alen), p + 5, alen, e)
-    A.add(fr, c, T("客户机地址 CA", "Client Address CA"), A.hexb(A.u8(c, p + 5 + alen)), p + 5 + alen, 1, e)
-    local ok = true
-    local hrx = A.u8(c, hcs) + A.u8(c, hcs + 1) * 256
-    local hcalc = A.fcs16(c, p + 1, hcs - (p + 1))
-    local ih = A.add(fr, c, T("帧头校验 HCS", "Header Check HCS"), A.hexnum(hrx, 4), hcs, 2, e)
-    if hrx ~= hcalc then
-        A.err(fr, ih, string.format(T("HCS 计算值 %s，帧中 %s", "HCS Calculated %s, Frame Has %s"), A.hexnum(hcalc, 4), A.hexnum(hrx, 4)))
-        ok = false
-    end
-    local fcs = last - 2
-    if fcs > hcs + 2 then
-        A.add(fr, c, T("用户数据 APDU", "User Data APDU"), A.hex(c, hcs + 2, fcs - hcs - 2), hcs + 2, fcs - hcs - 2, e)
-    end
-    local frx = A.u8(c, fcs) + A.u8(c, fcs + 1) * 256
-    local fcalc = A.fcs16(c, p + 1, fcs - (p + 1))
-    local iF = A.add(fr, c, T("帧校验 FCS", "Frame Check FCS"), A.hexnum(frx, 4), fcs, 2, e)
-    if frx ~= fcalc then
-        A.err(fr, iF, string.format(T("FCS 计算值 %s，帧中 %s", "FCS Calculated %s, Frame Has %s"), A.hexnum(fcalc, 4), A.hexnum(frx, 4)))
-        ok = false
-    end
-    A.add(fr, c, T("结束符", "End Byte"), A.hexb(0x16), last, 1, e)
-    if ok then A.add(fr, c, T("校验结果", "Check Result"), T("校验正确", "Check Passed"), p, e - p, e) end
-    return e
-end
+app_spec.mf, app_spec.mf_err = app_spec.load_meter_frame()
 -- 转发数据 [off, e) 按规约类型校验,字段挂到 kids;out[ip] 为规约类型节点
 function app_spec.fwd(kids, out, ip, c, proto, off, e)
     local A = app_spec
     if proto ~= 2 and proto ~= 3 then return end
-    local n645, n698 = "DL/T 645", "DL/T 698.45"
-    local decl = (proto == 2) and n645 or n698
-    local p, kind = off, 0
-    local frames, spans = {}, {}
-    while p < e do
-        local k = A.fe(c, p, e)
-        local q = p + k
-        local last, fk = -1, 0
-        if kind == 0 then
-            if proto == 2 and A.is645(c, q, e) then fk = 2
-            else
-                if proto == 3 then
-                    last = A.last698(c, q, e, true)
-                    if last < 0 then last = A.last698(c, q, e, false) end
-                    if last >= 0 then fk = 3 end
-                end
-                if fk == 0 then
-                    last = A.last698(c, q, e, true)
-                    if last >= 0 then fk = 3 elseif A.is645(c, q, e) then fk = 2 end
-                end
-            end
-            if fk == 0 then
-                A.err(out, ip, string.format(T("声明 %s，实际帧结构无法识别", "Declared %s, Frame Structure Not Recognized"), decl))
-                return
-            end
-            if fk ~= proto then
-                A.err(out, ip, string.format(T("声明 %s，实际帧结构为 %s", "Declared %s, Actual Frame Structure Is %s"),
-                    decl, (fk == 2) and n645 or n698))
-            end
-            kind = fk
-        else
-            if kind == 2 and A.is645(c, q, e) then fk = 2
-            elseif kind == 3 then
-                last = A.last698(c, q, e, true)
-                if last >= 0 then fk = 3 end
-            end
-            if fk == 0 then
-                local tl = {}
-                local i = A.tail(tl, c, A.extra_name(), p, e)
-                if i then A.err(tl, i, A.fmt("帧后多出 %d 字节", "%d Extra Bytes After Frame", e - p)) end
-                frames[#frames + 1] = tl
-                spans[#spans + 1] = false
-                break
-            end
-        end
-        local fr = {}
-        if k > 0 then A.add(fr, c, string.format(T("前导 FE×%d", "Preamble FE×%d"), k), A.hex(c, p, k), p, k, e) end
-        local fe
-        if fk == 2 then fe = A.f645(fr, c, q, e) else fe = A.f698(fr, c, q, last) end
-        frames[#frames + 1] = fr
-        spans[#spans + 1] = { p, fe - p }
-        p = fe
+    local MF = A.mf
+    if not MF then
+        local i = A.add(kids, c, T("转发帧解析", "Forwarded Frame Decoding"), "", off, e - off, e)
+        A.err(kids, i, string.format(T("公共模块 hplc_meter_frame.lua 未加载，仅显示原始数据（%s）",
+            "Shared Module hplc_meter_frame.lua Not Loaded, Showing Raw Data Only (%s)"), tostring(A.mf_err)))
+        return
     end
-    local real = 0
-    for _, s in ipairs(spans) do if s then real = real + 1 end end
-    for i, fr in ipairs(frames) do
-        if real <= 1 or not spans[i] then
-            for _, nd in ipairs(fr) do kids[#kids + 1] = nd end
-        else
-            local g = A.add(kids, c, string.format(T("第%d帧", "Frame %d"), i), "", spans[i][1], spans[i][2], e)
-            kids[g].kids = fr
-        end
-    end
+    local want = (proto == 3) and MF.DLT698 or MF.DLT645
+    MF.decode(A, T, kids, out, ip, c, want, off, e)
 end
 function app_spec.body(out, c, il, ip, proto, name, off, declared)
     local A = app_spec

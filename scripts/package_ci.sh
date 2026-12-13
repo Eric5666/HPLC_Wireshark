@@ -56,13 +56,15 @@ mkdir -p release/wireshark_support_plugins
 # 注意: 通配必须写在**源路径**上(wireshark_support_plugins/packet-*.lua) —— 写在 for 的
 # 词表里会按当前目录展开, 仓库根没有 packet-*.lua, cp 会拿到字面量而失败。
 cp -f wireshark_support_plugins/packet-*.lua release/wireshark_support_plugins/
+# 公共帧识别模块(packet-gw_2022/gw_2026.lua 从同目录加载,必须与插件一起分发)
+cp -f wireshark_support_plugins/hplc_meter_frame.lua release/wireshark_support_plugins/
 for f in bplc_serial_extcap.py BPLC_Serial_Capture.bat bin2pcap.py serial2pcap.py \
          README.md README_EN.md; do
     cp -f "wireshark_support_plugins/$f" release/wireshark_support_plugins/
 done
 n=$(find release/wireshark_support_plugins -type f | wc -l)
-if [ "$n" -ne 10 ]; then
-    echo "::error::插件分发件应为 10 个, 实际 $n"
+if [ "$n" -ne 11 ]; then
+    echo "::error::插件分发件应为 11 个, 实际 $n"
     exit 1
 fi
 # 打包后自检: release/ 里的插件必须与仓库源逐字节一致。
@@ -79,13 +81,13 @@ echo "打包插件与仓库源一致性自检通过"
 # 中英文使用说明 md → pdf 附带
 bash scripts/md2pdf.sh wireshark_support_plugins/README.md    "release/wireshark_support_plugins/Wireshark插件使用说明.pdf"
 bash scripts/md2pdf.sh wireshark_support_plugins/README_EN.md "release/wireshark_support_plugins/Wireshark_Plugin_Manual_EN.pdf"
-# 断言: 插件目录最终 10 个分发件 + 2 份 PDF = 12(多了少了都要立刻失败, 不让脏包流出去)
+# 断言: 插件目录最终 11 个分发件 + 2 份 PDF = 13(多了少了都要立刻失败, 不让脏包流出去)
 n=$(find release/wireshark_support_plugins -type f | wc -l)
-if [ "$n" -ne 12 ]; then
-    echo "::error::插件目录应恰为 12 个文件(10 分发件 + 2 PDF), 实际 $n"
+if [ "$n" -ne 13 ]; then
+    echo "::error::插件目录应恰为 13 个文件(11 分发件 + 2 PDF), 实际 $n"
     exit 1
 fi
-echo "插件目录分发件计数自检通过: 12 个"
+echo "插件目录分发件计数自检通过: 13 个"
 # 附 frame_wrap 报文封装工具(tools/frame_wrap:原始报文 → 0x3C/0x3E 封装 GUI):
 # 安装目录下 tools/frame_wrap/ 与仓库同路径(README 承诺的启动路径),NSIS 的
 # File /r 会原样装入安装目录,无需改 installer.nsi(.py/.bat/.md 均不在其排除表)。
