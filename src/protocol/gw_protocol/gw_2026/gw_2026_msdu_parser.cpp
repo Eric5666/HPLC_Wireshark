@@ -5109,6 +5109,7 @@ struct I18nReg {
         trl::register_en("校验结果", "Check Result");
         trl::register_en("校验正确", "Check Passed");
         trl::register_en("CS 计算值 %1，帧中 %2", "CS Calculated %1, Frame Has %2");
+        meter_frame::register_i18n();   // 公共模块 Modbus / DLMS / 自动识别文案(common/meter_frame_tree.h)
         trl::register_en("帧不完整：需要 %1 字节，实际 %2 字节", "Incomplete Frame: Needs %1 Bytes, Got %2");
         trl::register_en("帧后多出 %1 字节", "%1 Extra Bytes After Frame");
         trl::register_en("第%1帧", "Frame %1");

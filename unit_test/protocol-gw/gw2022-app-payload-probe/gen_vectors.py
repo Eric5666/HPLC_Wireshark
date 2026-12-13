@@ -292,6 +292,112 @@ add("v2ok:0x00E8 上行 表55/56", 0x00E8, 0x11, 5, 1, rd_up(1, 3, [0x00] + MAC_
 add("v2ok:0x00E8 上行 压缩 LZ4", 0x00E8, 0x11, 5, 1, rd_up(1 | (1 << 1), 4, [0x5A, 0xA5, 0x00, 0x11]))
 add("v2bad:0x00E8 上行 数据项长度越界", 0x00E8, 0x11, 5, 1, rd_up(1, 5, [0x00] + MAC_B + [1] + [9, 0xAA]))
 add("v2bad:0x00E8 下行 报文头长度6", 0x00E8, 0x11, 1, 5, head(6, 0) + le(3, 2) + TIME + [1] + MAC_A + [1, 0x01])
+
+
+# ---- 公共模块 meter_frame(用户 2026-12-13):声明 645/698 而实际为 Modbus RTU / DLMS HDLC / DLMS wrapper ----
+# 识别顺序:645/698 → DLMS HDLC(起止 7E + HCS/FCS 至少一个正确)→ wrapper(版本 1 + 长度恰好)→ Modbus(CRC 必须正确)
+def mf_crc16_modbus(bs):
+    crc = 0xFFFF
+    for x in bs:
+        crc ^= x
+        for _ in range(8):
+            crc = (crc >> 1) ^ 0xA001 if crc & 1 else crc >> 1
+    return crc
+
+
+def mf_fcs16(bs):
+    fcs = 0xFFFF
+    for x in bs:
+        fcs ^= x
+        for _ in range(8):
+            fcs = (fcs >> 1) ^ 0x8408 if fcs & 1 else fcs >> 1
+    return (~fcs) & 0xFFFF
+
+
+def mb(pdu, crc_delta=0):
+    """Modbus RTU:地址+功能码+数据,末尾 CRC-16/MODBUS 低字节在前"""
+    c = mf_crc16_modbus(pdu) ^ crc_delta
+    return list(pdu) + [c & 0xFF, c >> 8]
+
+
+def hdlc(dest, src, ctrl, info=None, ftype=0xA, seg=0, l_delta=0, hcs_delta=0, fcs_delta=0):
+    """DLMS HDLC:7E 帧格式(2B 大端:type4 S1 len11) 目的 源 控制 [HCS 信息] FCS 7E;HCS/FCS = CRC-16/X.25 低字节在前"""
+    hdr_len = 2 + len(dest) + len(src) + 1
+    flen = hdr_len + 2 + ((2 + len(info)) if info is not None else 0)
+    fmt = (ftype << 12) | (seg << 11) | ((flen + l_delta) & 0x7FF)
+    body = [fmt >> 8, fmt & 0xFF] + list(dest) + list(src) + [ctrl]
+    if info is not None:
+        h = mf_fcs16(body) ^ hcs_delta
+        body += [h & 0xFF, h >> 8] + list(info)
+    f = mf_fcs16(body) ^ fcs_delta
+    return [0x7E] + body + [f & 0xFF, f >> 8] + [0x7E]
+
+
+def wrapper(src, dst, apdu, l_delta=0):
+    n = len(apdu) + l_delta
+    return [0x00, 0x01, src >> 8, src & 0xFF, dst >> 8, dst & 0xFF, n >> 8, n & 0xFF] + list(apdu)
+
+
+LLC_REQ = [0xE6, 0xE6, 0x00]
+GET_CLOCK = [0xC0, 0x01, 0xC1, 0x00, 0x08, 0x00, 0x00, 0x01, 0x00, 0x00, 0xFF, 0x02, 0x00]   # Get-Request Normal 时钟 8/0-0:1.0.0*255/2
+MB03_REQ = mb([0x01, 0x03, 0x00, 0x6B, 0x00, 0x03])
+MB03_RSP = mb([0x01, 0x03, 0x06, 0x02, 0x2B, 0x00, 0x00, 0x00, 0x64])
+MB06 = mb([0x11, 0x06, 0x00, 0x01, 0x00, 0x03])
+MB10_REQ = mb([0x11, 0x10, 0x00, 0x01, 0x00, 0x02, 0x04, 0x00, 0x0A, 0x01, 0x02])
+MB10_RSP = mb([0x11, 0x10, 0x00, 0x01, 0x00, 0x02])
+MB_EXC = mb([0x0A, 0x81, 0x02])
+MB05_ON = mb([0x11, 0x05, 0x00, 0xAC, 0xFF, 0x00])
+MB05_BAD = mb([0x11, 0x05, 0x00, 0xAC, 0x12, 0x34])
+MB17_REQ = mb([0x11, 0x17, 0x00, 0x03, 0x00, 0x06, 0x00, 0x0E, 0x00, 0x03, 0x06, 0x00, 0xFF, 0x00, 0xFF, 0x00, 0xFF])
+MB17_RSP = mb([0x11, 0x17, 0x0C, 0x00, 0xFE, 0x0A, 0xCD, 0x00, 0x01, 0x00, 0x03, 0x00, 0x0D, 0x00, 0xFF])
+MB03_BC = mb([0x01, 0x03, 0x04, 0x02, 0x2B, 0x00, 0x00, 0x00, 0x64])             # 字节数 4,实际 6
+MB_ADDR = mb([0xF8, 0x03, 0x00, 0x6B, 0x00, 0x03])                               # 地址 248
+MB03_BADCRC = mb([0x01, 0x03, 0x00, 0x6B, 0x00, 0x03], crc_delta=0x0101)
+H_SNRM = hdlc([0x03], [0x21], 0x93)
+H_UA = hdlc([0x21], [0x03], 0x73, [0x81, 0x80, 0x12, 0x05, 0x01, 0x80, 0x06, 0x01, 0x80, 0x07, 0x04, 0x00, 0x00, 0x00,
+                                    0x01, 0x08, 0x04, 0x00, 0x00, 0x00, 0x07])
+H_GET = hdlc([0x03], [0x21], 0x32, LLC_REQ + GET_CLOCK)
+H_GET4 = hdlc([0x00, 0x02, 0x00, 0x23], [0x21], 0x54, LLC_REQ + GET_CLOCK)
+H_GLO = hdlc([0x03], [0x21], 0x10, LLC_REQ + [0xC8, 0x10, 0x30, 0x00, 0x00, 0x00, 0x01, 0xAA, 0xBB, 0xCC, 0xDD])
+H_BADHCS = hdlc([0x03], [0x21], 0x32, LLC_REQ + GET_CLOCK, hcs_delta=1)
+H_BADFCS = hdlc([0x03], [0x21], 0x32, LLC_REQ + GET_CLOCK, fcs_delta=1)
+H_BADLEN = hdlc([0x03], [0x21], 0x32, LLC_REQ + GET_CLOCK, l_delta=2)
+H_BADTYPE = hdlc([0x03], [0x21], 0x32, LLC_REQ + GET_CLOCK, ftype=0xB)
+W_GETRSP = wrapper(0x0001, 0x0010, [0xC4, 0x01, 0xC1, 0x00, 0x09, 0x06, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36])
+W_GETREQ = wrapper(0x0010, 0x0001, GET_CLOCK)
+
+
+def mf_fwd(tag, proto, data, pid=0x0006):
+    add(tag, pid, 0x11, 1, 5, head(4, 0) + proto_len(proto, len(data)) + data)
+
+
+mf_fwd("bad:0x0006 声明645 实际 Modbus 03 请求", 2, MB03_REQ)
+mf_fwd("bad:0x0006 声明645 实际 Modbus 03 响应", 2, MB03_RSP)
+mf_fwd("bad:0x0006 声明645 实际 Modbus 06 写单个寄存器", 2, MB06)
+mf_fwd("bad:0x0006 声明645 实际 Modbus 10 请求", 2, MB10_REQ)
+mf_fwd("bad:0x0006 声明698 实际 Modbus 10 响应", 3, MB10_RSP)
+mf_fwd("bad:0x0006 声明645 实际 Modbus 异常响应", 2, MB_EXC)
+mf_fwd("bad:0x0006 声明645 实际 Modbus 05 ON", 2, MB05_ON)
+mf_fwd("bad:0x0006 声明645 实际 Modbus 05 输出值非法", 2, MB05_BAD)
+mf_fwd("bad:0x0006 声明645 实际 Modbus 17 请求", 2, MB17_REQ)
+mf_fwd("bad:0x0006 声明645 实际 Modbus 17 响应", 2, MB17_RSP)
+mf_fwd("bad:0x0006 声明645 实际 Modbus 请求+响应两帧", 2, MB03_REQ + MB03_RSP)
+mf_fwd("bad:0x0006 声明645 实际 Modbus 字节数不符", 2, MB03_BC)
+mf_fwd("bad:0x0006 声明645 实际 Modbus 从站地址248", 2, MB_ADDR)
+mf_fwd("bad:0x0006 声明645 Modbus CRC 错(不识别)", 2, MB03_BADCRC)
+mf_fwd("bad:0x0006 声明645 实际 DLMS HDLC SNRM", 2, H_SNRM)
+mf_fwd("bad:0x0006 声明698 实际 DLMS HDLC UA", 3, H_UA)
+mf_fwd("bad:0x0006 声明698 实际 DLMS HDLC I帧 Get-Request", 3, H_GET)
+mf_fwd("bad:0x0006 声明698 实际 DLMS HDLC 4字节目的地址", 3, H_GET4)
+mf_fwd("bad:0x0006 声明698 实际 DLMS HDLC 加密 APDU", 3, H_GLO)
+mf_fwd("bad:0x0006 声明698 DLMS HDLC HCS 错", 3, H_BADHCS)
+mf_fwd("bad:0x0006 声明698 DLMS HDLC FCS 错", 3, H_BADFCS)
+mf_fwd("bad:0x0006 声明698 DLMS HDLC 帧长度不符", 3, H_BADLEN)
+mf_fwd("bad:0x0006 声明698 DLMS HDLC 帧类型非A", 3, H_BADTYPE)
+mf_fwd("bad:0x0006 声明698 实际 DLMS Wrapper Get-Response", 3, W_GETRSP)
+mf_fwd("bad:0x0006 声明645 实际 DLMS Wrapper Get-Request", 2, W_GETREQ)
+
+
 print("# gw2022-app-payload-probe 测试向量(gen_vectors.py 生成,勿手改)")
 print("# 标签|PacketID|端口|原始源TEI|原始目的TEI|crc|应用层载荷hex")
 for t in V:

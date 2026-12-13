@@ -630,24 +630,24 @@ jobs:
       # 0x00E3/0x00E5/0x00E7/0x00E8,C++ 原内联标注口径,不标红)41 条逐节点一致;渲染用到的字段均登记进
       # gw.fields(含 app_spec_item / app_spec_group)。这 6 个 ID 的 850fd50 原专用过滤字段为隐藏字段(不进 golden),
       # 每条 iaok:/iabad: 另断言隐藏字段只用原字段名、范围在载荷内、app.payload 恰 1 条、CRC16 与可见节点一致(+41)。
-      # 每遍 750 项。
+      # 每遍 875 项。
       - name: Wireshark Lua gw2026 app payload regression (gw2026-app-payload-probe)
         run: |
           set -e
           bash unit_test/wireshark-lua/gw2026-app-payload-probe/run.sh | tee "$RUNNER_TEMP/gw2026-app-payload.out"
-          test "$(grep -cF "RESULT: ALL PASS (750/750 pass)" "$RUNNER_TEMP/gw2026-app-payload.out")" = 2
+          test "$(grep -cF "RESULT: ALL PASS (875/875 pass)" "$RUNNER_TEMP/gw2026-app-payload.out")" = 2
           grep -qF "GW2026 APP PAYLOAD: ALL PASS (zh+en)" "$RUNNER_TEMP/gw2026-app-payload.out"
 
       # gw2022 应用层按规约解析(HDC1.0-4.3 §5.2-§5.13, packet-gw_2022.lua gw2022_app_spec):喂
       # unit_test/protocol-gw/gw2022-app-payload-probe/vectors.txt(与 C++ 探针同一份),中文/英文界面各一遍,
       # 与 C++ 探针生成的 golden.txt / golden_en.txt 逐行一致;规约类型 1 = DL/T 645—1997 按 645 帧校验;
       # hex:(0x0020/0x00A0/0x00A4/非标)只出应用层载荷原文;v2ok:/v2bad:(1.0 表2 无、仅 HDC2.0 表2 有的
-      # 0x0005/0x00E2/0x00E3/0x00E5/0x00E6/0x00E7/0x00E8)按 HDC2.0 解析,报文ID 带「(HDC2.0 定义)」标记。每遍 772 项。
+      # 0x0005/0x00E2/0x00E3/0x00E5/0x00E6/0x00E7/0x00E8)按 HDC2.0 解析,报文ID 带「(HDC2.0 定义)」标记。每遍 946 项。
       - name: Wireshark Lua gw2022 app payload regression (gw2022-app-payload-probe)
         run: |
           set -e
           bash unit_test/wireshark-lua/gw2022-app-payload-probe/run.sh | tee "$RUNNER_TEMP/gw2022-app-payload.out"
-          test "$(grep -cF "RESULT: ALL PASS (796/796 pass)" "$RUNNER_TEMP/gw2022-app-payload.out")" = 2
+          test "$(grep -cF "RESULT: ALL PASS (946/946 pass)" "$RUNNER_TEMP/gw2022-app-payload.out")" = 2
           grep -qF "GW2022 APP PAYLOAD: ALL PASS (zh+en)" "$RUNNER_TEMP/gw2022-app-payload.out"
 
   # ---------------------------------------------------------------------------

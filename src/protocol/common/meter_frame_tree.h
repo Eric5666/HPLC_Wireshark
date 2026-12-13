@@ -113,16 +113,354 @@ inline QString kind_name(MeterFrameKind k) {
     switch (k) {
     case MeterFrameKind::Dlt645: return QStringLiteral("DL/T 645");
     case MeterFrameKind::Dlt698: return QStringLiteral("DL/T 698.45");
+    case MeterFrameKind::Modbus: return QStringLiteral("Modbus RTU");
+    case MeterFrameKind::Dlms: return QStringLiteral("DLMS HDLC");
+    case MeterFrameKind::DlmsWrapper: return QStringLiteral("DLMS Wrapper");
     default: return QString();
     }
 }
+/// "值 - 含义"
+inline QString vm(const QString& v, const QString& m) { return QStringLiteral("%1 - %2").arg(v, m); }
 
-/// 转发数据 [off, end) 按声明规约 want 校验,字段挂到 kids;out[ip] 为规约类型节点(不符时标红)。
-/// want 由解析器按各自规约类型取值表映射(None/预留 ⇒ 只显示 hex,不识别、不标红)。
+// ================= Modbus RTU =================
+inline QString modbus_fc_name(int fc) {
+    switch (fc) {
+    case 0x01: return trl::L("读线圈");
+    case 0x02: return trl::L("读离散输入");
+    case 0x03: return trl::L("读保持寄存器");
+    case 0x04: return trl::L("读输入寄存器");
+    case 0x05: return trl::L("写单个线圈");
+    case 0x06: return trl::L("写单个寄存器");
+    case 0x0F: return trl::L("写多个线圈");
+    case 0x10: return trl::L("写多个寄存器");
+    case 0x17: return trl::L("读写多个寄存器");
+    default: return trl::L("未知功能码");
+    }
+}
+inline QString modbus_ex_name(int ec) {
+    switch (ec) {
+    case 0x01: return trl::L("非法功能");
+    case 0x02: return trl::L("非法数据地址");
+    case 0x03: return trl::L("非法数据值");
+    case 0x04: return trl::L("从站设备故障");
+    case 0x05: return trl::L("确认(已受理)");
+    case 0x06: return trl::L("从站设备忙");
+    case 0x08: return trl::L("存储奇偶差错");
+    case 0x0A: return trl::L("网关路径不可用");
+    case 0x0B: return trl::L("网关目标设备响应失败");
+    default: return trl::L("未知异常码");
+    }
+}
+/// 寄存器值列表(每个 2B 大端);奇数尾字节以「数据」hex 输出
+template <class Ops, class Ctx>
+void modbus_regs(QVector<MsduFieldNode>& fr, const Ctx& c, const QString& fmt, int off, int len, int end) {
+    const quint8* d = bytes(c);
+    int i = 0;
+    for (; i + 1 < len; i += 2)
+        Ops::add(fr, c, QString(fmt).arg(i / 2 + 1), Ops::hexnum(be16(d, c.n, off + i), 4), off + i, 2, end);
+    if (i < len) Ops::add(fr, c, trl::L("数据"), Ops::hex(c, off + i, len - i), off + i, len - i, end);
+}
+/// 一帧 Modbus RTU:q = 地址,flen = 帧长(modbus_len 已确认 CRC 位置);返回帧末(不含)
+template <class Ops, class Ctx>
+int tree_modbus(QVector<MsduFieldNode>& fr, const Ctx& c, int q, int flen) {
+    const quint8* d = bytes(c);
+    const int end = q + flen;
+    bool ok = true;
+    auto bad = [&](int i, const QString& why) { Ops::err(fr, i, why); ok = false; };
+    const int addr = c.u8(q);
+    const int ia = Ops::add(fr, c, trl::L("从站地址"), addr == 0 ? vm(QStringLiteral("0"), trl::L("广播")) : QString::number(addr),
+                            q, 1, end);
+    if (addr > 247) bad(ia, Ops::req(QStringLiteral("0-247")));
+    const int fc = c.u8(q + 1);
+    const bool exc = (fc & 0x80) != 0;
+    const int base = fc & 0x7F;
+    const int ifc = Ops::add(fr, c, trl::L("功能码"),
+                             vm(hexb(fc), exc ? trl::L("异常响应(%1)").arg(modbus_fc_name(base)) : modbus_fc_name(fc)), q + 1, 1, end);
+    const int b = q + 2;          // 功能码之后
+    const int dlen = flen - 4;    // 功能码之后、CRC 之前的字节数
+    auto lenbad = [&](int need) {
+        bad(ifc, trl::L("帧长 %1 字节，按功能码应为 %2 字节").arg(flen).arg(need));
+        if (dlen > 0) Ops::add(fr, c, trl::L("数据"), Ops::hex(c, b, dlen), b, dlen, end);
+    };
+    auto bytecount = [&](int bc_off, int actual) {
+        const int bc = c.u8(bc_off);
+        const int i = Ops::add(fr, c, trl::L("字节数"), QString::number(bc), bc_off, 1, end);
+        if (bc != actual) bad(i, trl::L("字节数为 %1，实际数据 %2 字节").arg(bc).arg(actual));
+        return i;
+    };
+    if (exc) {
+        if (flen != 5) lenbad(5);
+        else {
+            const int ec = c.u8(b);
+            Ops::add(fr, c, trl::L("异常码"), vm(hexb(ec), modbus_ex_name(ec)), b, 1, end);
+        }
+    } else if (!modbus_fc_known(fc)) {
+        if (dlen > 0) Ops::add(fr, c, trl::L("数据"), Ops::hex(c, b, dlen), b, dlen, end);
+    } else if (fc <= 0x04) {
+        const bool reg = fc >= 0x03;
+        if (flen == 8) {
+            Ops::add(fr, c, reg ? trl::L("起始寄存器地址") : trl::L("起始地址"), Ops::hexnum(be16(d, c.n, b), 4), b, 2, end);
+            Ops::add(fr, c, reg ? trl::L("寄存器数量") : trl::L("数量"), QString::number(be16(d, c.n, b + 2)), b + 2, 2, end);
+        } else {
+            bytecount(b, flen - 5);
+            if (reg) modbus_regs<Ops>(fr, c, trl::L("寄存器值 %1"), b + 1, flen - 5, end);
+            else if (flen > 5) Ops::add(fr, c, trl::L("数据"), Ops::hex(c, b + 1, flen - 5), b + 1, flen - 5, end);
+        }
+    } else if (fc == 0x05 || fc == 0x06) {
+        if (flen != 8) lenbad(8);
+        else if (fc == 0x05) {
+            Ops::add(fr, c, trl::L("输出地址"), Ops::hexnum(be16(d, c.n, b), 4), b, 2, end);
+            const int v = be16(d, c.n, b + 2);
+            const int iv = Ops::add(fr, c, trl::L("输出值"), v == 0xFF00 ? vm(Ops::hexnum(v, 4), QStringLiteral("ON"))
+                                    : v == 0x0000 ? vm(Ops::hexnum(v, 4), QStringLiteral("OFF")) : Ops::hexnum(v, 4), b + 2, 2, end);
+            if (v != 0xFF00 && v != 0x0000) bad(iv, Ops::req(QStringLiteral("0xFF00/0x0000")));
+        } else {
+            Ops::add(fr, c, trl::L("寄存器地址"), Ops::hexnum(be16(d, c.n, b), 4), b, 2, end);
+            Ops::add(fr, c, trl::L("寄存器值"), Ops::hexnum(be16(d, c.n, b + 2), 4), b + 2, 2, end);
+        }
+    } else if (fc == 0x0F || fc == 0x10) {
+        Ops::add(fr, c, trl::L("起始地址"), Ops::hexnum(be16(d, c.n, b), 4), b, 2, end);
+        const int qty = be16(d, c.n, b + 2);
+        Ops::add(fr, c, trl::L("数量"), QString::number(qty), b + 2, 2, end);
+        if (flen != 8) {
+            const int actual = flen - 9;
+            const int ib = bytecount(b + 4, actual);
+            const int need = (fc == 0x10) ? qty * 2 : (qty + 7) / 8;
+            if (c.u8(b + 4) != need) bad(ib, trl::L("数量 %1 需 %2 字节，字节数为 %3").arg(qty).arg(need).arg(c.u8(b + 4)));
+            if (fc == 0x10) modbus_regs<Ops>(fr, c, trl::L("寄存器值 %1"), b + 5, actual, end);
+            else if (actual > 0) Ops::add(fr, c, trl::L("数据"), Ops::hex(c, b + 5, actual), b + 5, actual, end);
+        }
+    } else {   // 0x17
+        if (flen == 5 + c.u8(b)) {
+            bytecount(b, flen - 5);
+            modbus_regs<Ops>(fr, c, trl::L("寄存器值 %1"), b + 1, flen - 5, end);
+        } else if (flen < 13) {
+            lenbad(13);
+        } else {
+            Ops::add(fr, c, trl::L("读起始地址"), Ops::hexnum(be16(d, c.n, b), 4), b, 2, end);
+            Ops::add(fr, c, trl::L("读数量"), QString::number(be16(d, c.n, b + 2)), b + 2, 2, end);
+            Ops::add(fr, c, trl::L("写起始地址"), Ops::hexnum(be16(d, c.n, b + 4), 4), b + 4, 2, end);
+            Ops::add(fr, c, trl::L("写数量"), QString::number(be16(d, c.n, b + 6)), b + 6, 2, end);
+            bytecount(b + 8, flen - 13);
+            modbus_regs<Ops>(fr, c, trl::L("写寄存器值 %1"), b + 9, flen - 13, end);
+        }
+    }
+    const int rx = le16(d, c.n, end - 2);
+    const int calc = crc16_modbus_at(d, c.n, q, flen - 2);
+    const int ic = Ops::add(fr, c, trl::L("校验码 CRC16"),
+                            trl::L("帧中 %1，计算值 %2").arg(Ops::hexnum(rx, 4), Ops::hexnum(calc, 4)), end - 2, 2, end);
+    if (rx != calc) bad(ic, trl::L("CRC 计算值 %1，帧中 %2").arg(Ops::hexnum(calc, 4), Ops::hexnum(rx, 4)));
+    if (ok) Ops::add(fr, c, trl::L("校验结果"), trl::L("校验正确"), q, flen, end);
+    return end;
+}
+
+// ================= DLMS/COSEM APDU(HDLC 信息域 / wrapper 共用)=================
+inline QString dlms_tag_name(int tag) {
+    switch (tag) {
+    case 0x60: return QStringLiteral("AARQ");
+    case 0x61: return QStringLiteral("AARE");
+    case 0x62: return QStringLiteral("RLRQ");
+    case 0x63: return QStringLiteral("RLRE");
+    case 0xC0: return QStringLiteral("Get-Request");
+    case 0xC1: return QStringLiteral("Set-Request");
+    case 0xC2: return QStringLiteral("Event-Notification-Request");
+    case 0xC3: return QStringLiteral("Action-Request");
+    case 0xC4: return QStringLiteral("Get-Response");
+    case 0xC5: return QStringLiteral("Set-Response");
+    case 0xC7: return QStringLiteral("Action-Response");
+    case 0xD8: return QStringLiteral("Exception-Response");
+    default: break;
+    }
+    const char* glo[] = {"glo-get-request", "glo-set-request", "glo-event-notification-request", "glo-action-request",
+                         "glo-get-response", "glo-set-response", nullptr, "glo-action-response"};
+    const char* ded[] = {"ded-get-request", "ded-set-request", "ded-event-notification-request", "ded-action-request",
+                         "ded-get-response", "ded-set-response", nullptr, "ded-action-response"};
+    const char* gen = nullptr;
+    if (tag >= 0xC8 && tag <= 0xCF) gen = glo[tag - 0xC8];
+    else if (tag >= 0xD0 && tag <= 0xD7) gen = ded[tag - 0xD0];
+    else if (tag == 0xDB) gen = "general-glo-ciphering";
+    else if (tag == 0xDC) gen = "general-ded-ciphering";
+    else if (tag == 0xDD) gen = "general-ciphering";
+    if ((tag >= 0xC8 && tag <= 0xCF) || (tag >= 0xD0 && tag <= 0xD7) || (tag >= 0xDB && tag <= 0xDD))
+        return trl::L("加密 APDU (%1)").arg(gen ? QString::fromLatin1(gen) : hexb(tag));
+    return trl::L("未知 APDU");
+}
+/// Get/Set/Action 请求/响应类型名;未列出为「保留」
+inline QString dlms_type_name(int tag, int t) {
+    static const char* const get_req[] = {"Normal", "Next", "With-List"};
+    static const char* const set_req[] = {"Normal", "With-First-Datablock", "With-Datablock", "With-List",
+                                          "With-List-And-First-Datablock"};
+    static const char* const act_req[] = {"Normal", "Next-Pblock", "With-List", "With-First-Pblock",
+                                          "With-List-And-First-Pblock", "With-Pblock"};
+    static const char* const get_rsp[] = {"Normal", "With-Datablock", "With-List"};
+    static const char* const set_rsp[] = {"Normal", "Datablock", "Last-Datablock", "Last-Datablock-With-List", "With-List"};
+    static const char* const act_rsp[] = {"Normal", "With-Pblock", "With-List", "Next-Pblock"};
+    const char* const* tbl = nullptr;
+    int cnt = 0;
+    switch (tag) {
+    case 0xC0: tbl = get_req; cnt = 3; break;
+    case 0xC1: tbl = set_req; cnt = 5; break;
+    case 0xC3: tbl = act_req; cnt = 6; break;
+    case 0xC4: tbl = get_rsp; cnt = 3; break;
+    case 0xC5: tbl = set_rsp; cnt = 5; break;
+    case 0xC7: tbl = act_rsp; cnt = 4; break;
+    default: break;
+    }
+    const QString m = (tbl && t >= 1 && t <= cnt) ? QString::fromLatin1(tbl[t - 1]) : trl::L("保留");
+    return vm(QString::number(t), m);
+}
+/// APDU:[p, e);返回是否无标红
+template <class Ops, class Ctx>
+bool tree_dlms_apdu(QVector<MsduFieldNode>& fr, const Ctx& c, int p, int e) {
+    const quint8* d = bytes(c);
+    if (p >= e) return true;
+    const int tag = c.u8(p);
+    Ops::add(fr, c, trl::L("APDU 标签"), vm(hexb(tag), dlms_tag_name(tag)), p, 1, e);
+    const bool req = tag == 0xC0 || tag == 0xC1 || tag == 0xC3;
+    const bool rsp = tag == 0xC4 || tag == 0xC5 || tag == 0xC7;
+    if (!req && !rsp) {
+        if (e - p > 1) Ops::add(fr, c, trl::L("APDU 数据"), Ops::hex(c, p + 1, e - p - 1), p + 1, e - p - 1, e);
+        return true;
+    }
+    if (p + 2 > e) return true;
+    const int t = c.u8(p + 1);
+    Ops::add(fr, c, req ? trl::L("请求类型") : trl::L("响应类型"), dlms_type_name(tag, t), p + 1, 1, e);
+    if (p + 3 > e) return true;
+    Ops::add(fr, c, trl::L("调用标识与优先级"), hexb(c.u8(p + 2)), p + 2, 1, e);
+    int r = p + 3;
+    if (req && t == 1) {
+        if (p + 12 > e) { tree_trunc<Ops>(fr, c, p + 3, e, 12, e - p); return false; }
+        Ops::add(fr, c, trl::L("类标识 Class ID"), QString::number(be16(d, c.n, p + 3)), p + 3, 2, e);
+        Ops::add(fr, c, QStringLiteral("OBIS"), QStringLiteral("%1-%2:%3.%4.%5*%6").arg(c.u8(p + 5)).arg(c.u8(p + 6))
+                     .arg(c.u8(p + 7)).arg(c.u8(p + 8)).arg(c.u8(p + 9)).arg(c.u8(p + 10)), p + 5, 6, e);
+        Ops::add(fr, c, tag == 0xC3 ? trl::L("方法标识") : trl::L("属性标识"), QString::number(c.u8(p + 11)), p + 11, 1, e);
+        r = p + 12;
+    }
+    if (r < e) Ops::add(fr, c, trl::L("其余数据"), Ops::hex(c, r, e - r), r, e - r, e);
+    return true;
+}
+
+// ================= DLMS/COSEM HDLC 帧 =================
+template <class Ops, class Ctx>
+QString hdlc_addr_text(const Ctx& c, int p, int len) {
+    const QString raw = Ops::hex(c, p, len);
+    const int b0 = c.u8(p) >> 1, b1 = c.u8(p + 1) >> 1, b2 = c.u8(p + 2) >> 1, b3 = c.u8(p + 3) >> 1;
+    if (len == 1) return raw + trl::L(" (高位地址 %1)").arg(b0);
+    if (len == 2) return raw + trl::L(" (高位地址 %1，低位地址 %2)").arg(b0).arg(b1);
+    return raw + trl::L(" (高位地址 %1，低位地址 %2)").arg((b0 << 7) | b1).arg((b2 << 7) | b3);
+}
+inline QString hdlc_ctrl_text(int ctl) {
+    const int pf = (ctl >> 4) & 1;
+    if ((ctl & 1) == 0)
+        return trl::L("I 帧 N(S)=%1 N(R)=%2 P/F=%3").arg((ctl >> 1) & 7).arg((ctl >> 5) & 7).arg(pf);
+    if ((ctl & 3) == 1) {
+        const int s = ctl & 0x0F;
+        const QString nm = s == 0x01 ? QStringLiteral("RR") : s == 0x05 ? QStringLiteral("RNR") : trl::L("S 帧");
+        return QStringLiteral("%1 N(R)=%2 P/F=%3").arg(nm).arg((ctl >> 5) & 7).arg(pf);
+    }
+    QString nm;
+    switch (ctl & 0xEF) {
+    case 0x83: nm = QStringLiteral("SNRM"); break;
+    case 0x43: nm = QStringLiteral("DISC"); break;
+    case 0x63: nm = QStringLiteral("UA"); break;
+    case 0x0F: nm = QStringLiteral("DM"); break;
+    case 0x87: nm = QStringLiteral("FRMR"); break;
+    case 0x03: nm = QStringLiteral("UI"); break;
+    default: nm = trl::L("未知 U 帧"); break;
+    }
+    return QStringLiteral("%1 P/F=%2").arg(nm).arg(pf);
+}
+/// 一帧 DLMS HDLC:q = 起始标志,close = 结束标志(hdlc_close 已确认);返回帧末(不含)
+template <class Ops, class Ctx>
+int tree_hdlc(QVector<MsduFieldNode>& fr, const Ctx& c, int q, int close) {
+    const quint8* d = bytes(c);
+    const int end = close + 1;
+    HdlcLayout h;
+    hdlc_layout(d, c.n, q, close, h);
+    bool ok = true;
+    Ops::add(fr, c, trl::L("起始标志"), hexb(0x7E), q, 1, end);
+    const int fmt = be16(d, c.n, q + 1);
+    const int type = fmt >> 12;
+    const int it = Ops::add(fr, c, trl::L("帧类型 [4b]"), QStringLiteral("0x%1").arg(type, 0, 16), q + 1, 1, end);
+    if (type != 0xA) { Ops::err(fr, it, Ops::req(QStringLiteral("0xA"))); ok = false; }
+    const int seg = (fmt >> 11) & 1;
+    Ops::add(fr, c, trl::L("分段位 S [1b]"), vm(QString::number(seg), seg ? trl::L("有后续分段") : trl::L("未分段")), q + 1, 1, end);
+    const int L = fmt & 0x7FF;
+    const int A = close - q - 1;
+    const int il = Ops::add(fr, c, trl::L("帧长度 [11b]"), QString::number(L), q + 1, 2, end);
+    if (L != A) { Ops::err(fr, il, trl::L("帧长度字段为 %1，实际 %2 字节").arg(L).arg(A)); ok = false; }
+    int p = q + 3;
+    Ops::add(fr, c, trl::L("目的地址"), hdlc_addr_text<Ops>(c, p, h.dl), p, h.dl, end);
+    p += h.dl;
+    Ops::add(fr, c, trl::L("源地址"), hdlc_addr_text<Ops>(c, p, h.sl), p, h.sl, end);
+    p += h.sl;
+    const int ctl = c.u8(p);
+    Ops::add(fr, c, trl::L("控制域"), vm(hexb(ctl), hdlc_ctrl_text(ctl)), p, 1, end);
+    p += 1;
+    if (h.has_hcs) {
+        const int hrx = le16(d, c.n, p);
+        const int hcalc = fcs16_698(d, c.n, q + 1, h.hdr);
+        const int ih = Ops::add(fr, c, trl::L("帧头校验 HCS"), Ops::hexnum(hrx, 4), p, 2, end);
+        if (hrx != hcalc) {
+            Ops::err(fr, ih, trl::L("HCS 计算值 %1，帧中 %2").arg(Ops::hexnum(hcalc, 4), Ops::hexnum(hrx, 4)));
+            ok = false;
+        }
+        p += 2;
+        const int ie = close - 2;
+        if (ie > p) {
+            const int g = Ops::add(fr, c, trl::L("信息域"), Ops::hex(c, p, ie - p), p, ie - p, end);
+            // 只有 I 帧 / UI 帧的信息域承载 LLC + APDU;SNRM/UA 等 U 帧信息域为参数协商,只出 hex
+            if ((ctl & 1) == 0 || (ctl & 0xEF) == 0x03) {
+                QVector<MsduFieldNode> k;
+                int a = p;
+                if (ie - a >= 3 && c.u8(a) == 0xE6 && (c.u8(a + 1) == 0xE6 || c.u8(a + 1) == 0xE7) && c.u8(a + 2) == 0x00) {
+                    Ops::add(k, c, trl::L("LLC 头"), vm(Ops::hex(c, a, 3), c.u8(a + 1) == 0xE6 ? trl::L("命令") : trl::L("响应")),
+                             a, 3, end);
+                    a += 3;
+                }
+                if (!tree_dlms_apdu<Ops>(k, c, a, ie)) ok = false;
+                fr[g].children = k;
+            }
+        }
+    }
+    const int frx = le16(d, c.n, close - 2);
+    const int fcalc = fcs16_698(d, c.n, q + 1, A - 2);
+    const int iF = Ops::add(fr, c, trl::L("帧校验 FCS"), Ops::hexnum(frx, 4), close - 2, 2, end);
+    if (frx != fcalc) {
+        Ops::err(fr, iF, trl::L("FCS 计算值 %1，帧中 %2").arg(Ops::hexnum(fcalc, 4), Ops::hexnum(frx, 4)));
+        ok = false;
+    }
+    Ops::add(fr, c, trl::L("结束标志"), hexb(0x7E), close, 1, end);
+    if (ok) Ops::add(fr, c, trl::L("校验结果"), trl::L("校验正确"), q, end - q, end);
+    return end;
+}
+
+// ================= DLMS/COSEM wrapper(IEC 62056-47)=================
+template <class Ops, class Ctx>
+int tree_wrapper(QVector<MsduFieldNode>& fr, const Ctx& c, int q, int flen) {
+    const quint8* d = bytes(c);
+    const int end = q + flen;
+    const int ver = be16(d, c.n, q);
+    const int iv = Ops::add(fr, c, trl::L("版本号"), Ops::hexnum(ver, 4), q, 2, end);
+    if (ver != 0x0001) Ops::err(fr, iv, Ops::req(QStringLiteral("0x0001")));
+    Ops::add(fr, c, trl::L("源 wPort"), QString::number(be16(d, c.n, q + 2)), q + 2, 2, end);
+    Ops::add(fr, c, trl::L("目的 wPort"), QString::number(be16(d, c.n, q + 4)), q + 4, 2, end);
+    const int len = be16(d, c.n, q + 6);
+    const int il = Ops::add(fr, c, trl::L("数据长度"), QString::number(len), q + 6, 2, end);
+    if (q + 8 + len != end)
+        Ops::err(fr, il, trl::L("数据长度字段为 %1，实际剩余 %2 字节").arg(len).arg(qMax(0, end - q - 8)));
+    tree_dlms_apdu<Ops>(fr, c, q + 8, end);
+    return end;
+}
+
+/// 转发数据 [off, end) 识别并出字段树,字段挂到 kids。
+///   want = Dlt645/Dlt698:按声明规约校验;out[ip] 为规约类型节点,识别结果与声明不符/无法识别时标红;
+///   want = None:自动识别(透明传输/保留/0x0041 报文内容)——识别出则先挂「识别为 X」节点(不标红),
+///          帧后不识别的字节为「帧后多余字节」(不标红);一帧都识别不出则什么都不加(只保留原 hex)。
 template <class Ops, class Ctx>
 void tree_decode(QVector<MsduFieldNode>& kids, QVector<MsduFieldNode>& out, int ip, const Ctx& c,
                  MeterFrameKind want, int off, int end) {
-    if (want != MeterFrameKind::Dlt645 && want != MeterFrameKind::Dlt698) return;
+    const bool autod = want == MeterFrameKind::None;
     const QString decl = kind_name(want);
     const quint8* d = bytes(c);
     int p = off;
@@ -131,20 +469,20 @@ void tree_decode(QVector<MsduFieldNode>& kids, QVector<MsduFieldNode>& out, int 
     QVector<QPair<int, int>> spans;
     while (p < end) {
         const bool follow = kind != MeterFrameKind::None;
-        const MeterFrameHit h = detect_meter_frame(d, c.n, p, end, follow ? kind : want, follow);
+        const MeterFrameHit h = detect_meter_frame(d, c.n, p, end, follow ? kind : want, follow, autod);
         if (!follow) {
             if (h.kind == MeterFrameKind::None) {
-                Ops::err(out, ip, trl::L("声明 %1，实际帧结构无法识别").arg(decl));
+                if (!autod) Ops::err(out, ip, trl::L("声明 %1，实际帧结构无法识别").arg(decl));
                 return;
             }
-            if (h.kind != want)
+            if (!autod && h.kind != want)
                 Ops::err(out, ip, trl::L("声明 %1，实际帧结构为 %2").arg(decl, kind_name(h.kind)));
             kind = h.kind;
         } else if (h.kind == MeterFrameKind::None) {
-            // 后续帧:须与首帧同规约,否则剩余字节为帧后多余字节
+            // 后续帧:须与首帧同规约,否则剩余字节为帧后多余字节(自动识别时不标红)
             QVector<MsduFieldNode> tail;
-            const int i = Ops::tail(tail, c, Ops::extra_name(), p, end);
-            if (i >= 0) Ops::err(tail, i, trl::L("帧后多出 %1 字节").arg(end - p));
+            const int i = Ops::tail(tail, c, autod ? trl::L("帧后多余字节") : Ops::extra_name(), p, end);
+            if (i >= 0 && !autod) Ops::err(tail, i, trl::L("帧后多出 %1 字节").arg(end - p));
             frames.append(tail);
             spans.append(qMakePair(-1, 0));
             break;
@@ -152,19 +490,116 @@ void tree_decode(QVector<MsduFieldNode>& kids, QVector<MsduFieldNode>& out, int 
         QVector<MsduFieldNode> fr;
         const int k = h.fe;
         if (k > 0) Ops::add(fr, c, trl::L("前导 FE×%1").arg(k), Ops::hex(c, p, k), p, k, end);
-        const int fe = (h.kind == MeterFrameKind::Dlt645) ? tree_645<Ops>(fr, c, h.start, end)
-                                                          : tree_698<Ops>(fr, c, h.start, h.last);
+        int fe = end;
+        switch (h.kind) {
+        case MeterFrameKind::Dlt645: fe = tree_645<Ops>(fr, c, h.start, end); break;
+        case MeterFrameKind::Dlt698: fe = tree_698<Ops>(fr, c, h.start, h.last); break;
+        case MeterFrameKind::Modbus: fe = tree_modbus<Ops>(fr, c, h.start, h.flen); break;
+        case MeterFrameKind::Dlms: fe = tree_hdlc<Ops>(fr, c, h.start, h.last); break;
+        case MeterFrameKind::DlmsWrapper: fe = tree_wrapper<Ops>(fr, c, h.start, h.flen); break;
+        default: break;
+        }
         frames.append(fr);
         spans.append(qMakePair(p, fe - p));
         p = fe;
     }
-    int real = 0;
-    for (const auto& s : spans) real += (s.first >= 0) ? 1 : 0;
+    int real = 0, last_end = off;
+    for (const auto& s : spans)
+        if (s.first >= 0) { ++real; last_end = s.first + s.second; }
+    if (autod) Ops::add(kids, c, trl::L("识别为 %1").arg(kind_name(kind)), QString(), off, last_end - off, end);
     for (int i = 0; i < frames.size(); ++i) {
         if (real <= 1 || spans[i].first < 0) { kids += frames[i]; continue; }
         const int g = Ops::add(kids, c, trl::L("第%1帧").arg(i + 1), QString(), spans[i].first, spans[i].second, end);
         kids[g].children = frames[i];
     }
+}
+
+/// 本模块 trl::L 文案的英文登记(各解析器 i18n 登记处调用;与 Lua hplc_meter_frame.lua 的 T() 英文一致)
+inline void register_i18n() {
+    trl::register_en("读线圈", "Read Coils");
+    trl::register_en("读离散输入", "Read Discrete Inputs");
+    trl::register_en("读保持寄存器", "Read Holding Registers");
+    trl::register_en("读输入寄存器", "Read Input Registers");
+    trl::register_en("写单个线圈", "Write Single Coil");
+    trl::register_en("写单个寄存器", "Write Single Register");
+    trl::register_en("写多个线圈", "Write Multiple Coils");
+    trl::register_en("写多个寄存器", "Write Multiple Registers");
+    trl::register_en("读写多个寄存器", "Read/Write Multiple Registers");
+    trl::register_en("未知功能码", "Unknown Function Code");
+    trl::register_en("非法功能", "Illegal Function");
+    trl::register_en("非法数据地址", "Illegal Data Address");
+    trl::register_en("非法数据值", "Illegal Data Value");
+    trl::register_en("从站设备故障", "Slave Device Failure");
+    trl::register_en("确认(已受理)", "Acknowledge");
+    trl::register_en("从站设备忙", "Slave Device Busy");
+    trl::register_en("存储奇偶差错", "Memory Parity Error");
+    trl::register_en("网关路径不可用", "Gateway Path Unavailable");
+    trl::register_en("网关目标设备响应失败", "Gateway Target Device Failed to Respond");
+    trl::register_en("未知异常码", "Unknown Exception Code");
+    trl::register_en("数据", "Data");
+    trl::register_en("从站地址", "Slave Address");
+    trl::register_en("广播", "Broadcast");
+    trl::register_en("功能码", "Function Code");
+    trl::register_en("异常响应(%1)", "Exception Response (%1)");
+    trl::register_en("帧长 %1 字节，按功能码应为 %2 字节", "Frame Is %1 Bytes, Function Code Requires %2 Bytes");
+    trl::register_en("字节数", "Byte Count");
+    trl::register_en("字节数为 %1，实际数据 %2 字节", "Byte Count Is %1, Actual Data Is %2 Bytes");
+    trl::register_en("异常码", "Exception Code");
+    trl::register_en("起始寄存器地址", "Starting Register Address");
+    trl::register_en("起始地址", "Starting Address");
+    trl::register_en("寄存器数量", "Register Quantity");
+    trl::register_en("数量", "Quantity");
+    trl::register_en("寄存器值 %1", "Register Value %1");
+    trl::register_en("输出地址", "Output Address");
+    trl::register_en("输出值", "Output Value");
+    trl::register_en("寄存器地址", "Register Address");
+    trl::register_en("寄存器值", "Register Value");
+    trl::register_en("数量 %1 需 %2 字节，字节数为 %3", "Quantity %1 Needs %2 Bytes, Byte Count Is %3");
+    trl::register_en("读起始地址", "Read Starting Address");
+    trl::register_en("读数量", "Read Quantity");
+    trl::register_en("写起始地址", "Write Starting Address");
+    trl::register_en("写数量", "Write Quantity");
+    trl::register_en("写寄存器值 %1", "Write Register Value %1");
+    trl::register_en("校验码 CRC16", "Checksum CRC16");
+    trl::register_en("帧中 %1，计算值 %2", "Frame Has %1, Calculated %2");
+    trl::register_en("CRC 计算值 %1，帧中 %2", "CRC Calculated %1, Frame Has %2");
+    trl::register_en("加密 APDU (%1)", "Ciphered APDU (%1)");
+    trl::register_en("未知 APDU", "Unknown APDU");
+    trl::register_en("APDU 标签", "APDU Tag");
+    trl::register_en("APDU 数据", "APDU Data");
+    trl::register_en("请求类型", "Request Type");
+    trl::register_en("响应类型", "Response Type");
+    trl::register_en("调用标识与优先级", "Invoke-Id And Priority");
+    trl::register_en("类标识 Class ID", "Class ID");
+    trl::register_en("方法标识", "Method ID");
+    trl::register_en("属性标识", "Attribute ID");
+    trl::register_en("其余数据", "Remaining Data");
+    trl::register_en(" (高位地址 %1)", " (Upper Address %1)");
+    trl::register_en(" (高位地址 %1，低位地址 %2)", " (Upper Address %1, Lower Address %2)");
+    trl::register_en("I 帧 N(S)=%1 N(R)=%2 P/F=%3", "I-Frame N(S)=%1 N(R)=%2 P/F=%3");
+    trl::register_en("S 帧", "S-Frame");
+    trl::register_en("未知 U 帧", "Unknown U-Frame");
+    trl::register_en("起始标志", "Opening Flag");
+    trl::register_en("帧类型 [4b]", "Frame Type [4b]");
+    trl::register_en("分段位 S [1b]", "Segmentation Bit S [1b]");
+    trl::register_en("有后续分段", "More Segments Follow");
+    trl::register_en("未分段", "Not Segmented");
+    trl::register_en("帧长度 [11b]", "Frame Length [11b]");
+    trl::register_en("帧长度字段为 %1，实际 %2 字节", "Frame Length Field Is %1, Actual %2 Bytes");
+    trl::register_en("目的地址", "Destination Address");
+    trl::register_en("源地址", "Source Address");
+    trl::register_en("控制域", "Control Field");
+    trl::register_en("信息域", "Information Field");
+    trl::register_en("LLC 头", "LLC Header");
+    trl::register_en("命令", "Command");
+    trl::register_en("响应", "Response");
+    trl::register_en("结束标志", "Closing Flag");
+    trl::register_en("版本号", "Version");
+    trl::register_en("源 wPort", "Source wPort");
+    trl::register_en("目的 wPort", "Destination wPort");
+    trl::register_en("数据长度", "Data Length");
+    trl::register_en("识别为 %1", "Detected as %1");
+    trl::register_en("帧后多余字节", "Trailing Extra Bytes");
 }
 
 }  // namespace meter_frame

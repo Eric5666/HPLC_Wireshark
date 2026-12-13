@@ -4663,6 +4663,7 @@ struct I18nReg {
         trl::register_en("报文头长度 [6b]", "Header Length [6b]");
         trl::register_en("传输方向", "Transfer Direction");
         trl::register_en("无法判定上下行(源/目的 TEI 均非 CCO)", "Cannot Determine Direction (Neither Source Nor Destination TEI Is CCO)");
+        meter_frame::register_i18n();   // 公共模块 Modbus / DLMS / 自动识别文案(common/meter_frame_tree.h)
         trl::register_en("帧不完整：需要 %1 字节，实际 %2 字节", "Incomplete Frame: Needs %1 Bytes, Got %2");
         trl::register_en("起始符", "Start Byte");
         trl::register_en("地址域 A0-A5", "Address A0-A5");
