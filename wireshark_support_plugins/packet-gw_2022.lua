@@ -1838,7 +1838,9 @@ function gw2022_app_spec.notify_why(dlen, need)
     return gw2022_app_spec.fmt("台区特征信息告知数据长度 %d 字节，按序列计应为 %d 字节",
         "Feature Notification Data Is %d Bytes, Sequences Require %d Bytes", dlen, need)
 end
-function gw2022_app_spec.seq(out, c, off, feature, si, dlen, need_before)
+-- phase = 报文头采集相位(byte1 bit6-7):1/2/3 ⇒ 仅该出线有效,其余出线固定仍发但为脏数据,
+-- 其出线组标「非有效相线」,特征值 BCD 非法不标红(Ron 2026-12-14 裁定);0 ⇒ 三条出线都有效
+function gw2022_app_spec.seq(out, c, off, feature, si, dlen, need_before, phase)
     local A = gw2022_app_spec
     local sname = string.format(T("台区特征信息序列%d", "Feature Sequence %d"), si)
     if off + 4 > c.n then
@@ -1863,7 +1865,10 @@ function gw2022_app_spec.seq(out, c, off, feature, si, dlen, need_before)
     for line = 0, 2 do
         local lc = A.u8(c, off + 1 + line)
         if lc > 0 then
-            local lg = A.grp(k, string.format(T("第%d出线", "Line %d"), line + 1))
+            local dirty = phase ~= 0 and phase ~= line + 1
+            local ln = string.format(T("第%d出线", "Line %d"), line + 1)
+            if dirty then ln = ln .. " (" .. T("非有效相线", "Not the Valid Phase Line") .. ")" end
+            local lg = A.grp(k, ln)
             local lk = {}
             for i = 1, lc do
                 local v, bad = nil, false
@@ -1882,7 +1887,7 @@ function gw2022_app_spec.seq(out, c, off, feature, si, dlen, need_before)
                 end
                 local pre = (feature == 1) and "V" or ((feature == 2) and "F" or "T")
                 local iv = A.add(lk, c, pre .. A.num(i), v, p, 2)
-                if bad then A.err(lk, iv, T("台区特征值 BCD 编码非法", "Invalid BCD in Area Feature Value")) end
+                if bad and not dirty then A.err(lk, iv, T("台区特征值 BCD 编码非法", "Invalid BCD in Area Feature Value")) end
                 p = p + 2
             end
             k[lg].kids = lk
@@ -1901,7 +1906,8 @@ function gw2022_app_spec.area(out, c)
         A.enum(A.bits(c, 1, 4, 1), { [0] = T("下行", "Downlink"), [1] = T("上行", "Uplink") }), 1, 1)
     A.add(out, c, T("启动位 [1b]", "Start Bit [1b]"),
         A.enum(A.bits(c, 1, 5, 1), { [0] = T("来自从动站", "From Responder"), [1] = T("来自启动站", "From Initiator") }), 1, 1)
-    A.add(out, c, T("采集相位 [2b]", "Collection Phase [2b]"), A.enum(A.bits(c, 1, 6, 2), {
+    local phase = A.bits(c, 1, 6, 2)
+    A.add(out, c, T("采集相位 [2b]", "Collection Phase [2b]"), A.enum(phase, {
         [0] = T("默认相位", "Default Phase"), [1] = T("CCO 第一出线相位", "CCO Line 1 Phase"),
         [2] = T("CCO 第二出线相位", "CCO Line 2 Phase"), [3] = T("CCO 第三出线相位", "CCO Line 3 Phase") }), 1, 1)
     A.add(out, c, T("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 2, 0, 16)), 2, 2)
@@ -1967,18 +1973,31 @@ function gw2022_app_spec.area(out, c)
             [2] = T("上升沿采集", "Rising Edge"), [3] = T("双沿采集", "Both Edges") }), 13, 1)
         A.rsv(k, c, 13, 6, 2)
         A.add(k, c, T("采集序列号", "Collection Sequence Number"), A.num(A.u8(c, 14)), 14, 1)
-        -- 表57(HDC2.0-4.3 表31)「告知总数量 = 台区特征信息序列包含的数据个数」:与所有序列(双沿采集为序列1 + 序列2)
-        -- 三个出线报告数量之和比对,不等 ⇒ 告知总数量标红写明和;任一序列头不足 4 字节(和未知)不比对(与 C++ 同口径)
-        local itot = A.add(k, c, T("告知总数量", "Notified Total Count"), A.num(A.u8(c, 15)), 15, 1)
-        local tot_sum = 0
-        local function add_tot(so)
-            if tot_sum < 0 or so + 4 > c.n then tot_sum = -1; return end
-            tot_sum = tot_sum + A.u8(c, so + 1) + A.u8(c, so + 2) + A.u8(c, so + 3)
+        -- 表57(HDC2.0-4.3 表31)「告知总数量 = 台区特征信息序列包含的数据个数」,按 Ron 2026-12-14 裁定:
+        -- 采集相位 0 ⇒ 三条出线都有效,应等于该序列三条出线报告数量之和;1/2/3 ⇒ 仅该出线有效,应等于该出线报告数量。
+        -- 双沿采集序列1、序列2 各自与告知总数量比对(不相加);不符 ⇒ 告知总数量标红写明采集相位与应有值;
+        -- 序列头不足 4 字节(报告数量未知)不比对(与 C++ 同口径)
+        local tot = A.u8(c, 15)
+        local itot = A.add(k, c, T("告知总数量", "Notified Total Count"), A.num(tot), 15, 1)
+        local function check_tot(so, si)
+            if so + 4 > c.n then return end
+            local want
+            if phase == 0 then want = A.u8(c, so + 1) + A.u8(c, so + 2) + A.u8(c, so + 3)
+            else want = A.u8(c, so + phase) end
+            if want == tot then return end
+            if phase == 0 then
+                A.err(k, itot, A.fmt("采集相位 0（三条出线均有效）：告知总数量 %d 应等于台区特征信息序列%d三条出线报告数量之和 %d",
+                    "Collection Phase 0 (All Three Lines Valid): Notified Total Count %d Should Equal Feature Sequence %d Line Report Count Sum %d",
+                    tot, si, want))
+            else
+                A.err(k, itot, A.fmt("采集相位 %d（仅第%d出线有效）：告知总数量 %d 应等于台区特征信息序列%d第%d出线报告数量 %d",
+                    "Collection Phase %d (Only Line %d Valid): Notified Total Count %d Should Equal Feature Sequence %d Line %d Report Count %d",
+                    phase, phase, tot, si, phase, want))
+            end
         end
-        add_tot(20)
+        check_tot(20, 1)
         A.add(k, c, T("起始采集NTB1", "Start Collection NTB1"), A.num(A.bits(c, 16, 0, 32)), 16, 4)
-        local p = A.seq(k, c, 20, feature, 1, dlen, 8)
-        if feature == 3 and mode == 3 and p < 0 then tot_sum = -1 end   -- 双沿而序列1 不完整:序列2 未知
+        local p = A.seq(k, c, 20, feature, 1, dlen, 8, phase)
         if p >= 0 and feature == 3 and mode == 3 then
             if p + 4 > c.n then
                 -- 起始采集NTB2 不足 4 字节或完全缺失(序列1 恰好结束于载荷末尾):一律出该节点并标红
@@ -1986,16 +2005,11 @@ function gw2022_app_spec.area(out, c)
                 local i = A.add(k, c, T("起始采集NTB2", "Start Collection NTB2"), A.hex(c, p, c.n - p), p, c.n - p)
                 A.err(k, i, A.notify_why(dlen, p + 4 - 12))
                 p = -1
-                tot_sum = -1
             else
                 A.add(k, c, T("起始采集NTB2", "Start Collection NTB2"), A.num(A.bits(c, p, 0, 32)), p, 4)
-                add_tot(p + 4)
-                p = A.seq(k, c, p + 4, feature, 2, dlen, p + 4 - 12)
+                check_tot(p + 4, 2)
+                p = A.seq(k, c, p + 4, feature, 2, dlen, p + 4 - 12, phase)
             end
-        end
-        if tot_sum >= 0 and tot_sum ~= A.u8(c, 15) then
-            A.err(k, itot, A.fmt("告知总数量 %d 与各台区特征信息序列出线报告数量之和 %d 不符",
-                "Notified Total Count %d Does Not Match Sum of Line Report Counts in All Feature Sequences %d", A.u8(c, 15), tot_sum))
         end
         out[g].kids = k
         if p >= 0 and p < c.n then

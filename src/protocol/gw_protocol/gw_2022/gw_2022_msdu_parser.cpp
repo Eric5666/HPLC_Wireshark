@@ -1836,8 +1836,10 @@ static bool gw2022_app_spec_ctrl_serial(QVector<MsduFieldNode>& out, Gw2022AppSp
 // ---- 0x00A1 台区户变关系识别(HDC1.0-4.3 表49-61;报文头 12B,数据长度 = 载荷剩余)----
 // 台区特征信息序列(表58-60):保留 1B + 第一/二/三出线报告数量各 1B + 2B×(数量之和)。
 // 返回序列末(不含);序列不完整 ⇒ 已标红并输出未解析数据,返回 -1
+// phase = 报文头采集相位(byte1 bit6-7):1/2/3 ⇒ 仅该出线有效,其余出线固定仍发但为脏数据,
+// 其出线组标「非有效相线」,特征值 BCD 非法不标红(Ron 2026-12-14 裁定);0 ⇒ 三条出线都有效
 static int gw2022_app_spec_seq(QVector<MsduFieldNode>& out, Gw2022AppSpecCtx& c, int off, int feature, int si,
-                        int dlen, int need_before) {
+                        int dlen, int need_before, int phase) {
     if (off + 4 > c.n) {
         const int i = gw2022_app_spec_add(out, c, trl::L("台区特征信息序列%1").arg(si), gw2022_app_spec_hex(c, off, c.n - off),
                                    off, c.n - off);
@@ -1863,7 +1865,9 @@ static int gw2022_app_spec_seq(QVector<MsduFieldNode>& out, Gw2022AppSpecCtx& c,
     for (int line = 0; line < 3; ++line) {
         const int lc = c.u8(off + 1 + line);
         if (lc == 0) continue;
-        const int lg = gw2022_app_spec_grp(k, trl::L("第%1出线").arg(line + 1));
+        const bool dirty = phase != 0 && phase != line + 1;
+        const QString ln = trl::L("第%1出线").arg(line + 1);
+        const int lg = gw2022_app_spec_grp(k, dirty ? QStringLiteral("%1 (%2)").arg(ln, trl::L("非有效相线")) : ln);
         QVector<MsduFieldNode> lk;
         for (int i = 0; i < lc; ++i, p += 2) {
             QString v;
@@ -1882,7 +1886,7 @@ static int gw2022_app_spec_seq(QVector<MsduFieldNode>& out, Gw2022AppSpecCtx& c,
             }
             const char* pre = feature == 1 ? "V" : feature == 2 ? "F" : "T";
             const int iv = gw2022_app_spec_add(lk, c, QStringLiteral("%1%2").arg(QLatin1String(pre)).arg(i + 1), v, p, 2);
-            if (bad) gw2022_app_spec_err(lk, iv, trl::L("台区特征值 BCD 编码非法"));
+            if (bad && !dirty) gw2022_app_spec_err(lk, iv, trl::L("台区特征值 BCD 编码非法"));
         }
         k[lg].children = lk;
     }
@@ -1899,8 +1903,9 @@ static bool gw2022_app_spec_area(QVector<MsduFieldNode>& out, Gw2022AppSpecCtx& 
                  gw2022_app_spec_enum((int)c.bits(1, 4, 1), {{0, trl::L("下行")}, {1, trl::L("上行")}}), 1, 1);
     gw2022_app_spec_add(out, c, trl::L("启动位 [1b]"),
                  gw2022_app_spec_enum((int)c.bits(1, 5, 1), {{0, trl::L("来自从动站")}, {1, trl::L("来自启动站")}}), 1, 1);
+    const int phase = (int)c.bits(1, 6, 2);
     gw2022_app_spec_add(out, c, trl::L("采集相位 [2b]"),
-                 gw2022_app_spec_enum((int)c.bits(1, 6, 2), {{0, trl::L("默认相位")}, {1, trl::L("CCO 第一出线相位")},
+                 gw2022_app_spec_enum(phase, {{0, trl::L("默认相位")}, {1, trl::L("CCO 第一出线相位")},
                                                       {2, trl::L("CCO 第二出线相位")}, {3, trl::L("CCO 第三出线相位")}}), 1, 1);
     gw2022_app_spec_add(out, c, trl::L("报文序号 [16b]"), QString::number(c.bits(2, 0, 16)), 2, 2);
     gw2022_app_spec_add(out, c, trl::L("MAC地址"), mac_str(c.bits(4, 0, 48)), 4, 6);   // 表49/表53:按传输顺序(大端)显示
@@ -1964,18 +1969,26 @@ static bool gw2022_app_spec_area(QVector<MsduFieldNode>& out, Gw2022AppSpecCtx& 
                                           {3, trl::L("双沿采集")}}), 13, 1);
         gw2022_app_spec_rsv(k, c, 13, 6, 2);
         gw2022_app_spec_add(k, c, trl::L("采集序列号"), QString::number(c.u8(14)), 14, 1);
-        // 表57(HDC2.0-4.3 表31)「告知总数量 = 台区特征信息序列包含的数据个数」:与所有序列(双沿采集为序列1 + 序列2)
-        // 三个出线报告数量之和比对,不等 ⇒ 告知总数量标红写明和;任一序列头不足 4 字节(和未知)不比对
-        const int itot = gw2022_app_spec_add(k, c, trl::L("告知总数量"), QString::number(c.u8(15)), 15, 1);
-        int tot_sum = 0;
-        const auto add_tot = [&](int so) {
-            if (tot_sum < 0 || so + 4 > c.n) { tot_sum = -1; return; }
-            tot_sum += c.u8(so + 1) + c.u8(so + 2) + c.u8(so + 3);
+        // 表57(HDC2.0-4.3 表31)「告知总数量 = 台区特征信息序列包含的数据个数」,按 Ron 2026-12-14 裁定:
+        // 采集相位 0 ⇒ 三条出线都有效,应等于该序列三条出线报告数量之和;1/2/3 ⇒ 仅该出线有效,应等于该出线报告数量。
+        // 双沿采集序列1、序列2 各自与告知总数量比对(不相加);不符 ⇒ 告知总数量标红写明采集相位与应有值;
+        // 序列头不足 4 字节(报告数量未知)不比对
+        const int tot = c.u8(15);
+        const int itot = gw2022_app_spec_add(k, c, trl::L("告知总数量"), QString::number(tot), 15, 1);
+        const auto check_tot = [&](int so, int si) {
+            if (so + 4 > c.n) return;
+            const int want = phase == 0 ? c.u8(so + 1) + c.u8(so + 2) + c.u8(so + 3) : c.u8(so + phase);
+            if (want == tot) return;
+            if (phase == 0)
+                gw2022_app_spec_err(k, itot, trl::L("采集相位 0（三条出线均有效）：告知总数量 %1 应等于台区特征信息序列%2三条出线报告数量之和 %3")
+                                     .arg(tot).arg(si).arg(want));
+            else
+                gw2022_app_spec_err(k, itot, trl::L("采集相位 %1（仅第%1出线有效）：告知总数量 %2 应等于台区特征信息序列%3第%1出线报告数量 %4")
+                                     .arg(phase).arg(tot).arg(si).arg(want));
         };
-        add_tot(20);
+        check_tot(20, 1);
         gw2022_app_spec_add(k, c, trl::L("起始采集NTB1"), QString::number(c.bits(16, 0, 32)), 16, 4);
-        int p = gw2022_app_spec_seq(k, c, 20, feature, 1, dlen, 8);
-        if (feature == 3 && mode == 3 && p < 0) tot_sum = -1;   // 双沿而序列1 不完整:序列2 未知
+        int p = gw2022_app_spec_seq(k, c, 20, feature, 1, dlen, 8, phase);
         // 表57:仅工频周期双沿采集带 起始采集NTB2 + 序列2
         if (p >= 0 && feature == 3 && mode == 3) {
             if (p + 4 > c.n) {
@@ -1986,15 +1999,12 @@ static bool gw2022_app_spec_area(QVector<MsduFieldNode>& out, Gw2022AppSpecCtx& 
                 gw2022_app_spec_err(k, i, trl::L("台区特征信息告知数据长度 %1 字节，按序列计应为 %2 字节")
                                               .arg(dlen).arg(p + 4 - 12));
                 p = -1;
-                tot_sum = -1;
             } else {
                 gw2022_app_spec_add(k, c, trl::L("起始采集NTB2"), QString::number(c.bits(p, 0, 32)), p, 4);
-                add_tot(p + 4);
-                p = gw2022_app_spec_seq(k, c, p + 4, feature, 2, dlen, p + 4 - 12);
+                check_tot(p + 4, 2);
+                p = gw2022_app_spec_seq(k, c, p + 4, feature, 2, dlen, p + 4 - 12, phase);
             }
         }
-        if (tot_sum >= 0 && tot_sum != c.u8(15))
-            gw2022_app_spec_err(k, itot, trl::L("告知总数量 %1 与各台区特征信息序列出线报告数量之和 %2 不符").arg(c.u8(15)).arg(tot_sum));
         out[g].children = k;
         if (p >= 0 && p < c.n) {
             const int i = gw2022_app_spec_tail(out, c, gw2022_app_spec_extra_name(), p);
@@ -4934,7 +4944,9 @@ struct I18nReg {
         trl::register_en("第一出线报告数量", "Line 1 Report Count");
         trl::register_en("第二出线报告数量", "Line 2 Report Count");
         trl::register_en("第三出线报告数量", "Line 3 Report Count");
-        trl::register_en("告知总数量 %1 与各台区特征信息序列出线报告数量之和 %2 不符", "Notified Total Count %1 Does Not Match Sum of Line Report Counts in All Feature Sequences %2");
+        trl::register_en("采集相位 0（三条出线均有效）：告知总数量 %1 应等于台区特征信息序列%2三条出线报告数量之和 %3", "Collection Phase 0 (All Three Lines Valid): Notified Total Count %1 Should Equal Feature Sequence %2 Line Report Count Sum %3");
+        trl::register_en("采集相位 %1（仅第%1出线有效）：告知总数量 %2 应等于台区特征信息序列%3第%1出线报告数量 %4", "Collection Phase %1 (Only Line %1 Valid): Notified Total Count %2 Should Equal Feature Sequence %3 Line %1 Report Count %4");
+        trl::register_en("非有效相线", "Not the Valid Phase Line");
         trl::register_en("台区特征信息告知数据长度 %1 字节，按序列计应为 %2 字节", "Feature Notification Data Is %1 Bytes, Sequences Require %2 Bytes");
         trl::register_en("第%1出线", "Line %1");
         trl::register_en(" (单位 1/3125000 s)", " (unit 1/3125000 s)");
