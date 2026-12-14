@@ -51,8 +51,9 @@ class GW_2022_BeaconParser {
 public:
     /// @brief 解析 BEACON 帧载荷区
     /// @param payload_for_log 整帧 MPDU(payload_for_log,自 FrameType 起含 16B FCH)
+    /// @param is_rf 是否无线信标:无线时块大小由载荷 PB 大小码查无线表,载波时由 TMI 查载波表
     /// @return MsduInfo.tree 为字段树;present=false 表示载荷不可解析
-    static MsduInfo parse_beacon(const QByteArray& payload_for_log);
+    static MsduInfo parse_beacon(const QByteArray& payload_for_log, bool is_rf);
 };
 
 #endif  // BPLC_GW_2022_BEACON_PARSER_H

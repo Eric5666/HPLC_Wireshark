@@ -14,6 +14,14 @@ static void fix_fch_crc(quint8* p) {
     quint32 c = crc24_lsb(p, 16);
     p[13] = (quint8)(c & 0xFF); p[14] = (quint8)((c >> 8) & 0xFF); p[15] = (quint8)((c >> 16) & 0xFF);
 }
+static QTreeWidgetItem* find_item(QTreeWidgetItem* it, const QString& name) {
+    // 位域节点名带宽度后缀(如 "RxStatus [4b]"),按名称前缀匹配
+    const QString t = it->text(0);
+    if (t == name || t.startsWith(name + QLatin1Char(' '))) return it;
+    for (int i = 0; i < it->childCount(); ++i)
+        if (auto* r = find_item(it->child(i), name)) return r;
+    return nullptr;
+}
 static void dump(QTreeWidgetItem* it, int depth) {
     std::printf("%*s%s | %s\n", depth * 2, "", qPrintable(it->text(0)), qPrintable(it->text(1)));
     for (int i = 0; i < it->childCount(); ++i) dump(it->child(i), depth + 1);
@@ -46,6 +54,61 @@ int main(int argc, char* argv[]) {
                     rf.mpdu.symbol_num, rf.mpdu.beacon_line, ok ? "PASS" : "FAIL");
         if (!ok) ++fails;
     }
+    // --- 选择确认帧分介质(HDC1.0 4-2 表23 载波 / 表34 无线),同一组 FCH 字节分别按两种介质解析 ---
+    // 字节4=0xA1:接收结果=1,高 4 位载波为接收状态、无线为保留;字节8=0x5B:载波为
+    // 接收物理块个数(3b)+保留(5b)、无线整字节保留;字节9=0x3C:载波为信噪比、无线为信号强度
+    {
+        QByteArray mpdu(16, 0);
+        quint8* p = reinterpret_cast<quint8*>(mpdu.data());
+        p[0] = 0x02;                                   // 定界符类型 2 = 选择确认
+        p[4] = 0xA1;
+        set_bits(p, 5, 0, 12, 0x123);                  // 源 TEI
+        set_bits(p, 6, 4, 12, 0x456);                  // 目的 TEI
+        p[8] = 0x5B; p[9] = 0x3C; p[10] = 0x07; p[11] = 0x22;
+        p[12] = 0x00;                                  // 扩展帧类型 0,版本 0
+        fix_fch_crc(p);
+        GW_2022_TreeBuilder ack_builder;
+        auto ack_tree_val = [&](const ParseResult& r, const char* name, bool& found) {
+            PacketEntry e;
+            e.meta = r.meta; e.mpdu = r.mpdu; e.raw_bytes = mpdu;
+            QTreeWidget tw; auto* root = new QTreeWidgetItem(&tw);
+            ack_builder.build(root, e);
+            auto* ack = find_item(root, QStringLiteral("ACK"));
+            auto* it = ack ? find_item(ack, QString::fromUtf8(name)) : nullptr;
+            found = (it != nullptr);
+            return it ? it->text(1) : QString();
+        };
+        for (int media = 0; media < 2; ++media) {
+            const bool is_rf = (media == 1);
+            BplcFrame in; in.meta.from_raw = true;
+            in.data = QByteArray(1, (char)(is_rf ? 1 : 0)) + mpdu;
+            MsduState st; ParseFilter f;
+            ParseResult r = parser.parse(in, st, f);
+            bool has_status = false, has_pbnum = false, has_sig = false, has_chq = false;
+            ack_tree_val(r, "RxStatus", has_status);
+            ack_tree_val(r, "RxPBNum", has_pbnum);
+            const QString sig = ack_tree_val(r, "Signal Strength", has_sig);
+            ack_tree_val(r, "ChannelQuality", has_chq);
+            bool ok = r.accept && r.mpdu.frame_type == 2 && r.mpdu.ack_rx_res == 1
+                      && r.mpdu.src_tei == 0x123 && r.mpdu.dst_tei == 0x456
+                      && r.mpdu.ack_channel_quality == 0x3C && r.mpdu.ack_sta_load == 7;
+            if (is_rf)
+                ok = ok && r.mpdu.ack_rx_status == 0 && r.mpdu.ack_rx_pb_num == 0
+                        && r.mpdu.ack_rsv0 == 0x5B
+                        && !has_status && !has_pbnum && !has_chq
+                        && has_sig && sig == QStringLiteral("60");
+            else
+                ok = ok && r.mpdu.ack_rx_status == 0xA && r.mpdu.ack_rx_pb_num == 3
+                        && r.mpdu.ack_rsv0 == 0x0B
+                        && has_status && has_pbnum && has_chq && !has_sig;
+            std::printf("[%s SACK] accept=%d res=%d status=0x%x pbnum=%d rsv0=0x%x chq=%d "
+                        "tree(RxStatus=%d RxPBNum=%d ChQ=%d Sig=%d) => %s\n",
+                        is_rf ? "RF" : "PLC", r.accept, r.mpdu.ack_rx_res, r.mpdu.ack_rx_status,
+                        r.mpdu.ack_rx_pb_num, r.mpdu.ack_rsv0, r.mpdu.ack_channel_quality,
+                        has_status, has_pbnum, has_chq, has_sig, ok ? "PASS" : "FAIL");
+            if (!ok) ++fails;
+        }
+    }
     // --- 载波信标(表17):TMI=3、符号数=300、相线=2 ---
     ParseResult plc;
     {
@@ -67,6 +130,39 @@ int main(int argc, char* argv[]) {
                   && plc.mpdu.symbol_num == 300 && plc.mpdu.beacon_line == 2;
         std::printf("[PLC BEACON parser] accept=%d pbsize=%d sym=%d line=%d => %s\n",
                     plc.accept, plc.mpdu.pb_size, plc.mpdu.symbol_num, plc.mpdu.beacon_line,
+                    ok ? "PASS" : "FAIL");
+        if (!ok) ++fails;
+    }
+    // --- RF 精简中央信标实抓(HDC1.0 4-2 表27/表29/表56):MCS=1、PB 大小码=1(40B)、类型=2、NetSN=95 ---
+    // 旧代码把 (9,4,4) 的 MCS=1 当 TMI 查载波表得 520,长度门拦住致载荷全跳过;
+    // 新代码按 (10,0,4) 查无线表得 40,载荷应解析出固定头/管理条目/CRC32 成功。
+    ParseResult rf_lite;
+    QByteArray rf_lite_mpdu;
+    {
+        static const quint8 kMpdu[] = {
+            0x00, 0x21, 0x3b, 0x87, 0x46, 0x6a, 0xd1, 0x4e, 0x01, 0x10, 0x01, 0x00,
+            0x00, 0xc6, 0x00, 0x10, 0xd2, 0x5f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x12,
+            0xca, 0x3a, 0x05, 0x00, 0x01, 0x05, 0x13, 0x01, 0x00, 0x00, 0x04, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x12, 0x00, 0x34, 0xf7, 0xed, 0x4e, 0x85, 0x07,
+            0x00, 0xb7, 0x42, 0xcd, 0xe4, 0xa7, 0xbb, 0x36
+        };
+        rf_lite_mpdu = QByteArray(reinterpret_cast<const char*>(kMpdu), int(sizeof(kMpdu)));
+        BplcFrame in; in.meta.from_raw = true;
+        in.data = QByteArray(1, (char)1) + rf_lite_mpdu;
+        MsduState st; ParseFilter f;
+        rf_lite = parser.parse(in, st, f);
+        bool ok = rf_lite.accept && rf_lite.beacon.present
+                  && rf_lite.mpdu.beacon_type == 2 && rf_lite.mpdu.beacon_netsn == 95
+                  && rf_lite.mpdu.beacon_cco_mac == 0x120000000000ULL
+                  && rf_lite.mpdu.beacon_period_cnt == 342730
+                  && rf_lite.mpdu.beacon_item_num == 1
+                  && rf_lite.beacon.tei_mac_pairs.size() == 1
+                  && rf_lite.beacon.tei_mac_pairs[0].tei == 1
+                  && rf_lite.beacon.tei_mac_pairs[0].mac == 0x120000000000ULL;
+        std::printf("[RF LITE BEACON load] accept=%d present=%d type=%d netsn=%d period=%u items=%d pairs=%d => %s\n",
+                    rf_lite.accept, (int)rf_lite.beacon.present, rf_lite.mpdu.beacon_type,
+                    rf_lite.mpdu.beacon_netsn, rf_lite.mpdu.beacon_period_cnt,
+                    rf_lite.mpdu.beacon_item_num, (int)rf_lite.beacon.tei_mac_pairs.size(),
                     ok ? "PASS" : "FAIL");
         if (!ok) ++fails;
     }
@@ -92,6 +188,7 @@ int main(int argc, char* argv[]) {
         p[11] |= 0xF8; p[12] = 0x15;
         render(plc, raw, "PLC BEACON tree");
     }
+    render(rf_lite, rf_lite_mpdu, "RF LITE BEACON tree");
     std::printf("RESULT: %s\n", fails == 0 ? "PASS" : "FAIL");
     return fails;
 }

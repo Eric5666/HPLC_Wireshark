@@ -419,7 +419,8 @@ QVariant PacketListModel::data(const QModelIndex& idx, int role) const {
                 return e.meta.is_rf ? QStringLiteral("RF") : QStringLiteral("PLC");
             }
             case COL_DEST: {
-                if (!e.accepted) return e.reason;
+                // 拒收帧:错误原因只在 Info 列显示,Destination 留空
+                if (!e.accepted) return QString();
                 if (e.mpdu.dst_tei == kTeiBroadcast) return QStringLiteral("BROADCAST");
                 const quint16 tei = e.mpdu.dst_tei;
                 if (tei != 0) {

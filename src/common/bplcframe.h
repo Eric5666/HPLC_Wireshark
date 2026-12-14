@@ -178,9 +178,9 @@ struct MpduInfo {
     // 南网 NW_2021(表21):0=选择确认帧,1=网络搜索帧(抄控器),2=同步帧(抄控器),其余保留。
     quint8  ack_ext_type;     ///< ACK 扩展类型
     quint8  ack_rx_res;       ///< RxRes 4-bit:0=接收成功(所有 PB CRC 通过) 1=接收失败(≥1 块 CRC 未过)
-    quint8  ack_rx_status;    ///< RxStatus 4-bit:PB CRC 通过位图(bit i=第 i+1 块)
-    quint8  ack_rx_pb_num;    ///< 接收 PB 数,各协议位置不同:GW_2022 (8,0,3);GW_2026 表14/15/19 (4,2,2);南网 NW_2021/NW_2026 (3,4,4)
-    quint8  ack_rsv0;         ///< 保留,各协议位置不同:GW_2022 (8,3,5);GW_2026 表14 (8,2,6)、表19 无线 (8,0,8)、表15 无此域填 0;南网不填(0)
+    quint8  ack_rx_status;    ///< RxStatus 4-bit:PB CRC 通过位图(bit i=第 i+1 块);GW_2022 无线表34 无此域填 0
+    quint8  ack_rx_pb_num;    ///< 接收 PB 数,各协议位置不同:GW_2022 载波 (8,0,3)、无线表34 无此域填 0;GW_2026 表14/15/19 (4,2,2);南网 NW_2021/NW_2026 (3,4,4)
+    quint8  ack_rsv0;         ///< 保留,各协议位置不同:GW_2022 载波 (8,3,5)、无线表34 (8,0,8);GW_2026 表14 (8,2,6)、表19 无线 (8,0,8)、表15 无此域填 0;南网不填(0)
     quint8  ack_channel_quality; ///< 信道质量 8-bit(dB)
     quint8  ack_sta_load;     ///< STA 负载 8-bit
     quint8  ack_rsv1;         ///< RSV1 8-bit(11,0,8)

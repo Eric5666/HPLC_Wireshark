@@ -543,7 +543,7 @@ Common causes:
 - Frame too short
 - Link, NetID, TEI, or frame-type rejection by a parser filter
 
-Check the `Destination` or `Info` column for the rejection reason.
+Check the `Info` column for the rejection reason.
 
 A frame whose PB blocks are not fully received (frame shorter than the declared PB) is not dropped: FCH/SOF fields are shown, received MAC fields are parsed as far as possible, `Info` is marked "truncated", and the row is red. Truncated frames do not feed topology learning.
 

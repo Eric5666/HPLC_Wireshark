@@ -223,7 +223,7 @@ GW_2022_Parser::Result GW_2022_Parser::parse_inner(const BplcFrame& in, MsduStat
             r.mpdu.beacon_line = (quint8) get_bits_unchecked(p, 11, 1, 2);
             r.mpdu.beacon_rsv = (quint16)get_bits_unchecked(p, 11, 3, 9);     // 保留原始值(供字段树呈现)
         }
-        r.beacon = GW_2022_BeaconParser::parse_beacon(r.payload_for_log);
+        r.beacon = GW_2022_BeaconParser::parse_beacon(r.payload_for_log, r.meta.is_rf);
         if (r.beacon.present) {
             const QByteArray& gb = r.payload_for_log;
             // 信标字段一律走带边界检查的 QByteArray 版 get_bits(越界返回 0):
@@ -242,7 +242,7 @@ GW_2022_Parser::Result GW_2022_Parser::parse_inner(const BplcFrame& in, MsduStat
         }
     } else if (ft == GW_2022_FrameType::ACK) {
         // ACK(ack 模块)
-        gw_2022_ackp::parse_fch(p, r.mpdu);
+        gw_2022_ackp::parse_fch(p, r.mpdu, r.meta.is_rf);
     } else if (ft == GW_2022_FrameType::COORD) {
         // 网间协调帧 COORD(coord 模块)
         gw_2022_coordp::parse_fch(p, r.mpdu);

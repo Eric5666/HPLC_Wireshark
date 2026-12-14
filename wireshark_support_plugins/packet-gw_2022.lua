@@ -541,6 +541,10 @@ f.sack_pb_count = ProtoField.uint8 ("gw_2022.sack.pb_count", T("接收物理块�
 f.sack_chan_qual = ProtoField.uint8 ("gw_2022.sack.chan_qual", T("信道质量(SNR,dB)", "Channel Quality (SNR, dB)"), base.DEC)
 f.sack_site_load = ProtoField.uint8 ("gw_2022.sack.site_load", T("站点负载(缓存报文数)", "STA Load (buffered packets)"), base.DEC)
 f.sack_ext_type = ProtoField.uint8 ("gw_2022.sack.ext_type", T("扩展帧类型", "Extended Frame Type"), base.DEC, nil, 0x0F)
+-- 无线 SACK (表34): (4,4,4) 与字节8 保留, 字节9 信道质量为信号强度
+f.sack_rf_rsv4 = ProtoField.uint8 ("gw_2022.sack.rf_rsv4", T("保留(无线 字节4 位4-7)", "Reserved (RF byte4 bits4-7)"), base.HEX, nil, 0xF0)
+f.sack_rf_rsv8 = ProtoField.uint8 ("gw_2022.sack.rf_rsv8", T("保留(无线 字节8)", "Reserved (RF byte8)"), base.HEX)
+f.sack_rf_sig = ProtoField.uint8 ("gw_2022.sack.rf_sig", T("信道质量(信号强度)", "Channel Quality (Signal Strength)"), base.DEC)
 
 -- 网间协调帧可变区域 (表26)
 f.coord_duration = ProtoField.uint16 ("gw_2022.coord.duration", T("持续时间(1ms)", "Duration (1ms)"), base.DEC)
@@ -878,6 +882,7 @@ gw.fields = {
     f.beacon_mcs, f.beacon_pbcode, f.beacon_rsv1, f.beacon_rsv_b11, f.beacon_vf_rsv2,
     f.sack_recv_result, f.sack_recv_status, f.sack_src_tei, f.sack_dst_tei,
     f.sack_pb_count, f.sack_chan_qual, f.sack_site_load, f.sack_ext_type,
+    f.sack_rf_rsv4, f.sack_rf_rsv8, f.sack_rf_sig,
     f.coord_duration, f.coord_bw_offset, f.coord_nbr_nid, f.coord_rf_ch,
     f.mac_version, f.mac_ostei, f.mac_odtei, f.mac_send_type,
     f.mac_retry_limit, f.mac_rsv0, f.mac_msdu_seq, f.mac_msdu_type, f.mac_msdu_len,
@@ -1135,8 +1140,22 @@ local function dissect_sof_vf(tvb, tree, is_rf)
     end
 end
 
--- SACK 帧可变区域 (表23 载波, 起始于 FCH 字节4)
-local function dissect_sack_vf(tvb, tree)
+-- SACK 帧可变区域 (表23 载波 / 表34 无线, 起始于 FCH 字节4)
+local function dissect_sack_vf(tvb, tree, is_rf)
+    if is_rf then
+        -- 无线(表34): 接收结果(4,0,4) 保留(4,4,4) 源TEI(5,0,12) 目的TEI(6,4,12)
+        -- 保留(8,0,8) 信道质量=信号强度(9,0,8) 站点负载(10,0,8) 保留(11,0,8) 扩展帧类型(12,0,4)
+        tree:add(f.sack_recv_result, tvb(4, 1))
+        tree:add(f.sack_rf_rsv4, tvb(4, 1))
+        add_val(tree, f.sack_src_tei, tvb, 5, 2, read_bits(tvb, 5*8, 12))
+        add_val(tree, f.sack_dst_tei, tvb, 6, 2, read_bits(tvb, 6*8+4, 12))
+        tree:add(f.sack_rf_rsv8, tvb(8, 1))
+        tree:add(f.sack_rf_sig, tvb(9, 1))
+        tree:add(f.sack_site_load, tvb(10, 1))
+        tree:add(f.sack_rsv, tvb(11, 1))
+        tree:add(f.sack_ext_type, tvb(12, 1))
+        return
+    end
     tree:add(f.sack_recv_result, tvb(4, 1))
     tree:add(f.sack_recv_status, tvb(4, 1))
     add_val(tree, f.sack_src_tei, tvb, 5, 2, read_bits(tvb, 5*8, 12))
@@ -1300,14 +1319,19 @@ end
 
 -- 标准信标帧载荷 (表38)。off = 载荷起始(16, FCH 之后)
 -- 结构(与 Qt beaconparser 一致):
---   整帧 MPDU = FCH(16B) + PB块(PBSize, 由 FCH 字节9 高4bit TMI 查表)
+--   整帧 MPDU = FCH(16B) + PB块(PBSize, 载波由 FCH 字节9 高4bit TMI 查表;
+--     无线由载荷 PB 大小码(10,0,4)查表29, 字节9 高4bit 为 MCS 不是 TMI)
 --   PB块 = 帧载荷(pbsize-3) + PB CRC24(3B)
 --   帧载荷 = 固定头(标准20B) + 管理区 + PB Padding + CRC32(尾4B)
-local function dissect_beacon_payload(tvb, tree, off)
-    local tmi = read_bits(tvb, 9*8+4, 4)   -- FCH 字节9 高4bit
-    local pbsize = beacon_pb_size(tmi)
+local function dissect_beacon_payload(tvb, tree, off, is_rf)
+    local pbsize
+    if is_rf then
+        pbsize = rf_pb_size(read_bits(tvb, 10*8, 4))
+    else
+        pbsize = beacon_pb_size(read_bits(tvb, 9*8+4, 4))
+    end
     if pbsize <= 0 then
-        tree:add_expert_info(PI_MALFORMED, PI_WARN, "TMI 无效")
+        tree:add_expert_info(PI_MALFORMED, PI_WARN, is_rf and "载荷 PB 大小码无效" or "TMI 无效")
         return off
     end
     local gb_end = off + pbsize - 3   -- 帧载荷区末尾(不含 PB CRC24)
@@ -1347,11 +1371,15 @@ local function dissect_beacon_payload(tvb, tree, off)
 end
 
 -- 精简信标帧载荷 (表56)。固定头仅 12B, 管理区从 off+12 起, 无信道编号/保留段
-local function dissect_simple_beacon_payload(tvb, tree, off)
-    local tmi = read_bits(tvb, 9*8+4, 4)
-    local pbsize = beacon_pb_size(tmi)
+local function dissect_simple_beacon_payload(tvb, tree, off, is_rf)
+    local pbsize
+    if is_rf then
+        pbsize = rf_pb_size(read_bits(tvb, 10*8, 4))
+    else
+        pbsize = beacon_pb_size(read_bits(tvb, 9*8+4, 4))
+    end
     if pbsize <= 0 then
-        tree:add_expert_info(PI_MALFORMED, PI_WARN, "TMI 无效")
+        tree:add_expert_info(PI_MALFORMED, PI_WARN, is_rf and "载荷 PB 大小码无效" or "TMI 无效")
         return off
     end
     local gb_end = off + pbsize - 3
@@ -2237,7 +2265,7 @@ function gw.dissector(tvb, pinfo, tree)
     elseif dt == 1 then
         dissect_sof_vf(tvb, vf_tree, is_rf)
     elseif dt == 2 then
-        dissect_sack_vf(tvb, vf_tree)
+        dissect_sack_vf(tvb, vf_tree, is_rf)
     elseif dt == 3 then
         dissect_coord_vf(tvb, vf_tree)
     end
@@ -2270,9 +2298,9 @@ function gw.dissector(tvb, pinfo, tree)
             -- 精简信标标志在载荷首字节 bit4
             local simple = band(tvb(16, 1):uint(), 0x10) ~= 0
             if simple then
-                dissect_simple_beacon_payload(tvb, root:add(gw, tvb(16), T("精简信标帧载荷", "Lite Beacon Payload")), 16)
+                dissect_simple_beacon_payload(tvb, root:add(gw, tvb(16), T("精简信标帧载荷", "Lite Beacon Payload")), 16, is_rf)
             else
-                dissect_beacon_payload(tvb, root:add(gw, tvb(16), T("信标帧载荷", "Beacon Payload")), 16)
+                dissect_beacon_payload(tvb, root:add(gw, tvb(16), T("信标帧载荷", "Beacon Payload")), 16, is_rf)
             end
         end
     end

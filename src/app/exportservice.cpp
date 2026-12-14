@@ -108,7 +108,7 @@ static QStringList csv_row(const PacketEntry& e, const TeiMacMap& macs) {
     {
         QString s;
         if (!e.accepted) {
-            s = e.reason;
+            // 拒收帧:错误原因只写 Info 列,与帧列表一致
         } else if (e.mpdu.dst_tei == kTeiBroadcast) {
             s = QStringLiteral("BROADCAST");
         } else {

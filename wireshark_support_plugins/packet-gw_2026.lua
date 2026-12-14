@@ -1816,11 +1816,17 @@ end
 --   整帧 MPDU = FC(16B) + PB块(PBSize, 由 表5 byte9 bit4-7 载荷传输模式(TMI)查表)
 --   PB块 = 帧载荷(pbsize-3) + PB CRC24(3B)
 --   帧载荷 = 固定头(标准16B) + 管理区 + PB Padding + CRC32(尾4B)
-local function dissect_beacon_payload(tvb, tree, off)
-    local tmi = read_bits(tvb, 9*8+4, 4)   -- 表5 byte9 bit4-7 载荷传输模式(TMI)
-    local pbsize = beacon_pb_size(tmi)
+local function dissect_beacon_payload(tvb, tree, off, is_rf)
+    -- 块大小: 载波由 TMI 定(4-1 表13); 无线由载荷 PB 大小码(10,0,4)查表17,
+    -- 字节9 高4bit 为 MCS 不是 TMI
+    local pbsize
+    if is_rf then
+        pbsize = rf_pb_size(read_bits(tvb, 10*8, 4))
+    else
+        pbsize = beacon_pb_size(read_bits(tvb, 9*8+4, 4))
+    end
     if pbsize <= 0 then
-        tree:add_expert_info(PI_MALFORMED, PI_WARN, T("TMI 无效", "Invalid TMI"))
+        tree:add_expert_info(PI_MALFORMED, PI_WARN, T(is_rf and "载荷 PB 大小码无效" or "TMI 无效", is_rf and "Invalid payload PB size code" or "Invalid TMI"))
         return off
     end
     local gb_end = off + pbsize - 3   -- 帧载荷区末尾(不含 PB CRC24)
@@ -1868,11 +1874,15 @@ local function dissect_beacon_payload(tvb, tree, off)
 end
 
 -- 精简信标帧载荷 (表37)。固定头仅 12B, 管理区从 off+12 起, 无信道编号/保留段
-local function dissect_simple_beacon_payload(tvb, tree, off)
-    local tmi = read_bits(tvb, 9*8+4, 4)
-    local pbsize = beacon_pb_size(tmi)
+local function dissect_simple_beacon_payload(tvb, tree, off, is_rf)
+    local pbsize
+    if is_rf then
+        pbsize = rf_pb_size(read_bits(tvb, 10*8, 4))
+    else
+        pbsize = beacon_pb_size(read_bits(tvb, 9*8+4, 4))
+    end
     if pbsize <= 0 then
-        tree:add_expert_info(PI_MALFORMED, PI_WARN, T("TMI 无效", "Invalid TMI"))
+        tree:add_expert_info(PI_MALFORMED, PI_WARN, T(is_rf and "载荷 PB 大小码无效" or "TMI 无效", is_rf and "Invalid payload PB size code" or "Invalid TMI"))
         return off
     end
     local gb_end = off + pbsize - 3
@@ -2981,9 +2991,9 @@ function gw.dissector(tvb, pinfo, tree)
             -- 精简信标标志在载荷首字节 bit4
             local simple = band(tvb(16, 1):uint(), 0x10) ~= 0
             if simple then
-                dissect_simple_beacon_payload(tvb, root:add(gw, tvb(16), T("精简信标帧载荷", "Lite Beacon Payload")), 16)
+                dissect_simple_beacon_payload(tvb, root:add(gw, tvb(16), T("精简信标帧载荷", "Lite Beacon Payload")), 16, is_rf)
             else
-                dissect_beacon_payload(tvb, root:add(gw, tvb(16), T("信标帧载荷", "Beacon Payload")), 16)
+                dissect_beacon_payload(tvb, root:add(gw, tvb(16), T("信标帧载荷", "Beacon Payload")), 16, is_rf)
             end
         end
     end
