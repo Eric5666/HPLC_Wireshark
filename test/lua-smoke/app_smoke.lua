@@ -1,5 +1,5 @@
--- 应用层校验冒烟(645/698 内嵌帧 + 表2 帧长): 由 .temp/gen_app_smoke.py 生成,勿手改(G 组用例为手工追加).
--- 依赖 stub.lua(NW_2026_LANG=en)+ packet-nw_2026.lua; 断言用英文标签.
+-- 应用层校验冒烟(645/698 内嵌帧 + 表2 帧长): 由 .temp/gen_app_smoke.py 生成,内嵌电表帧断言已按公共模块 hplc_meter_frame.lua 输出手工改写,G 组用例为手工追加.
+-- 依赖 stub.lua(NW_2026_LANG=en)+ packet-nw_2026.lua + 同目录 hplc_meter_frame.lua; 断言用英文标签.
 local function band_(a, b) return a % (b * 2) >= b and (a % (b * 2)) - b or a % b end
 local function bxor_(a, b)
     local r, p = 0, 1
@@ -97,26 +97,26 @@ local function run_app(apphex)
 end
 
 local CASES = {
-  { name = [[A1 645 全帧 CS OK]], hex = [[1101010001000001010020000000000000001122334455660500100068123456789012681104333334336816]], expect = {[[DL/T 645-2007 Frame]], [[0x68 OK]], [[Master Command Frame]]}, notexpect = {[[645 checksum mismatch]]}, info = {[[BID=0x00]]} },
-  { name = [[A2 645 CS FAIL]], hex = [[1101010001000001010020000000000000001122334455660500100068123456789012681104333334336916]], expect = {[[645 checksum mismatch]], [[FAIL(computed]]}, notexpect = {}, info = {[[645 CS FAIL]]} },
-  { name = [[A3 645 帧截断]], hex = [[110101000100000101001E0000000000000011223344556605000E006812345678901268112833333433]], expect = {[[645 DATA length illegal]], [[truncated]]}, notexpect = {[[645 CS]]}, info = {[[645 Len]]} },
-  { name = [[A4 645 FE 前导×2]], hex = [[11010100010000010100220000000000000011223344556605001200FEFE68123456789012681104333334336816]], expect = {[[Preamble FE x2]], [[DL/T 645-2007 Frame]]}, notexpect = {}, info = {} },
-  { name = [[A5 645 上行(表13)]], hex = [[110101000180000101002000123456789012000000000000000010006812345678901268910433333434E916]], expect = {[[DL/T 645-2007 Frame]], [[Slave]]}, notexpect = {}, info = {[[↑]]} },
-  { name = [[B1 698 HCS/FCS OK]], hex = [[110101000100000101002900000000000000112233445566050019006817004345AAAAAAAAAAAA005B4F0501000010020000D51D16]], expect = {[[0x4F5B OK]], [[0x1DD5 OK]], [[0x45 - Wildcard Address]]}, notexpect = {[[698 HCS mismatch]], [[698 FCS mismatch]]}, info = {} },
-  { name = [[B2 698 HCS FAIL]], hex = [[110101000100000101002900000000000000112233445566050019006817004345AAAAAAAAAAAA005C4F0501000010020000D51D16]], expect = {[[698 HCS mismatch]]}, notexpect = {}, info = {[[698 HCS FAIL]]} },
-  { name = [[B3 698 FCS FAIL]], hex = [[110101000100000101002900000000000000112233445566050019006817004345AAAAAAAAAAAA005B4F0501000010020000D61D16]], expect = {[[698 FCS mismatch]]}, notexpect = {}, info = {[[698 FCS FAIL]]} },
-  { name = [[B4 698 帧截断]], hex = [[110101000100000101002500000000000000112233445566050015006817004345AAAAAAAAAAAA005B4F05010000100200]], expect = {[[698 frame length illegal]], [[truncated]]}, notexpect = {[[698 FCS]]}, info = {[[698 L]]} },
-  { name = [[B5 698 bit15 置位]], hex = [[110101000100000101002900000000000000112233445566050019006817804345AAAAAAAAAAAA005B4F0501000010020000D51D16]], expect = {[[reserved bit15 set]]}, notexpect = {}, info = {[[698 L]]} },
+  { name = [[A1 645 全帧 CS OK]], hex = [[1101010001000001010020000000000000001122334455660500100068123456789012681104333334336816]], expect = {[[MeterFrame [16 B]: DL/T 645]], [[Detected as DL/T 645]], [[Command Frame from Master]], [[Check Result: Check Passed]]}, notexpect = {[[Frame Has]]}, info = {[[BID=0x00]]} },
+  { name = [[A2 645 CS FAIL]], hex = [[1101010001000001010020000000000000001122334455660500100068123456789012681104333334336916]], expect = {[[MeterFrame [16 B]: DL/T 645]], [[EXPERT:CS Calculated 0x68, Frame Has 0x69]]}, notexpect = {[[Detected as]]}, info = {[[Meter Frame FAIL]]} },
+  { name = [[A3 645 帧截断]], hex = [[110101000100000101001E0000000000000011223344556605000E006812345678901268112833333433]], expect = {[[MeterFrame [14 B]: DL/T 645]], [[EXPERT:Data Length Field Is 40, but 2 Bytes Remain]]}, notexpect = {[[Checksum CS]]}, info = {[[Meter Frame FAIL]]} },
+  { name = [[A4 645 FE 前导×2]], hex = [[11010100010000010100220000000000000011223344556605001200FEFE68123456789012681104333334336816]], expect = {[[Preamble FE×2: fe fe]], [[Detected as DL/T 645]]}, notexpect = {}, info = {} },
+  { name = [[A5 645 上行(表13)]], hex = [[110101000180000101002000123456789012000000000000000010006812345678901268910433333434E916]], expect = {[[Detected as DL/T 645]], [[Response Frame from Slave]]}, notexpect = {}, info = {[[↑]]} },
+  { name = [[B1 698 HCS/FCS OK]], hex = [[110101000100000101002900000000000000112233445566050019006817004345AAAAAAAAAAAA005B4F0501000010020000D51D16]], expect = {[[Detected as DL/T 698.45]], [[Header Check HCS: 0x4f5b]], [[Frame Check FCS: 0x1dd5]], [[1 - Wildcard Address]]}, notexpect = {[[EXPERT:]]}, info = {} },
+  { name = [[B2 698 HCS FAIL]], hex = [[110101000100000101002900000000000000112233445566050019006817004345AAAAAAAAAAAA005C4F0501000010020000D51D16]], expect = {[[MeterFrame [25 B]: DL/T 698.45]], [[EXPERT:HCS Calculated 0x4f5b, Frame Has 0x4f5c]]}, notexpect = {[[Detected as]]}, info = {[[Meter Frame FAIL]]} },
+  { name = [[B3 698 FCS FAIL]], hex = [[110101000100000101002900000000000000112233445566050019006817004345AAAAAAAAAAAA005B4F0501000010020000D61D16]], expect = {[[MeterFrame [25 B]: DL/T 698.45]], [[EXPERT:FCS Calculated 0x1dd5, Frame Has 0x1dd6]]}, notexpect = {[[HCS Calculated]]}, info = {[[Meter Frame FAIL]]} },
+  { name = [[B4 698 帧截断]], hex = [[110101000100000101002500000000000000112233445566050015006817004345AAAAAAAAAAAA005B4F05010000100200]], expect = {[[MeterFrame [21 B]: DL/T 698.45]], [[EXPERT:Length Field L Does Not Match: L Gives a 25-Byte Frame, 21 Bytes Remain]]}, notexpect = {[[Frame Check FCS]]}, info = {[[Meter Frame FAIL]]} },
+  { name = [[B5 698 bit15 置位]], hex = [[110101000100000101002900000000000000112233445566050019006817804345AAAAAAAAAAAA005B4F0501000010020000D51D16]], expect = {[[EXPERT:Reserved Bit Must Be 0]]}, notexpect = {}, info = {[[Meter Frame FAIL]]} },
   { name = [[C1 帧长非法]], hex = [[1101010001000001010020000000000000001122334455660500100068123456789012681104]], expect = {[[Packet length (Table 2) exceeds actual payload]], [[Packet Length (bytes)]]}, notexpect = {}, info = {[[PacketLen FAIL]]} },
   { name = [[C2 转发长度非法]], hex = [[1101010001000001010020000000000000001122334455660500420068123456789012681104333334336816]], expect = {[[Declared length exceeds actual data]]}, notexpect = {}, info = {[[Len FAIL]]} },
-  { name = [[D1 并发抄读 2 条]], hex = [[110101000100020101003700000000000000112233445566000A0500250002100068123456789012681104333334336816100068123456789012681104333334336916]], expect = {[[Message List Object (Table 23)]], [[Message Count]], [[645 checksum mismatch]]}, notexpect = {}, info = {[[BID=0x02]]} },
-  { name = [[E1 命令帧嗅探 645]], hex = [[11010100020005010100100068123456789012681104333334336816]], expect = {[[DL/T 645-2007 Frame]]}, notexpect = {}, info = {} },
-  { name = [[E2 命令帧嗅探 698]], hex = [[1101010002000501010019006817004345AAAAAAAAAAAA005B4F0501000010020000D51D16]], expect = {[[DL/T 698.45-2017 Frame]]}, notexpect = {}, info = {} },
-  { name = [[F1 透传至模块 BizCode]], hex = [[1301010001000101010020000000000000001122334455660000100068123456789012681104333334336816]], expect = {[[DL/T 645 passthrough]], [[DL/T 645-2007 Frame]]}, notexpect = {}, info = {[[BID=0x01]]} },
-  { name = [[F2 抄控器-CCO 表90]], hex = [[1101010004000001010014000007100068123456789012681104333334336816]], expect = {[[DL/T 645-2007 Frame]]}, notexpect = {}, info = {} },
-  { name = [[F3 串口转发 表91]], hex = [[1101010004000101010025000000802500000300000019006817004345AAAAAAAAAAAA005B4F0501000010020000D51D16]], expect = {[[DL/T 698.45-2017 Frame]], [[9600]]}, notexpect = {}, info = {} },
-  { name = [[G1 698 地址第3字节为 68H 不误判为 645]], hex = [[110101000100000101002900000000000000112233445566050019006817004345AAAA68AAAAAA00A4120501000010020000D51D16]], expect = {[[DL/T 698.45-2017 Frame]], [[0x12A4 OK]], [[0x1DD5 OK]]}, notexpect = {[[DL/T 645-2007 Frame]], [[FAIL]]}, info = {} },
-  { name = [[G2 698 L bit14 千字节单位不判截断]], hex = [[110101000100000101002600000000000000112233445566050016006801404345AAAAAAAAAAAA00129A0501000010020000]], expect = {[[DL/T 698.45-2017 Frame]], [[KB unit]], [[0x9A12 OK]]}, notexpect = {[[698 frame length illegal]], [[698 FCS]], [[FAIL]]}, info = {} },
+  { name = [[D1 并发抄读 2 条]], hex = [[110101000100020101003700000000000000112233445566000A0500250002100068123456789012681104333334336816100068123456789012681104333334336916]], expect = {[[Message List Object (Table 23)]], [[Message Count]], [[EXPERT:CS Calculated 0x68, Frame Has 0x69]]}, notexpect = {}, info = {[[BID=0x02]], [[Meter Frame FAIL]]} },
+  { name = [[E1 命令帧嗅探 645]], hex = [[11010100020005010100100068123456789012681104333334336816]], expect = {[[Detected as DL/T 645]]}, notexpect = {}, info = {} },
+  { name = [[E2 命令帧嗅探 698]], hex = [[1101010002000501010019006817004345AAAAAAAAAAAA005B4F0501000010020000D51D16]], expect = {[[Detected as DL/T 698.45]]}, notexpect = {}, info = {} },
+  { name = [[F1 透传至模块 BizCode]], hex = [[1301010001000101010020000000000000001122334455660000100068123456789012681104333334336816]], expect = {[[DL/T 645 passthrough]], [[Detected as DL/T 645]]}, notexpect = {}, info = {[[BID=0x01]]} },
+  { name = [[F2 抄控器-CCO 表90]], hex = [[1101010004000001010014000007100068123456789012681104333334336816]], expect = {[[Detected as DL/T 645]]}, notexpect = {}, info = {} },
+  { name = [[F3 串口转发 表91]], hex = [[1101010004000101010025000000802500000300000019006817004345AAAAAAAAAAAA005B4F0501000010020000D51D16]], expect = {[[Detected as DL/T 698.45]], [[9600]]}, notexpect = {}, info = {} },
+  { name = [[G1 698 地址第3字节为 68H 识别为 698]], hex = [[110101000100000101002900000000000000112233445566050019006817004345AAAA68AAAAAA00A4120501000010020000D51D16]], expect = {[[Detected as DL/T 698.45]], [[Header Check HCS: 0x12a4]], [[Frame Check FCS: 0x1dd5]]}, notexpect = {[[DL/T 645]], [[EXPERT:]]}, info = {} },
+  { name = [[G2 698 L bit14 千字节换算后超出载荷]], hex = [[110101000100000101002600000000000000112233445566050016006801404345AAAAAAAAAAAA00129A0501000010020000]], expect = {[[MeterFrame [22 B]: DL/T 698.45]], [[Length Field L: 1 KB]], [[EXPERT:Length Field L Does Not Match: L Gives a 1026-Byte Frame, 22 Bytes Remain]]}, notexpect = {}, info = {[[Meter Frame FAIL]]} },
 }
 
 local pass, fail = 0, 0

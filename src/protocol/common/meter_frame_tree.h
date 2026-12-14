@@ -1,5 +1,5 @@
 /// @file meter_frame_tree.h
-/// @brief 转发数据(DL/T 645 / DL/T 698.45)字段树构建公共模板,GW_2022 / GW_2026 共用
+/// @brief 转发数据(DL/T 645 / DL/T 698.45)字段树构建公共模板,GW_2022 / GW_2026 / NW_2021 / NW_2026 共用(南网见 nw_meter_frame.h)
 /// @details 识别/校验算法在 meter_frame.h;本文件按解析器自己的节点助手出字段树。
 ///          解析器提供 Ops(静态函数适配器)与 Ctx(须有 const QByteArray& b、int n、int u8(int)):
 ///            int     Ops::add(QVector<MsduFieldNode>&, const Ctx&, name, value, off, len, lim)

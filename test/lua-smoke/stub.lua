@@ -103,6 +103,10 @@ function TreeItem:append_text(s)
     self.labels[#self.labels + 1] = tostring(s)
     return self
 end
+function TreeItem:set_text(s)
+    self.labels = { tostring(s) }
+    return self
+end
 function TreeItem:add_expert_info(_grp, _sev, msg)
     self.expert[#self.expert + 1] = tostring(msg)
     return self

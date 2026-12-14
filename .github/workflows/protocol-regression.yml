@@ -444,8 +444,8 @@ jobs:
           fi
           "$BIN"
 
-          # 南网应用层内嵌 645/698 整行标红判据:645/698 结构自洽判别、698 L bit14 千字节单位、
-          # app_check_failed_scan 依赖的 "FAIL" 文案与节点名前缀;nw_2021/nw_2026 × 中/英各一遍
+          # 南网应用层内嵌电表帧(公共模块 common/nw_meter_frame.h)整行标红判据:MeterFrame 分组、
+          # 规约识别(含 698 地址字节为 68H)、698 L bit14 千字节换算;nw_2021/nw_2026 × 中/英各一遍
           (cd unit_test/protocol-nw/nw-app-meter-red-probe && bash build.sh)
           BIN=unit_test/protocol-nw/nw-app-meter-red-probe/build/nw_app_meter_red_probe/release/nw_app_meter_red_probe
           [ -x "$BIN" ] || BIN=unit_test/protocol-nw/nw-app-meter-red-probe/build/nw_app_meter_red_probe/nw_app_meter_red_probe
@@ -455,7 +455,7 @@ jobs:
             exit 1
           fi
           "$BIN" | tee "$RUNNER_TEMP/nw-app-meter-red.out"
-          grep -qF "RESULT: ALL PASS (200 pass, 0 fail)" "$RUNNER_TEMP/nw-app-meter-red.out"
+          grep -qF "RESULT: ALL PASS (216 pass, 0 fail)" "$RUNNER_TEMP/nw-app-meter-red.out"
 
           # MSDU CRC32 三态门控 + 反转义宽松(方案 A,用户 2026-11)W1-W6:
           # 防止把 0x3D 反转义改回严格后无人察觉(门禁兜底)
@@ -591,12 +591,13 @@ jobs:
 
       # 四个 dissector 加载期:语言文件路径跨平台 + system_is_chinese 只在 Windows 查注册表
       # (非 Windows 不得 io.popen、cwd 不得冒出 nul 文件);run.sh 在 mktemp -d 空目录里跑;
-      # 另 5 项:公共模块 hplc_meter_frame.lua 同目录加载 + 缺失时 gw 插件仍可加载(76 → 81)
+      # 另 5 项:公共模块 hplc_meter_frame.lua 同目录加载 + 缺失时 gw 插件仍可加载(76 → 81);
+      # + 4 项:nw_2021/nw_2026 插件同样同目录加载公共模块、缺失时仍可加载(81 → 85)
       - name: Wireshark Lua language-file path / system language regression (lang-path-test)
         run: |
           set -e
           bash unit_test/wireshark-lua/lang-path-test/run.sh | tee "$RUNNER_TEMP/lang-path.out"
-          grep -qF "RESULT: ALL PASS (81/81 passed, 0 failures)" "$RUNNER_TEMP/lang-path.out"
+          grep -qF "RESULT: ALL PASS (85/85 passed, 0 failures)" "$RUNNER_TEMP/lang-path.out"
 
       # gw2026 Lua 解码探针(无头, 不依赖 tshark): stub tvb/TreeItem, 喂 V6 构造帧,
       # 断言 A 批 A1-A6 字段值(时隙分配/表83邻居Option/表73-74 NID宽度/表79差分取位/

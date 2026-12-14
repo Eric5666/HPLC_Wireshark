@@ -206,7 +206,8 @@ end
 
 -- ---------- 公共模块 hplc_meter_frame.lua:随插件分发、按插件所在目录加载、缺失时插件仍可加载 ----------
 print("== 公共模块 hplc_meter_frame.lua")
-local GW_PLUGINS = { "packet-gw_2022.lua", "packet-gw_2026.lua" }
+-- 使用公共模块的插件(GW 转发数据 + NW 应用层载荷内嵌电表帧)
+local MF_PLUGINS = { "packet-gw_2022.lua", "packet-gw_2026.lua", "packet-nw_2021.lua", "packet-nw_2026.lua" }
 local function load_isolated(path)
     local G = {}
     for k, v in pairs(_G) do G[k] = v end
@@ -235,7 +236,7 @@ do
     print(string.format("  %s %-20s %s", msg and "FAIL" or "PASS", "hplc_meter_frame.lua", msg or "API_VERSION=1"))
     if msg then fails = fails + 1 end
 end
-for _, p in ipairs(GW_PLUGINS) do
+for _, p in ipairs(MF_PLUGINS) do
     total = total + 1
     local G, err = load_isolated(PLUGIN_DIR .. "/" .. p)
     local msg = err
@@ -247,7 +248,7 @@ end
 local tmpd = os.tmpname()
 os.remove(tmpd)
 local mk = os.execute('mkdir "' .. tmpd .. '"')
-for _, p in ipairs(GW_PLUGINS) do
+for _, p in ipairs(MF_PLUGINS) do
     total = total + 1
     local msg
     local src = real_open(PLUGIN_DIR .. "/" .. p, "rb")

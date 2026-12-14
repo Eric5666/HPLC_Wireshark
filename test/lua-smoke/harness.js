@@ -26,6 +26,12 @@ module.exports = async function (extraLua) {
     luaPath,
     path.join(__dirname, extraLua || "smoke.lua"),
   ];
+  // 公共帧模块 hplc_meter_frame.lua:doString 无文件路径,插件按目录 dofile 找不到,
+  // 预先放进 _G.HPLC_METER_FRAME(插件优先取该缓存)
+  const mfPath = path.join(path.dirname(luaPath), "hplc_meter_frame.lua");
+  if (fs.existsSync(mfPath)) {
+    await engine.doString("HPLC_METER_FRAME = (function()\n" + fs.readFileSync(mfPath, "utf8") + "\nend)()");
+  }
   for (const f of files) {
     const src = fs.readFileSync(f, "utf8");
     try {
