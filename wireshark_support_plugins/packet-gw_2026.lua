@@ -1385,6 +1385,15 @@ end
 -- 顶层节点用 bytes 字段 field (显示原始 hex), 逐字节子节点用 string
 -- =========================================================================
 -- 按规约解析的应用层报文(HDC2.0-4.3 §5.2-§5.12)
+-- 实现依据(规约审读存疑项的判定,维持现有行为):
+--   · 报文头长度:HDC2.0-4.3 表3–8、41、43–46、49、51、53、55、58、60 明写的取值均等于该表固定字段字节数,
+--     未写数值的表(表16 等)按固定字段字节数取期望值;
+--   · 无方向位的报文(0x0030/0x0036 等)按报文头长度区分上下行(两向固定部分长度不同);0x0034 两向同为 12B ⇒ 按 MSDU 源/目的 TEI;
+--   · 多字节 BCD 按低字节在前(HDC2.0 表14 上报温度、表60 报警门限值明写),台区特征电压/频率同此;
+--   · 升级状态位图字节数 = ⌈有效块数/8⌉(表24 有效块数说明:块数非 8 的整数倍时末字节高位无效);
+--   · 附录A(芯片ID 结构)为资料性附录,只作字段拆分参考,不据以标红;
+--   · 安全机制非明文 ⇒ 整体回退原文:加密/完整性保护后的报文布局规约未定义,无法按明文字段解析。
+--   (与 C++ gw_2026_msdu_parser.cpp 同口径)
 -- 覆盖 0x0001-0x0004/0x0006/0x0008/0x0011-0x0013/0x0030-0x0036/0x0040/0x0041/0x00A1-0x00A3;
 -- 0x00E6 下行(表60)同口径(app_spec.temp_threshold / decode_e6)。
 -- 与 C++ gw_2026_msdu_parser.cpp app_spec_* / app_fwd_* 逐字段同口径(用户 2026-12-11 18:11 细化规则):
@@ -1860,7 +1869,8 @@ function app_spec.reg_query(out, c)
         local m = A.grp(out, string.format(T("电能表[%d]", "Meter[%d]"), i + 1))
         local mk = {}
         A.add(mk, c, T("电能表地址", "Meter MAC Address"), A.mac(c, off), off, 6)
-        A.add(mk, c, T("规约类型", "Protocol Type"), A.num(A.u8(c, off + 6)), off + 6, 1)
+        -- 规约类型按表3 取值名称显示(与 C++ 同口径);模块类型 HDC2.0 无取值表,保持原值
+        A.add(mk, c, T("规约类型", "Protocol Type"), A.proto(A.u8(c, off + 6)), off + 6, 1)
         A.add(mk, c, T("模块类型 [4b]", "Module Type [4b]"), A.num(A.bits(c, off + 7, 0, 4)), off + 7, 1)
         A.rsv(mk, c, off + 7, 4, 4)
         out[m].kids = mk
@@ -2041,6 +2051,7 @@ function app_spec.upg_info(out, c)
         if id == 0x00 or id == 0x01 then want = 2 elseif id == 0x02 or id == 0x05 then want = 1
         elseif id == 0x03 or id == 0x04 then want = 4 end
         local v
+        local bad_ver = false
         if want >= 0 and len ~= want then
             A.err(k, il, A.fmt("信息元素 0x%02x 数据长度 %d 与表22规定 %d 字节不符",
                 "Info Element 0x%02x Data Length %d Does Not Match Table 22 (%d Bytes)", id, len, want))
@@ -2056,10 +2067,19 @@ function app_spec.upg_info(out, c)
         elseif id == 0x05 then
             v = A.enum(A.u8(c, d), { [0] = T("电能表", "Electricity Meter"), [1] = T("I型采集器", "Type I Data Collector"),
                 [2] = T("II型采集器", "Type II Data Collector") })
+        elseif id == 0x01 then
+            -- 版本信息 2 字节 BCD:HDC2.0 表22「硬件版本号和软件版本号各占一个字节」,按传输顺序先硬件后软件;
+            -- 任一字节非 BCD ⇒ 原文 hex 并标红(与 C++ 同口径)
+            local hw, sw = A.u8(c, d), A.u8(c, d + 1)
+            if A.bcd2dec(hw) < 0 or A.bcd2dec(sw) < 0 then v = A.hex(c, d, len); bad_ver = true
+            else v = A.fmt("硬件版本 %02x，软件版本 %02x", "Hardware Version %02x, Software Version %02x", hw, sw) end
         else
-            v = A.hex(c, d, len)
+            v = A.hex(c, d, len)   -- 保留元素:原文
         end
-        if len > 0 then A.add(k, c, T("元素数据", "Element Data"), v, d, len) end
+        if len > 0 then
+            local iv = A.add(k, c, T("元素数据", "Element Data"), v, d, len)
+            if bad_ver then A.err(k, iv, T("版本信息 BCD 编码非法", "Invalid BCD in Version Info")) end
+        end
         out[g].kids = k
         off = d + len
     end
@@ -2229,18 +2249,33 @@ function app_spec.area(out, c)
             [2] = T("上升沿采集", "Rising Edge"), [3] = T("双沿采集", "Both Edges") }), 13, 1)
         A.rsv(k, c, 13, 6, 2)
         A.add(k, c, T("采集序列号", "Collection Sequence Number"), A.num(A.u8(c, 14)), 14, 1)
-        A.add(k, c, T("告知总数量", "Notified Total Count"), A.num(A.u8(c, 15)), 15, 1)
+        -- 表31(HDC1.0 表57)「告知总数量 = 台区特征信息序列包含的数据个数」:与所有序列(双沿采集为序列1 + 序列2)
+        -- 三个出线报告数量之和比对,不等 ⇒ 告知总数量标红写明和;任一序列头不足 4 字节(和未知)不比对(与 C++ 同口径)
+        local itot = A.add(k, c, T("告知总数量", "Notified Total Count"), A.num(A.u8(c, 15)), 15, 1)
+        local tot_sum = 0
+        local function add_tot(so)
+            if tot_sum < 0 or so + 4 > c.n then tot_sum = -1; return end
+            tot_sum = tot_sum + A.u8(c, so + 1) + A.u8(c, so + 2) + A.u8(c, so + 3)
+        end
+        add_tot(20)
         A.add(k, c, T("起始采集NTB1", "Start Collection NTB1"), A.num(A.bits(c, 16, 0, 32)), 16, 4)
         local p = A.seq(k, c, 20, feature, 1, dlen, 8)
+        if feature == 3 and mode == 3 and p < 0 then tot_sum = -1 end   -- 双沿而序列1 不完整:序列2 未知
         if p >= 0 and feature == 3 and mode == 3 then
             if p + 4 > c.n then
                 local i = A.tail(k, c, T("起始采集NTB2", "Start Collection NTB2"), p)
                 if i then A.err(k, i, A.notify_why(dlen, p + 4 - 12)) end
                 p = -1
+                tot_sum = -1
             else
                 A.add(k, c, T("起始采集NTB2", "Start Collection NTB2"), A.num(A.bits(c, p, 0, 32)), p, 4)
+                add_tot(p + 4)
                 p = A.seq(k, c, p + 4, feature, 2, dlen, p + 4 - 12)
             end
+        end
+        if tot_sum >= 0 and tot_sum ~= A.u8(c, 15) then
+            A.err(k, itot, A.fmt("告知总数量 %d 与各台区特征信息序列出线报告数量之和 %d 不符",
+                "Notified Total Count %d Does Not Match Sum of Line Report Counts in All Feature Sequences %d", A.u8(c, 15), tot_sum))
         end
         out[g].kids = k
         if p >= 0 and p < c.n then

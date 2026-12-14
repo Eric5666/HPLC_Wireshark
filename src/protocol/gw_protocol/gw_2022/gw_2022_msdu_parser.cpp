@@ -1098,6 +1098,14 @@ static void add_truncated_node(QVector<MsduFieldNode>& parent, const QString& no
 //  「抄表下行报文格式说明」,按上下文应为「确认/否认报文格式说明」,见 docs/protocol_doc/gw/HDC1.0/第4_3部分应用层_笔误勘误.md);0x0005/0x00E2/0x00E3/0x00E5-0x00E8 不在 HDC1.0-4.3 表2 中,
 //  按 HDC2.0-4.3 解析并标记 2.0,见下方 gw2022_app_hdc20_*)。
 // GW_2022 本地独立实现(与 GW_2026 不共享代码、不互相调用,协议解耦)。
+// 实现依据(规约审读存疑项的判定,维持现有行为):
+//   · 报文头长度:HDC2.0-4.3 表3–8、41、43–46、49、51、53、55、58、60 明写的取值均等于该表固定字段字节数,
+//     故 HDC1.0 未写数值的表按固定字段字节数取期望值;
+//   · 无方向位的报文(0x0030/0x0036 等)按报文头长度区分上下行(两向固定部分长度不同);0x0034 两向同为 12B ⇒ 按 MSDU 源/目的 TEI;
+//   · 多字节 BCD 按低字节在前(HDC2.0 表14 上报温度、表60 报警门限值明写),台区特征电压/频率同此;
+//   · 升级状态位图字节数 = ⌈有效块数/8⌉(§5.9.2.4.5:块数非 8 的整数倍时末字节高位无效);
+//   · 附录A(芯片ID 结构)为资料性附录,只作字段拆分参考,不据以标红;
+//   · 安全机制非明文 ⇒ 整体回退原文:加密/完整性保护后的报文布局规约未定义,无法按明文字段解析。
 // 规则(用户 2026-12-11 18:11 细化,替换上一轮「任一校验失败整体回退」):
 //   ① 实际载荷 ≥ 该报文报文头长度(各表取值;未写明数值的按该表字段布局字节数)⇒ 正常解析报文头各字段;
 //      实际载荷 < 报文头长度、安全机制非明文 ⇒ 整体回退「(回退为原文)」+ 原文 hex(@0+全长);
@@ -1754,6 +1762,7 @@ static bool gw2022_app_spec_upg_info(QVector<MsduFieldNode>& out, Gw2022AppSpecC
         const int want = (id == 0x00 || id == 0x01) ? 2 : (id == 0x02 || id == 0x05) ? 1
                        : (id == 0x03 || id == 0x04) ? 4 : -1;
         QString v;
+        bool bad_ver = false;
         if (want >= 0 && len != want) {
             gw2022_app_spec_err(k, il, trl::L("信息元素 0x%1 数据长度 %2 与表43规定 %3 字节不符")
                                     .arg(id, 2, 16, QChar('0')).arg(len).arg(want));
@@ -1768,10 +1777,19 @@ static bool gw2022_app_spec_upg_info(QVector<MsduFieldNode>& out, Gw2022AppSpecC
             v = QString::number(c.bits(d, 0, 32));      // 文件长度
         } else if (id == 0x05) {
             v = gw2022_app_spec_enum(c.u8(d), {{0, trl::L("电能表")}, {1, trl::L("I型采集器")}, {2, trl::L("II型采集器")}});
+        } else if (id == 0x01) {
+            // 版本信息 2 字节 BCD(HDC1.0 表43 未细分):HDC2.0 表22「硬件版本号和软件版本号各占一个字节」,按传输顺序先硬件后软件;
+            // 任一字节非 BCD ⇒ 原文 hex 并标红
+            const int hw = c.u8(d), sw = c.u8(d + 1);
+            if (bcd2dec((quint8)hw) < 0 || bcd2dec((quint8)sw) < 0) { v = gw2022_app_spec_hex(c, d, len); bad_ver = true; }
+            else v = trl::L("硬件版本 %1，软件版本 %2").arg(hw, 2, 16, QChar('0')).arg(sw, 2, 16, QChar('0'));
         } else {
-            v = gw2022_app_spec_hex(c, d, len);                // 0x01 版本信息(BCD,原文)与保留元素
+            v = gw2022_app_spec_hex(c, d, len);                // 保留元素:原文
         }
-        if (len > 0) gw2022_app_spec_add(k, c, trl::L("元素数据"), v, d, len);
+        if (len > 0) {
+            const int iv = gw2022_app_spec_add(k, c, trl::L("元素数据"), v, d, len);
+            if (bad_ver) gw2022_app_spec_err(k, iv, trl::L("版本信息 BCD 编码非法"));
+        }
         out[g].children = k;
         off = d + len;
     }
@@ -1939,9 +1957,18 @@ static bool gw2022_app_spec_area(QVector<MsduFieldNode>& out, Gw2022AppSpecCtx& 
                                           {3, trl::L("双沿采集")}}), 13, 1);
         gw2022_app_spec_rsv(k, c, 13, 6, 2);
         gw2022_app_spec_add(k, c, trl::L("采集序列号"), QString::number(c.u8(14)), 14, 1);
-        gw2022_app_spec_add(k, c, trl::L("告知总数量"), QString::number(c.u8(15)), 15, 1);
+        // 表57(HDC2.0 表31)「告知总数量 = 台区特征信息序列包含的数据个数」:与所有序列(双沿采集为序列1 + 序列2)
+        // 三个出线报告数量之和比对,不等 ⇒ 告知总数量标红写明和;任一序列头不足 4 字节(和未知)不比对
+        const int itot = gw2022_app_spec_add(k, c, trl::L("告知总数量"), QString::number(c.u8(15)), 15, 1);
+        int tot_sum = 0;
+        const auto add_tot = [&](int so) {
+            if (tot_sum < 0 || so + 4 > c.n) { tot_sum = -1; return; }
+            tot_sum += c.u8(so + 1) + c.u8(so + 2) + c.u8(so + 3);
+        };
+        add_tot(20);
         gw2022_app_spec_add(k, c, trl::L("起始采集NTB1"), QString::number(c.bits(16, 0, 32)), 16, 4);
         int p = gw2022_app_spec_seq(k, c, 20, feature, 1, dlen, 8);
+        if (feature == 3 && mode == 3 && p < 0) tot_sum = -1;   // 双沿而序列1 不完整:序列2 未知
         // 表57:仅工频周期双沿采集带 起始采集NTB2 + 序列2
         if (p >= 0 && feature == 3 && mode == 3) {
             if (p + 4 > c.n) {
@@ -1949,11 +1976,15 @@ static bool gw2022_app_spec_area(QVector<MsduFieldNode>& out, Gw2022AppSpecCtx& 
                 if (i >= 0) gw2022_app_spec_err(k, i, trl::L("台区特征信息告知数据长度 %1 字节，按序列计应为 %2 字节")
                                                    .arg(dlen).arg(p + 4 - 12));
                 p = -1;
+                tot_sum = -1;
             } else {
                 gw2022_app_spec_add(k, c, trl::L("起始采集NTB2"), QString::number(c.bits(p, 0, 32)), p, 4);
+                add_tot(p + 4);
                 p = gw2022_app_spec_seq(k, c, p + 4, feature, 2, dlen, p + 4 - 12);
             }
         }
+        if (tot_sum >= 0 && tot_sum != c.u8(15))
+            gw2022_app_spec_err(k, itot, trl::L("告知总数量 %1 与各台区特征信息序列出线报告数量之和 %2 不符").arg(c.u8(15)).arg(tot_sum));
         out[g].children = k;
         if (p >= 0 && p < c.n) {
             const int i = gw2022_app_spec_tail(out, c, gw2022_app_spec_extra_name(), p);
@@ -4828,6 +4859,7 @@ struct I18nReg {
         trl::register_en("第一出线报告数量", "Line 1 Report Count");
         trl::register_en("第二出线报告数量", "Line 2 Report Count");
         trl::register_en("第三出线报告数量", "Line 3 Report Count");
+        trl::register_en("告知总数量 %1 与各台区特征信息序列出线报告数量之和 %2 不符", "Notified Total Count %1 Does Not Match Sum of Line Report Counts in All Feature Sequences %2");
         trl::register_en("台区特征信息告知数据长度 %1 字节，按序列计应为 %2 字节", "Feature Notification Data Is %1 Bytes, Sequences Require %2 Bytes");
         trl::register_en("第%1出线", "Line %1");
         trl::register_en(" (单位 1/3125000 s)", " (unit 1/3125000 s)");
@@ -4963,6 +4995,8 @@ struct I18nReg {
         trl::register_en("报文条数", "Message Count");
         trl::register_en("报警门限值 BCD 编码非法", "Invalid BCD in Alarm Threshold");
         trl::register_en("温度越限事件", "Over-Temperature Event");
+        trl::register_en("硬件版本 %1，软件版本 %2", "Hardware Version %1, Software Version %2");
+        trl::register_en("版本信息 BCD 编码非法", "Invalid BCD in Version Info");
         trl::register_en("上报温度 BCD 编码非法", "Invalid BCD in Reported Temperature");
         trl::register_en("发生事件站点地址", "Event Station Address");
         trl::register_en("上报温度", "Reported Temperature");

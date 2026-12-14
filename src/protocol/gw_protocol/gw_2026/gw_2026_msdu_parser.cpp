@@ -1390,6 +1390,14 @@ static QString bcd_timestamp(const QByteArray& six) {
 //   ⑥ 规约保留/未定义内容只出 hex(联动,不标红)。
 // 标红 = MsduFieldNode::severity = 3(与插件 DissectField::severity 同语义、同前景色),原因附在值后「(原因)」。
 // 全部节点的高亮范围取 min(声明长度, 实际可用长度),不越出载荷与所属父节点(app_spec_add 的 lim 截取)。
+// 实现依据(规约审读存疑项的判定,维持现有行为):
+//   · 报文头长度:HDC2.0-4.3 表3–8、41、43–46、49、51、53、55、58、60 明写的取值均等于该表固定字段字节数,
+//     未写数值的表(表16 等)按固定字段字节数取期望值;
+//   · 无方向位的报文(0x0030/0x0036 等)按报文头长度区分上下行(两向固定部分长度不同);0x0034 两向同为 12B ⇒ 按 MSDU 源/目的 TEI;
+//   · 多字节 BCD 按低字节在前(HDC2.0 表14 上报温度、表60 报警门限值明写),台区特征电压/频率同此;
+//   · 升级状态位图字节数 = ⌈有效块数/8⌉(表24 有效块数说明:块数非 8 的整数倍时末字节高位无效);
+//   · 附录A(芯片ID 结构)为资料性附录,只作字段拆分参考,不据以标红;
+//   · 安全机制非明文 ⇒ 整体回退原文:加密/完整性保护后的报文布局规约未定义,无法按明文字段解析。
 // 字段坐标均相对应用层载荷 b(APP_BASE 4B 之后)的 0 基字节号,与各表「字节号」列一致;
 // rel_start = base + 字节号(base = MSDU 帧内载荷起点 head_size + 4)。
 // Lua 侧(packet-gw_2026.lua app_spec.*)逐字段同口径,探针 gw2026-app-payload-probe 以同一份
@@ -1830,7 +1838,8 @@ static bool app_spec_reg_query(QVector<MsduFieldNode>& out, AppSpecCtx& c) {
         const int m = app_spec_grp(out, trl::L("电能表[%1]").arg(i + 1));
         QVector<MsduFieldNode> mk;
         app_spec_add(mk, c, trl::L("电能表地址"), mac_str(c.bits(off, 0, 48)), off, 6);
-        app_spec_add(mk, c, trl::L("规约类型"), QString::number(c.u8(off + 6)), off + 6, 1);
+        // 规约类型按表3 取值名称显示(0 透明传输 1 保留 2 DL/T 645—2007 3 DL/T 698.45);模块类型 HDC2.0 无取值表,保持原值
+        app_spec_add(mk, c, trl::L("规约类型"), app_spec_proto(c.u8(off + 6)), off + 6, 1);
         app_spec_add(mk, c, trl::L("模块类型 [4b]"), QString::number(c.bits(off + 7, 0, 4)), off + 7, 1);
         app_spec_rsv(mk, c, off + 7, 4, 4);
         out[m].children = mk;
@@ -2018,6 +2027,7 @@ static bool app_spec_upg_info(QVector<MsduFieldNode>& out, AppSpecCtx& c) {
         const int want = (id == 0x00 || id == 0x01) ? 2 : (id == 0x02 || id == 0x05) ? 1
                        : (id == 0x03 || id == 0x04) ? 4 : -1;
         QString v;
+        bool bad_ver = false;
         if (want >= 0 && len != want) {
             app_spec_err(k, il, trl::L("信息元素 0x%1 数据长度 %2 与表22规定 %3 字节不符")
                                     .arg(id, 2, 16, QChar('0')).arg(len).arg(want));
@@ -2032,10 +2042,19 @@ static bool app_spec_upg_info(QVector<MsduFieldNode>& out, AppSpecCtx& c) {
             v = QString::number(c.bits(d, 0, 32));      // 文件长度
         } else if (id == 0x05) {
             v = app_spec_enum(c.u8(d), {{0, trl::L("电能表")}, {1, trl::L("I型采集器")}, {2, trl::L("II型采集器")}});
+        } else if (id == 0x01) {
+            // 版本信息 2 字节 BCD:HDC2.0 表22「硬件版本号和软件版本号各占一个字节」,按传输顺序先硬件后软件;
+            // 任一字节非 BCD ⇒ 原文 hex 并标红
+            const int hw = c.u8(d), sw = c.u8(d + 1);
+            if (bcd2dec((quint8)hw) < 0 || bcd2dec((quint8)sw) < 0) { v = app_spec_hex(c, d, len); bad_ver = true; }
+            else v = trl::L("硬件版本 %1，软件版本 %2").arg(hw, 2, 16, QChar('0')).arg(sw, 2, 16, QChar('0'));
         } else {
-            v = app_spec_hex(c, d, len);                // 0x01 版本信息(BCD,原文)与保留元素
+            v = app_spec_hex(c, d, len);                // 保留元素:原文
         }
-        if (len > 0) app_spec_add(k, c, trl::L("元素数据"), v, d, len);
+        if (len > 0) {
+            const int iv = app_spec_add(k, c, trl::L("元素数据"), v, d, len);
+            if (bad_ver) app_spec_err(k, iv, trl::L("版本信息 BCD 编码非法"));
+        }
         out[g].children = k;
         off = d + len;
     }
@@ -2203,9 +2222,18 @@ static bool app_spec_area(QVector<MsduFieldNode>& out, AppSpecCtx& c) {
                                           {3, trl::L("双沿采集")}}), 13, 1);
         app_spec_rsv(k, c, 13, 6, 2);
         app_spec_add(k, c, trl::L("采集序列号"), QString::number(c.u8(14)), 14, 1);
-        app_spec_add(k, c, trl::L("告知总数量"), QString::number(c.u8(15)), 15, 1);
+        // 表31(HDC1.0 表57)「告知总数量 = 台区特征信息序列包含的数据个数」:与所有序列(双沿采集为序列1 + 序列2)
+        // 三个出线报告数量之和比对,不等 ⇒ 告知总数量标红写明和;任一序列头不足 4 字节(和未知)不比对
+        const int itot = app_spec_add(k, c, trl::L("告知总数量"), QString::number(c.u8(15)), 15, 1);
+        int tot_sum = 0;
+        const auto add_tot = [&](int so) {
+            if (tot_sum < 0 || so + 4 > c.n) { tot_sum = -1; return; }
+            tot_sum += c.u8(so + 1) + c.u8(so + 2) + c.u8(so + 3);
+        };
+        add_tot(20);
         app_spec_add(k, c, trl::L("起始采集NTB1"), QString::number(c.bits(16, 0, 32)), 16, 4);
         int p = app_spec_seq(k, c, 20, feature, 1, dlen, 8);
+        if (feature == 3 && mode == 3 && p < 0) tot_sum = -1;   // 双沿而序列1 不完整:序列2 未知
         // 表31:仅工频周期双沿采集带 起始采集NTB2 + 序列2
         if (p >= 0 && feature == 3 && mode == 3) {
             if (p + 4 > c.n) {
@@ -2213,11 +2241,15 @@ static bool app_spec_area(QVector<MsduFieldNode>& out, AppSpecCtx& c) {
                 if (i >= 0) app_spec_err(k, i, trl::L("台区特征信息告知数据长度 %1 字节，按序列计应为 %2 字节")
                                                    .arg(dlen).arg(p + 4 - 12));
                 p = -1;
+                tot_sum = -1;
             } else {
                 app_spec_add(k, c, trl::L("起始采集NTB2"), QString::number(c.bits(p, 0, 32)), p, 4);
+                add_tot(p + 4);
                 p = app_spec_seq(k, c, p + 4, feature, 2, dlen, p + 4 - 12);
             }
         }
+        if (tot_sum >= 0 && tot_sum != c.u8(15))
+            app_spec_err(k, itot, trl::L("告知总数量 %1 与各台区特征信息序列出线报告数量之和 %2 不符").arg(c.u8(15)).arg(tot_sum));
         out[g].children = k;
         if (p >= 0 && p < c.n) {
             const int i = app_spec_tail(out, c, app_spec_extra_name(), p);
@@ -4934,6 +4966,8 @@ struct I18nReg {
         trl::register_en("事件数据长度 %1 字节，不足表13固定部分 3 字节", "Event Data Is %1 Bytes, Shorter than the Fixed Part of Table 13 (3 Bytes)");
         trl::register_en("电表个数 %1 与数据长度 %2 不符(表13 应为 3+7×个数)", "Meter Count %1 Does Not Match Data Length %2 (Table 13: 3+7×Count)");
         trl::register_en("温度越限事件数据长度 %1 字节，表14 应为 9 字节", "Over-Temperature Event Data Is %1 Bytes, Table 14 Requires 9 Bytes");
+        trl::register_en("硬件版本 %1，软件版本 %2", "Hardware Version %1, Software Version %2");
+        trl::register_en("版本信息 BCD 编码非法", "Invalid BCD in Version Info");
         trl::register_en("上报温度 BCD 编码非法", "Invalid BCD in Reported Temperature");
         trl::register_en("启动位 [1b]", "Start Bit [1b]");
         trl::register_en("来自从动站", "From Responder");
@@ -5040,6 +5074,7 @@ struct I18nReg {
         trl::register_en("台区判别结果信息数据长度 %1 字节，表35 应为 10 字节", "Area Identification Result Data Is %1 Bytes, Table 35 Requires 10 Bytes");
         trl::register_en("台区特征信息告知数据长度 %1 字节，不足表31固定部分 8 字节", "Feature Notification Data Is %1 Bytes, Shorter than the Fixed Part of Table 31 (8 Bytes)");
         trl::register_en("台区特征信息序列%1不足 4 字节", "Feature Sequence %1 Shorter than 4 Bytes");
+        trl::register_en("告知总数量 %1 与各台区特征信息序列出线报告数量之和 %2 不符", "Notified Total Count %1 Does Not Match Sum of Line Report Counts in All Feature Sequences %2");
         trl::register_en("台区特征信息告知数据长度 %1 字节，按序列计应为 %2 字节", "Feature Notification Data Is %1 Bytes, Sequences Require %2 Bytes");
         trl::register_en("采集相位 [2b]", "Collection Phase [2b]");
         trl::register_en("默认相位", "Default Phase");
