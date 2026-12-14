@@ -195,7 +195,8 @@ function M.hdlc_close(u8, q, e)
 end
 -- DLMS wrapper:版本 0x0001 + 长度恰为剩余;返回帧末或 -1
 function M.wrapper_end(u8, q, e)
-    if q + 9 > e or be16(u8, q) ~= 0x0001 then return -1 end
+    -- 头 8B 即可:数据长度为 0 的 wrapper 合法(C++ 同)
+    if q + 8 > e or be16(u8, q) ~= 0x0001 then return -1 end
     if q + 8 + be16(u8, q + 6) == e then return e end
     return -1
 end
@@ -247,11 +248,7 @@ function M.detect(u8, p, e, want, follow, strict)
             if want == M.DLT698 then
                 last = M.find698_last(u8, q, e, true)
                 if last < 0 then last = M.find698_last(u8, q, e, false) end
-                if last >= 0 then kind = M.DLT698
-                elseif M.hdr698_hcs(u8, q, e) >= 0 then
-                    -- L 与实际不符但帧头 + HCS 正确(HCS 也错 ⇒ 仍判无法识别):第 6 返回值 bad_len = true
-                    return M.DLT698, k, q, -1, 0, true
-                end
+                if last >= 0 then kind = M.DLT698 end
             end
             if kind == M.NONE then
                 last = M.find698_last(u8, q, e, true)
@@ -259,6 +256,9 @@ function M.detect(u8, p, e, want, follow, strict)
             end
         end
         if kind ~= M.NONE then return kind, k, q, (kind == M.DLT698) and last or -1, 0 end
+        -- 声明 698:L 与实际不符但帧头 + HCS 正确(HCS 也错 ⇒ 仍判无法识别):第 6 返回值 bad_len = true。
+        -- 排在 645 结构兜底之后:实为 645 帧时 HCS 位置 CRC16 偶然命中不再误报「698 长度不符」(C++ 同)
+        if want == M.DLT698 and M.hdr698_hcs(u8, q, e) >= 0 then return M.DLT698, k, q, -1, 0, true end
     end
     for _, kk in ipairs({ M.DLMS, M.DLMS_WRAPPER, M.MODBUS }) do
         kind, last, flen = detect_kind_at(u8, q, e, kk)
@@ -280,7 +280,8 @@ local function trunc(A, T, fr, c, off, e, need, got)
 end
 
 -- DL/T 645 功能码(控制码 C 的 D4-D0)名称(与 C++ fc645_name 同口径):
---   ver = 2007:645—2007(03H 安全认证取自备案文件);1997:645—1997;0 = 版本未知,按 2007,
+--   ver = 2007:DL/T 645—2007《多功能电能表通信协议》「帧结构」控制码 C 的功能码 D4-D0 定义(03H 安全认证取自备案文件);
+--   1997:DL/T 645—1997《多功能电能表通信规约》「帧格式」控制码 C 的功能码 D4-D0;0 = 版本未知,按 2007,
 --   2007 未定义而 1997 定义的取值注明 1997 含义
 local FC645_07 = {
     [0x03] = { "安全认证", "Security Authentication" }, [0x08] = { "广播校时", "Broadcast Time Sync" },
@@ -355,7 +356,8 @@ local function f645(A, T, u8, fr, c, p, e, ver)
     return p + 12 + L
 end
 
--- 698 帧头(起始符 → CA),L/C/AF 按 DL/T 698.45—2017 拆子字段(与 C++ tree_698_head 同口径);
+-- 698 帧头(起始符 → CA),L/C/AF 按 DL/T 698.45—2017《面向对象的用电信息数据交换协议》链路层「帧结构」(长度域 L、控制域 C、地址域 A 及地址标志 AF)
+-- 拆子字段(与 C++ tree_698_head 同口径);
 -- last = 0x16 所在字节(L 不符的帧头-only 路径传 -1)。返回 il(L 节点), hcs(帧头不完整为 nil), ok
 local function f698_head(A, T, u8, fr, c, p, e, last)
     local ok = true
@@ -477,6 +479,10 @@ local function f698_badlen(A, T, u8, fr, c, p, e)
 end
 
 -- ---------------- Modbus RTU ----------------
+-- Modbus Application Protocol Specification V1.1b3 §6「Function codes descriptions」(01/02/03/04/05/06/0F/10/17)
+-- 与 §7「MODBUS Exception Responses」;RTU 帧(地址 1B + 功能码 + 数据 + CRC-16 低字节在前)与从站地址 1-247
+-- 见 Modbus over Serial Line Specification and Implementation Guide V1.02 §2.2「MODBUS Addressing rules」、
+-- §2.5.1「RTU Transmission Mode」及附录 B「LRC/CRC Generation」
 local function modbus_fc_name(T, fc)
     if fc == 0x01 then return T("读线圈", "Read Coils") end
     if fc == 0x02 then return T("读离散输入", "Read Discrete Inputs") end
@@ -547,7 +553,9 @@ local function fmodbus(A, T, u8, fr, c, q, flen)
         if dlen > 0 then A.add(fr, c, T("数据", "Data"), A.hex(c, b, dlen), b, dlen, e) end
     elseif fc <= 0x04 then
         local reg = fc >= 0x03
-        if flen == 8 then
+        -- 短于结构最小长(响应 5B)走 lenbad,避免字节数节点压在 CRC 上(C++ 同)
+        if flen < 5 then lenbad(5)
+        elseif flen == 8 then
             A.add(fr, c, reg and T("起始寄存器地址", "Starting Register Address") or T("起始地址", "Starting Address"),
                 A.hexnum(be16(u8, b), 4), b, 2, e)
             A.add(fr, c, reg and T("寄存器数量", "Register Quantity") or T("数量", "Quantity"), A.num(be16(u8, b + 2)), b + 2, 2, e)
@@ -569,6 +577,9 @@ local function fmodbus(A, T, u8, fr, c, q, flen)
             A.add(fr, c, T("寄存器地址", "Register Address"), A.hexnum(be16(u8, b), 4), b, 2, e)
             A.add(fr, c, T("寄存器值", "Register Value"), A.hexnum(be16(u8, b + 2), 4), b + 2, 2, e)
         end
+    elseif (fc == 0x0F or fc == 0x10) and flen < 8 then
+        -- 短于结构最小长(响应 8B)走 lenbad,避免起始地址/数量节点压 CRC、越过帧末(C++ 同)
+        lenbad(8)
     elseif fc == 0x0F or fc == 0x10 then
         A.add(fr, c, T("起始地址", "Starting Address"), A.hexnum(be16(u8, b), 4), b, 2, e)
         local qty = be16(u8, b + 2)
@@ -611,6 +622,8 @@ local function fmodbus(A, T, u8, fr, c, q, flen)
 end
 
 -- ---------------- DLMS/COSEM APDU ----------------
+-- IEC 62056-53 COSEM 应用层:xDLMS APDU 标签(GET/SET/ACTION/EVENT-NOTIFICATION 请求/响应、
+-- glo-/ded-/general- 加密 APDU、Exception-Response);AARQ/AARE/RLRQ/RLRE 为 ACSE APDU
 local DLMS_TAG = { [0x60] = "AARQ", [0x61] = "AARE", [0x62] = "RLRQ", [0x63] = "RLRE",
     [0xC0] = "Get-Request", [0xC1] = "Set-Request", [0xC2] = "Event-Notification-Request", [0xC3] = "Action-Request",
     [0xC4] = "Get-Response", [0xC5] = "Set-Response", [0xC7] = "Action-Response", [0xD8] = "Exception-Response" }
@@ -644,11 +657,17 @@ local function dlms_apdu(A, T, u8, fr, c, p, e)
         if e - p > 1 then A.add(fr, c, T("APDU 数据", "APDU Data"), A.hex(c, p + 1, e - p - 1), p + 1, e - p - 1, e) end
         return true
     end
-    if p + 2 > e then return true end
+    -- 请求/响应标签后缺类型字节或调用标识:截断标红(0 字节时节点无高亮),不再静默返回(C++ 同)
+    local function apdu_short(at, need)
+        local i = A.add(fr, c, T("APDU 不完整", "APDU Incomplete"), A.hex(c, at, e - at), at, e - at, e)
+        A.err(fr, i, A.fmt("帧不完整：需要 %d 字节，实际 %d 字节", "Incomplete Frame: Needs %d Bytes, Got %d", need, e - p))
+        return false
+    end
+    if p + 2 > e then return apdu_short(p + 1, 2) end
     local t = u8(p + 1)
     local tn = DLMS_TYPE[tag][t] or T("保留", "Reserved")
     A.add(fr, c, req and T("请求类型", "Request Type") or T("响应类型", "Response Type"), vm(A.num(t), tn), p + 1, 1, e)
-    if p + 3 > e then return true end
+    if p + 3 > e then return apdu_short(p + 2, 3) end
     A.add(fr, c, T("调用标识与优先级", "Invoke-Id And Priority"), A.hexb(u8(p + 2)), p + 2, 1, e)
     local r = p + 3
     if req and t == 1 then
@@ -664,6 +683,8 @@ local function dlms_apdu(A, T, u8, fr, c, p, e)
 end
 
 -- ---------------- DLMS/COSEM HDLC ----------------
+-- IEC 62056-46 数据链路层(HDLC)「帧格式」:起止标志 0x7E、帧格式域(类型 + 分段位 S + 11bit 帧长度)、
+-- 目的/源地址(扩展地址,末字节 LSB=1)、控制域、HCS、信息域、FCS(HCS/FCS 为 CRC-16/X.25)
 local function hdlc_addr_text(A, T, u8, c, p, len)
     local raw = A.hex(c, p, len)
     local b0, b1 = math.floor(u8(p) / 2), math.floor(u8(p + 1) / 2)
@@ -754,6 +775,7 @@ local function fhdlc(A, T, u8, fr, c, q, close)
 end
 
 -- ---------------- DLMS/COSEM wrapper ----------------
+-- IEC 62056-47 COSEM 传输层「wrapper」协议数据单元:版本 0x0001、源 wPort、目的 wPort、长度(各 2B 大端)
 local function fwrapper(A, T, u8, fr, c, q, flen)
     local e = q + flen
     local ver = be16(u8, q)
@@ -763,8 +785,11 @@ local function fwrapper(A, T, u8, fr, c, q, flen)
     A.add(fr, c, T("目的 wPort", "Destination wPort"), A.num(be16(u8, q + 4)), q + 4, 2, e)
     local len = be16(u8, q + 6)
     local il = A.add(fr, c, T("数据长度", "Data Length"), A.num(len), q + 6, 2, e)
-    if q + 8 + len ~= e then A.err(fr, il, A.dlen_why(len, math.max(0, e - q - 8))) end
-    dlms_apdu(A, T, u8, fr, c, q + 8, e)
+    local ok = ver == 1
+    if q + 8 + len ~= e then A.err(fr, il, A.dlen_why(len, math.max(0, e - q - 8))); ok = false end
+    if not dlms_apdu(A, T, u8, fr, c, q + 8, e) then ok = false end
+    -- wrapper 本身不带校验码(IEC 62056-47):与其余四种帧一致出「校验结果」,写明仅结构核对、无校验码(C++ 同)
+    if ok then A.add(fr, c, T("校验结果", "Check Result"), T("结构正确(wrapper 无校验码)", "Structure OK (Wrapper Has No Checksum)"), q, flen, e) end
     return e
 end
 

@@ -118,6 +118,10 @@ inline int valid698_last(const quint8* d, int n, int q, int end) {
 }
 
 // ---------------- Modbus RTU ----------------
+// Modbus Application Protocol Specification V1.1b3 §6「Function codes descriptions」(01/02/03/04/05/06/0F/10/17)
+// 与 §7「MODBUS Exception Responses」;RTU 帧(地址 1B + 功能码 + 数据 + CRC-16 低字节在前)与从站地址 1-247
+// 见 Modbus over Serial Line Specification and Implementation Guide V1.02 §2.2「MODBUS Addressing rules」、
+// §2.5.1「RTU Transmission Mode」及附录 B「LRC/CRC Generation」
 /// CRC-16/MODBUS([off, off+len),须在 [0, n) 内),复用 crc.h
 inline int crc16_modbus_at(const quint8* d, int n, int off, int len) {
     if (off < 0 || len < 0 || off + len > n) return -1;
@@ -160,6 +164,8 @@ inline int modbus_len(const quint8* d, int n, int q, int end) {
 }
 
 // ---------------- DLMS/COSEM HDLC(IEC 62056-46)----------------
+// IEC 62056-46 数据链路层(HDLC)「帧格式」:起止标志 0x7E、帧格式域(类型 + 分段位 S + 11bit 帧长度)、
+// 目的/源地址(扩展地址,末字节 LSB=1)、控制域、HCS、信息域、FCS(HCS/FCS 为 CRC-16/X.25)
 /// HDLC 地址域长度:逐字节直到 LSB = 1,只接受 1/2/4 字节;否则 -1
 inline int hdlc_addr_len(const quint8* d, int n, int p, int lim) {
     for (int k = 0; k < 4 && p + k < lim; ++k) {
@@ -215,9 +221,11 @@ inline int hdlc_close(const quint8* d, int n, int q, int end) {
 }
 
 // ---------------- DLMS/COSEM wrapper(IEC 62056-47)----------------
+// IEC 62056-47 COSEM 传输层「wrapper」协议数据单元:版本 0x0001、源 wPort、目的 wPort、长度(各 2B 大端)
 /// 版本号 0x0001 + 源/目的 wPort + 长度(大端),且 8 + 长度恰为 [q, end) 剩余字节。返回帧末(不含),否则 -1
 inline int wrapper_end(const quint8* d, int n, int q, int end) {
-    if (q + 9 > end || be16(d, n, q) != 0x0001) return -1;
+    // 头 8B 即可:数据长度为 0 的 wrapper 合法(此前要求 q+9 ≤ end 漏识别)
+    if (q + 8 > end || be16(d, n, q) != 0x0001) return -1;
     const int len = be16(d, n, q + 6);
     return (q + 8 + len == end) ? end : -1;
 }
@@ -287,15 +295,17 @@ inline MeterFrameHit detect_meter_frame(const quint8* d, int n, int p, int end, 
         if (want == MeterFrameKind::Dlt645 && is645(d, n, q, end)) h.kind = MeterFrameKind::Dlt645;
         else if (want == MeterFrameKind::Dlt698 && (last = find698_last(d, n, q, end, true)) >= 0) h.kind = MeterFrameKind::Dlt698;
         else if (want == MeterFrameKind::Dlt698 && (last = find698_last(d, n, q, end, false)) >= 0) h.kind = MeterFrameKind::Dlt698;
-        else if (want == MeterFrameKind::Dlt698 && hdr698_hcs(d, n, q, end) >= 0) {
-            h.kind = MeterFrameKind::Dlt698;   // L 与实际不符但帧头 + HCS 正确(HCS 也错 ⇒ 仍判无法识别)
-            h.bad_len = true;
-            return h;
-        }
         else if ((last = find698_last(d, n, q, end, true)) >= 0) h.kind = MeterFrameKind::Dlt698;
         else if (is645(d, n, q, end)) h.kind = MeterFrameKind::Dlt645;
         if (h.kind != MeterFrameKind::None) {
             h.last = (h.kind == MeterFrameKind::Dlt698) ? last : -1;
+            return h;
+        }
+        // 声明 698:L 与实际不符但帧头 + HCS 正确(HCS 也错 ⇒ 仍判无法识别)⇒ L 标红。排在 645 结构兜底之后:
+        // 实为 645 帧时 HCS 位置 CRC16 偶然命中(约 1/65536)不再误报「698 长度不符」
+        if (want == MeterFrameKind::Dlt698 && hdr698_hcs(d, n, q, end) >= 0) {
+            h.kind = MeterFrameKind::Dlt698;
+            h.bad_len = true;
             return h;
         }
     }

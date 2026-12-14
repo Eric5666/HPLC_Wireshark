@@ -1389,7 +1389,7 @@ end
 --   · 报文头长度:HDC2.0-4.3 表3–8、41、43–46、49、51、53、55、58、60 明写的取值均等于该表固定字段字节数,
 --     未写数值的表(表16 等)按固定字段字节数取期望值;
 --   · 无方向位的报文(0x0030/0x0036 等)按报文头长度区分上下行(两向固定部分长度不同);0x0034 两向同为 12B ⇒ 按 MSDU 源/目的 TEI;
---   · 多字节 BCD 按低字节在前(HDC2.0 表14 上报温度、表60 报警门限值明写),台区特征电压/频率同此;
+--   · 多字节 BCD 按低字节在前(HDC2.0-4.3 表14 上报温度、表60 报警门限值明写),台区特征电压/频率同此;
 --   · 升级状态位图字节数 = ⌈有效块数/8⌉(表24 有效块数说明:块数非 8 的整数倍时末字节高位无效);
 --   · 附录A(芯片ID 结构)为资料性附录,只作字段拆分参考,不据以标红;
 --   · 安全机制非明文 ⇒ 整体回退原文:加密/完整性保护后的报文布局规约未定义,无法按明文字段解析。
@@ -1447,7 +1447,8 @@ function app_spec.grp(list, name)
     return #list
 end
 function app_spec.err(list, i, why)
-    local n = list[i]
+    local n = i and list[i]
+    if n == nil then return end   -- 下标无效(nil/越界)忽略,同 C++ 守卫
     n.err = (n.err and (n.err .. "; ") or "") .. why
     if n.value == "" then n.value = why else n.value = n.value .. " (" .. why .. ")" end
 end
@@ -1760,8 +1761,8 @@ function app_spec.event(out, c)
             [5] = T("温度越限事件", "Over-Temperature Event") }), 12, 1, lim)
         if typ <= 2 then
             if dlen < 3 then
-                A.err(g, it, A.fmt("事件数据长度 %d 字节，不足表12固定部分 3 字节",
-                    "Event Data Is %d Bytes, Shorter than the Fixed Part of Table 12 (3 Bytes)", dlen))
+                A.err(g, it, A.fmt("事件数据长度 %d 字节，不足 HDC2.0-4.3 表12 固定部分 3 字节",
+                    "Event Data Is %d Bytes, Shorter than the Fixed Part of HDC2.0-4.3 Table 12 (3 Bytes)", dlen))
                 A.tail(g, c, A.unparsed(), 13, lim)
             else
                 local start = A.bits(c, 13, 0, 16)
@@ -1780,15 +1781,15 @@ function app_spec.event(out, c)
             end
         elseif typ <= 4 then
             if dlen < 3 then
-                A.err(g, it, A.fmt("事件数据长度 %d 字节，不足表13固定部分 3 字节",
-                    "Event Data Is %d Bytes, Shorter than the Fixed Part of Table 13 (3 Bytes)", dlen))
+                A.err(g, it, A.fmt("事件数据长度 %d 字节，不足 HDC2.0-4.3 表13 固定部分 3 字节",
+                    "Event Data Is %d Bytes, Shorter than the Fixed Part of HDC2.0-4.3 Table 13 (3 Bytes)", dlen))
                 A.tail(g, c, A.unparsed(), 13, lim)
             else
                 local cnt = A.bits(c, 13, 0, 16)
                 local ic = A.add(g, c, T("发生事件的电表个数", "Event Meter Count"), A.num(cnt), 13, 2, lim)
                 if dlen ~= 3 + 7 * cnt then
-                    A.err(g, ic, A.fmt("电表个数 %d 与数据长度 %d 不符(表13 应为 3+7×个数)",
-                        "Meter Count %d Does Not Match Data Length %d (Table 13: 3+7×Count)", cnt, dlen))
+                    A.err(g, ic, A.fmt("电表个数 %d 与数据长度 %d 不符(HDC2.0-4.3 表13 应为 3+7×个数)",
+                        "Meter Count %d Does Not Match Data Length %d (HDC2.0-4.3 Table 13: 3+7×Count)", cnt, dlen))
                     A.tail(g, c, A.unparsed(), 15, lim)
                 else
                     for i = 0, cnt - 1 do
@@ -1804,8 +1805,8 @@ function app_spec.event(out, c)
             end
         else
             if dlen ~= 9 then
-                A.err(g, it, A.fmt("温度越限事件数据长度 %d 字节，表14 应为 9 字节",
-                    "Over-Temperature Event Data Is %d Bytes, Table 14 Requires 9 Bytes", dlen))
+                A.err(g, it, A.fmt("温度越限事件数据长度 %d 字节，HDC2.0-4.3 表14 应为 9 字节",
+                    "Over-Temperature Event Data Is %d Bytes, HDC2.0-4.3 Table 14 Requires 9 Bytes", dlen))
             end
             if dlen < 9 then
                 A.tail(g, c, A.unparsed(), 13, lim)
@@ -1954,7 +1955,7 @@ function app_spec.upg_data(out, c)
     return true
 end
 -- 表20 下行 / 表24 上行(查询站点升级状态上行;表24 题名原文误作「开始升级上行报文数据字段说明」,按图29 上下文更正,
--- HDC1.0 表45 同错,见 docs/protocol_doc/gw/HDC1.0/第4_3部分应用层_笔误勘误.md):两向报文头均为 12B 且无方向位,按 MSDU 原始源/目的 TEI 判定
+-- HDC1.0-4.3 表45 同错,见 docs/protocol_doc/gw/HDC1.0/第4_3部分应用层_笔误勘误.md):两向报文头均为 12B 且无方向位,按 MSDU 原始源/目的 TEI 判定
 function app_spec.upg_status(out, c, tei_dir)
     local A = app_spec
     local h = A.head(out, c, 12)
@@ -2053,11 +2054,14 @@ function app_spec.upg_info(out, c)
         local v
         local bad_ver = false
         if want >= 0 and len ~= want then
-            A.err(k, il, A.fmt("信息元素 0x%02x 数据长度 %d 与表22规定 %d 字节不符",
-                "Info Element 0x%02x Data Length %d Does Not Match Table 22 (%d Bytes)", id, len, want))
+            A.err(k, il, A.fmt("信息元素 0x%02x 数据长度 %d 与 HDC2.0-4.3 表22 规定 %d 字节不符",
+                "Info Element 0x%02x Data Length %d Does Not Match HDC2.0-4.3 Table 22 (%d Bytes)", id, len, want))
             v = A.hex(c, d, len)
         elseif id == 0x00 then
-            v = string.char(A.u8(c, d), A.u8(c, d + 1))
+            -- 厂商编号 2 字节 ASCII;含不可打印字节时改出 hex(C++ 同)
+            local b0, b1 = A.u8(c, d), A.u8(c, d + 1)
+            if b0 >= 0x20 and b0 <= 0x7E and b1 >= 0x20 and b1 <= 0x7E then v = string.char(b0, b1)
+            else v = A.hex(c, d, 2) end
         elseif id == 0x02 then
             v = A.num(A.u8(c, d))
         elseif id == 0x03 then
@@ -2068,7 +2072,7 @@ function app_spec.upg_info(out, c)
             v = A.enum(A.u8(c, d), { [0] = T("电能表", "Electricity Meter"), [1] = T("I型采集器", "Type I Data Collector"),
                 [2] = T("II型采集器", "Type II Data Collector") })
         elseif id == 0x01 then
-            -- 版本信息 2 字节 BCD:HDC2.0 表22「硬件版本号和软件版本号各占一个字节」,按传输顺序先硬件后软件;
+            -- 版本信息 2 字节 BCD:HDC2.0-4.3 表22「硬件版本号和软件版本号各占一个字节」,按传输顺序先硬件后软件;
             -- 任一字节非 BCD ⇒ 原文 hex 并标红(与 C++ 同口径)
             local hw, sw = A.u8(c, d), A.u8(c, d + 1)
             if A.bcd2dec(hw) < 0 or A.bcd2dec(sw) < 0 then v = A.hex(c, d, len); bad_ver = true
@@ -2083,7 +2087,11 @@ function app_spec.upg_info(out, c)
         out[g].kids = k
         off = d + len
     end
-    A.extra(out, c, off)
+    -- 多余字节标红归属与规则②一致:有个数/长度字段时由该字段标红,「多余字节」只出 hex(复核意见四统一口径)
+    if off < c.n then
+        A.err(out, ic, A.fmt("数量 %d 需 %d 字节，实际剩余 %d 字节", "Count %d Needs %d Bytes, but %d Bytes Remain", n, off - 8, c.n - 8))
+    end
+    A.tail(out, c, A.extra_name(), off)
     return true
 end
 
@@ -2199,11 +2207,11 @@ function app_spec.area(out, c)
         local need = (ctype == 1) and 8 or 10
         if dlen ~= need then
             if ctype == 1 then
-                A.err(out, ict, A.fmt("台区特征采集启动数据长度 %d 字节，表30 应为 8 字节",
-                    "Feature Collection Start Data Is %d Bytes, Table 30 Requires 8 Bytes", dlen))
+                A.err(out, ict, A.fmt("台区特征采集启动数据长度 %d 字节，HDC2.0-4.3 表30 应为 8 字节",
+                    "Feature Collection Start Data Is %d Bytes, HDC2.0-4.3 Table 30 Requires 8 Bytes", dlen))
             else
-                A.err(out, ict, A.fmt("台区判别结果信息数据长度 %d 字节，表35 应为 10 字节",
-                    "Area Identification Result Data Is %d Bytes, Table 35 Requires 10 Bytes", dlen))
+                A.err(out, ict, A.fmt("台区判别结果信息数据长度 %d 字节，HDC2.0-4.3 表35 应为 10 字节",
+                    "Area Identification Result Data Is %d Bytes, HDC2.0-4.3 Table 35 Requires 10 Bytes", dlen))
             end
         end
         if dlen < need then A.tail(out, c, T("数据(DATA)", "Data (DATA)"), 12); return true end
@@ -2236,8 +2244,8 @@ function app_spec.area(out, c)
     end
     if ctype == 3 and feature >= 1 and feature <= 3 then
         if dlen < 8 then
-            A.err(out, ict, A.fmt("台区特征信息告知数据长度 %d 字节，不足表31固定部分 8 字节",
-                "Feature Notification Data Is %d Bytes, Shorter than the Fixed Part of Table 31 (8 Bytes)", dlen))
+            A.err(out, ict, A.fmt("台区特征信息告知数据长度 %d 字节，不足 HDC2.0-4.3 表31 固定部分 8 字节",
+                "Feature Notification Data Is %d Bytes, Shorter than the Fixed Part of HDC2.0-4.3 Table 31 (8 Bytes)", dlen))
             A.tail(out, c, T("数据(DATA)", "Data (DATA)"), 12)
             return true
         end
@@ -2249,7 +2257,7 @@ function app_spec.area(out, c)
             [2] = T("上升沿采集", "Rising Edge"), [3] = T("双沿采集", "Both Edges") }), 13, 1)
         A.rsv(k, c, 13, 6, 2)
         A.add(k, c, T("采集序列号", "Collection Sequence Number"), A.num(A.u8(c, 14)), 14, 1)
-        -- 表31(HDC1.0 表57)「告知总数量 = 台区特征信息序列包含的数据个数」:与所有序列(双沿采集为序列1 + 序列2)
+        -- 表31(HDC1.0-4.3 表57)「告知总数量 = 台区特征信息序列包含的数据个数」:与所有序列(双沿采集为序列1 + 序列2)
         -- 三个出线报告数量之和比对,不等 ⇒ 告知总数量标红写明和;任一序列头不足 4 字节(和未知)不比对(与 C++ 同口径)
         local itot = A.add(k, c, T("告知总数量", "Notified Total Count"), A.num(A.u8(c, 15)), 15, 1)
         local tot_sum = 0
@@ -2263,8 +2271,10 @@ function app_spec.area(out, c)
         if feature == 3 and mode == 3 and p < 0 then tot_sum = -1 end   -- 双沿而序列1 不完整:序列2 未知
         if p >= 0 and feature == 3 and mode == 3 then
             if p + 4 > c.n then
-                local i = A.tail(k, c, T("起始采集NTB2", "Start Collection NTB2"), p)
-                if i then A.err(k, i, A.notify_why(dlen, p + 4 - 12)) end
+                -- 起始采集NTB2 不足 4 字节或完全缺失(序列1 恰好结束于载荷末尾):一律出该节点并标红
+                -- (缺失时 0 字节、无高亮,同 A.seq 对恰好缺失序列头的口径),序列2 随之缺失
+                local i = A.add(k, c, T("起始采集NTB2", "Start Collection NTB2"), A.hex(c, p, c.n - p), p, c.n - p)
+                A.err(k, i, A.notify_why(dlen, p + 4 - 12))
                 p = -1
                 tot_sum = -1
             else
@@ -2300,14 +2310,20 @@ function app_spec.query_id(out, c)
     else
         if c.n < 5 then return A.short(c, 5) end
         local h = A.head_var(out, c, { 4, 5 })
-        if h <= 0 then return h == 0 end
+        if h < 0 then return false end
+        if h == 0 then
+            -- 报文头长度不在取值表(4/5,用户裁定不放宽)内 ⇒ 规则③:已能确定的字段(方向位/ID类型/报文序号,位置固定与头长无关)
+           -- 照常输出,其后自 byte4「未解析数据」(head_var 已出的 byte1 起未解析数据撤回)
+            if #out > 0 and out[#out].name == A.unparsed() then out[#out] = nil end
+            hok = 0
+        end
     end
     A.add(out, c, T("方向位 [1b]", "Direction Bit [1b]"), A.enum(dir, { [0] = T("下行", "Downlink"), [1] = T("上行", "Uplink") }), 1, 1)
     A.add(out, c, T("ID类型 [3b]", "ID Type [3b]"), A.enum(idt, {
         [0] = T("模块ID(同历史扩展协议兼容)", "Module ID (Legacy Extension Compatible)"),
         [1] = T("芯片ID", "Chip ID"), [2] = T("模块ID", "Module ID") }), 1, 1)
     A.add(out, c, T("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 2, 0, 16)), 2, 2)
-    if dir == 0 then
+    if dir == 0 or hok == 0 then
         if hok == 0 then A.tail(out, c, A.unparsed(), 4) else A.extra(out, c, 4) end
         return true
     end
@@ -2341,7 +2357,9 @@ function app_spec.query_id(out, c)
         [3] = T("单相电表通信单元", "Single-Phase Meter Communication Unit"), [4] = T("中继器", "Repeater"),
         [5] = T("II型采集器", "Type II Data Collector"), [6] = T("I型采集器单元", "Type I Collector Unit"),
         [7] = T("三相电表通信单元", "3-Phase Meter Comm Unit") }), 5 + n, 1)
-    A.extra(out, c, 6 + n)
+    -- 多余字节标红归属与规则②一致:有个数/长度字段时由该字段标红,「多余字节」只出 hex(复核意见四统一口径)
+    if 6 + n < c.n then A.err(out, inn, A.dlen_why(n, c.n - 6)) end
+    A.tail(out, c, A.extra_name(), 6 + n)
     return true
 end
 
@@ -2403,7 +2421,8 @@ end
 -- 节点 off/len 与 C++ 一致按原值记录(ia_f 不截取;C++ 各分支自身已按实际长度守卫)。
 -- 0x00E6 不在此列(下行走 app_spec.decode_e6 表60,上行走下方通用报文头分支)。
 -- =========================================================================
--- 原值节点(off/len 不截取,对应 C++ rel_start = app_base + off, rel_len = len)
+-- 原值节点(off/len 不截取,对应 C++ rel_start = app_base + off, rel_len = len;len 可为 0,
+-- 由 render 按无范围节点添加)
 function app_spec.ia_f(list, name, value, off, len)
     local n = { name = name, value = value, kids = {} }
     if off ~= nil then n.off = off; n.len = len end
@@ -2982,6 +3001,7 @@ function app_spec.ia_hidden(tree, v, pl, n, bid, payload_shown)
     end
     -- 0x0005 载荷 0 至 1 字节:原外层守卫前的截断节点(期望 6)
     if n < 2 and bid == 0x0005 then trunc(6, math.max(n, 0)) end
+    -- 0 字节载荷:850fd50 原分支外层守卫 app_payload_len > 0,除上一行 0x0005 截断外不出专用字段(含 app.payload),此处一致
     if n <= 0 then return end
     if n >= 2 then
         local b0 = v(pl, 1):uint()
@@ -3086,7 +3106,8 @@ function app_spec.ia_hidden(tree, v, pl, n, bid, payload_shown)
             ht:add(f.app_crc16_ok, v(pl + 10, 1), crc_rx == crc_calc)
         end
     end
-    -- 应用层载荷:原分支总附加;可见树未附加(未按格式解析、已出「Payload」)时补隐藏项
+    -- 应用层载荷:原分支在载荷非空时总附加(850fd50 外层守卫 app_payload_len > 0;0 字节载荷无可高亮字节,
+    -- 原分支同样不附加,故上方 n <= 0 提前返回与原分支一致);可见树未附加(未按格式解析、已出「Payload」)时补隐藏项
     if not payload_shown then add_span(ht, f.app_payload, v, pl, n) end
 end
 
@@ -3104,24 +3125,34 @@ app_spec.DOWN_ONLY = {
     [0x0032] = true, [0x0033] = true, [0x0035] = true, [0x00A3] = true,
 }
 
+-- 端口号不符原因(HDC2.0-4.3 表2 报文端口号)/ 安全机制非明文整体回退原因
+function app_spec.port_why(port, want)
+    return string.format(T("报文端口号 0x%02x 与 HDC2.0-4.3 表2 规定 0x%02x 不符",
+        "Port Number 0x%02x Does Not Match HDC2.0-4.3 Table 2 (0x%02x)"), port, want)
+end
+function app_spec.sec_why(sec)
+    return app_spec.fmt("安全机制为 %d(非明文)，载荷不按明文结构解析",
+        "Security Mechanism %d (Not Plaintext), Payload Not Parsed as Plaintext", sec)
+end
+
 -- 解析入口:B = 载荷字节(0 基表),n = 载荷长度;返回 ok, nodes, why, port_err
 function app_spec.decode(B, n, bid, port, sec, tei_dir)
     local A = app_spec
     local c = { B = B, n = n, rsv = 0, why = nil }
     local out = {}
     local ok
+    -- 端口号先于安全机制判定:整体回退(非明文/载荷短于报文头)时端口号不符照样由调用方标红(C++ 同)
     local port_err = nil
+    if port ~= A.PORT[bid] then port_err = A.port_why(port, A.PORT[bid]) end
     if sec ~= 0 then
-        ok = A.fail(c, A.fmt("安全机制为 %d(非明文)，载荷不按明文结构解析",
-            "Security Mechanism %d (Not Plaintext), Payload Not Parsed as Plaintext", sec))
-        return ok, out, c.why, nil
-    end
-    if port ~= A.PORT[bid] then
-        port_err = string.format(T("报文端口号 0x%02x 与表2规定 0x%02x 不符", "Port Number 0x%02x Does Not Match Table 2 (0x%02x)"),
-            port, A.PORT[bid])
+        ok = A.fail(c, A.sec_why(sec))
+        return ok, out, c.why, port_err
     end
     if A.DOWN_ONLY[bid] and tei_dir == 1 then
         ok = A.dir_bad(out, c, T("上行", "Uplink"), T("规约未定义该报文的上行格式", "Spec Defines No Uplink Format for This Message"), 0)
+    elseif A.DOWN_ONLY[bid] and bid ~= 0x0033 and tei_dir < 0 then  -- 0x0033 本地广播由 STA 转发(源/目的均非 CCO 属正常),不标红
+        -- 仅下行报文:方向无法判定(源/目的 TEI 均非 CCO)与 0x0003 并发抄表/0x0034 同口径:「传输方向」标红 + 未解析数据(复核意见四,2026-12-14)
+        ok = A.dir_bad(out, c, "", A.no_dir(), 0)
     elseif bid == 0x0001 or bid == 0x0002 or bid == 0x0003 then ok = A.meter_read(out, c, bid, tei_dir)
     elseif bid == 0x0004 then ok = A.time_sync(out, c)
     elseif bid == 0x0006 then ok = A.comm_test(out, c)
@@ -3144,12 +3175,17 @@ function app_spec.decode(B, n, bid, port, sec, tei_dir)
     return ok, out, c.why, port_err
 end
 
--- 渲染节点到 Wireshark 树:v 为 MAC 帧视图,pl = 载荷在 v 中的起点;标红节点挂 expert PI_ERROR
+-- 渲染节点到 Wireshark 树:v 为 MAC 帧视图,pl = 载荷在 v 中的起点;标红节点挂 expert PI_ERROR。
+-- 0 长节点(ia_f/hdc20_f 不截取范围:转发数据/数据内容 0 字节、聚合 DATA L=0、未按格式解析的 0 字节 Payload、
+-- 数据项 il=0 等)及越出视图的范围一律按无范围节点添加(group 式,只带值):多物理块时 v 为块体逻辑视图,
+-- 其对 len <= 0 / 越界直接 error,调用链无 pcall,传 0 长范围会中止整帧解剖。
 function app_spec.render(tree, nodes, v, pl)
     for _, nd in ipairs(nodes) do
         local it
-        if nd.off ~= nil then
+        if nd.off ~= nil and nd.len ~= nil and nd.len > 0 and pl + nd.off >= 0 and pl + nd.off + nd.len <= v:len() then
             it = tree:add(f.app_spec_item, v(pl + nd.off, nd.len), nd.value)
+        elseif nd.off ~= nil then
+            it = tree:add(f.app_spec_item, nd.value)
         else
             it = tree:add(f.app_spec_group, nd.value)
         end
@@ -5059,7 +5095,19 @@ function gw.dissector(tvb, pinfo, tree)
             end
 
             -- 应用层报文 (msdu_type=48): APP_BASE = 端口号 + 报文ID + 控制字
-            if msdu_type == 48 and msdu_off + 4 <= mac_tvb:len() then
+            -- MSDU 长度不足 APP_BASE 4B:不出应用层字段(否则端口号/报文 ID 读到 ICV 字节;C++ 同款守卫,摘要「应用报文 (截断)」)
+            if msdu_type == 48 and msdu_len < 4 then
+                -- 仍出 gw_2026.app.truncated(可过滤,同原「MSDU 长度小于 4 只标截断」口径);范围只覆盖 MSDU 实有字节
+                local txt = T(string.format("应用层报文截断：MSDU 长度 %d 字节，不足 APP_BASE 4 字节", msdu_len),
+                              string.format("Application packet truncated: MSDU length %d bytes, less than APP_BASE 4 bytes", msdu_len))
+                local at = mac_tree:add(gw, T("应用层报文 (截断)", "Application Layer Packet (truncated)"))
+                if msdu_len > 0 and msdu_off + msdu_len <= mac_tvb:len() then
+                    at:add(f.app_truncated, mac_tvb(msdu_off, msdu_len), txt)
+                else
+                    at:add(f.app_truncated, txt)
+                end
+            end
+            if msdu_type == 48 and msdu_len >= 4 and msdu_off + 4 <= mac_tvb:len() then
                 local app_tree = mac_tree:add(gw, mac_tvb(msdu_off), T("应用层报文", "Application Layer Packet"))
                 local port_it = app_tree:add(f.app_port, mac_tvb(msdu_off, 1))
                 local packet_id = read_bits(mac_tvb, (msdu_off + 1) * 8, 16)
@@ -5086,9 +5134,12 @@ function gw.dissector(tvb, pinfo, tree)
                     local avail = mac_tvb:len() - (msdu_off + 4)
                     if avail < 0 then avail = 0 end
                     local show_len = math.min(math.max(declared_len, 0), avail)
-                    app_tree:add(f.app_truncated, mac_tvb(msdu_off + 4, show_len),
-                        T(string.format("消息截断：期望至少 %d 字节，实际 %d 字节", expect_n, show_len),
-                          string.format("Message truncated: expected at least %d bytes, got %d", expect_n, show_len)))
+                    local txt = T(string.format("消息截断：期望至少 %d 字节，实际 %d 字节", expect_n, show_len),
+                          string.format("Message truncated: expected at least %d bytes, got %d", expect_n, show_len))
+                    -- 0 字节(0x0020 载荷 0 字节、0x0005 声明长度为负)无可高亮字节:只带值、不带范围
+                    -- (块体视图不接受 0 长范围,同 ia_hidden 的 trunc 守卫)
+                    if show_len > 0 then app_tree:add(f.app_truncated, mac_tvb(msdu_off + 4, show_len), txt)
+                    else app_tree:add(f.app_truncated, txt) end
                 end
                 if app_payload_len < 2 then
                     if business_id == 0x0005 and not ia_take then
@@ -5101,10 +5152,20 @@ function gw.dissector(tvb, pinfo, tree)
                 -- 并按规则局部 hex;仅实际 < 报文头长度、安全机制非明文时整体回退为回退原因 + 应用层载荷原文
                 -- (下方 app_payload);不走下方通用报文头分支(C++ app_spec_parse 同口径)
                 local spec_id = app_spec.PORT[business_id] ~= nil
+                -- 0x00E6(两个方向):端口号须为 HDC2.0-4.3 表2 规定的 0x11,不符 ⇒ 端口号标红(C++ 同)
+                if business_id == 0x00E6 then
+                    local e6_port = mac_tvb(msdu_off, 1):uint()
+                    if e6_port ~= 0x11 then
+                        local why = app_spec.port_why(e6_port, 0x11)
+                        port_it:append_text(" (" .. why .. ")")
+                        port_it:add_expert_info(PI_MALFORMED, PI_ERROR, why)
+                    end
+                end
                 -- 0x00E6 下行(方向位=0,或载荷不足 2B 无法判方向)按表60 走 app_spec 同口径(C++ 同);
                 -- 上行(方向位=1)仍按表16 确认报文走下方通用报文头分支
-                local e6_down = business_id == 0x00E6 and (app_payload_len < 2 or msdu_off + 6 > mac_tvb:len()
-                    or band(mac_tvb(msdu_off + 5, 1):uint(), 0x10) == 0)
+                -- 安全机制非明文:0x00E6 两个方向均整体回退原文(与本组同口径,C++ 同),也走此分支
+                local e6_down = business_id == 0x00E6 and (security_id ~= 0 or app_payload_len < 2
+                    or msdu_off + 6 > mac_tvb:len() or band(mac_tvb(msdu_off + 5, 1):uint(), 0x10) == 0)
                 if (spec_id or e6_down) and (app_payload_len <= 0 or msdu_off + 4 + app_payload_len <= mac_tvb:len()) then
                     local n = math.max(app_payload_len, 0)
                     local pl = msdu_off + 4
@@ -5118,15 +5179,17 @@ function gw.dissector(tvb, pinfo, tree)
                     if spec_id then
                         ok, nodes, why, port_err = app_spec.decode(B, n, business_id, mac_tvb(msdu_off, 1):uint(),
                             security_id, tei_dir)
+                    elseif security_id ~= 0 then
+                        ok, nodes, why = false, {}, app_spec.sec_why(security_id)
                     else
                         ok, nodes, why = app_spec.decode_e6(B, n)
                     end
+                    -- 端口号不符:端口号字段标红写明原因(解析成功与整体回退均标)
+                    if port_err then
+                        port_it:append_text(" (" .. port_err .. ")")
+                        port_it:add_expert_info(PI_MALFORMED, PI_ERROR, port_err)
+                    end
                     if ok then
-                        -- 端口号与表2不符:端口号字段标红写明原因(载荷结构由业务 ID 决定,照常解析)
-                        if port_err then
-                            port_it:append_text(" (" .. port_err .. ")")
-                            port_it:add_expert_info(PI_MALFORMED, PI_ERROR, port_err)
-                        end
                         app_spec.render(app_tree, nodes, mac_tvb, pl)
                     else
                         local it

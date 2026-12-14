@@ -614,12 +614,13 @@ jobs:
       # version/hdr_len/dir_bit/ack_bit/byte1_rsv4/3/2/comp_flag/up_fmt/truncated/crc16/crc16_calc/crc16_ok/payload
       # 取值同原分支,CRC16 OK/FAIL 各一例 × 0x00E7/0x00E8;field_vals 等只看可见项)
       # + 4(R9 单跳保留消息类型 2:bytes 字段只带 range、范围 = MSDU 7B、说明文字走 append_text;
-      # 桩另对每帧检查 ProtoField.bytes 显式值须为等长原始串,违例即判失败,防越界读堆内存) = 608。
+      # 桩另对每帧检查 ProtoField.bytes 显式值须为等长原始串,违例即判失败,防越界读堆内存) = 608
+      # + 1(A17 msdu_len=2:APP_BASE 不足 4B 不越过 MSDU 读报文 ID,截断文案改 APP_BASE 不足;PR #35 复核意见四) = 609。
       - name: Wireshark Lua gw2026 dissector field regression (gw2026-dissect-probe)
         run: |
           set -e
           bash unit_test/wireshark-lua/gw2026-dissect-probe/run.sh | tee "$RUNNER_TEMP/gw2026-dissect.out"
-          grep -qF "RESULT: ALL PASS (608/608 pass)" "$RUNNER_TEMP/gw2026-dissect.out"
+          grep -qF "RESULT: ALL PASS (609/609 pass)" "$RUNNER_TEMP/gw2026-dissect.out"
 
       # gw2026 应用层按规约解析(HDC2.0-4.3 §5.2-§5.12, packet-gw_2026.lua app_spec):喂
       # unit_test/protocol-gw/gw2026-app-payload-probe/vectors.txt(与 C++ 探针同一份,合法帧 + 非法帧),
@@ -630,24 +631,26 @@ jobs:
       # 0x00E3/0x00E5/0x00E7/0x00E8,C++ 原内联标注口径,不标红)41 条逐节点一致;渲染用到的字段均登记进
       # gw.fields(含 app_spec_item / app_spec_group)。这 6 个 ID 的 850fd50 原专用过滤字段为隐藏字段(不进 golden),
       # 每条 iaok:/iabad: 另断言隐藏字段只用原字段名、范围在载荷内、app.payload 恰 1 条、CRC16 与可见节点一致(+41)。
-      # 每遍 1040 项。
+      # 另把全部向量按多物理块(2-4 块 × 72B)送入:块体逻辑视图下零长节点不再中止整帧(Range is out of bounds),
+      # 应用层节点与单 PB 逐条一致(复核意见一 1)。每遍 1160 项。
       - name: Wireshark Lua gw2026 app payload regression (gw2026-app-payload-probe)
         run: |
           set -e
           bash unit_test/wireshark-lua/gw2026-app-payload-probe/run.sh | tee "$RUNNER_TEMP/gw2026-app-payload.out"
-          test "$(grep -cF "RESULT: ALL PASS (1040/1040 pass)" "$RUNNER_TEMP/gw2026-app-payload.out")" = 2
+          test "$(grep -cF "RESULT: ALL PASS (1160/1160 pass)" "$RUNNER_TEMP/gw2026-app-payload.out")" = 2
           grep -qF "GW2026 APP PAYLOAD: ALL PASS (zh+en)" "$RUNNER_TEMP/gw2026-app-payload.out"
 
       # gw2022 应用层按规约解析(HDC1.0-4.3 §5.2-§5.13, packet-gw_2022.lua gw2022_app_spec):喂
       # unit_test/protocol-gw/gw2022-app-payload-probe/vectors.txt(与 C++ 探针同一份),中文/英文界面各一遍,
       # 与 C++ 探针生成的 golden.txt / golden_en.txt 逐行一致;规约类型 1 = DL/T 645—1997 按 645 帧校验;
       # hex:(0x0020/0x00A0/0x00A4/非标)只出应用层载荷原文;v2ok:/v2bad:(1.0 表2 无、仅 HDC2.0 表2 有的
-      # 0x0005/0x00E2/0x00E3/0x00E5/0x00E6/0x00E7/0x00E8)按 HDC2.0 解析,报文ID 带「(HDC2.0 定义)」标记。每遍 1144 项。
+      # 0x0005/0x00E2/0x00E3/0x00E5/0x00E6/0x00E7/0x00E8)按 HDC2.0 解析,报文ID 带「(HDC2.0 定义)」标记;
+      # 同 gw2026 另跑多物理块(2-4 块 × 72B)零长节点回归。每遍 1287 项。
       - name: Wireshark Lua gw2022 app payload regression (gw2022-app-payload-probe)
         run: |
           set -e
           bash unit_test/wireshark-lua/gw2022-app-payload-probe/run.sh | tee "$RUNNER_TEMP/gw2022-app-payload.out"
-          test "$(grep -cF "RESULT: ALL PASS (1144/1144 pass)" "$RUNNER_TEMP/gw2022-app-payload.out")" = 2
+          test "$(grep -cF "RESULT: ALL PASS (1287/1287 pass)" "$RUNNER_TEMP/gw2022-app-payload.out")" = 2
           grep -qF "GW2022 APP PAYLOAD: ALL PASS (zh+en)" "$RUNNER_TEMP/gw2022-app-payload.out"
 
   # ---------------------------------------------------------------------------

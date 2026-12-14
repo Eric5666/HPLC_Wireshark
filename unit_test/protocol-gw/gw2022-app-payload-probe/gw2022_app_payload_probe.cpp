@@ -84,7 +84,9 @@ static bool is_payload_name(const QString& n) {
 static void dump(const QVector<MsduFieldNode>& nodes, int depth, QStringList& out) {
     for (const MsduFieldNode& n : nodes) {
         const QString name = is_payload_name(n.name) ? QStringLiteral("Payload") : n.name;
-        const QString rng = n.rel_start < 0 ? QStringLiteral("-")
+        // 0 长节点(rel_len <= 0)无高亮:同 GUI tree_msdu_raw_ranges(rel_len <= 0 不出区间)与 Lua render
+        // (0 长按无范围节点添加),按无范围「-」记录
+        const QString rng = (n.rel_start < 0 || n.rel_len <= 0) ? QStringLiteral("-")
             : QStringLiteral("%1+%2").arg(n.rel_start - kPayloadStart).arg(n.rel_len);
         out << QStringLiteral("%1%2 = %3 @%4%5").arg(QString(depth * 2, QChar(' '))).arg(name).arg(n.value).arg(rng)
                    .arg(n.severity >= 3 ? QStringLiteral(" [ERR]") : QString());
@@ -96,7 +98,7 @@ static void dump(const QVector<MsduFieldNode>& nodes, int depth, QStringList& ou
 static bool all_in_range(const QVector<MsduFieldNode>& nodes, int lo, int hi, QString* bad = nullptr) {
     for (const MsduFieldNode& n : nodes) {
         int clo = lo, chi = hi;
-        if (n.rel_start >= 0) {
+        if (n.rel_start >= 0 && n.rel_len > 0) {   // 0 长节点无高亮,不参与范围检查(见 dump)
             const int s = n.rel_start - kPayloadStart;
             if (s < lo || n.rel_len <= 0 || s + n.rel_len > hi) {
                 if (bad) *bad = QStringLiteral("%1 @%2+%3 越出 [%4,%5)").arg(n.name).arg(s).arg(n.rel_len).arg(lo).arg(hi);
@@ -233,7 +235,8 @@ int main(int argc, char** argv) {
                                       || body[0].name == QStringLiteral("上行报文格式")));
         } else if (v.tag.startsWith(QStringLiteral("v2bad:"))) {
             v2bad_ids.insert(bid);
-            check(v.tag + QStringLiteral(" 至少一处异常"), v2_anomaly(body));
+            // 端口号标红(APP 头 PortNum)也算异常,与 Lua v2_anomaly(nodes, nerr) 同口径
+            check(v.tag + QStringLiteral(" 至少一处异常"), v2_anomaly(body) || nerr > 0);
         } else if (v.tag.startsWith(QStringLiteral("ok:"))) {
             ok_ids.insert(bid);
             check(v.tag + QStringLiteral(" 按规约解析(无回退)"), !body.isEmpty() && !fallback);

@@ -109,6 +109,10 @@ static PacketEntry make_entry(int i) {
     MsduFieldNode grp = node(QStringLiteral("Beacon Load"), QString(), -1, 0);
     grp.children.append(node(QStringLiteral("ItemHead [8b]"), QStringLiteral("0x34"), 3, 1));
     root.children.append(grp);
+    // v22 severity round-trip:根节点 0-3 轮换、子节点/孙节点固定 2/3(标红/警告往返不再只靠 golden 承担)
+    root.severity = quint8(i % 4);
+    root.children[0].severity = 2;
+    root.children[1].children[0].severity = 3;
     e.msdu.tree.append(root);
     e.msdu.tei_mac_pairs.append({quint16(i & 0xFFF), 0xAABBCCDDEE00ULL + quint64(i)});
     e.msdu.cascade = (i % 3 == 0);   // v11: 聚合帧级联标记 round-trip
@@ -250,7 +254,9 @@ static bool entry_equal(const PacketEntry& a, const PacketEntry& b, QString& why
     const MsduFieldNode& x = a.msdu.tree[0], &y = b.msdu.tree[0];
     if (x.name != y.name || x.value != y.value || x.children.size() != y.children.size()
         || x.children[1].children.size() != y.children[1].children.size()
-        || x.children[1].children[0].name != y.children[1].children[0].name) {
+        || x.children[1].children[0].name != y.children[1].children[0].name
+        || x.severity != y.severity || x.children[0].severity != y.children[0].severity
+        || x.children[1].children[0].severity != y.children[1].children[0].severity) {
         why = QStringLiteral("tree mismatch at index %1").arg(a.index); return false;
     }
     for (int k = 0; k < a.msdu.tei_mac_pairs.size(); ++k)

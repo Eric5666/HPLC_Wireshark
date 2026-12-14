@@ -456,6 +456,90 @@ for _, id in ipairs(IA_IDS) do
     check(string.format("coverage: 0x%04x (内联标注) 有异常帧", id), iabad_ids[id] == true)
 end
 
+local MPB_PREFIX = "gw_2026"
+-- GW_2026 表7:byte10 加载模式(bit0-1)=2 动态比特加载、参数(bit2-6)=0 ⇒ 表8 物理块类型 0 = 72B;byte11 bit0-1 = 块数-1
+local function mpb_fc(f, n) f[11] = 0x02; f[12] = n - 1 end
+local MPB_ZERO_TAGS = { "iaok:0x0005 下行 转发数据长度0", "iaok:0x00E5 聚合帧 长度L=0", "iaok:0x00E3 上行 数据长度0",
+    "iabad:0x0005 载荷0字节(截断 + 0 字节 Payload)", "ok:0x0006 透明传输 wrapper 数据长度0" }
+-- =========================================================================
+-- 多物理块(复核意见一 1,2026-12-14):同一批向量改按多 PB 帧送入(块大小 72B:PB 头 1B + 块体 68B + CRC24 3B,
+-- 声明 = 实际块数 2-4,不足 2 块按 2 块补零),MAC 层经插件「块体逻辑视图」读取。真实 Wireshark 里块体视图对
+-- len <= 0 抛「Range is out of bounds」,零长节点(转发数据长度 0、聚合帧 L=0、数据长度 0、0 字节载荷等)
+-- 曾因 render 原样传 0 长范围而中止整帧解剖。断言:每条多 PB 帧解剖无异常,且应用层可见节点(名/值/标红,
+-- 不含高亮偏移与整段载荷 hex)与单 PB 帧逐条一致;零长节点向量须在其中。
+-- =========================================================================
+local MPB_BODY = 68
+local function mpb_nodes(records)
+    local start = nil
+    for i, r in ipairs(records) do if r.name == MPB_PREFIX .. ".app.ctrl_word" then start = i end end
+    if not start then return nil end
+    local out = {}
+    for i = start + 1, #records do
+        local r = records[i]
+        if not r.hidden and (r.name == MPB_PREFIX .. ".app.spec_item" or r.name == MPB_PREFIX .. ".app.spec_group") then
+            local value = tostring(r.value)
+            local text = r.text or ""
+            local name = value ~= "" and text:sub(1, #text - #value - 2) or text
+            out[#out + 1] = name .. " = " .. value .. (r.err and " [ERR]" or "")
+        end
+    end
+    return out
+end
+local function mpb_frame(single)
+    local mac = {}
+    for i = 18, #single do mac[#mac + 1] = single[i] end
+    local n = math.max(2, math.ceil(#mac / MPB_BODY))
+    if n > 4 then return nil end
+    local f = {}
+    for i = 1, 16 do f[i] = single[i] end
+    mpb_fc(f, n)
+    for b = 0, n - 1 do
+        f[#f + 1] = 0                                   -- PB 头
+        for k = 1, MPB_BODY do f[#f + 1] = mac[b * MPB_BODY + k] or 0 end
+        f[#f + 1] = 0; f[#f + 1] = 0; f[#f + 1] = 0     -- CRC24(插件不据 PB CRC 门控 MSDU)
+    end
+    return f, n
+end
+do
+    local n_run, n_err, n_diff, first_err, first_diff = 0, 0, 0, nil, nil
+    local zero_seen = {}
+    for _, v in ipairs(vecs) do
+        local single = build_frame(v)
+        local f = mpb_frame(single)
+        if f then
+            n_run = n_run + 1
+            local r1, r2 = {}, {}
+            pcall(dissector_fn, make_tvb(single), { cols = { info = "" } }, make_tree(r1))
+            local ok, perr = pcall(dissector_fn, make_tvb(f), { cols = { info = "" } }, make_tree(r2))
+            if not ok then
+                n_err = n_err + 1
+                first_err = first_err or (v.tag .. ": " .. tostring(perr))
+            else
+                local a, b = mpb_nodes(r1) or {}, mpb_nodes(r2) or {}
+                local same = #a == #b
+                for i = 1, math.max(#a, #b) do
+                    if a[i] ~= b[i] then
+                        same = false
+                        first_diff = first_diff or string.format("%s 第%d节点: 单PB「%s」 多PB「%s」", v.tag, i,
+                            tostring(a[i]), tostring(b[i]))
+                        break
+                    end
+                end
+                if not same then n_diff = n_diff + 1 end
+            end
+            for _, z in ipairs(MPB_ZERO_TAGS) do if v.tag == z then zero_seen[z] = ok end end
+        end
+    end
+    check(string.format("多 PB: %d 条向量按 2-4 块(72B)送入", n_run), n_run >= 100)
+    check("多 PB: 全部解剖无异常(无 Range is out of bounds)", n_err == 0)
+    if first_err then print("    " .. first_err) end
+    check("多 PB: 应用层节点(名/值/标红)与单 PB 逐条一致", n_diff == 0)
+    if first_diff then print("    " .. first_diff) end
+    for _, z in ipairs(MPB_ZERO_TAGS) do
+        check("多 PB 零长节点: " .. z, zero_seen[z] == true)
+    end
+end
+
 -- golden 逐行比对
 local want = {}
 for line in io.lines(GOLDEN) do want[#want + 1] = line end

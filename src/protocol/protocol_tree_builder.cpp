@@ -166,9 +166,13 @@ void tree_render_msdu(QTreeWidgetItem* parent, const QVector<MsduFieldNode>& nod
         // 报文类型字段按类别+数值着色(MMe/APP/MSDU 类型不同颜色,快速区分)
         tree_apply_type_color(it, n.name, n.value);
         // 错误字段标红:与插件字段树 DissectField::severity 同色(protocoltree.cpp render_dissect_fields)
+        // severity 2(警告)橙色,同插件树;1(提示)不着色,同插件树
         if (n.severity >= 3) {
             it->setForeground(0, QColor(0xd0, 0x30, 0x30));
             it->setForeground(1, QColor(0xd0, 0x30, 0x30));
+        } else if (n.severity == 2) {
+            it->setForeground(0, QColor(0xb0, 0x70, 0x00));
+            it->setForeground(1, QColor(0xb0, 0x70, 0x00));
         }
         if (!n.children.isEmpty()) {
             tree_render_msdu(it, n.children, m, msdu_body);

@@ -521,7 +521,7 @@ inline void read_msdu_info(QDataStream& s, MsduInfo& m,
     read_u8(s, m.trans_direction_flag);
     read_i32(s, m.total_len);
     read_str(s, m.summary, table);
-    quint32 cnt = 0; read_count(s, cnt, 20);
+    quint32 cnt = 0; read_count(s, cnt, 21);   // 每个顶层节点至少 21B(同 read_field_node 子节点下限,v22 含 severity)
     m.tree.clear(); m.tree.reserve(int(cnt));
     for (quint32 i = 0; more(s, i, cnt); ++i) {
         MsduFieldNode n; read_field_node(s, n, table); m.tree.append(n);

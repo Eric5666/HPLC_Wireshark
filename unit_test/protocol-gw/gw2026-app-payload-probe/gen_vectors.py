@@ -469,6 +469,36 @@ mf_fwd("ok:0x0006 645 控制码 0x1F 功能码保留", 2, f645(ADDR, 0x1F, []))
 mf_fwd("ok:0x0006 保留规约类型 645 控制码 0x04 自动识别(版本未知,注明 1997 含义)", 1, f645(ADDR, 0x04, [0x43, 0xC3, 0x55]))
 
 
+
+# ---- 复核意见(aron566 PR#35 review1,2026-12-14)补充向量 ----
+# 1:0 长节点(转发数据/数据内容 0 字节、聚合 DATA L=0、0 字节载荷补 Payload):单块 golden 记无范围「-」;
+#    多物理块(块体逻辑视图)由 Lua 探针另行构造帧验证不中止解剖
+add("iaok:0x0005 下行 转发数据长度0", 0x0005, 0x11, 1, 5, head(6, 0) + proto_len(2, 0) + le(1, 2))
+add("iaok:0x00E5 聚合帧 长度L=0", 0x00E5, 0x11, 1, 5, head(4, 0) + [0, 1] + MAC_A + le(0, 2))
+add("iaok:0x00E3 上行 数据长度0", 0x00E3, 0x11, 5, 1, head(23, 1) + le(7, 4) + [2 | (1 << 3)] + MAC_A + [3] + TIME + [1] + le(0, 2))
+add("iabad:0x0005 载荷0字节(截断 + 0 字节 Payload)", 0x0005, 0x11, 1, 5, [])
+# 2:0x00E6 安全机制非明文 ⇒ 两个方向整体回退;端口号须为 HDC2.0-4.3 表2 的 0x11
+add("sec:0x20E6 下行 完整性保护", 0x20E6, 0x11, 1, 0xFFF, E6)
+add("sec:0x10E6 上行确认 机密性保护", 0x10E6, 0x11, 5, 1, head(4, 0x3) + le(0x0102, 2))
+add("bad:0x00E6 下行 端口0x12", 0x00E6, 0x12, 1, 0xFFF, E6)
+# 3:双沿采集恰好截断在序列1 末尾 ⇒ 起始采集NTB2(0 字节)标红
+add("bad:0x00A1 双沿序列1恰好结束于载荷末尾(缺NTB2与序列2)", 0x00A1, 0x11, 5, 1, area(1, 1, 0, 3, 3, period[:14]))
+# 四:端口号不符在整体回退时不丢;仅下行报文方向无法判定标红;0x00A2 头长不在取值表保留已知字段;
+#     多余字节归属个数/长度字段;厂商编号不可打印字节出 hex
+add("short:0x0011 端口0x12 + 实际不足报文头20", 0x0011, 0x12, 1, 5, head(8, 0) + [0] * 6)
+add("sec:0x2004 完整性保护 + 端口0x12", 0x2004, 0x12, 1, 0xFFF, head(4, 0) + proto_len(0, len(ts_data)) + ts_data)
+add("bad:0x0004 方向无法判定(源/目的均非CCO)", 0x0004, 0x11, 5, 6, head(4, 0) + proto_len(0, len(ts_data)) + ts_data)
+add("bad:0x00A2 上行报文头长度6(方向位/ID类型/序号照出)", 0x00A2, 0x11, 5, 1, head(6, 1 | (1 << 1)) + le(0x33, 2) + [24] + chip + [3])
+add("bad:0x00A2 上行多余字节(ID长度N标红)", 0x00A2, 0x11, 5, 1, head(5, 1 | (2 << 1)) + le(0x33, 2) + [11] + list(range(11)) + [7, 0xEE])
+add("bad:0x0036 上行多余字节(元素个数标红)", 0x0036, 0x12, 5, 1, info_up + [0xEE])
+add("ok:0x0036 上行 厂商编号含不可打印字节(出 hex)", 0x0036, 0x12, 5, 1, head(8, 0) + [0, 1] + le(0x5A5A0001, 4) + [0x00, 2, 0x00, 0x1F])
+# 四:Modbus 短帧走帧长不符;DLMS APDU 截断标红;wrapper 数据长度 0 识别 + 结构核对结果节点
+mf_fwd("bad:0x0006 透明传输 Modbus 03 仅 4 字节(帧长不符)", 0, mb([0x01, 0x03]))
+mf_fwd("bad:0x0006 透明传输 Modbus 10 仅 6 字节(帧长不符)", 0, mb([0x11, 0x10, 0x00, 0x01]))
+mf_fwd("bad:0x0006 透明传输 wrapper APDU 仅标签 C0(截断)", 0, wrapper(0x0010, 0x0001, [0xC0]))
+mf_fwd("bad:0x0006 透明传输 wrapper APDU 缺调用标识(截断)", 0, wrapper(0x0010, 0x0001, [0xC0, 0x01]))
+mf_fwd("ok:0x0006 透明传输 wrapper 数据长度0", 0, wrapper(0x0010, 0x0001, []))
+
 print("# gw2026-app-payload-probe 测试向量(gen_vectors.py 生成,勿手改)")
 print("# 标签|PacketID|端口|原始源TEI|原始目的TEI|crc|应用层载荷hex")
 for t in V:

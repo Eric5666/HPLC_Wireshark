@@ -1569,11 +1569,14 @@ do
     check("A17 0x00E6 下行 2B 无截断节点", #field_vals(rec, "gw_2026.app.truncated"), 0)
 end
 do
-    -- 问题二(a): MSDU 长度小于 4 (msdu_len=2, 业务 0x0005): 不报错, 只标截断, 实际 0 字节
+    -- 问题二(a): MSDU 长度小于 4 (msdu_len=2, 业务 0x0005): 不报错, 只标截断。
+    -- 2026-12-14(PR #35 复核意见四):APP_BASE 本身不足 4B ⇒ 不再越过 MSDU 读端口号/报文 ID(与 C++「应用报文 (截断)」守卫一致),
+    -- 截断文案改为 APP_BASE 不足,且不出报文 ID 字段
     local rec = run_dissector(dissector_fn, patch_msdu_len(build_app_sof(0x0005, {}), 2))
     check("A17 msdu_len=2 有截断节点", #field_vals(rec, "gw_2026.app.truncated"), 1)
     check_substr("A17 msdu_len=2 截断文案", tostring(field_vals(rec, "gw_2026.app.truncated")[1] or ""),
-        {"期望至少 6 字节，实际 0 字节", "expected at least 6 bytes, got 0"})
+        {"MSDU 长度 2 字节，不足 APP_BASE 4 字节", "MSDU length 2 bytes, less than APP_BASE 4 bytes"})
+    check("A17 msdu_len=2 不越过 MSDU 读报文 ID", #field_vals(rec, "gw_2026.app.packet_id"), 0)
 end
 do
     -- 问题二(b): 报文比声明短 (声明载荷 1B, 帧截到 37B): 不报错, 只标截断, 实际 0 字节

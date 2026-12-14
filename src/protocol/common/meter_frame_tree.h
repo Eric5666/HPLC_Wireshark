@@ -38,8 +38,8 @@ void tree_trunc(QVector<MsduFieldNode>& fr, const Ctx& c, int off, int end, int 
 }
 
 /// DL/T 645 功能码(控制码 C 的 D4-D0)名称。
-///   ver = 2007:DL/T 645—2007 表「控制码」D4-D0(03H 安全认证取自 645—2007 备案文件);
-///   ver = 1997:DL/T 645—1997 控制码 D4-D0;
+///   ver = 2007:DL/T 645—2007《多功能电能表通信协议》「帧结构」控制码 C 的功能码 D4-D0 定义(03H 安全认证取自 645—2007 备案文件);
+///   ver = 1997:DL/T 645—1997《多功能电能表通信规约》「帧格式」控制码 C 的功能码 D4-D0;
 ///   ver = 0(版本未知:自动识别 / GW_2026 保留规约类型):按 2007 表;2007 未定义而 1997 定义的取值注明 1997 含义。
 inline QString fc645_name(int fc, int ver) {
     auto n07 = [](int f) -> QString {
@@ -81,7 +81,7 @@ inline QString fc645_name(int fc, int ver) {
     if (m.isEmpty()) m = trl::L("保留");
     return vm(hexb(fc), m);
 }
-/// 645 控制码 C 子字段(DL/T 645—2007 / —1997:D7 传送方向、D6 从站应答标志、D5 后续帧标志、D4-D0 功能码)
+/// 645 控制码 C 子字段(DL/T 645—2007 / —1997「帧结构/帧格式」控制码 C:D7 传送方向、D6 从站应答标志、D5 后续帧标志、D4-D0 功能码)
 template <class Ops, class Ctx>
 void tree_645_ctrl(QVector<MsduFieldNode>& fr, int ic, const Ctx& c, int off, int end, int ver) {
     const int v = c.u8(off);
@@ -131,13 +131,14 @@ int tree_645(QVector<MsduFieldNode>& fr, const Ctx& c, int p, int end, int ver =
     return p + 12 + L;
 }
 
-/// DL/T 698.45—2017 帧头(起始符 → 客户机地址 CA)共用部分的输出结果
+/// DL/T 698.45—2017《面向对象的用电信息数据交换协议》链路层「帧结构」(长度域 L、控制域 C、地址域 A 及地址标志 AF)
+/// 帧头(起始符 → 客户机地址 CA)共用部分的输出结果
 struct Head698 {
     int il = -1;     ///< 长度域 L 节点下标
     int hcs = -1;    ///< HCS 偏移;帧头不完整(已输出「帧不完整」)为 -1
     bool ok = true;  ///< 帧头内保留位/地址合法性无标红
 };
-/// 698 帧头:起始符、长度域 L、控制域 C、地址域 A(AF + SA + CA),各位按 DL/T 698.45—2017 拆子字段:
+/// 698 帧头:起始符、长度域 L、控制域 C、地址域 A(AF + SA + CA),各位按 DL/T 698.45—2017 链路层「帧结构」拆子字段:
 ///   L(2B 小端):bit0-13 长度(68 与 16 之外的字节数)、bit14 单位(0 字节 / 1 千字节)、bit15 保留(应为 0,否则标红);
 ///   C:bit7 DIR(0 客户机发出 / 1 服务器发出)、bit6 PRM(1 客户机发起 / 0 服务器发起)、bit5 分帧标志、
 ///      bit4 保留、bit3 扰码标志 SC、bit0-2 功能码(1 链路管理 / 3 用户数据 / 其他保留);
@@ -277,6 +278,10 @@ inline QString kind_name(MeterFrameKind k) {
 }
 
 // ================= Modbus RTU =================
+// Modbus Application Protocol Specification V1.1b3 §6「Function codes descriptions」(01/02/03/04/05/06/0F/10/17)
+// 与 §7「MODBUS Exception Responses」;RTU 帧(地址 1B + 功能码 + 数据 + CRC-16 低字节在前)与从站地址 1-247
+// 见 Modbus over Serial Line Specification and Implementation Guide V1.02 §2.2「MODBUS Addressing rules」、
+// §2.5.1「RTU Transmission Mode」及附录 B「LRC/CRC Generation」
 inline QString modbus_fc_name(int fc) {
     switch (fc) {
     case 0x01: return trl::L("读线圈");
@@ -352,7 +357,9 @@ int tree_modbus(QVector<MsduFieldNode>& fr, const Ctx& c, int q, int flen) {
         if (dlen > 0) Ops::add(fr, c, trl::L("数据"), Ops::hex(c, b, dlen), b, dlen, end);
     } else if (fc <= 0x04) {
         const bool reg = fc >= 0x03;
-        if (flen == 8) {
+        // 短于结构最小长(响应:地址+功能码+字节数+CRC = 5B)走 lenbad,避免字节数节点压在 CRC 上
+        if (flen < 5) lenbad(5);
+        else if (flen == 8) {
             Ops::add(fr, c, reg ? trl::L("起始寄存器地址") : trl::L("起始地址"), Ops::hexnum(be16(d, c.n, b), 4), b, 2, end);
             Ops::add(fr, c, reg ? trl::L("寄存器数量") : trl::L("数量"), QString::number(be16(d, c.n, b + 2)), b + 2, 2, end);
         } else {
@@ -372,6 +379,9 @@ int tree_modbus(QVector<MsduFieldNode>& fr, const Ctx& c, int q, int flen) {
             Ops::add(fr, c, trl::L("寄存器地址"), Ops::hexnum(be16(d, c.n, b), 4), b, 2, end);
             Ops::add(fr, c, trl::L("寄存器值"), Ops::hexnum(be16(d, c.n, b + 2), 4), b + 2, 2, end);
         }
+    } else if ((fc == 0x0F || fc == 0x10) && flen < 8) {
+        // 短于结构最小长(响应:地址+功能码+起始地址2+数量2+CRC = 8B)走 lenbad,避免起始地址/数量节点压 CRC、越过帧末
+        lenbad(8);
     } else if (fc == 0x0F || fc == 0x10) {
         Ops::add(fr, c, trl::L("起始地址"), Ops::hexnum(be16(d, c.n, b), 4), b, 2, end);
         const int qty = be16(d, c.n, b + 2);
@@ -409,6 +419,8 @@ int tree_modbus(QVector<MsduFieldNode>& fr, const Ctx& c, int q, int flen) {
 }
 
 // ================= DLMS/COSEM APDU(HDLC 信息域 / wrapper 共用)=================
+// IEC 62056-53 COSEM 应用层:xDLMS APDU 标签(GET/SET/ACTION/EVENT-NOTIFICATION 请求/响应、
+// glo-/ded-/general- 加密 APDU、Exception-Response);AARQ/AARE/RLRQ/RLRE 为 ACSE APDU
 inline QString dlms_tag_name(int tag) {
     switch (tag) {
     case 0x60: return QStringLiteral("AARQ");
@@ -476,10 +488,16 @@ bool tree_dlms_apdu(QVector<MsduFieldNode>& fr, const Ctx& c, int p, int e) {
         if (e - p > 1) Ops::add(fr, c, trl::L("APDU 数据"), Ops::hex(c, p + 1, e - p - 1), p + 1, e - p - 1, e);
         return true;
     }
-    if (p + 2 > e) return true;
+    // 请求/响应标签后缺类型字节或调用标识:截断标红(0 字节时节点无高亮),不再静默返回
+    auto apdu_short = [&](int at, int need) {
+        const int i = Ops::add(fr, c, trl::L("APDU 不完整"), Ops::hex(c, at, e - at), at, e - at, e);
+        Ops::err(fr, i, trl::L("帧不完整：需要 %1 字节，实际 %2 字节").arg(need).arg(e - p));
+        return false;
+    };
+    if (p + 2 > e) return apdu_short(p + 1, 2);
     const int t = c.u8(p + 1);
     Ops::add(fr, c, req ? trl::L("请求类型") : trl::L("响应类型"), dlms_type_name(tag, t), p + 1, 1, e);
-    if (p + 3 > e) return true;
+    if (p + 3 > e) return apdu_short(p + 2, 3);
     Ops::add(fr, c, trl::L("调用标识与优先级"), hexb(c.u8(p + 2)), p + 2, 1, e);
     int r = p + 3;
     if (req && t == 1) {
@@ -495,6 +513,8 @@ bool tree_dlms_apdu(QVector<MsduFieldNode>& fr, const Ctx& c, int p, int e) {
 }
 
 // ================= DLMS/COSEM HDLC 帧 =================
+// IEC 62056-46 数据链路层(HDLC)「帧格式」:起止标志 0x7E、帧格式域(类型 + 分段位 S + 11bit 帧长度)、
+// 目的/源地址(扩展地址,末字节 LSB=1)、控制域、HCS、信息域、FCS(HCS/FCS 为 CRC-16/X.25)
 template <class Ops, class Ctx>
 QString hdlc_addr_text(const Ctx& c, int p, int len) {
     const QString raw = Ops::hex(c, p, len);
@@ -590,6 +610,7 @@ int tree_hdlc(QVector<MsduFieldNode>& fr, const Ctx& c, int q, int close) {
 }
 
 // ================= DLMS/COSEM wrapper(IEC 62056-47)=================
+// IEC 62056-47 COSEM 传输层「wrapper」协议数据单元:版本 0x0001、源 wPort、目的 wPort、长度(各 2B 大端)
 template <class Ops, class Ctx>
 int tree_wrapper(QVector<MsduFieldNode>& fr, const Ctx& c, int q, int flen) {
     const quint8* d = bytes(c);
@@ -601,9 +622,14 @@ int tree_wrapper(QVector<MsduFieldNode>& fr, const Ctx& c, int q, int flen) {
     Ops::add(fr, c, trl::L("目的 wPort"), QString::number(be16(d, c.n, q + 4)), q + 4, 2, end);
     const int len = be16(d, c.n, q + 6);
     const int il = Ops::add(fr, c, trl::L("数据长度"), QString::number(len), q + 6, 2, end);
-    if (q + 8 + len != end)
+    bool ok = ver == 0x0001;
+    if (q + 8 + len != end) {
         Ops::err(fr, il, trl::L("数据长度字段为 %1，实际剩余 %2 字节").arg(len).arg(qMax(0, end - q - 8)));
-    tree_dlms_apdu<Ops>(fr, c, q + 8, end);
+        ok = false;
+    }
+    if (!tree_dlms_apdu<Ops>(fr, c, q + 8, end)) ok = false;
+    // wrapper 本身不带校验码(IEC 62056-47):与其余四种帧一致出「校验结果」,写明仅结构核对、无校验码
+    if (ok) Ops::add(fr, c, trl::L("校验结果"), trl::L("结构正确(wrapper 无校验码)"), q, flen, end);
     return end;
 }
 
@@ -723,6 +749,8 @@ inline void register_i18n() {
     trl::register_en("加密 APDU (%1)", "Ciphered APDU (%1)");
     trl::register_en("未知 APDU", "Unknown APDU");
     trl::register_en("APDU 标签", "APDU Tag");
+    trl::register_en("APDU 不完整", "APDU Incomplete");
+    trl::register_en("结构正确(wrapper 无校验码)", "Structure OK (Wrapper Has No Checksum)");
     trl::register_en("APDU 数据", "APDU Data");
     trl::register_en("请求类型", "Request Type");
     trl::register_en("响应类型", "Response Type");

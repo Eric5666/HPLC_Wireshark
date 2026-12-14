@@ -314,7 +314,7 @@ Message Sequence [16b] = 258 @4+2
 Meter MAC Address = 11:22:33:44:55:66 @6+6
 Event Data =  @-
   STA Event Type = 3 - Power-Off Event (Address) @12+1
-  Event Meter Count = 3 (Meter Count 3 Does Not Match Data Length 17 (Table 13: 3+7×Count)) @13+2 [ERR]
+  Event Meter Count = 3 (Meter Count 3 Does Not Match Data Length 17 (HDC2.0-4.3 Table 13: 3+7×Count)) @13+2 [ERR]
   Unparsed Data = 11 22 33 44 55 66 00 a1 a2 a3 a4 a5 a6 01 @15+14
 ## bad:0x0008 功能码0
 Protocol Version [6b] = 1 @0+1
@@ -580,7 +580,7 @@ Info Data List Element Count = 1 @3+1
 Upgrade ID = 0x5a5a0001 @4+4
 Info Element[1] =  @-
   Element ID = 0x03 - CRC-32 @8+1
-  Element Data Length = 2 (Info Element 0x03 Data Length 2 Does Not Match Table 22 (4 Bytes)) @9+1 [ERR]
+  Element Data Length = 2 (Info Element 0x03 Data Length 2 Does Not Match HDC2.0-4.3 Table 22 (4 Bytes)) @9+1 [ERR]
   Element Data = 11 22 @10+2
 ## ok:0x0036 上行 版本信息 BCD 硬件12 软件34
 Protocol Version [6b] = 1 @0+1
@@ -780,7 +780,7 @@ Collection Phase [2b] = 0 - Default Phase @1+1
 Message Sequence [16b] = 33 @2+2
 MAC Address = 11:22:33:44:55:66 @4+6
 Feature Type = 1 - Mains Voltage Feature @10+1
-Collection Type = 5 - Area Identification Result (Area Identification Result Data Is 9 Bytes, Table 35 Requires 10 Bytes) @11+1 [ERR]
+Collection Type = 5 - Area Identification Result (Area Identification Result Data Is 9 Bytes, HDC2.0-4.3 Table 35 Requires 10 Bytes) @11+1 [ERR]
 Data (DATA) = 23 01 01 02 a1 a2 a3 a4 a5 @12+9
 ## bad:0x00A1 电压 BCD 非法
 Protocol Version [6b] = 1 @0+1
@@ -2421,6 +2421,7 @@ Forward Data = 00 01 00 01 00 10 00 0c c4 01 c1 00 09 06 31 32 33 34 35 36 @4+20
   Response Type = 1 - Normal @13+1
   Invoke-Id And Priority = 0xc1 @14+1
   Remaining Data = 00 09 06 31 32 33 34 35 36 @15+9
+  Check Result = Structure OK (Wrapper Has No Checksum) @4+20
 ## bad:0x0006 声明645 实际 DLMS Wrapper Get-Request
 Protocol Version [6b] = 1 @0+1
 Header Length [6b] = 4 @0+2
@@ -2439,6 +2440,7 @@ Forward Data = 00 01 00 10 00 01 00 0d c0 01 c1 00 08 00 00 01 00 00 ff 02 00 @4
   OBIS = 0-0:1.0.0*255 @17+6
   Attribute ID = 2 @23+1
   Remaining Data = 00 @24+1
+  Check Result = Structure OK (Wrapper Has No Checksum) @4+21
 ## ok:0x0006 透明传输 自动识别 645
 Protocol Version [6b] = 1 @0+1
 Header Length [6b] = 4 @0+2
@@ -2575,6 +2577,7 @@ Forward Data = 00 01 00 01 00 10 00 0c c4 01 c1 00 09 06 31 32 33 34 35 36 @4+20
   Response Type = 1 - Normal @13+1
   Invoke-Id And Priority = 0xc1 @14+1
   Remaining Data = 00 09 06 31 32 33 34 35 36 @15+9
+  Check Result = Structure OK (Wrapper Has No Checksum) @4+20
 ## ok:0x0006 透明传输 两帧 645 + 帧后多余字节
 Protocol Version [6b] = 1 @0+1
 Header Length [6b] = 4 @0+2
@@ -3014,3 +3017,204 @@ Forward Data = 68 11 11 11 11 11 11 68 04 03 43 c3 55 98 16 @4+15
   Checksum CS = 0x98 @17+1
   End Byte = 0x16 @18+1
   Check Result = Check Passed @4+15
+## iaok:0x0005 下行 转发数据长度0
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 6 @0+2
+Reserved [4b] (byte1 bit4-7) = 0 @1+1
+Forward Data Protocol Type [4b] = 2 - DL/T 645—2007 @2+1
+Forward Data Length [12b] = 0 @2+2
+Message Sequence [16b] = 1 @4+2
+Forward Data =  @-
+## iaok:0x00E5 聚合帧 长度L=0
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 4 @0+2
+Reserved [4b] (byte1 bit4-7) = 0 @1+1
+Reserved [8b] (byte2) = 0 @2+1
+Aggregate Frame Count = 1 @3+1
+Aggregate Frame [1] =  @-
+  Destination Address = 11:22:33:44:55:66 @4+6
+  Length L [16b] = 0 @10+2
+  DATA =  @-
+## iaok:0x00E3 上行 数据长度0
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 23 @0+2
+Direction Bit [1b] = 1 - Uplink @1+1
+Reserved [3b] (byte1 bit5-7) = 0 @1+1
+Message Sequence [32b] = 7 @2+4
+Protocol Type [3b] = 2 - DL/T 645—2007 @6+1
+Meter Type [2b] = 1 - Three Phase @6+1
+Response Result [3b] = 0 - Response OK @6+1
+Source MAC Address = 11:22:33:44:55:66 @7+6
+Task Number = 3 @13+1
+Freeze Time [BCD] = 26-12-11 18:26:00 @14+6
+Message Count = 1 @20+1
+Data Length [16b] = 0 @21+2
+Data Content =  @-
+## iabad:0x0005 载荷0字节(截断 + 0 字节 Payload)
+(Message truncated) = Message truncated: expected at least 6 bytes, got 0 @-
+Payload =  @-
+## sec:0x20E6 下行 完整性保护
+(Raw Fallback) = Security Mechanism 2 (Not Plaintext), Payload Not Parsed as Plaintext @0+4
+Payload = 81 00 00 01 @0+4
+## sec:0x10E6 上行确认 机密性保护
+(Raw Fallback) = Security Mechanism 1 (Not Plaintext), Payload Not Parsed as Plaintext @0+4
+Payload = 01 31 02 01 @0+4
+## bad:0x00E6 下行 端口0x12
+(APP PortNum) [ERR]
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 2 @0+2
+RSV0 [4b] = 0 @1+1
+Alarm Threshold [BCD XXX.X ℃] = 10.0 ℃ @2+2
+## bad:0x00A1 双沿序列1恰好结束于载荷末尾(缺NTB2与序列2)
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 12 @0+2
+Direction Bit [1b] = 1 - Uplink @1+1
+Start Bit [1b] = 1 - From Initiator @1+1
+Collection Phase [2b] = 0 - Default Phase @1+1
+Message Sequence [16b] = 33 @2+2
+MAC Address = 11:22:33:44:55:66 @4+6
+Feature Type = 3 - Mains Period Feature @10+1
+Collection Type = 3 - Feature Info Notification @11+1
+Data (DATA) =  @-
+  TEI [12b] = 291 @12+2
+  Collection Mode [2b] = 3 - Both Edges @13+1
+  RSV0 [2b] = 0 @13+1
+  Collection Sequence Number = 9 @14+1
+  Notified Total Count = 2 @15+1
+  Start Collection NTB1 = 256 @16+4
+  Feature Sequence 1 =  @-
+    RSV1 [8b] = 0 @20+1
+    Line 1 Report Count = 1 @21+1
+    Line 2 Report Count = 0 @22+1
+    Line 3 Report Count = 0 @23+1
+    Line 1 =  @-
+      T1 = 5 (unit 1/3125000 s) @24+2
+  Start Collection NTB2 = Feature Notification Data Is 14 Bytes, Sequences Require 18 Bytes @- [ERR]
+## short:0x0011 端口0x12 + 实际不足报文头20
+(APP PortNum) [ERR]
+(Raw Fallback) = Payload Is 8 Bytes, Shorter than the Header Length of 20 Bytes @0+8
+Payload = 01 02 00 00 00 00 00 00 @0+8
+## sec:0x2004 完整性保护 + 端口0x12
+(APP PortNum) [ERR]
+(Raw Fallback) = Security Mechanism 2 (Not Plaintext), Payload Not Parsed as Plaintext @0+22
+Payload = 01 01 20 01 68 99 99 99 99 99 99 68 08 06 33 33 33 33 33 33 00 16 @0+22
+## bad:0x0004 方向无法判定(源/目的均非CCO)
+Transfer Direction = Cannot Determine Direction (Neither Source Nor Destination TEI Is CCO) @- [ERR]
+Unparsed Data = 01 01 20 01 68 99 99 99 99 99 99 68 08 06 33 33 33 33 33 33 00 16 @0+22
+## bad:0x00A2 上行报文头长度6(方向位/ID类型/序号照出)
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 6 (Spec Requires 4/5) @0+2 [ERR]
+Direction Bit [1b] = 1 - Uplink @1+1
+ID Type [3b] = 1 - Chip ID @1+1
+Message Sequence [16b] = 51 @2+2
+Unparsed Data = 18 01 02 9c 01 c1 fb 03 12 34 56 78 01 02 03 04 05 e0 e1 e2 e3 e4 e5 e6 e7 03 @4+26
+## bad:0x00A2 上行多余字节(ID长度N标红)
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 5 @0+2
+Direction Bit [1b] = 1 - Uplink @1+1
+ID Type [3b] = 2 - Module ID @1+1
+Message Sequence [16b] = 51 @2+2
+ID Length N = 11 (Data Length Field Is 11, but 12 Bytes Remain) @4+1 [ERR]
+ID Info = 00 01 02 03 04 05 06 07 08 09 0a @5+11
+Device Type = 7 - 3-Phase Meter Comm Unit @16+1
+Extra Bytes = ee @17+1
+## bad:0x0036 上行多余字节(元素个数标红)
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 8 @0+2
+RSV0 [4b] = 0 @1+1
+RSV1 [8b] = 0 @2+1
+Info Data List Element Count = 4 (Count 4 Needs 19 Bytes, but 20 Bytes Remain) @3+1 [ERR]
+Upgrade ID = 0x5a5a0001 @4+4
+Info Element[1] =  @-
+  Element ID = 0x00 - Vendor Code @8+1
+  Element Data Length = 2 @9+1
+  Element Data = AB @10+2
+Info Element[2] =  @-
+  Element ID = 0x03 - CRC-32 @12+1
+  Element Data Length = 4 @13+1
+  Element Data = 0x12345678 @14+4
+Info Element[3] =  @-
+  Element ID = 0x04 - File Length @18+1
+  Element Data Length = 4 @19+1
+  Element Data = 51200 @20+4
+Info Element[4] =  @-
+  Element ID = 0x05 - Product Type @24+1
+  Element Data Length = 1 @25+1
+  Element Data = 1 - Type I Data Collector @26+1
+Extra Bytes = ee @27+1
+## ok:0x0036 上行 厂商编号含不可打印字节(出 hex)
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 8 @0+2
+RSV0 [4b] = 0 @1+1
+RSV1 [8b] = 0 @2+1
+Info Data List Element Count = 1 @3+1
+Upgrade ID = 0x5a5a0001 @4+4
+Info Element[1] =  @-
+  Element ID = 0x00 - Vendor Code @8+1
+  Element Data Length = 2 @9+1
+  Element Data = 00 1f @10+2
+## bad:0x0006 透明传输 Modbus 03 仅 4 字节(帧长不符)
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 4 @0+2
+RSV0 [4b] = 0 @1+1
+Forward Data Protocol Type [4b] = 0 - Transparent Transmission @2+1
+Forward Data Length [12b] = 4 @2+2
+Forward Data = 01 03 40 21 @4+4
+  Detected as Modbus RTU =  @4+4
+  Slave Address = 1 @4+1
+  Function Code = 0x03 - Read Holding Registers (Frame Is 4 Bytes, Function Code Requires 5 Bytes) @5+1 [ERR]
+  Checksum CRC16 = Frame Has 0x2140, Calculated 0x2140 @6+2
+## bad:0x0006 透明传输 Modbus 10 仅 6 字节(帧长不符)
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 4 @0+2
+RSV0 [4b] = 0 @1+1
+Forward Data Protocol Type [4b] = 0 - Transparent Transmission @2+1
+Forward Data Length [12b] = 6 @2+2
+Forward Data = 11 10 00 01 c5 1d @4+6
+  Detected as Modbus RTU =  @4+6
+  Slave Address = 17 @4+1
+  Function Code = 0x10 - Write Multiple Registers (Frame Is 6 Bytes, Function Code Requires 8 Bytes) @5+1 [ERR]
+  Data = 00 01 @6+2
+  Checksum CRC16 = Frame Has 0x1dc5, Calculated 0x1dc5 @8+2
+## bad:0x0006 透明传输 wrapper APDU 仅标签 C0(截断)
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 4 @0+2
+RSV0 [4b] = 0 @1+1
+Forward Data Protocol Type [4b] = 0 - Transparent Transmission @2+1
+Forward Data Length [12b] = 9 @2+2
+Forward Data = 00 01 00 10 00 01 00 01 c0 @4+9
+  Detected as DLMS Wrapper =  @4+9
+  Version = 0x0001 @4+2
+  Source wPort = 16 @6+2
+  Destination wPort = 1 @8+2
+  Data Length = 1 @10+2
+  APDU Tag = 0xc0 - Get-Request @12+1
+  APDU Incomplete = Incomplete Frame: Needs 2 Bytes, Got 1 @- [ERR]
+## bad:0x0006 透明传输 wrapper APDU 缺调用标识(截断)
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 4 @0+2
+RSV0 [4b] = 0 @1+1
+Forward Data Protocol Type [4b] = 0 - Transparent Transmission @2+1
+Forward Data Length [12b] = 10 @2+2
+Forward Data = 00 01 00 10 00 01 00 02 c0 01 @4+10
+  Detected as DLMS Wrapper =  @4+10
+  Version = 0x0001 @4+2
+  Source wPort = 16 @6+2
+  Destination wPort = 1 @8+2
+  Data Length = 2 @10+2
+  APDU Tag = 0xc0 - Get-Request @12+1
+  Request Type = 1 - Normal @13+1
+  APDU Incomplete = Incomplete Frame: Needs 3 Bytes, Got 2 @- [ERR]
+## ok:0x0006 透明传输 wrapper 数据长度0
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 4 @0+2
+RSV0 [4b] = 0 @1+1
+Forward Data Protocol Type [4b] = 0 - Transparent Transmission @2+1
+Forward Data Length [12b] = 8 @2+2
+Forward Data = 00 01 00 10 00 01 00 00 @4+8
+  Detected as DLMS Wrapper =  @4+8
+  Version = 0x0001 @4+2
+  Source wPort = 16 @6+2
+  Destination wPort = 1 @8+2
+  Data Length = 0 @10+2
+  Check Result = Structure OK (Wrapper Has No Checksum) @4+8

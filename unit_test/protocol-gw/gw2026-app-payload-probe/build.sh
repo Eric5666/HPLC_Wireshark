@@ -18,7 +18,8 @@ if [ -z "$QT" ]; then
     done
 fi
 if [ -z "$QT" ]; then
-    for cand in "$HOME/Qt/6.11.3/gcc_64" "$HOME/Qt/6.11.3/6.11.3/gcc_64" "$HOME/qt/6.11.2/gcc_64" /usr/lib/qt6 /usr; do
+    # 优先 6.11.3(大小写两种安装目录),最后才退到旧 6.11.2 / 系统 Qt
+    for cand in "$HOME/qt/6.11.3/gcc_64" "$HOME/Qt/6.11.3/gcc_64" "$HOME/Qt/6.11.3/6.11.3/gcc_64" "$HOME/qt/6.11.2/gcc_64" /usr/lib/qt6 /usr; do
         [ -d "$cand/include/QtCore" ] && { QT="$cand"; break; }
     done
 fi
@@ -37,6 +38,9 @@ elif [ -x "$QT/bin/moc" ]; then MOC="$QT/bin/moc"
 else echo "未找到 moc(检查 $QT)" >&2; exit 1; fi
 mkdir -p build
 "$MOC" "$R/3rdparty/qslog/QsLogDestFunctor.h" -o build/moc_QsLogDestFunctor.cpp
+# 非 Windows:把 Qt lib 目录写进 rpath,直接运行 build/<probe> 无需另设 LD_LIBRARY_PATH
+RPATH=""
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) ;; *) RPATH="-Wl,-rpath,$QT/lib" ;; esac
 EGL_LIBS=""
 for d in /usr/lib/x86_64-linux-gnu /usr/lib64 /usr/lib /usr/local/lib; do
     [ -e "$d/libEGL.so" ] && { EGL_LIBS="-lEGL -lGL"; break; }
@@ -72,7 +76,7 @@ g++ -std=c++17 -fPIC \
   $R/src/protocol/gw_protocol/gw_2022/ack/gw_2022_ack_parser.cpp \
   $R/src/protocol/gw_protocol/gw_2022/coord/gw_2022_coord_parser.cpp \
   $R/src/protocol/gw_protocol/gw_2022/gw_2022_tree.cpp \
-  -L$QT/lib \
+  -L$QT/lib $RPATH \
   -lQt6Widgets -lQt6Gui -lQt6Core $EGL_LIBS -o "$OUT"
 chmod +x "$OUT"
 echo "built $OUT"

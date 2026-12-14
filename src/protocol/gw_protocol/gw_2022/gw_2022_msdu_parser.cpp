@@ -1102,7 +1102,7 @@ static void add_truncated_node(QVector<MsduFieldNode>& parent, const QString& no
 //   · 报文头长度:HDC2.0-4.3 表3–8、41、43–46、49、51、53、55、58、60 明写的取值均等于该表固定字段字节数,
 //     故 HDC1.0 未写数值的表按固定字段字节数取期望值;
 //   · 无方向位的报文(0x0030/0x0036 等)按报文头长度区分上下行(两向固定部分长度不同);0x0034 两向同为 12B ⇒ 按 MSDU 源/目的 TEI;
-//   · 多字节 BCD 按低字节在前(HDC2.0 表14 上报温度、表60 报警门限值明写),台区特征电压/频率同此;
+//   · 多字节 BCD 按低字节在前(HDC2.0-4.3 表14 上报温度、表60 报警门限值明写),台区特征电压/频率同此;
 //   · 升级状态位图字节数 = ⌈有效块数/8⌉(§5.9.2.4.5:块数非 8 的整数倍时末字节高位无效);
 //   · 附录A(芯片ID 结构)为资料性附录,只作字段拆分参考,不据以标红;
 //   · 安全机制非明文 ⇒ 整体回退原文:加密/完整性保护后的报文布局规约未定义,无法按明文字段解析。
@@ -1161,7 +1161,9 @@ static int gw2022_app_spec_grp(QVector<MsduFieldNode>& out, const QString& name)
     return int(out.size()) - 1;
 }
 /// 标红:severity=3,原因附在值后
+/// 标红(下标越界/负值直接忽略:经 meter-frame Ops 暴露给 common 模板,调用方下标不在此文件核对)
 static void gw2022_app_spec_err(QVector<MsduFieldNode>& out, int idx, const QString& why) {
+    if (idx < 0 || idx >= out.size()) return;
     MsduFieldNode& f = out[idx];
     f.severity = 3;
     f.value = f.value.isEmpty() ? why : QStringLiteral("%1 (%2)").arg(f.value, why);
@@ -1351,7 +1353,7 @@ static bool gw2022_app_spec_meter_read(QVector<MsduFieldNode>& out, Gw2022AppSpe
                      gw2022_app_spec_enum((int)c.bits(1, 5, 1), {{0, trl::L("不重试")}, {1, trl::L("重试")}}), 1, 1);
         gw2022_app_spec_add(out, c, trl::L("最大重试次数 [2b]"), QString::number(c.bits(1, 6, 2)), 1, 1);
     } else if (dir == 0) {
-        // 表4 配置字:终端主动抄表/路由主动抄表为「保留,置 0」(与 HDC2.0 表3 不同:2.0 仍列三个标志、要求置 0)
+        // 表4 配置字:终端主动抄表/路由主动抄表为「保留,置 0」(与 HDC2.0-4.3 表3 不同:2.0 仍列三个标志、要求置 0)
         const int r = gw2022_app_spec_rsv(out, c, 1, 4, 4);
         if (c.bits(1, 4, 4) != 0) gw2022_app_spec_err(out, r, gw2022_app_spec_req(QStringLiteral("0")));
     } else {
@@ -1462,7 +1464,7 @@ static bool gw2022_app_spec_event(QVector<MsduFieldNode>& out, Gw2022AppSpecCtx&
         if (type <= 2) {
             // 表30:起始 TEI(13-14) + 节点位图(15 起,第 1 个 bit 代表起始 TEI);仅列 bit=1
             if (dlen < 3) {
-                gw2022_app_spec_err(g, it, trl::L("事件数据长度 %1 字节，不足表30固定部分 3 字节").arg(dlen));
+                gw2022_app_spec_err(g, it, trl::L("事件数据长度 %1 字节，不足 HDC1.0-4.3 表30 固定部分 3 字节").arg(dlen));
                 gw2022_app_spec_tail(g, c, gw2022_app_spec_unparsed(), 13, lim);
             } else {
                 const int start = (int)c.bits(13, 0, 16);
@@ -1481,14 +1483,14 @@ static bool gw2022_app_spec_event(QVector<MsduFieldNode>& out, Gw2022AppSpecCtx&
             }
         } else if (type <= 4) {   // 表31 地址方式(类型 3/4)
             if (dlen < 3) {
-                gw2022_app_spec_err(g, it, trl::L("事件数据长度 %1 字节，不足表31固定部分 3 字节").arg(dlen));
+                gw2022_app_spec_err(g, it, trl::L("事件数据长度 %1 字节，不足 HDC1.0-4.3 表31 固定部分 3 字节").arg(dlen));
                 gw2022_app_spec_tail(g, c, gw2022_app_spec_unparsed(), 13, lim);
             } else {
                 const int cnt = (int)c.bits(13, 0, 16);
                 const int ic = gw2022_app_spec_add(g, c, trl::L("发生事件的电表个数"), QString::number(cnt), 13, 2, lim);
                 if (dlen != 3 + 7 * cnt) {
                     // 表31 个数与长度不符:无法确定逐表边界 ⇒ 个数标红,自 byte15 起未解析
-                    gw2022_app_spec_err(g, ic, trl::L("电表个数 %1 与数据长度 %2 不符(表31 应为 3+7×个数)").arg(cnt).arg(dlen));
+                    gw2022_app_spec_err(g, ic, trl::L("电表个数 %1 与数据长度 %2 不符(HDC1.0-4.3 表31 应为 3+7×个数)").arg(cnt).arg(dlen));
                     gw2022_app_spec_tail(g, c, gw2022_app_spec_unparsed(), 15, lim);
                 } else {
                     for (int i = 0; i < cnt; ++i) {
@@ -1505,7 +1507,7 @@ static bool gw2022_app_spec_event(QVector<MsduFieldNode>& out, Gw2022AppSpecCtx&
         } else {
             // HDC2.0-4.3 表14:发生事件站点地址 6B + 上报温度 BCD 2B(XXX.X ℃,小端在前)= 9B(含类型)
             if (dlen != 9)
-                gw2022_app_spec_err(g, it, trl::L("温度越限事件数据长度 %1 字节，表14 应为 9 字节").arg(dlen));
+                gw2022_app_spec_err(g, it, trl::L("温度越限事件数据长度 %1 字节，HDC2.0-4.3 表14 应为 9 字节").arg(dlen));
             if (dlen < 9) {
                 gw2022_app_spec_tail(g, c, gw2022_app_spec_unparsed(), 13, lim);
             } else {
@@ -1695,7 +1697,7 @@ static bool gw2022_app_spec_upg_status(QVector<MsduFieldNode>& out, Gw2022AppSpe
     gw2022_app_spec_tail(out, c, gw2022_app_spec_extra_name(), 12 + bm);
     return true;
 }
-static bool gw2022_app_spec_upg_exec(QVector<MsduFieldNode>& out, Gw2022AppSpecCtx& c) {   // 表41,仅下行(试运行时间字节号原文笔误 8-12,按比特位 0-31 / 32 比特及 HDC2.0 表21 更正为 8-11)
+static bool gw2022_app_spec_upg_exec(QVector<MsduFieldNode>& out, Gw2022AppSpecCtx& c) {   // 表41,仅下行(试运行时间字节号原文笔误 8-12,按比特位 0-31 / 32 比特及 HDC2.0-4.3 表21 更正为 8-11)
     const int h = gw2022_app_spec_head(out, c, 12);
     if (h < 0) return false;
     gw2022_app_spec_rsv(out, c, 1, 4, 4);
@@ -1764,11 +1766,13 @@ static bool gw2022_app_spec_upg_info(QVector<MsduFieldNode>& out, Gw2022AppSpecC
         QString v;
         bool bad_ver = false;
         if (want >= 0 && len != want) {
-            gw2022_app_spec_err(k, il, trl::L("信息元素 0x%1 数据长度 %2 与表43规定 %3 字节不符")
+            gw2022_app_spec_err(k, il, trl::L("信息元素 0x%1 数据长度 %2 与 HDC1.0-4.3 表43 规定 %3 字节不符")
                                     .arg(id, 2, 16, QChar('0')).arg(len).arg(want));
             v = gw2022_app_spec_hex(c, d, len);
         } else if (id == 0x00) {
-            v = QString::fromLatin1(c.b.mid(d, 2));      // 厂商编号 2 字节 ASCII(按传输顺序)
+            // 厂商编号 2 字节 ASCII(按传输顺序);含不可打印字节(畸形帧 NUL/控制字符/高位)时改出 hex,不把原始字节放进节点值
+            const auto pr = [&](int o) { return c.u8(o) >= 0x20 && c.u8(o) <= 0x7E; };
+            v = (pr(d) && pr(d + 1)) ? QString::fromLatin1(c.b.mid(d, 2)) : gw2022_app_spec_hex(c, d, 2);
         } else if (id == 0x02) {
             v = QString::number(c.u8(d));               // Bootloader 1 字节 BIN
         } else if (id == 0x03) {
@@ -1778,7 +1782,7 @@ static bool gw2022_app_spec_upg_info(QVector<MsduFieldNode>& out, Gw2022AppSpecC
         } else if (id == 0x05) {
             v = gw2022_app_spec_enum(c.u8(d), {{0, trl::L("电能表")}, {1, trl::L("I型采集器")}, {2, trl::L("II型采集器")}});
         } else if (id == 0x01) {
-            // 版本信息 2 字节 BCD(HDC1.0 表43 未细分):HDC2.0 表22「硬件版本号和软件版本号各占一个字节」,按传输顺序先硬件后软件;
+            // 版本信息 2 字节 BCD(HDC1.0-4.3 表43 未细分):HDC2.0-4.3 表22「硬件版本号和软件版本号各占一个字节」,按传输顺序先硬件后软件;
             // 任一字节非 BCD ⇒ 原文 hex 并标红
             const int hw = c.u8(d), sw = c.u8(d + 1);
             if (bcd2dec((quint8)hw) < 0 || bcd2dec((quint8)sw) < 0) { v = gw2022_app_spec_hex(c, d, len); bad_ver = true; }
@@ -1793,7 +1797,10 @@ static bool gw2022_app_spec_upg_info(QVector<MsduFieldNode>& out, Gw2022AppSpecC
         out[g].children = k;
         off = d + len;
     }
-    gw2022_app_spec_extra(out, c, off);
+    // 多余字节标红归属与规则②一致:有个数/长度字段时由该字段标红,「多余字节」只出 hex(复核意见四统一口径)
+    if (off < c.n)
+        gw2022_app_spec_err(out, ic, trl::L("数量 %1 需 %2 字节，实际剩余 %3 字节").arg(n).arg(off - 8).arg(c.n - 8));
+    gw2022_app_spec_tail(out, c, gw2022_app_spec_extra_name(), off);
     return true;
 }
 
@@ -1910,8 +1917,8 @@ static bool gw2022_app_spec_area(QVector<MsduFieldNode>& out, Gw2022AppSpecCtx& 
         const int need = ctype == 1 ? 8 : 10;
         if (dlen != need)
             gw2022_app_spec_err(out, ict, (ctype == 1
-                ? trl::L("台区特征采集启动数据长度 %1 字节，表56 应为 8 字节")
-                : trl::L("台区判别结果信息数据长度 %1 字节，表61 应为 10 字节")).arg(dlen));
+                ? trl::L("台区特征采集启动数据长度 %1 字节，HDC1.0-4.3 表56 应为 8 字节")
+                : trl::L("台区判别结果信息数据长度 %1 字节，HDC1.0-4.3 表61 应为 10 字节")).arg(dlen));
         if (dlen < need) { gw2022_app_spec_tail(out, c, trl::L("数据(DATA)"), 12); return true; }
         const int g = gw2022_app_spec_grp(out, trl::L("数据(DATA)"));
         QVector<MsduFieldNode> k;
@@ -1943,7 +1950,7 @@ static bool gw2022_app_spec_area(QVector<MsduFieldNode>& out, Gw2022AppSpecCtx& 
     }
     if (ctype == 3 && feature >= 1 && feature <= 3) {   // 表57-60
         if (dlen < 8) {
-            gw2022_app_spec_err(out, ict, trl::L("台区特征信息告知数据长度 %1 字节，不足表57固定部分 8 字节").arg(dlen));
+            gw2022_app_spec_err(out, ict, trl::L("台区特征信息告知数据长度 %1 字节，不足 HDC1.0-4.3 表57 固定部分 8 字节").arg(dlen));
             gw2022_app_spec_tail(out, c, trl::L("数据(DATA)"), 12);
             return true;
         }
@@ -1957,7 +1964,7 @@ static bool gw2022_app_spec_area(QVector<MsduFieldNode>& out, Gw2022AppSpecCtx& 
                                           {3, trl::L("双沿采集")}}), 13, 1);
         gw2022_app_spec_rsv(k, c, 13, 6, 2);
         gw2022_app_spec_add(k, c, trl::L("采集序列号"), QString::number(c.u8(14)), 14, 1);
-        // 表57(HDC2.0 表31)「告知总数量 = 台区特征信息序列包含的数据个数」:与所有序列(双沿采集为序列1 + 序列2)
+        // 表57(HDC2.0-4.3 表31)「告知总数量 = 台区特征信息序列包含的数据个数」:与所有序列(双沿采集为序列1 + 序列2)
         // 三个出线报告数量之和比对,不等 ⇒ 告知总数量标红写明和;任一序列头不足 4 字节(和未知)不比对
         const int itot = gw2022_app_spec_add(k, c, trl::L("告知总数量"), QString::number(c.u8(15)), 15, 1);
         int tot_sum = 0;
@@ -1972,9 +1979,12 @@ static bool gw2022_app_spec_area(QVector<MsduFieldNode>& out, Gw2022AppSpecCtx& 
         // 表57:仅工频周期双沿采集带 起始采集NTB2 + 序列2
         if (p >= 0 && feature == 3 && mode == 3) {
             if (p + 4 > c.n) {
-                const int i = gw2022_app_spec_tail(k, c, trl::L("起始采集NTB2"), p);
-                if (i >= 0) gw2022_app_spec_err(k, i, trl::L("台区特征信息告知数据长度 %1 字节，按序列计应为 %2 字节")
-                                                   .arg(dlen).arg(p + 4 - 12));
+                // 起始采集NTB2 不足 4 字节或完全缺失(序列1 恰好结束于载荷末尾):一律出该节点并标红
+                // (缺失时 0 字节、无高亮,同 gw2022_app_spec_seq 对恰好缺失序列头的口径),序列2 随之缺失
+                const int i = gw2022_app_spec_add(k, c, trl::L("起始采集NTB2"), gw2022_app_spec_hex(c, p, c.n - p),
+                                                  p, c.n - p);
+                gw2022_app_spec_err(k, i, trl::L("台区特征信息告知数据长度 %1 字节，按序列计应为 %2 字节")
+                                              .arg(dlen).arg(p + 4 - 12));
                 p = -1;
                 tot_sum = -1;
             } else {
@@ -2012,14 +2022,20 @@ static bool gw2022_app_spec_query_id(QVector<MsduFieldNode>& out, Gw2022AppSpecC
         if (c.n < 5) return gw2022_app_spec_short(c, 5);
         int hl = 0;
         const int h = gw2022_app_spec_head_var(out, c, {4, 5}, hl);
-        if (h <= 0) return h == 0;
+        if (h < 0) return false;
+        if (h == 0) {
+            // 报文头长度不在取值表(4/5,用户裁定不放宽)内 ⇒ 规则③:已能确定的字段(方向位/ID类型/报文序号,位置固定与头长无关)
+           // 照常输出,其后自 byte4「未解析数据」(head_var 已出的 byte1 起未解析数据撤回)
+            if (!out.isEmpty() && out.last().name == gw2022_app_spec_unparsed()) out.removeLast();
+            hlen = 0;
+        }
     }
     gw2022_app_spec_add(out, c, trl::L("方向位 [1b]"), gw2022_app_spec_enum(dir, {{0, trl::L("下行")}, {1, trl::L("上行")}}), 1, 1);
     gw2022_app_spec_add(out, c, trl::L("ID类型 [3b]"),
                  gw2022_app_spec_enum(idt, {{0, trl::L("模块ID(同历史扩展协议兼容)")}, {1, trl::L("芯片ID")},
                                      {2, trl::L("模块ID")}}), 1, 1);
     gw2022_app_spec_add(out, c, trl::L("报文序号 [16b]"), QString::number(c.bits(2, 0, 16)), 2, 2);
-    if (dir == 0) {
+    if (dir == 0 || hlen == 0) {
         if (hlen == 0) gw2022_app_spec_tail(out, c, gw2022_app_spec_unparsed(), 4);
         else gw2022_app_spec_extra(out, c, 4);
         return true;
@@ -2057,7 +2073,10 @@ static bool gw2022_app_spec_query_id(QVector<MsduFieldNode>& out, Gw2022AppSpecC
                                              {3, trl::L("单相电表通信单元")}, {4, trl::L("中继器")},
                                              {5, trl::L("II型采集器")}, {6, trl::L("I型采集器单元")},
                                              {7, trl::L("三相电表通信单元")}}), 5 + n, 1);
-    gw2022_app_spec_extra(out, c, 6 + n);
+    // 多余字节标红归属与规则②一致:有个数/长度字段时由该字段标红,「多余字节」只出 hex(复核意见四统一口径)
+    if (6 + n < c.n)
+        gw2022_app_spec_err(out, in, trl::L("数据长度字段为 %1，实际剩余 %2 字节").arg(n).arg(c.n - 6));
+    gw2022_app_spec_tail(out, c, gw2022_app_spec_extra_name(), 6 + n);
     return true;
 }
 
@@ -2098,17 +2117,36 @@ static bool gw2022_app_spec_downlink_only(quint16 bid) {
     }
 }
 
+/// 安全机制非明文 ⇒ 整体回退原因(安全机制 = 报文 ID 高 4bit,HDC1.0-4.3 / HDC2.0-4.3 表2 同义)
+static QString gw2022_app_spec_sec_why(int sec_mode) {
+    return trl::L("安全机制为 %1(非明文)，载荷不按明文结构解析").arg(sec_mode);
+}
+/// 端口号不符:APP 头 PortNum 字段标红写明原因(载荷结构由业务 ID 决定;解析成功与整体回退均标)
+static void gw2022_app_spec_mark_port(QVector<MsduFieldNode>& nodes, const QString& why) {
+    if (why.isEmpty()) return;
+    for (auto& pc : nodes)
+        if (pc.name.startsWith(QStringLiteral("PortNum"))) {
+            pc.severity = 3;
+            pc.value += QStringLiteral(" (%1)").arg(why);
+        }
+}
+
 /// 按规约解析一帧应用层载荷。tei_dir:MSDU 原始源 TEI=1 ⇒ 0(下行),原始目的 TEI=1 ⇒ 1(上行),否则 -1。
 /// 返回 false = 整体回退(c.why 为原因,out 作废);c.port_err 非空 = 端口号不符(调用方标在 APP 头 PortNum 上)。
 static bool gw2022_app_spec_parse(QVector<MsduFieldNode>& out, Gw2022AppSpecCtx& c, quint16 bid,
                            int port, int sec_mode, int tei_dir) {
-    if (sec_mode != 0)
-        return c.fail(trl::L("安全机制为 %1(非明文)，载荷不按明文结构解析").arg(sec_mode));
+    // 端口号先于安全机制判定:整体回退(非明文/载荷短于报文头)时端口号不符照样由调用方标红
     if (port != gw2022_app_spec_port(bid))
-        c.port_err = trl::L("报文端口号 0x%1 与表2规定 0x%2 不符")
+        c.port_err = trl::L("报文端口号 0x%1 与 HDC1.0-4.3 表2 规定 0x%2 不符")
                          .arg(port, 2, 16, QChar('0')).arg(gw2022_app_spec_port(bid), 2, 16, QChar('0'));
+    if (sec_mode != 0)
+        return c.fail(gw2022_app_spec_sec_why(sec_mode));
     if (gw2022_app_spec_downlink_only(bid) && tei_dir == 1)
         return gw2022_app_spec_dir_bad(out, c, trl::L("上行"), trl::L("规约未定义该报文的上行格式"), 0);
+    // 仅下行报文:方向无法判定(源/目的 TEI 均非 CCO)与 0x0003 并发抄表/0x0034 同口径:「传输方向」标红 + 未解析数据(复核意见四,2026-12-14)
+    // 0x0033 本地广播除外:由 STA 转发(原始源 TEI 为 STA、目的为广播),源/目的均非 CCO 是正常情形
+    if (gw2022_app_spec_downlink_only(bid) && bid != 0x0033 && tei_dir < 0)
+        return gw2022_app_spec_dir_bad(out, c, QString(), gw2022_app_spec_no_dir(), 0);
     switch (bid) {
         case 0x0001: case 0x0002: case 0x0003: return gw2022_app_spec_meter_read(out, c, bid, tei_dir);
         case 0x0004: return gw2022_app_spec_time_sync(out, c);
@@ -2150,7 +2188,7 @@ static void gw2022_app_spec_fallback(QVector<MsduFieldNode>& out, const QString&
 }
 
 
-// ================= HDC1.0 表2 没有、仅 HDC2.0 表2 有的报文 ID(用户 2026-12-12 规则) =================
+// ================= HDC1.0-4.3 表2 没有、仅 HDC2.0-4.3 表2 有的报文 ID(用户 2026-12-12 规则) =================
 // 用户原话:「HDC 1.0没有的报文ID，且只有HDC 2.0有可以使用2.0解析，但是要在报文ID字段树中标记出2.0」。
 // 清单(HDC2.0-4.3 表2 有、HDC1.0-4.3 表2 无):0x0005 单向业务报文(表57,上行表16)、0x00E2 分钟采集任务配置
 // (表41-43)、0x00E3 分钟采集任务数据读取(表44/45)、0x00E5 多用户应用聚合帧(表58/59)、0x00E6 告警温度门限配置
@@ -2159,6 +2197,27 @@ static void gw2022_app_spec_fallback(QVector<MsduFieldNode>& out, const QString&
 // 0x00E6 下行为表60 标红/局部 hex 口径),在 GW_2022 本地独立复制(gw2022_app_hdc20_* / gw2022_app_spec_temp_threshold),
 // 不调用 GW_2026 代码(协议解耦);报文 ID 字段(PacketID)值后追加「(HDC2.0 定义)」标记(只标记,不标红)。
 // 非标 ID(0x00B0-0x00B3/0x00C1/0x00CC)、1.0 表2 有但无格式的 0x00A0/0x00A4 不属此类,保持载荷 hex。
+/// 仅 HDC2.0-4.3 表2 有的 ID 的保留字段节点名(docs/CODING_STYLE.md 字段树保留字段命名:RSV + 序号,禁 Reserved 全称)。
+/// 先出占位名「RSV# [Nb]」,整条报文解析完后由 gw2022_app_hdc20_rsv_number 按出现顺序(字段树先序)从 0 编号,
+/// Lua 侧 gw2022_app_spec.hdc20_rsv / hdc20_rsv_number 同口径。
+static QString gw2022_app_hdc20_rsv(int bits) { return QStringLiteral("RSV# [%1b]").arg(bits); }
+static void gw2022_app_hdc20_rsv_walk(QVector<MsduFieldNode>& nodes, int& n) {
+    for (auto& nd : nodes) {
+        if (nd.name.startsWith(QStringLiteral("RSV# ")))
+            nd.name = QStringLiteral("RSV%1").arg(n++) + nd.name.mid(4);
+        gw2022_app_hdc20_rsv_walk(nd.children, n);
+    }
+}
+/// 对 nodes[from..] 按出现顺序给占位 RSV 编号
+static void gw2022_app_hdc20_rsv_number(QVector<MsduFieldNode>& nodes, int from) {
+    int n = 0;
+    for (int i = from; i < nodes.size(); ++i) {
+        if (nodes[i].name.startsWith(QStringLiteral("RSV# ")))
+            nodes[i].name = QStringLiteral("RSV%1").arg(n++) + nodes[i].name.mid(4);
+        gw2022_app_hdc20_rsv_walk(nodes[i].children, n);
+    }
+}
+
 /// 仅 HDC2.0-4.3 表2 有(HDC1.0-4.3 表2 无)的业务报文 ID
 static bool gw2022_app_hdc20_only(quint16 bid) {
     switch (bid) {
@@ -2231,7 +2290,7 @@ static void gw2022_app_hdc20_confirm_body(QVector<MsduFieldNode>& out, const QBy
         get_bits(b, 1, 5, 1) ? trl::L("确认") : trl::L("否认"));
     f.rel_start = app_base + 1; f.rel_len = 1;
     out.append(f);
-    f.name = trl::L("保留 [2b](byte1 bit6-7)");
+    f.name = gw2022_app_hdc20_rsv(2);
     f.value = QString::number(get_bits(b, 1, 6, 2));
     f.rel_start = app_base + 1; f.rel_len = 1;
     out.append(f);
@@ -2246,7 +2305,7 @@ static bool gw2022_app_hdc20_uplink_confirm(QVector<MsduFieldNode>& out, const Q
     if (b.size() < 2 || get_bits(b, 1, 4, 1) == 0) return false;
     MsduFieldNode n;
     n.name = trl::L("上行报文格式");
-    n.value = trl::L("确认报文(表16)");
+    n.value = trl::L("确认报文(HDC2.0-4.3 表16)");
     out.append(n);
     if (b.size() < 4) {
         gw2022_app_hdc20_head(out, b, app_base);
@@ -2320,7 +2379,7 @@ static bool gw2022_app_hdc20_parse(QVector<MsduFieldNode>& out, const QByteArray
         // 表57: byte1 bits4-7 保留
         {
             MsduFieldNode r;
-            r.name = trl::L("保留 [4b](byte1 bit4-7)");
+            r.name = gw2022_app_hdc20_rsv(4);
             r.value = QString::number(get_bits(b, 1, 4, 4));
             r.rel_start = app_base + 1; r.rel_len = 1;
             out.append(r);
@@ -2374,7 +2433,7 @@ static bool gw2022_app_hdc20_parse(QVector<MsduFieldNode>& out, const QByteArray
         // 表41/43: byte1 bits4-7 保留(移到头长守卫之后:头长不符时不渲染)
         {
             MsduFieldNode r;
-            r.name = trl::L("保留 [4b](byte1 bit4-7)");
+            r.name = gw2022_app_hdc20_rsv(4);
             r.value = QString::number(get_bits(b, 1, 4, 4));
             r.rel_start = app_base + 1; r.rel_len = 1;
             out.append(r);
@@ -2425,7 +2484,7 @@ static bool gw2022_app_hdc20_parse(QVector<MsduFieldNode>& out, const QByteArray
                     mtype == 2 ? trl::L("其他表计") : trl::L("保留"));
                 f.rel_start = app_base + 13; f.rel_len = 1;
                 cfg.children.append(f);
-                f.name = trl::L("保留 [2b](byte13 bit6-7)");
+                f.name = gw2022_app_hdc20_rsv(2);
                 f.value = QString::number((b13 >> 6) & 0x3);
                 f.rel_start = app_base + 13; f.rel_len = 1;
                 cfg.children.append(f);
@@ -2498,7 +2557,7 @@ static bool gw2022_app_hdc20_parse(QVector<MsduFieldNode>& out, const QByteArray
                     ((b13 >> 1) & 0x1) ? trl::L("设置失败") : trl::L("设置成功"));
                 f.rel_start = app_base + 13; f.rel_len = 1;
                 out.append(f);
-                f.name = trl::L("保留 [6b](byte13 bit2-7)");
+                f.name = gw2022_app_hdc20_rsv(6);
                 f.value = QString::number((b13 >> 2) & 0x3F);
                 f.rel_start = app_base + 13; f.rel_len = 1;
                 out.append(f);
@@ -2520,7 +2579,7 @@ static bool gw2022_app_hdc20_parse(QVector<MsduFieldNode>& out, const QByteArray
         // 表44/45: byte1 bits5-7 保留(上下行同位),紧跟方向位,截断时也显示
         {
             MsduFieldNode r;
-            r.name = trl::L("保留 [3b](byte1 bit5-7)");
+            r.name = gw2022_app_hdc20_rsv(3);
             r.value = QString::number((int)get_bits(b, 1, 5, 3));
             r.rel_start = app_base + 1; r.rel_len = 1;
             out.append(r);
@@ -2550,7 +2609,7 @@ static bool gw2022_app_hdc20_parse(QVector<MsduFieldNode>& out, const QByteArray
                 mtype == 2 ? trl::L("其他表计") : trl::L("保留"));
             f.rel_start = app_base + 6; f.rel_len = 1;
             out.append(f);
-            f.name = trl::L("保留 [3b](byte6 bit5-7)");
+            f.name = gw2022_app_hdc20_rsv(3);
             f.value = QString::number((b6 >> 5) & 0x7);
             f.rel_start = app_base + 6; f.rel_len = 1;
             out.append(f);
@@ -2644,11 +2703,11 @@ static bool gw2022_app_hdc20_parse(QVector<MsduFieldNode>& out, const QByteArray
         const int e5_hlen = gw2022_app_hdc20_head(out, b, app_base);
         gw2022_app_hdc20_hlen_anomaly(out, e5_hlen, 4);
         MsduFieldNode f;
-        f.name = trl::L("保留 [4b](byte1 bit4-7)");
+        f.name = gw2022_app_hdc20_rsv(4);
         f.value = QString::number((int)get_bits(b, 1, 4, 4));
         f.rel_start = app_base + 1; f.rel_len = 1;
         out.append(f);
-        f.name = trl::L("保留 [8b](byte2)");
+        f.name = gw2022_app_hdc20_rsv(8);
         f.value = QString::number((quint8)b[2]);
         f.rel_start = app_base + 2; f.rel_len = 1;
         out.append(f);
@@ -2716,7 +2775,7 @@ static bool gw2022_app_hdc20_parse(QVector<MsduFieldNode>& out, const QByteArray
             // 表46: byte1 bits4-7 保留
             {
                 MsduFieldNode r;
-                r.name = trl::L("保留 [4b](byte1 bit4-7)");
+                r.name = gw2022_app_hdc20_rsv(4);
                 r.value = QString::number(get_bits(b, 1, 4, 4));
                 r.rel_start = app_base + 1; r.rel_len = 1;
                 out.append(r);
@@ -2763,7 +2822,7 @@ static bool gw2022_app_hdc20_parse(QVector<MsduFieldNode>& out, const QByteArray
                 ((b13 >> 6) & 0x1) ? trl::L("主动上报") : trl::L("被动抄读"));
             f.rel_start = app_base + 13; f.rel_len = 1;
             out.append(f);
-            f.name = trl::L("保留 [1b](byte13 bit7)");
+            f.name = gw2022_app_hdc20_rsv(1);
             f.value = QString::number((b13 >> 7) & 0x1);
             f.rel_start = app_base + 13; f.rel_len = 1;
             out.append(f);
@@ -2804,7 +2863,7 @@ static bool gw2022_app_hdc20_parse(QVector<MsduFieldNode>& out, const QByteArray
             // 表49: byte1 bit4 方向位(0=下行), bits5-7 保留
             {
                 MsduFieldNode r;
-                r.name = trl::L("保留 [3b](byte1 bit5-7)");
+                r.name = gw2022_app_hdc20_rsv(3);
                 r.value = QString::number(get_bits(b, 1, 5, 3));
                 r.rel_start = app_base + 1; r.rel_len = 1;
                 out.append(r);
@@ -2864,7 +2923,7 @@ static bool gw2022_app_hdc20_parse(QVector<MsduFieldNode>& out, const QByteArray
             // 表48: byte1 bits4-7 保留
             {
                 MsduFieldNode r;
-                r.name = trl::L("保留 [4b](byte1 bit4-7)");
+                r.name = gw2022_app_hdc20_rsv(4);
                 r.value = QString::number(get_bits(b, 1, 4, 4));
                 r.rel_start = app_base + 1; r.rel_len = 1;
                 out.append(r);
@@ -2897,7 +2956,7 @@ static bool gw2022_app_hdc20_parse(QVector<MsduFieldNode>& out, const QByteArray
                 ((b13 >> 1) & 0x1) ? trl::L("设置失败") : trl::L("设置成功"));
             f.rel_start = app_base + 13; f.rel_len = 1;
             out.append(f);
-            f.name = trl::L("保留 [6b](byte13 bit2-7)");
+            f.name = gw2022_app_hdc20_rsv(6);
             f.value = QString::number((b13 >> 2) & 0x3F);
             f.rel_start = app_base + 13; f.rel_len = 1;
             out.append(f);
@@ -2974,7 +3033,7 @@ static bool gw2022_app_hdc20_parse(QVector<MsduFieldNode>& out, const QByteArray
                         ((b0 >> 4) & 0x1) ? trl::L("模块") : trl::L("电表"));
                     f2.rel_start = app_base + off; f2.rel_len = 1;
                     mg.children.append(f2);
-                    f2.name = trl::L("保留 [3b](byte0 bit5-7)");
+                    f2.name = gw2022_app_hdc20_rsv(3);
                     f2.value = QString::number((b0 >> 5) & 0x7);
                     f2.rel_start = app_base + off; f2.rel_len = 1;
                     mg.children.append(f2);
@@ -3113,7 +3172,7 @@ static bool gw2022_app_hdc20_parse(QVector<MsduFieldNode>& out, const QByteArray
             // 表53: byte1 bit4 方向位(0=下行), bits5-7 保留
             {
                 MsduFieldNode r;
-                r.name = trl::L("保留 [3b](byte1 bit5-7)");
+                r.name = gw2022_app_hdc20_rsv(3);
                 r.value = QString::number(get_bits(b, 1, 5, 3));
                 r.rel_start = app_base + 1; r.rel_len = 1;
                 out.append(r);
@@ -3231,7 +3290,7 @@ static bool gw2022_app_hdc20_parse(QVector<MsduFieldNode>& out, const QByteArray
                         ((b0 >> 4) & 0x1) ? trl::L("模块") : trl::L("电表"));
                     f2.rel_start = app_base + off; f2.rel_len = 1;
                     mg.children.append(f2);
-                    f2.name = trl::L("保留 [3b](byte0 bit5-7)");
+                    f2.name = gw2022_app_hdc20_rsv(3);
                     f2.value = QString::number((b0 >> 5) & 0x7);
                     f2.rel_start = app_base + off; f2.rel_len = 1;
                     mg.children.append(f2);
@@ -4425,6 +4484,13 @@ MsduInfo GW_2022_MsduParser::parse(const QByteArray& body) {
         }
     } else if (static_cast<GW_2022_MsduType>(msdu_type) == GW_2022_MsduType::APPLICATION) {
         // ---- 应用层报文:APP_BASE(4B) ----
+        // APP_BASE 不足 4B(端口号 1B + 报文 ID 2B + 控制字 1B):与 MMe 同款守卫,不出字段树,
+        // 避免安全机制/回退等节点高亮指向载荷之外(get_bits 虽不越界读,但高亮元数据会越出 MSDU)
+        if (msdu_body.size() < 4) {
+            pa::warn("gw_2022:truncated", QStringLiteral("APP body %1B<4B").arg(msdu_body.size()));
+            out.summary = trl::L("应用报文 (截断)");
+            return out;
+        }
         // PacketID(16b) = 高 4bit 安全机制(HDC1.0-4.3 表2:0 明文 1 机密性 2 完整性 3 全面保护)
         // + 低 12bit 业务报文 ID;报文名称、按规约解析均按低 12bit 业务 ID。
         quint16 packet_id   = (quint16)get_bits(msdu_body, 1, 0, 16);
@@ -4448,7 +4514,7 @@ MsduInfo GW_2022_MsduParser::parse(const QByteArray& body) {
         for (auto& c : root.children) {
             if (c.name.startsWith(QStringLiteral("PacketID"))) {
                 c.value += QStringLiteral(" - %1").arg(packet_id_name(business_id));
-                // HDC1.0 表2 无、仅 HDC2.0 表2 有的 ID:按 2.0 解析,报文 ID 值后标记(只标记,不标红)
+                // HDC1.0-4.3 表2 无、仅 HDC2.0-4.3 表2 有的 ID:按 2.0 解析,报文 ID 值后标记(只标记,不标红)
                 if (gw2022_app_hdc20_only(business_id))
                     c.value += QStringLiteral(" %1").arg(trl::L("(HDC2.0 定义)"));
             } else if (c.name.startsWith(QStringLiteral("PortNum"))) {
@@ -4476,7 +4542,7 @@ MsduInfo GW_2022_MsduParser::parse(const QByteArray& body) {
         const bool event_pkt = business_id == static_cast<quint16>(GW_2022_AppBid::EVENT_REPORT);
         // HDC1.0-4.3 §5.2-§5.13 有格式定义的报文(gw2022_app_spec_port 非 0):按规约解析,非法字段标红并按规则
         // 局部 hex;仅「实际 < 报文头长度」与「安全机制非明文」整体回退原文 hex + 回退原因(用户 2026-12-11 规则)。
-        // HDC1.0 表2 无、仅 HDC2.0 表2 有的 ID(gw2022_app_hdc20_only):按 HDC2.0-4.3 解析并在 PacketID 标记 2.0;
+        // HDC1.0-4.3 表2 无、仅 HDC2.0-4.3 表2 有的 ID(gw2022_app_hdc20_only):按 HDC2.0-4.3 解析并在 PacketID 标记 2.0;
         // 其余 ID(0x0020/0x00A0/0x00A4/非标 ID/未定义 ID)保持原有载荷 hex 原文。
         if (gw2022_app_spec_port(business_id) != 0) {
             // 上/下行判定(无方向位的报文用):MSDU 原始源 TEI=1(CCO)⇒ 下行,原始目的 TEI=1 ⇒ 上行
@@ -4486,34 +4552,42 @@ MsduInfo GW_2022_MsduParser::parse(const QByteArray& body) {
             if (gw2022_app_spec_parse(spec, ctx, business_id, (int)get_bits(msdu_body, 0, 0, 8),
                                       sec_mode, tei_dir)) {
                 root.children += spec;
-                // 端口号与表2不符:APP 头 PortNum 字段标红写明原因(载荷结构由业务 ID 决定,照常解析)
-                if (!ctx.port_err.isEmpty())
-                    for (auto& pc : root.children)
-                        if (pc.name.startsWith(QStringLiteral("PortNum"))) {
-                            pc.severity = 3;
-                            pc.value += QStringLiteral(" (%1)").arg(ctx.port_err);
-                        }
             } else {
                 gw2022_app_spec_fallback(root.children, ctx.why, b, app_base, event_pkt);
             }
+            // 端口号与 HDC1.0-4.3 表2 不符:APP 头 PortNum 字段标红写明原因(解析成功与整体回退均标)
+            gw2022_app_spec_mark_port(root.children, ctx.port_err);
         } else if (gw2022_app_hdc20_only(business_id)) {
-            // HDC1.0 表2 无、仅 HDC2.0 表2 有的 ID:按 HDC2.0-4.3 解析(与 GW_2026 该 ID 当前口径对等,本地复制);
-            // 未按格式解析时补载荷原文 hex(同 GW_2026)
-            if (!gw2022_app_hdc20_parse(root.children, b, app_base, business_id)) {
-                MsduFieldNode raw;
-                raw.name = QStringLiteral("Payload");
-                raw.value = QString(b.toHex(' '));
-                raw.rel_start = app_base;
-                raw.rel_len   = msdu_body.size() - 4;
-                root.children.append(raw);
+            // HDC1.0-4.3 表2 无、仅 HDC2.0-4.3 表2 有的 ID:按 HDC2.0-4.3 解析(与 GW_2026 该 ID 当前口径对等,本地复制);
+            // 未按格式解析时补载荷原文 hex(同 GW_2026)。
+            // 与上方 HDC1.0 spec 路径同一规则(用户 2026-12-11):① 端口号须为 HDC2.0-4.3 表2 规定的 0x11
+            // (七个 ID 同端口),不符 ⇒ PortNum 标红写明原因,载荷照常解析;② 安全机制非明文 ⇒ 整体回退
+            // 「(回退为原文)」+ 载荷原文 hex(密文不按明文结构、方向位解析)。
+            const int port = (int)get_bits(msdu_body, 0, 0, 8);
+            if (port != 0x11)
+                gw2022_app_spec_mark_port(root.children,
+                    trl::L("报文端口号 0x%1 与 HDC2.0-4.3 表2 规定 0x%2 不符")
+                        .arg(port, 2, 16, QChar('0')).arg(0x11, 2, 16, QChar('0')));
+            if (sec_mode != 0) {
+                gw2022_app_spec_fallback(root.children, gw2022_app_spec_sec_why(sec_mode), b, app_base, false);
+            } else {
+                const int from = root.children.size();
+                if (!gw2022_app_hdc20_parse(root.children, b, app_base, business_id)) {
+                    MsduFieldNode raw;
+                    raw.name = QStringLiteral("Payload");
+                    raw.value = QString(b.toHex(' '));
+                    if (!b.isEmpty()) { raw.rel_start = app_base; raw.rel_len = int(b.size()); }   // 0 字节载荷不设高亮
+                    root.children.append(raw);
+                }
+                gw2022_app_hdc20_rsv_number(root.children, from);
             }
         } else {
-            // APP 载荷统一 hex 原文(0x0008 事件上报保留专属名)
+            // 其余 ID(0x0020/0x00A0/0x00A4/非标/未定义):APP 载荷统一 hex 原文。0x0008 事件上报已走上方
+            // spec 分支(整体回退时由 gw2022_app_spec_fallback 出「EventPacket Payload」),此处不会出现事件报文
             MsduFieldNode raw;
-            raw.name = event_pkt ? QStringLiteral("EventPacket Payload") : QStringLiteral("Payload");
+            raw.name = QStringLiteral("Payload");
             raw.value = QString(b.toHex(' '));
-            raw.rel_start = app_base;
-            raw.rel_len   = msdu_body.size() - 4;
+            if (!b.isEmpty()) { raw.rel_start = app_base; raw.rel_len = int(b.size()); }   // 0 字节载荷不设高亮
             root.children.append(raw);
         }
     } else if (static_cast<GW_2022_MsduType>(msdu_type) == GW_2022_MsduType::IP) {
@@ -4615,6 +4689,7 @@ struct I18nReg {
         trl::register_en("单跳 MSDU 类型 %1", "Simple MSDU type %1");
         trl::register_en("MSDU 截断(长度 %1 > 可用 %2)", "MSDU truncated (len %1 > avail %2)");
         trl::register_en("MMe (截断)", "MMe (truncated)");
+        trl::register_en("应用报文 (截断)", "Application Packet (truncated)");
         trl::register_en("应用报文 %1 (0x%2)", "APP %1 (0x%2)");
         trl::register_en("IP 报文", "IP Packet");
         trl::register_en("MSDU 类型 %1", "MSDUType %1");
@@ -4770,12 +4845,12 @@ struct I18nReg {
         trl::register_en("上电事件(位图)", "Power-On Event (Bitmap)");
         trl::register_en("停电事件(地址)", "Power-Off Event (Address)");
         trl::register_en("上电事件(地址)", "Power-On Event (Address)");
-        trl::register_en("事件数据长度 %1 字节，不足表30固定部分 3 字节", "Event Data Is %1 Bytes, Shorter than the Fixed Part of Table 30 (3 Bytes)");
+        trl::register_en("事件数据长度 %1 字节，不足 HDC1.0-4.3 表30 固定部分 3 字节", "Event Data Is %1 Bytes, Shorter than the Fixed Part of HDC1.0-4.3 Table 30 (3 Bytes)");
         trl::register_en("发生事件站点起始TEI", "Event Start TEI");
         trl::register_en("发生事件的节点位图", "Event Node Bitmap");
-        trl::register_en("事件数据长度 %1 字节，不足表31固定部分 3 字节", "Event Data Is %1 Bytes, Shorter than the Fixed Part of Table 31 (3 Bytes)");
+        trl::register_en("事件数据长度 %1 字节，不足 HDC1.0-4.3 表31 固定部分 3 字节", "Event Data Is %1 Bytes, Shorter than the Fixed Part of HDC1.0-4.3 Table 31 (3 Bytes)");
         trl::register_en("发生事件的电表个数", "Event Meter Count");
-        trl::register_en("电表个数 %1 与数据长度 %2 不符(表31 应为 3+7×个数)", "Meter Count %1 Does Not Match Data Length %2 (Table 31: 3+7×Count)");
+        trl::register_en("电表个数 %1 与数据长度 %2 不符(HDC1.0-4.3 表31 应为 3+7×个数)", "Meter Count %1 Does Not Match Data Length %2 (HDC1.0-4.3 Table 31: 3+7×Count)");
         trl::register_en("电表[%1]", "Meter[%1]");
         trl::register_en("电表地址", "Meter Address");
         trl::register_en("带电状态", "Power State");
@@ -4843,7 +4918,7 @@ struct I18nReg {
         trl::register_en("信息元素[%1]", "Info Element[%1]");
         trl::register_en("元素ID", "Element ID");
         trl::register_en("元素数据长度", "Element Data Length");
-        trl::register_en("信息元素 0x%1 数据长度 %2 与表43规定 %3 字节不符", "Info Element 0x%1 Data Length %2 Does Not Match Table 43 (%3 Bytes)");
+        trl::register_en("信息元素 0x%1 数据长度 %2 与 HDC1.0-4.3 表43 规定 %3 字节不符", "Info Element 0x%1 Data Length %2 Does Not Match HDC1.0-4.3 Table 43 (%3 Bytes)");
         trl::register_en("元素数据", "Element Data");
         trl::register_en("协议类型", "Protocol Type");
         trl::register_en("Q/GDW 10376.2—2019 协议", "Q/GDW 10376.2—2019 Protocol");
@@ -4880,8 +4955,8 @@ struct I18nReg {
         trl::register_en("台区特征信息告知", "Feature Info Notification");
         trl::register_en("台区判别结果查询", "Area Identification Query");
         trl::register_en("台区判别结果信息", "Area Identification Result");
-        trl::register_en("台区特征采集启动数据长度 %1 字节，表56 应为 8 字节", "Feature Collection Start Data Is %1 Bytes, Table 56 Requires 8 Bytes");
-        trl::register_en("台区判别结果信息数据长度 %1 字节，表61 应为 10 字节", "Area Identification Result Data Is %1 Bytes, Table 61 Requires 10 Bytes");
+        trl::register_en("台区特征采集启动数据长度 %1 字节，HDC1.0-4.3 表56 应为 8 字节", "Feature Collection Start Data Is %1 Bytes, HDC1.0-4.3 Table 56 Requires 8 Bytes");
+        trl::register_en("台区判别结果信息数据长度 %1 字节，HDC1.0-4.3 表61 应为 10 字节", "Area Identification Result Data Is %1 Bytes, HDC1.0-4.3 Table 61 Requires 10 Bytes");
         trl::register_en("起始NTB", "Start NTB");
         trl::register_en("采集周期 [秒]", "Collection Period [s]");
         trl::register_en("采集数量", "Collection Count");
@@ -4895,7 +4970,7 @@ struct I18nReg {
         trl::register_en("不是本台区", "Different Area");
         trl::register_en("正确隶属CCO地址", "Correct CCO Address");
         trl::register_en("采集类型 %1 数据域应为空，实际 %2 字节", "Collection Type %1 Requires Empty Data, Got %2 Bytes");
-        trl::register_en("台区特征信息告知数据长度 %1 字节，不足表57固定部分 8 字节", "Feature Notification Data Is %1 Bytes, Shorter than the Fixed Part of Table 57 (8 Bytes)");
+        trl::register_en("台区特征信息告知数据长度 %1 字节，不足 HDC1.0-4.3 表57 固定部分 8 字节", "Feature Notification Data Is %1 Bytes, Shorter than the Fixed Part of HDC1.0-4.3 Table 57 (8 Bytes)");
         trl::register_en("采集方式 [2b]", "Collection Mode [2b]");
         trl::register_en("下降沿采集", "Falling Edge");
         trl::register_en("上升沿采集", "Rising Edge");
@@ -4927,7 +5002,8 @@ struct I18nReg {
         trl::register_en("三相电表通信单元", "3-Phase Meter Comm Unit");
         trl::register_en("报文序号 [8b]", "Message Sequence [8b]");
         trl::register_en("安全机制为 %1(非明文)，载荷不按明文结构解析", "Security Mechanism %1 (Not Plaintext), Payload Not Parsed as Plaintext");
-        trl::register_en("报文端口号 0x%1 与表2规定 0x%2 不符", "Port Number 0x%1 Does Not Match Table 2 (0x%2)");
+        trl::register_en("报文端口号 0x%1 与 HDC1.0-4.3 表2 规定 0x%2 不符", "Port Number 0x%1 Does Not Match HDC1.0-4.3 Table 2 (0x%2)");
+        trl::register_en("报文端口号 0x%1 与 HDC2.0-4.3 表2 规定 0x%2 不符", "Port Number 0x%1 Does Not Match HDC2.0-4.3 Table 2 (0x%2)");
         trl::register_en("规约未定义该报文的上行格式", "Spec Defines No Uplink Format for This Message");
         trl::register_en("(回退为原文)", "(Raw Fallback)");
         trl::register_en("明文传输", "Plaintext Transmission");
@@ -4959,15 +5035,6 @@ struct I18nReg {
         trl::register_en("任务号%1", "Task Number %1");
         trl::register_en("任务类型 [1b]", "Task Type [1b]");
         trl::register_en("任务配置信息", "Task Config Info");
-        trl::register_en("保留 [1b](byte13 bit7)", "Reserved [1b] (byte13 bit7)");
-        trl::register_en("保留 [2b](byte1 bit6-7)", "Reserved [2b] (byte1 bit6-7)");
-        trl::register_en("保留 [2b](byte13 bit6-7)", "Reserved [2b] (byte13 bit6-7)");
-        trl::register_en("保留 [3b](byte0 bit5-7)", "Reserved [3b] (byte0 bit5-7)");
-        trl::register_en("保留 [3b](byte1 bit5-7)", "Reserved [3b] (byte1 bit5-7)");
-        trl::register_en("保留 [3b](byte6 bit5-7)", "Reserved [3b] (byte6 bit5-7)");
-        trl::register_en("保留 [4b](byte1 bit4-7)", "Reserved [4b] (byte1 bit4-7)");
-        trl::register_en("保留 [6b](byte13 bit2-7)", "Reserved [6b] (byte13 bit2-7)");
-        trl::register_en("保留 [8b](byte2)", "Reserved [8b] (byte2)");
         trl::register_en("全部任务", "All Tasks");
         trl::register_en("其他原因", "Other Reason");
         trl::register_en("其他表计", "Other Meter");
@@ -5000,7 +5067,7 @@ struct I18nReg {
         trl::register_en("上报温度 BCD 编码非法", "Invalid BCD in Reported Temperature");
         trl::register_en("发生事件站点地址", "Event Station Address");
         trl::register_en("上报温度", "Reported Temperature");
-        trl::register_en("温度越限事件数据长度 %1 字节，表14 应为 9 字节", "Over-Temperature Event Data Is %1 Bytes, Table 14 Requires 9 Bytes");
+        trl::register_en("温度越限事件数据长度 %1 字节，HDC2.0-4.3 表14 应为 9 字节", "Over-Temperature Event Data Is %1 Bytes, HDC2.0-4.3 Table 14 Requires 9 Bytes");
         trl::register_en("报警门限值 [BCD XXX.X ℃]", "Alarm Threshold [BCD XXX.X ℃]");
         trl::register_en("数据内容", "Data Content");
         trl::register_en("数据压缩标志 [3b]", "Data Compression Flag [3b]");
@@ -5030,7 +5097,7 @@ struct I18nReg {
         trl::register_en("目的地址", "Destination Address");
         trl::register_en("确认", "Confirmed");
         trl::register_en("确认位 [1b]", "Confirm Bit [1b]");
-        trl::register_en("确认报文(表16)", "Confirm Message (Table 16)");
+        trl::register_en("确认报文(HDC2.0-4.3 表16)", "Confirm Message (HDC2.0-4.3 Table 16)");
         trl::register_en("结果 [1b]", "Result [1b]");
         trl::register_en("聚合帧[%1]", "Aggregate Frame [%1]");
         trl::register_en("聚合帧数量", "Aggregate Frame Count");
