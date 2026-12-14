@@ -179,7 +179,7 @@ p_protocol_gw_gw2026_app_payload_probe() {   # HDC2.0-4.3 §5.2-§5.12 按规约
     local B="$D/build/gw2026_app_payload_probe"
     [ -x "$B" ] || B="$B.exe"
     (cd "$D" && run gw2026-app-payload 120 "$B" vectors.txt golden.txt golden_en.txt) \
-        && OUT="$LOGD/gw2026-app-payload.out" && has "RESULT: ALL PASS (811 checks)"
+        && OUT="$LOGD/gw2026-app-payload.out" && has "RESULT: ALL PASS (870 checks)"
 }
 p_protocol_gw_gw2022_app_payload_probe() {   # GW_2022 HDC1.0-4.3 §5.2-§5.13 按规约解析 + 非法字段标红/局部 hex + 645(含 645—1997)/698 转发帧校验 + 仅 HDC2.0 有的 ID 按 2.0 解析并标记(与 Lua 共用 golden)
     build protocol-gw/gw2022-app-payload-probe || return 1
@@ -187,7 +187,7 @@ p_protocol_gw_gw2022_app_payload_probe() {   # GW_2022 HDC1.0-4.3 §5.2-§5.13 �
     local B="$D/build/gw2022_app_payload_probe"
     [ -x "$B" ] || B="$B.exe"
     (cd "$D" && run gw2022-app-payload 120 "$B" vectors.txt golden.txt golden_en.txt) \
-        && OUT="$LOGD/gw2022-app-payload.out" && has "RESULT: ALL PASS (947 checks)"
+        && OUT="$LOGD/gw2022-app-payload.out" && has "RESULT: ALL PASS (1025 checks)"
 }
 
 # ---- protocol-nw ----
@@ -367,7 +367,7 @@ p_wireshark_lua_gw2022_app_payload_probe() {   # Lua gw2022_app_spec 与 C++ 同
 }
 p_wireshark_lua_gw2026_app_payload_probe() {   # Lua app_spec 与 C++ 同 golden(zh+en);CI 在 wireshark-lua-linux job 直跑 run.sh
     run gw2026-app-payload-lua 120 bash "$UT/wireshark-lua/gw2026-app-payload-probe/run.sh" \
-        && has "GW2026 APP PAYLOAD: ALL PASS (zh+en)" && count "RESULT: ALL PASS (945/945 pass)" 2
+        && has "GW2026 APP PAYLOAD: ALL PASS (zh+en)" && count "RESULT: ALL PASS (1010/1010 pass)" 2
 }
 p_wireshark_lua_lang_path_test() {   # Wireshark Lua 插件语言文件路径 + system_is_chinese(不需要 Wireshark)
     run lang-path 120 bash "$UT/wireshark-lua/lang-path-test/run.sh" && has "RESULT: ALL PASS (81/81 passed, 0 failures)"

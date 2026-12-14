@@ -23,6 +23,8 @@
 
 namespace meter_frame {
 
+/// "值 - 含义"
+inline QString vm(const QString& v, const QString& m) { return QStringLiteral("%1 - %2").arg(v, m); }
 inline QString hexb(int v) { return QStringLiteral("0x%1").arg(v, 2, 16, QChar('0')); }
 
 template <class Ctx>
@@ -35,14 +37,76 @@ void tree_trunc(QVector<MsduFieldNode>& fr, const Ctx& c, int off, int end, int 
     if (i >= 0) Ops::err(fr, i, trl::L("帧不完整：需要 %1 字节，实际 %2 字节").arg(need).arg(got));
 }
 
-/// 一帧 DL/T 645:p = 第一个 0x68,end = 数据区末(不含);返回帧末(不含)
+/// DL/T 645 功能码(控制码 C 的 D4-D0)名称。
+///   ver = 2007:DL/T 645—2007 表「控制码」D4-D0(03H 安全认证取自 645—2007 备案文件);
+///   ver = 1997:DL/T 645—1997 控制码 D4-D0;
+///   ver = 0(版本未知:自动识别 / GW_2026 保留规约类型):按 2007 表;2007 未定义而 1997 定义的取值注明 1997 含义。
+inline QString fc645_name(int fc, int ver) {
+    auto n07 = [](int f) -> QString {
+        switch (f) {
+        case 0x03: return trl::L("安全认证");
+        case 0x08: return trl::L("广播校时");
+        case 0x11: return trl::L("读数据");
+        case 0x12: return trl::L("读后续数据");
+        case 0x13: return trl::L("读通信地址");
+        case 0x14: return trl::L("写数据");
+        case 0x15: return trl::L("写通信地址");
+        case 0x16: return trl::L("冻结命令");
+        case 0x17: return trl::L("更改通信速率");
+        case 0x18: return trl::L("修改密码");
+        case 0x19: return trl::L("最大需量清零");
+        case 0x1A: return trl::L("电表清零");
+        case 0x1B: return trl::L("事件清零");
+        case 0x1C: return trl::L("跳合闸、报警、保电");
+        case 0x1D: return trl::L("多功能端子输出控制");
+        default: return QString();
+        }
+    };
+    auto n97 = [](int f) -> QString {
+        switch (f) {
+        case 0x01: return trl::L("读数据");
+        case 0x02: return trl::L("读后续数据");
+        case 0x03: return trl::L("重读数据");
+        case 0x04: return trl::L("写数据");
+        case 0x08: return trl::L("广播校时");
+        case 0x0A: return trl::L("写设备地址");
+        case 0x0C: return trl::L("更改通信速率");
+        case 0x0F: return trl::L("修改密码");
+        case 0x10: return trl::L("最大需量清零");
+        default: return QString();
+        }
+    };
+    QString m = (ver == 1997) ? n97(fc) : n07(fc);
+    if (m.isEmpty() && ver == 0 && !n97(fc).isEmpty()) m = trl::L("保留(DL/T 645—1997：%1)").arg(n97(fc));
+    if (m.isEmpty()) m = trl::L("保留");
+    return vm(hexb(fc), m);
+}
+/// 645 控制码 C 子字段(DL/T 645—2007 / —1997:D7 传送方向、D6 从站应答标志、D5 后续帧标志、D4-D0 功能码)
 template <class Ops, class Ctx>
-int tree_645(QVector<MsduFieldNode>& fr, const Ctx& c, int p, int end) {
+void tree_645_ctrl(QVector<MsduFieldNode>& fr, int ic, const Ctx& c, int off, int end, int ver) {
+    const int v = c.u8(off);
+    QVector<MsduFieldNode> k;
+    Ops::add(k, c, trl::L("传送方向 D7 [1b]"),
+             vm(QString::number((v >> 7) & 1), (v & 0x80) ? trl::L("从站发出的应答帧") : trl::L("主站发出的命令帧")),
+             off, 1, end);
+    Ops::add(k, c, trl::L("从站应答标志 D6 [1b]"),
+             vm(QString::number((v >> 6) & 1), (v & 0x40) ? trl::L("从站异常应答") : trl::L("从站正确应答")), off, 1, end);
+    Ops::add(k, c, trl::L("后续帧标志 D5 [1b]"),
+             vm(QString::number((v >> 5) & 1), (v & 0x20) ? trl::L("有后续数据帧") : trl::L("无后续数据帧")), off, 1, end);
+    Ops::add(k, c, trl::L("功能码 D4-D0 [5b]"), fc645_name(v & 0x1F, ver), off, 1, end);
+    if (ic >= 0) fr[ic].children = k;
+}
+
+/// 一帧 DL/T 645:p = 第一个 0x68,end = 数据区末(不含);ver = 645 版本(2007/1997/0 未知,只影响功能码名称);
+/// 返回帧末(不含)
+template <class Ops, class Ctx>
+int tree_645(QVector<MsduFieldNode>& fr, const Ctx& c, int p, int end, int ver = 0) {
     Ops::add(fr, c, trl::L("起始符"), hexb(0x68), p, 1, end);
     Ops::add(fr, c, trl::L("地址域 A0-A5"), Ops::rhex(c, p + 1, 6), p + 1, 6, end);
     Ops::add(fr, c, trl::L("起始符"), hexb(0x68), p + 7, 1, end);
     if (p + 10 > end) { tree_trunc<Ops>(fr, c, p + 8, end, 12, end - p); return end; }
-    Ops::add(fr, c, trl::L("控制码 C"), hexb(c.u8(p + 8)), p + 8, 1, end);
+    const int icc = Ops::add(fr, c, trl::L("控制码 C"), hexb(c.u8(p + 8)), p + 8, 1, end);
+    tree_645_ctrl<Ops>(fr, icc, c, p + 8, end, ver);
     const int L = c.u8(p + 9);
     const int il = Ops::add(fr, c, trl::L("数据长度 L"), QString::number(L), p + 9, 1, end);
     const int rem = end - (p + 10);   // L 之后的字节(应 = L + CS + 结束符)
@@ -67,25 +131,102 @@ int tree_645(QVector<MsduFieldNode>& fr, const Ctx& c, int p, int end) {
     return p + 12 + L;
 }
 
+/// DL/T 698.45—2017 帧头(起始符 → 客户机地址 CA)共用部分的输出结果
+struct Head698 {
+    int il = -1;     ///< 长度域 L 节点下标
+    int hcs = -1;    ///< HCS 偏移;帧头不完整(已输出「帧不完整」)为 -1
+    bool ok = true;  ///< 帧头内保留位/地址合法性无标红
+};
+/// 698 帧头:起始符、长度域 L、控制域 C、地址域 A(AF + SA + CA),各位按 DL/T 698.45—2017 拆子字段:
+///   L(2B 小端):bit0-13 长度(68 与 16 之外的字节数)、bit14 单位(0 字节 / 1 千字节)、bit15 保留(应为 0,否则标红);
+///   C:bit7 DIR(0 客户机发出 / 1 服务器发出)、bit6 PRM(1 客户机发起 / 0 服务器发起)、bit5 分帧标志、
+///      bit4 保留、bit3 扰码标志 SC、bit0-2 功能码(1 链路管理 / 3 用户数据 / 其他保留);
+///   AF:bit0-3 地址长度-1、bit4 逻辑地址、bit5 扩展逻辑地址标志(1 ⇒ SA 首字节为扩展逻辑地址,单独显示)、
+///      bit6-7 地址类型(0 单地址 / 1 通配地址 / 2 组地址 / 3 广播地址)。
+/// end = 本帧字节末(不含);last = 0x16 所在字节(L 与实际不符的帧头-only 路径传 -1,只受 end 约束)。
+template <class Ops, class Ctx>
+Head698 tree_698_head(QVector<MsduFieldNode>& fr, const Ctx& c, int p, int end, int last) {
+    Head698 r;
+    Ops::add(fr, c, trl::L("起始符"), hexb(0x68), p, 1, end);
+    const int lraw = c.u8(p + 1) | (c.u8(p + 2) << 8);
+    int rsv = 0;
+    r.il = Ops::add(fr, c, trl::L("长度域 L"), (lraw & 0x4000)
+                 ? QStringLiteral("%1 KB").arg(lraw & 0x3FFF) : trl::L("%1 字节").arg(lraw & 0x3FFF), p + 1, 2, end);
+    {
+        QVector<MsduFieldNode> k;
+        Ops::add(k, c, trl::L("长度 [14b]"), QString::number(lraw & 0x3FFF), p + 1, 2, end);
+        Ops::add(k, c, trl::L("长度单位 [1b]"),
+                 vm(QString::number((lraw >> 14) & 1), (lraw & 0x4000) ? trl::L("千字节") : trl::L("字节")), p + 2, 1, end);
+        const int ir = Ops::add(k, c, QStringLiteral("RSV%1 [1b]").arg(rsv++), QString::number((lraw >> 15) & 1),
+                                p + 2, 1, end);
+        if (lraw & 0x8000) { Ops::err(k, ir, trl::L("保留位应为 0")); r.ok = false; }
+        if (r.il >= 0) fr[r.il].children = k;
+    }
+    if (last >= 0 && p + 5 > last) { tree_trunc<Ops>(fr, c, p + 3, end, 12, end - p); return r; }
+    const int cv = c.u8(p + 3);
+    const int ic = Ops::add(fr, c, trl::L("控制域 C"), hexb(cv), p + 3, 1, end);
+    {
+        QVector<MsduFieldNode> k;
+        const int o = p + 3;
+        Ops::add(k, c, trl::L("传输方向位 DIR [1b]"),
+                 vm(QString::number((cv >> 7) & 1), (cv & 0x80) ? trl::L("服务器发出") : trl::L("客户机发出")), o, 1, end);
+        Ops::add(k, c, trl::L("启动标志位 PRM [1b]"),
+                 vm(QString::number((cv >> 6) & 1), (cv & 0x40) ? trl::L("客户机发起") : trl::L("服务器发起")), o, 1, end);
+        Ops::add(k, c, trl::L("分帧标志位 [1b]"),
+                 vm(QString::number((cv >> 5) & 1), (cv & 0x20) ? trl::L("APDU 片段") : trl::L("完整 APDU")), o, 1, end);
+        Ops::add(k, c, QStringLiteral("RSV%1 [1b]").arg(rsv++), QString::number((cv >> 4) & 1), o, 1, end);
+        Ops::add(k, c, trl::L("扰码标志位 SC [1b]"),
+                 vm(QString::number((cv >> 3) & 1), (cv & 0x08) ? trl::L("扰码") : trl::L("不扰码")), o, 1, end);
+        const int fn = cv & 0x07;
+        Ops::add(k, c, trl::L("功能码 [3b]"),
+                 vm(QString::number(fn), fn == 1 ? trl::L("链路管理") : fn == 3 ? trl::L("用户数据") : trl::L("保留")),
+                 o, 1, end);
+        if (ic >= 0) fr[ic].children = k;
+    }
+    const int af = c.u8(p + 4);
+    const int alen = (af & 0x0F) + 1;
+    const bool ext = (af & 0x20) != 0;
+    const int iaf = Ops::add(fr, c, trl::L("地址特征 AF"), hexb(af), p + 4, 1, end);
+    int iext = -1;
+    {
+        QVector<MsduFieldNode> k;
+        const int o = p + 4;
+        Ops::add(k, c, trl::L("地址长度 [4b]"), trl::L("%1 - 服务器地址 %2 字节").arg(af & 0x0F).arg(alen), o, 1, end);
+        Ops::add(k, c, trl::L("逻辑地址 [1b]"), QString::number((af >> 4) & 1), o, 1, end);
+        iext = Ops::add(k, c, trl::L("扩展逻辑地址标志 [1b]"),
+                        vm(QString::number((af >> 5) & 1), ext ? trl::L("有扩展逻辑地址") : trl::L("无扩展逻辑地址")),
+                        o, 1, end);
+        const int at = (af >> 6) & 3;
+        Ops::add(k, c, trl::L("地址类型 [2b]"),
+                 vm(QString::number(at), at == 0 ? trl::L("单地址") : at == 1 ? trl::L("通配地址")
+                                         : at == 2 ? trl::L("组地址") : trl::L("广播地址")), o, 1, end);
+        if (ext && alen < 2) { Ops::err(k, iext, trl::L("地址长度 %1 字节，容不下扩展逻辑地址与服务器地址").arg(alen)); r.ok = false; }
+        if (iaf >= 0) fr[iaf].children = k;
+    }
+    const int hcs = p + 6 + alen;
+    if (hcs + 2 > end || (last >= 0 && hcs + 4 > last)) {
+        tree_trunc<Ops>(fr, c, p + 5, end, 12 + alen - 1, end - p);
+        return r;
+    }
+    if (ext && alen >= 2) {
+        Ops::add(fr, c, trl::L("扩展逻辑地址"), QString::number(c.u8(p + 5)), p + 5, 1, end);
+        Ops::add(fr, c, trl::L("服务器地址 SA"), Ops::rhex(c, p + 6, alen - 1), p + 6, alen - 1, end);
+    } else {
+        Ops::add(fr, c, trl::L("服务器地址 SA"), Ops::rhex(c, p + 5, alen), p + 5, alen, end);
+    }
+    Ops::add(fr, c, trl::L("客户机地址 CA"), hexb(c.u8(p + 5 + alen)), p + 5 + alen, 1, end);
+    r.hcs = hcs;
+    return r;
+}
+
 /// 一帧 DL/T 698.45:p = 0x68,last = 0x16 所在字节(find698_last 已确认);返回帧末(不含)
 template <class Ops, class Ctx>
 int tree_698(QVector<MsduFieldNode>& fr, const Ctx& c, int p, int last) {
     const int end = last + 1;
-    Ops::add(fr, c, trl::L("起始符"), hexb(0x68), p, 1, end);
-    const int lraw = c.u8(p + 1) | (c.u8(p + 2) << 8);
-    Ops::add(fr, c, trl::L("长度域 L"), (lraw & 0x4000)
-                 ? QStringLiteral("%1 KB").arg(lraw & 0x3FFF) : trl::L("%1 字节").arg(lraw & 0x3FFF), p + 1, 2, end);
-    if (p + 5 > last) { tree_trunc<Ops>(fr, c, p + 3, end, 12, end - p); return end; }
-    Ops::add(fr, c, trl::L("控制域 C"), hexb(c.u8(p + 3)), p + 3, 1, end);
-    const int af = c.u8(p + 4);
-    const int alen = (af & 0x0F) + 1;
-    Ops::add(fr, c, trl::L("地址特征 AF"), hexb(af) + trl::L(" (地址类型 %1，逻辑地址 %2，地址长度 %3)")
-                 .arg((af >> 6) & 3).arg((af >> 4) & 3).arg(alen), p + 4, 1, end);
-    const int hcs = p + 6 + alen;
-    if (hcs + 4 > last) { tree_trunc<Ops>(fr, c, p + 5, end, 12 + alen - 1, end - p); return end; }
-    Ops::add(fr, c, trl::L("服务器地址 SA"), Ops::rhex(c, p + 5, alen), p + 5, alen, end);
-    Ops::add(fr, c, trl::L("客户机地址 CA"), hexb(c.u8(p + 5 + alen)), p + 5 + alen, 1, end);
-    bool ok = true;
+    const Head698 h = tree_698_head<Ops>(fr, c, p, end, last);
+    if (h.hcs < 0) return end;
+    const int hcs = h.hcs;
+    bool ok = h.ok;
     const quint8* d = bytes(c);
     const int hrx = c.u8(hcs) | (c.u8(hcs + 1) << 8);
     const int hcalc = fcs16_698(d, c.n, p + 1, hcs - (p + 1));
@@ -109,6 +250,21 @@ int tree_698(QVector<MsduFieldNode>& fr, const Ctx& c, int p, int last) {
     return end;
 }
 
+/// 声明 698、起始符 0x68 与 HCS 正确,但长度域 L 指向数据之外或所指字节不是 0x16(hdr698_hcs 已确认):
+/// 帧头照常拆字段,L 标红「长度域 L 与实际不符」,HCS 之后到 end 的字节作「未解析数据」hex。返回 end。
+template <class Ops, class Ctx>
+int tree_698_badlen(QVector<MsduFieldNode>& fr, const Ctx& c, int p, int end) {
+    const Head698 h = tree_698_head<Ops>(fr, c, p, end, -1);
+    const int lraw = c.u8(p + 1) | (c.u8(p + 2) << 8);
+    const int flen = (lraw & 0x3FFF) * ((lraw & 0x4000) ? 1024 : 1);
+    if (h.il >= 0)
+        Ops::err(fr, h.il, trl::L("长度域 L 与实际不符：按 L 帧长 %1 字节，实际剩余 %2 字节").arg(flen + 2).arg(end - p));
+    if (h.hcs < 0) return end;
+    Ops::add(fr, c, trl::L("帧头校验 HCS"), Ops::hexnum(c.u8(h.hcs) | (c.u8(h.hcs + 1) << 8), 4), h.hcs, 2, end);
+    Ops::tail(fr, c, Ops::unparsed(), h.hcs + 2, end);
+    return end;
+}
+
 inline QString kind_name(MeterFrameKind k) {
     switch (k) {
     case MeterFrameKind::Dlt645: return QStringLiteral("DL/T 645");
@@ -119,8 +275,6 @@ inline QString kind_name(MeterFrameKind k) {
     default: return QString();
     }
 }
-/// "值 - 含义"
-inline QString vm(const QString& v, const QString& m) { return QStringLiteral("%1 - %2").arg(v, m); }
 
 // ================= Modbus RTU =================
 inline QString modbus_fc_name(int fc) {
@@ -455,11 +609,12 @@ int tree_wrapper(QVector<MsduFieldNode>& fr, const Ctx& c, int q, int flen) {
 
 /// 转发数据 [off, end) 识别并出字段树,字段挂到 kids。
 ///   want = Dlt645/Dlt698:按声明规约校验;out[ip] 为规约类型节点,识别结果与声明不符/无法识别时标红;
+///   ver645 = 645 版本(2007 / 1997 / 0 未知),只决定控制码功能码名称(fc645_name);
 ///   want = None:自动识别(透明传输/保留/0x0041 报文内容)——识别出则先挂「识别为 X」节点(不标红),
 ///          帧后不识别的字节为「帧后多余字节」(不标红);一帧都识别不出则什么都不加(只保留原 hex)。
 template <class Ops, class Ctx>
 void tree_decode(QVector<MsduFieldNode>& kids, QVector<MsduFieldNode>& out, int ip, const Ctx& c,
-                 MeterFrameKind want, int off, int end) {
+                 MeterFrameKind want, int off, int end, int ver645 = 0) {
     const bool autod = want == MeterFrameKind::None;
     const QString decl = kind_name(want);
     const quint8* d = bytes(c);
@@ -492,8 +647,10 @@ void tree_decode(QVector<MsduFieldNode>& kids, QVector<MsduFieldNode>& out, int 
         if (k > 0) Ops::add(fr, c, trl::L("前导 FE×%1").arg(k), Ops::hex(c, p, k), p, k, end);
         int fe = end;
         switch (h.kind) {
-        case MeterFrameKind::Dlt645: fe = tree_645<Ops>(fr, c, h.start, end); break;
-        case MeterFrameKind::Dlt698: fe = tree_698<Ops>(fr, c, h.start, h.last); break;
+        case MeterFrameKind::Dlt645: fe = tree_645<Ops>(fr, c, h.start, end, ver645); break;
+        case MeterFrameKind::Dlt698:
+            fe = h.bad_len ? tree_698_badlen<Ops>(fr, c, h.start, end) : tree_698<Ops>(fr, c, h.start, h.last);
+            break;
         case MeterFrameKind::Modbus: fe = tree_modbus<Ops>(fr, c, h.start, h.flen); break;
         case MeterFrameKind::Dlms: fe = tree_hdlc<Ops>(fr, c, h.start, h.last); break;
         case MeterFrameKind::DlmsWrapper: fe = tree_wrapper<Ops>(fr, c, h.start, h.flen); break;
@@ -600,6 +757,68 @@ inline void register_i18n() {
     trl::register_en("数据长度", "Data Length");
     trl::register_en("识别为 %1", "Detected as %1");
     trl::register_en("帧后多余字节", "Trailing Extra Bytes");
+    trl::register_en("安全认证", "Security Authentication");
+    trl::register_en("广播校时", "Broadcast Time Sync");
+    trl::register_en("读数据", "Read Data");
+    trl::register_en("读后续数据", "Read Follow-Up Data");
+    trl::register_en("读通信地址", "Read Communication Address");
+    trl::register_en("写数据", "Write Data");
+    trl::register_en("写通信地址", "Write Communication Address");
+    trl::register_en("冻结命令", "Freeze Command");
+    trl::register_en("更改通信速率", "Change Baud Rate");
+    trl::register_en("修改密码", "Change Password");
+    trl::register_en("最大需量清零", "Clear Maximum Demand");
+    trl::register_en("电表清零", "Clear Meter");
+    trl::register_en("事件清零", "Clear Events");
+    trl::register_en("跳合闸、报警、保电", "Trip/Close, Alarm, Power Hold");
+    trl::register_en("多功能端子输出控制", "Multi-Function Terminal Output Control");
+    trl::register_en("重读数据", "Re-Read Data");
+    trl::register_en("写设备地址", "Write Device Address");
+    trl::register_en("保留(DL/T 645—1997：%1)", "Reserved (DL/T 645-1997: %1)");
+    trl::register_en("传送方向 D7 [1b]", "Transfer Direction D7 [1b]");
+    trl::register_en("从站发出的应答帧", "Response Frame from Slave");
+    trl::register_en("主站发出的命令帧", "Command Frame from Master");
+    trl::register_en("从站应答标志 D6 [1b]", "Slave Response Flag D6 [1b]");
+    trl::register_en("从站异常应答", "Slave Abnormal Response");
+    trl::register_en("从站正确应答", "Slave Normal Response");
+    trl::register_en("后续帧标志 D5 [1b]", "Follow-Up Frame Flag D5 [1b]");
+    trl::register_en("有后续数据帧", "Follow-Up Data Frame Present");
+    trl::register_en("无后续数据帧", "No Follow-Up Data Frame");
+    trl::register_en("功能码 D4-D0 [5b]", "Function Code D4-D0 [5b]");
+    trl::register_en("长度 [14b]", "Length [14b]");
+    trl::register_en("长度单位 [1b]", "Length Unit [1b]");
+    trl::register_en("千字节", "Kilobytes");
+    trl::register_en("字节", "Bytes");
+    trl::register_en("保留位应为 0", "Reserved Bit Must Be 0");
+    trl::register_en("传输方向位 DIR [1b]", "Direction Bit DIR [1b]");
+    trl::register_en("服务器发出", "Sent by Server");
+    trl::register_en("客户机发出", "Sent by Client");
+    trl::register_en("启动标志位 PRM [1b]", "Initiator Flag PRM [1b]");
+    trl::register_en("客户机发起", "Initiated by Client");
+    trl::register_en("服务器发起", "Initiated by Server");
+    trl::register_en("分帧标志位 [1b]", "Fragmentation Flag [1b]");
+    trl::register_en("APDU 片段", "APDU Fragment");
+    trl::register_en("完整 APDU", "Complete APDU");
+    trl::register_en("扰码标志位 SC [1b]", "Scrambling Flag SC [1b]");
+    trl::register_en("扰码", "Scrambled");
+    trl::register_en("不扰码", "Not Scrambled");
+    trl::register_en("功能码 [3b]", "Function Code [3b]");
+    trl::register_en("链路管理", "Link Management");
+    trl::register_en("用户数据", "User Data");
+    trl::register_en("地址长度 [4b]", "Address Length [4b]");
+    trl::register_en("%1 - 服务器地址 %2 字节", "%1 - Server Address %2 Bytes");
+    trl::register_en("逻辑地址 [1b]", "Logical Address [1b]");
+    trl::register_en("扩展逻辑地址标志 [1b]", "Extended Logical Address Flag [1b]");
+    trl::register_en("有扩展逻辑地址", "Extended Logical Address Present");
+    trl::register_en("无扩展逻辑地址", "No Extended Logical Address");
+    trl::register_en("地址类型 [2b]", "Address Type [2b]");
+    trl::register_en("单地址", "Single Address");
+    trl::register_en("通配地址", "Wildcard Address");
+    trl::register_en("组地址", "Group Address");
+    trl::register_en("广播地址", "Broadcast Address");
+    trl::register_en("地址长度 %1 字节，容不下扩展逻辑地址与服务器地址", "Address Length %1 Bytes Cannot Hold Extended Logical Address and Server Address");
+    trl::register_en("扩展逻辑地址", "Extended Logical Address");
+    trl::register_en("长度域 L 与实际不符：按 L 帧长 %1 字节，实际剩余 %2 字节", "Length Field L Does Not Match: L Gives a %1-Byte Frame, %2 Bytes Remain");
 }
 
 }  // namespace meter_frame

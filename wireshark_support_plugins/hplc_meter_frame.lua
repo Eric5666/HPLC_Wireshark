@@ -23,7 +23,8 @@
       M.detect(u8, p, e, want, follow, strict)
                                            识别一帧 ⇒ kind, fe, start, last, flen
                                            (want = NONE ⇒ 自动识别:透明传输/保留/0x0041 报文内容)
-      M.decode(A, T, kids, out, ip, c, want, off, e)
+      M.decode(A, T, kids, out, ip, c, want, off, e, ver645)
+                                           ver645 = 645 版本(2007/1997/nil 未知,只影响控制码功能码名称);
                                            按解析器节点助手 A(add/err/tail/hex/rhex/hexnum/hexb/num/req/
                                            dlen_why/fmt/unparsed/extra_name/u8)与双语函数 T 出字段树
 
@@ -83,6 +84,17 @@ function M.find698_last(u8, p, e, need_hcs)
     if hcs + 4 > last then return -1 end
     if u8(hcs) + u8(hcs + 1) * 256 ~= M.fcs16_698(u8, p + 1, hcs - (p + 1)) then return -1 end
     return last
+end
+
+-- 698 帧头 HCS 校验(不看 L):0x68 + AF 地址长度下帧头完整且 HCS 正确 ⇒ HCS 偏移,否则 -1
+-- (声明 698 但 L 指向数据之外 / 所指字节不是 0x16 时,帧头可信 ⇒ 报 L 与实际不符,而非整帧无法识别)
+function M.hdr698_hcs(u8, p, e)
+    if p + 5 > e or u8(p) ~= 0x68 then return -1 end
+    local alen = u8(p + 4) % 16 + 1
+    local hcs = p + 6 + alen
+    if hcs + 2 > e then return -1 end
+    if u8(hcs) + u8(hcs + 1) * 256 ~= M.fcs16_698(u8, p + 1, hcs - (p + 1)) then return -1 end
+    return hcs
 end
 
 local function be16(u8, off) return u8(off) * 256 + u8(off + 1) end
@@ -206,7 +218,8 @@ end
 --   want = DLT645/DLT698(声明路径):首帧原 645/698 顺序,都不像再试 DLMS HDLC → wrapper → Modbus;
 --   want = NONE(自动识别):698(HCS+FCS)→ 645(CS/结束符)→ DLMS HDLC → wrapper → Modbus;
 --   follow = true 为后续帧,只认 want(strict = 自动识别时 645/698 仍须完整校验)。
--- 返回 kind, fe(前导 FE 个数), start(帧首), last(698 结束符 / HDLC 结束标志,其他 -1), flen(Modbus/wrapper 帧长)
+-- 返回 kind, fe(前导 FE 个数), start(帧首), last(698 结束符 / HDLC 结束标志,其他 -1), flen(Modbus/wrapper 帧长),
+--      bad_len(仅声明 698 首帧:L 与实际不符但帧头 + HCS 正确;其余 nil)
 function M.detect(u8, p, e, want, follow, strict)
     local k = M.fe_count(u8, p, e)
     local q = p + k
@@ -234,7 +247,11 @@ function M.detect(u8, p, e, want, follow, strict)
             if want == M.DLT698 then
                 last = M.find698_last(u8, q, e, true)
                 if last < 0 then last = M.find698_last(u8, q, e, false) end
-                if last >= 0 then kind = M.DLT698 end
+                if last >= 0 then kind = M.DLT698
+                elseif M.hdr698_hcs(u8, q, e) >= 0 then
+                    -- L 与实际不符但帧头 + HCS 正确(HCS 也错 ⇒ 仍判无法识别):第 6 返回值 bad_len = true
+                    return M.DLT698, k, q, -1, 0, true
+                end
             end
             if kind == M.NONE then
                 last = M.find698_last(u8, q, e, true)
@@ -262,12 +279,58 @@ local function trunc(A, T, fr, c, off, e, need, got)
     end
 end
 
-local function f645(A, T, u8, fr, c, p, e)
+-- DL/T 645 功能码(控制码 C 的 D4-D0)名称(与 C++ fc645_name 同口径):
+--   ver = 2007:645—2007(03H 安全认证取自备案文件);1997:645—1997;0 = 版本未知,按 2007,
+--   2007 未定义而 1997 定义的取值注明 1997 含义
+local FC645_07 = {
+    [0x03] = { "安全认证", "Security Authentication" }, [0x08] = { "广播校时", "Broadcast Time Sync" },
+    [0x11] = { "读数据", "Read Data" }, [0x12] = { "读后续数据", "Read Follow-Up Data" },
+    [0x13] = { "读通信地址", "Read Communication Address" }, [0x14] = { "写数据", "Write Data" },
+    [0x15] = { "写通信地址", "Write Communication Address" }, [0x16] = { "冻结命令", "Freeze Command" },
+    [0x17] = { "更改通信速率", "Change Baud Rate" }, [0x18] = { "修改密码", "Change Password" },
+    [0x19] = { "最大需量清零", "Clear Maximum Demand" }, [0x1A] = { "电表清零", "Clear Meter" },
+    [0x1B] = { "事件清零", "Clear Events" }, [0x1C] = { "跳合闸、报警、保电", "Trip/Close, Alarm, Power Hold" },
+    [0x1D] = { "多功能端子输出控制", "Multi-Function Terminal Output Control" },
+}
+local FC645_97 = {
+    [0x01] = { "读数据", "Read Data" }, [0x02] = { "读后续数据", "Read Follow-Up Data" },
+    [0x03] = { "重读数据", "Re-Read Data" }, [0x04] = { "写数据", "Write Data" },
+    [0x08] = { "广播校时", "Broadcast Time Sync" }, [0x0A] = { "写设备地址", "Write Device Address" },
+    [0x0C] = { "更改通信速率", "Change Baud Rate" }, [0x0F] = { "修改密码", "Change Password" },
+    [0x10] = { "最大需量清零", "Clear Maximum Demand" },
+}
+local function vm(v, m) return v .. " - " .. m end
+function M.fc645_name(A, T, fc, ver)
+    local t   -- 不用 a and b or c:1997 表无此码(nil)时不得落到 2007 表
+    if ver == 1997 then t = FC645_97[fc] else t = FC645_07[fc] end
+    local m
+    if t then m = T(t[1], t[2])
+    elseif ver == 0 and FC645_97[fc] then
+        m = string.format(T("保留(DL/T 645—1997：%s)", "Reserved (DL/T 645-1997: %s)"), T(FC645_97[fc][1], FC645_97[fc][2]))
+    else m = T("保留", "Reserved") end
+    return vm(A.hexb(fc), m)
+end
+local function bit(v, b) return math.floor(v / 2 ^ b) % 2 end
+local function f645_ctrl(A, T, u8, fr, ic, c, off, e, ver)
+    local v = u8(off)
+    local k = {}
+    A.add(k, c, T("传送方向 D7 [1b]", "Transfer Direction D7 [1b]"), vm(A.num(bit(v, 7)), bit(v, 7) == 1
+        and T("从站发出的应答帧", "Response Frame from Slave") or T("主站发出的命令帧", "Command Frame from Master")), off, 1, e)
+    A.add(k, c, T("从站应答标志 D6 [1b]", "Slave Response Flag D6 [1b]"), vm(A.num(bit(v, 6)), bit(v, 6) == 1
+        and T("从站异常应答", "Slave Abnormal Response") or T("从站正确应答", "Slave Normal Response")), off, 1, e)
+    A.add(k, c, T("后续帧标志 D5 [1b]", "Follow-Up Frame Flag D5 [1b]"), vm(A.num(bit(v, 5)), bit(v, 5) == 1
+        and T("有后续数据帧", "Follow-Up Data Frame Present") or T("无后续数据帧", "No Follow-Up Data Frame")), off, 1, e)
+    A.add(k, c, T("功能码 D4-D0 [5b]", "Function Code D4-D0 [5b]"), M.fc645_name(A, T, v % 32, ver), off, 1, e)
+    if ic then fr[ic].kids = k end
+end
+
+local function f645(A, T, u8, fr, c, p, e, ver)
     A.add(fr, c, T("起始符", "Start Byte"), A.hexb(0x68), p, 1, e)
     A.add(fr, c, T("地址域 A0-A5", "Address A0-A5"), A.rhex(c, p + 1, 6), p + 1, 6, e)
     A.add(fr, c, T("起始符", "Start Byte"), A.hexb(0x68), p + 7, 1, e)
     if p + 10 > e then trunc(A, T, fr, c, p + 8, e, 12, e - p); return e end
-    A.add(fr, c, T("控制码 C", "Control Code C"), A.hexb(u8(p + 8)), p + 8, 1, e)
+    local icc = A.add(fr, c, T("控制码 C", "Control Code C"), A.hexb(u8(p + 8)), p + 8, 1, e)
+    f645_ctrl(A, T, u8, fr, icc, c, p + 8, e, ver or 0)
     local L = u8(p + 9)
     local il = A.add(fr, c, T("数据长度 L", "Data Length L"), A.num(L), p + 9, 1, e)
     local rem = e - (p + 10)
@@ -292,26 +355,91 @@ local function f645(A, T, u8, fr, c, p, e)
     return p + 12 + L
 end
 
-local function f698(A, T, u8, fr, c, p, last)
-    local e = last + 1
+-- 698 帧头(起始符 → CA),L/C/AF 按 DL/T 698.45—2017 拆子字段(与 C++ tree_698_head 同口径);
+-- last = 0x16 所在字节(L 不符的帧头-only 路径传 -1)。返回 il(L 节点), hcs(帧头不完整为 nil), ok
+local function f698_head(A, T, u8, fr, c, p, e, last)
+    local ok = true
     A.add(fr, c, T("起始符", "Start Byte"), A.hexb(0x68), p, 1, e)
     local lraw = u8(p + 1) + u8(p + 2) * 256
     local lv
-    if math.floor(lraw / 16384) % 2 == 1 then lv = string.format("%d KB", lraw % 16384)
+    if bit(lraw, 14) == 1 then lv = string.format("%d KB", lraw % 16384)
     else lv = string.format(T("%d 字节", "%d Bytes"), lraw % 16384) end
-    A.add(fr, c, T("长度域 L", "Length Field L"), lv, p + 1, 2, e)
-    if p + 5 > last then trunc(A, T, fr, c, p + 3, e, 12, e - p); return e end
-    A.add(fr, c, T("控制域 C", "Control Field C"), A.hexb(u8(p + 3)), p + 3, 1, e)
+    local rsv = 0
+    local il = A.add(fr, c, T("长度域 L", "Length Field L"), lv, p + 1, 2, e)
+    do
+        local k = {}
+        A.add(k, c, T("长度 [14b]", "Length [14b]"), A.num(lraw % 16384), p + 1, 2, e)
+        A.add(k, c, T("长度单位 [1b]", "Length Unit [1b]"), vm(A.num(bit(lraw, 14)), bit(lraw, 14) == 1
+            and T("千字节", "Kilobytes") or T("字节", "Bytes")), p + 2, 1, e)
+        local ir = A.add(k, c, string.format("RSV%d [1b]", rsv), A.num(bit(lraw, 15)), p + 2, 1, e)
+        rsv = rsv + 1
+        if bit(lraw, 15) == 1 then A.err(k, ir, T("保留位应为 0", "Reserved Bit Must Be 0")); ok = false end
+        fr[il].kids = k
+    end
+    if last >= 0 and p + 5 > last then trunc(A, T, fr, c, p + 3, e, 12, e - p); return il, nil, ok end
+    local cv = u8(p + 3)
+    local ic = A.add(fr, c, T("控制域 C", "Control Field C"), A.hexb(cv), p + 3, 1, e)
+    do
+        local k, o = {}, p + 3
+        A.add(k, c, T("传输方向位 DIR [1b]", "Direction Bit DIR [1b]"), vm(A.num(bit(cv, 7)), bit(cv, 7) == 1
+            and T("服务器发出", "Sent by Server") or T("客户机发出", "Sent by Client")), o, 1, e)
+        A.add(k, c, T("启动标志位 PRM [1b]", "Initiator Flag PRM [1b]"), vm(A.num(bit(cv, 6)), bit(cv, 6) == 1
+            and T("客户机发起", "Initiated by Client") or T("服务器发起", "Initiated by Server")), o, 1, e)
+        A.add(k, c, T("分帧标志位 [1b]", "Fragmentation Flag [1b]"), vm(A.num(bit(cv, 5)), bit(cv, 5) == 1
+            and T("APDU 片段", "APDU Fragment") or T("完整 APDU", "Complete APDU")), o, 1, e)
+        A.add(k, c, string.format("RSV%d [1b]", rsv), A.num(bit(cv, 4)), o, 1, e)
+        rsv = rsv + 1
+        A.add(k, c, T("扰码标志位 SC [1b]", "Scrambling Flag SC [1b]"), vm(A.num(bit(cv, 3)), bit(cv, 3) == 1
+            and T("扰码", "Scrambled") or T("不扰码", "Not Scrambled")), o, 1, e)
+        local fn = cv % 8
+        local fm
+        if fn == 1 then fm = T("链路管理", "Link Management")
+        elseif fn == 3 then fm = T("用户数据", "User Data")
+        else fm = T("保留", "Reserved") end
+        A.add(k, c, T("功能码 [3b]", "Function Code [3b]"), vm(A.num(fn), fm), o, 1, e)
+        fr[ic].kids = k
+    end
     local af = u8(p + 4)
     local alen = af % 16 + 1
-    A.add(fr, c, T("地址特征 AF", "Address Flag AF"), A.hexb(af) .. string.format(
-        T(" (地址类型 %d，逻辑地址 %d，地址长度 %d)", " (Address Type %d, Logical Address %d, Address Length %d)"),
-        math.floor(af / 64) % 4, math.floor(af / 16) % 4, alen), p + 4, 1, e)
+    local ext = bit(af, 5) == 1
+    local iaf = A.add(fr, c, T("地址特征 AF", "Address Flag AF"), A.hexb(af), p + 4, 1, e)
+    do
+        local k, o = {}, p + 4
+        A.add(k, c, T("地址长度 [4b]", "Address Length [4b]"),
+            string.format(T("%d - 服务器地址 %d 字节", "%d - Server Address %d Bytes"), af % 16, alen), o, 1, e)
+        A.add(k, c, T("逻辑地址 [1b]", "Logical Address [1b]"), A.num(bit(af, 4)), o, 1, e)
+        local iext = A.add(k, c, T("扩展逻辑地址标志 [1b]", "Extended Logical Address Flag [1b]"), vm(A.num(bit(af, 5)), ext
+            and T("有扩展逻辑地址", "Extended Logical Address Present") or T("无扩展逻辑地址", "No Extended Logical Address")), o, 1, e)
+        local at = math.floor(af / 64) % 4
+        local an = ({ [0] = T("单地址", "Single Address"), T("通配地址", "Wildcard Address"),
+                      T("组地址", "Group Address"), T("广播地址", "Broadcast Address") })[at]
+        A.add(k, c, T("地址类型 [2b]", "Address Type [2b]"), vm(A.num(at), an), o, 1, e)
+        if ext and alen < 2 then
+            A.err(k, iext, string.format(T("地址长度 %d 字节，容不下扩展逻辑地址与服务器地址",
+                "Address Length %d Bytes Cannot Hold Extended Logical Address and Server Address"), alen))
+            ok = false
+        end
+        fr[iaf].kids = k
+    end
     local hcs = p + 6 + alen
-    if hcs + 4 > last then trunc(A, T, fr, c, p + 5, e, 12 + alen - 1, e - p); return e end
-    A.add(fr, c, T("服务器地址 SA", "Server Address SA"), A.rhex(c, p + 5, alen), p + 5, alen, e)
+    if hcs + 2 > e or (last >= 0 and hcs + 4 > last) then
+        trunc(A, T, fr, c, p + 5, e, 12 + alen - 1, e - p)
+        return il, nil, ok
+    end
+    if ext and alen >= 2 then
+        A.add(fr, c, T("扩展逻辑地址", "Extended Logical Address"), A.num(u8(p + 5)), p + 5, 1, e)
+        A.add(fr, c, T("服务器地址 SA", "Server Address SA"), A.rhex(c, p + 6, alen - 1), p + 6, alen - 1, e)
+    else
+        A.add(fr, c, T("服务器地址 SA", "Server Address SA"), A.rhex(c, p + 5, alen), p + 5, alen, e)
+    end
     A.add(fr, c, T("客户机地址 CA", "Client Address CA"), A.hexb(u8(p + 5 + alen)), p + 5 + alen, 1, e)
-    local ok = true
+    return il, hcs, ok
+end
+
+local function f698(A, T, u8, fr, c, p, last)
+    local e = last + 1
+    local _, hcs, ok = f698_head(A, T, u8, fr, c, p, e, last)
+    if not hcs then return e end
     local hrx = u8(hcs) + u8(hcs + 1) * 256
     local hcalc = M.fcs16_698(u8, p + 1, hcs - (p + 1))
     local ih = A.add(fr, c, T("帧头校验 HCS", "Header Check HCS"), A.hexnum(hrx, 4), hcs, 2, e)
@@ -335,7 +463,18 @@ local function f698(A, T, u8, fr, c, p, last)
     return e
 end
 
-local function vm(v, m) return v .. " - " .. m end
+-- 声明 698、0x68 + HCS 正确但 L 与实际不符:帧头照常拆字段,L 标红,HCS 之后到 e 为「未解析数据」(与 C++ tree_698_badlen 同口径)
+local function f698_badlen(A, T, u8, fr, c, p, e)
+    local il, hcs = f698_head(A, T, u8, fr, c, p, e, -1)
+    local lraw = u8(p + 1) + u8(p + 2) * 256
+    local flen = (lraw % 16384) * ((bit(lraw, 14) == 1) and 1024 or 1)
+    A.err(fr, il, string.format(T("长度域 L 与实际不符：按 L 帧长 %d 字节，实际剩余 %d 字节",
+        "Length Field L Does Not Match: L Gives a %d-Byte Frame, %d Bytes Remain"), flen + 2, e - p))
+    if not hcs then return e end
+    A.add(fr, c, T("帧头校验 HCS", "Header Check HCS"), A.hexnum(u8(hcs) + u8(hcs + 1) * 256, 4), hcs, 2, e)
+    A.tail(fr, c, A.unparsed(), hcs + 2, e)
+    return e
+end
 
 -- ---------------- Modbus RTU ----------------
 local function modbus_fc_name(T, fc)
@@ -633,7 +772,7 @@ end
 --   want = DLT645/DLT698:按声明规约校验;out[ip] 为规约类型节点,不符/无法识别时标红;
 --   want = NONE:自动识别 —— 识别出则先挂「识别为 X」(不标红),帧后不识别字节为「帧后多余字节」(不标红);
 --          一帧都识别不出则不加任何节点。
-function M.decode(A, T, kids, out, ip, c, want, off, e)
+function M.decode(A, T, kids, out, ip, c, want, off, e, ver645)
     local u8 = function(o) return A.u8(c, o) end
     local autod = want == M.NONE
     local decl = M.kind_name(want)
@@ -641,7 +780,7 @@ function M.decode(A, T, kids, out, ip, c, want, off, e)
     local frames, spans = {}, {}
     while p < e do
         local follow = kind ~= M.NONE
-        local fk, k, q, last, flen = M.detect(u8, p, e, follow and kind or want, follow, autod)
+        local fk, k, q, last, flen, bad_len = M.detect(u8, p, e, follow and kind or want, follow, autod)
         if not follow then
             if fk == M.NONE then
                 if not autod then
@@ -665,7 +804,8 @@ function M.decode(A, T, kids, out, ip, c, want, off, e)
         local fr = {}
         if k > 0 then A.add(fr, c, string.format(T("前导 FE×%d", "Preamble FE×%d"), k), A.hex(c, p, k), p, k, e) end
         local fe = e
-        if fk == M.DLT645 then fe = f645(A, T, u8, fr, c, q, e)
+        if fk == M.DLT645 then fe = f645(A, T, u8, fr, c, q, e, ver645 or 0)
+        elseif fk == M.DLT698 and bad_len then fe = f698_badlen(A, T, u8, fr, c, q, e)
         elseif fk == M.DLT698 then fe = f698(A, T, u8, fr, c, q, last)
         elseif fk == M.MODBUS then fe = fmodbus(A, T, u8, fr, c, q, flen)
         elseif fk == M.DLMS then fe = fhdlc(A, T, u8, fr, c, q, last)

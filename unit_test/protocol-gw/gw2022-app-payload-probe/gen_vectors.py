@@ -417,6 +417,40 @@ add("ok:0x0041 透传 自动识别 Modbus 10 请求", 0x0041, 0x11, 5, 1, [0, 0x
 add("ok:0x0041 透传 无法识别(只出 hex 不标红)", 0x0041, 0x11, 5, 1, [0, 0x01] + le(9600, 4) + [0] * 4 + le(4, 2) + [0xAA, 0xBB, 0xCC, 0xDD])
 
 
+# ---- DL/T 698.45—2017 L/C/AF 位定义 + 645 控制码 C 解码(公共模块 meter_frame,2026-12-13 规约修正)----
+def f698x(ctrl, sa, apdu, af, lflags=0, ldelta=0, hcs_delta=0, fcs_delta=0):
+    """f698 的可控版:af 直接给出;L = (长度 + ldelta) | lflags(bit14 单位 / bit15 保留);HCS/FCS 按改后的字节现算"""
+    ln = 2 + 1 + 1 + len(sa) + 1 + 2 + len(apdu) + 2
+    head = le(((ln + ldelta) & 0x3FFF) | lflags, 2) + [ctrl, af] + sa + [ca698]
+    hcs = (fcs16(head) + hcs_delta) & 0xFFFF
+    body = head + le(hcs, 2) + apdu
+    fcs = (fcs16(body) + fcs_delta) & 0xFFFF
+    return [0x68] + body + le(fcs, 2) + [0x16]
+
+
+ca698 = 0x10
+SA6 = [0x01, 0x02, 0x03, 0x04, 0x05, 0x06]
+APDU698 = [0x05, 0x01, 0x00, 0x40, 0x01, 0x02, 0x00, 0x00]
+# AF = 0xF5:地址长度 6、逻辑地址 1、扩展逻辑地址标志 1(SA 首字节 0x02 为扩展逻辑地址)、地址类型 3 广播
+mf_fwd("ok:0x0006 698 控制域 0xE9 + AF 扩展逻辑地址 广播地址", 3,
+       f698x(0xE9, [0x02, 0x11, 0x22, 0x33, 0x44, 0x55], APDU698, 0xF5))
+mf_fwd("ok:0x0006 698 控制域 0x81 服务器上报 链路管理 + AF 组地址", 3, f698x(0x81, SA6, APDU698, 0x85))
+mf_fwd("bad:0x0006 698 长度域 bit15 保留位为 1", 3, f698x(0x43, SA6, APDU698, 0x05, lflags=0x8000))
+mf_fwd("bad:0x0006 698 L 大于实际 HCS 正确(长度域 L 与实际不符)", 3, f698x(0x43, SA6, APDU698, 0x05, ldelta=5))
+_f = f698x(0x43, SA6, APDU698, 0x05, ldelta=-3)
+assert _f[1 + ((_f[1] | (_f[2] << 8)) & 0x3FFF)] != 0x16
+mf_fwd("bad:0x0006 698 L 所指非 16 HCS 正确(长度域 L 与实际不符)", 3, _f)
+mf_fwd("bad:0x0006 698 长度单位千字节 L 超出实际 HCS 正确", 3, f698x(0x43, SA6, APDU698, 0x05, lflags=0x4000))
+mf_fwd("bad:0x0006 698 L 与 HCS 均错(实际帧结构无法识别)", 3, f698x(0x43, SA6, APDU698, 0x05, ldelta=5, hcs_delta=1))
+mf_fwd("bad:0x0006 698 L 错 HCS 正确 带FE×2", 3, [0xFE, 0xFE] + f698x(0x43, SA6, APDU698, 0x05, ldelta=7))
+mf_fwd("ok:0x0006 透明传输 698 L 错 HCS 正确(自动识别严格,不识别)", 0, f698x(0x43, SA6, APDU698, 0x05, ldelta=5))
+mf_fwd("ok:0x0006 645 控制码 0xB1 读数据应答 有后续帧", 2, f645(ADDR, 0xB1, [0x33, 0x33, 0x34, 0x33, 0x45, 0x67]))
+mf_fwd("ok:0x0006 645 控制码 0xD4 写数据 从站异常应答", 2, f645(ADDR, 0xD4, [0x35]))
+mf_fwd("ok:0x0006 645 控制码 0x1F 功能码保留", 2, f645(ADDR, 0x1F, []))
+mf_fwd("ok:0x0006 645—1997 控制码 0x81 读数据应答(按 1997 功能码)", 1, f645(ADDR, 0x81, [0x43, 0xC3, 0x55]))
+mf_fwd("ok:0x0006 645—1997 控制码 0x11(1997 未定义,保留)", 1, f645(ADDR, 0x11, [0x43, 0xC3]))
+
+
 print("# gw2022-app-payload-probe 测试向量(gen_vectors.py 生成,勿手改)")
 print("# 标签|PacketID|端口|原始源TEI|原始目的TEI|crc|应用层载荷hex")
 for t in V:

@@ -1293,7 +1293,9 @@ function gw2022_app_spec.fwd(kids, out, ip, c, proto, off, e)
     -- 规约类型 1(645—1997)/2(645—2007)帧结构相同,均期望 645 结构
     local want = MF.NONE
     if proto == 3 then want = MF.DLT698 elseif declared then want = MF.DLT645 end
-    MF.decode(A, T, kids, out, ip, c, want, off, e)
+    -- 645 控制码功能码名称按声明版本(规约类型 1 = DL/T 645—1997、2 = DL/T 645—2007;其余版本未知 = 0)
+    local ver645 = (proto == 1) and 1997 or ((proto == 2) and 2007 or 0)
+    MF.decode(A, T, kids, out, ip, c, want, off, e, ver645)
 end
 function gw2022_app_spec.body(out, c, il, ip, proto, name, off, declared)
     local A = gw2022_app_spec

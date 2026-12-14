@@ -1599,7 +1599,8 @@ function app_spec.fwd(kids, out, ip, c, proto, off, e)
     end
     local want = MF.NONE
     if proto == 3 then want = MF.DLT698 elseif declared then want = MF.DLT645 end
-    MF.decode(A, T, kids, out, ip, c, want, off, e)
+    -- 645 控制码功能码名称:规约类型 2 = DL/T 645—2007;其余(透明/保留/自动识别)版本未知 = 0
+    MF.decode(A, T, kids, out, ip, c, want, off, e, (proto == 2) and 2007 or 0)
 end
 function app_spec.body(out, c, il, ip, proto, name, off, declared)
     local A = app_spec

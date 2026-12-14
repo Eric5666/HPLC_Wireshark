@@ -16,7 +16,11 @@
 ///            · 645:两个 0x68、L 与实际一致、CS = 第一个 0x68 至 CS 前字节和 mod 256、结束符 0x16;
 ///              DL/T 645-1997 与 -2007 帧结构相同,一并支持;可连续多帧,逐帧解析为「第N帧」;
 ///            · 698:L 与实际一致、HCS/FCS = CRC-16/PPP(低字节在前)、结束符 0x16;
-///              地址域 SA 首字节 AF:bit0-3 = 地址长度-1、bit4-5 逻辑地址、bit6-7 地址类型;
+///              L/C/AF 各位按 DL/T 698.45—2017 拆子字段(见 meter_frame_tree.h tree_698_head);
+///              声明 698 而 L 指向数据之外或所指字节不是 0x16:若起始符 0x68 且 HCS 正确 ⇒ 仍按 698 出帧头,
+///              L 标红「长度域 L 与实际不符」、其余 hex(bad_len);HCS 也错 ⇒ 维持「实际帧结构无法识别」。
+///              自动识别(透明传输/0x0041)维持严格规则:HCS + FCS 都正确才认(用户确认)。
+///            · 645 控制码 C:D7 传送方向、D6 从站应答标志、D5 后续帧标志、D4-D0 功能码(645—2007 / —1997 名称);
 ///            · 通过 ⇒ 帧字段 + 「校验结果 = 校验正确」;失败字段标红写明原因(如「CS 计算值 0x5A，帧中 0x5B」)。
 ///          声明 645/698 而首帧都不像时,再依次试 DLMS HDLC(起止 0x7E + HCS/FCS 至少一个正确)→
 ///          DLMS wrapper(版本 1 + 长度恰好)→ Modbus RTU(CRC-16/MODBUS 必须正确)(用户 2026-12-13 裁定)。
@@ -77,6 +81,17 @@ inline int find698_last(const quint8* d, int n, int p, int end, bool need_hcs) {
     if (hcs + 4 > last) return -1;
     if ((u8(d, n, hcs) | (u8(d, n, hcs + 1) << 8)) != fcs16_698(d, n, p + 1, hcs - (p + 1))) return -1;
     return last;
+}
+
+/// 698 帧头 HCS 校验(不看 L):起始符 0x68 + AF 给出的地址长度下帧头完整且 HCS 正确 ⇒ 返回 HCS 偏移,否则 -1。
+/// 用于「声明 698 但长度域 L 指向数据之外 / 所指字节不是 0x16」的判定:帧头可信 ⇒ 报 L 与实际不符(而非整帧无法识别)。
+inline int hdr698_hcs(const quint8* d, int n, int p, int end) {
+    if (p + 5 > end || u8(d, n, p) != 0x68) return -1;
+    const int alen = (u8(d, n, p + 4) & 0x0F) + 1;
+    const int hcs = p + 6 + alen;
+    if (hcs + 2 > end) return -1;
+    if ((u8(d, n, hcs) | (u8(d, n, hcs + 1) << 8)) != fcs16_698(d, n, p + 1, hcs - (p + 1))) return -1;
+    return hcs;
 }
 
 /// 大端 16 位
@@ -215,6 +230,7 @@ struct MeterFrameHit {
     int start = -1;
     int last = -1;
     int flen = 0;
+    bool bad_len = false;   ///< Dlt698 且 L 与实际不符(仅帧头 + HCS 可信;仅声明 698 的首帧)
 };
 
 /// 在 q 处按指定规约识别(new kinds:Dlms/DlmsWrapper/Modbus);成功填 h 返回 true
@@ -271,6 +287,11 @@ inline MeterFrameHit detect_meter_frame(const quint8* d, int n, int p, int end, 
         if (want == MeterFrameKind::Dlt645 && is645(d, n, q, end)) h.kind = MeterFrameKind::Dlt645;
         else if (want == MeterFrameKind::Dlt698 && (last = find698_last(d, n, q, end, true)) >= 0) h.kind = MeterFrameKind::Dlt698;
         else if (want == MeterFrameKind::Dlt698 && (last = find698_last(d, n, q, end, false)) >= 0) h.kind = MeterFrameKind::Dlt698;
+        else if (want == MeterFrameKind::Dlt698 && hdr698_hcs(d, n, q, end) >= 0) {
+            h.kind = MeterFrameKind::Dlt698;   // L 与实际不符但帧头 + HCS 正确(HCS 也错 ⇒ 仍判无法识别)
+            h.bad_len = true;
+            return h;
+        }
         else if ((last = find698_last(d, n, q, end, true)) >= 0) h.kind = MeterFrameKind::Dlt698;
         else if (is645(d, n, q, end)) h.kind = MeterFrameKind::Dlt645;
         if (h.kind != MeterFrameKind::None) {

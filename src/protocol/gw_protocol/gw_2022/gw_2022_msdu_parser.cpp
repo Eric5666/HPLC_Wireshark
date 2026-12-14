@@ -1291,7 +1291,9 @@ static void gw2022_app_fwd_decode(QVector<MsduFieldNode>& kids, QVector<MsduFiel
         : (proto == 1 || proto == 2) ? meter_frame::MeterFrameKind::Dlt645 : meter_frame::MeterFrameKind::None;
     // 透明传输/保留(及 0x0041 报文内容,proto = -1):want = None ⇒ 自动识别(用户 2026-12-13 20:02 裁定),
     // 识别出挂「识别为 X」+ 完整字段;识别不出不加节点、不标红(只保留原 hex)
-    meter_frame::tree_decode<Gw2022MeterFrameOps>(kids, out, ip, c, want, off, end);
+    // 645 控制码功能码名称按声明版本(规约类型 1 = DL/T 645—1997、2 = DL/T 645—2007;其余版本未知 = 0)
+    const int ver645 = proto == 1 ? 1997 : proto == 2 ? 2007 : 0;
+    meter_frame::tree_decode<Gw2022MeterFrameOps>(kids, out, ip, c, want, off, end, ver645);
 }
 /// 长度字段声明的数据体:il = 长度字段节点,ip = 规约类型节点(-1 = 无规约类型,只出 hex)。
 /// 声明 > 实际 ⇒ 按实际剩余 hex、长度字段标红;声明 < 实际 ⇒ 按声明解析 + 「多余字节」、长度字段标红。
@@ -4682,7 +4684,6 @@ struct I18nReg {
         trl::register_en("%1 字节", "%1 Bytes");
         trl::register_en("控制域 C", "Control Field C");
         trl::register_en("地址特征 AF", "Address Flag AF");
-        trl::register_en(" (地址类型 %1，逻辑地址 %2，地址长度 %3)", " (Address Type %1, Logical Address %2, Address Length %3)");
         trl::register_en("服务器地址 SA", "Server Address SA");
         trl::register_en("客户机地址 CA", "Client Address CA");
         trl::register_en("帧头校验 HCS", "Header Check HCS");
