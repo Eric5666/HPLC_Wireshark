@@ -18,7 +18,7 @@
 用例：
 
 1. 单元（每例 fork 子进程解码；非 ASan 构建子进程 `RLIMIT_AS=1 GiB`，让旧代码的巨额 reserve 以 `bad_alloc` 显形）：
-   完整往返逐字段相等；64 层 / 10000 节点接受，65 层 / 10001 节点拒绝；1 MiB 内 5 万层嵌套拒绝；
+   完整往返逐字段相等（含 `MsduFieldNode.severity` 0-3 档，wire v9 起随 IPC 往返，且单节点线上末字节即 severity）；64 层 / 10000 节点接受，65 层 / 10001 节点拒绝；1 MiB 内 5 万层嵌套拒绝；
    13 个容器计数改成 `0xFFFFFFFD` / `0x100000` 拒绝；`ParseFilter.nid_list` 计数；任意截断拒绝。
 2. 端到端：探针把自己复制成 `bplc-plugin-host` 充当恶意宿主（对每个 ParseRequest 原样回插件目录里的
    `response.bin`），`PluginManager` 真实收包：合法响应照常；巨大计数 / 深嵌套 / 10001 节点 / 截断 ⇒

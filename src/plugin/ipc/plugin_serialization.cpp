@@ -74,7 +74,7 @@ void read_u16_pairs(QDataStream& in, QVector<QPair<quint16, quint16>>& c) {
 }
 
 // 字段树单元素最小线上字节:name(4) + value(4) + 子节点计数(4) + 其余定长字段
-constexpr quint32 kMinFieldNodeBytes = 4 + 4 + 4 + 4 + 4;           // + rel_start + rel_len
+constexpr quint32 kMinFieldNodeBytes = 4 + 4 + 4 + 4 + 4 + 1;       // + rel_start + rel_len + severity(wire v9)
 constexpr quint32 kMinDissectFieldBytes = 4 + 4 + 4 + 4 + 1 + 4;    // + start + len + severity
 
 struct TreeBudget { int nodes = 0; };
@@ -94,7 +94,7 @@ void read_field_node(QDataStream& in, MsduFieldNode& n, int depth, TreeBudget& b
     in >> n.name >> n.value;
     read_seq(in, n.children, kMinFieldNodeBytes,
              [&](QDataStream& s, MsduFieldNode& c) { read_field_node(s, c, depth + 1, b); });
-    in >> n.rel_start >> n.rel_len;
+    in >> n.rel_start >> n.rel_len >> n.severity;   // severity:wire v9(与盘块 v22 同因)
 }
 
 void read_field_tree(QDataStream& in, QVector<MsduFieldNode>& tree) {
@@ -237,7 +237,7 @@ QDataStream& operator>>(QDataStream& in, MpduInfo& m) {
 
 // ---- MsduFieldNode (递归) ----
 QDataStream& operator<<(QDataStream& out, const MsduFieldNode& n) {
-    out << n.name << n.value << n.children << n.rel_start << n.rel_len;
+    out << n.name << n.value << n.children << n.rel_start << n.rel_len << n.severity;   // severity:wire v9
     return out;
 }
 QDataStream& operator>>(QDataStream& in, MsduFieldNode& n) {
