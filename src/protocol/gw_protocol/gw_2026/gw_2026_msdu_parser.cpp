@@ -598,6 +598,8 @@ static void add_truncated_node(QVector<MsduFieldNode>& parent, const QString& no
 static void add_hdr_len_anomaly(QVector<MsduFieldNode>& out, int hlen, int expect);
 
 // 确认/否认报文体(HDC2.0-4.3 表16):方向位(1,4,1) 确认位(1,5,1) 保留(1,6,2) + 报文序号(2,0,16)。
+// 图21 画有 16b 选项字而表16 无(与 HDC1.0 图21/表34 同一矛盾),以字段说明表16 为准,不解析选项字;
+// 见 docs/protocol_doc/gw/HDC1.0/第4_3部分应用层_笔误勘误.md。
 // 0x0020 确认/否认本体,以及 0x0005(§5.15.2)、0x00E6(§5.17.2)的上行确认共用。调用方保证 b.size() >= 4。
 static void add_confirm_body(QVector<MsduFieldNode>& out, const QByteArray& b, int app_base) {
     add_dir_bit_node(out, b, app_base);
@@ -1861,6 +1863,8 @@ static bool app_spec_reg_start_stop(QVector<MsduFieldNode>& out, AppSpecCtx& c, 
 // ---- 0x0030-0x0036 升级(HDC2.0-4.3 表17-26)----
 // 报文头长度表中未写数值,按「报文头(除数据域外)」= 该表固定字段的字节数:
 // 表17=20 表18=8 表19=12 表20=12 表21=12 表22=4 表23=8 表24=12 表25=8。
+// 表24 题名原文误作「开始升级上行报文数据字段说明」,按图29 上下文应为「查询站点升级状态上行报文数据字段说明」
+// (HDC1.0 表45 同错,见 docs/protocol_doc/gw/HDC1.0/第4_3部分应用层_笔误勘误.md)。
 static int app_spec_upg_id(QVector<MsduFieldNode>& out, const AppSpecCtx& c, int off) {
     return app_spec_add(out, c, trl::L("升级ID"), app_spec_hexnum(c.bits(off, 0, 32), 8), off, 4);
 }
@@ -1916,7 +1920,8 @@ static bool app_spec_upg_data(QVector<MsduFieldNode>& out, AppSpecCtx& c) {   //
     return true;
 }
 static bool app_spec_upg_status(QVector<MsduFieldNode>& out, AppSpecCtx& c, int tei_dir) {
-    // 表20 下行 / 表24 上行:两向报文头均为 12B 且无方向位,按 MSDU 原始源/目的 TEI 判定
+    // 表20 下行 / 表24 上行(查询站点升级状态上行;表24 题名原文误作「开始升级上行…」):两向报文头均为 12B
+    // 且无方向位,按 MSDU 原始源/目的 TEI 判定
     const int h = app_spec_head(out, c, 12);
     if (h < 0) return false;
     if (tei_dir < 0) return app_spec_dir_bad(out, c, QString(), app_spec_no_dir(), 1);

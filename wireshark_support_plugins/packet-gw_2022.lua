@@ -1076,6 +1076,8 @@ end
 -- 按规约解析的应用层报文(HDC1.0-4.3,Q/GDW 12087.43—2020 §5.2-§5.13)
 -- 覆盖 0x0001-0x0004/0x0006/0x0008/0x0011-0x0013/0x0030-0x0036/0x0040/0x0041/0x00A1-0x00A3
 -- (HDC1.0-4.3 表2 中有格式定义的报文;0x00A0/0x00A4 正文无格式、0x0020 保持原逻辑 ⇒ 仍为载荷 hex;
+-- 0x0020:图21 画有 16b 选项字而表34 无,以表34 为准;表34 题名原文误作「抄表下行报文格式说明」应为「确认/否认报文格式说明」,
+-- 见 docs/protocol_doc/gw/HDC1.0/第4_3部分应用层_笔误勘误.md;
 -- 1.0 表2 无、仅 HDC2.0 表2 有的 0x0005/0x00E2/0x00E3/0x00E5-0x00E8 按 2.0 解析并标记,见 gw2022_app_spec.hdc20)。
 -- GW_2022 本地独立实现(不调用 packet-gw_2026.lua,协议解耦)。
 -- 与 C++ gw_2022_msdu_parser.cpp gw2022_app_spec_* / gw2022_app_fwd_* 逐字段同口径(用户 2026-12-11 18:11 细化规则):
@@ -1593,6 +1595,8 @@ function gw2022_app_spec.reg_start_stop(out, c, start)
 end
 
 -- 0x0030-0x0036 升级(HDC1.0-4.3 表37-47)
+-- 勘误(docs/protocol_doc/gw/HDC1.0/第4_3部分应用层_笔误勘误.md):表41 试运行时间字节号原文 8-12 → 8-11;
+-- §5.9.1.6 报文ID「0x033」→ 0x0033;表44 前文「下行」→「上行」;表45 题名「开始升级上行…」→「查询站点升级状态上行…」。
 function gw2022_app_spec.upg_id(out, c, off)
     return gw2022_app_spec.add(out, c, T("升级ID", "Upgrade ID"), gw2022_app_spec.hexnum(gw2022_app_spec.bits(c, off, 0, 32), 8), off, 4)
 end
@@ -1600,7 +1604,7 @@ function gw2022_app_spec.upg_start(out, c)
     local A = gw2022_app_spec
     local h, hlen = A.head_var(out, c, { 8, 20 })
     if h <= 0 then return h == 0 end
-    if hlen == 8 then
+    if hlen == 8 then   -- 表44 上行(表前文字原文误作「…下行…如表44所示」,按 §5.9.2 上行及表44 题名更正)
         A.rsv(out, c, 1, 4, 4)
         A.rsv(out, c, 2, 0, 8)
         local rc = A.u8(c, 3)
@@ -1633,6 +1637,8 @@ function gw2022_app_spec.upg_stop(out, c)
     if h == 0 then A.tail(out, c, A.unparsed(), 8) else A.extra(out, c, 8) end
     return true
 end
+-- 表39(0x0033 同 §5.9.1.6;该节报文ID原文笔误「0x033」,按表2 / HDC2.0 §5.8.1.6 更正为 0x0033 =
+-- 传输文件数据(单播转本地广播);原文句中名称写「单播」与表2 矛盾,按表2)
 function gw2022_app_spec.upg_data(out, c)
     local A = gw2022_app_spec
     local h = A.head(out, c, 12)
@@ -1646,6 +1652,8 @@ function gw2022_app_spec.upg_data(out, c)
     A.body(out, c, il, nil, 0, T("数据块", "Data Block"), 12, sz)
     return true
 end
+-- 表40 下行 / 表45 上行(表45 题名原文误作「开始升级上行报文数据字段说明」,按图29 上下文更正为
+-- 「查询站点升级状态上行报文数据字段说明」):两向报文头均为 12B 且无方向位,按 MSDU 原始源/目的 TEI 判定
 function gw2022_app_spec.upg_status(out, c, tei_dir)
     local A = gw2022_app_spec
     local h = A.head(out, c, 12)
@@ -1668,12 +1676,14 @@ function gw2022_app_spec.upg_status(out, c, tei_dir)
     A.add(out, c, T("起始块号", "Start Block Number"), A.num(A.bits(c, 4, 0, 32)), 4, 4)
     A.upg_id(out, c, 8)
     if h == 0 then A.tail(out, c, A.unparsed(), 12); return true end
+    -- 表45(查询站点升级状态上行)/ §5.9.2.4.5:位图从第 0 比特起按有效块数计,字节数 = ⌈有效块数/8⌉
     local bm = math.floor((n + 7) / 8)
     if not A.count(out, c, ic, n, 12, bm, T("位图", "Bitmap")) then return true end
     if bm > 0 then A.add(out, c, T("位图", "Bitmap"), A.hex(c, 12, bm), 12, bm) end
     A.tail(out, c, A.extra_name(), 12 + bm)
     return true
 end
+-- 表41,仅下行(试运行时间字节号原文笔误 8-12,按比特位 0-31 / 32 比特及 HDC2.0 表21 更正为 8-11)
 function gw2022_app_spec.upg_exec(out, c)
     local A = gw2022_app_spec
     local h = A.head(out, c, 12)

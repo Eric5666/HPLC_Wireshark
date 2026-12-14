@@ -1094,7 +1094,8 @@ static void add_truncated_node(QVector<MsduFieldNode>& parent, const QString& no
 // ================= 按规约解析的应用层报文(HDC1.0-4.3,Q/GDW 12087.43—2020 §5.2-§5.13) =================
 // 覆盖 0x0001-0x0004/0x0006/0x0008/0x0011-0x0013/0x0030-0x0036/0x0040/0x0041/0x00A1-0x00A3
 // (HDC1.0-4.3 表2 中有格式定义的报文;0x00A0/0x00A4 表2 有 ID 但正文无格式 ⇒ 仍为 hex;
-//  0x0020 确认/否认保持原有 hex 不变;0x0005/0x00E2/0x00E3/0x00E5-0x00E8 不在 HDC1.0-4.3 表2 中,
+//  0x0020 确认/否认保持原有 hex 不变(图21 画有 16b 选项字而表34 无,以表34 为准;表34 题名原文误作
+//  「抄表下行报文格式说明」,按上下文应为「确认/否认报文格式说明」,见 docs/protocol_doc/gw/HDC1.0/第4_3部分应用层_笔误勘误.md);0x0005/0x00E2/0x00E3/0x00E5-0x00E8 不在 HDC1.0-4.3 表2 中,
 //  按 HDC2.0-4.3 解析并标记 2.0,见下方 gw2022_app_hdc20_*)。
 // GW_2022 本地独立实现(与 GW_2026 不共享代码、不互相调用,协议解耦)。
 // 规则(用户 2026-12-11 18:11 细化,替换上一轮「任一校验失败整体回退」):
@@ -1597,6 +1598,8 @@ static bool gw2022_app_spec_reg_start_stop(QVector<MsduFieldNode>& out, Gw2022Ap
 // ---- 0x0030-0x0036 升级(HDC1.0-4.3 表37-47)----
 // 报文头长度表中未写数值,按「报文头(除数据域外)」= 该表固定字段的字节数:
 // 表37=20 表38=8 表39=12 表40=12 表41=12 表42=4 表44=8 表45=12 表46=8。
+// 勘误(docs/protocol_doc/gw/HDC1.0/第4_3部分应用层_笔误勘误.md):表41 试运行时间字节号原文 8-12 → 8-11;
+// §5.9.1.6 报文ID「0x033」→ 0x0033;表44 前文「下行」→「上行」;表45 题名「开始升级上行…」→「查询站点升级状态上行…」。
 static int gw2022_app_spec_upg_id(QVector<MsduFieldNode>& out, const Gw2022AppSpecCtx& c, int off) {
     return gw2022_app_spec_add(out, c, trl::L("升级ID"), gw2022_app_spec_hexnum(c.bits(off, 0, 32), 8), off, 4);
 }
@@ -1604,7 +1607,7 @@ static bool gw2022_app_spec_upg_start(QVector<MsduFieldNode>& out, Gw2022AppSpec
     int hlen = 0;
     const int h = gw2022_app_spec_head_var(out, c, {8, 20}, hlen);
     if (h <= 0) return h == 0;
-    if (hlen == 8) {   // 表44 上行
+    if (hlen == 8) {   // 表44 上行(表前文字原文误作「开始升级下行报文数据字段如表44所示」,按 §5.9.2 上行及表44 题名更正为上行)
         gw2022_app_spec_rsv(out, c, 1, 4, 4);
         gw2022_app_spec_rsv(out, c, 2, 0, 8);
         const int rc = c.u8(3);
@@ -1639,7 +1642,8 @@ static bool gw2022_app_spec_upg_stop(QVector<MsduFieldNode>& out, Gw2022AppSpecC
     else gw2022_app_spec_extra(out, c, 8);
     return true;
 }
-static bool gw2022_app_spec_upg_data(QVector<MsduFieldNode>& out, Gw2022AppSpecCtx& c) {   // 表39(0x0033 同 HDC1.0-4.3 §5.9.1.6)
+static bool gw2022_app_spec_upg_data(QVector<MsduFieldNode>& out, Gw2022AppSpecCtx& c) {   // 表39(0x0033 同 HDC1.0-4.3 §5.9.1.6;该节报文ID原文笔误「0x033」,按表2 / HDC2.0 §5.8.1.6 更正为 0x0033 =
+// 传输文件数据(单播转本地广播);原文句中名称写「单播」与表2 矛盾,按表2)
     const int h = gw2022_app_spec_head(out, c, 12);
     if (h < 0) return false;
     const int sz = (int)c.bits(2, 0, 16);
@@ -1652,7 +1656,8 @@ static bool gw2022_app_spec_upg_data(QVector<MsduFieldNode>& out, Gw2022AppSpecC
     return true;
 }
 static bool gw2022_app_spec_upg_status(QVector<MsduFieldNode>& out, Gw2022AppSpecCtx& c, int tei_dir) {
-    // 表40 下行 / 表45 上行:两向报文头均为 12B 且无方向位,按 MSDU 原始源/目的 TEI 判定
+    // 表40 下行 / 表45 上行(表45 题名原文误作「开始升级上行报文数据字段说明」,按图29 上下文更正为
+    // 「查询站点升级状态上行报文数据字段说明」):两向报文头均为 12B 且无方向位,按 MSDU 原始源/目的 TEI 判定
     const int h = gw2022_app_spec_head(out, c, 12);
     if (h < 0) return false;
     if (tei_dir < 0) return gw2022_app_spec_dir_bad(out, c, QString(), gw2022_app_spec_no_dir(), 1);
@@ -1675,14 +1680,14 @@ static bool gw2022_app_spec_upg_status(QVector<MsduFieldNode>& out, Gw2022AppSpe
     gw2022_app_spec_add(out, c, trl::L("起始块号"), QString::number(c.bits(4, 0, 32)), 4, 4);
     gw2022_app_spec_upg_id(out, c, 8);
     if (h == 0) { gw2022_app_spec_tail(out, c, gw2022_app_spec_unparsed(), 12); return true; }
-    // 表45:位图从第 0 比特起按有效块数计,字节数 = ⌈有效块数/8⌉
+    // 表45(查询站点升级状态上行)/ §5.9.2.4.5:位图从第 0 比特起按有效块数计,字节数 = ⌈有效块数/8⌉
     const int bm = (n + 7) / 8;
     if (!gw2022_app_spec_count(out, c, ic, n, 12, bm, trl::L("位图"))) return true;
     if (bm > 0) gw2022_app_spec_add(out, c, trl::L("位图"), gw2022_app_spec_hex(c, 12, bm), 12, bm);
     gw2022_app_spec_tail(out, c, gw2022_app_spec_extra_name(), 12 + bm);
     return true;
 }
-static bool gw2022_app_spec_upg_exec(QVector<MsduFieldNode>& out, Gw2022AppSpecCtx& c) {   // 表41,仅下行(试运行时间字节号表中印作 8-12,按 32 比特取 8-11)
+static bool gw2022_app_spec_upg_exec(QVector<MsduFieldNode>& out, Gw2022AppSpecCtx& c) {   // 表41,仅下行(试运行时间字节号原文笔误 8-12,按比特位 0-31 / 32 比特及 HDC2.0 表21 更正为 8-11)
     const int h = gw2022_app_spec_head(out, c, 12);
     if (h < 0) return false;
     gw2022_app_spec_rsv(out, c, 1, 4, 4);

@@ -1943,6 +1943,8 @@ function app_spec.upg_data(out, c)
     A.body(out, c, il, nil, 0, T("数据块", "Data Block"), 12, sz)
     return true
 end
+-- 表20 下行 / 表24 上行(查询站点升级状态上行;表24 题名原文误作「开始升级上行报文数据字段说明」,按图29 上下文更正,
+-- HDC1.0 表45 同错,见 docs/protocol_doc/gw/HDC1.0/第4_3部分应用层_笔误勘误.md):两向报文头均为 12B 且无方向位,按 MSDU 原始源/目的 TEI 判定
 function app_spec.upg_status(out, c, tei_dir)
     local A = app_spec
     local h = A.head(out, c, 12)
@@ -2413,7 +2415,8 @@ function app_spec.ia_dir(out, c)
 end
 function app_spec.ia_kv(v, s) return string.format("%d - %s", v, s) end
 function app_spec.ia_rsv() return T("保留", "Reserved") end
--- 表16 确认报文体(0x0005/0x00E6 上行确认)
+-- 表16 确认报文体(0x0005/0x00E6 上行确认);图21 画有 16b 选项字而表16 无(HDC1.0 图21/表34 同),以表16 为准,
+-- 见 docs/protocol_doc/gw/HDC1.0/第4_3部分应用层_笔误勘误.md
 function app_spec.ia_confirm_body(out, c)
     local A = app_spec
     A.ia_dir(out, c)
