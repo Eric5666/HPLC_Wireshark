@@ -25,6 +25,7 @@
 | `packet-gw_2026.lua` | **国网 GW_2026 / HDC 2.0 Lua dissector（由 gw_2022 按版本号委托进入）** | ✅ |
 | `packet-nw_2021.lua` | **南网 NW_2021 Lua dissector（BPLC；入口含版本分派）** | ✅ |
 | `packet-nw_2026.lua` | **南网 NW_2026 / SPLC 2026 Lua dissector（由 nw_2021 按版本号委托进入；另：version≠2 但 PB 头聚合标志=1 的载波 SOF 聚合 BPLC 帧也委托进入，表20 布局 + 级联 MAC 帧拆分）** | ✅ |
+| `hplc_meter_frame.lua` | **公共帧识别模块**（转发帧识别、校验与字段树：DL/T 645 / DL/T 698.45，另含 Modbus RTU、DLMS/COSEM HDLC 与 wrapper；规约类型为透明传输/保留及 0x0041 报文内容时自动识别，识别出显示「识别为 X」与完整字段，识别不出只显示 hex；`packet-gw_2022.lua` / `packet-gw_2026.lua` 从同目录加载，须与插件放在一起；缺失时插件仍可加载，转发数据只显示 hex 并给出错误节点） | ✅ |
 | `bin2pcap.py` | BIN 回放文件 → pcap（协议自动识别，`--gw`/`--nw` 可强制） | ✅ |
 | `serial2pcap.py` | **实时串口抓包 → pcap**（`--gw`/`--nw` 可强制协议） | ✅ |
 | `BPLC_Serial_Capture.bat` + `bplc_serial_extcap.py` | **Wireshark 原生串口采集（extcap）** | ✅ |
@@ -97,9 +98,9 @@ python serial2pcap.py COM8 460800 capture.pcap    # 自动识别协议（可用 
 
 ### 解析（重要：新旧协议各加载两个脚本）
 
-Wireshark GUI：把 4 个 Lua 文件（`packet-gw_2022.lua` / `packet-gw_2026.lua` /
-`packet-nw_2021.lua` / `packet-nw_2026.lua`）复制到 `%APPDATA%\Wireshark\plugins\`，
-重启即自动加载。
+Wireshark GUI：把 5 个 Lua 文件（`packet-gw_2022.lua` / `packet-gw_2026.lua` /
+`packet-nw_2021.lua` / `packet-nw_2026.lua` / 公共模块 `hplc_meter_frame.lua`）复制到
+`%APPDATA%\Wireshark\plugins\`，重启即自动加载（`hplc_meter_frame.lua` 必须与国网插件在同一目录）。
 命令行（**每套协议的新旧两个脚本必须同时加载**——2.0/SPLC 帧由入口按版本号委托给新
 协议文件，只加载旧脚本会在 2.0 帧上显示兜底警告并按 1.0 布局尽力解析）：
 

@@ -1147,11 +1147,11 @@ local function view_slice(v, delta)
     local s = setmetatable({}, {
         __call = function(_, off, len)
             off = off or 0
-            if len == nil then len = v.len() - delta - off end
+            if len == nil then len = v:len() - delta - off end
             return v(off + delta, len)
         end,
     })
-    s.len = function() return v.len() - delta end
+    s.len = function() return v:len() - delta end
     if type(v) == "table" then s.body = v.body end   -- 真实 tvb 无 body(无需分段)
     return s
 end

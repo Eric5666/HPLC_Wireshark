@@ -204,6 +204,69 @@ if package.config:sub(1, 1) ~= "\\" and arg[2] == "real-popen-cwd-ok" then
     end
 end
 
+-- ---------- 公共模块 hplc_meter_frame.lua:随插件分发、按插件所在目录加载、缺失时插件仍可加载 ----------
+print("== 公共模块 hplc_meter_frame.lua")
+local GW_PLUGINS = { "packet-gw_2022.lua", "packet-gw_2026.lua" }
+local function load_isolated(path)
+    local G = {}
+    for k, v in pairs(_G) do G[k] = v end
+    G._G = G
+    G.os = setmetatable({ getenv = function() return nil end }, { __index = os })
+    G.io = setmetatable({ popen = function() return nil end }, { __index = io })
+    G.Proto = function() return new_stub() end
+    setmetatable(G, { __index = function(_, k) if k == "Dir" then return nil end return new_stub() end })
+    local chunk, err = loadfile(path, "t", G)
+    if not chunk then return nil, "loadfile: " .. tostring(err) end
+    local ok, perr = pcall(chunk)
+    if not ok then return nil, "加载报错: " .. tostring(perr) end
+    return G
+end
+do
+    total = total + 1
+    local ok, m = pcall(dofile, PLUGIN_DIR .. "/hplc_meter_frame.lua")
+    local msg
+    if not ok then msg = "dofile 失败: " .. tostring(m)
+    elseif type(m) ~= "table" or m.API_VERSION ~= 1 then msg = "未返回 API_VERSION=1 的模块表"
+    else
+        for _, fn in ipairs({ "fcs16_698", "cs645", "fe_count", "is645", "find698_last", "detect", "decode" }) do
+            if type(m[fn]) ~= "function" then msg = "缺少函数 " .. fn; break end
+        end
+    end
+    print(string.format("  %s %-20s %s", msg and "FAIL" or "PASS", "hplc_meter_frame.lua", msg or "API_VERSION=1"))
+    if msg then fails = fails + 1 end
+end
+for _, p in ipairs(GW_PLUGINS) do
+    total = total + 1
+    local G, err = load_isolated(PLUGIN_DIR .. "/" .. p)
+    local msg = err
+    if G and type(rawget(G, "HPLC_METER_FRAME")) ~= "table" then msg = "未从插件所在目录加载公共模块" end
+    print(string.format("  %s %-20s %s", msg and "FAIL" or "PASS", p, msg or "同目录加载公共模块"))
+    if msg then fails = fails + 1 end
+end
+-- 插件单独放在无公共模块的临时目录:必须照常加载(转发数据退回 hex + 错误节点)
+local tmpd = os.tmpname()
+os.remove(tmpd)
+local mk = os.execute('mkdir "' .. tmpd .. '"')
+for _, p in ipairs(GW_PLUGINS) do
+    total = total + 1
+    local msg
+    local src = real_open(PLUGIN_DIR .. "/" .. p, "rb")
+    local dst = (mk == true or mk == 0) and real_open(tmpd .. "/" .. p, "wb") or nil
+    if not src or not dst then
+        msg = "无法复制插件到临时目录 " .. tmpd
+    else
+        dst:write(src:read("*a")); dst:close(); src:close()
+        local G, err = load_isolated(tmpd .. "/" .. p)
+        if not G then msg = err
+        elseif rawget(G, "HPLC_METER_FRAME") ~= nil then msg = "缺失公共模块时不应加载到模块"
+        end
+        os.remove(tmpd .. "/" .. p)
+    end
+    print(string.format("  %s %-20s %s", msg and "FAIL" or "PASS", p, msg or "缺少公共模块仍可加载"))
+    if msg then fails = fails + 1 end
+end
+os.remove(tmpd)
+
 -- 防止 stub 环境泄漏到宿主
 assert(os.getenv == real_getenv and io.open == real_open and io.popen == real_popen and package.config == real_config)
 print(string.format("RESULT: %s (%d/%d passed, %d failures)", fails == 0 and "ALL PASS" or "FAIL", total - fails, total, fails))

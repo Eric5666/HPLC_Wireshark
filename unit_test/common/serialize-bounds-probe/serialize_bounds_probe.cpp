@@ -37,10 +37,12 @@ static PacketEntry sample_entry(int i) {
     MsduFieldNode root;
     root.name = QStringLiteral("root");
     root.value = QStringLiteral("v");
+    root.severity = 3;   // v22 severity 往返覆盖(0-3 各档)
     for (int c = 0; c < 4; ++c) {
         MsduFieldNode ch;
         ch.name = QStringLiteral("child%1").arg(c);
         ch.value = QStringLiteral("%1").arg(c);
+        ch.severity = quint8(c);
         root.children.append(ch);
     }
     e.msdu.tree.append(root);
@@ -54,7 +56,7 @@ static void test_counts() {
     {   // 字段节点:children 计数 0xFFFFFFFF
         QByteArray buf;
         QDataStream w(&buf, QIODevice::WriteOnly);
-        w << quint32(0) << quint32(0) << qint32(0) << qint32(1) << quint32(0xFFFFFFFFu);
+        w << quint32(0) << quint32(0) << qint32(0) << qint32(1) << quint8(0) << quint32(0xFFFFFFFFu);
         QDataStream r(buf);
         MsduFieldNode n;
         pser::read_field_node(r, n, table);
@@ -152,7 +154,7 @@ static void test_depth() {
         QByteArray buf;
         QDataStream w(&buf, QIODevice::WriteOnly);
         for (int i = 0; i < levels; ++i)
-            w << quint32(0) << quint32(0) << qint32(0) << qint32(1)
+            w << quint32(0) << quint32(0) << qint32(0) << qint32(1) << quint8(0)   // v22 severity
               << quint32(i + 1 < levels ? 1 : 0);
         return buf;
     };
@@ -187,6 +189,10 @@ static void test_entries() {
     check("entry: intact payload round-trips",
           pser::deserialize_entry(good, d, pool.list) && d.msdu.tree.size() == 1
               && d.msdu.tree[0].children.size() == 4);
+    check("entry: severity 0-3 round-trips",
+          d.msdu.tree.size() == 1 && d.msdu.tree[0].severity == 3 && d.msdu.tree[0].children.size() == 4
+              && d.msdu.tree[0].children[0].severity == 0 && d.msdu.tree[0].children[1].severity == 1
+              && d.msdu.tree[0].children[2].severity == 2 && d.msdu.tree[0].children[3].severity == 3);
     int trunc_ok = 0;
     for (int len = 0; len < good.size(); ++len) {
         PacketEntry t;

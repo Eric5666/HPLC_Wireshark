@@ -8,6 +8,8 @@
 #   - fieldspec.h        字段树构建工具(FieldSpec/add_fields/group/annotate_unit)
 #   - pb_assembler.h     多物理块(PB)组装(逐块 CRC24/块体提取/聚合级联拆分,header-only)
 #   - nw_app_bid.h/.cpp  南网应用层业务标识(表9)/传输方向(表8)释义,nw_2021 与 nw_2026 共用
+#   - meter_frame.h      电表规约帧识别/校验(DL/T 645、DL/T 698.45、Modbus RTU、DLMS/COSEM HDLC 与 wrapper),header-only,gw_2022 与 gw_2026 共用
+#   - meter_frame_tree.h 转发帧字段树模板(按各解析器节点助手实例化),header-only
 
 HEADERS += \
     $$PWD/protocolvariant.h \
@@ -18,6 +20,8 @@ HEADERS += \
     $$PWD/pb_assembler.h \
     $$PWD/nw_app_bid.h \
     $$PWD/msdu_crc_state.h \
-    $$PWD/rfdl_learn.h
+    $$PWD/rfdl_learn.h \
+    $$PWD/meter_frame.h \
+    $$PWD/meter_frame_tree.h
 
 INCLUDEPATH += $$PWD

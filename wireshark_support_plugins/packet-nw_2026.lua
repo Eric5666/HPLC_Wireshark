@@ -1114,11 +1114,11 @@ local function view_slice(v, delta)
     local s = setmetatable({}, {
         __call = function(_, off, len)
             off = off or 0
-            if len == nil then len = v.len() - delta - off end
+            if len == nil then len = v:len() - delta - off end
             return v(off + delta, len)
         end,
     })
-    s.len = function() return v.len() - delta end
+    s.len = function() return v:len() - delta end
     if type(v) == "table" then s.body = v.body end   -- 真实 tvb 无 body(无需分段)
     return s
 end
@@ -3186,8 +3186,10 @@ local function dissect_mac_frame(tvb, tree, pinfo, snid, sof_src_tei, no_info)
             mac_tree:add(nw, tvb(4, msdu_len), T("IPv4 报文", "IPv4 Packet"))
         elseif msg_type ~= 1 and msg_type ~= 128 then
             if 4 + msdu_len <= tvb:len() then
-                mac_tree:add(f.pb_tbl, tvb(4, msdu_len),
-                    string.format(T("保留类型 %d 载荷", "Reserved type %d payload"), msg_type))
+                -- ProtoField.bytes 的第三参数是原始字节值(wslua 按 range 长度从该串拷贝,
+                -- 传说明文字会越界读堆内存): 说明文字只能 append_text
+                mac_tree:add(f.pb_tbl, tvb(4, msdu_len)):append_text(" (" ..
+                    string.format(T("保留类型 %d 载荷", "Reserved type %d payload"), msg_type) .. ")")
             end
         end
         -- MSDU 载荷 (帧尾 CRC32 已在函数前段预判, 此处只补证据)

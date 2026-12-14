@@ -90,7 +90,10 @@ static ParseResult base_result() {
     r.msdu.present = true;
     r.msdu.summary = QStringLiteral("probe");
     MsduFieldNode parent = node(QStringLiteral("@@PARENT@@"), QStringLiteral("p"), 1, 2);
-    parent.children << node(QStringLiteral("@@CHILD@@"), QStringLiteral("c"), 3, 4);
+    parent.severity = 2;   // wire v9:severity 往返(警告/标红)
+    MsduFieldNode child = node(QStringLiteral("@@CHILD@@"), QStringLiteral("c"), 3, 4);
+    child.severity = 3;
+    parent.children << child;
     r.msdu.tree << node(QStringLiteral("@@TREE@@")) << parent;
     r.msdu.tei_mac_pairs = {{0x0ABC, 0x0102030405060708ull}};
     r.msdu.topo_event.nodes = {{0x0DEF, 0x1112131415161718ull}};
@@ -127,13 +130,13 @@ static QByteArray pat(std::initializer_list<int> v) {
     QByteArray b; for (int x : v) b.append(char(x)); return b;
 }
 
-/// 字段树深链:levels 层,每层 name/value 为 null 串、1 个子节点(末层 0 个),20 字节/层
+/// 字段树深链:levels 层,每层 name/value 为 null 串、1 个子节点(末层 0 个),21 字节/层(wire v9 含 severity)
 static QByteArray deep_msdu_chain(int levels) {
     QByteArray b;
-    b.reserve(levels * 20);
+    b.reserve(levels * 21);
     for (int i = 0; i < levels; ++i)
         b += be32(0xFFFFFFFF) + be32(0xFFFFFFFF) + be32(i + 1 < levels ? 1 : 0);
-    for (int i = 0; i < levels; ++i) b += be32(0) + be32(0);   // rel_start / rel_len
+    for (int i = 0; i < levels; ++i) b += be32(0) + be32(0) + QByteArray(1, 0);   // rel_start / rel_len / severity
     return b;
 }
 /// DissectField 深链:name/value null、start/len/severity、子节点计数,21 字节/层
@@ -151,13 +154,13 @@ static bool splice_msdu_tree(QByteArray& b, const QByteArray& crafted) {
     const QByteArray mk = str_body(QStringLiteral("@@TREE@@"));
     const int pos = int(b.indexOf(mk));
     if (pos < 8 || b.mid(pos - 8, 4) != be32(2)) return false;   // 向量计数 = 2(@@TREE@@ + @@PARENT@@)
-    // 向量结束:@@PARENT@@ 节点之后(@@CHILD@@ 的 rel_len 之后再跟 parent 的 rel_start/rel_len)
+    // 向量结束:@@PARENT@@ 节点之后(@@CHILD@@ 的 rel_len/severity 之后再跟 parent 的 rel_start/rel_len/severity)
     const QByteArray ck = str_body(QStringLiteral("@@CHILD@@"));
     const int cpos = int(b.indexOf(ck));
     if (cpos < 0) return false;
-    // child: name | value("c") | children(0) | rel_start | rel_len,然后 parent 的 rel_start | rel_len
+    // child: name | value("c") | children(0) | rel_start | rel_len | severity(1B),然后 parent 的 rel_start | rel_len | severity
     const int child_val = cpos + ck.size();
-    const int end = child_val + 4 + int(str_body(QStringLiteral("c")).size()) + 4 + 4 + 4 + 4 + 4;
+    const int end = child_val + 4 + int(str_body(QStringLiteral("c")).size()) + 4 + 4 + 4 + 1 + 4 + 4 + 1;
     b.replace(pos - 8, end - (pos - 8), crafted);
     return true;
 }
@@ -178,7 +181,8 @@ static bool same_tree(const QVector<MsduFieldNode>& a, const QVector<MsduFieldNo
     if (a.size() != b.size()) return false;
     for (int i = 0; i < a.size(); ++i)
         if (a[i].name != b[i].name || a[i].value != b[i].value || a[i].rel_start != b[i].rel_start ||
-            a[i].rel_len != b[i].rel_len || !same_tree(a[i].children, b[i].children))
+            a[i].rel_len != b[i].rel_len || a[i].severity != b[i].severity ||
+            !same_tree(a[i].children, b[i].children))
             return false;
     return true;
 }
@@ -279,6 +283,34 @@ static void unit_cases() {
     MsduState ms; ms.buffer = QByteArray("\x01\x02", 2); ms.received_count = 1;
     const int msdu_state_bytes = int(ser(ms).size());
     expect_accepted("roundtrip: full ParseResult (all containers) decodes equal", good, base);
+    // wire v9:MsduFieldNode.severity 随 IPC 往返(原生插件填的标红/警告不被清零);0-3 四档各一节点,含子节点
+    {
+        ParseResult r = base;
+        for (quint8 sv = 0; sv <= 3; ++sv) {
+            MsduFieldNode n = node(QStringLiteral("SEV%1").arg(sv), QStringLiteral("v"), sv, 1);
+            n.severity = sv;
+            MsduFieldNode k = node(QStringLiteral("SEVK%1").arg(sv), QStringLiteral("k"), sv, 1);
+            k.severity = quint8(3 - sv);
+            n.children << k;
+            r.msdu.tree << n;
+            r.beacon.tree << n;
+        }
+        expect_accepted("roundtrip: MsduFieldNode severity 0-3 (msdu + beacon tree, children) decodes equal",
+                        payload_of(r), r);
+        // 单节点线上布局:末字节即 severity(追加在 rel_len 之后),线长 = 旧 v8 布局 + 1
+        MsduFieldNode one = node(QStringLiteral("x"), QString(), 5, 6);
+        one.severity = 3;
+        const QByteArray w = ser(one);
+        MsduFieldNode back;
+        QByteArray wc = w;
+        QDataStream rs(&wc, QIODevice::ReadOnly);
+        rs.setVersion(plugin_ipc::kStreamVersion);
+        rs >> back;
+        check("wire v9: MsduFieldNode ends with severity byte and decodes back",
+              plugin_ipc::kWireFormatVersion == 9 && !w.isEmpty() && quint8(w.back()) == 3 &&
+              rs.status() == QDataStream::Ok && back.severity == 3 && back.rel_start == 5 && back.rel_len == 6,
+              "wire=" + QByteArray::number(plugin_ipc::kWireFormatVersion) + " bytes=" + w.toHex());
+    }
 
     // 64 层为界(与 pser::kMaxFieldDepth 同语义),65 层拒绝
     auto chain = [](int levels) {
@@ -315,7 +347,7 @@ static void unit_cases() {
     // 1 MiB 帧内的极深嵌套(修复前递归无上限 ⇒ 栈溢出)
     {
         QByteArray b = good;
-        const int levels = int((kPayloadMax - good.size()) / 20) - 16;
+        const int levels = int((kPayloadMax - good.size()) / 21) - 16;
         const bool ok = splice_msdu_tree(b, be32(1) + deep_msdu_chain(levels));
         check("craft: deep MsduFieldNode chain spliced", ok);
         expect_rejected("deep: " + QByteArray::number(levels) + "-level MsduFieldNode chain in 1 MiB rejected", b);
@@ -507,7 +539,7 @@ int main(int argc, char** argv) {
     QByteArray huge = good;
     patch_count(huge, str_body(QStringLiteral("@@DIS@@")), 8, 2, 0xFFFFFFFDu);
     QByteArray deep = good;
-    splice_msdu_tree(deep, be32(1) + deep_msdu_chain(int((kPayloadMax - good.size()) / 20) - 16));
+    splice_msdu_tree(deep, be32(1) + deep_msdu_chain(int((kPayloadMax - good.size()) / 21) - 16));   // wire v9:21 字节/层
     ParseResult many = base;
     many.msdu.tree.clear();
     for (int i = 0; i < 10001; ++i) many.msdu.tree << node(QString(), QString());
