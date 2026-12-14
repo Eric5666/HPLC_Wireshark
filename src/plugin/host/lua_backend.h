@@ -82,6 +82,10 @@ public:
     ///          +拓扑事件+meta;无字段树、无原始 MSDU 体)。须快速返回。
     void on_msdu_info(const MsduInfo& msdu,
                       const plugin_ipc::MsduFeedMeta& meta) override;
+    /// @brief A-2:调用脚本全局函数 on_parser_activated(active)
+    /// @details 只发给声明了 provides_windows 的插件;函数未定义时静默
+    ///          忽略。须快速返回(通知,无回复)。
+    void on_parser_activated(bool active) override;
 
 private:
     /// @brief 在 lua_pcall 内执行 body(经 C 函数 protected_entry);body 中未被内层
@@ -97,6 +101,7 @@ private:
     void notify_frame_selected_impl(qint64 frameIndex, bool force_history);
     void on_msdu_info_impl(const MsduInfo& msdu,
                            const plugin_ipc::MsduFeedMeta& meta);
+    void on_parser_activated_impl(bool active);
 
     /// @brief Lua fields 表(数组) → MsduFieldNode 树(递归)。表在栈顶
     bool convert_fields(QVector<MsduFieldNode>* out, QString* err, int depth = 0);

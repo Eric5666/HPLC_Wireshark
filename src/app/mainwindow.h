@@ -122,6 +122,7 @@ private:
     void check_for_updates(bool silent);   // 检查更新(silent=true:启动静默检查)
     void rebuild_dispatcher();             // 协议切换立即生效:停止+清空+重建解析器
     void reset_dispatcher();               // 停止旧解析+重建 dispatcher(拖放导入/协议切换共用)
+    void apply_external_parser_ui();       // A-2:外置解析器生效且自带窗口时隐藏宿主五视图并通知插件开窗;否则恢复并通知关窗
     bool confirm_protocol_rebuild();       // 协议变更提示,返回是否立即生效
     void update_selection_delta();  // 选中两行算时间差(NTB 优先,与本地差>3s 时降级本地时间)
     void open_topo_window();        // 打开/聚焦拓扑独立窗口(多 NID 下拉切换)
@@ -163,6 +164,9 @@ private:
     QLabel*        m_status_right;
 
     CaptureController* m_capture;   ///< 采集控制(Reader + 解析 dispatcher)
+    bool    m_external_ui_active = false;  ///< A-2:宿主五视图当前因外置解析器隐藏中
+    QString m_external_protocol_id;        ///< A-2:已激活插件的协议 id(未激活时为空)
+    QString m_external_owner_id;           ///< A-2:已激活插件的归属(注册 id,未激活时为空)
     PacketListModel* m_model;
     ExportService*   m_export = nullptr;   ///< 导出服务(导出中 on_flush_buffer 暂停 append 进模型)
     LocalPluginEngine* m_plugin_engine = nullptr; ///< 主界面内置插件引擎(进程内后端)

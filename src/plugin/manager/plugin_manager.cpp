@@ -674,6 +674,28 @@ void PluginManager::broadcast_msdu_feed(const ParseResult& r, const BplcFrame& f
     }
 }
 
+bool PluginManager::notify_parser_activated(const QString& protocol_id,
+                                            const QString& registration_id,
+                                            bool active) {
+    PluginRuntime* rt = find_runtime(protocol_id);
+    if (!rt) return false;  // 无此运行时(内置协议/插件未加载)
+    // 注册 id 须与握手时赋予的一致:同协议 id 被另一插件接管时,旧归属的
+    // 激活/关闭信号绝不能发到新插件头上。registration_id 只在握手时写
+    // 一次(GUI 线程),与 capabilities 同款读法。
+    if (rt->registration_id != registration_id) return false;
+    if (!rt->ready.load() || rt->disabled.load() || rt->retired.load() ||
+        !rt->connected.load())
+        return false;  // 未就绪:不发,ready 到达后由调用方状态翻转补发
+    QByteArray p;
+    QDataStream o(&p, QIODevice::WriteOnly);
+    o.setVersion(plugin_ipc::kStreamVersion);
+    o << active;
+    // 排队到 IPC 线程写出,不阻塞调用方(与 A-1 feed 同款);激活不算
+    // 解析活动,不调 touch_activity。
+    post_message(rt, static_cast<quint8>(plugin_ipc::MsgType::ParserActivated), p);
+    return true;
+}
+
 quint64 PluginManager::begin_request(PluginRuntime* rt) {
     const quint64 seq = ++rt->seq;
     QMutexLocker lock(&rt->ipc_mutex);

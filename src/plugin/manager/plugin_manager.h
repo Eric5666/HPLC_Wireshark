@@ -198,6 +198,20 @@ public:
     ///          在 IPC 线程上按待写字节丢帧(背压,见实现)。
     void broadcast_msdu_feed(const ParseResult& r, const BplcFrame& frame);
 
+    /// @brief A-2 外置解析器激活通知(任意线程调用,典型 GUI 线程;不阻塞)
+    /// @details 窗口显示在选择协议并应用时确定,不等首帧:该插件的外置
+    ///          解析器成为生效解析器且声明了 provides_windows 时,MainWindow
+    ///          调本方法发 ParserActivated(true) 让插件开自己的窗口;切回
+    ///          内置/注销/能力消失时发 false,插件收到后自己关窗(宿主不杀
+    ///          插件进程)。写出经 post_message 排队到 IPC 线程,与 A-1
+    ///          feed 同款,不阻塞调用方;best-effort,无 ack。
+    /// @return true = 已排队发出;false = 未发(无此运行时 / registration_id
+    ///         不匹配 / 未 ready / 已禁用/退役/断开)。未 ready 时不发,
+    ///         ready 到达后由 MainWindow 的状态翻转补发。
+    bool notify_parser_activated(const QString& protocol_id,
+                                 const QString& registration_id,
+                                 bool active);
+
     // ---- 图形(Phase3) ----
     /// @brief 插件是否有图形能力
     bool has_graphics(const QString& protocol_id) const;

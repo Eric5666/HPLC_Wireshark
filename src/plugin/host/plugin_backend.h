@@ -86,6 +86,16 @@ public:
     virtual void on_msdu_info(const MsduInfo& /*msdu*/,
                               const plugin_ipc::MsduFeedMeta& /*meta*/) {}
 
+    // ---- A-2 外置解析器激活 ----
+    /// @brief 本插件的外置解析器成为/不再是生效解析器时的通知
+    /// @details 窗口显示在选择协议并应用时确定,不等首帧:active=true 时
+    ///          插件开自己的窗口(宿主已隐藏其 tableview/goto/过滤/字段树/
+    ///          字节视图);active=false 时插件自己关窗(切回内置/注销时)。
+    ///          只发给声明了 provides_windows 且注册 id 匹配的插件;缺省
+    ///          无操作,脚本未定义 on_parser_activated 时静默忽略。通知,
+    ///          无回复:实现须快速返回。
+    virtual void on_parser_activated(bool /*active*/) {}
+
     // ---- 图形能力(Phase3,缺省无) ----
     /// @brief 是否提供图形能力
     virtual bool has_graphics() const { return false; }

@@ -23,6 +23,10 @@ public:
     SerialReader* reader() const { return m_reader; }
     /// @brief 当前 dispatcher 的帧统计
     FrameStatistics* statistics() const;
+    /// @brief 当前 dispatcher 生效解析器是外置代理时的协议 id;内置时为空(A-2)
+    QString external_protocol_id() const;
+    /// @brief 当前 dispatcher 生效外置解析器的归属(注册 id);内置时为空(A-2)
+    QString external_owner_id() const;
     /// @brief 采集/回放是否运行中
     bool is_running() const { return m_reader->is_running(); }
 

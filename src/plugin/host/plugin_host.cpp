@@ -147,6 +147,20 @@ void PluginHost::handle_message(plugin_ipc::MsgType t, QDataStream& ds,
     case plugin_ipc::MsgType::MsduInfoFeed:
         handle_msdu_feed(payload);
         break;
+    case plugin_ipc::MsgType::ParserActivated: {
+        // A-2:窗口显示在选择协议并应用时确定,不等首帧。只发给已完成
+        // 握手的插件;与 HelloAck 同 socket 按序到达,正常情况下
+        // m_hello_done 恒真。载荷损坏时丢弃 + 告警(不误关窗口)。
+        bool active = false;
+        ds >> active;
+        if (ds.status() != QDataStream::Ok) {
+            qWarning() << "PluginHost: dropping malformed ParserActivated";
+            break;
+        }
+        if (m_hello_done && m_backend)
+            m_backend->on_parser_activated(active);
+        break;
+    }
     case plugin_ipc::MsgType::HelloAck: {
         bool ok = false; QString reason;
         ds >> ok >> reason;

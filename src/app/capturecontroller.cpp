@@ -20,6 +20,14 @@ FrameStatistics* CaptureController::statistics() const {
     return m_dispatch ? m_dispatch->statistics() : nullptr;
 }
 
+QString CaptureController::external_protocol_id() const {
+    return m_dispatch ? m_dispatch->external_protocol_id() : QString();
+}
+
+QString CaptureController::external_owner_id() const {
+    return m_dispatch ? m_dispatch->external_owner_id() : QString();
+}
+
 /// @brief 新建 dispatcher 并接入 Reader(帧源 + 背压额度)与 parsed 转发
 void CaptureController::create_dispatcher() {
     m_dispatch = new FrameDispatcher(this);   // 按 config.ini 协议实例化解析器

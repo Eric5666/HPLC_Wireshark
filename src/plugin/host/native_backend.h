@@ -9,6 +9,7 @@
 #include "igraphicsplugin.h"
 #include "iprotocolparserplugin.h"
 #include "imsdufeedplugin.h"
+#include "iparseractivatedplugin.h"
 
 /// @brief native (C++) 插件后端
 class NativeBackend : public IPluginBackend {
@@ -25,6 +26,8 @@ public:
     /// @brief A-1 feed:转发给实现 IMsduFeedPlugin 的插件实例;未实现则忽略
     void on_msdu_info(const MsduInfo& msdu,
                       const plugin_ipc::MsduFeedMeta& meta) override;
+    /// @brief A-2:转发给实现 IParserActivatedPlugin 的插件实例;未实现则忽略
+    void on_parser_activated(bool active) override;
 
     // ---- 图形(Phase3) ----
     bool has_graphics() const override;
@@ -40,6 +43,7 @@ private:
     IProtocolParserPlugin* m_plugin = nullptr;  ///< 不拥有(可空,纯图形插件)
     IGraphicsPlugin* m_graphics = nullptr;      ///< 不拥有(可空)
     IMsduFeedPlugin* m_feed = nullptr;          ///< 不拥有(可空,未实现 feed 接口)
+    IParserActivatedPlugin* m_activated = nullptr;  ///< 不拥有(可空,未实现激活接口)
     IProtocolParser* m_parser = nullptr;        ///< 拥有(可空)
     QString m_protocol_id;
 };

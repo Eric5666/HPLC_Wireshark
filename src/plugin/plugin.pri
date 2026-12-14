@@ -12,6 +12,7 @@ HEADERS += \
     $$PWD/plugin_api/iplugin.h \
     $$PWD/plugin_api/iprotocolparserplugin.h \
     $$PWD/plugin_api/imsdufeedplugin.h \
+    $$PWD/plugin_api/iparseractivatedplugin.h \
     $$PWD/plugin_api/igraphicsplugin.h \
     $$PWD/plugin_api/plugin_manifest.h \
     $$PWD/ipc/plugin_ipc.h \

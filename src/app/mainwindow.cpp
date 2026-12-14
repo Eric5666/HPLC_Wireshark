@@ -17,6 +17,7 @@
 #include "topo_window.h"
 #include "plugin_panels.h"
 #include "plugin_manager.h"
+#include "plugin_ipc.h"   // A-2:provides_windows 能力位
 #include "market_dialog.h"
 #include "plugin_market.h"
 #include "QsLog.h"
@@ -123,6 +124,9 @@ MainWindow::MainWindow(QWidget* parent)
     connect(m_capture, &CaptureController::parsed,
             this,      &MainWindow::on_parsed);
     setup_plugin_ui();       // 插件引擎 + 功能面板 dock + 插件菜单
+    apply_external_parser_ui();  // A-2:启动时按生效解析器定宿主视图显隐(插件
+                                 // 尚未加载时分发器回退内置,不隐藏;插件 ready
+                                 // 后经 on_plugin_status_changed 重建再判定)
     // 条目构建(GUI 侧):每帧提交拓扑输入 + 喂插件
     m_entry_builder.set_topo_controller(m_topo_controller);
     m_entry_builder.set_plugin_engine(m_plugin_engine);
@@ -575,6 +579,49 @@ bool MainWindow::confirm_protocol_rebuild() {
 void MainWindow::reset_dispatcher() {
     m_capture->reset_dispatcher();   // 丢弃积压帧 + 按 config.ini 新协议重建解析器
     if (m_plugin_engine) m_plugin_engine->reset_all();  // 新采集/回放:插件状态清零
+    apply_external_parser_ui();      // A-2:按新分发器的生效解析器定宿主视图显隐
+}
+
+/// @brief A-2 外置解析器激活 UX:宿主五视图显隐 + 通知插件开/关窗
+/// @details 判定依据是生效的解析器,不是保存的选择串:分发器当前解析器
+///          是外置代理,且该插件声明了 provides_windows,两者同时成立才
+///          隐藏 tableview/goto/过滤/字段树/字节视图(字段树与字节视图
+///          同在 m_splitter_bottom,整块隐藏);窗口由插件进程外提供。
+///          外置插件未运行/已注销(分发器已回退内置)、不声明
+///          provides_windows、切回内置时恢复显示。TOPO 是独立窗口,
+///          不在隐藏范围内。窗口显示在选择协议并应用时确定,不等首帧:
+///          本函数挂在 reset_dispatcher() 末尾(协议切换、插件 ready
+///          到达、注销回退、拖放导入共用漏斗),启动时另调一次。插件
+///          通知只在状态翻转时发(成为生效发 true,离开生效给原插件发
+///          false 让其自己关窗,宿主不杀插件进程);视图显隐不依赖通知
+///          是否发出成功。
+void MainWindow::apply_external_parser_ui() {
+    const QString pid = m_capture ? m_capture->external_protocol_id() : QString();
+    const QString owner = m_capture ? m_capture->external_owner_id() : QString();
+    const bool external = !pid.isEmpty() &&
+        (PluginManager::instance().plugin_capabilities(pid) &
+         plugin_ipc::kCapabilityProvidesWindows);
+    // 显隐对称:同一判定结果直接 setVisible,不另写恢复路径
+    const bool show = !external;
+    if (m_table_packets) m_table_packets->setVisible(show);
+    if (m_splitter_bottom) m_splitter_bottom->setVisible(show);
+    if (m_edt_goto) m_edt_goto->setVisible(show);
+    if (m_btn_goto) m_btn_goto->setVisible(show);
+    if (m_edt_filter) m_edt_filter->setVisible(show);
+    if (m_btn_apply_filter) m_btn_apply_filter->setVisible(show);
+    // 状态未翻转(同一插件仍生效,或仍未生效):不重复通知
+    if (external == m_external_ui_active &&
+        (!external ||
+         (pid == m_external_protocol_id && owner == m_external_owner_id)))
+        return;
+    if (m_external_ui_active)
+        PluginManager::instance().notify_parser_activated(
+            m_external_protocol_id, m_external_owner_id, false);
+    m_external_ui_active = external;
+    m_external_protocol_id = external ? pid : QString();
+    m_external_owner_id = external ? owner : QString();
+    if (external)
+        PluginManager::instance().notify_parser_activated(pid, owner, true);
 }
 
 /// @brief 插件状态变化 → 分发器热回退(A-8):注销立即重建回退内置解析器,

@@ -1457,3 +1457,22 @@ void LuaBackend::on_msdu_info(const MsduInfo& msdu,
     if (!run_protected([&] { on_msdu_info_impl(msdu, meta); }, &err))
         qWarning() << "LuaBackend::on_msdu_info:" << err;
 }
+
+void LuaBackend::on_parser_activated_impl(bool active) {
+    raw_getglobal(m_lua, "on_parser_activated");
+    if (!lua_isfunction(m_lua, -1)) {
+        lua_pop(m_lua, 1);
+        return;  // 脚本不关心激活:静默忽略
+    }
+    lua_pushboolean(m_lua, active);
+    if (guarded_pcall(m_lua, 1, 0) != LUA_OK) {
+        qWarning() << "LuaBackend::on_parser_activated:"
+                   << pop_lua_error(m_lua);
+    }
+}
+
+void LuaBackend::on_parser_activated(bool active) {
+    QString err;
+    if (!run_protected([&] { on_parser_activated_impl(active); }, &err))
+        qWarning() << "LuaBackend::on_parser_activated:" << err;
+}

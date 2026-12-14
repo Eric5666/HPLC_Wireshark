@@ -110,6 +110,19 @@ FrameDispatcher::FrameDispatcher(QObject* parent)
         QLOG_FATAL() << "FrameDispatcher: no parser available (registry broken), worker not started";
         return;  // m_thread/m_worker 保持 nullptr,析构/shutdown/disconnect 均已判空
     }
+    // A-2:记录生效解析器是否为外置代理(协议 id + 归属),供 MainWindow
+    // 判定宿主视图显隐。依据是实际建出的解析器,不是保存的选择串:归属
+    // 条目已注销/插件不可用时上面已回退内置,这里保持为空,不隐藏。
+    // 归属取注册表条目的 owner(与下拉框选择同源),不用选择串里的归属,
+    // 免得配置串过期/手改时对不上实际条目。
+    if (auto* proxy = dynamic_cast<PluginParserProxy*>(parser.get())) {
+        m_external_protocol_id = proxy->protocol_id();
+        if (ProtocolProviderPtr p =
+                find_protocol_for_owner(sel.protocol_id, sel.owner_plugin_id))
+            m_external_owner_id = p->owner_plugin_id();
+        if (m_external_owner_id.isEmpty())
+            m_external_owner_id = sel.owner_plugin_id;
+    }
     m_thread = new QThread(this);
     m_worker = new DispatcherWorker(std::move(parser));
     m_worker->moveToThread(m_thread);

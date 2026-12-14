@@ -31,6 +31,7 @@ HEADERS += \
     ../plugin_api/iplugin.h \
     ../plugin_api/iprotocolparserplugin.h \
     ../plugin_api/imsdufeedplugin.h \
+    ../plugin_api/iparseractivatedplugin.h \
     ../plugin_api/igraphicsplugin.h \
     ../plugin_api/plugin_manifest.h \
     ../ipc/plugin_ipc.h \

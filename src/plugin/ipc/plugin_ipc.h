@@ -65,6 +65,15 @@ enum class MsgType : quint8 {
     ///        行号不进 feed(解析时尚未分配,见 a1-feed-design.md §1.4),
     ///        关联键为 (epoch_ms, ntb_timestamp, arrival_us)。
     MsduInfoFeed = 12,
+    /// @brief A-2 外置解析器激活:app→host,{active:bool} QDataStream 载荷。
+    ///        窗口显示在选择协议并应用时确定,不等首帧(用户 2026-12-14 定):
+    ///        该插件的外置解析器成为生效解析器且声明了 provides_windows
+    ///        时发 true,插件开自己的窗口;切回内置/注销/能力消失时发
+    ///        false,插件收到后自己关窗。宿主不杀插件进程(插件可能还担
+    ///        feed 等别的角色)。best-effort:无 seq、无 ack、无回复;
+    ///        只发给已握手且注册 id 匹配的运行时(见
+    ///        PluginManager::notify_parser_activated)。
+    ParserActivated = 13,
     Ping = 20,          ///< app→host: {seq:quint64} 心跳
     Pong = 21,          ///< host→app: {seq:quint64}
     Shutdown = 30,      ///< app→host: 优雅退出

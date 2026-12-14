@@ -39,6 +39,9 @@
 ///   on_frame_selected(frameIndex, forceHistory)  // 主帧列表选中变化;
 ///     forceHistory=true 时强制历史冻结(双击),否则插件按是否为最新帧
 ///     自行决定 live/历史;未定义时静默忽略
+///   on_parser_activated(active)  // A-2:本插件的外置解析器成为/不再是
+///     生效解析器时通知(仅 provides_windows 插件,选择应用时确定,不等
+///     首帧);active=true 开自己的窗口,false 自己关窗;未定义时静默忽略
 ///   on_msdu_info(msdu)  // A-1 feed:内置解析出完整 MSDU 时通知(仅订阅者,
 ///     清单 subscribe_msdu_info=true);未定义时静默忽略;须快速返回(通知,无回复)
 ///     msdu = { present, simpleHead, msduSeq, srcTei, dstTei, sendType,
@@ -180,6 +183,10 @@ public:
     ///          须快速返回(通知,无回复)。
     void on_msdu_info(const MsduInfo& msdu,
                       const plugin_ipc::MsduFeedMeta& meta) override;
+    /// @brief A-2:调用脚本全局函数 on_parser_activated(active)
+    /// @details 只发给声明了 provides_windows 的插件;函数未定义时静默
+    ///          忽略;脚本异常记入调试输出。须快速返回(通知,无回复)。
+    void on_parser_activated(bool active) override;
 
 private:
     bool convert_fields(const QJSValue& js_fields, QVector<MsduFieldNode>* out,

@@ -8,6 +8,7 @@
 #include "frame_credit.h"
 #include "statistics.h"
 #include <QObject>
+#include <QString>
 #include <QThread>
 #include <atomic>
 #include <memory>
@@ -50,6 +51,14 @@ public:
 
     FrameStatistics* statistics() { return &m_stats; }
 
+    /// @brief 生效解析器是外置代理时的协议 id;内置解析器时为空(A-2)
+    /// @details 构造时按实际建出的解析器记录(不是保存的选择串):归属
+    ///          条目已注销/插件不可用而回退内置时为空。供 MainWindow 判
+    ///          宿主视图显隐(还要叠加 provides_windows 能力位)。
+    QString external_protocol_id() const { return m_external_protocol_id; }
+    /// @brief 生效外置解析器的归属(注册唯一 id);内置解析器时为空(A-2)
+    QString external_owner_id() const { return m_external_owner_id; }
+
     void connect_source(QObject* source);
     /// @brief 接入数据源的背压额度:每帧解析结果在 GUI 线程 on_parsed 后归还
     /// @details 无可用解析器(无 worker)时不接入,额度保持不限流,避免 Reader 永远等待。
@@ -70,6 +79,8 @@ private slots:
 private:
     QThread*            m_thread;
     DispatcherWorker*   m_worker;
+    QString             m_external_protocol_id;  ///< 生效外置代理的协议 id(空=内置,A-2)
+    QString             m_external_owner_id;     ///< 生效外置代理的归属(注册 id,空=内置,A-2)
     FrameStatistics     m_stats;
     std::atomic<quint64> m_total{0};
     std::atomic<quint64> m_dropped{0};

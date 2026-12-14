@@ -362,6 +362,13 @@ p_plugin_msdu_feed_probe() {   # A-1: MsduInfo feed(manager → 订阅插件,pro
         "$UT/protocol-nw/learn-probe/crafted/craft_cascade.bin") && OUT="$LOGD/msdu-feed.out" \
         && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
 }
+p_plugin_parser_activation_probe() {   # A-2:外置解析器激活通知(ParserActivated)发送门控,选择应用时确定窗口显示、不等首帧
+    build plugin/parser-activation-probe || return 1
+    local d; d=$(rundir parser-activation)
+    cp "$UT/plugin/parser-activation-probe/build/parser_activation_probe/parser_activation_probe" "$d/" || return 1
+    (cd "$d" && run parser-activation 120 ./parser_activation_probe) && OUT="$LOGD/parser-activation.out" \
+        && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
+}
 p_plugin_host_exit_uaf_probe() {   # 宿主退出/崩溃时 QProcess 在自身信号里被 delete(UAF),ASan+UBSan + 释放填充
     build plugin/host-exit-uaf-probe || return 1
     local d; d=$(rundir host-exit-uaf)
