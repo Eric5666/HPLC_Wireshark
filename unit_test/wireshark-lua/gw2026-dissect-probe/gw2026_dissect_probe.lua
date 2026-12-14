@@ -528,9 +528,9 @@ end
 -- (set_text「名: 值」,值为空时只有名)。names 为 zh/en 字段名表,任一命中即可。
 local IA_HLEN = {"报文头长度 [6b]", "Header Length [6b]"}
 local IA_TRUNC = {"(消息截断)", "(Message truncated)"}
-local IA_RSV4 = {"保留 [4b](byte1 bit4-7)", "Reserved [4b] (byte1 bit4-7)"}
-local IA_RSV3 = {"保留 [3b](byte1 bit5-7)", "Reserved [3b] (byte1 bit5-7)"}
-local IA_RSV2 = {"保留 [2b](byte1 bit6-7)", "Reserved [2b] (byte1 bit6-7)"}
+local IA_RSV4 = {"RSV0 [4b]"}   -- byte1 bit4-7 保留:RSV+序号(本报文首个保留字段,用户 2026-12-14)
+local IA_RSV3 = {"RSV0 [3b]"}   -- byte1 bit5-7 保留:RSV+序号(本报文首个保留字段,用户 2026-12-14)
+local IA_RSV2 = {"RSV0 [2b]"}   -- byte1 bit6-7 保留:RSV+序号(本报文首个保留字段,用户 2026-12-14)
 local IA_DIR = {"方向位 [1b]", "Direction Bit [1b]"}
 local IA_ACK = {"确认位 [1b]", "Confirm Bit [1b]"}
 local IA_COMP = {"数据压缩标志 [3b]", "Data Compression Flag [3b]"}

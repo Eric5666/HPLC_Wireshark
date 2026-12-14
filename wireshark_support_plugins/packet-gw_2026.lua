@@ -1124,9 +1124,9 @@ f.app_hdr_len = ProtoField.uint16("gw_2026.app.hdr_len", T("报文头长度 [6b]
 -- 应用层报文头 byte1 高 4 位(HDC2.0-4.3 各报文格式表):保留/方向位/确认位/数据压缩标志按表区分
 f.app_dir_bit = ProtoField.uint8 ("gw_2026.app.dir_bit", T("方向位 [1b](byte1 bit4)", "Direction Bit [1b] (byte1 bit4)"), base.DEC, app_dir_vals, 0x10)
 f.app_ack_bit = ProtoField.uint8 ("gw_2026.app.ack_bit", T("确认位 [1b](byte1 bit5)", "Ack Bit [1b] (byte1 bit5)"), base.DEC, app_ack_vals, 0x20)
-f.app_byte1_rsv4 = ProtoField.uint8 ("gw_2026.app.byte1_rsv4", T("保留 [4b](byte1 bit4-7)", "Reserved [4b] (byte1 bit4-7)"), base.DEC, nil, 0xF0)
-f.app_byte1_rsv3 = ProtoField.uint8 ("gw_2026.app.byte1_rsv3", T("保留 [3b](byte1 bit5-7)", "Reserved [3b] (byte1 bit5-7)"), base.DEC, nil, 0xE0)
-f.app_byte1_rsv2 = ProtoField.uint8 ("gw_2026.app.byte1_rsv2", T("保留 [2b](byte1 bit6-7)", "Reserved [2b] (byte1 bit6-7)"), base.DEC, nil, 0xC0)
+f.app_byte1_rsv4 = ProtoField.uint8 ("gw_2026.app.byte1_rsv4", "RSV0 [4b]", base.DEC, nil, 0xF0)
+f.app_byte1_rsv3 = ProtoField.uint8 ("gw_2026.app.byte1_rsv3", "RSV0 [3b]", base.DEC, nil, 0xE0)
+f.app_byte1_rsv2 = ProtoField.uint8 ("gw_2026.app.byte1_rsv2", "RSV0 [2b]", base.DEC, nil, 0xC0)
 f.app_up_fmt = ProtoField.string ("gw_2026.app.up_fmt", T("上行报文格式", "Uplink Message Format"))
 -- 应用层截断节点:与 C++ add_truncated_node 同口径(仅上行确认短帧补,见应用层入口)
 f.app_truncated = ProtoField.string ("gw_2026.app.truncated", T("(消息截断)", "(Message truncated)"), base.ASCII)
@@ -2476,7 +2476,7 @@ function app_spec.ia_confirm_body(out, c)
     A.ia_dir(out, c)
     local cf = A.bits(c, 1, 5, 1)
     A.ia_f(out, T("确认位 [1b]", "Confirm Bit [1b]"), A.ia_kv(cf, cf == 1 and T("确认", "Confirmed") or T("否认", "Denied")), 1, 1)
-    A.ia_f(out, T("保留 [2b](byte1 bit6-7)", "Reserved [2b] (byte1 bit6-7)"), A.num(A.bits(c, 1, 6, 2)), 1, 1)
+    A.ia_f(out, A.ia_rsvf(2), A.num(A.bits(c, 1, 6, 2)), 1, 1)
     A.ia_f(out, T("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 2, 0, 16)), 2, 2)
 end
 -- 0x0005 / 0x00E6 上行(方向位=1)按表16 确认报文;返回 true 表示已按上行处理
@@ -2555,7 +2555,7 @@ function app_spec.ia_meter_b0(mg, c, off)
     A.ia_f(mg, T("协议类型 [4b]", "Protocol Type [4b]"), A.ia_p0(b0 % 16), off, 1)
     local dt = math.floor(b0 / 16) % 2
     A.ia_f(mg, T("设备类型 [1b]", "Device Type [1b]"), A.ia_kv(dt, dt == 1 and T("模块", "Module") or T("电表", "Meter")), off, 1)
-    A.ia_f(mg, T("保留 [3b](byte0 bit5-7)", "Reserved [3b] (byte0 bit5-7)"), A.num(math.floor(b0 / 32) % 8), off, 1)
+    A.ia_f(mg, A.ia_rsvf(3), A.num(math.floor(b0 / 32) % 8), off, 1)
     A.ia_f(mg, T("电表MAC地址", "Meter MAC Address"), A.mac(c, off + 1), off + 1, 6)
 end
 function app_spec.ia_compressed(out, c, comp)
@@ -2571,7 +2571,7 @@ function app_spec.ia_0005(out, c)
     if c.n < 6 then A.ia_trunc(out, 6, c.n); return false end
     local hlen = A.ia_head(out, c)
     A.ia_hlen_anom(out, hlen, 6)   -- 表57 未给数值,按布局 byte0-5 共 6
-    A.ia_f(out, T("保留 [4b](byte1 bit4-7)", "Reserved [4b] (byte1 bit4-7)"), A.num(A.bits(c, 1, 4, 4)), 1, 1)
+    A.ia_f(out, A.ia_rsvf(4), A.num(A.bits(c, 1, 4, 4)), 1, 1)
     local proto, dlen = A.bits(c, 2, 0, 4), A.bits(c, 2, 4, 12)
     local ps = ({ [0] = T("透明传输", "Transparent Transmission"), [2] = T("DL/T 645—2007", "DL/T 645—2007"),
         [3] = T("DL/T 698.45", "DL/T 698.45") })[proto] or A.ia_rsv()
@@ -2598,7 +2598,7 @@ function app_spec.ia_00e2(out, c)
         A.ia_note(out, T("报文头长度 [6b]", "Header Length [6b]"), A.ia_anom_req("16/15"))
         return false
     end
-    A.ia_f(out, T("保留 [4b](byte1 bit4-7)", "Reserved [4b] (byte1 bit4-7)"), A.num(A.bits(c, 1, 4, 4)), 1, 1)
+    A.ia_f(out, A.ia_rsvf(4), A.num(A.bits(c, 1, 4, 4)), 1, 1)
     local task_n, b13 = T("任务号", "Task Number"), 0
     if hl == 16 then
         if c.n < 16 then A.ia_trunc(out, 16, c.n); return true end
@@ -2614,7 +2614,7 @@ function app_spec.ia_00e2(out, c)
         local ms = ({ [0] = T("单相表", "Single-Phase Meter"), [1] = T("三相表", "Three-Phase Meter"),
             [2] = T("其他表计", "Other Meter") })[mt] or A.ia_rsv()
         A.ia_f(cfg, T("表类型 [2b]", "Meter Type [2b]"), A.ia_kv(mt, ms), 13, 1)
-        A.ia_f(cfg, T("保留 [2b](byte13 bit6-7)", "Reserved [2b] (byte13 bit6-7)"), A.num(math.floor(b13 / 64) % 4), 13, 1)
+        A.ia_f(cfg, A.ia_rsvf(2), A.num(math.floor(b13 / 64) % 4), 13, 1)
         A.ia_f(cfg, T("采集周期 [分钟]", "Collection Period [min]"), A.num(A.u8(c, 14)), 14, 1)
         local n = A.u8(c, 15)
         local nn = T("数据项个数n", "Data Item Count n")
@@ -2642,7 +2642,7 @@ function app_spec.ia_00e2(out, c)
             A.ia_kv(b13 % 2, b13 % 2 == 1 and T("启用", "Enabled") or T("删除", "Delete")), 13, 1)
         local r = math.floor(b13 / 2) % 2
         A.ia_f(out, T("结果 [1b]", "Result [1b]"), A.ia_kv(r, r == 1 and T("设置失败", "Set Failed") or T("设置成功", "Set OK")), 13, 1)
-        A.ia_f(out, T("保留 [6b](byte13 bit2-7)", "Reserved [6b] (byte13 bit2-7)"), A.num(math.floor(b13 / 4) % 64), 13, 1)
+        A.ia_f(out, A.ia_rsvf(6), A.num(math.floor(b13 / 4) % 64), 13, 1)
         A.ia_f(out, T("采集周期 [分钟]", "Collection Period [min]"), A.num(A.u8(c, 14)), 14, 1)
     end
     return true
@@ -2656,7 +2656,7 @@ function app_spec.ia_00e3(out, c)
     local down = A.bits(c, 1, 4, 1) == 0
     A.ia_hlen_anom(out, hl, down and 20 or 23)
     A.ia_dir(out, c)
-    A.ia_f(out, T("保留 [3b](byte1 bit5-7)", "Reserved [3b] (byte1 bit5-7)"), A.num(A.bits(c, 1, 5, 3)), 1, 1)
+    A.ia_f(out, A.ia_rsvf(3), A.num(A.bits(c, 1, 5, 3)), 1, 1)
     local need = down and 20 or 23
     if c.n < need then A.ia_trunc(out, need, c.n); return true end
     A.ia_f(out, T("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 2, 0, 32)), 2, 4)
@@ -2667,7 +2667,7 @@ function app_spec.ia_00e3(out, c)
         [2] = T("其他表计", "Other Meter") })[mt] or A.ia_rsv()
     A.ia_f(out, T("电表类型 [2b]", "Meter Type [2b]"), A.ia_kv(mt, ms), 6, 1)
     if down then
-        A.ia_f(out, T("保留 [3b](byte6 bit5-7)", "Reserved [3b] (byte6 bit5-7)"), A.num(math.floor(b6 / 32) % 8), 6, 1)
+        A.ia_f(out, A.ia_rsvf(3), A.num(math.floor(b6 / 32) % 8), 6, 1)
         A.ia_f(out, T("目的MAC地址", "Destination MAC Address"), A.mac(c, 7), 7, 6)
     else
         local r = math.floor(b6 / 32) % 8
@@ -2699,8 +2699,8 @@ function app_spec.ia_00e5(out, c)
     if c.n < 4 then return false end
     local hl = A.ia_head(out, c)
     A.ia_hlen_anom(out, hl, 4)
-    A.ia_f(out, T("保留 [4b](byte1 bit4-7)", "Reserved [4b] (byte1 bit4-7)"), A.num(A.bits(c, 1, 4, 4)), 1, 1)
-    A.ia_f(out, T("保留 [8b](byte2)", "Reserved [8b] (byte2)"), A.num(A.u8(c, 2)), 2, 1)
+    A.ia_f(out, A.ia_rsvf(4), A.num(A.bits(c, 1, 4, 4)), 1, 1)
+    A.ia_f(out, A.ia_rsvf(8), A.num(A.u8(c, 2)), 2, 1)
     local n = A.u8(c, 3)
     A.ia_f(out, T("聚合帧数量", "Aggregate Frame Count"), A.num(n), 3, 1)
     local off, i = 4, 0
@@ -2732,7 +2732,7 @@ function app_spec.ia_00e7(out, c)
     local dirb = A.bits(c, 1, 4, 1) ~= 0
     if hl == 6 then
         if c.n < 16 then A.ia_trunc(out, 16, c.n); return true end
-        A.ia_f(out, T("保留 [4b](byte1 bit4-7)", "Reserved [4b] (byte1 bit4-7)"), A.num(A.bits(c, 1, 4, 4)), 1, 1)
+        A.ia_f(out, A.ia_rsvf(4), A.num(A.bits(c, 1, 4, 4)), 1, 1)
         A.ia_f(out, T("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 2, 0, 32)), 2, 4)
         A.ia_f(out, T("电表MAC地址", "Meter MAC Address"), A.mac(c, 6), 6, 6)
         A.ia_f(out, T("任务号", "Task Number"), A.ia_task(A.u8(c, 12)), 12, 1)
@@ -2746,7 +2746,7 @@ function app_spec.ia_00e7(out, c)
         local tt = math.floor(b13 / 64) % 2
         A.ia_f(out, T("任务类型 [1b]", "Task Type [1b]"),
             A.ia_kv(tt, tt == 1 and T("主动上报", "Active Report") or T("被动抄读", "Passive Reading")), 13, 1)
-        A.ia_f(out, T("保留 [1b](byte13 bit7)", "Reserved [1b] (byte13 bit7)"), A.num(math.floor(b13 / 128) % 2), 13, 1)
+        A.ia_f(out, A.ia_rsvf(1), A.num(math.floor(b13 / 128) % 2), 13, 1)
         local pv = A.num(A.u8(c, 14))
         if tt == 0 then pv = pv .. T(" (被动采集,无实际意义)", " (passive collection, not meaningful)") end
         A.ia_f(out, T("采集周期 [15s]", "Collection Period [15s]"), pv, 14, 1)
@@ -2764,7 +2764,7 @@ function app_spec.ia_00e7(out, c)
     elseif hl == 4 and not dirb then
         if c.n < 11 then A.ia_trunc(out, 11, c.n); return true end
         A.ia_dir(out, c)
-        A.ia_f(out, T("保留 [3b](byte1 bit5-7)", "Reserved [3b] (byte1 bit5-7)"), A.num(A.bits(c, 1, 5, 3)), 1, 1)
+        A.ia_f(out, A.ia_rsvf(3), A.num(A.bits(c, 1, 5, 3)), 1, 1)
         A.ia_f(out, T("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 2, 0, 16)), 2, 2)
         A.ia_f(out, T("冻结时标 [BCD]", "Freeze Timestamp [BCD]"), A.ia_bcd_time(c, 4), 4, 6)
         local n = A.u8(c, 10)
@@ -2791,7 +2791,7 @@ function app_spec.ia_00e7(out, c)
         if i < n and not inner then A.ia_trunc(out, off + 7, c.n) end
     elseif hl == 15 then
         if c.n < 15 then A.ia_trunc(out, 15, c.n); return true end
-        A.ia_f(out, T("保留 [4b](byte1 bit4-7)", "Reserved [4b] (byte1 bit4-7)"), A.num(A.bits(c, 1, 4, 4)), 1, 1)
+        A.ia_f(out, A.ia_rsvf(4), A.num(A.bits(c, 1, 4, 4)), 1, 1)
         A.ia_f(out, T("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 2, 0, 32)), 2, 4)
         A.ia_f(out, T("电表MAC地址", "Meter MAC Address"), A.mac(c, 6), 6, 6)
         A.ia_f(out, T("任务号", "Task Number"), A.ia_task(A.u8(c, 12)), 12, 1)
@@ -2800,7 +2800,7 @@ function app_spec.ia_00e7(out, c)
             A.ia_kv(b13 % 2, b13 % 2 == 1 and T("添加", "Add") or T("删除", "Delete")), 13, 1)
         local r = math.floor(b13 / 2) % 2
         A.ia_f(out, T("结果 [1b]", "Result [1b]"), A.ia_kv(r, r == 1 and T("设置失败", "Set Failed") or T("设置成功", "Set OK")), 13, 1)
-        A.ia_f(out, T("保留 [6b](byte13 bit2-7)", "Reserved [6b] (byte13 bit2-7)"), A.num(math.floor(b13 / 4) % 64), 13, 1)
+        A.ia_f(out, A.ia_rsvf(6), A.num(math.floor(b13 / 4) % 64), 13, 1)
         A.ia_f(out, T("采集周期 [15s]", "Collection Period [15s]"), A.num(A.u8(c, 14)), 14, 1)
     elseif dirb and hl == 14 then
         if c.n < 14 then A.ia_trunc(out, 14, c.n); return true end
@@ -2887,7 +2887,7 @@ function app_spec.ia_00e8(out, c)
     A.ia_dir(out, c)
     if not dirb then
         if c.n < 11 then A.ia_trunc(out, 11, c.n); return true end
-        A.ia_f(out, T("保留 [3b](byte1 bit5-7)", "Reserved [3b] (byte1 bit5-7)"), A.num(A.bits(c, 1, 5, 3)), 1, 1)
+        A.ia_f(out, A.ia_rsvf(3), A.num(A.bits(c, 1, 5, 3)), 1, 1)
         A.ia_f(out, T("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 2, 0, 16)), 2, 2)
         A.ia_f(out, T("冻结时标 [BCD]", "Freeze Timestamp [BCD]"), A.ia_bcd_time(c, 4), 4, 6)
         local n = A.u8(c, 10)
@@ -2961,6 +2961,20 @@ end
 app_spec.IA_IDS = {
     [0x0005] = true, [0x00E2] = true, [0x00E3] = true, [0x00E5] = true, [0x00E7] = true, [0x00E8] = true,
 }
+-- 保留字段节点名 ia_rsvf(docs/CODING_STYLE.md:RSV + 序号,禁 Reserved 全称):先出占位「RSV# [Nb]」,整条报文解析完后
+-- 由 ia_rsv_number 按出现顺序(字段树先序)从 0 编号(C++ app_ia_rsv / app_ia_rsv_number 同口径,GW_2022 hdc20_rsvf 同算法)
+function app_spec.ia_rsvf(bits) return string.format("RSV# [%db]", bits) end
+function app_spec.ia_rsv_number(nodes)
+    local k = 0
+    local function walk(list)
+        for _, nd in ipairs(list) do
+            if nd.name:sub(1, 5) == "RSV# " then nd.name = "RSV" .. k .. nd.name:sub(5); k = k + 1 end
+            walk(nd.kids)
+        end
+    end
+    walk(nodes)
+    return nodes
+end
 function app_spec.decode_ia(B, n, bid)
     local A = app_spec
     local c = { B = B, n = n, rsv = 0, why = nil }
@@ -2973,6 +2987,7 @@ function app_spec.decode_ia(B, n, bid)
     elseif bid == 0x00E7 then parsed = A.ia_00e7(out, c)
     elseif bid == 0x00E8 then parsed = A.ia_00e8(out, c)
     end
+    A.ia_rsv_number(out)
     return parsed, out
 end
 
@@ -5123,7 +5138,14 @@ function gw.dissector(tvb, pinfo, tree)
                 -- 0x0005/0x00E2/0x00E3/0x00E5/0x00E7/0x00E8:按 C++ 对应分支逐节点出 app_spec_item(app_spec.decode_ia);
                 -- 载荷长度非负且在帧内时由该路径处理(含 0 至 1 字节载荷的截断节点)
                 local ia_id = app_spec.IA_IDS[business_id] == true
-                local ia_take = ia_id and app_payload_len >= 0 and msdu_off + 4 + app_payload_len <= mac_tvb:len()
+                -- 0x0005/0x00E2/0x00E3/0x00E5/0x00E6/0x00E7/0x00E8(HDC2.0-4.3 表2,内联标注 / 表60 分支):与 §5.2-§5.12 本组同口径
+                -- (用户 2026-12-14 裁定,C++ 同)——端口号须为表2 规定的 0x11,不符 ⇒ 端口号标红;安全机制非明文 ⇒
+                -- 整体回退原文(不走 decode_ia / 表60 / 通用报文头分支)
+                local hdc20x = business_id == 0x0005 or business_id == 0x00E2 or business_id == 0x00E3
+                    or business_id == 0x00E5 or business_id == 0x00E6 or business_id == 0x00E7 or business_id == 0x00E8
+                local sec_fb = hdc20x and security_id ~= 0
+                local ia_take = ia_id and not sec_fb and app_payload_len >= 0
+                    and msdu_off + 4 + app_payload_len <= mac_tvb:len()
                 -- 载荷不足 2B 时的截断节点(C++ 同口径):0x0005 下行不足 6B 补节点(期望 6;仅 MSDU 长度
                 -- 小于 4 或报文比声明短、未走 decode_ia 时),0x0020 不足 4B 补节点(期望 4);
                 -- 其余分支在 C++ 侧只静默置解析失败、不补节点。
@@ -5142,7 +5164,7 @@ function gw.dissector(tvb, pinfo, tree)
                     else app_tree:add(f.app_truncated, txt) end
                 end
                 if app_payload_len < 2 then
-                    if business_id == 0x0005 and not ia_take then
+                    if business_id == 0x0005 and not ia_take and not sec_fb then
                         add_short_trunc(6, app_payload_len)
                     elseif business_id == 0x0020 then
                         add_short_trunc(4, app_payload_len)
@@ -5152,8 +5174,8 @@ function gw.dissector(tvb, pinfo, tree)
                 -- 并按规则局部 hex;仅实际 < 报文头长度、安全机制非明文时整体回退为回退原因 + 应用层载荷原文
                 -- (下方 app_payload);不走下方通用报文头分支(C++ app_spec_parse 同口径)
                 local spec_id = app_spec.PORT[business_id] ~= nil
-                -- 0x00E6(两个方向):端口号须为 HDC2.0-4.3 表2 规定的 0x11,不符 ⇒ 端口号标红(C++ 同)
-                if business_id == 0x00E6 then
+                -- 上述七个 ID(两个方向):端口号须为 HDC2.0-4.3 表2 规定的 0x11,不符 ⇒ 端口号标红(C++ 同)
+                if hdc20x then
                     local e6_port = mac_tvb(msdu_off, 1):uint()
                     if e6_port ~= 0x11 then
                         local why = app_spec.port_why(e6_port, 0x11)
@@ -5166,7 +5188,7 @@ function gw.dissector(tvb, pinfo, tree)
                 -- 安全机制非明文:0x00E6 两个方向均整体回退原文(与本组同口径,C++ 同),也走此分支
                 local e6_down = business_id == 0x00E6 and (security_id ~= 0 or app_payload_len < 2
                     or msdu_off + 6 > mac_tvb:len() or band(mac_tvb(msdu_off + 5, 1):uint(), 0x10) == 0)
-                if (spec_id or e6_down) and (app_payload_len <= 0 or msdu_off + 4 + app_payload_len <= mac_tvb:len()) then
+                if (spec_id or e6_down or sec_fb) and (app_payload_len <= 0 or msdu_off + 4 + app_payload_len <= mac_tvb:len()) then
                     local n = math.max(app_payload_len, 0)
                     local pl = msdu_off + 4
                     local B = {}
@@ -5223,7 +5245,7 @@ function gw.dissector(tvb, pinfo, tree)
                     -- 本通用分支只剩 0x0020(表16,按布局字节0-3 共4字节)、0x00E6 上行(表16 确认,期望 4)
                     -- 与其余未按格式解析的 ID(只出版本号/报文头长度);0x0005/0x00E2/0x00E3/0x00E5/0x00E7/0x00E8
                     -- 已由上方 app_spec.decode_ia 逐节点处理,0x00E6 下行由上方 app_spec(表60)处理。
-                    if app_payload_len >= 2 and not spec_id and not e6_down and not ia_take then
+                    if app_payload_len >= 2 and not spec_id and not e6_down and not ia_take and not sec_fb then
                         local pl = msdu_off + 4
                         local b0 = mac_tvb(pl, 1):uint()
                         local b1 = mac_tvb(pl + 1, 1):uint()

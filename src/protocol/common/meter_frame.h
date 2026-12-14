@@ -24,6 +24,8 @@
 ///            · 通过 ⇒ 帧字段 + 「校验结果 = 校验正确」;失败字段标红写明原因(如「CS 计算值 0x5A，帧中 0x5B」)。
 ///          声明 645/698 而首帧都不像时,再依次试 DLMS HDLC(起止 0x7E + HCS/FCS 至少一个正确)→
 ///          DLMS wrapper(版本 1 + 长度恰好)→ Modbus RTU(CRC-16/MODBUS 必须正确)(用户 2026-12-13 裁定)。
+///          用户 2026-12-14 追加:HDLC 还须帧格式类型 = 0xA;Modbus 还须功能码在公共功能码白名单(含异常响应
+///          0x80|fc)且按功能码结构推得的帧长与实际自洽(见 modbus_len)。不满足则不识别(出 hex,不标红)。
 /// @note 头文件常驻 inline,无 .cpp(与 pb_assembler.h 同款,免去给每个探针/工程追加源文件)。
 #ifndef BPLC_METER_FRAME_H
 #define BPLC_METER_FRAME_H
@@ -127,34 +129,78 @@ inline int crc16_modbus_at(const quint8* d, int n, int off, int len) {
     if (off < 0 || len < 0 || off + len > n) return -1;
     return int(crc16_modbus(d + off, len));
 }
-/// 已定义的功能码(非异常)
+/// 字段树逐字段拆解的功能码(非异常):01/02/03/04/05/06/0F/10/17;其余公共功能码只出名称 + 数据 hex
 inline bool modbus_fc_known(int fc) {
     switch (fc) {
     case 0x01: case 0x02: case 0x03: case 0x04: case 0x05: case 0x06: case 0x0F: case 0x10: case 0x17: return true;
     default: return false;
     }
 }
-/// Modbus RTU 识别:地址 1B + 功能码(1-0x7F 或其异常 0x81-0xFF)+ 末 2B CRC-16/MODBUS(低字节在前)正确。
-/// 帧长按功能码结构候选(请求/响应)依次尝试,最后试 [q, end) 整段;返回帧长,否则 -1。
+/// 公共功能码白名单(Modbus Application Protocol Specification V1.1b3 §5.1「Public Function Code Definition」):
+/// 01/02/03/04/05/06/07/08/0B/0C/0F/10/11/14/15/16/17/18/2B(用户 2026-12-14 裁定:自动识别只认白名单及其异常响应)
+inline bool modbus_fc_public(int fc) {
+    switch (fc) {
+    case 0x01: case 0x02: case 0x03: case 0x04: case 0x05: case 0x06: case 0x07: case 0x08: case 0x0B: case 0x0C:
+    case 0x0F: case 0x10: case 0x11: case 0x14: case 0x15: case 0x16: case 0x17: case 0x18: case 0x2B: return true;
+    default: return false;
+    }
+}
+/// 0x2B / MEI 0x0E(Read Device Identification,V1.1b3 §6.21)响应帧长:
+/// 地址 + 功能码 + MEI + 读设备标识码 + 一致性等级 + 后续标志 + 下一对象标识 + 对象个数 + N×(对象标识 + 长度 + 值) + CRC。
+/// 对象越出 [q, end) 返回 -1
+inline int modbus_mei0e_rsp_len(const quint8* d, int n, int q, int end) {
+    if (q + 8 > end) return -1;
+    const int num = u8(d, n, q + 7);
+    int p = q + 8;
+    for (int i = 0; i < num; ++i) {
+        if (p + 2 > end) return -1;
+        p += 2 + u8(d, n, p + 1);
+    }
+    return p + 2 - q;
+}
+/// Modbus RTU 识别(用户 2026-12-14 裁定,三项同时满足才认,否则不识别 ⇒ 出 hex、不标红):
+///   ① 功能码在公共功能码白名单内,或为其异常响应 0x80|fc;
+///   ② 长度自洽:按功能码结构(V1.1b3 §6 各功能码请求/响应 PDU)推得的帧长 = 实际帧长(CRC 所在位置),
+///      请求/响应二义时任一自洽即可:
+///        01-04:请求 8 / 响应 5+字节数;05/06:8;07:请求 4 / 响应 5;08:8(子功能 0x0000 回送任意数据 ⇒
+///        [q, end) 整段,至少 6);0B:请求 4 / 响应 8;0C/11:请求 4 / 响应 5+字节数;0F/10:请求 9+字节数 /
+///        响应 8;14/15:5+字节数(请求响应同构);16:10;17:请求 13+写字节数 / 响应 5+字节数(此前误为 11+,被整段兜底掩盖);
+///        18:请求 6 / 响应 6+字节数(2B);2B:仅 MEI 0x0E,请求 7 / 响应按对象列表逐项累加(MEI 0x0D 无长度结构不认);
+///        异常响应:5;
+///   ③ 末 2B CRC-16/MODBUS(低字节在前)正确。
+/// 不再以 [q, end) 整段兜底(08/0000 除外);可连续多帧,后续帧同样须满足 ①②③。返回帧长,否则 -1。
 inline int modbus_len(const quint8* d, int n, int q, int end) {
     if (q + 4 > end) return -1;
     const int fc = u8(d, n, q + 1);
-    if ((fc & 0x7F) == 0) return -1;
-    int cand[4];
+    int cand[3];
     int nc = 0;
     if (fc & 0x80) {
+        if (!modbus_fc_public(fc & 0x7F)) return -1;
         cand[nc++] = 5;
     } else {
         switch (fc) {
-        case 0x01: case 0x02: case 0x03: case 0x04:
-            cand[nc++] = 8; cand[nc++] = 5 + u8(d, n, q + 2); break;
+        case 0x01: case 0x02: case 0x03: case 0x04: cand[nc++] = 8; cand[nc++] = 5 + u8(d, n, q + 2); break;
         case 0x05: case 0x06: cand[nc++] = 8; break;
+        case 0x07: cand[nc++] = 4; cand[nc++] = 5; break;
+        case 0x08:
+            cand[nc++] = 8;
+            if (be16(d, n, q + 2) == 0x0000 && end - q >= 6) cand[nc++] = end - q;
+            break;
+        case 0x0B: cand[nc++] = 4; cand[nc++] = 8; break;
+        case 0x0C: case 0x11: cand[nc++] = 4; cand[nc++] = 5 + u8(d, n, q + 2); break;
         case 0x0F: case 0x10: cand[nc++] = 9 + u8(d, n, q + 6); cand[nc++] = 8; break;
-        case 0x17: cand[nc++] = 11 + u8(d, n, q + 10); cand[nc++] = 5 + u8(d, n, q + 2); break;
-        default: break;
+        case 0x14: case 0x15: cand[nc++] = 5 + u8(d, n, q + 2); break;
+        case 0x16: cand[nc++] = 10; break;
+        case 0x17: cand[nc++] = 13 + u8(d, n, q + 10); cand[nc++] = 5 + u8(d, n, q + 2); break;
+        case 0x18: cand[nc++] = 6; cand[nc++] = 6 + be16(d, n, q + 2); break;
+        case 0x2B:
+            if (u8(d, n, q + 2) != 0x0E) return -1;
+            cand[nc++] = 7;
+            { const int r = modbus_mei0e_rsp_len(d, n, q, end); if (r > 0) cand[nc++] = r; }
+            break;
+        default: return -1;
         }
     }
-    cand[nc++] = end - q;
     for (int i = 0; i < nc; ++i) {
         const int len = cand[i];
         if (len < 4 || q + len > end) continue;
@@ -202,10 +248,12 @@ inline bool hdlc_layout(const quint8* d, int n, int q, int close, HdlcLayout& h)
     h.fcs_ok = le16(d, n, close - 2) == fcs16_698(d, n, q + 1, A - 2);
     return true;
 }
-/// DLMS HDLC 识别:起止标志 0x7E + 地址域合法 + HCS/FCS(CRC-16/X.25,与 698 FCS16 同算法)至少一个正确。
+/// DLMS HDLC 识别:起止标志 0x7E + 帧格式类型 0xA + 地址域合法 + HCS/FCS(CRC-16/X.25,与 698 FCS16 同算法)至少一个正确。
 /// 结束标志候选:帧长度字段给出的位置,其次 [q, end) 末字节。返回结束标志位置,否则 -1
 inline int hdlc_close(const quint8* d, int n, int q, int end) {
     if (q + 9 > end || u8(d, n, q) != 0x7E) return -1;
+    // 帧格式域高 4 位 = 帧格式类型,IEC 62056-46 只定义类型 3(0xA);不符不识别为 HDLC(用户 2026-12-14 裁定)
+    if ((u8(d, n, q + 1) >> 4) != 0xA) return -1;
     const int L = be16(d, n, q + 1) & 0x7FF;
     const int c1 = q + 1 + L;
     const int cands[2] = {c1, end - 1};

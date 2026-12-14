@@ -16,6 +16,8 @@
 //      截断补「(消息截断)」、未按格式解析补 Payload,均不标红):iaok: 无回退、无标红、无「异常」内联、无截断、
 //      不补 Payload,首节点为协议版本号或上行报文格式;iabad: 至少一处异常(「异常」内联 / 截断 / CRC16 FAIL /
 //      补 Payload),且不标红(同 C++ 现状);每个此类 ID 至少一条 iaok 与一条 iabad。
+//      这 6 个 ID 另有 sec:(安全机制非明文整体回退)/bad:(端口号≠0x11,PortNum 标红)向量,按 ② 口径断言
+//      (用户 2026-12-14 裁定,与 0x00E6 同口径)。
 // 用法: gw2026_app_payload_probe <vectors.txt> <golden.txt> <golden_en.txt> [--write-golden]
 #include <cstdio>
 #include <cstdint>

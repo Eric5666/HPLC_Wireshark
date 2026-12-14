@@ -597,6 +597,28 @@ static QString truncated_note(int need, int got);
 static void add_truncated_node(QVector<MsduFieldNode>& parent, const QString& note);
 static void add_hdr_len_anomaly(QVector<MsduFieldNode>& out, int hlen, int expect);
 
+// 内联标注口径报文(0x0005/0x00E2/0x00E3/0x00E5/0x00E7/0x00E8、0x0020 及 0x0005/0x00E6 上行确认)的保留字段节点名
+// (docs/CODING_STYLE.md 字段树保留字段命名:RSV + 序号,禁 Reserved 全称;与 GW_2022 gw2022_app_hdc20_rsv 同算法)。
+// 先出占位名「RSV# [Nb]」,整条报文解析完后由 app_ia_rsv_number 按出现顺序(字段树先序)从 0 编号;
+// Lua 侧 app_spec.ia_rsvf / ia_rsv_number 同口径。
+static QString app_ia_rsv(int bits) { return QStringLiteral("RSV# [%1b]").arg(bits); }
+static void app_ia_rsv_walk(QVector<MsduFieldNode>& nodes, int& n) {
+    for (auto& nd : nodes) {
+        if (nd.name.startsWith(QStringLiteral("RSV# ")))
+            nd.name = QStringLiteral("RSV%1").arg(n++) + nd.name.mid(4);
+        app_ia_rsv_walk(nd.children, n);
+    }
+}
+/// 对 nodes[from..] 按出现顺序给占位 RSV 编号
+static void app_ia_rsv_number(QVector<MsduFieldNode>& nodes, int from) {
+    int n = 0;
+    for (int i = from; i < nodes.size(); ++i) {
+        if (nodes[i].name.startsWith(QStringLiteral("RSV# ")))
+            nodes[i].name = QStringLiteral("RSV%1").arg(n++) + nodes[i].name.mid(4);
+        app_ia_rsv_walk(nodes[i].children, n);
+    }
+}
+
 // 确认/否认报文体(HDC2.0-4.3 表16):方向位(1,4,1) 确认位(1,5,1) 保留(1,6,2) + 报文序号(2,0,16)。
 // 图21 画有 16b 选项字而表16 无(与 HDC1.0 图21/表34 同一矛盾),以字段说明表16 为准,不解析选项字;
 // 见 docs/protocol_doc/gw/HDC1.0/第4_3部分应用层_笔误勘误.md。
@@ -609,7 +631,7 @@ static void add_confirm_body(QVector<MsduFieldNode>& out, const QByteArray& b, i
         get_bits(b, 1, 5, 1) ? trl::L("确认") : trl::L("否认"));
     f.rel_start = app_base + 1; f.rel_len = 1;
     out.append(f);
-    f.name = trl::L("保留 [2b](byte1 bit6-7)");
+    f.name = app_ia_rsv(2);
     f.value = QString::number(get_bits(b, 1, 6, 2));
     f.rel_start = app_base + 1; f.rel_len = 1;
     out.append(f);
@@ -3643,8 +3665,28 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
             // 不因载荷短于报文头/非明文回退而丢失)
             app_spec_mark_port(root.children, ctx.port_err);
         }
+        // HDC2.0-4.3 表2 报文 ID 0x0005/0x00E2/0x00E3/0x00E5/0x00E6/0x00E7/0x00E8(下方 switch 内联标注 /
+        // 表60 分支):与 §5.2-§5.12 本组同口径(用户 2026-12-14 裁定)——端口号须为 HDC2.0-4.3 表2 规定的 0x11,
+        // 不符 ⇒ APP 头 PortNum 标红写明原因;安全机制非明文 ⇒ 整体回退原文(密文不按明文结构/方向位解析),
+        // 不进入 switch。端口号先于安全机制判定,整体回退时端口号不符照样标红。
+        bool sec_fallback = false;
+        if (!spec_id) {
+            switch (business_id) {
+            case 0x0005: case 0x00E2: case 0x00E3: case 0x00E5: case 0x00E6: case 0x00E7: case 0x00E8: {
+                const int port = (int)get_bits(msdu_body, 0, 0, 8);
+                if (port != 0x11) app_spec_mark_port(root.children, app_spec_port_why(port, 0x11));
+                if (sec_mode != 0) {
+                    app_spec_fallback(root.children, app_spec_sec_why(sec_mode), b, app_base, false);
+                    sec_fallback = true;
+                }
+                break;
+            }
+            default: break;
+            }
+        }
         // spec_id 已整体处理,其余 ID 走原有分支
-        if (!spec_id) switch (static_cast<GW_2026_AppBid>(business_id)) {
+        const int rsv_from = root.children.size();   // 本报文载荷节点起点(占位 RSV 编号范围)
+        if (!spec_id && !sec_fallback) switch (static_cast<GW_2026_AppBid>(business_id)) {
             case GW_2026_AppBid::UNIDIRECTIONAL_SERVICE: {
                 // 单向业务下发(HDC2.0-4.3 表57):规约类型(2,0,4) + 转发数据长度(2,4,4)+(3,0,8)=12b
                 // + 报文序号(4,0,16);载荷(转发数据)自 byte6 起。
@@ -3658,7 +3700,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 // 表57: byte1 bits4-7 保留
                 {
                     MsduFieldNode r;
-                    r.name = trl::L("保留 [4b](byte1 bit4-7)");
+                    r.name = app_ia_rsv(4);
                     r.value = QString::number(get_bits(b, 1, 4, 4));
                     r.rel_start = app_base + 1; r.rel_len = 1;
                     root.children.append(r);
@@ -3722,7 +3764,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 // 表41/43: byte1 bits4-7 保留(移到头长守卫之后:头长不符时不渲染)
                 {
                     MsduFieldNode r;
-                    r.name = trl::L("保留 [4b](byte1 bit4-7)");
+                    r.name = app_ia_rsv(4);
                     r.value = QString::number(get_bits(b, 1, 4, 4));
                     r.rel_start = app_base + 1; r.rel_len = 1;
                     root.children.append(r);
@@ -3773,7 +3815,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                             mtype == 2 ? trl::L("其他表计") : trl::L("保留"));
                         f.rel_start = app_base + 13; f.rel_len = 1;
                         cfg.children.append(f);
-                        f.name = trl::L("保留 [2b](byte13 bit6-7)");
+                        f.name = app_ia_rsv(2);
                         f.value = QString::number((b13 >> 6) & 0x3);
                         f.rel_start = app_base + 13; f.rel_len = 1;
                         cfg.children.append(f);
@@ -3846,7 +3888,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                             ((b13 >> 1) & 0x1) ? trl::L("设置失败") : trl::L("设置成功"));
                         f.rel_start = app_base + 13; f.rel_len = 1;
                         root.children.append(f);
-                        f.name = trl::L("保留 [6b](byte13 bit2-7)");
+                        f.name = app_ia_rsv(6);
                         f.value = QString::number((b13 >> 2) & 0x3F);
                         f.rel_start = app_base + 13; f.rel_len = 1;
                         root.children.append(f);
@@ -3868,7 +3910,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 // 表44/45: byte1 bits5-7 保留(上下行同位),紧跟方向位,截断时也显示
                 {
                     MsduFieldNode r;
-                    r.name = trl::L("保留 [3b](byte1 bit5-7)");
+                    r.name = app_ia_rsv(3);
                     r.value = QString::number((int)get_bits(b, 1, 5, 3));
                     r.rel_start = app_base + 1; r.rel_len = 1;
                     root.children.append(r);
@@ -3898,7 +3940,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                         mtype == 2 ? trl::L("其他表计") : trl::L("保留"));
                     f.rel_start = app_base + 6; f.rel_len = 1;
                     root.children.append(f);
-                    f.name = trl::L("保留 [3b](byte6 bit5-7)");
+                    f.name = app_ia_rsv(3);
                     f.value = QString::number((b6 >> 5) & 0x7);
                     f.rel_start = app_base + 6; f.rel_len = 1;
                     root.children.append(f);
@@ -3992,11 +4034,11 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 const int e5_hlen = add_app_head_fields(root.children, b, app_base);
                 add_hdr_len_anomaly(root.children, e5_hlen, 4);
                 MsduFieldNode f;
-                f.name = trl::L("保留 [4b](byte1 bit4-7)");
+                f.name = app_ia_rsv(4);
                 f.value = QString::number((int)get_bits(b, 1, 4, 4));
                 f.rel_start = app_base + 1; f.rel_len = 1;
                 root.children.append(f);
-                f.name = trl::L("保留 [8b](byte2)");
+                f.name = app_ia_rsv(8);
                 f.value = QString::number((quint8)b[2]);
                 f.rel_start = app_base + 2; f.rel_len = 1;
                 root.children.append(f);
@@ -4035,17 +4077,8 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 break;
             }
             case GW_2026_AppBid::TEMP_ALARM_THRESHOLD_CONFIG: {
-                // 告警温度门限配置(HDC2.0-4.3 §5.17)。
-                // 与 §5.2-§5.12 本组同口径(见 app_spec_parse):端口号须为 HDC2.0-4.3 表2 规定的 0x11,不符 ⇒
-                // PortNum 标红;安全机制非明文 ⇒ 两个方向均整体回退原文(密文不按明文结构/方向位解析)
-                {
-                    const int port = (int)get_bits(msdu_body, 0, 0, 8);
-                    if (port != 0x11) app_spec_mark_port(root.children, app_spec_port_why(port, 0x11));
-                    if (sec_mode != 0) {
-                        app_spec_fallback(root.children, app_spec_sec_why(sec_mode), b, app_base, false);
-                        break;
-                    }
-                }
+                // 告警温度门限配置(HDC2.0-4.3 §5.17)。端口号 0x11 / 安全机制非明文整体回退已在 switch 之前
+                // 与 0x0005/0x00E2/0x00E3/0x00E5/0x00E7/0x00E8 一并判定(与 §5.2-§5.12 本组同口径)
                 // 上行(§5.17.2)为表16 确认报文:byte1 bit4 方向位=1 时按表16 解析(下行该位为保留=0)
                 if (try_uplink_confirm(root.children, b, app_base)) break;
                 // 下行按表60,口径同 §5.2-§5.12 按规约解析的报文(app_spec_temp_threshold):
@@ -4074,7 +4107,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                     // 表46: byte1 bits4-7 保留
                     {
                         MsduFieldNode r;
-                        r.name = trl::L("保留 [4b](byte1 bit4-7)");
+                        r.name = app_ia_rsv(4);
                         r.value = QString::number(get_bits(b, 1, 4, 4));
                         r.rel_start = app_base + 1; r.rel_len = 1;
                         root.children.append(r);
@@ -4121,7 +4154,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                         ((b13 >> 6) & 0x1) ? trl::L("主动上报") : trl::L("被动抄读"));
                     f.rel_start = app_base + 13; f.rel_len = 1;
                     root.children.append(f);
-                    f.name = trl::L("保留 [1b](byte13 bit7)");
+                    f.name = app_ia_rsv(1);
                     f.value = QString::number((b13 >> 7) & 0x1);
                     f.rel_start = app_base + 13; f.rel_len = 1;
                     root.children.append(f);
@@ -4162,7 +4195,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                     // 表49: byte1 bit4 方向位(0=下行), bits5-7 保留
                     {
                         MsduFieldNode r;
-                        r.name = trl::L("保留 [3b](byte1 bit5-7)");
+                        r.name = app_ia_rsv(3);
                         r.value = QString::number(get_bits(b, 1, 5, 3));
                         r.rel_start = app_base + 1; r.rel_len = 1;
                         root.children.append(r);
@@ -4222,7 +4255,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                     // 表48: byte1 bits4-7 保留
                     {
                         MsduFieldNode r;
-                        r.name = trl::L("保留 [4b](byte1 bit4-7)");
+                        r.name = app_ia_rsv(4);
                         r.value = QString::number(get_bits(b, 1, 4, 4));
                         r.rel_start = app_base + 1; r.rel_len = 1;
                         root.children.append(r);
@@ -4255,7 +4288,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                         ((b13 >> 1) & 0x1) ? trl::L("设置失败") : trl::L("设置成功"));
                     f.rel_start = app_base + 13; f.rel_len = 1;
                     root.children.append(f);
-                    f.name = trl::L("保留 [6b](byte13 bit2-7)");
+                    f.name = app_ia_rsv(6);
                     f.value = QString::number((b13 >> 2) & 0x3F);
                     f.rel_start = app_base + 13; f.rel_len = 1;
                     root.children.append(f);
@@ -4332,7 +4365,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                                 ((b0 >> 4) & 0x1) ? trl::L("模块") : trl::L("电表"));
                             f2.rel_start = app_base + off; f2.rel_len = 1;
                             mg.children.append(f2);
-                            f2.name = trl::L("保留 [3b](byte0 bit5-7)");
+                            f2.name = app_ia_rsv(3);
                             f2.value = QString::number((b0 >> 5) & 0x7);
                             f2.rel_start = app_base + off; f2.rel_len = 1;
                             mg.children.append(f2);
@@ -4471,7 +4504,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                     // 表53: byte1 bit4 方向位(0=下行), bits5-7 保留
                     {
                         MsduFieldNode r;
-                        r.name = trl::L("保留 [3b](byte1 bit5-7)");
+                        r.name = app_ia_rsv(3);
                         r.value = QString::number(get_bits(b, 1, 5, 3));
                         r.rel_start = app_base + 1; r.rel_len = 1;
                         root.children.append(r);
@@ -4589,7 +4622,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                                 ((b0 >> 4) & 0x1) ? trl::L("模块") : trl::L("电表"));
                             f2.rel_start = app_base + off; f2.rel_len = 1;
                             mg.children.append(f2);
-                            f2.name = trl::L("保留 [3b](byte0 bit5-7)");
+                            f2.name = app_ia_rsv(3);
                             f2.value = QString::number((b0 >> 5) & 0x7);
                             f2.rel_start = app_base + off; f2.rel_len = 1;
                             mg.children.append(f2);
@@ -4663,6 +4696,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
             }
             root.children.append(raw);
         }
+        app_ia_rsv_number(root.children, rsv_from);
     } else if (static_cast<GW_2026_MsduType>(msdu_type) == GW_2026_MsduType::IP) {
         // ---- IP 报文(表10:49):独立于应用层报文(48),内部格式见应用层分册,此处仅呈现 hex ----
         out.summary = trl::L("IP 报文");
@@ -4734,14 +4768,6 @@ struct I18nReg {
                          "Line 1/2/3=%1/%2/%3, Total=%4 (spec: sum of lines)");
         trl::register_en("协议版本号 [6b]", "Protocol Version [6b]");
         trl::register_en("报文头长度 [6b]", "Header Length [6b]");
-        trl::register_en("保留 [2b](byte1 bit6-7)", "Reserved [2b] (byte1 bit6-7)");
-        trl::register_en("保留 [2b](byte13 bit6-7)", "Reserved [2b] (byte13 bit6-7)");
-        trl::register_en("保留 [6b](byte13 bit2-7)", "Reserved [6b] (byte13 bit2-7)");
-        trl::register_en("保留 [3b](byte1 bit5-7)", "Reserved [3b] (byte1 bit5-7)");
-        trl::register_en("保留 [3b](byte6 bit5-7)", "Reserved [3b] (byte6 bit5-7)");
-        trl::register_en("保留 [4b](byte1 bit4-7)", "Reserved [4b] (byte1 bit4-7)");
-        trl::register_en("保留 [1b](byte13 bit7)", "Reserved [1b] (byte13 bit7)");
-        trl::register_en("保留 [3b](byte0 bit5-7)", "Reserved [3b] (byte0 bit5-7)");
         trl::register_en("采集周期 [15s]", "Collection Period [15s]");
         trl::register_en(" (异常,规约应为 %1)", " (invalid, spec %1)");
         trl::register_en(" (异常,实际余量 %1)", " (invalid, actual remaining %1)");
@@ -4958,7 +4984,6 @@ struct I18nReg {
         trl::register_en("数据内容", "Data Content");
         // HDC2.0-4.3 表47/48/52 结果、表47 被动抄读/主动上报(0x00E7);表58 保留字节(0x00E5)
         trl::register_en("结果 [1b]", "Result [1b]");
-        trl::register_en("保留 [8b](byte2)", "Reserved [8b] (byte2)");
         trl::register_en("被动抄读", "Passive Reading");
         trl::register_en("主动上报", "Active Report");
         // HDC2.0-4.3 表44/45 报文条数(0x00E3);表59 长度L/目的地址(0x00E5);各表 MAC 地址

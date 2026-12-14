@@ -17,8 +17,8 @@
       M.find698_last(u8, p, e, need_hcs)   698 结束符位置,不像返回 -1
       M.crc16_modbus(u8, off, len)         CRC-16/MODBUS
       M.valid645_end / M.valid698_last     645/698 完整校验(自动识别用)
-      M.modbus_len(u8, q, e)               Modbus RTU 帧长(CRC 必须正确),否则 -1
-      M.hdlc_close(u8, q, e)               DLMS HDLC 结束标志位置,否则 -1
+      M.modbus_len(u8, q, e)               Modbus RTU 帧长(公共功能码白名单 + 长度自洽 + CRC 正确),否则 -1
+      M.hdlc_close(u8, q, e)               DLMS HDLC 结束标志位置(帧格式类型须 0xA),否则 -1
       M.wrapper_end(u8, q, e)              DLMS wrapper 帧末,否则 -1
       M.detect(u8, p, e, want, follow, strict)
                                            识别一帧 ⇒ kind, fe, start, last, flen
@@ -130,20 +130,56 @@ function M.crc16_modbus(u8, off, len)
 end
 local MODBUS_FC = { [0x01] = true, [0x02] = true, [0x03] = true, [0x04] = true, [0x05] = true, [0x06] = true,
                     [0x0F] = true, [0x10] = true, [0x17] = true }
+-- 字段树逐字段拆解的功能码(其余公共功能码只出名称 + 数据 hex;C++ modbus_fc_known 同)
 function M.modbus_fc_known(fc) return MODBUS_FC[fc] == true end
--- Modbus RTU 帧长:功能码结构候选(请求/响应)依次尝试,最后试 [q, e) 整段;CRC 须正确。否则 -1
+-- 公共功能码白名单(V1.1b3 §5.1;用户 2026-12-14 裁定,C++ modbus_fc_public 同)
+local MODBUS_FC_PUBLIC = { [0x01] = true, [0x02] = true, [0x03] = true, [0x04] = true, [0x05] = true, [0x06] = true,
+                           [0x07] = true, [0x08] = true, [0x0B] = true, [0x0C] = true, [0x0F] = true, [0x10] = true,
+                           [0x11] = true, [0x14] = true, [0x15] = true, [0x16] = true, [0x17] = true, [0x18] = true,
+                           [0x2B] = true }
+function M.modbus_fc_public(fc) return MODBUS_FC_PUBLIC[fc] == true end
+-- 0x2B / MEI 0x0E 响应帧长(对象列表逐项累加);越界 -1(C++ modbus_mei0e_rsp_len 同)
+local function modbus_mei0e_rsp_len(u8, q, e)
+    if q + 8 > e then return -1 end
+    local num = u8(q + 7)
+    local p = q + 8
+    for _ = 1, num do
+        if p + 2 > e then return -1 end
+        p = p + 2 + u8(p + 1)
+    end
+    return p + 2 - q
+end
+-- Modbus RTU 帧长(用户 2026-12-14 裁定,C++ modbus_len 同):功能码在公共白名单(或其异常响应)+ 按功能码结构
+-- 推得的帧长(请求/响应任一)自洽 + CRC 正确;不再以 [q, e) 整段兜底(08/子功能 0x0000 回送除外)。否则 -1
 function M.modbus_len(u8, q, e)
     if q + 4 > e then return -1 end
     local fc = u8(q + 1)
-    if fc % 128 == 0 then return -1 end
     local cand = {}
-    if fc >= 0x80 then cand[#cand + 1] = 5
-    elseif fc >= 0x01 and fc <= 0x04 then cand[#cand + 1] = 8; cand[#cand + 1] = 5 + u8(q + 2)
-    elseif fc == 0x05 or fc == 0x06 then cand[#cand + 1] = 8
-    elseif fc == 0x0F or fc == 0x10 then cand[#cand + 1] = 9 + u8(q + 6); cand[#cand + 1] = 8
-    elseif fc == 0x17 then cand[#cand + 1] = 11 + u8(q + 10); cand[#cand + 1] = 5 + u8(q + 2)
+    local function c(v) cand[#cand + 1] = v end
+    if fc >= 0x80 then
+        if not M.modbus_fc_public(fc - 0x80) then return -1 end
+        c(5)
+    elseif fc >= 0x01 and fc <= 0x04 then c(8); c(5 + u8(q + 2))
+    elseif fc == 0x05 or fc == 0x06 then c(8)
+    elseif fc == 0x07 then c(4); c(5)
+    elseif fc == 0x08 then
+        c(8)
+        if be16(u8, q + 2) == 0 and e - q >= 6 then c(e - q) end
+    elseif fc == 0x0B then c(4); c(8)
+    elseif fc == 0x0C or fc == 0x11 then c(4); c(5 + u8(q + 2))
+    elseif fc == 0x0F or fc == 0x10 then c(9 + u8(q + 6)); c(8)
+    elseif fc == 0x14 or fc == 0x15 then c(5 + u8(q + 2))
+    elseif fc == 0x16 then c(10)
+    elseif fc == 0x17 then c(13 + u8(q + 10)); c(5 + u8(q + 2))   -- 请求 13+写字节数(C++ 同)
+    elseif fc == 0x18 then c(6); c(6 + be16(u8, q + 2))
+    elseif fc == 0x2B then
+        if u8(q + 2) ~= 0x0E then return -1 end
+        c(7)
+        local r = modbus_mei0e_rsp_len(u8, q, e)
+        if r > 0 then c(r) end
+    else
+        return -1
     end
-    cand[#cand + 1] = e - q
     for _, len in ipairs(cand) do
         if len >= 4 and q + len <= e and M.crc16_modbus(u8, q, len - 2) == le16(u8, q + len - 2) then return len end
     end
@@ -177,9 +213,11 @@ function M.hdlc_layout(u8, q, close)
     h.fcs_ok = le16(u8, close - 2) == M.fcs16_698(u8, q + 1, A - 2)
     return h
 end
--- DLMS HDLC:起止 0x7E + 地址域合法 + HCS/FCS 至少一个正确;返回结束标志位置或 -1
+-- DLMS HDLC:起止 0x7E + 帧格式类型 0xA + 地址域合法 + HCS/FCS 至少一个正确;返回结束标志位置或 -1
 function M.hdlc_close(u8, q, e)
     if q + 9 > e or u8(q) ~= 0x7E then return -1 end
+    -- 帧格式类型须为 0xA(帧格式域高 4 位;用户 2026-12-14 裁定,C++ 同)
+    if math.floor(u8(q + 1) / 16) ~= 0xA then return -1 end
     local L = be16(u8, q + 1) % 2048
     local c1 = q + 1 + L
     local cands = { c1, e - 1 }
@@ -479,7 +517,8 @@ local function f698_badlen(A, T, u8, fr, c, p, e)
 end
 
 -- ---------------- Modbus RTU ----------------
--- Modbus Application Protocol Specification V1.1b3 §6「Function codes descriptions」(01/02/03/04/05/06/0F/10/17)
+-- Modbus Application Protocol Specification V1.1b3 §6「Function codes descriptions」(01/02/03/04/05/06/0F/10/17 逐字段;
+-- §5.1 其余公共功能码 07/08/0B/0C/11/14/15/16/18/2B 只出名称 + 数据 hex,帧长自洽已由 modbus_len 保证)
 -- 与 §7「MODBUS Exception Responses」;RTU 帧(地址 1B + 功能码 + 数据 + CRC-16 低字节在前)与从站地址 1-247
 -- 见 Modbus over Serial Line Specification and Implementation Guide V1.02 §2.2「MODBUS Addressing rules」、
 -- §2.5.1「RTU Transmission Mode」及附录 B「LRC/CRC Generation」
@@ -493,6 +532,16 @@ local function modbus_fc_name(T, fc)
     if fc == 0x0F then return T("写多个线圈", "Write Multiple Coils") end
     if fc == 0x10 then return T("写多个寄存器", "Write Multiple Registers") end
     if fc == 0x17 then return T("读写多个寄存器", "Read/Write Multiple Registers") end
+    if fc == 0x07 then return T("读异常状态", "Read Exception Status") end
+    if fc == 0x08 then return T("诊断", "Diagnostics") end
+    if fc == 0x0B then return T("读通信事件计数", "Get Comm Event Counter") end
+    if fc == 0x0C then return T("读通信事件记录", "Get Comm Event Log") end
+    if fc == 0x11 then return T("报告从站标识", "Report Server ID") end
+    if fc == 0x14 then return T("读文件记录", "Read File Record") end
+    if fc == 0x15 then return T("写文件记录", "Write File Record") end
+    if fc == 0x16 then return T("屏蔽写寄存器", "Mask Write Register") end
+    if fc == 0x18 then return T("读 FIFO 队列", "Read FIFO Queue") end
+    if fc == 0x2B then return T("封装接口传输", "Encapsulated Interface Transport") end
     return T("未知功能码", "Unknown Function Code")
 end
 local function modbus_ex_name(T, ec)

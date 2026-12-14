@@ -2144,20 +2144,13 @@ Forward Data = 01 03 00 6b 00 03 74 17 01 03 06 02 2b 00 00 00 64 05 7a @4+19
     Register Value 3 = 0x0064 @19+2
     Checksum CRC16 = Frame Has 0x7a05, Calculated 0x7a05 @21+2
     Check Result = Check Passed @12+11
-## bad:0x0006 声明645 实际 Modbus 字节数不符
+## bad:0x0006 声明645 Modbus 字节数不符(长度不自洽,不识别)
 Protocol Version [6b] = 1 @0+1
 Header Length [6b] = 4 @0+2
 RSV0 [4b] = 0 @1+1
-Forward Data Protocol Type [4b] = 2 - DL/T 645—2007 (Declared DL/T 645, Actual Frame Structure Is Modbus RTU) @2+1 [ERR]
+Forward Data Protocol Type [4b] = 2 - DL/T 645—2007 (Declared DL/T 645, Frame Structure Not Recognized) @2+1 [ERR]
 Forward Data Length [12b] = 11 @2+2
 Forward Data = 01 03 04 02 2b 00 00 00 64 26 ba @4+11
-  Slave Address = 1 @4+1
-  Function Code = 0x03 - Read Holding Registers @5+1
-  Byte Count = 4 (Byte Count Is 4, Actual Data Is 6 Bytes) @6+1 [ERR]
-  Register Value 1 = 0x022b @7+2
-  Register Value 2 = 0x0000 @9+2
-  Register Value 3 = 0x0064 @11+2
-  Checksum CRC16 = Frame Has 0xba26, Calculated 0xba26 @13+2
 ## bad:0x0006 声明645 实际 Modbus 从站地址248
 Protocol Version [6b] = 1 @0+1
 Header Length [6b] = 4 @0+2
@@ -2367,32 +2360,13 @@ Forward Data = 7e a0 1b 03 21 32 19 e1 e6 e6 00 c0 01 c1 00 08 00 00 01 00 00 ff
     Remaining Data = 00 @27+1
   Frame Check FCS = 0x1a60 @28+2
   Closing Flag = 0x7e @30+1
-## bad:0x0006 声明698 DLMS HDLC 帧类型非A
+## bad:0x0006 声明698 DLMS HDLC 帧类型非A(不识别)
 Protocol Version [6b] = 1 @0+1
 Header Length [6b] = 4 @0+2
 RSV0 [4b] = 0 @1+1
-Forward Data Protocol Type [4b] = 3 - DL/T 698.45 (Declared DL/T 698.45, Actual Frame Structure Is DLMS HDLC) @2+1 [ERR]
+Forward Data Protocol Type [4b] = 3 - DL/T 698.45 (Declared DL/T 698.45, Frame Structure Not Recognized) @2+1 [ERR]
 Forward Data Length [12b] = 27 @2+2
 Forward Data = 7e b0 19 03 21 32 2f 6c e6 e6 00 c0 01 c1 00 08 00 00 01 00 00 ff 02 00 60 1a 7e @4+27
-  Opening Flag = 0x7e @4+1
-  Frame Type [4b] = 0xb (Spec Requires 0xA) @5+1 [ERR]
-  Segmentation Bit S [1b] = 0 - Not Segmented @5+1
-  Frame Length [11b] = 25 @5+2
-  Destination Address = 03 (Upper Address 1) @7+1
-  Source Address = 21 (Upper Address 16) @8+1
-  Control Field = 0x32 - I-Frame N(S)=1 N(R)=1 P/F=1 @9+1
-  Header Check HCS = 0x6c2f @10+2
-  Information Field = e6 e6 00 c0 01 c1 00 08 00 00 01 00 00 ff 02 00 @12+16
-    LLC Header = e6 e6 00 - Command @12+3
-    APDU Tag = 0xc0 - Get-Request @15+1
-    Request Type = 1 - Normal @16+1
-    Invoke-Id And Priority = 0xc1 @17+1
-    Class ID = 8 @18+2
-    OBIS = 0-0:1.0.0*255 @20+6
-    Attribute ID = 2 @26+1
-    Remaining Data = 00 @27+1
-  Frame Check FCS = 0x1a60 @28+2
-  Closing Flag = 0x7e @30+1
 ## bad:0x0006 声明698 实际 DLMS Wrapper Get-Response
 Protocol Version [6b] = 1 @0+1
 Header Length [6b] = 4 @0+2
@@ -2616,21 +2590,13 @@ RSV0 [4b] = 0 @1+1
 Forward Data Protocol Type [4b] = 0 - Transparent Transmission @2+1
 Forward Data Length [12b] = 16 @2+2
 Forward Data = 68 11 11 11 11 11 11 68 11 04 33 33 34 33 19 16 @4+16
-## bad:0x0006 透明传输 Modbus 字节数不符(识别后字段标红)
+## ok:0x0006 透明传输 Modbus 字节数不符(长度不自洽,不识别)
 Protocol Version [6b] = 1 @0+1
 Header Length [6b] = 4 @0+2
 RSV0 [4b] = 0 @1+1
 Forward Data Protocol Type [4b] = 0 - Transparent Transmission @2+1
 Forward Data Length [12b] = 11 @2+2
 Forward Data = 01 03 04 02 2b 00 00 00 64 26 ba @4+11
-  Detected as Modbus RTU =  @4+11
-  Slave Address = 1 @4+1
-  Function Code = 0x03 - Read Holding Registers @5+1
-  Byte Count = 4 (Byte Count Is 4, Actual Data Is 6 Bytes) @6+1 [ERR]
-  Register Value 1 = 0x022b @7+2
-  Register Value 2 = 0x0000 @9+2
-  Register Value 3 = 0x0064 @11+2
-  Checksum CRC16 = Frame Has 0xba26, Calculated 0xba26 @13+2
 ## ok:0x0006 保留规约类型 自动识别 Modbus 06
 Protocol Version [6b] = 1 @0+1
 Header Length [6b] = 4 @0+2
@@ -3184,29 +3150,20 @@ Info Element[1] =  @-
   Element ID = 0x00 - Vendor Code @8+1
   Element Data Length = 2 @9+1
   Element Data = 00 1f @10+2
-## bad:0x0006 透明传输 Modbus 03 仅 4 字节(帧长不符)
+## ok:0x0006 透明传输 Modbus 03 仅 4 字节(长度不自洽,不识别)
 Protocol Version [6b] = 1 @0+1
 Header Length [6b] = 4 @0+2
 RSV0 [4b] = 0 @1+1
 Forward Data Protocol Type [4b] = 0 - Transparent Transmission @2+1
 Forward Data Length [12b] = 4 @2+2
 Forward Data = 01 03 40 21 @4+4
-  Detected as Modbus RTU =  @4+4
-  Slave Address = 1 @4+1
-  Function Code = 0x03 - Read Holding Registers (Frame Is 4 Bytes, Function Code Requires 5 Bytes) @5+1 [ERR]
-  Checksum CRC16 = Frame Has 0x2140, Calculated 0x2140 @6+2
-## bad:0x0006 透明传输 Modbus 10 仅 6 字节(帧长不符)
+## ok:0x0006 透明传输 Modbus 10 仅 6 字节(长度不自洽,不识别)
 Protocol Version [6b] = 1 @0+1
 Header Length [6b] = 4 @0+2
 RSV0 [4b] = 0 @1+1
 Forward Data Protocol Type [4b] = 0 - Transparent Transmission @2+1
 Forward Data Length [12b] = 6 @2+2
 Forward Data = 11 10 00 01 c5 1d @4+6
-  Detected as Modbus RTU =  @4+6
-  Slave Address = 17 @4+1
-  Function Code = 0x10 - Write Multiple Registers (Frame Is 6 Bytes, Function Code Requires 8 Bytes) @5+1 [ERR]
-  Data = 00 01 @6+2
-  Checksum CRC16 = Frame Has 0x1dc5, Calculated 0x1dc5 @8+2
 ## bad:0x0006 透明传输 wrapper APDU 仅标签 C0(截断)
 Protocol Version [6b] = 1 @0+1
 Header Length [6b] = 4 @0+2
@@ -3249,3 +3206,268 @@ Forward Data = 00 01 00 10 00 01 00 00 @4+8
   Destination wPort = 1 @8+2
   Data Length = 0 @10+2
   Check Result = Structure OK (Wrapper Has No Checksum) @4+8
+## ok:0x0006 透明传输 自动识别 Modbus 01 响应
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 4 @0+2
+RSV0 [4b] = 0 @1+1
+Forward Data Protocol Type [4b] = 0 - Transparent Transmission @2+1
+Forward Data Length [12b] = 7 @2+2
+Forward Data = 01 01 02 cd 01 2c ac @4+7
+  Detected as Modbus RTU =  @4+7
+  Slave Address = 1 @4+1
+  Function Code = 0x01 - Read Coils @5+1
+  Byte Count = 2 @6+1
+  Data = cd 01 @7+2
+  Checksum CRC16 = Frame Has 0xac2c, Calculated 0xac2c @9+2
+  Check Result = Check Passed @4+7
+## ok:0x0006 透明传输 自动识别 Modbus 07 请求(4字节)
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 4 @0+2
+RSV0 [4b] = 0 @1+1
+Forward Data Protocol Type [4b] = 0 - Transparent Transmission @2+1
+Forward Data Length [12b] = 4 @2+2
+Forward Data = 11 07 4c 22 @4+4
+  Detected as Modbus RTU =  @4+4
+  Slave Address = 17 @4+1
+  Function Code = 0x07 - Read Exception Status @5+1
+  Checksum CRC16 = Frame Has 0x224c, Calculated 0x224c @6+2
+  Check Result = Check Passed @4+4
+## ok:0x0006 透明传输 自动识别 Modbus 07 响应
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 4 @0+2
+RSV0 [4b] = 0 @1+1
+Forward Data Protocol Type [4b] = 0 - Transparent Transmission @2+1
+Forward Data Length [12b] = 5 @2+2
+Forward Data = 11 07 6d e2 18 @4+5
+  Detected as Modbus RTU =  @4+5
+  Slave Address = 17 @4+1
+  Function Code = 0x07 - Read Exception Status @5+1
+  Data = 6d @6+1
+  Checksum CRC16 = Frame Has 0x18e2, Calculated 0x18e2 @7+2
+  Check Result = Check Passed @4+5
+## ok:0x0006 透明传输 自动识别 Modbus 08 诊断
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 4 @0+2
+RSV0 [4b] = 0 @1+1
+Forward Data Protocol Type [4b] = 0 - Transparent Transmission @2+1
+Forward Data Length [12b] = 8 @2+2
+Forward Data = 11 08 00 0a 00 00 c2 99 @4+8
+  Detected as Modbus RTU =  @4+8
+  Slave Address = 17 @4+1
+  Function Code = 0x08 - Diagnostics @5+1
+  Data = 00 0a 00 00 @6+4
+  Checksum CRC16 = Frame Has 0x99c2, Calculated 0x99c2 @10+2
+  Check Result = Check Passed @4+8
+## ok:0x0006 透明传输 自动识别 Modbus 08 回送任意数据
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 4 @0+2
+RSV0 [4b] = 0 @1+1
+Forward Data Protocol Type [4b] = 0 - Transparent Transmission @2+1
+Forward Data Length [12b] = 11 @2+2
+Forward Data = 11 08 00 00 a5 37 01 02 03 99 ca @4+11
+  Detected as Modbus RTU =  @4+11
+  Slave Address = 17 @4+1
+  Function Code = 0x08 - Diagnostics @5+1
+  Data = 00 00 a5 37 01 02 03 @6+7
+  Checksum CRC16 = Frame Has 0xca99, Calculated 0xca99 @13+2
+  Check Result = Check Passed @4+11
+## ok:0x0006 透明传输 自动识别 Modbus 0B 响应
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 4 @0+2
+RSV0 [4b] = 0 @1+1
+Forward Data Protocol Type [4b] = 0 - Transparent Transmission @2+1
+Forward Data Length [12b] = 8 @2+2
+Forward Data = 11 0b ff ff 01 08 a6 e9 @4+8
+  Detected as Modbus RTU =  @4+8
+  Slave Address = 17 @4+1
+  Function Code = 0x0b - Get Comm Event Counter @5+1
+  Data = ff ff 01 08 @6+4
+  Checksum CRC16 = Frame Has 0xe9a6, Calculated 0xe9a6 @10+2
+  Check Result = Check Passed @4+8
+## ok:0x0006 透明传输 自动识别 Modbus 0C 响应
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 4 @0+2
+RSV0 [4b] = 0 @1+1
+Forward Data Protocol Type [4b] = 0 - Transparent Transmission @2+1
+Forward Data Length [12b] = 13 @2+2
+Forward Data = 11 0c 08 00 00 01 08 01 21 20 00 59 01 @4+13
+  Detected as Modbus RTU =  @4+13
+  Slave Address = 17 @4+1
+  Function Code = 0x0c - Get Comm Event Log @5+1
+  Data = 08 00 00 01 08 01 21 20 00 @6+9
+  Checksum CRC16 = Frame Has 0x0159, Calculated 0x0159 @15+2
+  Check Result = Check Passed @4+13
+## ok:0x0006 透明传输 自动识别 Modbus 11 响应
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 4 @0+2
+RSV0 [4b] = 0 @1+1
+Forward Data Protocol Type [4b] = 0 - Transparent Transmission @2+1
+Forward Data Length [12b] = 8 @2+2
+Forward Data = 11 11 03 42 ff 01 df 39 @4+8
+  Detected as Modbus RTU =  @4+8
+  Slave Address = 17 @4+1
+  Function Code = 0x11 - Report Server ID @5+1
+  Data = 03 42 ff 01 @6+4
+  Checksum CRC16 = Frame Has 0x39df, Calculated 0x39df @10+2
+  Check Result = Check Passed @4+8
+## ok:0x0006 透明传输 自动识别 Modbus 14 请求
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 4 @0+2
+RSV0 [4b] = 0 @1+1
+Forward Data Protocol Type [4b] = 0 - Transparent Transmission @2+1
+Forward Data Length [12b] = 12 @2+2
+Forward Data = 11 14 07 06 00 04 00 01 00 02 d9 70 @4+12
+  Detected as Modbus RTU =  @4+12
+  Slave Address = 17 @4+1
+  Function Code = 0x14 - Read File Record @5+1
+  Data = 07 06 00 04 00 01 00 02 @6+8
+  Checksum CRC16 = Frame Has 0x70d9, Calculated 0x70d9 @14+2
+  Check Result = Check Passed @4+12
+## ok:0x0006 透明传输 自动识别 Modbus 16 屏蔽写
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 4 @0+2
+RSV0 [4b] = 0 @1+1
+Forward Data Protocol Type [4b] = 0 - Transparent Transmission @2+1
+Forward Data Length [12b] = 10 @2+2
+Forward Data = 11 16 00 04 00 f2 00 25 66 e2 @4+10
+  Detected as Modbus RTU =  @4+10
+  Slave Address = 17 @4+1
+  Function Code = 0x16 - Mask Write Register @5+1
+  Data = 00 04 00 f2 00 25 @6+6
+  Checksum CRC16 = Frame Has 0xe266, Calculated 0xe266 @12+2
+  Check Result = Check Passed @4+10
+## ok:0x0006 透明传输 自动识别 Modbus 18 请求
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 4 @0+2
+RSV0 [4b] = 0 @1+1
+Forward Data Protocol Type [4b] = 0 - Transparent Transmission @2+1
+Forward Data Length [12b] = 6 @2+2
+Forward Data = 11 18 04 de 07 87 @4+6
+  Detected as Modbus RTU =  @4+6
+  Slave Address = 17 @4+1
+  Function Code = 0x18 - Read FIFO Queue @5+1
+  Data = 04 de @6+2
+  Checksum CRC16 = Frame Has 0x8707, Calculated 0x8707 @8+2
+  Check Result = Check Passed @4+6
+## ok:0x0006 透明传输 自动识别 Modbus 18 响应
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 4 @0+2
+RSV0 [4b] = 0 @1+1
+Forward Data Protocol Type [4b] = 0 - Transparent Transmission @2+1
+Forward Data Length [12b] = 12 @2+2
+Forward Data = 11 18 00 06 00 02 01 b8 12 84 18 8d @4+12
+  Detected as Modbus RTU =  @4+12
+  Slave Address = 17 @4+1
+  Function Code = 0x18 - Read FIFO Queue @5+1
+  Data = 00 06 00 02 01 b8 12 84 @6+8
+  Checksum CRC16 = Frame Has 0x8d18, Calculated 0x8d18 @14+2
+  Check Result = Check Passed @4+12
+## ok:0x0006 透明传输 自动识别 Modbus 2B/0E 请求
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 4 @0+2
+RSV0 [4b] = 0 @1+1
+Forward Data Protocol Type [4b] = 0 - Transparent Transmission @2+1
+Forward Data Length [12b] = 7 @2+2
+Forward Data = 11 2b 0e 01 00 b1 b4 @4+7
+  Detected as Modbus RTU =  @4+7
+  Slave Address = 17 @4+1
+  Function Code = 0x2b - Encapsulated Interface Transport @5+1
+  Data = 0e 01 00 @6+3
+  Checksum CRC16 = Frame Has 0xb4b1, Calculated 0xb4b1 @9+2
+  Check Result = Check Passed @4+7
+## ok:0x0006 透明传输 自动识别 Modbus 2B/0E 响应(2对象)
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 4 @0+2
+RSV0 [4b] = 0 @1+1
+Forward Data Protocol Type [4b] = 0 - Transparent Transmission @2+1
+Forward Data Length [12b] = 19 @2+2
+Forward Data = 11 2b 0e 01 01 00 00 02 00 03 41 42 43 01 02 50 31 59 50 @4+19
+  Detected as Modbus RTU =  @4+19
+  Slave Address = 17 @4+1
+  Function Code = 0x2b - Encapsulated Interface Transport @5+1
+  Data = 0e 01 01 00 00 02 00 03 41 42 43 01 02 50 31 @6+15
+  Checksum CRC16 = Frame Has 0x5059, Calculated 0x5059 @21+2
+  Check Result = Check Passed @4+19
+## ok:0x0006 透明传输 自动识别 Modbus 异常响应 0x83
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 4 @0+2
+RSV0 [4b] = 0 @1+1
+Forward Data Protocol Type [4b] = 0 - Transparent Transmission @2+1
+Forward Data Length [12b] = 5 @2+2
+Forward Data = 11 83 02 c1 34 @4+5
+  Detected as Modbus RTU =  @4+5
+  Slave Address = 17 @4+1
+  Function Code = 0x83 - Exception Response (Read Holding Registers) @5+1
+  Exception Code = 0x02 - Illegal Data Address @6+1
+  Checksum CRC16 = Frame Has 0x34c1, Calculated 0x34c1 @7+2
+  Check Result = Check Passed @4+5
+## ok:0x0006 透明传输 Modbus 功能码0x41非公共(不识别)
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 4 @0+2
+RSV0 [4b] = 0 @1+1
+Forward Data Protocol Type [4b] = 0 - Transparent Transmission @2+1
+Forward Data Length [12b] = 8 @2+2
+Forward Data = 11 41 00 01 00 02 ef 54 @4+8
+## ok:0x0006 透明传输 Modbus 异常0xC1非公共(不识别)
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 4 @0+2
+RSV0 [4b] = 0 @1+1
+Forward Data Protocol Type [4b] = 0 - Transparent Transmission @2+1
+Forward Data Length [12b] = 5 @2+2
+Forward Data = 11 c1 01 b1 95 @4+5
+## ok:0x0006 透明传输 Modbus 06 帧长10(不识别)
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 4 @0+2
+RSV0 [4b] = 0 @1+1
+Forward Data Protocol Type [4b] = 0 - Transparent Transmission @2+1
+Forward Data Length [12b] = 10 @2+2
+Forward Data = 11 06 00 01 00 03 00 00 2b 0b @4+10
+## ok:0x0006 透明传输 Modbus 10 请求字节数不符(不识别)
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 4 @0+2
+RSV0 [4b] = 0 @1+1
+Forward Data Protocol Type [4b] = 0 - Transparent Transmission @2+1
+Forward Data Length [12b] = 13 @2+2
+Forward Data = 11 10 00 01 00 02 06 00 0a 01 02 bf 30 @4+13
+## ok:0x0006 透明传输 Modbus 异常响应帧长6(不识别)
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 4 @0+2
+RSV0 [4b] = 0 @1+1
+Forward Data Protocol Type [4b] = 0 - Transparent Transmission @2+1
+Forward Data Length [12b] = 6 @2+2
+Forward Data = 11 83 02 00 f5 90 @4+6
+## ok:0x0006 透明传输 Modbus 2B/0D 无长度结构(不识别)
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 4 @0+2
+RSV0 [4b] = 0 @1+1
+Forward Data Protocol Type [4b] = 0 - Transparent Transmission @2+1
+Forward Data Length [12b] = 8 @2+2
+Forward Data = 11 2b 0d 01 02 03 35 51 @4+8
+## ok:0x0006 透明传输 Modbus 2B/0E 对象越界(不识别)
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 4 @0+2
+RSV0 [4b] = 0 @1+1
+Forward Data Protocol Type [4b] = 0 - Transparent Transmission @2+1
+Forward Data Length [12b] = 13 @2+2
+Forward Data = 11 2b 0e 01 01 00 00 01 00 09 41 7c a7 @4+13
+## bad:0x0006 声明645 Modbus 功能码0x41非公共(不识别)
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 4 @0+2
+RSV0 [4b] = 0 @1+1
+Forward Data Protocol Type [4b] = 2 - DL/T 645—2007 (Declared DL/T 645, Frame Structure Not Recognized) @2+1 [ERR]
+Forward Data Length [12b] = 8 @2+2
+Forward Data = 11 41 00 01 00 02 ef 54 @4+8
+## ok:0x0006 透明传输 DLMS HDLC 帧类型0xB(不识别)
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 4 @0+2
+RSV0 [4b] = 0 @1+1
+Forward Data Protocol Type [4b] = 0 - Transparent Transmission @2+1
+Forward Data Length [12b] = 27 @2+2
+Forward Data = 7e b0 19 03 21 32 2f 6c e6 e6 00 c0 01 c1 00 08 00 00 01 00 00 ff 02 00 60 1a 7e @4+27
+## ok:0x0006 透明传输 DLMS HDLC 帧类型0x0(不识别)
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 4 @0+2
+RSV0 [4b] = 0 @1+1
+Forward Data Protocol Type [4b] = 0 - Transparent Transmission @2+1
+Forward Data Length [12b] = 27 @2+2
+Forward Data = 7e 00 19 03 21 32 ab 32 e6 e6 00 c0 01 c1 00 08 00 00 01 00 00 ff 02 00 60 1a 7e @4+27

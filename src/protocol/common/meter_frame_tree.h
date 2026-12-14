@@ -278,7 +278,8 @@ inline QString kind_name(MeterFrameKind k) {
 }
 
 // ================= Modbus RTU =================
-// Modbus Application Protocol Specification V1.1b3 §6「Function codes descriptions」(01/02/03/04/05/06/0F/10/17)
+// Modbus Application Protocol Specification V1.1b3 §6「Function codes descriptions」(01/02/03/04/05/06/0F/10/17 逐字段;
+// §5.1 其余公共功能码 07/08/0B/0C/11/14/15/16/18/2B 只出名称 + 数据 hex,帧长自洽已由 modbus_len 保证)
 // 与 §7「MODBUS Exception Responses」;RTU 帧(地址 1B + 功能码 + 数据 + CRC-16 低字节在前)与从站地址 1-247
 // 见 Modbus over Serial Line Specification and Implementation Guide V1.02 §2.2「MODBUS Addressing rules」、
 // §2.5.1「RTU Transmission Mode」及附录 B「LRC/CRC Generation」
@@ -293,6 +294,16 @@ inline QString modbus_fc_name(int fc) {
     case 0x0F: return trl::L("写多个线圈");
     case 0x10: return trl::L("写多个寄存器");
     case 0x17: return trl::L("读写多个寄存器");
+    case 0x07: return trl::L("读异常状态");
+    case 0x08: return trl::L("诊断");
+    case 0x0B: return trl::L("读通信事件计数");
+    case 0x0C: return trl::L("读通信事件记录");
+    case 0x11: return trl::L("报告从站标识");
+    case 0x14: return trl::L("读文件记录");
+    case 0x15: return trl::L("写文件记录");
+    case 0x16: return trl::L("屏蔽写寄存器");
+    case 0x18: return trl::L("读 FIFO 队列");
+    case 0x2B: return trl::L("封装接口传输");
     default: return trl::L("未知功能码");
     }
 }
@@ -708,6 +719,16 @@ inline void register_i18n() {
     trl::register_en("写多个线圈", "Write Multiple Coils");
     trl::register_en("写多个寄存器", "Write Multiple Registers");
     trl::register_en("读写多个寄存器", "Read/Write Multiple Registers");
+    trl::register_en("读异常状态", "Read Exception Status");
+    trl::register_en("诊断", "Diagnostics");
+    trl::register_en("读通信事件计数", "Get Comm Event Counter");
+    trl::register_en("读通信事件记录", "Get Comm Event Log");
+    trl::register_en("报告从站标识", "Report Server ID");
+    trl::register_en("读文件记录", "Read File Record");
+    trl::register_en("写文件记录", "Write File Record");
+    trl::register_en("屏蔽写寄存器", "Mask Write Register");
+    trl::register_en("读 FIFO 队列", "Read FIFO Queue");
+    trl::register_en("封装接口传输", "Encapsulated Interface Transport");
     trl::register_en("未知功能码", "Unknown Function Code");
     trl::register_en("非法功能", "Illegal Function");
     trl::register_en("非法数据地址", "Illegal Data Address");

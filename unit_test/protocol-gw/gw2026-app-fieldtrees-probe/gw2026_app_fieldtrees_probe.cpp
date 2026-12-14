@@ -87,6 +87,13 @@ static const MsduFieldNode* find_exact(const QVector<MsduFieldNode>& nodes,
     return nullptr;
 }
 
+// APP 节点下精确名匹配(保留字段 RSVn 只在 APP 子树内查,避免命中 MAC/MSDU 头同名 RSV 字段)。
+static const MsduFieldNode* find_app_exact(const QVector<MsduFieldNode>& tree, const QString& name) {
+    for (const MsduFieldNode& n : tree)
+        if (n.name == QStringLiteral("APP")) return find_exact(n.children, name);
+    return nullptr;
+}
+
 // BCD 打包:两位十进制 → 1 字节(如 26 → 0x26)
 static quint8 bcd(int v) { return quint8(((v / 10) % 10) << 4 | (v % 10)); }
 
@@ -156,7 +163,7 @@ int main(int argc, char** argv) {
         check("t57: 报文头长度 6", hl && hl->value == QStringLiteral("6"));
         check("t57: 无报文头长度异常节点",
               find_first(m.tree, QStringLiteral("(报文头长度异常)")) == nullptr);
-        const MsduFieldNode* rsv = find_first(m.tree, QStringLiteral("保留 [4b](byte1 bit4-7)"));
+        const MsduFieldNode* rsv = find_app_exact(m.tree, QStringLiteral("RSV0 [4b]"));
         check("t57: 表57 byte1 bit4-7 保留=8", rsv && rsv->value == QStringLiteral("8"));
         const MsduFieldNode* proto = find_first(m.tree, QStringLiteral("转发数据的规约类型"));
         check("t57: 规约类型 3-698.45",
@@ -243,7 +250,7 @@ int main(int argc, char** argv) {
               id0 && id0->value == QStringLiteral("00 01 02 03"));
         const MsduFieldNode* rl0 = find_first(m.tree, QStringLiteral("数据项回复长度"));
         check("t41: 数据项0 回复长度 4", rl0 && rl0->value == QStringLiteral("4"));
-        const MsduFieldNode* rsv41 = find_first(m.tree, QStringLiteral("保留 [4b](byte1 bit4-7)"));
+        const MsduFieldNode* rsv41 = find_app_exact(m.tree, QStringLiteral("RSV0 [4b]"));
         check("t41: 表41 byte1 bit4-7 保留=10", rsv41 && rsv41->value == QStringLiteral("10"));
     }
     // 0x00E2 上行(表43):报文头长度 15
@@ -321,7 +328,7 @@ int main(int argc, char** argv) {
         const MsduFieldNode* dc = find_first(m.tree, QStringLiteral("数据内容"));
         check("t45: 数据内容 hex",
               dc && dc->value == QStringLiteral("de ad be ef 00"));
-        const MsduFieldNode* rsv45 = find_first(m.tree, QStringLiteral("保留 [3b](byte1 bit5-7)"));
+        const MsduFieldNode* rsv45 = find_app_exact(m.tree, QStringLiteral("RSV0 [3b]"));
         check("t45: 表45 byte1 bit5-7 保留=5", rsv45 && rsv45->value == QStringLiteral("5"));
     }
 
@@ -420,7 +427,7 @@ int main(int argc, char** argv) {
         QVector<const MsduFieldNode*> items;
         collect(m.tree, QStringLiteral("数据项["), items);
         check("t46: 2 数据项", items.size() == 2);
-        const MsduFieldNode* rsv46 = find_first(m.tree, QStringLiteral("保留 [4b](byte1 bit4-7)"));
+        const MsduFieldNode* rsv46 = find_app_exact(m.tree, QStringLiteral("RSV0 [4b]"));
         check("t46: 表46 byte1 bit4-7 保留=7", rsv46 && rsv46->value == QStringLiteral("7"));
     }
     // 0x00E7 设置上行(表48):报文头长度 15
@@ -644,7 +651,7 @@ int main(int argc, char** argv) {
             const MsduFieldNode* id2 = find_first(mgs[0]->children, QStringLiteral("数据项标识2"));
             check("t53: 数据项标识2 1e(hex)", id2 && id2->value == QStringLiteral("1e"));
         }
-        const MsduFieldNode* rsv53 = find_first(m.tree, QStringLiteral("保留 [3b](byte1 bit5-7)"));
+        const MsduFieldNode* rsv53 = find_app_exact(m.tree, QStringLiteral("RSV0 [3b]"));
         check("t53: 表53 byte1 bit5-7 保留=6", rsv53 && rsv53->value == QStringLiteral("6"));
     }
     // 0x00E8 上行(表55/56):方向位(1,4)=1 + comp=0 + CRC16 OK + 2 数据项
@@ -770,7 +777,7 @@ int main(int argc, char** argv) {
         quint8* p = reinterpret_cast<quint8*>(b.data());
         set_bits(p, 1, 6, 2, 3);
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x0020, b));
-        const MsduFieldNode* rsv = find_first(m.tree, QStringLiteral("保留 [2b](byte1 bit6-7)"));
+        const MsduFieldNode* rsv = find_app_exact(m.tree, QStringLiteral("RSV0 [2b]"));
         check("r4: 表16 byte1 bit6-7 保留=3", rsv && rsv->value == QStringLiteral("3"));
     }
     // 表42 byte13 bit6-7 保留(0x00E2 下行, hlen=16)
@@ -780,7 +787,7 @@ int main(int argc, char** argv) {
         set_bits(p, 0, 6, 6, 16);
         set_bits(p, 13, 6, 2, 2);
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E2, b));
-        const MsduFieldNode* rsv = find_first(m.tree, QStringLiteral("保留 [2b](byte13 bit6-7)"));
+        const MsduFieldNode* rsv = find_app_exact(m.tree, QStringLiteral("RSV1 [2b]"));
         check("r4: 表42 byte13 bit6-7 保留=2", rsv && rsv->value == QStringLiteral("2"));
     }
     // 表43 byte13 bit2-7 保留(0x00E2 上行, hlen=15)
@@ -790,7 +797,7 @@ int main(int argc, char** argv) {
         set_bits(p, 0, 6, 6, 15);
         set_bits(p, 13, 2, 6, 0x15);
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E2, b));
-        const MsduFieldNode* rsv = find_first(m.tree, QStringLiteral("保留 [6b](byte13 bit2-7)"));
+        const MsduFieldNode* rsv = find_app_exact(m.tree, QStringLiteral("RSV1 [6b]"));
         check("r4: 表43 byte13 bit2-7 保留=21", rsv && rsv->value == QStringLiteral("21"));
     }
     // 表44 byte6 bit5-7 保留(0x00E3 下行, hlen=20)
@@ -801,7 +808,7 @@ int main(int argc, char** argv) {
         set_bits(p, 1, 4, 1, 0);
         set_bits(p, 6, 5, 3, 5);
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E3, b));
-        const MsduFieldNode* rsv = find_first(m.tree, QStringLiteral("保留 [3b](byte6 bit5-7)"));
+        const MsduFieldNode* rsv = find_app_exact(m.tree, QStringLiteral("RSV1 [3b]"));
         check("r4: 表44 byte6 bit5-7 保留=5", rsv && rsv->value == QStringLiteral("5"));
     }
     // 表47 byte13 bit7 保留(0x00E7 设置下行, hlen=6)
@@ -811,7 +818,7 @@ int main(int argc, char** argv) {
         set_bits(p, 0, 6, 6, 6);
         set_bits(p, 13, 7, 1, 1);
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E7, b));
-        const MsduFieldNode* rsv = find_first(m.tree, QStringLiteral("保留 [1b](byte13 bit7)"));
+        const MsduFieldNode* rsv = find_app_exact(m.tree, QStringLiteral("RSV1 [1b]"));
         check("r4: 表47 byte13 bit7 保留=1", rsv && rsv->value == QStringLiteral("1"));
     }
     // 表48 byte13 bit2-7 保留(0x00E7 设置上行, hlen=15)
@@ -821,7 +828,7 @@ int main(int argc, char** argv) {
         set_bits(p, 0, 6, 6, 15);
         set_bits(p, 13, 2, 6, 0x20);
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E7, b));
-        const MsduFieldNode* rsv = find_first(m.tree, QStringLiteral("保留 [6b](byte13 bit2-7)"));
+        const MsduFieldNode* rsv = find_app_exact(m.tree, QStringLiteral("RSV1 [6b]"));
         check("r4: 表48 byte13 bit2-7 保留=32", rsv && rsv->value == QStringLiteral("32"));
     }
     // 表52 byte0 bit5-7 保留(0x00E7 读取上行: 14B 头 + 1 电表, 任务数 0)
@@ -834,7 +841,7 @@ int main(int argc, char** argv) {
         p[14] = char(0x60);
         p[21] = 0;
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E7, b));
-        const MsduFieldNode* rsv = find_first(m.tree, QStringLiteral("保留 [3b](byte0 bit5-7)"));
+        const MsduFieldNode* rsv = find_app_exact(m.tree, QStringLiteral("RSV0 [3b]"));
         check("r4: 表52 byte0 bit5-7 保留=3", rsv && rsv->value == QStringLiteral("3"));
     }
     // 表56 byte0 bit5-7 保留(0x00E8 上行: 14B 头 + 1 电表, 数据项数 0)
@@ -847,7 +854,7 @@ int main(int argc, char** argv) {
         p[14] = char(0x60);
         p[21] = 0;
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E8, b));
-        const MsduFieldNode* rsv = find_first(m.tree, QStringLiteral("保留 [3b](byte0 bit5-7)"));
+        const MsduFieldNode* rsv = find_app_exact(m.tree, QStringLiteral("RSV0 [3b]"));
         check("r4: 表56 byte0 bit5-7 保留=3", rsv && rsv->value == QStringLiteral("3"));
     }
     // 0x0005 dlen 超余量 -> 截断标注
@@ -1090,14 +1097,14 @@ int main(int argc, char** argv) {
         check("r4b: 0x00E2 头长异常内联=10(规约应为 16/15)",
               an && an->value == QStringLiteral("10 (异常,规约应为 16/15)"));
         check("r4b: 0x00E2 头长不符无保留节点",
-              find_first(m.tree, QStringLiteral("保留 [4b](byte1 bit4-7)")) == nullptr);
+              find_app_exact(m.tree, QStringLiteral("RSV0 [4b]")) == nullptr);
     }
     // 0x00E2 单字节体 -> 头长守卫前即退出, 无保留节点
     {
         QByteArray b(1, 0);
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E2, b));
         check("r4b: 0x00E2 单字节无保留节点",
-              find_first(m.tree, QStringLiteral("保留 [4b](byte1 bit4-7)")) == nullptr);
+              find_app_exact(m.tree, QStringLiteral("RSV0 [4b]")) == nullptr);
         check("r4b: 0x00E2 单字节无头长异常节点",
               find_first(m.tree, QStringLiteral("(报文头长度异常)")) == nullptr);
     }
@@ -1317,13 +1324,13 @@ int main(int argc, char** argv) {
         check("r7: 安全机制紧跟 PacketID", ip >= 0 && is == ip + 1);
     }
     {
-        // 0x00E5:保留 [8b] 标注 byte2
+        // 0x00E5:byte2 保留(RSV1 [8b])
         QByteArray b(4, 0);
         quint8* p = reinterpret_cast<quint8*>(b.data());
         p[0] = 0x01; set_bits(p, 0, 6, 6, 4); p[2] = 0xA5; p[3] = 0;
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E5, b));
-        const MsduFieldNode* r = find_exact(m.tree, QStringLiteral("保留 [8b](byte2)"));
-        check("r7: 0x00E5 保留 [8b](byte2)=165", r && r->value == QStringLiteral("165"));
+        const MsduFieldNode* r = find_app_exact(m.tree, QStringLiteral("RSV1 [8b]"));
+        check("r7: 0x00E5 RSV1 [8b](byte2)=165", r && r->value == QStringLiteral("165"));
     }
     for (int up = 0; up < 2; ++up) {
         // 0x00E3:byte1 bit5-7 保留紧跟方向位、排在报文序号之前
@@ -1337,7 +1344,7 @@ int main(int argc, char** argv) {
         if (app) for (int i = 0; i < app->children.size(); ++i) {
             const QString& n = app->children[i].name;
             if (n.startsWith(QStringLiteral("方向位"))) idir = i;
-            if (n == QStringLiteral("保留 [3b](byte1 bit5-7)")) irsv = i;
+            if (n == QStringLiteral("RSV0 [3b]")) irsv = i;
             if (n.startsWith(QStringLiteral("报文序号"))) iseq = i;
         }
         char nm[96];
@@ -1351,7 +1358,7 @@ int main(int argc, char** argv) {
         quint8* p = reinterpret_cast<quint8*>(b.data());
         p[0] = 0x01; set_bits(p, 1, 4, 1, up); set_bits(p, 1, 5, 3, 7);
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E3, b));
-        const MsduFieldNode* r = find_exact(m.tree, QStringLiteral("保留 [3b](byte1 bit5-7)"));
+        const MsduFieldNode* r = find_app_exact(m.tree, QStringLiteral("RSV0 [3b]"));
         char nm[96];
         std::snprintf(nm, sizeof nm, "r7: 0x00E3 %s截断时 byte1 保留仍显示=7", up ? "上行" : "下行");
         check(nm, r && r->value == QStringLiteral("7"));
