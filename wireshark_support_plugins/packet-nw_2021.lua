@@ -2152,14 +2152,17 @@ local function dissect_dl698(tree, tvb, off, s, endp, problems)
     local sz = endp - s
     -- 先按帧数据长度预算本帧范围: 组高亮只覆盖本帧(多帧串联/尾部填充不并入, 高亮不越界)
     local len_known = (sz >= 3)
-    local lraw, fdlen = 0, 0
+    -- fdlen: L bit0-13 原值; flen: 换算成字节(bit14 置位时单位为千字节)
+    local lraw, fdlen, flen, kb_unit = 0, 0, 0, false
     if len_known then
         lraw = tvb(s + 1, 1):uint() + tvb(s + 2, 1):uint() * 256
         fdlen = band(lraw, 0x3FFF)
+        kb_unit = band(lraw, 0x4000) ~= 0
+        flen = kb_unit and fdlen * 1024 or fdlen
     end
     local span = endp
-    if len_known and band(lraw, 0x8000) == 0 and fdlen <= sz - 2 then
-        span = s + 2 + fdlen
+    if len_known and band(lraw, 0x8000) == 0 and flen <= sz - 2 then
+        span = s + 2 + flen
     end
     local g = tree:add(f.app_dl698, tvb(off, span - off), string.format("[%dB]", span - off))
     if s > off then
@@ -2175,15 +2178,19 @@ local function dissect_dl698(tree, tvb, off, s, endp, problems)
         len_txt = T(string.format("%d - 非法:bit15 保留位非零 [FAIL]", fdlen),
                     string.format("%d - Illegal: reserved bit15 set [FAIL]", fdlen))
         len_bad = true
-    elseif fdlen > tail_avail then
+    elseif flen > tail_avail and kb_unit then
+        -- 千字节单位的声明长度天然大于单个载荷: 按分段展示, 不判截断; FCS/结束符在载荷外不校验
+        len_txt = T(string.format("%d KB(%d B,bit14 千字节单位)- 超出本报文可用 %d,按分段展示,不判截断", fdlen, flen, tail_avail),
+                    string.format("%d KB (%d B, bit14 KB unit) - exceeds available %d in this packet, shown as a segment, not judged truncated", fdlen, flen, tail_avail))
+    elseif flen > tail_avail then
         len_txt = T(string.format("%d - 非法:帧长 %d 大于实际可用 %d(帧截断) [FAIL]", fdlen, fdlen, tail_avail),
                     string.format("%d - Illegal: frame length %d > actual %d (truncated) [FAIL]", fdlen, fdlen, tail_avail))
         len_bad = true
+    elseif kb_unit then
+        len_txt = T(string.format("%d KB(%d B,bit14 千字节单位)", fdlen, flen),
+                    string.format("%d KB (%d B, bit14 KB unit)", fdlen, flen))
     else
         len_txt = string.format("%d", fdlen)
-    end
-    if band(lraw, 0x4000) ~= 0 then
-        len_txt = len_txt .. T("(bit14 置位:2026 版千字节单位)", "(bit14 set: 2026-edition KB unit)")
     end
     local len_item = g:add(f.app_dl698_len, tvb(s + 1, 2), len_txt)
     if len_bad then
@@ -2242,7 +2249,7 @@ local function dissect_dl698(tree, tvb, off, s, endp, problems)
                 problems[#problems + 1] = "698 HCS FAIL"
             end
             apdu_off = hcs_off + 2
-            apdu_decl = fdlen - 7 - a_len
+            apdu_decl = flen - 7 - a_len
             if apdu_decl < 0 then
                 len_item:append_text(T(string.format(" - 非法:L 小于帧头最小值 %d [FAIL]", 7 + a_len),
                                        string.format(" - Illegal: L below header minimum %d [FAIL]", 7 + a_len)))
@@ -2291,11 +2298,39 @@ local function dissect_dl698(tree, tvb, off, s, endp, problems)
     return span
 end
 
--- 识别并解析一帧 645/698(645 优先: FE 前导后 68H@0 且 68H@7)
+-- 645 结构自洽: 68H@7、数据长度 <=200、CS 与 16H 均在载荷内且吻合
+local function dl645_consistent(tvb, s, endp)
+    if endp - s < 12 or tvb(s + 7, 1):uint() ~= 0x68 then return false end
+    local dlen = tvb(s + 9, 1):uint()
+    if dlen > 200 or s + 12 + dlen > endp then return false end
+    local cs = 0
+    for i = s, s + 9 + dlen do cs = cs + tvb(i, 1):uint() end
+    return (cs % 256) == tvb(s + 10 + dlen, 1):uint() and tvb(s + 11 + dlen, 1):uint() == 0x16
+end
+
+-- 698 帧头自洽: L bit15 为 0 且 HCS(CRC16-X25, 覆盖 L+C+地址域)吻合; 不依赖帧长, 截断帧同样适用
+local function dl698_header_consistent(tvb, s, endp)
+    if endp - s < 5 or band(tvb(s + 2, 1):uint(), 0x80) ~= 0 then return false end
+    local n = band(tvb(s + 4, 1):uint(), 0x0F) + 1      -- SA 字节数
+    local hcs_off = s + 6 + n                            -- SA0 + SA(n) + CA 之后
+    if hcs_off + 2 > endp then return false end
+    local stored = tvb(hcs_off, 1):uint() + tvb(hcs_off + 1, 1):uint() * 256
+    return stored == crc16_x25(tvb, s + 1, 5 + n)
+end
+
+-- 识别并解析一帧 645/698
+-- 判别次序: 645 结构自洽 -> 698 帧头 HCS 自洽 -> 都不自洽(截断/坏帧)时回落 68H@7 判据。
+-- 698 的 s+7 落在地址域或 HCS 内, 取值 0x68 时只靠 68H@7 会误判成 645。
 local function dissect_dl_meter_frame(tree, tvb, off, endp, problems)
     local s, fe = off, 0
     while s < endp and tvb(s, 1):uint() == 0xFE and fe < 4 do s = s + 1; fe = fe + 1 end
     if s >= endp or tvb(s, 1):uint() ~= 0x68 then return 0 end
+    if dl645_consistent(tvb, s, endp) then
+        return dissect_dl645(tree, tvb, off, s, endp, problems)
+    end
+    if dl698_header_consistent(tvb, s, endp) then
+        return dissect_dl698(tree, tvb, off, s, endp, problems)
+    end
     if endp - s >= 10 and tvb(s + 7, 1):uint() == 0x68 then
         return dissect_dl645(tree, tvb, off, s, endp, problems)
     end

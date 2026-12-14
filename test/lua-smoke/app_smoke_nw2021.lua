@@ -1,4 +1,4 @@
--- 应用层校验冒烟(645/698 内嵌帧 + 表2 帧长): 由 .temp/gen_app_smoke_2021.py 生成(用例载荷与 2026 同源),勿手改.
+-- 应用层校验冒烟(645/698 内嵌帧 + 表2 帧长): 由 .temp/gen_app_smoke_2021.py 生成(用例载荷与 2026 同源),勿手改(G 组用例为手工追加).
 -- 依赖 stub_nw2021.lua(NW_2021_LANG=en)+ packet-nw_2021.lua; 断言用英文标签.
 local function band_(a, b) return a % (b * 2) >= b and (a % (b * 2)) - b or a % b end
 local function bxor_(a, b)
@@ -116,6 +116,8 @@ local CASES = {
   { name = [[F1 透传至模块 BizCode]], hex = [[1301010001000101010020000000000000001122334455660000100068123456789012681104333334336816]], expect = {[[DL/T 645 passthrough]], [[DL/T 645-2007 Frame]]}, notexpect = {}, info = {[[BID=0x01]]} },
   { name = [[F2 抄控器-CCO 表90]], hex = [[1101010004000001010014000007100068123456789012681104333334336816]], expect = {[[DL/T 645-2007 Frame]]}, notexpect = {}, info = {} },
   { name = [[F3 串口转发 表91]], hex = [[1101010004000101010025000000802500000300000019006817004345AAAAAAAAAAAA005B4F0501000010020000D51D16]], expect = {[[DL/T 698.45-2017 Frame]], [[9600]]}, notexpect = {}, info = {} },
+  { name = [[G1 698 地址第3字节为 68H 不误判为 645]], hex = [[110101000100000101002900000000000000112233445566050019006817004345AAAA68AAAAAA00A4120501000010020000D51D16]], expect = {[[DL/T 698.45-2017 Frame]], [[0x12A4 OK]], [[0x1DD5 OK]]}, notexpect = {[[DL/T 645-2007 Frame]], [[FAIL]]}, info = {} },
+  { name = [[G2 698 L bit14 千字节单位不判截断]], hex = [[110101000100000101002600000000000000112233445566050016006801404345AAAAAAAAAAAA00129A0501000010020000]], expect = {[[DL/T 698.45-2017 Frame]], [[KB unit]], [[0x9A12 OK]]}, notexpect = {[[698 frame length illegal]], [[698 FCS]], [[FAIL]]}, info = {} },
 }
 
 local pass, fail = 0, 0

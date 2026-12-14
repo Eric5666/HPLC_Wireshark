@@ -373,7 +373,9 @@ struct MMeI18nReg {
                          "%1 - Illegal: reserved bit15 set [FAIL]");
         trl::register_en("%1 - 非法:帧长 %1 大于实际可用 %2(帧截断) [FAIL]",
                          "%1 - Illegal: frame length %1 > actual %2 (truncated) [FAIL]");
-        trl::register_en("(bit14 置位:2026 版千字节单位)", "(bit14 set: 2026-edition KB unit)");
+        trl::register_en("%1 KB(%2 B,bit14 千字节单位)", "%1 KB (%2 B, bit14 KB unit)");
+        trl::register_en("%1 KB(%2 B,bit14 千字节单位)- 超出本报文可用 %3,按分段展示,不判截断",
+                         "%1 KB (%2 B, bit14 KB unit) - exceeds available %3 in this packet, shown as a segment, not judged truncated");
         trl::register_en("链路管理", "Link Management");
         trl::register_en("用户数据", "User Data");
         trl::register_en("单地址", "Single Address");
@@ -1348,7 +1350,7 @@ static int parse_dl645(QVector<MsduFieldNode>& parent, const QByteArray& data,
 }
 
 /// @brief 解析一帧 DL/T 698.45-2017(FE 前导后 68H@0;L 低字节在前,
-///        bit0-13 帧数据长度 = 除起始符/结束符外帧长,bit14/15 2017 版保留)
+///        bit0-13 帧数据长度 = 除起始符/结束符外帧长,bit14 置位时单位为千字节,bit15 保留)
 /// @return 下一帧起点;截断返回 end;未识别返回 0
 static int parse_dl698(QVector<MsduFieldNode>& parent, const QByteArray& data,
                        int off, int s, int end, int abs0) {
@@ -1356,13 +1358,17 @@ static int parse_dl698(QVector<MsduFieldNode>& parent, const QByteArray& data,
     // 先按帧数据长度预算本帧范围:组高亮只覆盖本帧(多帧串联/尾部填充不并入,高亮不越界)
     const bool len_known = (sz >= 3);
     quint16 lraw = 0;
-    int fdlen = 0;
+    int fdlen = 0;      // L bit0-13 原值
+    int flen = 0;       // 换算成字节的帧数据长度(bit14 置位时单位为千字节)
+    bool kb_unit = false;
     if (len_known) {
         lraw = (quint16)((quint8)data[s + 1] | ((quint8)data[s + 2] << 8));
         fdlen = lraw & 0x3FFF;
+        kb_unit = (lraw & 0x4000) != 0;
+        flen = kb_unit ? fdlen * 1024 : fdlen;
     }
-    const int span = (len_known && (lraw & 0x8000) == 0 && fdlen <= sz - 2)
-                         ? (s + 2 + fdlen) : end;
+    const int span = (len_known && (lraw & 0x8000) == 0 && flen <= sz - 2)
+                         ? (s + 2 + flen) : end;
     MsduFieldNode& g = group(parent, QStringLiteral("DL/T 698.45-2017 Frame [%1 B]").arg(span - off));
     g.rel_start = abs0 + off;
     g.rel_len = span - off;
@@ -1380,15 +1386,20 @@ static int parse_dl698(QVector<MsduFieldNode>& parent, const QByteArray& data,
     if (lraw & 0x8000) {
         ln.value = trl::L("%1 - 非法:bit15 保留位非零 [FAIL]").arg(fdlen);
         len_bad = true;
-    } else if (fdlen > tail_avail) {
+    } else if (flen > tail_avail && kb_unit) {
+        // 千字节单位的声明长度天然大于单个载荷:按分段展示,不判截断;
+        // FCS/结束符落在本载荷之外,下方自然不校验
+        ln.value = trl::L("%1 KB(%2 B,bit14 千字节单位)- 超出本报文可用 %3,按分段展示,不判截断")
+                       .arg(fdlen).arg(flen).arg(tail_avail);
+    } else if (flen > tail_avail) {
         ln.value = trl::L("%1 - 非法:帧长 %1 大于实际可用 %2(帧截断) [FAIL]")
                        .arg(fdlen).arg(tail_avail);
         len_bad = true;
+    } else if (kb_unit) {
+        ln.value = trl::L("%1 KB(%2 B,bit14 千字节单位)").arg(fdlen).arg(flen);
     } else {
         ln.value = QString::number(fdlen);
     }
-    if (lraw & 0x4000)
-        ln.value += trl::L("(bit14 置位:2026 版千字节单位)");
     g.children.append(ln);
     // 控制域(D7 DIR/D6 PRM/D5 分帧标识/D4 保留/D3 扰码 SC/D2-0 功能码)
     if (sz >= 4) {
@@ -1446,13 +1457,13 @@ static int parse_dl698(QVector<MsduFieldNode>& parent, const QByteArray& data,
                                .arg(trl::L("计算 0x%1").arg(hcs_calc, 4, 16, QChar('0'))),
                      abs0 + hcs_off, 2);
             apdu_off = hcs_off + 2;
-            apdu_decl = fdlen - 7 - a_len;
+            apdu_decl = flen - 7 - a_len;
             if (apdu_decl < 0) {
                 // L 与帧头不一致(最小应为 2+1+A+2+2):标非法,载荷按实际可用展示
                 for (auto& n : g.children) {
                     if (!n.name.startsWith(QLatin1String("698 L"))) continue;
                     n.value = trl::L("非法:L 小于帧头最小值 %1(声明 %2) [FAIL]")
-                                  .arg(7 + a_len).arg(fdlen);
+                                  .arg(7 + a_len).arg(flen);
                 }
                 len_bad = true;
             }
@@ -1494,13 +1505,41 @@ static int parse_dl698(QVector<MsduFieldNode>& parent, const QByteArray& data,
     return span;
 }
 
-/// @brief 识别并解析一帧 645/698(645 优先:FE 前导后 68H@0 且 68H@7)
+/// @brief 645 结构自洽:68H@7、数据长度 ≤200、CS 与 16H 均在载荷内且吻合
+static bool dl645_consistent(const QByteArray& data, int s, int end) {
+    if (end - s < 12 || (quint8)data[s + 7] != 0x68) return false;
+    const int dlen = (quint8)data[s + 9];
+    if (dlen > 200 || s + 12 + dlen > end) return false;
+    quint32 cs = 0;
+    for (int i = s; i < s + 10 + dlen; ++i) cs += (quint8)data[i];
+    return (quint8)(cs & 0xFF) == (quint8)data[s + 10 + dlen]
+        && (quint8)data[s + 11 + dlen] == 0x16;
+}
+
+/// @brief 698 帧头自洽:L bit15 为 0 且 HCS(CRC16-X25,覆盖 L+C+地址域)吻合;
+///        不依赖帧长,截断帧同样适用
+static bool dl698_header_consistent(const QByteArray& data, int s, int end) {
+    if (end - s < 5 || ((quint8)data[s + 2] & 0x80)) return false;
+    const int n = ((quint8)data[s + 4] & 0x0F) + 1;     // SA 字节数
+    const int hcs_off = s + 6 + n;                       // SA0 + SA(n) + CA 之后
+    if (hcs_off + 2 > end) return false;
+    const quint16 stored = (quint16)((quint8)data[hcs_off] | ((quint8)data[hcs_off + 1] << 8));
+    return stored == crc16_x25(reinterpret_cast<const quint8*>(data.constData()) + s + 1, 5 + n);
+}
+
+/// @brief 识别并解析一帧 645/698
+/// @details 判别次序:645 结构自洽 → 698 帧头 HCS 自洽 → 都不自洽(截断/坏帧)时回落
+///          68H@7 判据。698 的 s+7 落在地址域或 HCS 内,取值 0x68 时只靠 68H@7 会误判成 645。
 /// @return 下一帧起点;0 = 未识别(不追加任何节点)
 static int parse_dl_meter_frame(QVector<MsduFieldNode>& parent, const QByteArray& data,
                                 int off, int end, int abs0) {
     int s = off, fe = 0;
     while (s < end && (quint8)data[s] == 0xFE && fe < 4) { ++s; ++fe; }
     if (s >= end || (quint8)data[s] != 0x68) return 0;
+    if (dl645_consistent(data, s, end))
+        return parse_dl645(parent, data, off, s, end, abs0);
+    if (dl698_header_consistent(data, s, end))
+        return parse_dl698(parent, data, off, s, end, abs0);
     if (end - s >= 10 && (quint8)data[s + 7] == 0x68)
         return parse_dl645(parent, data, off, s, end, abs0);
     if (end - s >= 3)
