@@ -199,7 +199,16 @@ ensure_uasm() {
         mkdir -p "$tools_dir"
         echo "=== downloading uasm v2.57 (MASM-compatible assembler for crashpad .asm) ==="
         curl -sSL -o "$tools_dir/uasm.zip" "$url"
-        ( cd "$tools_dir" && unzip -o -q uasm.zip uasm64.exe && cp -f uasm64.exe uasm.exe )
+        # runner 不一定带 unzip:依次退回 7z、PowerShell Expand-Archive
+        ( cd "$tools_dir" && {
+            if command -v unzip >/dev/null 2>&1; then
+                unzip -o -q uasm.zip uasm64.exe
+            elif command -v 7z >/dev/null 2>&1; then
+                7z e -y -bso0 uasm.zip uasm64.exe
+            else
+                powershell.exe -NoProfile -Command "Expand-Archive -Force -Path uasm.zip -DestinationPath ."
+            fi
+          } && cp -f uasm64.exe uasm.exe )
         rm -f "$tools_dir/uasm.zip"
         chmod +x "$tools_dir/uasm.exe" 2>/dev/null || true
     fi

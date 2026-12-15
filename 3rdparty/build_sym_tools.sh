@@ -8,6 +8,9 @@ ROOT="$PWD"
 SRC="$ROOT/breakpad-src"
 OUT="$ROOT/install/symtools"
 
+# breakpad 固定到已验证可用 -std=c++17 构建的提交;上游 HEAD 已改用 std::ranges(需 C++20),不随 HEAD 漂移
+BREAKPAD_REF="${BREAKPAD_REF:-46572c24daf5c838adce70f0a836287ee045c331}"
+
 if [ -x "$OUT/dump_syms" ] && [ -x "$OUT/minidump_stackwalk" ]; then
     echo "符号工具已存在: $OUT"
     exit 0
@@ -16,8 +19,10 @@ fi
 if [ ! -d "$SRC/src/processor/minidump_stackwalk.cc" ]; then
     echo "== 拉取 breakpad 源码"
     rm -rf "$SRC"
-    git clone --depth 1 https://github.com/google/breakpad.git "$SRC"
-    (cd "$SRC" && git submodule update --init --depth 1 src/third_party/lss)
+    git init -q "$SRC"
+    (cd "$SRC" && git remote add origin https://github.com/google/breakpad.git \
+        && git fetch -q --depth 1 origin "$BREAKPAD_REF" && git checkout -q FETCH_HEAD \
+        && git submodule update --init --depth 1 src/third_party/lss)
 fi
 
 mkdir -p "$OUT" /tmp/bp_inc
