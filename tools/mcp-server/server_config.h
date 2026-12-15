@@ -1,0 +1,50 @@
+/// @file server_config.h
+/// @brief MCP 服务器配置(JSON 文件 + CLI 覆盖)
+/// @details 安全口径(用户 2026-12-16 定):连接须用户名+统一密码登录;
+///          黑名单默认空,白名单默认关;对外开放须 TLS,明文仅限回环绑定。
+#ifndef BPLC_MCP_SERVER_CONFIG_H
+#define BPLC_MCP_SERVER_CONFIG_H
+
+#include <QString>
+#include <QStringList>
+
+/// @brief 服务器配置(字段与 JSON 配置文件一一对应,见 config.example.json)
+struct ServerConfig {
+    QString listen_address = QStringLiteral("127.0.0.1");  ///< 监听地址
+    quint16 port = 9477;                                   ///< 监听端口(0=系统分配)
+    QString password_hash;        ///< 连接密码的 SHA-256 十六进制(小写);空=未设密码,拒绝启动
+    QString tls_cert_path;        ///< TLS 证书 PEM 路径(与 tls_key_path 同时给才启用 TLS)
+    QString tls_key_path;         ///< TLS 私钥 PEM 路径
+    bool allow_plain_external = false;  ///< 显式放行非回环明文监听(不安全,仅内网调试)
+    QStringList allowed_dirs;     ///< open_capture 允许访问的目录清单(绝对路径)
+    QStringList blacklist;        ///< 黑名单条目(用户名或 IP,精确匹配);默认空
+    bool whitelist_enabled = false;     ///< 白名单开关;默认关
+    QStringList whitelist;        ///< 白名单条目(用户名或 IP,精确匹配)
+    QString language = QStringLiteral("en");  ///< 解析文案语言:en/zh(进程级,启动时定)
+    int session_idle_timeout_sec = 1800;      ///< MCP 会话空闲超时(秒);<=0 不超时
+    int login_max_failures = 5;               ///< 同 IP 登录失败锁定阈值
+    int login_lockout_sec = 60;               ///< 登录失败锁定时长(秒)
+
+    bool tls_enabled() const {
+        return !tls_cert_path.isEmpty() && !tls_key_path.isEmpty();
+    }
+    /// @brief 监听地址是否为回环(127.0.0.0/8、::1、localhost)
+    bool listen_is_loopback() const;
+    /// @brief 用户名/IP 是否命中名单(精确匹配,IP 另比对去 IPv4-mapped 前缀形式)
+    static bool list_matches(const QStringList& list, const QString& username,
+                             const QString& ip);
+    /// @brief 登录准入:黑名单命中拒绝;白名单开时未命中拒绝
+    bool login_allowed(const QString& username, const QString& ip,
+                       QString* reason) const;
+};
+
+/// @brief 从 JSON 文件加载配置(文件不存在/解析失败返回 false 并填 error)
+bool load_server_config(const QString& path, ServerConfig& cfg, QString& error);
+
+/// @brief 明文密码 → SHA-256 十六进制(小写),与配置 password_hash 同口径
+QString password_hash_of(const QString& password);
+
+/// @brief 定长比较两个十六进制哈希(避免逐字早退泄露匹配长度)
+bool hash_equals(const QString& a, const QString& b);
+
+#endif  // BPLC_MCP_SERVER_CONFIG_H

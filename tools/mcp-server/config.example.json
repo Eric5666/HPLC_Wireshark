@@ -1,0 +1,1 @@
+{"allow_plain_external":false,"allowed_dirs":["/path/to/captures"],"blacklist":[],"language":"en","listen_address":"127.0.0.1","login_lockout_sec":60,"login_max_failures":5,"password_hash":"REPLACE_WITH_SHA256_HEX_FROM_--hash-password","port":9477,"session_idle_timeout_sec":1800,"tls_cert_path":"","tls_key_path":"","whitelist":[],"whitelist_enabled":false}
