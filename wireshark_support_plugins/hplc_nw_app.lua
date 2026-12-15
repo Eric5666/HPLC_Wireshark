@@ -37,6 +37,17 @@ function M.new(ctx)
     local mac_to_str = ctx.mac_to_str
     -- 字节型字段跨物理块时按块分段添加(值与高亮都不含块间 PB 头/CRC);缺省退化为普通添加
     local add_span = ctx.add_span or function(tree, field, tvb, off, len) return tree:add(field, tvb(off, len)) end
+    local span_segs = ctx.span_segs or function(_, off, len) return { { off, len } } end
+    -- 带显示值的节点:范围跨物理块时首段挂本节点,其余各段作「跨块续段」子节点(高亮不含块间字节)
+    local function add_val_span(tree, field, tvb, off, len, value)
+        local segs = span_segs(tvb, off, len)
+        local it = tree:add(field, tvb(segs[1][1], segs[1][2]), value)
+        for i = 2, #segs do
+            local tree_cont = it:add(field, tvb(segs[i][1], segs[i][2]), value)
+            tree_cont:set_text(string.format(T("跨块续段 [%d B]", "Continued Across PB [%d B]"), segs[i][2]))
+        end
+        return it
+    end
     local O = {}
 
     local function u8t(tvb, off) return tvb(off, 1):uint() end
@@ -132,7 +143,7 @@ function M.new(ctx)
         for _, nd in ipairs(nodes) do
             local it
             if nd.off ~= nil and nd.len ~= nil and nd.len > 0 and nd.off + nd.len <= c.n then
-                it = tree:add(f.app_mf_item, c.tvb(nd.off, nd.len), nd.value)
+                it = add_val_span(tree, f.app_mf_item, c.tvb, nd.off, nd.len, nd.value)
             else
                 it = tree:add(f.app_mf_item, nd.value)
             end
@@ -148,7 +159,7 @@ function M.new(ctx)
         end
     end
     local function add_group(tree, tvb, off, endp, value, kids, c, problems)
-        local g = tree:add(f.app_mf, tvb(off, endp - off), value)
+        local g = add_val_span(tree, f.app_mf, tvb, off, endp - off, value)
         g:set_text(string.format("MeterFrame [%d B]: %s", endp - off, value))
         render(g, kids, c, problems)
     end
@@ -396,6 +407,7 @@ function M.new(ctx)
             return
         end
         local region_end = 12 + math.min(pkt_len, avail)
+        local region_ok = pkt_len <= avail
         local fwd = is_transparent(port, ptype, bid)
         if ext_flag == 1 then
             local pkt_end = region_end
@@ -405,6 +417,7 @@ function M.new(ctx)
             end
             local function ext_fail(zh, en)
                 local it = tree:add(f.app_ext, T(zh, en))
+                region_ok = false
                 it:add_expert_info(PI_MALFORMED, PI_ERROR, T("业务扩展域定位失败", "Extended domain not located"))
                 problems[#problems + 1] = T("扩展域非法", "ExtDomain FAIL")
             end
@@ -452,6 +465,54 @@ function M.new(ctx)
             O.sdu(tree, tvb, 12, region_end, ptype, bid, dir, problems)
         else
             O.meter(tree, tvb, 12, region_end, problems, false)
+        end
+        -- 停上电事件上报(表9 主动上报:0x13 端口 + 帧类型 3 + BID 0x01):帧长非法/扩展域定位失败不解体
+        if region_ok and port == 0x13 and ptype == 3 and bid == 0x01 and f.app_pe then
+            O.power_event(tree, tvb, 12, region_end, problems)
+        end
+    end
+
+    -- 停上电事件上报体(BPLC-2 §9.6.3 表340 位图 / 表341 地址),[off, endp) 为业务报文域;
+    -- 与 C++ parse_power_on_off 同口径:体 < 3B 或事件类型非 1/3/4 不解;位图起始 TEI 非法(0 或 > 4095)
+    -- 不展开位图;地址方式电表个数大于体内完整表项数 ⇒ 标红,只解完整表项
+    function O.power_event(tree, tvb, off, endp, problems)
+        local blen = endp - off
+        if blen < 3 then return end
+        local ev = u8t(tvb, off)
+        if ev ~= 1 and ev ~= 3 and ev ~= 4 then return end
+        local g = add_val_span(tree, f.app_pe, tvb, off, blen, string.format("[%dB]", blen))
+        g:add(f.app_pe_type, tvb(off, 1), ev)
+        if ev == 1 then
+            local start = le16(tvb, off + 1)
+            g:add(f.app_pe_start, tvb(off + 1, 2), start)
+            if start == 0 or start > 4095 then return end
+            for i = 0, blen - 4 do
+                local b = u8t(tvb, off + 3 + i)
+                for j = 0, 7 do
+                    if b ~= 0 and math.floor(b / 2 ^ j) % 2 == 1 then
+                        local tei = start + 8 * i + j
+                        if tei > 0 and tei <= 4095 then
+                            g:add(f.app_pe_tei, tvb(off + 3 + i, 1),
+                                string.format(T("TEI=%d(位图第 %d 字节)", "TEI=%d (bitmap byte %d)"), tei, i))
+                        end
+                    end
+                end
+            end
+            return
+        end
+        local cnt = le16(tvb, off + 1)
+        local cit = g:add(f.app_pe_cnt, tvb(off + 1, 2), cnt)
+        local fit = math.floor((blen - 3) / 7)
+        if cnt > fit then
+            fail(cit, string.format(" - 非法:电表个数 %d 大于实际 %d [FAIL]", cnt, fit),
+                 string.format(" - Illegal: meter count %d > actual %d [FAIL]", cnt, fit),
+                 "电表个数大于实际", "Meter count exceeds actual", problems, T("电表个数非法", "MeterCount FAIL"))
+        end
+        for i = 0, math.min(cnt, fit) - 1 do
+            local p = off + 3 + 7 * i
+            local m = add_val_span(g, f.app_pe_meter, tvb, p, 7, string.format("[%d]", i))
+            m:add(f.app_pe_addr, tvb(p, 6), mac_to_str(tvb, p))
+            m:add(f.app_pe_state, tvb(p + 6, 1), u8t(tvb, p + 6))
         end
     end
 

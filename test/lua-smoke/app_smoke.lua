@@ -144,6 +144,10 @@ local CASES = {
   { name = [[H25 列表内条目之外剩余字节标红]], hex = [[110101000100020101002700000000000000112233445566000A0500150001100068123456789012681104333334336816AABB]], expect = {[[2 B remain after the declared messages]]}, notexpect = {}, info = {[[ListRemainder FAIL]]} },
   { name = [[H26 条目长度高 4 位非 0 只告警]], hex = [[110101000100020101002500000000000000112233445566000A0500130001101068123456789012681104333334336816]], expect = {[[WARN:Mismatch: upper 4 reserved bits should be 0 (0x1)]]}, notexpect = {[[EXPERT:]]}, info = {} },
   { name = [[H27 应用层报文不足 12 B 标红]], hex = [[1101010001000001]], expect = {[[header needs 12 B]]}, notexpect = {}, info = {[[APP Header Short]]} },
+  { name = [[P1 停上电位图]], hex = [[130101000380010101000400010500C0]], expect = {[[Power On/Off Event]], [[TEI=11 (bitmap byte 0)]], [[TEI=12 (bitmap byte 0)]]}, notexpect = {[[EXPERT:]]}, info = {} },
+  { name = [[P2 停上电地址]], hex = [[130101000380010101001100030200010203040506000A0B0C0D0E0F01]], expect = {[[01:02:03:04:05:06]], [[0a:0b:0c:0d:0e:0f]]}, notexpect = {[[EXPERT:]]}, info = {} },
+  { name = [[P3 停上电电表个数大于实际标红]], hex = [[130101000380010101000A0003030001020304050600]], expect = {[[Illegal: meter count 3 > actual 1]]}, notexpect = {}, info = {[[MeterCount FAIL]]} },
+  { name = [[P4 停上电体限定在帧长内]], hex = [[130101000380010101000A00030100010203040506000A0B0C0D0E0F01]], expect = {[[01:02:03:04:05:06]]}, notexpect = {[[0a:0b:0c:0d:0e:0f]], [[EXPERT:]]}, info = {} },
 }
 
 local pass, fail = 0, 0
@@ -267,6 +271,28 @@ do
     local hex, bad = covered(tb)
     check(#tb >= 1 and hex == x2_tail, "X2 多余字节各段字节拼接 == 逻辑字节")
     check(not bad, "X2 多余字节不覆盖块间 PB 头/块尾")
+end
+-- X3 透传至设备(强制入口)70B 非电表帧跨块 ⇒ MeterFrame「无法识别」;电表帧节点(含分组)高亮不得覆盖块间字节
+local x3_msg = string.rep("A5", 70)
+local x3_du = "000000000000112233445566" .. "0500" .. string.format("%02X%02X", #x3_msg / 2, 0) .. x3_msg
+local x3 = "11010100010000010100" .. string.format("%02X%02X", #x3_du / 2, 0) .. x3_du
+do
+    local root = run_2pb(x3)
+    local mf, bad, segs = 0, false, 0
+    local function walk(nd)
+        local ab = nd.field and nd.field.abbrev or ""
+        if ab:find("%.app%.mf") and nd.range then
+            mf = mf + 1
+            local r = nd.range
+            for i = 0, r.length - 1 do if inter_pos(r.off0 + i) then bad = true end end
+            for _, l in ipairs(nd.labels) do if l:find("Continued Across PB", 1, true) then segs = segs + 1 end end
+        end
+        for _, ch in ipairs(nd.children) do walk(ch) end
+    end
+    walk(root)
+    check(mf > 0, "X3 有电表帧节点")
+    check(not bad, "X3 电表帧节点高亮不覆盖块间 PB 头/块尾")
+    check(segs > 0, "X3 跨块节点拆出续段")
 end
 print(string.format("APP SMOKE RESULT: %d passed, %d failed", pass, fail))
 smoke_ok = (fail == 0)

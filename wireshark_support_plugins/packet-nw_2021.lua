@@ -949,6 +949,18 @@ f.app_mf           = ProtoField.string("nw_2021.app.mf",          T("电表帧",
 f.app_mf_item      = ProtoField.string("nw_2021.app.mf.item",     T("电表帧字段", "Meter Frame Field"))
 f.app_ext          = ProtoField.string("nw_2021.app.ext",         T("业务扩展域", "Extended Domain"))
 f.app_trailing     = ProtoField.bytes ("nw_2021.app.trailing",    T("多余字节", "Trailing Bytes"), base.NONE)
+-- 停上电事件上报体(BPLC-2 §9.6.3 表340/341;与 C++ parse_power_on_off 同口径,体限定在帧长声明的业务报文域)
+f.app_pe          = ProtoField.string("nw_2021.app.pe",          T("停上电事件", "Power On/Off Event"))
+f.app_pe_type     = ProtoField.uint8 ("nw_2021.app.pe.type",     T("事件类型", "Event Type"), base.DEC,
+    {[0]=T("保留", "Reserved"), [1]=T("停电事件(位图)", "Power-Off Event (Bitmap)"), [2]=T("保留", "Reserved"),
+     [3]=T("停电事件(地址)", "Power-Off Event (Address)"), [4]=T("上电事件(地址)", "Power-On Event (Address)")})
+f.app_pe_start    = ProtoField.uint16("nw_2021.app.pe.start_tei", T("起始 TEI", "Start TEI"), base.DEC)
+f.app_pe_tei      = ProtoField.string("nw_2021.app.pe.tei",      T("断电 TEI", "Power-Off TEI"))
+f.app_pe_cnt      = ProtoField.uint16("nw_2021.app.pe.meter_cnt", T("电表个数", "Meter Count"), base.DEC)
+f.app_pe_meter    = ProtoField.string("nw_2021.app.pe.meter",    T("电表", "Meter"))
+f.app_pe_addr     = ProtoField.string("nw_2021.app.pe.addr",     T("电表地址", "Meter Address"))
+f.app_pe_state    = ProtoField.uint8 ("nw_2021.app.pe.state",    T("带电状态", "Power State"), base.DEC,
+    {[0]=T("停电", "Power Off"), [1]=T("未停电", "Powered")})
 
 
 -- 媒介头 (串口混合采集 USER4/USER5 格式: [phr_mcs][option][channel][isRF], 之后纯 MPDU)
@@ -1058,6 +1070,7 @@ nw.fields = {
     f.app_list_len, f.app_list, f.app_msg_cnt, f.app_msg_len, f.app_msg_data,
     f.app_reader_pt, f.app_reader_seq, f.app_reader_baud, f.app_reader_start,
     f.app_mf, f.app_mf_item, f.app_ext, f.app_trailing,
+    f.app_pe, f.app_pe_type, f.app_pe_start, f.app_pe_tei, f.app_pe_cnt, f.app_pe_meter, f.app_pe_addr, f.app_pe_state,
     f.media_phr_mcs, f.media_option, f.media_channel, f.media_is_rf,
     f.col_orig_dst, f.col_orig_src,
     f.rf_mac, f.rf_seq, f.rf_ie_type, f.rf_ie_ltype, f.rf_ie_len,
@@ -1191,6 +1204,22 @@ local function add_span(tree, field, v, off, len)
     return last
 end
 
+
+-- 范围 [off, off+len) 按物理块拆成的段列表 { {off, len}, ... }(视图坐标);真实 tvb / 未跨块时只有一段
+local function span_segs(v, off, len)
+    local body = type(v) == "table" and v.body or nil
+    local ph = type(v) == "table" and (v.phase or 0) or 0
+    if not body or len <= 0 or math.floor((off + ph + len - 1) / body) == math.floor((off + ph) / body) then
+        return { { off, len } }
+    end
+    local segs = {}
+    for i = math.floor((off + ph) / body), math.floor((off + ph + len - 1) / body) do
+        local s0 = math.max(off, i * body - ph)
+        local e0 = math.min(off + len, (i + 1) * body - ph)
+        segs[#segs + 1] = { s0, e0 - s0 }
+    end
+    return segs
+end
 
 -- 12bit TEI @ 字节 off 起 (bit0)
 local function add_tei12(tree, field, tvb, off)
@@ -2051,7 +2080,7 @@ nw_mods.MF, nw_mods.MF_err = nw_mods.load("hplc_meter_frame.lua", "HPLC_METER_FR
 nw_mods.APP, nw_mods.APP_err = nw_mods.load("hplc_nw_app.lua", "HPLC_NW_APP", 2, { "new" })
 if nw_mods.APP then
     nw_mods.app = nw_mods.APP.new({ f = f, T = T, mac_to_str = mac_to_str, MF = nw_mods.MF, MF_err = nw_mods.MF_err,
-                                     add_span = add_span })
+                                     add_span = add_span, span_segs = span_segs })
     for _, fn in ipairs({ "check_header", "region" }) do
         if type(nw_mods.app[fn]) ~= "function" then
             nw_mods.app, nw_mods.APP_err = nil, "hplc_nw_app.lua: instance missing " .. fn

@@ -195,6 +195,18 @@ static const StructCase kStructCases[] = {
     { "H27 应用层报文不足 12 B 标红",
       "1101010001000001",
       true, false, "Channel Control Info + Business Header" },
+    { "P1 停上电位图",
+      "130101000380010101000400010500C0",
+      false, false, "Power On/Off Event" },
+    { "P2 停上电地址",
+      "130101000380010101001100030200010203040506000A0B0C0D0E0F01",
+      false, false, "Power On/Off Event" },
+    { "P3 停上电电表个数大于实际标红",
+      "130101000380010101000A0003030001020304050600",
+      true, false, "MeterCount" },
+    { "P4 停上电体限定在帧长内",
+      "130101000380010101000A00030100010203040506000A0B0C0D0E0F01",
+      false, false, "Power On/Off Event" },
 };
 
 static bool g_dump = false;   ///< --dump:打印每例 MeterFrame 子树(排查用)
