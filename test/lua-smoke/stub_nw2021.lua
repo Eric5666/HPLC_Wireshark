@@ -16,11 +16,14 @@ end
 base = { NONE = 0, DEC = 1, HEX = 2, BOOL = 3, OCT = 4, DEC_HEX = 5, HEX_DEC = 6, STRING = 7, LOCAL = 8 }
 
 created_protos = {}
+created_fields = {}
 local fcount = 0
 local function mk(kind)
     return function(abbrev, name, ...)
         fcount = fcount + 1
-        return { kind = kind, abbrev = abbrev, name = name, id = fcount }
+        local fld = { kind = kind, abbrev = abbrev, name = name, id = fcount }
+        created_fields[#created_fields + 1] = fld
+        return fld
     end
 end
 ProtoField = {

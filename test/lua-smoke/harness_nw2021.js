@@ -32,6 +32,10 @@ module.exports = async function (extraLua) {
   if (fs.existsSync(mfPath)) {
     await engine.doString("HPLC_METER_FRAME = (function()\n" + fs.readFileSync(mfPath, "utf8") + "\nend)()");
   }
+  const appPath = path.join(path.dirname(luaPath), "hplc_nw_app.lua");
+  if (fs.existsSync(appPath)) {
+    await engine.doString("HPLC_NW_APP = (function()\n" + fs.readFileSync(appPath, "utf8") + "\nend)()");
+  }
   for (const f of files) {
     const src = fs.readFileSync(f, "utf8");
     try {

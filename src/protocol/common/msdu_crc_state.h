@@ -157,11 +157,12 @@ inline bool app_subtree_has_error(const QVector<MsduFieldNode>& nodes) {
 }
 
 /// @brief 南网应用层校验失败扫描(递归),任一成立即失败:
-///          · 长度类节点名前缀属于下列集合且 value 含 "FAIL"(与 MSDU CRC32 OK/FAIL 同口径,语言无关):
+///          · 下列节点名前缀且 severity >= 3 或 value 含 "FAIL"(与 MSDU CRC32 OK/FAIL 同口径,语言无关):
 ///              PacketLen —— 表2 帧长(6.3.5:业务报文域+业务扩展域总字节数)
 ///              FwdLen    —— 转发数据长度(表12/13/14/16/25/26)
 ///              MsgLen    —— 报文长度(表90/91)、报文列表对象内条目长度(表23)
 ///              ListLen   —— 报文列表对象长度(表22/24)
+///              Ext Domain —— 业务扩展域定位失败(6.3.5;common/nw_app_sdu.h)
 ///          · 「MeterFrame」分组(common/nw_meter_frame.h,载荷内嵌电表帧)内任一字段 severity >= 3。
 ///        只认上述南网节点:GW 应用层非法字段同样 severity = 3,但按其口径只标字段、不标整行。
 inline bool app_check_failed_scan(const QVector<MsduFieldNode>& nodes) {
@@ -169,7 +170,8 @@ inline bool app_check_failed_scan(const QVector<MsduFieldNode>& nodes) {
         if ((n.name.startsWith(QLatin1String("PacketLen"))
              || n.name.startsWith(QLatin1String("FwdLen"))
              || n.name.startsWith(QLatin1String("MsgLen"))
-             || n.name.startsWith(QLatin1String("ListLen")))
+             || n.name.startsWith(QLatin1String("ListLen"))
+             || n.name.startsWith(QLatin1String("Ext Domain")))
             && (n.severity >= 3 || n.value.contains(QLatin1String("FAIL"))))
             return true;
         if (n.name.startsWith(QLatin1String("MeterFrame")) && app_subtree_has_error(n.children))

@@ -11,6 +11,7 @@
 #   - meter_frame.h      电表规约帧识别/校验(DL/T 645、DL/T 698.45、Modbus RTU、DLMS/COSEM HDLC 与 wrapper),header-only,gw_2022 与 gw_2026 共用
 #   - meter_frame_tree.h 转发帧字段树模板(按各解析器节点助手实例化),header-only
 #   - nw_meter_frame.h   南网应用层内嵌电表帧:meter_frame 适配(节点助手 + 期望规约选择),nw_2021 与 nw_2026 共用
+#   - nw_app_sdu.h       南网应用层业务报文域:帧长/扩展域/透传业务数据单元,nw_2021 与 nw_2026 共用
 
 HEADERS += \
     $$PWD/protocolvariant.h \
@@ -24,6 +25,7 @@ HEADERS += \
     $$PWD/rfdl_learn.h \
     $$PWD/meter_frame.h \
     $$PWD/meter_frame_tree.h \
-    $$PWD/nw_meter_frame.h
+    $$PWD/nw_meter_frame.h \
+    $$PWD/nw_app_sdu.h
 
 INCLUDEPATH += $$PWD

@@ -8,7 +8,8 @@
 ///               其后 DLMS HDLC / wrapper / Modbus)。只有明确的透传电表入口(forced = true)在识别不出
 ///               而起始符为 0x68 时,按 645 结构(第 1、8 字节均为 0x68)选 DL/T 645,否则选 DL/T 698.45,
 ///               走声明路径逐字段校验,使 CS/HCS/FCS 错、长度不符、帧不完整等失败字段标红;
-///               其他业务(forced = false)识别不出就不加节点,载荷保留原文 hex,不标红。
+///               其他业务(forced = false)识别不出或识别结果有失败字段就不加节点,载荷保留原文 hex,不标红。
+///               透传入口的完整口径见 decode。
 ///          输出挂在一个「MeterFrame [N B]」分组下(值为识别出的规约名)。分组内任一字段 severity = 3
 ///          ⇒ 整行标红(msdu_crc_state.h app_check_failed_scan)。
 ///          Lua 侧同口径:packet-nw_2021.lua / packet-nw_2026.lua 调 hplc_meter_frame.lua 的 M.decode。
@@ -90,9 +91,26 @@ inline bool has_error(const QVector<MsduFieldNode>& nodes) {
     return false;
 }
 
+/// 分组节点
+inline void add_group(QVector<MsduFieldNode>& parent, const QVector<MsduFieldNode>& kids, const QString& value,
+                      int off, int end, int rel_base) {
+    MsduFieldNode g;
+    g.name = QStringLiteral("%1 [%2 B]").arg(group_prefix()).arg(end - off);
+    g.value = value;
+    g.rel_start = rel_base + off;
+    g.rel_len = end - off;
+    g.children = kids;
+    parent.append(g);
+}
+
 /// [off, end) 识别电表帧并挂到 parent 的「MeterFrame [N B]」分组下;app = 应用层载荷,
-/// rel_base = app[0] 在 MSDU 帧内的偏移;forced 见文件头。识别不出(不加任何节点)返回 false,
-/// 由调用方保留原文 hex。
+/// rel_base = app[0] 在 MSDU 帧内的偏移。
+///   forced = true(透传电表入口):自动识别出 645/698/DLMS/Modbus 后按该规约走声明路径(后续帧须同规约,
+///            帧后多余字节、后续帧损坏均标红);识别不出而起始符为 0x68 ⇒ 按 645 结构选 645,否则选 698
+///            逐字段校验;起始符不是 0x68 或按 698 也建不出字段 ⇒ 分组值「无法识别」,载荷节点标红。
+///            forced 时总会加节点,返回 true。
+///   forced = false(其他业务):只收自动识别结果且字段全部无失败;否则不加节点,返回 false,
+///            由调用方保留原文 hex。
 inline bool decode(QVector<MsduFieldNode>& parent, const QByteArray& app, int off, int end, int rel_base,
                    bool forced) {
     using meter_frame::MeterFrameKind;
@@ -101,24 +119,31 @@ inline bool decode(QVector<MsduFieldNode>& parent, const QByteArray& app, int of
     const quint8* d = reinterpret_cast<const quint8*>(app.constData());
     const meter_frame::MeterFrameHit hit =
         meter_frame::detect_meter_frame(d, c.n, off, end, MeterFrameKind::None, false, true);
-    MeterFrameKind want = MeterFrameKind::None;
-    MeterFrameKind shown = hit.kind;
-    if (hit.kind == MeterFrameKind::None) {
-        if (!forced || c.u8(hit.start) != 0x68) return false;
-        want = meter_frame::is645(d, c.n, hit.start, end) ? MeterFrameKind::Dlt645 : MeterFrameKind::Dlt698;
-        shown = want;
-    }
     QVector<MsduFieldNode> kids;
     QVector<MsduFieldNode> none;   // 无「规约类型」节点:ip = -1,声明不符的提示由 Ops::err 忽略
-    meter_frame::tree_decode<Ops>(kids, none, -1, c, want, off, end, 0);
-    if (kids.isEmpty()) return false;
-    MsduFieldNode g;
-    g.name = QStringLiteral("%1 [%2 B]").arg(group_prefix()).arg(end - off);
-    g.value = meter_frame::kind_name(shown);
-    g.rel_start = rel_base + off;
-    g.rel_len = end - off;
-    g.children = kids;
-    parent.append(g);
+    if (!forced) {
+        if (hit.kind == MeterFrameKind::None) return false;
+        meter_frame::tree_decode<Ops>(kids, none, -1, c, MeterFrameKind::None, off, end, 0);
+        if (kids.isEmpty() || has_error(kids)) return false;
+        add_group(parent, kids, meter_frame::kind_name(hit.kind), off, end, rel_base);
+        return true;
+    }
+    MeterFrameKind want = hit.kind;
+    if (want == MeterFrameKind::None && c.u8(hit.start) == 0x68)
+        want = meter_frame::is645(d, c.n, hit.start, end) ? MeterFrameKind::Dlt645 : MeterFrameKind::Dlt698;
+    if (want != MeterFrameKind::None) {
+        if (hit.kind != MeterFrameKind::None)
+            Ops::add(kids, c, trl::L("识别为 %1").arg(meter_frame::kind_name(hit.kind)), QString(), off, end - off, end);
+        meter_frame::tree_decode<Ops>(kids, none, -1, c, want, off, end, 0);
+    }
+    if (want == MeterFrameKind::None || kids.isEmpty()) {
+        kids.clear();
+        const int i = Ops::add(kids, c, trl::L("转发数据"), Ops::hex(c, off, end - off), off, end - off, end);
+        Ops::err(kids, i, trl::L("未识别为电表帧(645/698/DLMS/Modbus)"));
+        add_group(parent, kids, trl::L("无法识别"), off, end, rel_base);
+        return true;
+    }
+    add_group(parent, kids, meter_frame::kind_name(want), off, end, rel_base);
     return true;
 }
 
@@ -157,6 +182,9 @@ inline void register_i18n() {
     trl::register_en("规约应为 %1", "Spec Requires %1");
     trl::register_en("未解析数据", "Unparsed Data");
     trl::register_en("多余字节", "Extra Bytes");
+    trl::register_en("转发数据", "Forward Data");
+    trl::register_en("未识别为电表帧(645/698/DLMS/Modbus)", "Not a Meter Frame (645/698/DLMS/Modbus)");
+    trl::register_en("无法识别", "Not Recognized");
 }
 
 }  // namespace nw_meter_frame

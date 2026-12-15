@@ -2337,47 +2337,18 @@ local function mme_body_sta_mac_tei(mmtype, tvb)
 end
 
 -- =========================================================================
--- 应用层业务数据单元辅助(长度校验文案、业务代码释义);载荷内嵌电表帧见下方 nw_mf
+-- 应用层业务报文域(帧长/业务扩展域/透传业务数据单元/内嵌电表帧):公共模块 hplc_nw_app.lua,
+-- 内嵌电表帧识别与校验走 hplc_meter_frame.lua;两者与本插件同目录(packet-nw_2021.lua 共用;
+-- 与 C++ src/protocol/common/nw_app_sdu.h + nw_meter_frame.h 同口径)。按本文件所在目录 dofile,
+-- 结果缓存在 _G.HPLC_NW_APP / _G.HPLC_METER_FRAME。模块缺失时插件照常加载:hplc_nw_app.lua 缺失 ⇒
+-- 应用层载荷只显示原始数据并给出错误节点;hplc_meter_frame.lua 缺失 ⇒ 透传电表入口给出错误节点。
+-- 全部挂在 nw_mods 表下(主 chunk 局部变量数受 Lua 200 上限约束)。
 -- =========================================================================
-
--- 字节 hex 文本(空格分隔大写)
-local function hex_txt(tvb, off, len)
-    local t = {}
-    for i = 0, len - 1 do t[#t + 1] = string.format("%02X", tvb(off + i, 1):uint()) end
-    return table.concat(t, " ")
-end
-
--- 长度非法文案(声明 > 实际可用)
-local function len_err_text(declared, actual)
-    return T(string.format(" - 非法:声明 %d 大于实际可用 %d(帧截断) [FAIL]", declared, actual),
-             string.format(" - Illegal: declared %d > actual %d (truncated) [FAIL]", declared, actual))
-end
-
--- 业务代码释义(表15: 0x00 透传 645 报文 0x01 精准对时 0x02 负荷曲线采集与存储 0x12 模块监测)
-local function biz_code_name(code)
-    if code == 0x00 then return T("透传 645 报文", "DL/T 645 passthrough")
-    elseif code == 0x01 then return T("精准对时", "Precise Time Sync")
-    elseif code == 0x02 then return T("负荷曲线采集与存储", "Load Curve Collection & Storage")
-    elseif code == 0x12 then return T("模块监测", "Module Monitoring") end
-    return T("保留", "Reserved")
-end
-
--- =========================================================================
--- 载荷内嵌电表帧(DL/T 645、DL/T 698.45,以及 DLMS HDLC / wrapper、Modbus RTU):
--- 识别/校验/字段树走公共模块 hplc_meter_frame.lua(与本插件同目录,GW 插件共用;
--- 与 C++ src/protocol/common/nw_meter_frame.h → meter_frame.h / meter_frame_tree.h 同口径)。
--- 期望规约:南网透传类业务数据单元不带规约类型,先自动识别(645/698 须完整校验通过);
--- 只有明确的透传电表入口(forced)在识别不出而起始符为 0x68 时,按 645 结构(第 1、8 字节
--- 均为 0x68)选 645,否则选 698,走声明路径逐字段校验,失败字段标红(expert PI_ERROR)并在
--- Info 列追加一次「电表帧校验失败」;其他业务识别不出就保留原文 hex,不标红。
--- 输出挂在「MeterFrame [N B]: 规约名」分组下。公共模块缺失时插件照常加载,载荷只显示 hex。
--- 全部函数挂在 nw_mf 表下(主 chunk 局部变量数受 Lua 200 上限约束)。
--- =========================================================================
-local nw_mf = {}
-function nw_mf.load()
+local nw_mods = {}
+function nw_mods.load(file, key)
     local g = _G
     if type(g) == "table" then
-        local cached = rawget(g, "HPLC_METER_FRAME")
+        local cached = rawget(g, key)
         if type(cached) == "table" and rawget(cached, "API_VERSION") == 1 then return cached end
     end
     local src = ""
@@ -2385,236 +2356,17 @@ function nw_mf.load()
     if ok and type(info) == "table" and type(info.source) == "string" then src = info.source end
     local dir = ""
     if src:sub(1, 1) == "@" then dir = src:sub(2):match("^(.*[/\\])") or "" end
-    local path = dir .. "hplc_meter_frame.lua"
+    local path = dir .. file
     local lok, m = pcall(dofile, path)
     if not lok then return nil, tostring(m) end
     if type(m) ~= "table" or rawget(m, "API_VERSION") ~= 1 then return nil, path .. ": unexpected module" end
-    if type(g) == "table" then rawset(g, "HPLC_METER_FRAME", m) end
+    if type(g) == "table" then rawset(g, key, m) end
     return m
 end
-nw_mf.M, nw_mf.load_err = nw_mf.load()
--- 节点助手(口径同 packet-gw_2026.lua app_spec.*):c = { tvb = Tvb, n = 字节数 },偏移为 tvb 内绝对偏移
-function nw_mf.u8(c, off)
-    if off < 0 or off >= c.n then return 0 end
-    return c.tvb(off, 1):uint()
-end
-function nw_mf.add(list, c, name, value, off, len, lim)
-    local e = (lim == nil or lim > c.n) and c.n or lim
-    local l = math.min(len or 0, e - (off or 0))
-    local n = { name = name, value = value, kids = {} }
-    if off ~= nil and off >= 0 and l > 0 then n.off = off; n.len = l end
-    list[#list + 1] = n
-    return #list
-end
-function nw_mf.err(list, i, why)
-    local n = i and list[i]
-    if n == nil then return end
-    n.err = (n.err and (n.err .. "; ") or "") .. why
-    if n.value == "" then n.value = why else n.value = n.value .. " (" .. why .. ")" end
-end
-function nw_mf.fmt(zh, en, ...) return string.format(T(zh, en), ...) end
-function nw_mf.req(v) return string.format(T("规约应为 %s", "Spec Requires %s"), v) end
-function nw_mf.num(v) return string.format("%d", v) end
-function nw_mf.hex(c, off, len)
-    if off < 0 or len <= 0 or off >= c.n then return "" end
-    local t = {}
-    for i = 0, math.min(len, c.n - off) - 1 do t[#t + 1] = string.format("%02x", nw_mf.u8(c, off + i)) end
-    return table.concat(t, " ")
-end
-function nw_mf.hexnum(v, digits) return string.format("0x%0" .. digits .. "x", v) end
-function nw_mf.hexb(v) return string.format("0x%02x", v) end
-function nw_mf.rhex(c, off, len)
-    local t = {}
-    for i = len - 1, 0, -1 do t[#t + 1] = string.format("%02x", nw_mf.u8(c, off + i)) end
-    return table.concat(t)
-end
-function nw_mf.tail(list, c, name, off, lim)
-    local e = (lim == nil or lim > c.n) and c.n or lim
-    if off < 0 or off >= e then return nil end
-    return nw_mf.add(list, c, name, nw_mf.hex(c, off, e - off), off, e - off, e)
-end
-function nw_mf.unparsed() return T("未解析数据", "Unparsed Data") end
-function nw_mf.extra_name() return T("多余字节", "Extra Bytes") end
-function nw_mf.dlen_why(declared, avail)
-    return nw_mf.fmt("数据长度字段为 %d，实际剩余 %d 字节", "Data Length Field Is %d, but %d Bytes Remain", declared, avail)
-end
--- 节点渲染到 Wireshark 树;标红节点挂 expert PI_ERROR,Info 列只追加一次
-function nw_mf.render(tree, nodes, c, problems)
-    for _, nd in ipairs(nodes) do
-        local it
-        if nd.off ~= nil and nd.len ~= nil and nd.len > 0 and nd.off + nd.len <= c.n then
-            it = tree:add(f.app_mf_item, c.tvb(nd.off, nd.len), nd.value)
-        else
-            it = tree:add(f.app_mf_item, nd.value)
-        end
-        if nd.value ~= "" then it:set_text(nd.name .. ": " .. nd.value) else it:set_text(nd.name) end
-        if nd.err then
-            it:add_expert_info(PI_MALFORMED, PI_ERROR, nd.err)
-            if not problems.meter_frame_fail then
-                problems.meter_frame_fail = true
-                problems[#problems + 1] = T("电表帧校验失败", "Meter Frame FAIL")
-            end
-        end
-        if #nd.kids > 0 then nw_mf.render(it, nd.kids, c, problems) end
-    end
-end
--- [off, endp) 识别电表帧并挂到 tree;识别不出(不加任何节点)返回 false,由调用方保留原文 hex
-function nw_mf.decode(tree, tvb, off, endp, problems, forced)
-    local M = nw_mf.M
-    if not M or off >= endp then return false end
-    local c = { tvb = tvb, n = tvb:len() }
-    local u8 = function(o) return nw_mf.u8(c, o) end
-    local kind, _, q = M.detect(u8, off, endp, M.NONE, false, true)
-    local want, shown = M.NONE, kind
-    if kind == M.NONE then
-        if not forced or u8(q) ~= 0x68 then return false end
-        want = M.is645(u8, q, endp) and M.DLT645 or M.DLT698
-        shown = want
-    end
-    local kids = {}
-    M.decode(nw_mf, T, kids, {}, nil, c, want, off, endp, 0)
-    if #kids == 0 then return false end
-    local g = tree:add(f.app_mf, tvb(off, endp - off), M.kind_name(shown))
-    g:set_text(string.format("MeterFrame [%d B]: %s", endp - off, M.kind_name(shown)))
-    nw_mf.render(g, kids, c, problems)
-    return true
-end
-local function dissect_dl_meter_stream(tree, tvb, off, endp, problems, forced)
-    return nw_mf.decode(tree, tvb, off, endp, problems, forced)
-end
-
--- 透传类业务数据单元(表12/13/14/16/22/24/25/26/90/91)逐字段解析 + 载荷内 645/698
-local function dissect_app_sdu(tree, tvb, region_off, region_end, ptype, bid, dir, problems)
-    local hdr
-    if ptype == 1 and bid == 0x02 then
-        hdr = (dir == 0) and 18 or 17
-    elseif ptype == 4 and bid == 0x00 then
-        hdr = 4
-    elseif ptype == 4 and bid == 0x01 then
-        hdr = 12
-    else
-        hdr = 16
-    end
-    local du = tree:add(f.app_sdu, tvb(region_off, region_end - region_off),
-                        string.format("[%dB]", region_end - region_off))
-    if region_end - region_off < hdr then
-        local du_len = region_end - region_off
-        local t = du:add(f.app_fwd_rsv, tvb(region_off, du_len),
-            T(string.format("非法:业务数据单元仅 %d B,不足头长 %d B(帧截断) [FAIL]", du_len, hdr),
-              string.format("Illegal: service data unit only %d B, header needs %d B (truncated) [FAIL]", du_len, hdr)))
-        t:add_expert_info(PI_MALFORMED, PI_ERROR, T("业务数据单元头不完整", "Service data unit header truncated"))
-        problems[#problems + 1] = T("长度非法", "Len FAIL")
-        return
-    end
-    -- 明确的透传电表入口:数据透传至设备、并发抄读、透传至模块且业务代码 = 0x00(透传 645 报文)
-    local code = (ptype == 1 and bid == 0x01) and tvb(region_off + 13, 1):uint() or 0xFF
-    local forced = ptype == 1 and (bid == 0x00 or bid == 0x02 or (bid == 0x01 and code == 0x00))
-    if ptype == 4 and bid == 0x00 then
-        -- 表90 抄控器-CCO 协议: 协议类型+序号+报文长度
-        du:add(f.app_reader_pt, tvb(region_off, 1), string.format("0x%02X", tvb(region_off, 1):uint()))
-        du:add(f.app_reader_seq, tvb(region_off + 1, 1), string.format("%d", tvb(region_off + 1, 1):uint()))
-    elseif ptype == 4 and bid == 0x01 then
-        -- 表91 数据透传串口转发: 协议类型+启动标志+波特率+序号+保留(3B)+报文长度
-        local b0 = tvb(region_off, 1):uint()
-        local b1 = tvb(region_off + 1, 1):uint()
-        du:add(f.app_reader_pt, tvb(region_off, 1), string.format("0x%02X", b0))
-        du:add(f.app_reader_start, tvb(region_off + 1, 1), string.format("%d", band(b1, 0x01)))
-        du:add(f.app_fwd_rsv, tvb(region_off + 1, 1), string.format("0x%02X", band(b1, 0xFE)))
-        local baud = 0
-        for i = 0, 3 do baud = baud + tvb(region_off + 2 + i, 1):uint() * 2 ^ (8 * i) end
-        du:add(f.app_reader_baud, tvb(region_off + 2, 4), string.format("%d", baud))
-        du:add(f.app_reader_seq, tvb(region_off + 6, 1), string.format("%d", tvb(region_off + 6, 1):uint()))
-        du:add(f.app_fwd_rsv, tvb(region_off + 7, 3), hex_txt(tvb, region_off + 7, 3))
-    else
-        du:add(f.app_fwd_src, tvb(region_off, 6), mac_to_str(tvb, region_off))
-        du:add(f.app_fwd_dst, tvb(region_off + 6, 6), mac_to_str(tvb, region_off + 6))
-        if ptype == 1 and bid == 0x02 then
-            if dir == 0 then
-                du:add(f.app_cfg, tvb(region_off + 12, 1), string.format("0x%02X", tvb(region_off + 12, 1):uint()))
-                du:add(f.app_intv, tvb(region_off + 13, 1), string.format("%d", tvb(region_off + 13, 1):uint()))
-                du:add(f.app_fwd_timeout, tvb(region_off + 14, 1), string.format("%d", tvb(region_off + 14, 1):uint()))
-                du:add(f.app_fwd_rsv, tvb(region_off + 15, 1), string.format("0x%02X", tvb(region_off + 15, 1):uint()))
-            else
-                du:add(f.app_resp_state, tvb(region_off + 12, 1), string.format("%d", tvb(region_off + 12, 1):uint()))
-                du:add(f.app_fwd_rsv, tvb(region_off + 13, 2), hex_txt(tvb, region_off + 13, 2))
-            end
-        elseif ptype == 1 and bid == 0x01 then
-            du:add(f.app_fwd_rsv, tvb(region_off + 12, 1), string.format("0x%02X", tvb(region_off + 12, 1):uint()))
-            du:add(f.app_biz_code, tvb(region_off + 13, 1),
-                   string.format("0x%02X - %s", code, biz_code_name(code)))
-        elseif dir == 0 then
-            du:add(f.app_fwd_timeout, tvb(region_off + 12, 1), string.format("%d", tvb(region_off + 12, 1):uint()))
-            du:add(f.app_fwd_rsv, tvb(region_off + 13, 1), string.format("0x%02X", tvb(region_off + 13, 1):uint()))
-        else
-            du:add(f.app_fwd_rsv, tvb(region_off + 12, 2), hex_txt(tvb, region_off + 12, 2))
-        end
-    end
-    -- 声明长度(转发数据/报文/报文列表对象) vs 实际可用
-    local declared = tvb(region_off + hdr - 2, 1):uint() + tvb(region_off + hdr - 1, 1):uint() * 256
-    local c_off = region_off + hdr
-    local c_avail = region_end - c_off
-    local len_item
-    if ptype == 4 then
-        len_item = du:add(f.app_msg_len, tvb(region_off + hdr - 2, 2), string.format("%d", declared))
-    elseif ptype == 1 and bid == 0x02 then
-        len_item = du:add(f.app_list_len, tvb(region_off + hdr - 2, 2), string.format("%d", declared))
-    else
-        len_item = du:add(f.app_fwd_len, tvb(region_off + hdr - 2, 2), string.format("%d", declared))
-    end
-    if declared > c_avail then
-        len_item:append_text(len_err_text(declared, c_avail))
-        len_item:add_expert_info(PI_MALFORMED, PI_ERROR,
-            T("声明长度大于实际可用", "Declared length exceeds actual data"))
-        problems[#problems + 1] = T("长度非法", "Len FAIL")
-    end
-    -- 声明长度即内容边界:声明 < 可用 ⇒ 其后字节不进内容解析,以「多余字节」原文展示
-    local c_end = c_off + math.min(declared, math.max(c_avail, 0))
-    local c_len = c_end - c_off
-    local function add_trailing()
-        if c_end < region_end then du:add(f.app_trailing, tvb(c_end, region_end - c_end)) end
-    end
-    if ptype == 1 and bid == 0x02 then
-        -- 报文列表对象(表23): 报文条数 + n×[16b(低 12 位=报文长度)+报文内容]
-        local obj
-        if c_len > 0 then
-            obj = du:add(f.app_list, tvb(c_off, c_len), string.format("[%dB]", c_len))
-        else
-            obj = du:add(f.app_list, "[0B]")   -- 零长:不带字节范围(零长范围在块视图会抛错)
-        end
-        if c_len < 1 then add_trailing() return end
-        local cnt = tvb(c_off, 1):uint()
-        obj:add(f.app_msg_cnt, tvb(c_off, 1), string.format("%d", cnt))
-        local p = c_off + 1
-        for _ = 1, cnt do
-            if p + 2 > c_end then break end
-            local elen = band(tvb(p, 1):uint() + tvb(p + 1, 1):uint() * 256, 0x0FFF)
-            local d_avail = c_end - (p + 2)
-            local show = math.min(elen, math.max(d_avail, 0))
-            local ent = obj:add(f.app_msg_len, tvb(p, 2), string.format("%d", elen))
-            if elen > d_avail then
-                ent:append_text(len_err_text(elen, math.max(d_avail, 0)))
-                ent:add_expert_info(PI_MALFORMED, PI_ERROR,
-                    T("报文长度大于实际可用", "Message length exceeds actual data"))
-                problems[#problems + 1] = T("报文长度非法", "MsgLen FAIL")
-            elseif elen == 0 then
-                ent:append_text(T(" - 非法:报文长度为 0 [FAIL]", " - Illegal: message length is 0 [FAIL]"))
-                ent:add_expert_info(PI_MALFORMED, PI_ERROR, T("报文长度为 0", "Message length is 0"))
-                problems[#problems + 1] = T("报文长度非法", "MsgLen FAIL")
-            end
-            if show > 0 then
-                if not dissect_dl_meter_stream(ent, tvb, p + 2, p + 2 + show, problems, true) then
-                    ent:add(f.app_msg_data, tvb(p + 2, show))
-                end
-            end
-            p = p + 2 + show
-        end
-        add_trailing()
-        return
-    end
-    if c_len > 0 and not dissect_dl_meter_stream(du, tvb, c_off, c_end, problems, forced) then
-        du:add(f.app_msg_data, tvb(c_off, c_len))
-    end
-    add_trailing()
+nw_mods.MF, nw_mods.MF_err = nw_mods.load("hplc_meter_frame.lua", "HPLC_METER_FRAME")
+nw_mods.APP, nw_mods.APP_err = nw_mods.load("hplc_nw_app.lua", "HPLC_NW_APP")
+if nw_mods.APP then
+    nw_mods.app = nw_mods.APP.new({ f = f, T = T, mac_to_str = mac_to_str, MF = nw_mods.MF, MF_err = nw_mods.MF_err })
 end
 
 -- =========================================================================
@@ -2647,52 +2399,20 @@ local function dissect_app(tvb, tree, pinfo, no_info)
     add_le(tree, f.app_packet_sn, tvb, 8, 2)
     -- 帧长(表2/6.3.5: 业务报文域 L0 + 业务扩展域 L1 总字节数)与实际载荷比对:
     -- 声明 > 实际 ⇒ 载荷按实际展示, 帧长字段标非法原因(行标红由 Qt frame_crc_red 同口径)
+    -- 帧长(表2/6.3.5: 业务报文域 L0 + 业务扩展域 L1 总字节数)及其后各层校验见 hplc_nw_app.lua
     local problems = {}
-    local pkt_len = tvb(10, 1):uint() + tvb(11, 1):uint() * 256
-    local payload_avail = tvb:len() - 12
     local len_item = add_le(tree, f.app_packet_len, tvb, 10, 2)
-    if pkt_len > payload_avail then
-        len_item:append_text(T(string.format(" - 非法:帧长 %d 大于实际 %d(帧截断) [FAIL]", pkt_len, payload_avail),
-                               string.format(" - Illegal: declared %d > actual %d (truncated) [FAIL]", pkt_len, payload_avail)))
-        len_item:add_expert_info(PI_MALFORMED, PI_ERROR,
-            T("帧长(表2)大于实际载荷", "Packet length (Table 2) exceeds actual payload"))
-        problems[#problems + 1] = T("帧长非法", "PacketLen FAIL")
-    end
     -- 应用层载荷 (业务报文头之后, 含业务扩展域)
     if tvb:len() > 12 then
         add_span(tree, f.app_payload, tvb, 12, nil)
     end
-    -- 业务报文域边界(6.3.5); 扩展域自尾部定位(长度 1B 值 = 域内其余字节数)
-    local region_end = 12 + payload_avail
-    if pkt_len > 0 and pkt_len < payload_avail then region_end = 12 + pkt_len end
-    local ext_flag = read_bits(tvb, 5 * 8 + 4, 1)
-    if ext_flag == 1 and pkt_len > 0 and pkt_len <= payload_avail then
-        -- 长度字节值 = 厂家编码 2B + 扩展数据区 ⇒ 值 >= 2
-        local located = false
-        for v = 2, math.min(255, pkt_len - 1) do
-            local pos = 12 + pkt_len - 1 - v
-            if pos < 12 then break end
-            if tvb(pos, 1):uint() == v then
-                tree:add(f.app_ext, tvb(pos, v + 1), hex_txt(tvb, pos, v + 1))
-                region_end = pos
-                located = true
-                break
-            end
-        end
-        if not located then
-            tree:add(f.app_ext, T("未定位:尾部无匹配的扩展域长度字节,按业务报文域整段处理",
-                                  "Not located: no matching length byte at tail, whole region treated as business data"))
-        end
-    end
-    -- 透传家族: 业务数据单元逐字段 + 载荷内 645/698; 其他业务: APP Data 起点嗅探
-    local dir = band(tvb(5, 1):uint(), 0x80) / 128
-    local fwd = (packet_type == 1 and ((port == 0x11 and (bid == 0x00 or bid == 0x02))
-                    or (port == 0x13 and (bid == 0x01 or bid == 0x03))))
-             or (packet_type == 4 and port == 0x11 and (bid == 0x00 or bid == 0x01))
-    if fwd and region_end > 12 then
-        dissect_app_sdu(tree, tvb, 12, region_end, packet_type, bid, dir, problems)
-    elseif region_end > 12 then
-        dissect_dl_meter_stream(tree, tvb, 12, region_end, problems, false)
+    if nw_mods.app then
+        nw_mods.app.region(tree, tvb, len_item, problems)
+    elseif tvb:len() > 12 then
+        local it = tree:add(f.app_mf_item, string.format(T("公共模块 hplc_nw_app.lua 未加载，应用层载荷仅显示原始数据（%s）",
+            "Shared Module hplc_nw_app.lua Not Loaded, Application Payload Shown as Raw Data Only (%s)"), tostring(nw_mods.APP_err)))
+        it:add_expert_info(PI_MALFORMED, PI_ERROR, T("公共模块未加载", "Shared module not loaded"))
+        problems[#problems + 1] = T("公共模块未加载", "Module Missing")
     end
     -- 子帧摘要(C++ cm.summary 格式: 应用报文 类型 (BID=0xXX 释义)), 供聚合帧收集
     local pt_name = app_packet_type_vals[packet_type] or string.format("0x%X", packet_type)
@@ -3309,7 +3029,7 @@ nw.fields = {
     f.ent_lite_mac, f.ent_lite_hop, f.ent_lite_band, f.ent_lite_rsv,
     f.ent_lite_slot_ntb, f.ent_lite_slot_len,
     f.ent_switch_mech, f.ent_switch_ntb, f.ent_proxy_tei, f.ent_proxy_rsv,
-    f.efc_tfnum, f.efc_st_pbn, f.efc_st_tei, f.efc_st_tmi, f.efc_st_ru,
+    f.efc_tfnum, f.efc_st_pbn, f.efc_st_tei, f.efc_st_tmi, f.efc_st_ru, f.efc_st_sackru, f.efc_st_backoff,
     f.efc_st0_sackru, f.efc_st0_backoff,
     f.efc29_st_tei, f.efc29_st_status, f.efc29_st_rsv,
     f.pb_agg, f.cas_len, f.cas_start, f.cas_end, f.cas_rsv,

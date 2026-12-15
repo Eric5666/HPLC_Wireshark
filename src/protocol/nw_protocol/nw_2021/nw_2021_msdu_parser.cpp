@@ -17,7 +17,7 @@
 // 会让 nw_mme_test.pro / roundtrip.pro 这类工程直接 fatal error(CI 实测)。
 // 相对路径按包含者所在目录解析,零构建文件改动即可被所有消费者编进来。
 #include "../../common/nw_app_bid.h"
-#include "../../common/nw_meter_frame.h"   // 应用层内嵌电表帧(公共模块适配)
+#include "../../common/nw_app_sdu.h"   // 应用层业务报文域与内嵌电表帧(公共模块)
 
 namespace {
 
@@ -160,7 +160,7 @@ struct MMeI18nReg {
         trl::register_en("IPv4", "IPv4");
         trl::register_en(" (不支持的 MMe 版本 %1)", " (unsupported MMe version %1)");
         trl::register_en(" (字段缺失)", " (fields missing)");
-        nw_meter_frame::register_i18n();   // 应用层内嵌电表帧(公共模块)文案
+        nw_app_sdu::register_i18n();   // 应用层业务报文域与内嵌电表帧(公共模块)文案
         trl::register_en("关联请求", "MMeAssocReq");
         trl::register_en("关联确认", "MMeAssocCnf");
         trl::register_en("代理变更请求", "MMeChangeProxyReq");
@@ -368,21 +368,6 @@ struct MMeI18nReg {
         trl::register_en("通配地址", "Wildcard Address");
         trl::register_en("组地址", "Group Address");
         trl::register_en("广播地址", "Broadcast Address");
-        trl::register_en("%1 - 非法:声明 %1 大于实际可用 %2(帧截断) [FAIL]",
-                         "%1 - Illegal: declared %1 > actual %2 (truncated) [FAIL]");
-        trl::register_en("业务数据单元 [%1 B]", "Service Data Unit [%1 B]");
-        trl::register_en("非法:业务数据单元仅 %1 B,不足头长 %2 B(帧截断) [FAIL]",
-                         "Illegal: service data unit only %1 B, header needs %2 B (truncated) [FAIL]");
-        trl::register_en("0 - 非法:报文长度为 0 [FAIL]", "0 - Illegal: message length is 0 [FAIL]");
-        trl::register_en("未定位:尾部无匹配的扩展域长度字节,按业务报文域整段处理",
-                         "Not located: no matching length byte at tail, whole region treated as business data");
-        trl::register_en("报文列表对象 [%1 B]", "Message List Object [%1 B]");
-        trl::register_en("透传 645 报文", "DL/T 645 passthrough");
-        trl::register_en("精准对时", "Precise Time Sync");
-        trl::register_en("负荷曲线采集与存储", "Load Curve Collection & Storage");
-        trl::register_en("模块监测", "Module Monitoring");
-        trl::register_en("%1 B - 非法:帧长 %1 大于实际 %2(帧截断) [FAIL]",
-                         "%1 B - Illegal: declared %1 > actual %2 (truncated) [FAIL]");
     }
 } mme_i18n_reg;
 
@@ -1238,246 +1223,6 @@ static void parse_power_on_off(MsduInfo& out, const QByteArray& app, int rel_bas
     }
 }
 
-// ── 应用层业务数据单元:长度校验与载荷内嵌电表帧 ──
-// 内嵌帧(DL/T 645、DL/T 698.45,以及 DLMS HDLC / wrapper、Modbus RTU)的识别、校验与字段树走公共模块
-// common/nw_meter_frame.h(→ meter_frame.h / meter_frame_tree.h,与 GW_2022 / GW_2026 同口径),
-// 失败字段 severity = 3 标红。整行标红判据 msdu_crc_state.h app_check_failed_scan:
-//  · 长度类节点(PacketLen/FwdLen/MsgLen/ListLen)值含 "FAIL";
-//  · 「MeterFrame」分组内任一字段标红。
-
-/// @brief 追加叶节点并填相对 msdu_body 的 rel 区间(高亮联动用;区间一律 ≤ 实际可用字节)
-static void app_leaf(QVector<MsduFieldNode>& out, const QString& name, const QString& value,
-                     int abs_off, int len) {
-    MsduFieldNode n;
-    n.name = name;
-    n.value = value;
-    n.rel_start = abs_off;
-    n.rel_len = len;
-    out.append(n);
-}
-
-/// @brief 载荷字节 hex 文本(空格分隔大写,与 append_payload_hex 同款;越界返回空)
-static QString app_hex(const QByteArray& d, int off, int len) {
-    if (len <= 0 || off < 0 || off + len > d.size()) return QString();
-    return QString::fromLatin1(d.mid(off, len).toHex(' ').toUpper());
-}
-
-/// @brief [off, end) 内嵌电表帧(可连续多帧);识别不出不加节点,由调用方保留原文 hex
-/// @param forced true = 明确的透传电表入口(识别不出而以 68H 起始时按 645/698 逐字段校验);
-///               false = 其他业务,只认结构完全自洽的电表帧
-static void parse_dl_meter_stream(QVector<MsduFieldNode>& parent, const QByteArray& data,
-                                  int off, int end, int abs0, bool forced) {
-    nw_meter_frame::decode(parent, data, off, end, abs0, forced);
-}
-
-// ── 透传类业务数据单元字段表(南网 SPLC 第5部分) ──
-// 表12/表25 下行:源地址+目的地址+设备超时时间+保留+转发数据长度
-static const FieldSpec kFwdDnSpec[] = {
-    { "SrcAddr",    0, 0, 48, Fmt::MAC },
-    { "DstAddr",    6, 0, 48, Fmt::MAC },
-    { "DevTimeout", 12, 0, 8, Fmt::DEC },
-    { "RSV0",       13, 0, 8, Fmt::HEX4 },
-    { "FwdLen",     14, 0, 16, Fmt::DEC },
-};
-// 表13/表26 上行:源地址+目的地址+保留(2B)+转发数据长度
-static const FieldSpec kFwdUpSpec[] = {
-    { "SrcAddr", 0, 0, 48, Fmt::MAC },
-    { "DstAddr", 6, 0, 48, Fmt::MAC },
-    { "RSV0",    12, 0, 16, Fmt::HEX4 },
-    { "FwdLen",  14, 0, 16, Fmt::DEC },
-};
-// 表14/表16 透传至模块(上下行同构):源地址+目的地址+保留+业务代码+转发数据长度
-static const FieldSpec kFwdModSpec[] = {
-    { "SrcAddr", 0, 0, 48, Fmt::MAC },
-    { "DstAddr", 6, 0, 48, Fmt::MAC },
-    { "RSV0",    12, 0, 8,  Fmt::HEX4 },
-    { "BizCode", 13, 0, 8,  Fmt::HEX4 },
-    { "FwdLen",  14, 0, 16, Fmt::DEC },
-};
-// 表22 并发抄读下行:源+目的+配置字+报文间间隔+设备超时+保留+报文列表对象长度
-static const FieldSpec kParaDnSpec[] = {
-    { "SrcAddr",    0, 0, 48, Fmt::MAC },
-    { "DstAddr",    6, 0, 48, Fmt::MAC },
-    { "CfgWord",    12, 0, 8,  Fmt::HEX4 },
-    { "Intv10ms",   13, 0, 8,  Fmt::DEC },
-    { "DevTimeout", 14, 0, 8,  Fmt::DEC },
-    { "RSV0",       15, 0, 8,  Fmt::HEX4 },
-    { "ListLen",    16, 0, 16, Fmt::DEC },
-};
-// 表24 并发抄读上行:源+目的+应答状态+保留(2B)+报文列表对象长度
-static const FieldSpec kParaUpSpec[] = {
-    { "SrcAddr",   0, 0, 48, Fmt::MAC },
-    { "DstAddr",   6, 0, 48, Fmt::MAC },
-    { "RespState", 12, 0, 8,  Fmt::DEC },
-    { "RSV0",      13, 0, 16, Fmt::HEX4 },
-    { "ListLen",   15, 0, 16, Fmt::DEC },
-};
-// 表90 抄控器-CCO 协议:协议类型+序号+报文长度
-static const FieldSpec kReader90Spec[] = {
-    { "ProtoType", 0, 0, 8,  Fmt::HEX4 },
-    { "Seq",       1, 0, 8,  Fmt::DEC },
-    { "MsgLen",    2, 0, 16, Fmt::DEC },
-};
-// 表91 数据透传串口转发:协议类型+启动标志+波特率+序号+保留(3B)+报文长度
-static const FieldSpec kReader91Spec[] = {
-    { "ProtoType", 0, 0, 8,  Fmt::HEX4 },
-    { "StartFlag", 1, 0, 1,  Fmt::DEC },
-    { "RSV0",      1, 1, 7,  Fmt::HEX4 },
-    { "Baud",      2, 0, 32, Fmt::DEC },
-    { "Seq",       6, 0, 8,  Fmt::DEC },
-    { "RSV1",      7, 0, 24, Fmt::HEX4 },
-    { "MsgLen",    10, 0, 16, Fmt::DEC },
-};
-
-/// 业务代码(表15:0x00 透传 645 报文 0x01 精准对时 0x02 负荷曲线采集与存储 0x12 模块监测)
-static QString app_biz_code_name(quint8 code) {
-    switch (code) {
-    case 0x00: return trl::L("透传 645 报文");
-    case 0x01: return trl::L("精准对时");
-    case 0x02: return trl::L("负荷曲线采集与存储");
-    case 0x12: return trl::L("模块监测");
-    default:   return trl::L("保留");
-    }
-}
-
-/// @brief 透传类业务数据单元解析(表12/13/14/16/22/24/25/26/90/91)
-/// @details 逐字段进树;声明长度(转发/报文/报文列表对象)> 实际可用 → 长度字段标非法 [FAIL];
-///          载荷内识别 645/698 帧(未识别则按实际可用字节以原文 hex 展示)。
-/// @param region_off 业务报文域起点(APP 内偏移);@param region_end 终点(不含)
-static void parse_app_transparent(MsduInfo& out, const QByteArray& app, int region_off,
-                                  int region_end, int rel_base, quint8 packet_type,
-                                  quint8 bid, quint8 dir) {
-    const FieldSpec* spec = kFwdDnSpec;
-    int spec_n = int(sizeof(kFwdDnSpec) / sizeof(kFwdDnSpec[0]));
-    int hdr = 16;
-    const char* len_name = "FwdLen";
-    if (packet_type == 1 && bid == 0x02) {
-        if (dir == 0) {
-            spec = kParaDnSpec;
-            spec_n = int(sizeof(kParaDnSpec) / sizeof(kParaDnSpec[0]));
-            hdr = 18;
-        } else {
-            spec = kParaUpSpec;
-            spec_n = int(sizeof(kParaUpSpec) / sizeof(kParaUpSpec[0]));
-            hdr = 17;
-        }
-        len_name = "ListLen";
-    } else if (packet_type == 4 && bid == 0x00) {
-        spec = kReader90Spec;
-        spec_n = int(sizeof(kReader90Spec) / sizeof(kReader90Spec[0]));
-        hdr = 4;
-        len_name = "MsgLen";
-    } else if (packet_type == 4 && bid == 0x01) {
-        spec = kReader91Spec;
-        spec_n = int(sizeof(kReader91Spec) / sizeof(kReader91Spec[0]));
-        hdr = 12;
-        len_name = "MsgLen";
-    } else if (bid == 0x01) {
-        spec = kFwdModSpec;
-        spec_n = int(sizeof(kFwdModSpec) / sizeof(kFwdModSpec[0]));
-    } else if (dir != 0) {
-        spec = kFwdUpSpec;
-        spec_n = int(sizeof(kFwdUpSpec) / sizeof(kFwdUpSpec[0]));
-    }
-    const int du_len = region_end - region_off;
-    MsduFieldNode& du = group(out.tree, trl::L("业务数据单元 [%1 B]").arg(du_len));
-    du.rel_start = rel_base + region_off;
-    du.rel_len = du_len;
-    const QByteArray region = app.left(region_end);   // 字段读取不越过业务报文域终点
-    add_fields(du.children, region, region_off, spec, spec_n, rel_base);
-    const quint8 code = (du_len >= 14) ? (quint8)app[region_off + 13] : quint8(0xFF);
-    if (packet_type == 1 && bid == 0x01 && du_len >= 14) {
-        for (auto& n : du.children) {
-            if (n.name.startsWith(QLatin1String("BizCode")))
-                n.value = QStringLiteral("0x%1 - %2")
-                              .arg(code, 2, 16, QChar('0')).arg(app_biz_code_name(code));
-        }
-    }
-    // 明确的透传电表入口:数据透传至设备、并发抄读、透传至模块且业务代码 = 0x00(透传 645 报文)
-    const bool forced = packet_type == 1 && (bid == 0x00 || bid == 0x02 || (bid == 0x01 && code == 0x00));
-    if (du_len < hdr) {   // 头不足:长度字段缺失,帧截断
-        MsduFieldNode tn;
-        tn.name = QStringLiteral("%1 [16b]").arg(QLatin1String(len_name));
-        tn.value = trl::L("非法:业务数据单元仅 %1 B,不足头长 %2 B(帧截断) [FAIL]").arg(du_len).arg(hdr);
-        tn.severity = 3;
-        du.children.append(tn);
-        return;
-    }
-    const quint16 declared = (quint16)((quint8)app[region_off + hdr - 2]
-                                       | ((quint8)app[region_off + hdr - 1] << 8));
-    const int c_off = region_off + hdr;
-    const int c_avail = region_end - c_off;
-    for (auto& n : du.children) {
-        if (!n.name.startsWith(QLatin1String(len_name))) continue;
-        if (declared > c_avail) {
-            n.value = trl::L("%1 - 非法:声明 %1 大于实际可用 %2(帧截断) [FAIL]")
-                          .arg(declared).arg(c_avail);
-            n.severity = 3;
-        }
-        break;
-    }
-    // 声明长度即内容边界:声明 < 可用 ⇒ 其后字节不进内容解析,以「多余字节」原文展示
-    const int c_end = c_off + qMin<int>(declared, c_avail);
-    auto add_trailing = [&]() {
-        if (c_end < region_end)
-            app_leaf(du.children, QStringLiteral("TrailingBytes [%1 B]").arg(region_end - c_end),
-                     app_hex(app, c_end, region_end - c_end), rel_base + c_end, region_end - c_end);
-    };
-    const int c_len = c_end - c_off;
-    if (packet_type == 1 && bid == 0x02) {
-        // 报文列表对象(表23):报文条数 + n×[16b(低 12 位=报文长度)+ 报文内容]
-        MsduFieldNode& obj = group(du.children, trl::L("报文列表对象 [%1 B]").arg(c_len));
-        obj.rel_start = rel_base + c_off;
-        obj.rel_len = c_len;
-        if (c_len < 1) { add_trailing(); return; }
-        const quint8 cnt = (quint8)app[c_off];
-        app_leaf(obj.children, QStringLiteral("MsgCount [8b]"), QString::number(cnt),
-                 rel_base + c_off, 1);
-        int p = c_off + 1;
-        for (int i = 0; i < cnt && p + 2 <= c_end; ++i) {
-            const quint16 e = (quint16)((quint8)app[p] | ((quint8)app[p + 1] << 8));
-            const int elen = e & 0x0FFF;
-            const int d_avail = c_end - (p + 2);
-            const int show = qMin(elen, qMax(d_avail, 0));
-            MsduFieldNode& ent = group(obj.children, QStringLiteral("MeterMsg[%1]").arg(i));
-            ent.rel_start = rel_base + p;
-            ent.rel_len = 2 + show;
-            MsduFieldNode ln;
-            ln.name = QStringLiteral("MsgLen [12b]");
-            ln.rel_start = rel_base + p;
-            ln.rel_len = 2;
-            ln.value = (elen > d_avail)
-                           ? trl::L("%1 - 非法:声明 %1 大于实际可用 %2(帧截断) [FAIL]")
-                                 .arg(elen).arg(qMax(d_avail, 0))
-                           : (elen == 0 ? trl::L("0 - 非法:报文长度为 0 [FAIL]")
-                                        : QString::number(elen));
-            if (elen > d_avail || elen == 0) ln.severity = 3;
-            ent.children.append(ln);
-            if (show > 0) {
-                const int before = ent.children.size();
-                parse_dl_meter_stream(ent.children, app, p + 2, p + 2 + show, rel_base, true);
-                if (ent.children.size() == before)
-                    app_leaf(ent.children, QStringLiteral("MsgData [%1 B]").arg(show),
-                             app_hex(app, p + 2, show), rel_base + p + 2, show);
-            }
-            p += 2 + show;
-        }
-        add_trailing();
-        return;
-    }
-    const int before = du.children.size();
-    if (c_len > 0)
-        parse_dl_meter_stream(du.children, app, c_off, c_end, rel_base, forced);
-    if (du.children.size() == before && c_len > 0)
-        app_leaf(du.children,
-                 QStringLiteral("%1 [%2 B]")
-                     .arg(packet_type == 4 ? QStringLiteral("MsgData")
-                                           : QStringLiteral("FwdData"))
-                     .arg(c_len),
-                 app_hex(app, c_off, c_len), rel_base + c_off, c_len);
-    add_trailing();
-}
-
 static void parse_app(MsduInfo& out, const QByteArray& app, int rel_base, quint16 msdu_type) {
     if (app.size() < 12) { out.summary = trl::L("应用报文(截断)"); return; }
     // 通道控制信息(表1,4B):报文端口号 + 报文标识符 + 保留
@@ -1499,6 +1244,7 @@ static void parse_app(MsduInfo& out, const QByteArray& app, int rel_base, quint1
     }
     // 业务报文头(表2,8B):控制域 + 业务标识 + 应用版本号 + 帧序号 + 帧长
     MsduFieldNode& bh = group(out.tree, QStringLiteral("Business Header [8B]"));
+    const int bh_idx = int(out.tree.size()) - 1;
     bh.rel_start = rel_base + 4; bh.rel_len = 8;
     add_fields(bh.children, app, 4, kBusinessHeaderSpec, kBusinessHeaderSpecN, rel_base);
     // 帧类型域 + 控制域标志位 + 业务标识值解释(表4/5/6/7/8/9)
@@ -1509,20 +1255,6 @@ static void parse_app(MsduInfo& out, const QByteArray& app, int rel_base, quint1
     translate_enum_i18n(bh.children, "TransDirectionFlag", kTransDirectionFlagZh, 2);
     out.trans_direction_flag = (quint8)get_bits(app, 5, 7, 1);  // 表8 byte1 bit7(业务报文头自 app[4],P2P Dir 列)
     annotate_unit(bh.children, "PacketLen", QStringLiteral(" B"));
-    // 帧长(6.3.5:业务报文域 L0 + 业务扩展域 L1 总字节数)与实际载荷比对:
-    // 声明 > 实际 ⇒ 载荷按实际长度展示(append_payload_hex 只取实际字节),帧长字段
-    // 标非法原因 + [FAIL](行标红判据见 msdu_crc_state.h app_check_failed_scan)
-    const quint16 pkt_len = (quint16)get_bits(app, 10, 0, 16);
-    const int payload_avail = app.size() - 12;
-    if (pkt_len > payload_avail) {
-        for (auto& n : bh.children) {
-            if (!n.name.startsWith(QLatin1String("PacketLen"))) continue;
-            n.value = trl::L("%1 B - 非法:帧长 %1 大于实际 %2(帧截断) [FAIL]")
-                          .arg(pkt_len).arg(payload_avail);
-            n.severity = 3;
-            break;
-        }
-    }
     const QString bid_name = nw_app_bid_name(port_num, static_cast<quint8>(packet_type), business_id);
     // 括号内统一文案:有业务名 → "BID=0x03 站点间通信 ↓";保留组合 → 只留 "BID=0x02"(不带方向/尾部空白)
     const QString bid_disp = bid_name.isEmpty()
@@ -1557,39 +1289,9 @@ static void parse_app(MsduInfo& out, const QByteArray& app, int rel_base, quint1
     if (port_num == 0x13 && packet_type == NW_2021_PacketType::EventReport
         && business_id == static_cast<quint8>(NW_2021_EventReportBid::PowerOnOff))
         parse_power_on_off(out, app, rel_base);
-    // ── 业务报文域边界(6.3.5:帧长 = 业务报文域 + 业务扩展域) ──
-    // 声明帧长小于实际载荷时按声明截取;扩展域存在时自尾部定位(扩展域数据区长度
-    // 1B 值 = 域内其余字节数:厂家编码 2B + 扩展数据区,故值 >= 2),定位失败按整段处理并标注。
-    int region_end = 12 + payload_avail;
-    if (pkt_len > 0 && pkt_len < payload_avail) region_end = 12 + pkt_len;
-    const quint8 ext_flag = (quint8)get_bits(app, 5, 4, 1);
-    if (ext_flag && pkt_len > 0 && pkt_len <= payload_avail) {
-        bool located = false;
-        for (int v = 2; v <= qMin<int>(255, pkt_len - 1); ++v) {
-            const int pos = 12 + pkt_len - 1 - v;
-            if (pos < 12) break;
-            if ((quint8)app[pos] != v) continue;
-            app_leaf(out.tree, QStringLiteral("Ext Domain [%1 B]").arg(v + 1),
-                     app_hex(app, pos, v + 1), rel_base + pos, v + 1);
-            region_end = pos;
-            located = true;
-            break;
-        }
-        if (!located)
-            app_leaf(out.tree, QStringLiteral("Ext Domain"),
-                     trl::L("未定位:尾部无匹配的扩展域长度字节,按业务报文域整段处理"), -1, 0);
-    }
-    // ── 应用层业务数据单元:透传家族逐字段解析 + 载荷内 645/698 帧识别与校验 ──
-    const int pt = static_cast<int>(packet_type);
-    const bool fwd_class =
-        (pt == 1 && ((port_num == 0x11 && (business_id == 0x00 || business_id == 0x02))
-                     || (port_num == 0x13 && (business_id == 0x01 || business_id == 0x03))))
-        || (pt == 4 && port_num == 0x11 && (business_id == 0x00 || business_id == 0x01));
-    if (fwd_class && region_end > 12)
-        parse_app_transparent(out, app, 12, region_end, rel_base, (quint8)pt, business_id,
-                              out.trans_direction_flag);
-    else if (region_end > 12)
-        parse_dl_meter_stream(out.tree, app, 12, region_end, rel_base, false);   // 其他业务:只认结构自洽的电表帧
+    // ── 业务报文头之后:帧长校验、业务扩展域、透传业务数据单元 / 其他业务电表帧(common/nw_app_sdu.h) ──
+    nw_app_sdu::parse_region(out.tree, bh_idx, app, rel_base, port_num, static_cast<int>(packet_type),
+                             business_id, out.trans_direction_flag, get_bits(app, 5, 4, 1) != 0);
 }
 
 
