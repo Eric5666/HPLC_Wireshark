@@ -9,7 +9,8 @@
 ///     否则选 698,逐字段校验;非 68H 起始或 698 建不出字段 ⇒「无法识别」标红。其他业务只收无失败字段的
 ///     自动识别结果(H1-H3)。698 地址第 3 字节为 0x68 的合法帧须识别为 698(G1)。
 ///   - 结构用例(H 组,common/nw_app_sdu.h):声明长度作内容边界(TrailingBytes)、帧长/转发/列表/报文长度
-///     为 0 而有数据标非法、头不足标非法、业务扩展域按声明长度精确定位(透传)/候选不唯一不切分/未定位标红。
+///     为 0 而有数据标非法、头不足标非法、业务扩展域按声明长度精确定位(透传)/候选不唯一不切分/未定位标红;
+///     报文头固定取值(报文标识符/保留位/应用版本号/表9 组合)不符只告警(H22/H23)。
 ///   - 698 L bit14 置位按千字节换算(公共模块口径);换算后超出本载荷 ⇒ 长度域 L 与实际不符,标红(G2)。
 ///   - 每个用例分别在中文与英文显示下各跑一遍,NW_2021 与 NW_2026 解析器各跑一遍。
 /// 载荷:应用层报文(端口 0x11、数据转发、BID 0x00 数据透传至设备,表12),
@@ -18,6 +19,7 @@
 #include "nw_2021_msdu_parser.h"
 #include "nw_2026_msdu_parser.h"
 #include "crc.h"
+#include <cstring>
 #include "msdu_crc_state.h"
 #include "i18n.h"
 
@@ -173,6 +175,12 @@ static const StructCase kStructCases[] = {
     { "H21 非透传扩展域未定位标红",
       "11010100021005010100040011223344",
       true, false, "Ext Domain" },
+    { "H22 报文头固定值不符只告警不标红",
+      "1102010151000002010020000000000000001122334455660500100068123456789012681104333334336816",
+      false, true, "PacketID" },
+    { "H23 表9 未定义组合只告警",
+      "1301010001000001010020000000000000001122334455660500100068123456789012681104333334336916",
+      false, false, "BusinessID" },
 };
 
 static bool g_dump = false;   ///< --dump:打印每例 MeterFrame 子树(排查用)
@@ -218,9 +226,13 @@ static void run_all(const char* tag, bool en) {
         check(crc && crc->value.contains(QLatin1String("OK")), p + "MSDU CRC32 OK(隔离应用层判据)");
         const bool meter = find_node(m.tree, QStringLiteral("MeterFrame")) != nullptr;
         check(meter == c.meter, p + (c.meter ? "存在 MeterFrame 分组" : "无 MeterFrame 分组"));
-        if (c.node)
-            check(find_node(m.tree, QString::fromUtf8(c.node)) != nullptr,
-                  p + "存在节点 " + QString::fromUtf8(c.node));
+        if (c.node) {
+            const MsduFieldNode* n = find_node(m.tree, QString::fromUtf8(c.node));
+            check(n != nullptr, p + "存在节点 " + QString::fromUtf8(c.node));
+            // 报文头固定取值核对:不符只告警(severity 2),不标整行红
+            if (n && (std::strcmp(c.node, "PacketID") == 0 || std::strcmp(c.node, "BusinessID") == 0))
+                check(n->severity == 2, p + QString::fromUtf8(c.node) + " 告警(severity 2)");
+        }
         check(row_red(m) == c.red, p + (c.red ? "整行标红" : "整行不标红"));
         if (g_dump) dump(m.tree, 1);
     }

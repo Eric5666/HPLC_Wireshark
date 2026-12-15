@@ -50,6 +50,18 @@ function M.new(ctx)
         return T(string.format(" - 非法:声明 %d 大于实际可用 %d(帧截断) [FAIL]", declared, actual),
                  string.format(" - Illegal: declared %d > actual %d (truncated) [FAIL]", declared, actual))
     end
+    local function warn(item, zh, en)
+        item:append_text(" (" .. T(zh, en) .. ")")
+        item:add_expert_info(PI_PROTOCOL, PI_WARN, T(zh, en))
+    end
+    -- 保留字段:非 0 告警(与 C++ nw_app_sdu.h warn_reserved 同口径)
+    local function add_rsv(du, tvb, off, len, text)
+        local it = du:add(f.app_fwd_rsv, tvb(off, len), text)
+        local nz = false
+        for i = 0, len - 1 do if u8t(tvb, off + i) ~= 0 then nz = true end end
+        if nz then warn(it, "不符:保留位应为 0", "Mismatch: reserved bits should be 0") end
+        return it
+    end
     local function biz_code_name(code)
         if code == 0x00 then return T("透传 645 报文", "DL/T 645 passthrough")
         elseif code == 0x01 then return T("精准对时", "Precise Time Sync")
@@ -217,12 +229,13 @@ function M.new(ctx)
             local b1 = u8t(tvb, r + 1)
             du:add(f.app_reader_pt, tvb(r, 1), string.format("0x%02X", u8t(tvb, r)))
             du:add(f.app_reader_start, tvb(r + 1, 1), string.format("%d", band(b1, 0x01)))
-            du:add(f.app_fwd_rsv, tvb(r + 1, 1), string.format("0x%02X", band(b1, 0xFE)))
+            local rit = du:add(f.app_fwd_rsv, tvb(r + 1, 1), string.format("0x%02X", band(b1, 0xFE)))
+            if band(b1, 0xFE) ~= 0 then warn(rit, "不符:保留位应为 0", "Mismatch: reserved bits should be 0") end
             local baud = 0
             for i = 0, 3 do baud = baud + u8t(tvb, r + 2 + i) * 2 ^ (8 * i) end
             du:add(f.app_reader_baud, tvb(r + 2, 4), string.format("%d", baud))
             du:add(f.app_reader_seq, tvb(r + 6, 1), string.format("%d", u8t(tvb, r + 6)))
-            du:add(f.app_fwd_rsv, tvb(r + 7, 3), hex_txt(tvb, r + 7, 3))
+            add_rsv(du, tvb, r + 7, 3, hex_txt(tvb, r + 7, 3))
         else
             du:add(f.app_fwd_src, tvb(r, 6), mac_to_str(tvb, r))
             du:add(f.app_fwd_dst, tvb(r + 6, 6), mac_to_str(tvb, r + 6))
@@ -231,19 +244,19 @@ function M.new(ctx)
                     du:add(f.app_cfg, tvb(r + 12, 1), string.format("0x%02X", u8t(tvb, r + 12)))
                     du:add(f.app_intv, tvb(r + 13, 1), string.format("%d", u8t(tvb, r + 13)))
                     du:add(f.app_fwd_timeout, tvb(r + 14, 1), string.format("%d", u8t(tvb, r + 14)))
-                    du:add(f.app_fwd_rsv, tvb(r + 15, 1), string.format("0x%02X", u8t(tvb, r + 15)))
+                    add_rsv(du, tvb, r + 15, 1, string.format("0x%02X", u8t(tvb, r + 15)))
                 else
                     du:add(f.app_resp_state, tvb(r + 12, 1), string.format("%d", u8t(tvb, r + 12)))
-                    du:add(f.app_fwd_rsv, tvb(r + 13, 2), hex_txt(tvb, r + 13, 2))
+                    add_rsv(du, tvb, r + 13, 2, hex_txt(tvb, r + 13, 2))
                 end
             elseif ptype == 1 and bid == 0x01 then
-                du:add(f.app_fwd_rsv, tvb(r + 12, 1), string.format("0x%02X", u8t(tvb, r + 12)))
+                add_rsv(du, tvb, r + 12, 1, string.format("0x%02X", u8t(tvb, r + 12)))
                 du:add(f.app_biz_code, tvb(r + 13, 1), string.format("0x%02X - %s", code, biz_code_name(code)))
             elseif dir == 0 then
                 du:add(f.app_fwd_timeout, tvb(r + 12, 1), string.format("%d", u8t(tvb, r + 12)))
-                du:add(f.app_fwd_rsv, tvb(r + 13, 1), string.format("0x%02X", u8t(tvb, r + 13)))
+                add_rsv(du, tvb, r + 13, 1, string.format("0x%02X", u8t(tvb, r + 13)))
             else
-                du:add(f.app_fwd_rsv, tvb(r + 12, 2), hex_txt(tvb, r + 12, 2))
+                add_rsv(du, tvb, r + 12, 2, hex_txt(tvb, r + 12, 2))
             end
         end
         -- 声明长度(转发数据/报文/报文列表对象) vs 实际可用;声明即内容边界
@@ -304,6 +317,32 @@ function M.new(ctx)
             du:add(f.app_msg_data, tvb(c_off, c_len))
         end
         add_trailing()
+    end
+
+    -- 通道控制信息与业务报文头固定取值核对(与 C++ nw_app_sdu.h check_header 同口径),不符只告警。
+    -- it = { port, pid, rsv, ctrl_rsv0, ctrl_rsv1, ver, bid }:插件添加的树节点;bid_defined = 表9 有释义
+    function O.check_header(it, tvb, bid_defined)
+        if tvb:len() < 12 then return end
+        local port = u8t(tvb, 0)
+        local ptype = u8t(tvb, 4) % 16
+        if port ~= 0x11 and port ~= 0x13 then
+            warn(it.port, "不符:报文端口号应为 0x11 或 0x13", "Mismatch: port number should be 0x11 or 0x13")
+        end
+        if le16(tvb, 1) ~= 0x0101 then
+            warn(it.pid, "不符:应用层报文标识符固定为 0x0101", "Mismatch: application packet ID is fixed at 0x0101")
+        end
+        if u8t(tvb, 3) ~= 0 then warn(it.rsv, "不符:保留位应为 0", "Mismatch: reserved bits should be 0") end
+        if math.floor(u8t(tvb, 4) / 16) ~= 0 then
+            warn(it.ctrl_rsv0, "不符:保留位应为 0", "Mismatch: reserved bits should be 0")
+        end
+        if u8t(tvb, 5) % 16 ~= 0 then warn(it.ctrl_rsv1, "不符:保留位应为 0", "Mismatch: reserved bits should be 0") end
+        if u8t(tvb, 7) ~= 1 then
+            warn(it.ver, "不符:本版本应用版本号固定为 1", "Mismatch: application version is fixed at 1")
+        end
+        if not bid_defined and ptype < 0xE then
+            warn(it.bid, "不符:表9 未定义此端口号、帧类型与业务标识组合",
+                 "Mismatch: port / frame type / business ID combination not defined in Table 9")
+        end
     end
 
     -- 业务报文头之后:帧长校验 → 业务扩展域 → 透传业务数据单元 / 其他业务电表帧

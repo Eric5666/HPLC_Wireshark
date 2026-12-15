@@ -139,6 +139,8 @@ local CASES = {
   { name = [[H19 透传长扩展域按声明长度精确定位]], hex = [[110101000110000101002700000000000000112233445566050010006812345678901268110433333433681606112233024455]], expect = {[[06 11 22 33 02 44 55]]}, notexpect = {[[EXPERT:]], [[Trailing Bytes]]}, info = {} },
   { name = [[H20 非透传扩展域候选不唯一不切分不标红]], hex = [[110101000210050101000900112206112233024455]], expect = {[[Position ambiguous (2 candidates)]]}, notexpect = {[[MeterFrame]]}, info = {} },
   { name = [[H21 非透传扩展域未定位标红]], hex = [[11010100021005010100040011223344]], expect = {[[no matching length byte at tail]]}, notexpect = {}, info = {[[ExtDomain FAIL]]} },
+  { name = [[H22 报文头固定值不符只告警不标红]], hex = [[1102010151000002010020000000000000001122334455660500100068123456789012681104333334336816]], expect = {[[WARN:Mismatch: application packet ID is fixed at 0x0101]], [[WARN:Mismatch: application version is fixed at 1]], [[WARN:Mismatch: reserved bits should be 0]]}, notexpect = {[[EXPERT:]]}, info = {} },
+  { name = [[H23 表9 未定义组合只告警]], hex = [[1301010001000001010020000000000000001122334455660500100068123456789012681104333334336916]], expect = {[[WARN:Mismatch: port / frame type / business ID combination not defined in Table 9]]}, notexpect = {[[EXPERT:]], [[MeterFrame]]}, info = {} },
 }
 
 local pass, fail = 0, 0

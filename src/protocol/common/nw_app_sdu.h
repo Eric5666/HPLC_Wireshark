@@ -146,6 +146,53 @@ inline int le16(const QByteArray& d, int off) {
     return int(quint8(d[off])) | (int(quint8(d[off + 1])) << 8);
 }
 
+/// 给首个名字以 prefix 开头的节点追加告警说明(severity 2,橙色;不进整行标红判据)
+inline void warn(QVector<MsduFieldNode>& nodes, const char* prefix, const QString& why) {
+    for (auto& n : nodes) {
+        if (!n.name.startsWith(QLatin1String(prefix))) continue;
+        n.value += QStringLiteral(" (%1)").arg(why);
+        if (n.severity < 2) n.severity = 2;
+        return;
+    }
+}
+
+/// 业务数据单元保留字段(RSV0/RSV1)非 0 ⇒ 告警
+inline void warn_reserved(QVector<MsduFieldNode>& nodes) {
+    for (auto& n : nodes) {
+        if (!n.name.startsWith(QLatin1String("RSV"))) continue;
+        bool ok = false;
+        const quint64 v = n.value.section(QLatin1Char(' '), 0, 0).toULongLong(&ok, 16);
+        if (ok && v != 0) {
+            n.value += QStringLiteral(" (%1)").arg(trl::L("不符:保留位应为 0"));
+            if (n.severity < 2) n.severity = 2;
+        }
+    }
+}
+
+/// 通道控制信息与业务报文头的固定取值核对(BPLC-2 §9.2 表272-表280;SPLC 第5部分 6.1-6.3 同口径),
+/// 不符只告警(severity 2),不标整行红:
+///   报文端口号 ∈ {0x11, 0x13};报文标识符固定 0x0101;通道控制信息保留字节与控制域 D11~D4 为 0;
+///   应用版本号本版本固定为 1;端口号 + 帧类型 + 业务标识组合须在表9 有定义(厂家调试/厂测帧类型除外)。
+/// 传输方向位、启动标志位、响应标识位两种取值均合法,规约未规定与业务标识的强制对应,不作校验;
+/// 南网应用层报文头无安全(加密)标识位。
+/// @param cci_idx / bh_idx 通道控制信息、业务报文头分组在 tree 中的下标;bid_defined = 表9 有释义
+inline void check_header(QVector<MsduFieldNode>& tree, int cci_idx, int bh_idx, const QByteArray& app,
+                         bool bid_defined) {
+    if (app.size() < 12 || cci_idx < 0 || bh_idx < 0 || cci_idx >= tree.size() || bh_idx >= tree.size()) return;
+    const quint8 port = quint8(app[0]);
+    const int pid = le16(app, 1);
+    const int pt = quint8(app[4]) & 0x0F;
+    const int ctrl_rsv = (quint8(app[4]) >> 4) | ((quint8(app[5]) & 0x0F) << 4);
+    QVector<MsduFieldNode>& cci = tree[cci_idx].children;
+    if (port != 0x11 && port != 0x13) warn(cci, "PortNum", trl::L("不符:报文端口号应为 0x11 或 0x13"));
+    if (pid != 0x0101) warn(cci, "PacketID", trl::L("不符:应用层报文标识符固定为 0x0101"));
+    if (quint8(app[3]) != 0) warn(cci, "RSVBits0", trl::L("不符:保留位应为 0"));
+    QVector<MsduFieldNode>& bh = tree[bh_idx].children;
+    if (ctrl_rsv != 0) warn(bh, "RSVBits1", trl::L("不符:保留位应为 0"));
+    if (quint8(app[7]) != 1) warn(bh, "AppVersion", trl::L("不符:本版本应用版本号固定为 1"));
+    if (!bid_defined && pt < 0xE) warn(bh, "BusinessID", trl::L("不符:表9 未定义此端口号、帧类型与业务标识组合"));
+}
+
 /// 透传类业务数据单元(region = [region_off, region_end),APP 内偏移)
 inline void parse_transparent(QVector<MsduFieldNode>& tree, const QByteArray& app, int region_off,
                               int region_end, int rel_base, int pt, quint8 bid, quint8 dir) {
@@ -155,6 +202,7 @@ inline void parse_transparent(QVector<MsduFieldNode>& tree, const QByteArray& ap
     du.rel_start = rel_base + region_off;
     du.rel_len = du_len;
     add_fields(du.children, app.left(region_end), region_off, L.spec, L.n, rel_base);   // 读取不越过业务报文域
+    warn_reserved(du.children);
     const quint8 code = (du_len >= 14) ? quint8(app[region_off + 13]) : quint8(0xFF);
     if (pt == 1 && bid == 0x01 && du_len >= 14) {
         for (auto& n : du.children)
@@ -319,6 +367,12 @@ inline void register_i18n() {
                      "Illegal: extension length byte %1 does not match remaining %2 B [FAIL]");
     trl::register_en("非法:扩展域标识置位,但尾部无匹配的扩展域长度字节 [FAIL]",
                      "Illegal: extension flag set, but no matching length byte at tail [FAIL]");
+    trl::register_en("不符:保留位应为 0", "Mismatch: reserved bits should be 0");
+    trl::register_en("不符:报文端口号应为 0x11 或 0x13", "Mismatch: port number should be 0x11 or 0x13");
+    trl::register_en("不符:应用层报文标识符固定为 0x0101", "Mismatch: application packet ID is fixed at 0x0101");
+    trl::register_en("不符:本版本应用版本号固定为 1", "Mismatch: application version is fixed at 1");
+    trl::register_en("不符:表9 未定义此端口号、帧类型与业务标识组合",
+                     "Mismatch: port / frame type / business ID combination not defined in Table 9");
     trl::register_en("位置不唯一(%1 处候选),按业务报文域整段处理",
                      "Position ambiguous (%1 candidates), whole region treated as business data");
 }

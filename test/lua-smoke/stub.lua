@@ -40,6 +40,7 @@ function Proto(name, desc)
 end
 
 PI_MALFORMED = 1
+PI_PROTOCOL = 4
 PI_WARN = 2
 PI_ERROR = 3
 
@@ -114,8 +115,9 @@ function TreeItem:set_text(s)
     self.labels = { tostring(s) }
     return self
 end
-function TreeItem:add_expert_info(_grp, _sev, msg)
-    self.expert[#self.expert + 1] = tostring(msg)
+-- Error 级记作 "EXPERT:文本",其余(Warning 等)记作 "WARN:文本"(与真机 tshark 校验口径一致)
+function TreeItem:add_expert_info(_grp, sev, msg)
+    self.expert[#self.expert + 1] = (sev == PI_ERROR and "" or "\1") .. tostring(msg)
     return self
 end
 
@@ -123,7 +125,9 @@ end
 function tree_blob(node)
     local t = { node.name }
     for _, l in ipairs(node.labels) do t[#t + 1] = l end
-    for _, e in ipairs(node.expert) do t[#t + 1] = "EXPERT:" .. e end
+    for _, e in ipairs(node.expert) do
+        if e:sub(1, 1) == "\1" then t[#t + 1] = "WARN:" .. e:sub(2) else t[#t + 1] = "EXPERT:" .. e end
+    end
     for _, c in ipairs(node.children) do t[#t + 1] = tree_blob(c) end
     return table.concat(t, "\n")
 end

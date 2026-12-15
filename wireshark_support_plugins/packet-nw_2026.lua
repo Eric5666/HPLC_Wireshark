@@ -433,41 +433,49 @@ local app_packet_type_vals = {
     [0xF] = T("厂测帧", "Factory frame"),
 }
 
--- 业务标识(BID)释义: 依赖帧类型域(表9), 返回 nil 表示保留/无释义
+-- 业务标识释义(表9):按 (端口号, 帧类型, 业务标识) 联合判定,端口不匹配即保留组合(返回 nil);
+-- 与 C++ src/protocol/common/nw_app_bid.h nw_app_bid_name 逐项一致(中英文案同 register_en)。
 local function business_id_name(port, ptype, bid)
+    local bp, mp = port == 0x11, port == 0x13
+    local function on(ok, zh, en) if ok then return T(zh, en) end return nil end
     if ptype == 0x0 then
-        if bid == 0x00 then return T("确认", "ACK") end
-        if bid == 0x01 then return T("否认", "NACK") end
+        if bid == 0x00 then return on(bp, "确认", "ACK") end
+        if bid == 0x01 then return on(bp, "否认", "NACK") end
     elseif ptype == 0x1 then
-        if bid == 0x00 then return T("数据透传至设备", "Forward to device") end
-        if bid == 0x01 then return T("数据透传至模块", "Forward to module") end
+        if bid == 0x00 then return on(bp, "数据透传至设备", "Data Forward to Device") end
+        if bid == 0x01 then return on(mp, "数据透传至模块", "Data Forward to Module") end
+        if bid == 0x02 then return on(bp, "并发抄读端设备", "Concurrent Meter Reading") end
+        if bid == 0x03 then return on(mp, "站点间通信", "Inter-Station Communication") end
     elseif ptype == 0x2 then
-        if bid == 0x00 then return T("查询终端搜索结果", "Query search result") end
-        if bid == 0x01 then return T("下发搜索终端列表", "Distribute search list") end
-        if bid == 0x02 then return T("文件传输", "File transfer") end
-        if bid == 0x03 then return T("允许/禁止从节点事件", "Enable/disable node event") end
-        if bid == 0x04 then return T("从节点重启", "Reboot node") end
-        if bid == 0x05 then return T("从节点信息查询", "Query node info") end
-        if bid == 0x06 then return T("下发通信地址映射表列表", "Distribute address map") end
-        if bid == 0x07 then return T("查询从节点运行状态信息", "Query node running status") end
-        if bid == 0x08 then return T("查询从节点信道信息", "Query node channel info") end
-        if bid == 0x10 then return T("台区户变关系/相位识别", "Station/phase identification") end
-        if bid == 0xF0 then return T("测试帧", "Test frame") end
+        if bid == 0x00 then return on(bp, "查询终端搜索结果", "Query Meter Search Result") end
+        if bid == 0x01 then return on(bp, "下发搜索终端列表", "Distribute Meter Search List") end
+        if bid == 0x02 then return on(bp, "文件传输", "File Transmission") end
+        if bid == 0x03 then return on(bp, "允许/禁止从节点事件", "Enable/Disable Node Event") end
+        if bid == 0x04 then return on(bp, "从节点重启", "Node Restart") end
+        if bid == 0x05 then return on(bp, "从节点信息查询", "Node Info Query") end
+        if bid == 0x06 then return on(bp, "下发通信地址映射表列表", "Issue Comm Address Map List") end
+        if bid == 0x07 then return on(mp, "查询从节点运行状态信息", "Query Node Running Status") end
+        if bid == 0x08 then return on(mp, "查询从节点信道信息", "Query Node Channel Info") end
+        if bid == 0x09 then return on(mp, "查询模块运行参数", "Query Module Running Parameters") end
+        if bid == 0x10 then return on(bp, "台区户变关系/相位识别", "Transformer-Station Phase Identification") end
+        if bid == 0xF0 then return on(bp, "测试帧", "Test Frame") end
     elseif ptype == 0x3 then
-        if bid == 0x00 then return T("电表事件主动上报", "Meter event report") end
-        if bid == 0x01 then return T("停上电事件上报", "Power on/off event report") end
+        if bid == 0x00 then return on(bp, "电表事件主动上报", "Meter Event Report") end
+        if bid == 0x01 then return on(mp, "停上电事件上报", "Power On/Off Event Report") end
         if bid == 0x02 then
-            if port == 0x13 then return T("通信模块事件上报", "Comm module event report") end
-            return T("设备事件主动上报", "Device event report")
+            if mp then return T("通信模块事件上报", "Communication Module Event Report") end
+            return on(bp, "设备事件主动上报", "Device Event Report")
         end
     elseif ptype == 0x4 then
-        if bid == 0x00 then return T("抄控器-CCO协议", "Reader-CCO protocol") end
-        if bid == 0x01 then return T("数据透传串口转发", "Forward via UART") end
+        if bid == 0x00 then return on(bp, "抄控器-CCO协议", "Handheld Reader-CCO Protocol") end
+        if bid == 0x01 then return on(bp, "数据透传串口转发", "Data Forward via UART") end
     elseif ptype == 0x5 then
-        if bid == 0x04 then return T("从节点重启", "Reboot node") end
-        if bid == 0x05 then return T("从节点信息查询", "Query node info") end
-        if bid == 0x07 then return T("查询从节点运行状态信息", "Query node running status") end
-        if bid == 0x08 then return T("查询从节点信道信息", "Query node channel info") end
+        if bid == 0x04 then return on(bp, "从节点重启", "Node Restart") end
+        if bid == 0x05 then return on(bp, "从节点信息查询", "Node Info Query") end
+        if bid == 0x07 then return on(mp, "查询从节点运行状态信息", "Query Node Running Status") end
+        if bid == 0x08 then return on(mp, "查询从节点信道信息", "Query Node Channel Info") end
+    elseif ptype == 0x6 then
+        if bid == 0x00 then return on(bp, "数据订阅业务", "Data Subscription") end
     end
     return nil
 end
@@ -2375,30 +2383,29 @@ end
 local function dissect_app(tvb, tree, pinfo, no_info)
     if tvb:len() < 12 then return nil end
     -- 通道控制信息 (4B)
-    tree:add(f.app_port, tvb(0, 1))
-    tree:add(f.app_packet_id, tvb(1, 2), read_bits(tvb, 8, 16))
-    tree:add(f.app_rsv, tvb(3, 1))
+    local hit = {}
+    hit.port = tree:add(f.app_port, tvb(0, 1))
+    hit.pid = tree:add(f.app_packet_id, tvb(1, 2), read_bits(tvb, 8, 16))
+    hit.rsv = tree:add(f.app_rsv, tvb(3, 1))
     -- 业务报文头 (8B)
     local packet_type = band(tvb(4, 1):uint(), 0x0F)
     local bid = tvb(6, 1):uint()
     tree:add(f.app_packet_type, tvb(4, 1))
-    tree:add(f.app_ctrl_rsv0, tvb(4, 1))
-    tree:add(f.app_ctrl_rsv1, tvb(5, 1))
+    hit.ctrl_rsv0 = tree:add(f.app_ctrl_rsv0, tvb(4, 1))
+    hit.ctrl_rsv1 = tree:add(f.app_ctrl_rsv1, tvb(5, 1))
     tree:add(f.app_ext_flag, tvb(5, 1))
     tree:add(f.app_respond_flag, tvb(5, 1))
     tree:add(f.app_start_flag, tvb(5, 1))
     tree:add(f.app_trans_dir, tvb(5, 1))
-    tree:add(f.app_business_id, tvb(6, 1))
+    hit.bid = tree:add(f.app_business_id, tvb(6, 1))
     -- 业务标识释义 (依赖帧类型域, 表9)
     local port = tvb(0, 1):uint()
     local bid_name = business_id_name(port, packet_type, bid)
     if bid_name then
         tree:add(f.app_bid_desc, tvb(6, 1), bid_name)
     end
-    tree:add(f.app_version, tvb(7, 1))
+    hit.ver = tree:add(f.app_version, tvb(7, 1))
     add_le(tree, f.app_packet_sn, tvb, 8, 2)
-    -- 帧长(表2/6.3.5: 业务报文域 L0 + 业务扩展域 L1 总字节数)与实际载荷比对:
-    -- 声明 > 实际 ⇒ 载荷按实际展示, 帧长字段标非法原因(行标红由 Qt frame_crc_red 同口径)
     -- 帧长(表2/6.3.5: 业务报文域 L0 + 业务扩展域 L1 总字节数)及其后各层校验见 hplc_nw_app.lua
     local problems = {}
     local len_item = add_le(tree, f.app_packet_len, tvb, 10, 2)
@@ -2407,6 +2414,7 @@ local function dissect_app(tvb, tree, pinfo, no_info)
         add_span(tree, f.app_payload, tvb, 12, nil)
     end
     if nw_mods.app then
+        nw_mods.app.check_header(hit, tvb, bid_name ~= nil)
         nw_mods.app.region(tree, tvb, len_item, problems)
     elseif tvb:len() > 12 then
         local it = tree:add(f.app_mf_item, string.format(T("公共模块 hplc_nw_app.lua 未加载，应用层载荷仅显示原始数据（%s）",
