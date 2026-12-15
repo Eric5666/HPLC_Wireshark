@@ -2069,11 +2069,12 @@ static bool app_spec_upg_info(QVector<MsduFieldNode>& out, AppSpecCtx& c) {
         } else if (id == 0x05) {
             v = app_spec_enum(c.u8(d), {{0, trl::L("电能表")}, {1, trl::L("I型采集器")}, {2, trl::L("II型采集器")}});
         } else if (id == 0x01) {
-            // 版本信息 2 字节 BCD:HDC2.0-4.3 表22「硬件版本号和软件版本号各占一个字节」,按传输顺序先硬件后软件;
-            // 任一字节非 BCD ⇒ 原文 hex 并标红
+            // 版本信息 2 字节 BCD:HDC2.0-4.3 表22「硬件版本号和软件版本号各占一个字节」;
+            // Ron 2026-12-15 裁定:不拆硬件/软件字节,两字节按传输顺序合成一个 hex 显示,如 01 02 ⇒「0x0102 - 硬件 & 软件版本号」;
+            // 长度须为 2(上方已校验);任一字节非 BCD ⇒ 原文 hex 并标红
             const int hw = c.u8(d), sw = c.u8(d + 1);
             if (bcd2dec((quint8)hw) < 0 || bcd2dec((quint8)sw) < 0) { v = app_spec_hex(c, d, len); bad_ver = true; }
-            else v = trl::L("硬件版本 %1，软件版本 %2").arg(hw, 2, 16, QChar('0')).arg(sw, 2, 16, QChar('0'));
+            else v = QStringLiteral("0x%1%2 - %3").arg(hw, 2, 16, QChar('0')).arg(sw, 2, 16, QChar('0')).arg(trl::L("硬件 & 软件版本号"));
         } else {
             v = app_spec_hex(c, d, len);                // 保留元素:原文
         }
@@ -5058,7 +5059,7 @@ struct I18nReg {
         trl::register_en("事件数据长度 %1 字节，不足 HDC2.0-4.3 表13 固定部分 3 字节", "Event Data Is %1 Bytes, Shorter than the Fixed Part of HDC2.0-4.3 Table 13 (3 Bytes)");
         trl::register_en("电表个数 %1 与数据长度 %2 不符(HDC2.0-4.3 表13 应为 3+7×个数)", "Meter Count %1 Does Not Match Data Length %2 (HDC2.0-4.3 Table 13: 3+7×Count)");
         trl::register_en("温度越限事件数据长度 %1 字节，HDC2.0-4.3 表14 应为 9 字节", "Over-Temperature Event Data Is %1 Bytes, HDC2.0-4.3 Table 14 Requires 9 Bytes");
-        trl::register_en("硬件版本 %1，软件版本 %2", "Hardware Version %1, Software Version %2");
+        trl::register_en("硬件 & 软件版本号", "Hardware & Software Version");
         trl::register_en("版本信息 BCD 编码非法", "Invalid BCD in Version Info");
         trl::register_en("上报温度 BCD 编码非法", "Invalid BCD in Reported Temperature");
         trl::register_en("启动位 [1b]", "Start Bit [1b]");

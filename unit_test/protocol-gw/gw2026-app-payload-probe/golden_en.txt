@@ -582,7 +582,7 @@ Info Element[1] =  @-
   Element ID = 0x03 - CRC-32 @8+1
   Element Data Length = 2 (Info Element 0x03 Data Length 2 Does Not Match HDC2.0-4.3 Table 22 (4 Bytes)) @9+1 [ERR]
   Element Data = 11 22 @10+2
-## ok:0x0036 上行 版本信息 BCD 硬件12 软件34
+## ok:0x0036 上行 版本信息 BCD 0x1234(合成单个 hex)
 Protocol Version [6b] = 1 @0+1
 Header Length [6b] = 8 @0+2
 RSV0 [4b] = 0 @1+1
@@ -592,7 +592,7 @@ Upgrade ID = 0x5a5a0001 @4+4
 Info Element[1] =  @-
   Element ID = 0x01 - Version Info @8+1
   Element Data Length = 2 @9+1
-  Element Data = Hardware Version 12, Software Version 34 @10+2
+  Element Data = 0x1234 - Hardware & Software Version @10+2
 ## bad:0x0036 上行 版本信息 非法 BCD(0x1A)
 Protocol Version [6b] = 1 @0+1
 Header Length [6b] = 8 @0+2
@@ -604,6 +604,17 @@ Info Element[1] =  @-
   Element ID = 0x01 - Version Info @8+1
   Element Data Length = 2 @9+1
   Element Data = 1a 34 (Invalid BCD in Version Info) @10+2 [ERR]
+## bad:0x0036 上行 版本信息长度3
+Protocol Version [6b] = 1 @0+1
+Header Length [6b] = 8 @0+2
+RSV0 [4b] = 0 @1+1
+RSV1 [8b] = 0 @2+1
+Info Data List Element Count = 1 @3+1
+Upgrade ID = 0x5a5a0001 @4+4
+Info Element[1] =  @-
+  Element ID = 0x01 - Version Info @8+1
+  Element Data Length = 3 (Info Element 0x01 Data Length 3 Does Not Match HDC2.0-4.3 Table 22 (2 Bytes)) @9+1 [ERR]
+  Element Data = 12 34 56 @10+3
 ## ok:0x0040 表39
 Protocol Type = 0 - Q/GDW 10376.2—2019 Protocol @0+1
 Message Length = 15 @1+2

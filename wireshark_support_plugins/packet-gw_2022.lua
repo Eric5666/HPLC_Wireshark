@@ -1782,11 +1782,12 @@ function gw2022_app_spec.upg_info(out, c)
             v = A.enum(A.u8(c, d), { [0] = T("电能表", "Electricity Meter"), [1] = T("I型采集器", "Type I Data Collector"),
                 [2] = T("II型采集器", "Type II Data Collector") })
         elseif id == 0x01 then
-            -- 版本信息 2 字节 BCD(HDC1.0-4.3 表43 未细分):HDC2.0-4.3 表22「硬件版本号和软件版本号各占一个字节」,按传输顺序先硬件后软件;
-            -- 任一字节非 BCD ⇒ 原文 hex 并标红(与 C++ 同口径)
+            -- 版本信息 2 字节 BCD(HDC1.0-4.3 表43 未细分):HDC2.0-4.3 表22「硬件版本号和软件版本号各占一个字节」;
+            -- Ron 2026-12-15 裁定:不拆硬件/软件字节,两字节按传输顺序合成一个 hex 显示,如 01 02 ⇒「0x0102 - 硬件 & 软件版本号」;
+            -- 长度须为 2(上方已校验);任一字节非 BCD ⇒ 原文 hex 并标红(与 C++ 同口径)
             local hw, sw = A.u8(c, d), A.u8(c, d + 1)
             if A.bcd2dec(hw) < 0 or A.bcd2dec(sw) < 0 then v = A.hex(c, d, len); bad_ver = true
-            else v = A.fmt("硬件版本 %02x，软件版本 %02x", "Hardware Version %02x, Software Version %02x", hw, sw) end
+            else v = A.fmt("0x%02x%02x - 硬件 & 软件版本号", "0x%02x%02x - Hardware & Software Version", hw, sw) end
         else
             v = A.hex(c, d, len)   -- 保留元素:原文
         end
