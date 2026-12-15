@@ -2621,7 +2621,7 @@ local function dissect_mac_frame(tvb, tree, pinfo, snid, sof_src_tei, no_info)
         -- G6 截断: MSDU 未收全 → 已收载荷原文 hex(与 Qt 单跳截断回退一致; 不再解释类型)
         if msdu_len > 0 and 4 + msdu_len > tvb:len() then
             if tvb:len() > 4 then
-                mac_tree:add(f.sh_data, tvb(4, tvb:len() - 4)):append_text(
+                add_span_note(mac_tree, f.sh_data, tvb, 4, tvb:len() - 4,
                     string.format(T(" (截断, 已收 %dB / 声明 %dB)", " (truncated, %dB received / %dB declared)"),
                         tvb:len() - 4, msdu_len))
             end

@@ -1,5 +1,5 @@
--- 应用层校验冒烟(645/698 内嵌帧 + 表2 帧长): 由 .temp/gen_app_smoke.py 生成,内嵌电表帧断言已按公共模块 hplc_meter_frame.lua 输出手工改写,G 组用例为手工追加.
--- 依赖 stub.lua(NW_2026_LANG=en)+ packet-nw_2026.lua + 同目录 hplc_meter_frame.lua; 断言用英文标签.
+-- 应用层校验冒烟(645/698 内嵌帧 + 表2 帧长): 用例手工维护,内嵌电表帧断言按公共模块 hplc_meter_frame.lua 输出.
+-- 依赖 stub.lua(NW_2026_LANG=en)+ packet-nw_2026.lua + 同目录 hplc_meter_frame.lua / hplc_nw_app.lua(run.lua 预放); 断言用英文标签.
 local function band_(a, b) return a % (b * 2) >= b and (a % (b * 2)) - b or a % b end
 local function bxor_(a, b)
     local r, p = 0, 1
