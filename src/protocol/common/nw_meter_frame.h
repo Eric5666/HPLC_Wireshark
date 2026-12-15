@@ -36,6 +36,8 @@ struct Ctx {
     int n;
     int base;
     Ctx(const QByteArray& d, int bs) : b(d), n(int(d.size())), base(bs) {}
+    /// n_ = 读取上界(声明边界):字段值构造不读边界外字节
+    Ctx(const QByteArray& d, int bs, int n_) : b(d), n(qMin(n_, int(d.size()))), base(bs) {}
     int u8(int off) const { return (off >= 0 && off < n) ? int((quint8)b[off]) : 0; }
 };
 
@@ -115,7 +117,7 @@ inline bool decode(QVector<MsduFieldNode>& parent, const QByteArray& app, int of
                    bool forced) {
     using meter_frame::MeterFrameKind;
     if (off < 0 || end > app.size() || off >= end) return false;
-    const Ctx c(app, rel_base);
+    const Ctx c(app, rel_base, end);   // 以 [off, end) 为界,截断帧的字段值不带出界外字节
     const quint8* d = reinterpret_cast<const quint8*>(app.constData());
     const meter_frame::MeterFrameHit hit =
         meter_frame::detect_meter_frame(d, c.n, off, end, MeterFrameKind::None, false, true);

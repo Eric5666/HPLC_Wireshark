@@ -144,6 +144,7 @@ local CASES = {
   { name = [[H25 列表内条目之外剩余字节标红]], hex = [[110101000100020101002700000000000000112233445566000A0500150001100068123456789012681104333334336816AABB]], expect = {[[2 B remain after the declared messages]]}, notexpect = {}, info = {[[ListRemainder FAIL]]} },
   { name = [[H26 条目长度高 4 位非 0 只告警]], hex = [[110101000100020101002500000000000000112233445566000A0500130001101068123456789012681104333334336816]], expect = {[[WARN:Mismatch: upper 4 reserved bits should be 0 (0x1)]]}, notexpect = {[[EXPERT:]]}, info = {} },
   { name = [[H27 应用层报文不足 12 B 标红]], hex = [[1101010001000001]], expect = {[[header needs 12 B]]}, notexpect = {}, info = {[[APP Header Short]]} },
+  { name = [[H28 转发长度截断电表帧 字段值不读边界外字节]], hex = [[11010100010000010100200000000000000011223344556605000C0068123456789012681104333334336816]], expect = {[[Data Field (+33H): 33 33]], [[Trailing Bytes]]}, notexpect = {[[33 33 34 33]]}, info = {} },
   { name = [[P1 停上电位图]], hex = [[130101000380010101000400010500C0]], expect = {[[Power On/Off Event]], [[TEI=11 (bitmap byte 0)]], [[TEI=12 (bitmap byte 0)]]}, notexpect = {[[EXPERT:]]}, info = {} },
   { name = [[P2 停上电地址]], hex = [[130101000380010101001100030200010203040506000A0B0C0D0E0F01]], expect = {[[01:02:03:04:05:06]], [[0a:0b:0c:0d:0e:0f]]}, notexpect = {[[EXPERT:]]}, info = {} },
   { name = [[P3 停上电电表个数大于实际标红]], hex = [[130101000380010101000A0003030001020304050600]], expect = {[[Illegal: meter count 3 > actual 1]]}, notexpect = {}, info = {[[MeterCount FAIL]]} },

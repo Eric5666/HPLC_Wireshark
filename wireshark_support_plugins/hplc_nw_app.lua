@@ -167,7 +167,7 @@ function M.new(ctx)
     -- [off, endp) 内嵌电表帧;forced 见文件头。不加节点时返回 false(调用方保留原文 hex)
     function O.meter(tree, tvb, off, endp, problems, forced)
         if off >= endp then return false end
-        local c = { tvb = tvb, n = tvb:len() }
+        local c = { tvb = tvb, n = math.min(endp, tvb:len()) }   -- 读取上界 = 声明边界(截断帧字段值不带出界外字节)
         local kids = {}
         if not MF then
             if not forced then return false end
@@ -412,7 +412,7 @@ function M.new(ctx)
         if ext_flag == 1 then
             local pkt_end = region_end
             local function ext_ok(pos, v)
-                tree:add(f.app_ext, tvb(pos, v + 1), hex_txt(tvb, pos, v + 1))
+                add_val_span(tree, f.app_ext, tvb, pos, v + 1, hex_txt(tvb, pos, v + 1))
                 region_end = pos
             end
             local function ext_fail(zh, en)

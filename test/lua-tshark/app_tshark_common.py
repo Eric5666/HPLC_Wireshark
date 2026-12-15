@@ -56,7 +56,7 @@ def run_tshark(tshark, luas, pcap, extra, env):
     return r.stdout + r.stderr
 
 
-def run_all(tshark, luas, build_frame, smoke_file, lang_var, zh_checks, label):
+def run_all(tshark, luas, build_frame, smoke_file, lang_var, zh_checks, label, xblock=None):
     if not os.path.isfile(tshark):
         print("tshark not found:", tshark)
         return 2
@@ -108,5 +108,117 @@ def run_all(tshark, luas, build_frame, smoke_file, lang_var, zh_checks, label):
         for s in needles:
             check(s in vzh, f"[zh {tag}] 应含 {s!r}")
 
+    if xblock:   # (proto, fch, raw_check):跨物理块端到端
+        run_xblock(tshark, luas, xblock[0], xblock[1], env, check, xblock[2])
+
     print(f"{label} RESULT: {total - bad}/{total} passed")
     return 0 if bad == 0 else 1
+
+
+# ── 跨物理块端到端(真实 tshark):两块 136B 载波 SOF,块间填可辨值(PB 头 C0..C3、块尾保留 C4),
+#    用 PDML 读各字段的原帧位置,断言分段不落在块间、字节拼接 == 逻辑字节 ──
+PBSIZE, PBBODY = 136, 128
+
+
+def _crc24(b):
+    crc = 0
+    for x in b:
+        crc ^= x
+        for _ in range(8):
+            crc = (crc >> 1) ^ 0xC60001 if crc & 1 else crc >> 1
+    return crc & 0xFFFFFF
+
+
+def _crc32(b):
+    crc = 0xFFFFFFFF
+    for x in b:
+        crc ^= x
+        for _ in range(8):
+            crc = (crc >> 1) ^ 0xEDB88320 if crc & 1 else crc >> 1
+    return crc ^ 0xFFFFFFFF
+
+
+def build_frame_2pb(app, fch, bad_icv=False):
+    """fch(f):按协议版本写 FCH 中的 PB 个数=2 / TMI(136B 块);其余与单块构造同构。"""
+    msdu_len = 18 + len(app)
+    assert 32 + msdu_len + 4 <= 2 * PBBODY
+    f = bytearray(16 + 2 * PBSIZE)
+    f[0], f[6], f[8] = 0x01, 0x20, 0x64
+    fch(f)
+    f[13:16] = _crc24(bytes(f[0:13])).to_bytes(3, "little")
+    lg = bytearray(2 * PBBODY)
+    lg[0] = 0x02
+    lg[2:4] = msdu_len.to_bytes(2, "little")
+    lg[4] = 0x01
+    lg[32:38] = bytes.fromhex("020000000001")
+    lg[38:44] = bytes.fromhex("020000000002")
+    lg[48] = 0x01
+    lg[50:50 + len(app)] = app
+    icv = _crc32(bytes(lg[32:32 + msdu_len])) ^ (0xFFFFFFFF if bad_icv else 0)
+    lg[32 + msdu_len:36 + msdu_len] = icv.to_bytes(4, "little")
+    for k in range(2):
+        pb = 16 + k * PBSIZE
+        f[pb:pb + 4] = bytes([0xC0 + k, 0xC1, 0xC2, 0xC3])
+        f[pb + 4:pb + 4 + PBBODY] = lg[k * PBBODY:(k + 1) * PBBODY]
+        f[pb + 4 + PBBODY] = 0xC4
+        f[pb + PBSIZE - 3:pb + PBSIZE] = _crc24(bytes(f[pb:pb + PBSIZE - 3])).to_bytes(3, "little")
+    return bytes(f)
+
+
+def _inter(pos):
+    r = (pos - 16) % PBSIZE
+    return r < 4 or r >= 4 + PBBODY
+
+
+X_MSG = "A5" * 70
+X1 = ("13010100010001010100" + "%02X00" % (16 + 70) + "000000000000112233445566" + "0001" + "4600" + X_MSG)
+X_TAIL = "5A" * 60
+X_645 = "68123456789012681104333334336816"
+X2 = ("11010100010000010100" + "%02X00" % (16 + 16 + 60) + "000000000000112233445566" + "0500" + "1000" + X_645 + X_TAIL)
+X3 = ("11010100010000010100" + "%02X00" % (16 + 70) + "000000000000112233445566" + "0500" + "4600" + X_MSG)
+X5_EXT = "0A" + "EE" * 10
+X5 = ("11010100011000010100" + "%02X00" % (16 + 44 + 11) + "000000000000112233445566" + "0500" + "2C00"
+      + "A5" * 44 + X5_EXT)
+
+
+def run_xblock(tshark, luas, proto, fch, env, check, raw_check):
+    import xml.etree.ElementTree as ET
+    tmp = tempfile.mkdtemp(prefix="nw-app-xblock-")
+
+    def fields(tag, app_hex, bad_icv=False):
+        pcap = os.path.join(tmp, f"x_{tag}.pcap")
+        write_pcap(pcap, build_frame_2pb(bytes.fromhex(app_hex), fch, bad_icv))
+        out = run_tshark(tshark, luas, pcap, ["-T", "pdml"], env)
+        check("Lua Error" not in out and "Lua: Error" not in out, f"[{tag}] 无 Lua 运行错误")
+        root = ET.fromstring(out[out.index("<?xml"):] if "<?xml" in out else out[out.index("<pdml"):])
+        return [(e.get("name"), int(e.get("pos")), int(e.get("size")), e.get("value") or "", e.get("showname") or "")
+                for e in root.iter("field") if e.get("pos") and e.get("size") and e.get("name")]
+
+    def segs(fl, name):
+        return [x for x in fl if x[0] == name and x[2] > 0]
+
+    def clean(sg):
+        return all(not _inter(p + i) for _, p, n, _, _ in sg for i in range(n))
+
+    def cat(sg):
+        return "".join(v for _, _, _, v, _ in sg).upper()
+
+    fl = fields("X1", X1)
+    md = segs(fl, proto + ".app.msg_data")
+    check(len(md) >= 2 and clean(md) and cat(md) == X_MSG, f"[X1] 报文内容按块分段、不含块间字节({len(md)} 段)")
+    ap = segs(fl, proto + ".app.payload")
+    check(len(ap) >= 2 and clean(ap) and cat(ap) == X1[24:], "[X1] 应用层载荷按块分段、拼接 == 逻辑字节")
+    fl = fields("X2", X2)
+    tb = segs(fl, proto + ".app.trailing")
+    check(len(tb) >= 1 and clean(tb) and cat(tb) == X_TAIL, "[X2] 多余字节不含块间字节、拼接 == 逻辑字节")
+    fl = fields("X3", X3)
+    mf = [x for x in fl if x[0].startswith(proto + ".app.mf") and x[2] > 0]
+    check(len(mf) > 0 and clean(mf), "[X3] 电表帧节点高亮不含块间字节")
+    check(any("Continued Across PB" in x[4] for x in mf), "[X3] 电表帧跨块节点拆出续段")
+    fl = fields("X5", X5)
+    ex = segs(fl, proto + ".app.ext")
+    check(len(ex) >= 2 and clean(ex), f"[X5] 业务扩展域跨块按块分段、不含块间字节({len(ex)} 段)")
+    if raw_check:
+        fl = fields("X4", X1, bad_icv=True)
+        rw = segs(fl, proto + ".mac.raw")
+        check(len(rw) >= 2 and clean(rw), f"[X4] ICV 失败 MSDU 原文按块分段、不含块间字节({len(rw)} 段)")

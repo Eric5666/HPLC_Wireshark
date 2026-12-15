@@ -389,18 +389,6 @@ inline bool msdu_span_avoids_bad_blocks(const QByteArray& body,
     return msdu_span_avoids_bad_blocks(body, blocks, body_len, SpanLayout::Nw);
 }
 
-/// @brief 重组体流是否可安全交付给 MSDU 解析器。
-/// @details 先要求序列号重组完整，再要求首个 MSDU 的有效 span 不与坏 CRC 块相交。
-///          块序必须与 msdu_body 的重组序一致；此函数不改变逐块 CRC 状态，
-///          因而 UI 仍可按原始 CRC 结果将整帧标红。
-/// @param layout **必须**与调用方协议族一致(国网 Gw / 南网 Nw)。
-inline bool body_parseable_with_good_msdu_span(const AssembleResult& r,
-                                                int block_body_len,
-                                                SpanLayout layout) {
-    return body_parseable(r)
-        && msdu_span_avoids_bad_blocks(r.msdu_body, r.blocks, block_body_len, layout);
-}
-
 /// @brief 截断帧尽力取体:帧长不足以容纳全部声明块时,把已收完整块的块体与
 ///        末尾残块(块头之后的剩余字节)按线序拼成前缀体流,供 MSDU 解析器尽量解析。
 /// @details 仅在以下条件同时成立时返回非空(否则返回空,调用方不做尽力解析):

@@ -68,12 +68,20 @@ def build_frame(app_bytes: bytes) -> bytes:
     return bytes(f)
 
 
+def _fch21(f):
+    """两块帧的 FCH:PB 个数与 TMI"""
+    f[4] = 0x04
+    f[7] = 0x22            # PB 个数=2 + TMI=2(136B 块)
+    f[12] = 0x01
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tshark", default=DEFAULT_TSHARK)
     ap.add_argument("--lua2021", required=True)
     a = ap.parse_args()
-    return run_all(a.tshark, [a.lua2021], build_frame, "app_smoke_nw2021.lua", "NW_2021_LANG", ZH_CHECKS, "APP TSHARK(2021)")
+    return run_all(a.tshark, [a.lua2021], build_frame, "app_smoke_nw2021.lua", "NW_2021_LANG", ZH_CHECKS, "APP TSHARK(2021)",
+                   xblock=("nw_2021", _fch21, False))
 
 
 if __name__ == "__main__":

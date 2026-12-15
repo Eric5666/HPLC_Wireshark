@@ -23,15 +23,6 @@ from app_tshark_common import DEFAULT_TSHARK, run_all  # noqa: E402
 ZH_CHECKS = {"A1": ["识别为 DL/T 645", "业务数据单元"], "B1": ["识别为 DL/T 698.45"]}
 
 
-def crc24_lsb(data: bytes) -> int:
-    crc = 0
-    for b in data[: len(data) - 3] if False else data:
-        crc ^= b
-        for _ in range(8):
-            crc = (crc >> 1) ^ 0xC60001 if crc & 1 else crc >> 1
-    return crc & 0xFFFFFF
-
-
 def crc24_calc(body: bytes) -> int:
     """CRC24(poly=0xC60001, init=0, LSB 先行; 覆盖给定范围的 count 字节)。"""
     crc = 0
@@ -78,13 +69,20 @@ def build_frame(app_bytes: bytes) -> bytes:
     return bytes(f)
 
 
+def _fch26(f):
+    """两块帧的 FCH:PB 个数与 TMI"""
+    f[4] = 0x08            # 物理块个数=2
+    f[12] = 0x20
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tshark", default=DEFAULT_TSHARK)
     ap.add_argument("--lua2021", required=True)
     ap.add_argument("--lua2026", required=True)
     a = ap.parse_args()
-    return run_all(a.tshark, [a.lua2021, a.lua2026], build_frame, "app_smoke.lua", "NW_2026_LANG", ZH_CHECKS, "APP TSHARK")
+    return run_all(a.tshark, [a.lua2021, a.lua2026], build_frame, "app_smoke.lua", "NW_2026_LANG", ZH_CHECKS, "APP TSHARK",
+                   xblock=("nw_2026", _fch26, True))
 
 
 if __name__ == "__main__":

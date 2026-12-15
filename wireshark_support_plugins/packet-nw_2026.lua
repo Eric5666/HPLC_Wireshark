@@ -1191,6 +1191,18 @@ local function span_segs(v, off, len)
     return segs
 end
 
+-- 原文 bytes 节点(带附注):跨物理块时按块分段,首段带附注,其余段注「跨块续段」(值与高亮均不含块间字节)
+local function add_span_note(tree, field, v, off, len, note)
+    local segs = span_segs(v, off, len)
+    local first = tree:add(field, v(segs[1][1], segs[1][2]))
+    first:append_text(note)
+    for i = 2, #segs do
+        tree:add(field, v(segs[i][1], segs[i][2])):append_text(
+            string.format(T(" (跨块续段 %dB)", " (continued across PB, %dB)"), segs[i][2]))
+    end
+    return first
+end
+
 -- 12bit TEI @ 字节 off 起 (bit0)
 local function add_tei12(tree, field, tvb, off)
     return add_val(tree, field, tvb, off, 2, read_bits(tvb, off * 8, 12))
@@ -2632,7 +2644,7 @@ local function dissect_mac_frame(tvb, tree, pinfo, snid, sof_src_tei, no_info)
             icv_fail = (icv_calc_v ~= icv_rx_v)
         end
         if icv_fail then
-            mac_tree:add(f.mac_raw, tvb(0, 4 + msdu_len)):append_text(
+            add_span_note(mac_tree, f.mac_raw, tvb, 0, 4 + msdu_len,
                 string.format(" (%dB, %s)", 4 + msdu_len, T("ICV 校验失败", "ICV check failed")))
             mac_tree:add_expert_info(PI_MALFORMED, PI_WARN,
                 T("MSDU CRC32 校验失败: 载荷不可信, 按原文 hex 呈现",
@@ -2842,7 +2854,7 @@ local function dissect_mac_frame(tvb, tree, pinfo, snid, sof_src_tei, no_info)
         icv_fail = (icv_calc_v ~= icv_rx_v)
     end
     if icv_fail then
-        mac_tree:add(f.mac_raw, tvb(0, hdr_len + msdu_len)):append_text(
+        add_span_note(mac_tree, f.mac_raw, tvb, 0, hdr_len + msdu_len,
             string.format(" (%dB, %s)", hdr_len + msdu_len, T("ICV 校验失败", "ICV check failed")))
         mac_tree:add_expert_info(PI_MALFORMED, PI_WARN,
             T("MSDU CRC32 校验失败: 载荷不可信, 按原文 hex 呈现",
@@ -2971,7 +2983,7 @@ local function dissect_mac_frame(tvb, tree, pinfo, snid, sof_src_tei, no_info)
                 if mm_ver ~= 1 then
                     -- G2 版本≠1(厂家自定义/新规约扩展): 报文头布局不可按表76 解,
                     -- 整段 MMe 按原文 hex 呈现, 不做字段解释(不学习 TEI/MAC)
-                    mmt:add(f.mme_raw, tvb(msdu_off, payload_len)):append_text(
+                    add_span_note(mmt, f.mme_raw, tvb, msdu_off, payload_len,
                         string.format(" (%dB, %s %d)", payload_len, T("不支持的版本", "unsupported version"), mm_ver))
                     mme_summary = T("MMe 版本不支持", "MMe Version Unsupported")
                     if not no_info then
@@ -3024,7 +3036,7 @@ local function dissect_mac_frame(tvb, tree, pinfo, snid, sof_src_tei, no_info)
                 -- G3 公共头(表76:6B)不完整: 已收字节按原文 hex
                 if payload_len > 0 then
                     mmt:add(f.mme_version, body_tvb(0, 1))
-                    mmt:add(f.mme_raw, tvb(msdu_off, payload_len)):append_text(
+                    add_span_note(mmt, f.mme_raw, tvb, msdu_off, payload_len,
                         string.format(" (%dB, %s)", payload_len, T("截断", "truncated")))
                 end
                 mme_summary = T("未识别", "unrecognized")
