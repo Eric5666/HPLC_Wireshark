@@ -1,6 +1,8 @@
 /// @file gw_2022_tree.cpp
 /// @brief 国网 GW_2022 协议字段树构建器实现
 #include "gw_2022_tree.h"
+#include <QTreeWidget>   // 实现 TU 恒带 Widgets:完整类型(头文件无 Widgets 时仅前置声明)
+#include <QColor>
 #include "i18n.h"
 #include "gw_2022_mcs.h"
 

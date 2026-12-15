@@ -1,6 +1,8 @@
 /// @file nw_2021_tree.cpp
 /// @brief 南网 NW_2021 协议字段树构建器实现
 #include "nw_2021_tree.h"
+#include <QTreeWidget>   // 实现 TU 恒带 Widgets:完整类型(头文件无 Widgets 时仅前置声明)
+#include <QColor>
 #include "nw_2021_beacon_parser.h"
 #include "i18n.h"
 
