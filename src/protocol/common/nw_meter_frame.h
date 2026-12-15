@@ -27,7 +27,7 @@
 
 namespace nw_meter_frame {
 
-/// 分组节点名前缀(整行标红判据按此前缀定位,改名须同步 app_check_failed_scan)
+/// 分组节点名前缀(展示用;整行标红按应用层子树 severity 判定,见 msdu_crc_state.h app_check_failed_scan)
 inline QLatin1String group_prefix() { return QLatin1String("MeterFrame"); }
 
 /// meter_frame_tree.h 要求的 Ctx:b = 应用层载荷,base = b[0] 在 MSDU 帧内的偏移

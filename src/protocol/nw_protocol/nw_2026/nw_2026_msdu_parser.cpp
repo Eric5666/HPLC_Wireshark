@@ -191,6 +191,7 @@ struct MMeI18nReg {
         trl::register_en("扩展网络冲突上报", "MMeExtNetworkConflictReport");
         trl::register_en("MMe", "MMe");
         trl::register_en("应用报文(截断)", "APP (truncated)");
+        trl::register_en("%1 - 非法:电表个数 %1 大于实际 %2 [FAIL]", "%1 - Illegal: meter count %1 > actual %2 [FAIL]");
         trl::register_en("应用层报文 (%1)", "Application Layer Packet (%1)");
         trl::register_en(" (CRC 缺失)", " (CRC missing)");
         trl::register_en(" (无线发现节点列表截断)", " (RF DiscoverNodeList truncated)");
@@ -1050,6 +1051,15 @@ static void parse_power_on_off(MsduInfo& out, const QByteArray& app, int rel_bas
     add_fields(pg.children, body, 0, kPowerEventAddrHeadSpec, kPowerEventAddrHeadSpecN,
                rel_base + 12);
     translate_enum_i18n(pg.children, "EventType", kPowerEventTypeZh, 5);
+    const int fit = (int(body.size()) - 3) / 7;
+    if (meter_count > fit) {   // 电表个数大于体内完整表项数:标红,只解完整表项
+        for (auto& n : pg.children) {
+            if (!n.name.startsWith(QLatin1String("MeterCount"))) continue;
+            n.value = trl::L("%1 - 非法:电表个数 %1 大于实际 %2 [FAIL]").arg(meter_count).arg(fit);
+            n.severity = 3;
+            break;
+        }
+    }
     for (int i = 0; i < meter_count; ++i) {
         const int off = 3 + 7 * i;
         if (off + 7 > body.size()) break;   // 尾部截断:只解完整的表项
@@ -1073,7 +1083,12 @@ static void parse_power_on_off(MsduInfo& out, const QByteArray& app, int rel_bas
 }
 
 static void parse_app(MsduInfo& out, const QByteArray& app, int rel_base, quint16 msdu_type) {
-    if (app.size() < 12) { out.summary = trl::L("应用报文(截断)"); return; }
+    if (app.size() < 12) {
+        // 通道控制信息 4B + 业务报文头 8B 不全:标红(整行判据按应用层子树 severity)
+        out.summary = trl::L("应用报文(截断)");
+        nw_app_sdu::short_header(out.tree, app, rel_base);
+        return;
+    }
     // 通道控制信息(表1,4B):报文端口号 + 报文标识符 + 保留
     MsduFieldNode& cci = group(out.tree, QStringLiteral("Channel Control Info [4B]"));
     const int cci_idx = int(out.tree.size()) - 1;
@@ -1134,16 +1149,17 @@ static void parse_app(MsduInfo& out, const QByteArray& app, int rel_base, quint1
     out.summary = trl::L("应用层报文 (%1)").arg(bid_disp);
     // 业务数据单元(业务报文头之后,含业务扩展域)统一以"APP Data"字段展示
     append_payload_hex(out, app, 12, -1, QStringLiteral("APP Data"), rel_base);
-    // 停上电事件上报(表9 主动上报:0x13 端口 + BID 0x01;规约 §9.6.3):体从 APP Data 起,
-    // 位图/地址两种格式都解,产 TopoEvent 进拓扑;其余应用帧不解体。
-    if (port_num == 0x13 && packet_type == NW_2026_PacketType::EventReport
-        && business_id == static_cast<quint8>(NW_2026_EventReportBid::PowerOnOff))
-        parse_power_on_off(out, app, rel_base);
     // 报文头固定取值核对(端口号/报文标识符/保留位/应用版本号/表9 组合),不符只告警
     nw_app_sdu::check_header(out.tree, cci_idx, bh_idx, app, !bid_name.isEmpty());
     // ── 业务报文头之后:帧长校验、业务扩展域、透传业务数据单元 / 其他业务电表帧(common/nw_app_sdu.h) ──
-    nw_app_sdu::parse_region(out.tree, bh_idx, app, rel_base, port_num, static_cast<int>(packet_type),
-                             business_id, out.trans_direction_flag, get_bits(app, 5, 4, 1) != 0);
+    const int biz_end = nw_app_sdu::parse_region(out.tree, bh_idx, app, rel_base, port_num,
+                                                 static_cast<int>(packet_type), business_id,
+                                                 out.trans_direction_flag, get_bits(app, 5, 4, 1) != 0);
+    // 停上电事件上报(表9 主动上报:0x13 端口 + BID 0x01;BPLC-2 §9.6.3):体限定在帧长声明的业务报文域内
+    // (不含业务扩展域);帧长非法或扩展域定位失败不解体、不产拓扑事件。位图/地址两种格式都解。
+    if (port_num == 0x13 && packet_type == NW_2026_PacketType::EventReport
+        && business_id == static_cast<quint8>(NW_2026_EventReportBid::PowerOnOff) && biz_end > 12)
+        parse_power_on_off(out, app.left(biz_end), rel_base);
 }
 
 

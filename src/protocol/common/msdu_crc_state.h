@@ -156,27 +156,21 @@ inline bool app_subtree_has_error(const QVector<MsduFieldNode>& nodes) {
     return false;
 }
 
-/// @brief 南网应用层校验失败扫描(递归),任一成立即失败:
-///          · 下列节点名前缀且 severity >= 3 或 value 含 "FAIL"(与 MSDU CRC32 OK/FAIL 同口径,语言无关):
-///              PacketLen —— 表2 帧长(6.3.5:业务报文域+业务扩展域总字节数)
-///              FwdLen    —— 转发数据长度(表12/13/14/16/25/26)
-///              MsgLen    —— 报文长度(表90/91)、报文列表对象内条目长度(表23)
-///              ListLen   —— 报文列表对象长度(表22/24)
-///              Ext Domain —— 业务扩展域定位失败(6.3.5;common/nw_app_sdu.h)
-///          · 「MeterFrame」分组(common/nw_meter_frame.h,载荷内嵌电表帧)内任一字段 severity >= 3。
-///        只认上述南网节点:GW 应用层非法字段同样 severity = 3,但按其口径只标字段、不标整行。
+/// @brief 南网应用层校验失败扫描(递归),单一判据:应用层子树内任一字段 severity >= 3。
+/// @details 南网应用层自「Channel Control Info」分组起(nw_2021/nw_2026 parse_app 追加在同一层,
+///          其后依次是业务报文头、业务数据单元、业务扩展域、MeterFrame 等),该节点及其后同级节点
+///          的整棵子树都属应用层;其中任一字段标红(帧长/转发长度/报文长度/列表/扩展域定位失败、
+///          内嵌电表帧校验失败、头不足等)即整行标红。告警(severity 2)不计。
+///          只认南网节点名:GW 应用层非法字段同样 severity = 3,但按其口径只标字段、不标整行。
 inline bool app_check_failed_scan(const QVector<MsduFieldNode>& nodes) {
+    bool in_app = false;
     for (const MsduFieldNode& n : nodes) {
-        if ((n.name.startsWith(QLatin1String("PacketLen"))
-             || n.name.startsWith(QLatin1String("FwdLen"))
-             || n.name.startsWith(QLatin1String("MsgLen"))
-             || n.name.startsWith(QLatin1String("ListLen"))
-             || n.name.startsWith(QLatin1String("Ext Domain")))
-            && (n.severity >= 3 || n.value.contains(QLatin1String("FAIL"))))
+        if (!in_app && n.name.startsWith(QLatin1String("Channel Control Info"))) in_app = true;
+        if (in_app) {
+            if (n.severity >= 3 || app_subtree_has_error(n.children)) return true;
+        } else if (app_check_failed_scan(n.children)) {
             return true;
-        if (n.name.startsWith(QLatin1String("MeterFrame")) && app_subtree_has_error(n.children))
-            return true;
-        if (app_check_failed_scan(n.children)) return true;
+        }
     }
     return false;
 }

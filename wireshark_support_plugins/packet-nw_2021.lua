@@ -1125,6 +1125,7 @@ local function make_block_view(tvb, base, pbsz, n)
     })
     v.len = function() return total end
     v.body = body    -- 供 add_span 判断跨块分段
+    v.phase = 0      -- 本视图 0 偏移在块体坐标中的位置(子视图累加 delta, 供 add_span 对齐块边界)
     return v
 end
 
@@ -1138,7 +1139,7 @@ local function view_slice(v, delta)
         end,
     })
     s.len = function() return v:len() - delta end
-    if type(v) == "table" then s.body = v.body end   -- 真实 tvb 无 body(无需分段)
+    if type(v) == "table" then s.body, s.phase = v.body, (v.phase or 0) + delta end   -- 真实 tvb 无 body(无需分段)
     return s
 end
 
@@ -1159,7 +1160,7 @@ local function view_clamp(v, delta, len)
         end,
     })
     s.len = function() return n end
-    if type(v) == "table" then s.body = v.body end
+    s.body, s.phase = v.body, (v.phase or 0) + delta
     return s
 end
 
@@ -1173,13 +1174,18 @@ local function add_span(tree, field, v, off, len)
     end
     local body = v.body
     if len == nil then len = v.len() - off end
-    if not body or math.floor((off + len - 1) / body) == math.floor(off / body) then
+    if len <= 0 then return nil end
+    -- 子视图(view_slice/view_clamp)的 0 偏移不在块边界上:按 phase 换算回块体坐标再切分,
+    -- 否则分段点错位,段内仍夹带 PB 头/块尾 CRC
+    local ph = v.phase or 0
+    local a, z = off + ph, off + ph + len - 1
+    if not body or math.floor(z / body) == math.floor(a / body) then
         return tree:add(field, v(off, len))
     end
     local last
-    for i = math.floor(off / body), math.floor((off + len - 1) / body) do
-        local seg_s = math.max(off, i * body)
-        local seg_e = math.min(off + len, (i + 1) * body)
+    for i = math.floor(a / body), math.floor(z / body) do
+        local seg_s = math.max(off, i * body - ph)
+        local seg_e = math.min(off + len, (i + 1) * body - ph)
         last = tree:add(field, v(seg_s, seg_e - seg_s))
     end
     return last
@@ -2013,11 +2019,19 @@ end
 -- 全部挂在 nw_mods 表下(主 chunk 局部变量数受 Lua 200 上限约束)。
 -- =========================================================================
 local nw_mods = {}
-function nw_mods.load(file, key)
+-- 加载并校验:API_VERSION 与所需函数逐一核对(_G 缓存同样核对),旧版或残缺模块按未加载处理
+function nw_mods.load(file, key, ver, need)
+    local function bad(m)
+        if type(m) ~= "table" or rawget(m, "API_VERSION") ~= ver then return "API_VERSION ~= " .. ver end
+        for _, fn in ipairs(need) do
+            if type(rawget(m, fn)) ~= "function" then return "missing " .. fn end
+        end
+        return nil
+    end
     local g = _G
     if type(g) == "table" then
         local cached = rawget(g, key)
-        if type(cached) == "table" and rawget(cached, "API_VERSION") == 1 then return cached end
+        if cached ~= nil and bad(cached) == nil then return cached end
     end
     local src = ""
     local ok, info = pcall(function() return debug.getinfo(1, "S") end)
@@ -2027,21 +2041,40 @@ function nw_mods.load(file, key)
     local path = dir .. file
     local lok, m = pcall(dofile, path)
     if not lok then return nil, tostring(m) end
-    if type(m) ~= "table" or rawget(m, "API_VERSION") ~= 1 then return nil, path .. ": unexpected module" end
+    local why = bad(m)
+    if why then return nil, path .. ": unexpected module (" .. why .. ")" end
     if type(g) == "table" then rawset(g, key, m) end
     return m
 end
-nw_mods.MF, nw_mods.MF_err = nw_mods.load("hplc_meter_frame.lua", "HPLC_METER_FRAME")
-nw_mods.APP, nw_mods.APP_err = nw_mods.load("hplc_nw_app.lua", "HPLC_NW_APP")
+nw_mods.MF, nw_mods.MF_err = nw_mods.load("hplc_meter_frame.lua", "HPLC_METER_FRAME", 1,
+    { "decode", "detect", "is645", "kind_name" })
+nw_mods.APP, nw_mods.APP_err = nw_mods.load("hplc_nw_app.lua", "HPLC_NW_APP", 2, { "new" })
 if nw_mods.APP then
-    nw_mods.app = nw_mods.APP.new({ f = f, T = T, mac_to_str = mac_to_str, MF = nw_mods.MF, MF_err = nw_mods.MF_err })
+    nw_mods.app = nw_mods.APP.new({ f = f, T = T, mac_to_str = mac_to_str, MF = nw_mods.MF, MF_err = nw_mods.MF_err,
+                                     add_span = add_span })
+    for _, fn in ipairs({ "check_header", "region" }) do
+        if type(nw_mods.app[fn]) ~= "function" then
+            nw_mods.app, nw_mods.APP_err = nil, "hplc_nw_app.lua: instance missing " .. fn
+            break
+        end
+    end
 end
 
 -- =========================================================================
 -- APP 应用层报文 (通道控制信息 4B + 业务报文头 8B + APP Data)
 -- =========================================================================
 local function dissect_app(tvb, tree, pinfo)
-    if tvb:len() < 12 then return end
+    if tvb:len() < 12 then
+        -- 通道控制信息 4B + 业务报文头 8B 不全:标红(与 C++ nw_app_sdu::short_header 同口径)
+        local n = tvb:len()
+        local why = string.format(T("非法:应用层报文仅 %d B,不足报文头 12 B(帧截断) [FAIL]",
+            "Illegal: application packet only %d B, header needs 12 B (truncated) [FAIL]"), n)
+        local it = (n > 0) and tree:add(f.app_payload, tvb(0, n)) or tree:add(f.app_payload, "")
+        it:append_text(" - " .. why)
+        it:add_expert_info(PI_MALFORMED, PI_ERROR, why)
+        pinfo.cols.info = tostring(pinfo.cols.info) .. " [" .. T("应用头不足", "APP Header Short") .. "]"
+        return
+    end
     -- 通道控制信息 (4B)
     local hit = {}
     hit.port = tree:add(f.app_port, tvb(0, 1))

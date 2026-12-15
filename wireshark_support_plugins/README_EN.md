@@ -19,8 +19,9 @@ coloring never clash; captures are told apart by pcap linktype (see
 
 ## Files
 
-The installer's `wireshark_support_plugins/` directory ships **only the 10 files marked ✅**
-below (plus one PDF of this manual in each language — 12 files in total).
+The installer's `wireshark_support_plugins/` directory ships **only the 12 files marked ✅**
+below (10 rows; the capture-tool row and the manual row hold 2 files each), plus one PDF of this
+manual in each language — 14 files in total, which the packaging scripts assert.
 Files marked ❌ exist **in the source repository only** and are not distributed: they are
 development regression samples and intermediate artifacts that ordinary users never need,
 and shipping them only clutters the installed directory.

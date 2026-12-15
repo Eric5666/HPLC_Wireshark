@@ -140,6 +140,10 @@ local CASES = {
   { name = [[H21 非透传扩展域未定位标红]], hex = [[11010100021005010100040011223344]], expect = {[[no matching length byte at tail]]}, notexpect = {}, info = {[[ExtDomain FAIL]]} },
   { name = [[H22 报文头固定值不符只告警不标红]], hex = [[1102010151000002010020000000000000001122334455660500100068123456789012681104333334336816]], expect = {[[WARN:Mismatch: application packet ID is fixed at 0x0101]], [[WARN:Mismatch: application version is fixed at 1]], [[WARN:Mismatch: reserved bits should be 0]]}, notexpect = {[[EXPERT:]]}, info = {} },
   { name = [[H23 表9 未定义组合只告警]], hex = [[1301010001000001010020000000000000001122334455660500100068123456789012681104333334336916]], expect = {[[WARN:Mismatch: port / frame type / business ID combination not defined in Table 9]]}, notexpect = {[[EXPERT:]], [[MeterFrame]]}, info = {} },
+  { name = [[H24 报文条数大于实际标红]], hex = [[110101000100020101002500000000000000112233445566000A0500130002100068123456789012681104333334336816]], expect = {[[Illegal: message count 2 > actual 1]]}, notexpect = {}, info = {[[MsgCount FAIL]]} },
+  { name = [[H25 列表内条目之外剩余字节标红]], hex = [[110101000100020101002700000000000000112233445566000A0500150001100068123456789012681104333334336816AABB]], expect = {[[2 B remain after the declared messages]]}, notexpect = {}, info = {[[ListRemainder FAIL]]} },
+  { name = [[H26 条目长度高 4 位非 0 只告警]], hex = [[110101000100020101002500000000000000112233445566000A0500130001101068123456789012681104333334336816]], expect = {[[WARN:Mismatch: upper 4 reserved bits should be 0 (0x1)]]}, notexpect = {[[EXPERT:]]}, info = {} },
+  { name = [[H27 应用层报文不足 12 B 标红]], hex = [[1101010001000001]], expect = {[[header needs 12 B]]}, notexpect = {}, info = {[[APP Header Short]]} },
 }
 
 local pass, fail = 0, 0
@@ -170,6 +174,99 @@ for _, c in ipairs(CASES) do
         end
         check(root ~= nil, c.name .. " 解析完成")
     end
+end
+
+-- ── X 组:应用层跨两个物理块(136B ×2,块体 128B),字节型字段的值与高亮不得夹带块间 PB 头/块尾 ──
+-- 块间字节(块1 保留+CRC24、块2 PB 头)填 0xEE 以外的可辨值;逻辑载荷不含 0xEE,
+-- 断言:各字节型字段(含分段)所覆盖的原帧字节拼起来 == 逻辑字节,且不含任何块间位置。
+local function build_app_2pb(appbytes)
+    local pbsize, body = 136, 128
+    local n = #appbytes
+    local msdu_len = 18 + n
+    assert(32 + msdu_len + 4 <= 2 * body, "frame too big for 2 PB")
+    local f = {}
+    for i = 0, 16 + 2 * pbsize - 1 do f[i] = 0 end
+    f[0] = 0x01
+    f[4] = 0x08                       -- 物理块个数=2(4,2-5)
+    f[6] = 0x20                       -- TMI 编号 16 → 136B
+    f[8] = 0x64
+    f[12] = 0x20
+    le_put(f, 13, crc24(f, 0, 13), 3)
+    local lg = {}                                   -- 逻辑块体(两块拼接)
+    for i = 0, 2 * body - 1 do lg[i] = 0 end
+    lg[0] = 0x02
+    le_put(lg, 2, msdu_len, 2)
+    lg[4] = 0x01
+    local ms = 32
+    lg[ms + 0], lg[ms + 5] = 0x02, 0x01
+    lg[ms + 6], lg[ms + 11] = 0x02, 0x02
+    lg[ms + 16] = 0x01
+    for i = 1, n do lg[ms + 18 + i - 1] = appbytes[i] end
+    le_put(lg, 32 + msdu_len, crc32(lg, 32, msdu_len), 4)
+    for k = 0, 1 do
+        local pb = 16 + k * pbsize
+        f[pb], f[pb + 1], f[pb + 2], f[pb + 3] = 0xC0 + k, 0xC1, 0xC2, 0xC3    -- PB 头(可辨值)
+        for i = 0, body - 1 do f[pb + 4 + i] = lg[k * body + i] end
+        f[pb + 4 + body] = 0xC4
+        le_put(f, pb + pbsize - 3, crc24(f, pb, pbsize - 3), 3)
+    end
+    return f, lg
+end
+local function inter_pos(off)                       -- 原帧偏移是否落在块间(块尾保留+CRC / 下一块 PB 头)
+    local r = (off - 16) % 136
+    return r < 4 or r >= 132
+end
+local function covered(items)
+    local s, bad = {}, false
+    for _, it in ipairs(items) do
+        local r = it.range
+        for i = 0, r.length - 1 do
+            if inter_pos(r.off0 + i) then bad = true end
+            s[#s + 1] = string.format("%02X", string.byte(r.data, r.off0 + i + 1))
+        end
+    end
+    return table.concat(s), bad
+end
+local function run_2pb(apphex)
+    set_encap(47)
+    local fb = build_app_2pb(hex_bytes(apphex))
+    local root = make_tree("root")
+    fnw.dissector(to_tvb(fb), { cols = { protocol = "", info = "", src = "", dst = "" } }, root)
+    return root
+end
+local function items_named(root, name)
+    local out = {}
+    for _, it in ipairs(find_items(root, name)) do if it.range then out[#out + 1] = it end end
+    return out
+end
+-- X1 数据透传至模块(业务代码 0x01,非强制入口)报文内容 70B 跨块,内容非电表帧(A5 序列)⇒ 报文内容原样展示
+local x1_msg = string.rep("A5", 70)
+local x1_du = "000000000000112233445566" .. "0001" .. string.format("%02X%02X", #x1_msg / 2, 0) .. x1_msg
+local x1 = "13010100010001010100" .. string.format("%02X%02X", #x1_du / 2, 0) .. x1_du
+do
+    local root = run_2pb(x1)
+    local md = items_named(root, "Message Data")
+    local hex, bad = covered(md)
+    check(#md >= 2, "X1 报文内容跨块按块分段(" .. #md .. " 段)")
+    check(hex == x1_msg, "X1 报文内容各段字节拼接 == 逻辑字节")
+    check(not bad, "X1 报文内容不覆盖块间 PB 头/块尾")
+    local ap = items_named(root, "Application Payload (APP Data)")
+    local ahex, abad = covered(ap)
+    check(#ap >= 2 and not abad, "X1 应用层载荷分段按块边界对齐(不覆盖块间字节)")
+    check(ahex == x1:sub(25), "X1 应用层载荷各段字节拼接 == 逻辑字节")
+end
+-- X2 透传至设备,转发长度只含 645 帧,其后 60B 多余字节跨块
+local x2_tail = string.rep("5A", 60)
+local x2_645 = "68123456789012681104333334336816"
+local x2_len = 16 + #x2_645 / 2 + 60
+local x2 = "11010100010000010100" .. string.format("%02X%02X", x2_len % 256, math.floor(x2_len / 256))
+    .. "000000000000112233445566" .. "0500" .. string.format("%02X%02X", #x2_645 / 2, 0) .. x2_645 .. x2_tail
+do
+    local root = run_2pb(x2)
+    local tb = items_named(root, "Trailing Bytes")
+    local hex, bad = covered(tb)
+    check(#tb >= 1 and hex == x2_tail, "X2 多余字节各段字节拼接 == 逻辑字节")
+    check(not bad, "X2 多余字节不覆盖块间 PB 头/块尾")
 end
 print(string.format("APP SMOKE RESULT: %d passed, %d failed", pass, fail))
 smoke_ok = (fail == 0)

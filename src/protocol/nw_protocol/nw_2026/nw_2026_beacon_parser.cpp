@@ -269,11 +269,13 @@ MsduInfo NW_2026_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
         // 按「校验失败回退原文 hex」策略整段以原文 hex 呈现并保留
         // 字节级高亮;不再解释固定头/管理条目,也不产出 TEI/MAC 学习。
         // BPCS/保留字节/块尾检查序列仍按位置呈现(见函数尾段)。
+        // 原文只覆盖 BPCS 之前的内容(gb 末 5B = BPCS 4B + 保留 1B 由尾段单独呈现,避免高亮重叠)
+        const int content_len = qMax(0, int(gb.size()) - 5);
         MsduFieldNode hx;
-        hx.name      = QStringLiteral("Content (raw) [%1B]").arg(gb.size());
-        hx.value     = QString::fromLatin1(gb.toHex(' ').toUpper());
-        hx.rel_start = 0;
-        hx.rel_len   = gb.size();
+        hx.name      = QStringLiteral("Content (raw) [%1B]").arg(content_len);
+        hx.value     = QString::fromLatin1(gb.left(content_len).toHex(' ').toUpper());
+        hx.rel_start = content_len > 0 ? 0 : -1;
+        hx.rel_len   = content_len;
         root.children.append(hx);
     } else {
         // 固定头(表51,统一载波/无线;精简信标为表154 专用 12B 头,按精简信标标志分派)

@@ -10,7 +10,9 @@
 ///     自动识别结果(H1-H3)。698 地址第 3 字节为 0x68 的合法帧须识别为 698(G1)。
 ///   - 结构用例(H 组,common/nw_app_sdu.h):声明长度作内容边界(TrailingBytes)、帧长/转发/列表/报文长度
 ///     为 0 而有数据标非法、头不足标非法、业务扩展域按声明长度精确定位(透传)/候选不唯一不切分/未定位标红;
-///     报文头固定取值(报文标识符/保留位/应用版本号/表9 组合)不符只告警(H22/H23)。
+///     报文头固定取值(报文标识符/保留位/应用版本号/表9 组合)不符只告警(H22/H23);
+///     报文列表条数大于实际、条目之外剩余字节标红,条目长度高 4 位非 0 只告警(H24-H26);
+///     应用层报文不足 12 B 标红(H27)。
 ///   - 698 L bit14 置位按千字节换算(公共模块口径);换算后超出本载荷 ⇒ 长度域 L 与实际不符,标红(G2)。
 ///   - 每个用例分别在中文与英文显示下各跑一遍,NW_2021 与 NW_2026 解析器各跑一遍。
 /// 载荷:应用层报文(端口 0x11、数据转发、BID 0x00 数据透传至设备,表12),
@@ -181,6 +183,18 @@ static const StructCase kStructCases[] = {
     { "H23 表9 未定义组合只告警",
       "1301010001000001010020000000000000001122334455660500100068123456789012681104333334336916",
       false, false, "BusinessID" },
+    { "H24 报文条数大于实际标红",
+      "110101000100020101002500000000000000112233445566000A0500130002100068123456789012681104333334336816",
+      true, true, "MsgCount" },
+    { "H25 列表内条目之外剩余字节标红",
+      "110101000100020101002700000000000000112233445566000A0500150001100068123456789012681104333334336816AABB",
+      true, true, "ListRemainder" },
+    { "H26 条目长度高 4 位非 0 只告警",
+      "110101000100020101002500000000000000112233445566000A0500130001101068123456789012681104333334336816",
+      false, true, "MsgLen" },
+    { "H27 应用层报文不足 12 B 标红",
+      "1101010001000001",
+      true, false, "Channel Control Info + Business Header" },
 };
 
 static bool g_dump = false;   ///< --dump:打印每例 MeterFrame 子树(排查用)
@@ -230,7 +244,8 @@ static void run_all(const char* tag, bool en) {
             const MsduFieldNode* n = find_node(m.tree, QString::fromUtf8(c.node));
             check(n != nullptr, p + "存在节点 " + QString::fromUtf8(c.node));
             // 报文头固定取值核对:不符只告警(severity 2),不标整行红
-            if (n && (std::strcmp(c.node, "PacketID") == 0 || std::strcmp(c.node, "BusinessID") == 0))
+            if (n && !c.red && (std::strcmp(c.node, "PacketID") == 0 || std::strcmp(c.node, "BusinessID") == 0
+                                || std::strcmp(c.node, "MsgLen") == 0))
                 check(n->severity == 2, p + QString::fromUtf8(c.node) + " 告警(severity 2)");
         }
         check(row_red(m) == c.red, p + (c.red ? "整行标红" : "整行不标红"));

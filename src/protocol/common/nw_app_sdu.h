@@ -146,6 +146,15 @@ inline int le16(const QByteArray& d, int off) {
     return int(quint8(d[off])) | (int(quint8(d[off + 1])) << 8);
 }
 
+/// 应用层报文不足 12 B(通道控制信息 4B + 业务报文头 8B):挂一个标红节点,原文 hex 一并给出
+inline void short_header(QVector<MsduFieldNode>& tree, const QByteArray& app, int rel_base) {
+    const int n = int(app.size());
+    leaf(tree, QStringLiteral("Channel Control Info + Business Header [12B]"),
+         trl::L("非法:应用层报文仅 %1 B,不足报文头 12 B(帧截断) [FAIL]").arg(n)
+             + (n > 0 ? QStringLiteral(" %1").arg(hex(app, 0, n)) : QString()),
+         n > 0 ? rel_base : -1, n, 3);
+}
+
 /// 给首个名字以 prefix 开头的节点追加告警说明(severity 2,橙色;不进整行标红判据)
 inline void warn(QVector<MsduFieldNode>& nodes, const char* prefix, const QString& why) {
     for (auto& n : nodes) {
@@ -245,10 +254,13 @@ inline void parse_transparent(QVector<MsduFieldNode>& tree, const QByteArray& ap
         obj.rel_len = c_len;
         if (c_len < 1) { add_trailing(); return; }
         const int cnt = quint8(app[c_off]);
+        const int cnt_idx = int(obj.children.size());
         leaf(obj.children, QStringLiteral("MsgCount [8b]"), QString::number(cnt), rel_base + c_off, 1);
         int p = c_off + 1;
-        for (int i = 0; i < cnt && p + 2 <= c_end; ++i) {
-            const int elen = le16(app, p) & 0x0FFF;
+        int got = 0;
+        for (int i = 0; i < cnt && p + 2 <= c_end; ++i, ++got) {
+            const int eraw = le16(app, p);
+            const int elen = eraw & 0x0FFF;
             const int d_avail = c_end - (p + 2);
             const int show = qMin(elen, qMax(d_avail, 0));
             MsduFieldNode& ent = group(obj.children, QStringLiteral("MeterMsg[%1]").arg(i));
@@ -261,11 +273,23 @@ inline void parse_transparent(QVector<MsduFieldNode>& tree, const QByteArray& ap
                  : elen == 0    ? trl::L("0 - 非法:报文长度为 0 [FAIL]")
                                 : QString::number(elen),
                  rel_base + p, 2, bad ? 3 : 0);
+            if (eraw & 0xF000)   // 16b 中高 4 位保留
+                warn(ent.children, "MsgLen", trl::L("不符:高 4 位保留应为 0(0x%1)")
+                                                 .arg(eraw >> 12, 1, 16).toUpper());
             if (show > 0 && !nw_meter_frame::decode(ent.children, app, p + 2, p + 2 + show, rel_base, true))
                 leaf(ent.children, QStringLiteral("MsgData [%1 B]").arg(show), hex(app, p + 2, show),
                      rel_base + p + 2, show);
             p += 2 + show;
         }
+        if (got < cnt) {   // 报文条数大于列表内实际能容纳的条目
+            MsduFieldNode& c = obj.children[cnt_idx];
+            c.value = trl::L("%1 - 非法:报文条数 %1 大于实际 %2 [FAIL]").arg(cnt).arg(got);
+            c.severity = 3;
+        }
+        if (p < c_end)     // 声明条数解析完后列表内仍有剩余字节
+            leaf(obj.children, QStringLiteral("ListRemainder [%1 B]").arg(c_end - p),
+                 trl::L("非法:报文条数之外仍有 %1 B [FAIL] %2").arg(c_end - p).arg(hex(app, p, c_end - p)),
+                 rel_base + p, c_end - p, 3);
         add_trailing();
         return;
     }
@@ -279,9 +303,11 @@ inline void parse_transparent(QVector<MsduFieldNode>& tree, const QByteArray& ap
 /// 业务报文头之后的处理:帧长校验 → 业务扩展域定位 → 透传业务数据单元 / 其他业务电表帧识别。
 /// @param tree 应用层报文树;@param bh_idx 业务报文头分组(含 PacketLen)在 tree 中的下标
 ///        (按下标取:tree 追加节点会使引用失效);app 自通道控制信息起
-inline void parse_region(QVector<MsduFieldNode>& tree, int bh_idx, const QByteArray& app,
-                         int rel_base, quint8 port, int pt, quint8 bid, quint8 dir, bool ext_flag) {
-    if (app.size() < 12) return;
+/// @return 业务报文域终点(APP 内偏移,不含业务扩展域);帧长为 0、大于实际载荷或扩展域定位失败 ⇒ -1
+///         (调用方据此决定是否继续解析业务体,如停上电事件)
+inline int parse_region(QVector<MsduFieldNode>& tree, int bh_idx, const QByteArray& app,
+                        int rel_base, quint8 port, int pt, quint8 bid, quint8 dir, bool ext_flag) {
+    if (app.size() < 12) return -1;
     const int pkt_len = le16(app, 10);
     const int payload_avail = int(app.size()) - 12;
     auto mark_len = [&](const QString& v) {
@@ -298,8 +324,9 @@ inline void parse_region(QVector<MsduFieldNode>& tree, int bh_idx, const QByteAr
     if (pkt_len == 0) {
         // 帧长 0:无业务报文域、无扩展域;其后仍有载荷 ⇒ 非法,载荷只以 APP Data 原文展示
         if (payload_avail > 0) mark_len(trl::L("0 B - 非法:帧长为 0,其后有 %1 B 载荷 [FAIL]").arg(payload_avail));
-        return;
+        return -1;
     }
+    bool region_ok = pkt_len <= payload_avail;
     int region_end = 12 + qMin(pkt_len, payload_avail);
     const bool fwd = is_transparent(port, pt, bid);
     if (ext_flag) {
@@ -308,7 +335,10 @@ inline void parse_region(QVector<MsduFieldNode>& tree, int bh_idx, const QByteAr
             leaf(tree, QStringLiteral("Ext Domain [%1 B]").arg(v + 1), hex(app, pos, v + 1), rel_base + pos, v + 1);
             region_end = pos;
         };
-        auto ext_fail = [&](const QString& why) { leaf(tree, QStringLiteral("Ext Domain"), why, -1, 0, 3); };
+        auto ext_fail = [&](const QString& why) {
+            leaf(tree, QStringLiteral("Ext Domain"), why, -1, 0, 3);
+            region_ok = false;
+        };
         if (fwd) {
             const Layout L = layout(pt, bid, dir);
             if (pkt_end - 12 >= L.hdr) {
@@ -336,9 +366,10 @@ inline void parse_region(QVector<MsduFieldNode>& tree, int bh_idx, const QByteAr
                       trl::L("位置不唯一(%1 处候选),按业务报文域整段处理").arg(found), -1, 0, 2);
         }
     }
-    if (region_end <= 12) return;
+    if (region_end <= 12) return region_ok ? region_end : -1;
     if (fwd) parse_transparent(tree, app, 12, region_end, rel_base, pt, bid, dir);
     else nw_meter_frame::decode(tree, app, 12, region_end, rel_base, false);
+    return region_ok ? region_end : -1;
 }
 
 /// 本文件及 nw_meter_frame.h 文案英文登记(NW 解析器 i18n 登记处调用)
@@ -367,7 +398,12 @@ inline void register_i18n() {
                      "Illegal: extension length byte %1 does not match remaining %2 B [FAIL]");
     trl::register_en("非法:扩展域标识置位,但尾部无匹配的扩展域长度字节 [FAIL]",
                      "Illegal: extension flag set, but no matching length byte at tail [FAIL]");
+    trl::register_en("非法:应用层报文仅 %1 B,不足报文头 12 B(帧截断) [FAIL]",
+                     "Illegal: application packet only %1 B, header needs 12 B (truncated) [FAIL]");
     trl::register_en("不符:保留位应为 0", "Mismatch: reserved bits should be 0");
+    trl::register_en("不符:高 4 位保留应为 0(0x%1)", "Mismatch: upper 4 reserved bits should be 0 (0x%1)");
+    trl::register_en("%1 - 非法:报文条数 %1 大于实际 %2 [FAIL]", "%1 - Illegal: message count %1 > actual %2 [FAIL]");
+    trl::register_en("非法:报文条数之外仍有 %1 B [FAIL] %2", "Illegal: %1 B remain after the declared messages [FAIL] %2");
     trl::register_en("不符:报文端口号应为 0x11 或 0x13", "Mismatch: port number should be 0x11 or 0x13");
     trl::register_en("不符:应用层报文标识符固定为 0x0101", "Mismatch: application packet ID is fixed at 0x0101");
     trl::register_en("不符:本版本应用版本号固定为 1", "Mismatch: application version is fixed at 1");

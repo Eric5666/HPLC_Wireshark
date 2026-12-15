@@ -208,9 +208,10 @@ end
 print("== 公共模块 hplc_meter_frame.lua")
 -- 使用公共模块的插件(GW 转发数据 + NW 应用层载荷内嵌电表帧)
 local MF_PLUGINS = { "packet-gw_2022.lua", "packet-gw_2026.lua", "packet-nw_2021.lua", "packet-nw_2026.lua" }
-local function load_isolated(path)
+local function load_isolated(path, preset)
     local G = {}
     for k, v in pairs(_G) do G[k] = v end
+    for k, v in pairs(preset or {}) do G[k] = v end
     G._G = G
     G.os = setmetatable({ getenv = function() return nil end }, { __index = os })
     G.io = setmetatable({ popen = function() return nil end }, { __index = io })
@@ -276,10 +277,10 @@ do
     local ok, m = pcall(dofile, PLUGIN_DIR .. "/hplc_nw_app.lua")
     local msg
     if not ok then msg = "dofile 失败: " .. tostring(m)
-    elseif type(m) ~= "table" or m.API_VERSION ~= 1 or type(m.new) ~= "function" then
-        msg = "未返回 API_VERSION=1 且带 new 的模块表"
+    elseif type(m) ~= "table" or m.API_VERSION ~= 2 or type(m.new) ~= "function" then
+        msg = "未返回 API_VERSION=2 且带 new 的模块表"
     end
-    print(string.format("  %s %-20s %s", msg and "FAIL" or "PASS", "hplc_nw_app.lua", msg or "API_VERSION=1"))
+    print(string.format("  %s %-20s %s", msg and "FAIL" or "PASS", "hplc_nw_app.lua", msg or "API_VERSION=2"))
     if msg then fails = fails + 1 end
 end
 for _, p in ipairs(APP_PLUGINS) do
@@ -288,6 +289,24 @@ for _, p in ipairs(APP_PLUGINS) do
     local msg = err
     if G and type(rawget(G, "HPLC_NW_APP")) ~= "table" then msg = "未从插件所在目录加载 hplc_nw_app.lua" end
     print(string.format("  %s %-20s %s", msg and "FAIL" or "PASS", p, msg or "同目录加载 hplc_nw_app.lua"))
+    if msg then fails = fails + 1 end
+end
+-- _G 里残留旧版/残缺模块(API_VERSION 不符或缺函数):插件不得复用缓存,须从同目录重新加载
+for _, p in ipairs(APP_PLUGINS) do
+    total = total + 1
+    local stale = {
+        HPLC_NW_APP = { API_VERSION = 1, new = function() return {} end },
+        HPLC_METER_FRAME = { API_VERSION = 1 },
+    }
+    local G, err = load_isolated(PLUGIN_DIR .. "/" .. p, stale)
+    local msg = err
+    if G then
+        local a, m = rawget(G, "HPLC_NW_APP"), rawget(G, "HPLC_METER_FRAME")
+        if type(a) ~= "table" or a.API_VERSION ~= 2 then msg = "复用了旧版 hplc_nw_app 缓存"
+        elseif type(m) ~= "table" or type(m.decode) ~= "function" then msg = "复用了残缺 hplc_meter_frame 缓存"
+        end
+    end
+    print(string.format("  %s %-20s %s", msg and "FAIL" or "PASS", p, msg or "旧版/残缺缓存不复用,同目录重新加载"))
     if msg then fails = fails + 1 end
 end
 local tmpd2 = os.tmpname()

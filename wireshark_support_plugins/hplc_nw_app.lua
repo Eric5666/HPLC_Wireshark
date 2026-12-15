@@ -14,11 +14,14 @@ hplc_nw_app.lua —— 南网应用层业务报文域公共模块(packet-nw_2021
   · 公共模块 hplc_meter_frame.lua 缺失:透传电表入口给出错误节点,其他业务只显示原始数据。
 
 用法(插件内):
-  local nw_app = HPLC_NW_APP.new({ f = f, T = T, mac_to_str = mac_to_str, MF = mf_module, MF_err = err })
+  local nw_app = HPLC_NW_APP.new({ f = f, T = T, mac_to_str = mac_to_str, MF = mf_module, MF_err = err,
+                                   add_span = add_span })
+  nw_app.check_header(items, tvb, bid_defined)  -- 报文头固定取值核对(只告警)
   nw_app.region(tree, tvb, len_item, problems)   -- tvb 自通道控制信息起
+API_VERSION 随对外接口变化递增;插件按版本号与所需函数校验(含 _G 缓存),不符按「模块未加载」处理。
 ]]
 
-local M = { API_VERSION = 1 }
+local M = { API_VERSION = 2 }
 
 local function band(a, b)
     local r, p = 0, 1
@@ -32,6 +35,8 @@ end
 function M.new(ctx)
     local f, T, MF = ctx.f, ctx.T, ctx.MF
     local mac_to_str = ctx.mac_to_str
+    -- 字节型字段跨物理块时按块分段添加(值与高亮都不含块间 PB 头/CRC);缺省退化为普通添加
+    local add_span = ctx.add_span or function(tree, field, tvb, off, len) return tree:add(field, tvb(off, len)) end
     local O = {}
 
     local function u8t(tvb, off) return tvb(off, 1):uint() end
@@ -277,7 +282,7 @@ function M.new(ctx)
         local c_end = c_off + math.min(declared, c_avail)
         local c_len = c_end - c_off
         local function add_trailing()
-            if c_end < region_end then du:add(f.app_trailing, tvb(c_end, region_end - c_end)) end
+            if c_end < region_end then add_span(du, f.app_trailing, tvb, c_end, region_end - c_end) end
         end
         if ptype == 1 and bid == 0x02 then
             -- 报文列表对象(SPLC 第5部分 表23): 报文条数 + n×[16b(低 12 位=报文长度)+报文内容]
@@ -289,11 +294,14 @@ function M.new(ctx)
             end
             if c_len < 1 then add_trailing() return end
             local cnt = u8t(tvb, c_off)
-            obj:add(f.app_msg_cnt, tvb(c_off, 1), string.format("%d", cnt))
+            local cnt_item = obj:add(f.app_msg_cnt, tvb(c_off, 1), string.format("%d", cnt))
             local p = c_off + 1
+            local got = 0
             for _ = 1, cnt do
                 if p + 2 > c_end then break end
-                local elen = band(le16(tvb, p), 0x0FFF)
+                got = got + 1
+                local eraw = le16(tvb, p)
+                local elen = band(eraw, 0x0FFF)
                 local d_avail = c_end - (p + 2)
                 local show = math.min(elen, math.max(d_avail, 0))
                 local ent = obj:add(f.app_msg_len, tvb(p, 2), string.format("%d", elen))
@@ -305,16 +313,33 @@ function M.new(ctx)
                     fail(ent, " - 非法:报文长度为 0 [FAIL]", " - Illegal: message length is 0 [FAIL]",
                          "报文长度为 0", "Message length is 0", problems, T("报文长度非法", "MsgLen FAIL"))
                 end
+                if eraw >= 0x1000 then   -- 16b 中高 4 位保留
+                    local h = string.format("%X", math.floor(eraw / 0x1000))
+                    warn(ent, "不符:高 4 位保留应为 0(0x" .. h .. ")", "Mismatch: upper 4 reserved bits should be 0 (0x" .. h .. ")")
+                end
                 if show > 0 and not O.meter(ent, tvb, p + 2, p + 2 + show, problems, true) then
-                    ent:add(f.app_msg_data, tvb(p + 2, show))
+                    add_span(ent, f.app_msg_data, tvb, p + 2, show)
                 end
                 p = p + 2 + show
+            end
+            if got < cnt then   -- 报文条数大于列表内实际能容纳的条目
+                fail(cnt_item, string.format(" - 非法:报文条数 %d 大于实际 %d [FAIL]", cnt, got),
+                     string.format(" - Illegal: message count %d > actual %d [FAIL]", cnt, got),
+                     "报文条数大于实际", "Message count exceeds actual", problems, T("报文条数非法", "MsgCount FAIL"))
+            end
+            if p < c_end then   -- 声明条数解析完后列表内仍有剩余字节
+                local rest = c_end - p
+                local it = add_span(obj, f.app_trailing, tvb, p, rest)
+                fail(it, string.format(" - 非法:报文条数之外仍有 %d B [FAIL]", rest),
+                     string.format(" - Illegal: %d B remain after the declared messages [FAIL]", rest),
+                     "报文条数之外仍有剩余字节", "Bytes remain after the declared messages", problems,
+                     T("列表剩余字节", "ListRemainder FAIL"))
             end
             add_trailing()
             return
         end
         if c_len > 0 and not O.meter(du, tvb, c_off, c_end, problems, forced) then
-            du:add(f.app_msg_data, tvb(c_off, c_len))
+            add_span(du, f.app_msg_data, tvb, c_off, c_len)
         end
         add_trailing()
     end
