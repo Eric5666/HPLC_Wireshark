@@ -403,41 +403,49 @@ local app_packet_type_vals = {
     [0xF] = T("厂测帧", "Factory frame"),
 }
 
--- 业务标识(BID)释义: 依赖帧类型域(表9), 返回 nil 表示保留/无释义
+-- 业务标识释义(表9):按 (端口号, 帧类型, 业务标识) 联合判定,端口不匹配即保留组合(返回 nil);
+-- 与 C++ src/protocol/common/nw_app_bid.h nw_app_bid_name 逐项一致(中英文案同 register_en)。
 local function business_id_name(port, ptype, bid)
+    local bp, mp = port == 0x11, port == 0x13
+    local function on(ok, zh, en) if ok then return T(zh, en) end return nil end
     if ptype == 0x0 then
-        if bid == 0x00 then return T("确认", "ACK") end
-        if bid == 0x01 then return T("否认", "NACK") end
+        if bid == 0x00 then return on(bp, "确认", "ACK") end
+        if bid == 0x01 then return on(bp, "否认", "NACK") end
     elseif ptype == 0x1 then
-        if bid == 0x00 then return T("数据透传至设备", "Forward to device") end
-        if bid == 0x01 then return T("数据透传至模块", "Forward to module") end
+        if bid == 0x00 then return on(bp, "数据透传至设备", "Data Forward to Device") end
+        if bid == 0x01 then return on(mp, "数据透传至模块", "Data Forward to Module") end
+        if bid == 0x02 then return on(bp, "并发抄读端设备", "Concurrent Meter Reading") end
+        if bid == 0x03 then return on(mp, "站点间通信", "Inter-Station Communication") end
     elseif ptype == 0x2 then
-        if bid == 0x00 then return T("查询终端搜索结果", "Query search result") end
-        if bid == 0x01 then return T("下发搜索终端列表", "Distribute search list") end
-        if bid == 0x02 then return T("文件传输", "File transfer") end
-        if bid == 0x03 then return T("允许/禁止从节点事件", "Enable/disable node event") end
-        if bid == 0x04 then return T("从节点重启", "Reboot node") end
-        if bid == 0x05 then return T("从节点信息查询", "Query node info") end
-        if bid == 0x06 then return T("下发通信地址映射表列表", "Distribute address map") end
-        if bid == 0x07 then return T("查询从节点运行状态信息", "Query node running status") end
-        if bid == 0x08 then return T("查询从节点信道信息", "Query node channel info") end
-        if bid == 0x10 then return T("台区户变关系/相位识别", "Station/phase identification") end
-        if bid == 0xF0 then return T("测试帧", "Test frame") end
+        if bid == 0x00 then return on(bp, "查询终端搜索结果", "Query Meter Search Result") end
+        if bid == 0x01 then return on(bp, "下发搜索终端列表", "Distribute Meter Search List") end
+        if bid == 0x02 then return on(bp, "文件传输", "File Transmission") end
+        if bid == 0x03 then return on(bp, "允许/禁止从节点事件", "Enable/Disable Node Event") end
+        if bid == 0x04 then return on(bp, "从节点重启", "Node Restart") end
+        if bid == 0x05 then return on(bp, "从节点信息查询", "Node Info Query") end
+        if bid == 0x06 then return on(bp, "下发通信地址映射表列表", "Issue Comm Address Map List") end
+        if bid == 0x07 then return on(mp, "查询从节点运行状态信息", "Query Node Running Status") end
+        if bid == 0x08 then return on(mp, "查询从节点信道信息", "Query Node Channel Info") end
+        if bid == 0x09 then return on(mp, "查询模块运行参数", "Query Module Running Parameters") end
+        if bid == 0x10 then return on(bp, "台区户变关系/相位识别", "Transformer-Station Phase Identification") end
+        if bid == 0xF0 then return on(bp, "测试帧", "Test Frame") end
     elseif ptype == 0x3 then
-        if bid == 0x00 then return T("电表事件主动上报", "Meter event report") end
-        if bid == 0x01 then return T("停上电事件上报", "Power on/off event report") end
+        if bid == 0x00 then return on(bp, "电表事件主动上报", "Meter Event Report") end
+        if bid == 0x01 then return on(mp, "停上电事件上报", "Power On/Off Event Report") end
         if bid == 0x02 then
-            if port == 0x13 then return T("通信模块事件上报", "Comm module event report") end
-            return T("设备事件主动上报", "Device event report")
+            if mp then return T("通信模块事件上报", "Communication Module Event Report") end
+            return on(bp, "设备事件主动上报", "Device Event Report")
         end
     elseif ptype == 0x4 then
-        if bid == 0x00 then return T("抄控器-CCO协议", "Reader-CCO protocol") end
-        if bid == 0x01 then return T("数据透传串口转发", "Forward via UART") end
+        if bid == 0x00 then return on(bp, "抄控器-CCO协议", "Handheld Reader-CCO Protocol") end
+        if bid == 0x01 then return on(bp, "数据透传串口转发", "Data Forward via UART") end
     elseif ptype == 0x5 then
-        if bid == 0x04 then return T("从节点重启", "Reboot node") end
-        if bid == 0x05 then return T("从节点信息查询", "Query node info") end
-        if bid == 0x07 then return T("查询从节点运行状态信息", "Query node running status") end
-        if bid == 0x08 then return T("查询从节点信道信息", "Query node channel info") end
+        if bid == 0x04 then return on(bp, "从节点重启", "Node Restart") end
+        if bid == 0x05 then return on(bp, "从节点信息查询", "Node Info Query") end
+        if bid == 0x07 then return on(mp, "查询从节点运行状态信息", "Query Node Running Status") end
+        if bid == 0x08 then return on(mp, "查询从节点信道信息", "Query Node Channel Info") end
+    elseif ptype == 0x6 then
+        if bid == 0x00 then return on(bp, "数据订阅业务", "Data Subscription") end
     end
     return nil
 end
@@ -916,6 +924,44 @@ f.app_packet_sn = ProtoField.uint16 ("nw_2021.app.packet_sn", T("帧序号", "Pa
 f.app_packet_len = ProtoField.uint16 ("nw_2021.app.packet_len", T("帧长(字节)", "Packet Length (bytes)"), base.DEC)
 f.app_payload = ProtoField.bytes ("nw_2021.app.payload", T("应用层载荷(APP Data)", "Application Payload (APP Data)"), base.NONE)
 
+-- 应用层业务数据单元(透传家族,SPLC 第5部分 表12-16/22-26/90/91)+ 内嵌 645/698 帧校验
+-- 与 Qt nw_2021_msdu_parser.cpp parse_app/parse_app_transparent/parse_dl6xx 同口径
+f.app_sdu          = ProtoField.string("nw_2021.app.sdu",         T("业务数据单元", "Service Data Unit"))
+f.app_fwd_src      = ProtoField.string("nw_2021.app.fwd.src",     T("源地址", "Source Address"))
+f.app_fwd_dst      = ProtoField.string("nw_2021.app.fwd.dst",     T("目的地址", "Destination Address"))
+f.app_fwd_timeout  = ProtoField.string("nw_2021.app.fwd.tmo",     T("设备超时时间(×100ms)", "Device Timeout (x100ms)"))
+f.app_fwd_rsv      = ProtoField.string("nw_2021.app.fwd.rsv",     T("保留", "Reserved"))
+f.app_fwd_len      = ProtoField.string("nw_2021.app.fwd.len",     T("转发数据长度", "Forward Data Length"))
+f.app_biz_code     = ProtoField.string("nw_2021.app.biz_code",    T("业务代码(表15)", "Business Code (Table 15)"))
+f.app_intv         = ProtoField.string("nw_2021.app.intv",        T("报文间间隔(×10ms)", "Message Interval (x10ms)"))
+f.app_cfg          = ProtoField.string("nw_2021.app.cfg",         T("配置字", "Config Word"))
+f.app_resp_state   = ProtoField.string("nw_2021.app.resp_state",  T("应答状态", "Response State"))
+f.app_list_len     = ProtoField.string("nw_2021.app.list_len",    T("报文列表对象长度", "Message List Length"))
+f.app_list         = ProtoField.string("nw_2021.app.list",        T("报文列表对象(表23)", "Message List Object (Table 23)"))
+f.app_msg_cnt      = ProtoField.string("nw_2021.app.msg_cnt",     T("报文条数", "Message Count"))
+f.app_msg_len      = ProtoField.string("nw_2021.app.msg_len",     T("报文长度", "Message Length"))
+f.app_msg_data     = ProtoField.bytes ("nw_2021.app.msg_data",    T("报文内容", "Message Data"), base.NONE)
+f.app_reader_pt    = ProtoField.string("nw_2021.app.reader.pt",   T("协议类型", "Protocol Type"))
+f.app_reader_seq   = ProtoField.string("nw_2021.app.reader.seq",  T("序号", "Sequence"))
+f.app_reader_baud  = ProtoField.string("nw_2021.app.reader.baud", T("串口波特率", "UART Baud Rate"))
+f.app_reader_start = ProtoField.string("nw_2021.app.reader.start", T("启动标志", "Start Flag"))
+f.app_mf           = ProtoField.string("nw_2021.app.mf",          T("电表帧", "Meter Frame"))
+f.app_mf_item      = ProtoField.string("nw_2021.app.mf.item",     T("电表帧字段", "Meter Frame Field"))
+f.app_ext          = ProtoField.string("nw_2021.app.ext",         T("业务扩展域", "Extended Domain"))
+f.app_trailing     = ProtoField.bytes ("nw_2021.app.trailing",    T("多余字节", "Trailing Bytes"), base.NONE)
+-- 停上电事件上报体(BPLC-2 §9.6.3 表340/341;与 C++ parse_power_on_off 同口径,体限定在帧长声明的业务报文域)
+f.app_pe          = ProtoField.string("nw_2021.app.pe",          T("停上电事件", "Power On/Off Event"))
+f.app_pe_type     = ProtoField.uint8 ("nw_2021.app.pe.type",     T("事件类型", "Event Type"), base.DEC,
+    {[0]=T("保留", "Reserved"), [1]=T("停电事件(位图)", "Power-Off Event (Bitmap)"), [2]=T("保留", "Reserved"),
+     [3]=T("停电事件(地址)", "Power-Off Event (Address)"), [4]=T("上电事件(地址)", "Power-On Event (Address)")})
+f.app_pe_start    = ProtoField.uint16("nw_2021.app.pe.start_tei", T("起始 TEI", "Start TEI"), base.DEC)
+f.app_pe_tei      = ProtoField.string("nw_2021.app.pe.tei",      T("断电 TEI", "Power-Off TEI"))
+f.app_pe_cnt      = ProtoField.uint16("nw_2021.app.pe.meter_cnt", T("电表个数", "Meter Count"), base.DEC)
+f.app_pe_meter    = ProtoField.string("nw_2021.app.pe.meter",    T("电表", "Meter"))
+f.app_pe_addr     = ProtoField.string("nw_2021.app.pe.addr",     T("电表地址", "Meter Address"))
+f.app_pe_state    = ProtoField.uint8 ("nw_2021.app.pe.state",    T("带电状态", "Power State"), base.DEC,
+    {[0]=T("停电", "Power Off"), [1]=T("未停电", "Powered")})
+
 
 -- 媒介头 (串口混合采集 USER4/USER5 格式: [phr_mcs][option][channel][isRF], 之后纯 MPDU)
 f.media_phr_mcs = ProtoField.uint8 ("nw_2021.media.phr_mcs", T("PHR MCS", "PHR MCS"), base.HEX)
@@ -1019,6 +1065,12 @@ nw.fields = {
     f.app_ctrl_rsv0, f.app_ctrl_rsv1, f.app_ext_flag, f.app_respond_flag,
     f.app_start_flag, f.app_trans_dir, f.app_business_id, f.app_bid_desc,
     f.app_version, f.app_packet_sn, f.app_packet_len, f.app_payload,
+    f.app_sdu, f.app_fwd_src, f.app_fwd_dst, f.app_fwd_timeout, f.app_fwd_rsv,
+    f.app_fwd_len, f.app_biz_code, f.app_intv, f.app_cfg, f.app_resp_state,
+    f.app_list_len, f.app_list, f.app_msg_cnt, f.app_msg_len, f.app_msg_data,
+    f.app_reader_pt, f.app_reader_seq, f.app_reader_baud, f.app_reader_start,
+    f.app_mf, f.app_mf_item, f.app_ext, f.app_trailing,
+    f.app_pe, f.app_pe_type, f.app_pe_start, f.app_pe_tei, f.app_pe_cnt, f.app_pe_meter, f.app_pe_addr, f.app_pe_state,
     f.media_phr_mcs, f.media_option, f.media_channel, f.media_is_rf,
     f.col_orig_dst, f.col_orig_src,
     f.rf_mac, f.rf_seq, f.rf_ie_type, f.rf_ie_ltype, f.rf_ie_len,
@@ -1086,6 +1138,7 @@ local function make_block_view(tvb, base, pbsz, n)
     })
     v.len = function() return total end
     v.body = body    -- 供 add_span 判断跨块分段
+    v.phase = 0      -- 本视图 0 偏移在块体坐标中的位置(子视图累加 delta, 供 add_span 对齐块边界)
     return v
 end
 
@@ -1099,7 +1152,28 @@ local function view_slice(v, delta)
         end,
     })
     s.len = function() return v:len() - delta end
-    if type(v) == "table" then s.body = v.body end   -- 真实 tvb 无 body(无需分段)
+    if type(v) == "table" then s.body, s.phase = v.body, (v.phase or 0) + delta end   -- 真实 tvb 无 body(无需分段)
+    return s
+end
+
+-- 逻辑视图的定长子视图(delta 起、最长 len 字节):APP 体必须按 MSDU 帧头声明的
+-- msdu_len 裁剪, 否则块体视图会把 PB 块尾填充算进应用层载荷(帧长/645/698 校验失真).
+-- 真实 tvb 用 Range 子集; 视图按上限裁剪(delegate 原视图, 跨块逻辑不变).
+local function view_clamp(v, delta, len)
+    if type(v) ~= "table" then
+        return v(delta, math.min(len, v:len() - delta))
+    end
+    local avail = v.len() - delta
+    local n = math.min(len, avail)
+    local s = setmetatable({}, {
+        __call = function(_, off, l)
+            off = off or 0
+            if l == nil then l = n - off end
+            return v(off + delta, l)
+        end,
+    })
+    s.len = function() return n end
+    s.body, s.phase = v.body, (v.phase or 0) + delta
     return s
 end
 
@@ -1113,18 +1187,39 @@ local function add_span(tree, field, v, off, len)
     end
     local body = v.body
     if len == nil then len = v.len() - off end
-    if not body or math.floor((off + len - 1) / body) == math.floor(off / body) then
+    if len <= 0 then return nil end
+    -- 子视图(view_slice/view_clamp)的 0 偏移不在块边界上:按 phase 换算回块体坐标再切分,
+    -- 否则分段点错位,段内仍夹带 PB 头/块尾 CRC
+    local ph = v.phase or 0
+    local a, z = off + ph, off + ph + len - 1
+    if not body or math.floor(z / body) == math.floor(a / body) then
         return tree:add(field, v(off, len))
     end
     local last
-    for i = math.floor(off / body), math.floor((off + len - 1) / body) do
-        local seg_s = math.max(off, i * body)
-        local seg_e = math.min(off + len, (i + 1) * body)
+    for i = math.floor(a / body), math.floor(z / body) do
+        local seg_s = math.max(off, i * body - ph)
+        local seg_e = math.min(off + len, (i + 1) * body - ph)
         last = tree:add(field, v(seg_s, seg_e - seg_s))
     end
     return last
 end
 
+
+-- 范围 [off, off+len) 按物理块拆成的段列表 { {off, len}, ... }(视图坐标);真实 tvb / 未跨块时只有一段
+local function span_segs(v, off, len)
+    local body = type(v) == "table" and v.body or nil
+    local ph = type(v) == "table" and (v.phase or 0) or 0
+    if not body or len <= 0 or math.floor((off + ph + len - 1) / body) == math.floor((off + ph) / body) then
+        return { { off, len } }
+    end
+    local segs = {}
+    for i = math.floor((off + ph) / body), math.floor((off + ph + len - 1) / body) do
+        local s0 = math.max(off, i * body - ph)
+        local e0 = math.min(off + len, (i + 1) * body - ph)
+        segs[#segs + 1] = { s0, e0 - s0 }
+    end
+    return segs
+end
 
 -- 12bit TEI @ 字节 off 起 (bit0)
 local function add_tei12(tree, field, tvb, off)
@@ -1945,45 +2040,120 @@ local function mme_body_sta_mac_tei(mmtype, tvb)
 end
 
 -- =========================================================================
+-- 应用层业务报文域(帧长/业务扩展域/透传业务数据单元/内嵌电表帧):公共模块 hplc_nw_app.lua,
+-- 内嵌电表帧识别与校验走 hplc_meter_frame.lua;两者与本插件同目录(packet-nw_2021.lua 共用;
+-- 与 C++ src/protocol/common/nw_app_sdu.h + nw_meter_frame.h 同口径)。按本文件所在目录 dofile,
+-- 结果缓存在 _G.HPLC_NW_APP / _G.HPLC_METER_FRAME。模块缺失时插件照常加载:hplc_nw_app.lua 缺失 ⇒
+-- 应用层载荷只显示原始数据并给出错误节点;hplc_meter_frame.lua 缺失 ⇒ 透传电表入口给出错误节点。
+-- 全部挂在 nw_mods 表下(主 chunk 局部变量数受 Lua 200 上限约束)。
+-- =========================================================================
+local nw_mods = {}
+-- 加载并校验:API_VERSION 与所需函数逐一核对(_G 缓存同样核对),旧版或残缺模块按未加载处理
+function nw_mods.load(file, key, ver, need)
+    local function bad(m)
+        if type(m) ~= "table" or rawget(m, "API_VERSION") ~= ver then return "API_VERSION ~= " .. ver end
+        for _, fn in ipairs(need) do
+            if type(rawget(m, fn)) ~= "function" then return "missing " .. fn end
+        end
+        return nil
+    end
+    local g = _G
+    if type(g) == "table" then
+        local cached = rawget(g, key)
+        if cached ~= nil and bad(cached) == nil then return cached end
+    end
+    local src = ""
+    local ok, info = pcall(function() return debug.getinfo(1, "S") end)
+    if ok and type(info) == "table" and type(info.source) == "string" then src = info.source end
+    local dir = ""
+    if src:sub(1, 1) == "@" then dir = src:sub(2):match("^(.*[/\\])") or "" end
+    local path = dir .. file
+    local lok, m = pcall(dofile, path)
+    if not lok then return nil, tostring(m) end
+    local why = bad(m)
+    if why then return nil, path .. ": unexpected module (" .. why .. ")" end
+    if type(g) == "table" then rawset(g, key, m) end
+    return m
+end
+nw_mods.MF, nw_mods.MF_err = nw_mods.load("hplc_meter_frame.lua", "HPLC_METER_FRAME", 1,
+    { "decode", "detect", "is645", "kind_name" })
+nw_mods.APP, nw_mods.APP_err = nw_mods.load("hplc_nw_app.lua", "HPLC_NW_APP", 2, { "new" })
+if nw_mods.APP then
+    nw_mods.app = nw_mods.APP.new({ f = f, T = T, mac_to_str = mac_to_str, MF = nw_mods.MF, MF_err = nw_mods.MF_err,
+                                     add_span = add_span, span_segs = span_segs })
+    for _, fn in ipairs({ "check_header", "region" }) do
+        if type(nw_mods.app[fn]) ~= "function" then
+            nw_mods.app, nw_mods.APP_err = nil, "hplc_nw_app.lua: instance missing " .. fn
+            break
+        end
+    end
+end
+
+-- =========================================================================
 -- APP 应用层报文 (通道控制信息 4B + 业务报文头 8B + APP Data)
 -- =========================================================================
 local function dissect_app(tvb, tree, pinfo)
-    if tvb:len() < 12 then return end
+    if tvb:len() < 12 then
+        -- 通道控制信息 4B + 业务报文头 8B 不全:标红(与 C++ nw_app_sdu::short_header 同口径)
+        local n = tvb:len()
+        local why = string.format(T("非法:应用层报文仅 %d B,不足报文头 12 B(帧截断) [FAIL]",
+            "Illegal: application packet only %d B, header needs 12 B (truncated) [FAIL]"), n)
+        local it = (n > 0) and tree:add(f.app_payload, tvb(0, n)) or tree:add(f.app_payload, "")
+        it:append_text(" - " .. why)
+        it:add_expert_info(PI_MALFORMED, PI_ERROR, why)
+        pinfo.cols.info = tostring(pinfo.cols.info) .. " [" .. T("应用头不足", "APP Header Short") .. "]"
+        return
+    end
     -- 通道控制信息 (4B)
-    tree:add(f.app_port, tvb(0, 1))
-    tree:add(f.app_packet_id, tvb(1, 2), read_bits(tvb, 8, 16))
-    tree:add(f.app_rsv, tvb(3, 1))
+    local hit = {}
+    hit.port = tree:add(f.app_port, tvb(0, 1))
+    hit.pid = tree:add(f.app_packet_id, tvb(1, 2), read_bits(tvb, 8, 16))
+    hit.rsv = tree:add(f.app_rsv, tvb(3, 1))
     -- 业务报文头 (8B)
     local packet_type = band(tvb(4, 1):uint(), 0x0F)
     local bid = tvb(6, 1):uint()
     tree:add(f.app_packet_type, tvb(4, 1))
-    tree:add(f.app_ctrl_rsv0, tvb(4, 1))
-    tree:add(f.app_ctrl_rsv1, tvb(5, 1))
+    hit.ctrl_rsv0 = tree:add(f.app_ctrl_rsv0, tvb(4, 1))
+    hit.ctrl_rsv1 = tree:add(f.app_ctrl_rsv1, tvb(5, 1))
     tree:add(f.app_ext_flag, tvb(5, 1))
     tree:add(f.app_respond_flag, tvb(5, 1))
     tree:add(f.app_start_flag, tvb(5, 1))
     tree:add(f.app_trans_dir, tvb(5, 1))
-    tree:add(f.app_business_id, tvb(6, 1))
+    hit.bid = tree:add(f.app_business_id, tvb(6, 1))
     -- 业务标识释义 (依赖帧类型域, 表9)
     local port = tvb(0, 1):uint()
     local bid_name = business_id_name(port, packet_type, bid)
     if bid_name then
         tree:add(f.app_bid_desc, tvb(6, 1), bid_name)
     end
-    tree:add(f.app_version, tvb(7, 1))
+    hit.ver = tree:add(f.app_version, tvb(7, 1))
     add_le(tree, f.app_packet_sn, tvb, 8, 2)
-    add_le(tree, f.app_packet_len, tvb, 10, 2)
+    -- 帧长(表2/6.3.5: 业务报文域 L0 + 业务扩展域 L1 总字节数)及其后各层校验见 hplc_nw_app.lua
+    local problems = {}
+    local len_item = add_le(tree, f.app_packet_len, tvb, 10, 2)
     -- 应用层载荷 (业务报文头之后, 含业务扩展域)
     if tvb:len() > 12 then
         add_span(tree, f.app_payload, tvb, 12, nil)
     end
-    -- info 列追加帧类型 + BID 释义
+    if nw_mods.app then
+        nw_mods.app.check_header(hit, tvb, bid_name ~= nil)
+        nw_mods.app.region(tree, tvb, len_item, problems)
+    elseif tvb:len() > 12 then
+        local it = tree:add(f.app_mf_item, string.format(T("公共模块 hplc_nw_app.lua 未加载，应用层载荷仅显示原始数据（%s）",
+            "Shared Module hplc_nw_app.lua Not Loaded, Application Payload Shown as Raw Data Only (%s)"), tostring(nw_mods.APP_err)))
+        it:add_expert_info(PI_MALFORMED, PI_ERROR, T("公共模块未加载", "Shared module not loaded"))
+        problems[#problems + 1] = T("公共模块未加载", "Module Missing")
+    end
+    -- info 列追加帧类型 + BID 释义(应用层解析告警一并追加)
     local pt_name = app_packet_type_vals[packet_type] or string.format("0x%X", packet_type)
     local cur_info = tostring(pinfo.cols.info)
     if bid_name then
         pinfo.cols.info = cur_info .. string.format(" APP[%s BID=0x%02X %s]", pt_name, bid, bid_name)
     else
         pinfo.cols.info = cur_info .. string.format(" APP[%s BID=0x%02X]", pt_name, bid)
+    end
+    if #problems > 0 then
+        pinfo.cols.info = tostring(pinfo.cols.info) .. " [" .. table.concat(problems, ", ") .. "]"
     end
 end
 
@@ -2368,7 +2538,9 @@ local function dissect_mac_frame(tvb, tree, pinfo, snid, sof_src_tei)
             end
         else
             local app_tree = mac_tree:add(nw, tvb(msdu_off, payload_len), T("应用层报文", "Application Layer Packet"))
-            local ok, err = pcall(dissect_app, body_tvb, app_tree, pinfo)
+            -- APP 体按 msdu_len 裁剪: 块体视图含 PB 块尾填充, 不裁剪会让帧长/645/698 校验读到填充
+            local app_tvb = view_clamp(tvb, msdu_off, payload_len)
+            local ok, err = pcall(dissect_app, app_tvb, app_tree, pinfo)
             if not ok then
                 app_tree:add_expert_info(PI_MALFORMED, PI_WARN,
                     T("应用层报文解析失败(可能截断): ", "APP parse failed (possibly truncated): ") .. tostring(err))

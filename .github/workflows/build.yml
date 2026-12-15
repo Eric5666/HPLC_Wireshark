@@ -15,7 +15,38 @@ permissions:
   contents: write
 
 jobs:
+  # 发版前置闸门:南网应用层 Lua 冒烟(原生 lua5.4)+ 真实 tshark 端到端,任一失败则不构建、不建 release。
+  # 用例与 protocol-regression.yml 的 wireshark-lua-linux 同源(test/lua-smoke CASES),期望计数同步维护。
+  lua-tshark-gate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install lua5.4 + tshark
+        run: |
+          sudo apt-get update -qq
+          echo "wireshark-common wireshark-common/install-setuid boolean false" | sudo debconf-set-selections
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq lua5.4 tshark
+      - name: NW app-layer Lua smoke (test/lua-smoke)
+        run: |
+          set -e
+          lua5.4 test/lua-smoke/run.lua nw_2026 app_smoke.lua | tee /tmp/s26.log
+          grep -qF "APP SMOKE RESULT: 214 passed, 0 failed" /tmp/s26.log
+          lua5.4 test/lua-smoke/run.lua nw_2021 app_smoke_nw2021.lua | tee /tmp/s21.log
+          grep -qF "APP SMOKE RESULT: 214 passed, 0 failed" /tmp/s21.log
+      - name: NW app-layer tshark end-to-end (test/lua-tshark)
+        run: |
+          set -e
+          tshark --version | head -1
+          python3 test/lua-tshark/app_tshark_check.py \
+            --lua2021 wireshark_support_plugins/packet-nw_2021.lua \
+            --lua2026 wireshark_support_plugins/packet-nw_2026.lua | tee /tmp/tshark26.log
+          grep -qF "APP TSHARK RESULT: 219/219 passed" /tmp/tshark26.log
+          python3 test/lua-tshark/app_tshark_check_nw2021.py \
+            --lua2021 wireshark_support_plugins/packet-nw_2021.lua | tee /tmp/tshark21.log
+          grep -qF "APP TSHARK(2021) RESULT: 217/217 passed" /tmp/tshark21.log
+
   build-windows:
+    needs: [lua-tshark-gate]
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -206,6 +237,7 @@ jobs:
             dist/BPLC_STA_Monitor_v*_win64_symbols.tar.gz
 
   build-linux:
+    needs: [lua-tshark-gate]
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout

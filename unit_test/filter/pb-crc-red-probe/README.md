@@ -10,8 +10,7 @@ PB 块 CRC 失败时的解析/标红口径回归，覆盖四个内置解析器�
 | OK | FAIL | OK | 帧解析（FC 字段不变）+ MSDU 解析（摘要/学习对与好帧一致），行红 |
 | OK | FAIL | FAIL | 帧解析；MSDU 不采信（摘要空、只留 CRC 证据、无 TEI↔MAC 学习对/拓扑事件），行红 |
 
-国网修复前（GW_2022/GW_2026 的 `sof assemble` 只在
-`body_parseable_with_good_msdu_span` 为真时交付 MSDU），第二行在国网恒为「MSDU 缺失」。
+国网修复前（GW_2022/GW_2026 的 `sof assemble` 只在重组完整且首个 MSDU span 避开坏块时交付 MSDU，该门槛已移除），第二行在国网恒为「MSDU 缺失」。
 
 ## 方法
 

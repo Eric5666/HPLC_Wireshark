@@ -17,6 +17,7 @@
 // 会让 nw_mme_test.pro / roundtrip.pro 这类工程直接 fatal error(CI 实测)。
 // 相对路径按包含者所在目录解析,零构建文件改动即可被所有消费者编进来。
 #include "../../common/nw_app_bid.h"
+#include "../../common/nw_app_sdu.h"   // 应用层业务报文域与内嵌电表帧(公共模块)
 
 namespace {
 
@@ -151,6 +152,7 @@ struct MMeI18nReg {
     MMeI18nReg() {
         trl::register_en("MMe", "MMe");
         trl::register_en("应用报文(截断)", "APP (truncated)");
+        trl::register_en("%1 - 非法:电表个数 %1 大于实际 %2 [FAIL]", "%1 - Illegal: meter count %1 > actual %2 [FAIL]");
         trl::register_en("应用层报文 (%1)", "Application Layer Packet (%1)");
         trl::register_en(" (CRC 缺失)", " (CRC missing)");
         trl::register_en(" (无线发现节点列表截断)", " (RF DiscoverNodeList truncated)");
@@ -159,6 +161,7 @@ struct MMeI18nReg {
         trl::register_en("IPv4", "IPv4");
         trl::register_en(" (不支持的 MMe 版本 %1)", " (unsupported MMe version %1)");
         trl::register_en(" (字段缺失)", " (fields missing)");
+        nw_app_sdu::register_i18n();   // 应用层业务报文域与内嵌电表帧(公共模块)文案
         trl::register_en("关联请求", "MMeAssocReq");
         trl::register_en("关联确认", "MMeAssocCnf");
         trl::register_en("代理变更请求", "MMeChangeProxyReq");
@@ -358,6 +361,14 @@ struct MMeI18nReg {
         trl::register_en("不在认证名单中", "Not in Authentication List");
         trl::register_en(" 级", " level(s)");
         trl::register_en("%1 - %2 (%3b/邻居)", "%1 - %2 (%3b/neighbor)");
+        // 应用层内嵌 645/698 帧校验(SPLC 第5部分 表12-16/22-26/90/91,
+        // DL/T 645-2007 帧格式,DL/T 698.45-2017 5.1/附录 A)
+        trl::register_en("链路管理", "Link Management");
+        trl::register_en("用户数据", "User Data");
+        trl::register_en("单地址", "Single Address");
+        trl::register_en("通配地址", "Wildcard Address");
+        trl::register_en("组地址", "Group Address");
+        trl::register_en("广播地址", "Broadcast Address");
     }
 } mme_i18n_reg;
 
@@ -663,7 +674,7 @@ static const FieldSpec kMMeSuccessRateReportSpec[] = {
 };
 static const int kMMeSuccessRateReportSpecN = int(sizeof(kMMeSuccessRateReportSpec)/sizeof(kMMeSuccessRateReportSpec[0]));
 
-// 过零 NTB 采集指示(表84):站点 TEI + 站点类型 + 采集周期 + 采集数量
+// 过零 NTB 采集指示(BPLC-2 表205):站点 TEI + 站点类型 + 采集周期 + 采集数量
 static const FieldSpec kMMeZeroCrossNTBCollectIndSpec[] = {
     { "STATEI",          0, 0, 16, Fmt::DEC },
     { "StationType",     2, 0, 8,  Fmt::DEC },
@@ -672,8 +683,8 @@ static const FieldSpec kMMeZeroCrossNTBCollectIndSpec[] = {
 };
 static const int kMMeZeroCrossNTBCollectIndSpecN = int(sizeof(kMMeZeroCrossNTBCollectIndSpec)/sizeof(kMMeZeroCrossNTBCollectIndSpec[0]));
 
-// 过零 NTB 上报报文(表87):站点 TEI + 上报数量 + 保留 + 基准 NTB 值;
-// 差值列表(表88:12bit/项紧凑排列)自消息体 byte 8 起,在 case 里动态解析
+// 过零 NTB 上报报文(BPLC-2 表208):站点 TEI + 上报数量 + 保留 + 基准 NTB 值;
+// 差值列表(BPLC-2 表209:12bit/项紧凑排列)自消息体 byte 8 起,在 case 里动态解析
 static const FieldSpec kMMeZeroCrossNTBReportSpec[] = {
     { "TEI",         0, 0, 16, Fmt::DEC },
     { "ReportCount", 2, 0, 8,  Fmt::DEC },
@@ -695,7 +706,7 @@ static const FieldSpec kMMeNetworkConflictReportSpec[] = {
 };
 static const int kMMeNetworkConflictReportSpecN = int(sizeof(kMMeNetworkConflictReportSpec)/sizeof(kMMeNetworkConflictReportSpec[0]));
 
-// 物联终端接入请求 0x00A0(表39,固定体 10B)
+// 物联终端接入请求 0x00A0(BPLC-2 表39,固定体 10B)
 static const FieldSpec kMMeIoTAssocReqSpec[] = {
     { "IoTDeviceAddr", 0, 0, 48, Fmt::MAC },  // 物联终端设备地址(物理地址)
     { "GatewayTEI",    6, 0, 12, Fmt::DEC },  // 物联网关设备地址(TEI,12bit)
@@ -705,13 +716,13 @@ static const FieldSpec kMMeIoTAssocReqSpec[] = {
     { "RSV2",          9, 4, 4,  Fmt::HEX4 },
 };
 static const int kMMeIoTAssocReqSpecN = int(sizeof(kMMeIoTAssocReqSpec)/sizeof(kMMeIoTAssocReqSpec[0]));
-// 物联终端接入确认 0x00A1(表40,固定体 7B;接入结果 表41)
+// 物联终端接入确认 0x00A1(BPLC-2 表40,固定体 7B;接入结果 表41)
 static const FieldSpec kMMeIoTAssocIndSpec[] = {
     { "IoTDeviceAddr", 0, 0, 48, Fmt::MAC },
     { "AccessResult",  6, 0, 8,  Fmt::DEC },
 };
 static const int kMMeIoTAssocIndSpecN = int(sizeof(kMMeIoTAssocIndSpec)/sizeof(kMMeIoTAssocIndSpec[0]));
-// 物联终端离线指示 0x00A2(表42,固定体 7B;离线原因 表43)
+// 物联终端离线指示 0x00A2(BPLC-2 表42,固定体 7B;离线原因 表43)
 static const FieldSpec kMMeIoTLeaveIndSpec[] = {
     { "IoTDeviceAddr", 0, 0, 48, Fmt::MAC },
     { "LeaveReason",   6, 0, 8,  Fmt::DEC },
@@ -764,7 +775,7 @@ static const FieldSpec kRouteInfoHeadSpec[] = {
 static const int kRouteInfoHeadSpecN = int(sizeof(kRouteInfoHeadSpec)/sizeof(kRouteInfoHeadSpec[0]));
 
 // ── 南网 APP 应用层头(APP_BASE, 12B) ──────────────────
-// 通道控制信息(表1:报文端口号 1B + 报文标识符 2B + 保留 1B)
+// 通道控制信息(BPLC-2 表272:报文端口号 1B + 报文标识符 2B + 保留 1B)
 static const FieldSpec kChannelCtrlInfoSpec[] = {
     { "PortNum",       0, 0, 8,  Fmt::HEX4 },
     { "PacketID",      1, 0, 16, Fmt::HEX4 },
@@ -772,7 +783,7 @@ static const FieldSpec kChannelCtrlInfoSpec[] = {
 };
 static const int kChannelCtrlInfoSpecN = int(sizeof(kChannelCtrlInfoSpec)/sizeof(kChannelCtrlInfoSpec[0]));
 
-// 业务报文头(表2:控制域 2B + 业务标识 1B + 应用版本号 1B + 帧序号 2B + 帧长 2B)
+// 业务报文头(BPLC-2 表273:控制域 2B + 业务标识 1B + 应用版本号 1B + 帧序号 2B + 帧长 2B)
 static const FieldSpec kBusinessHeaderSpec[] = {
     { "PacketType",    0, 0, 4,  Fmt::DEC },
     { "RSVBits1",      0, 4, 8,  Fmt::HEX4 },
@@ -799,8 +810,8 @@ static const FieldSpec kSingleHopHeaderSpec[] = {
 };
 static const int kSingleHopHeaderSpecN = int(sizeof(kSingleHopHeaderSpec)/sizeof(kSingleHopHeaderSpec[0]));
 
-// ── 无线发现列表信息单元内部字段(表215 类型 0-3) ──
-// 站点属性信息(表217,固定 14B):CCO MAC/代理TEI/角色/层级/RF跳数/上下行接收率/最小接收率/发现周期/老化周期
+// ── 无线发现列表信息单元内部字段(BPLC-2 表215 类型 0-3) ──
+// 站点属性信息(BPLC-2 表217,固定 14B):CCO MAC/代理TEI/角色/层级/RF跳数/上下行接收率/最小接收率/发现周期/老化周期
 static const FieldSpec kRfStaAttrSpec[] = {
     { "CCOMACAddr",     0, 0, 48, Fmt::MAC },
     { "ProxyTEI",       6, 0, 12, Fmt::DEC },
@@ -1108,7 +1119,7 @@ static void set_msdu_type_text(QVector<MsduFieldNode>& nodes, const QString& tex
 }
 
 
-/// 停上电事件上报体字段(规约 §9.6.3,表340/341;相对 APP Data 起点)
+/// 停上电事件上报体字段(BPLC-2 §9.6.3 表340/341;相对 APP Data 起点)
 static const FieldSpec kPowerEventBitmapSpec[] = {
     { "EventType", 0, 0, 8, Fmt::DEC },
     { "StartTEI",  1, 0, 16, Fmt::DEC },
@@ -1191,6 +1202,15 @@ static void parse_power_on_off(MsduInfo& out, const QByteArray& app, int rel_bas
     add_fields(pg.children, body, 0, kPowerEventAddrHeadSpec, kPowerEventAddrHeadSpecN,
                rel_base + 12);
     translate_enum_i18n(pg.children, "EventType", kPowerEventTypeZh, 5);
+    const int fit = (int(body.size()) - 3) / 7;
+    if (meter_count > fit) {   // 电表个数大于体内完整表项数:标红,只解完整表项
+        for (auto& n : pg.children) {
+            if (!n.name.startsWith(QLatin1String("MeterCount"))) continue;
+            n.value = trl::L("%1 - 非法:电表个数 %1 大于实际 %2 [FAIL]").arg(meter_count).arg(fit);
+            n.severity = 3;
+            break;
+        }
+    }
     for (int i = 0; i < meter_count; ++i) {
         const int off = 3 + 7 * i;
         if (off + 7 > body.size()) break;   // 尾部截断:只解完整的表项
@@ -1214,9 +1234,15 @@ static void parse_power_on_off(MsduInfo& out, const QByteArray& app, int rel_bas
 }
 
 static void parse_app(MsduInfo& out, const QByteArray& app, int rel_base, quint16 msdu_type) {
-    if (app.size() < 12) { out.summary = trl::L("应用报文(截断)"); return; }
+    if (app.size() < 12) {
+        // 通道控制信息 4B + 业务报文头 8B 不全:标红(整行判据按应用层子树 severity)
+        out.summary = trl::L("应用报文(截断)");
+        nw_app_sdu::short_header(out.tree, app, rel_base);
+        return;
+    }
     // 通道控制信息(表1,4B):报文端口号 + 报文标识符 + 保留
     MsduFieldNode& cci = group(out.tree, QStringLiteral("Channel Control Info [4B]"));
+    const int cci_idx = int(out.tree.size()) - 1;
     cci.rel_start = rel_base; cci.rel_len = 4;
     add_fields(cci.children, app, 0, kChannelCtrlInfoSpec, kChannelCtrlInfoSpecN, rel_base);
     const quint8  port_num    = (quint8)get_bits(app, 0, 0, 8);
@@ -1232,8 +1258,9 @@ static void parse_app(MsduInfo& out, const QByteArray& app, int rel_base, quint1
         else if (n.name.startsWith(QLatin1String("PacketID")) && !pid_name.isEmpty())
             n.value = QStringLiteral("0x%1 - %2").arg(packet_id, 4, 16, QChar('0')).arg(pid_name);
     }
-    // 业务报文头(表2,8B):控制域 + 业务标识 + 应用版本号 + 帧序号 + 帧长
+    // 业务报文头(BPLC-2 表273,8B):控制域 + 业务标识 + 应用版本号 + 帧序号 + 帧长
     MsduFieldNode& bh = group(out.tree, QStringLiteral("Business Header [8B]"));
+    const int bh_idx = int(out.tree.size()) - 1;
     bh.rel_start = rel_base + 4; bh.rel_len = 8;
     add_fields(bh.children, app, 4, kBusinessHeaderSpec, kBusinessHeaderSpecN, rel_base);
     // 帧类型域 + 控制域标志位 + 业务标识值解释(表4/5/6/7/8/9)
@@ -1273,11 +1300,17 @@ static void parse_app(MsduInfo& out, const QByteArray& app, int rel_base, quint1
     out.summary = trl::L("应用层报文 (%1)").arg(bid_disp);
     // 业务数据单元(业务报文头之后,含业务扩展域)统一以"APP Data"字段展示
     append_payload_hex(out, app, 12, -1, QStringLiteral("APP Data"), rel_base);
-    // 停上电事件上报(表9 主动上报:0x13 端口 + BID 0x01;规约 §9.6.3):体从 APP Data 起,
-    // 位图/地址两种格式都解,产 TopoEvent 进拓扑;其余应用帧不解体。
+    // 报文头固定取值核对(端口号/报文标识符/保留位/应用版本号/表9 组合),不符只告警
+    nw_app_sdu::check_header(out.tree, cci_idx, bh_idx, app, !bid_name.isEmpty());
+    // ── 业务报文头之后:帧长校验、业务扩展域、透传业务数据单元 / 其他业务电表帧(common/nw_app_sdu.h) ──
+    const int biz_end = nw_app_sdu::parse_region(out.tree, bh_idx, app, rel_base, port_num,
+                                                 static_cast<int>(packet_type), business_id,
+                                                 out.trans_direction_flag, get_bits(app, 5, 4, 1) != 0);
+    // 停上电事件上报(表9 主动上报:0x13 端口 + BID 0x01;BPLC-2 §9.6.3):体限定在帧长声明的业务报文域内
+    // (不含业务扩展域);帧长非法或扩展域定位失败不解体、不产拓扑事件。位图/地址两种格式都解。
     if (port_num == 0x13 && packet_type == NW_2021_PacketType::EventReport
-        && business_id == static_cast<quint8>(NW_2021_EventReportBid::PowerOnOff))
-        parse_power_on_off(out, app, rel_base);
+        && business_id == static_cast<quint8>(NW_2021_EventReportBid::PowerOnOff) && biz_end > 12)
+        parse_power_on_off(out, app.left(biz_end), rel_base);
 }
 
 
@@ -1383,7 +1416,7 @@ static bool mme_body_complete(const QByteArray& mme, NW_2021_MMeType type) {
     case NW_2021_MMeType::MME_SUCCESSRATEREPORT:
         return has_items(10, int(get_bits(mme, 8, 0, 16)), 4);
     case NW_2021_MMeType::MME_ZEROCROSSNTBREPORT: {
-        // 表87/88 布局:上报数量(mme 字节 8,含基准 NTB)在固定体(14B)之后,
+        // 过零 NTB 上报(BPLC-2 表208/表209)布局:上报数量(mme 字节 8,含基准 NTB)在固定体(14B)之后,
         // 差值数量为数量-1,自 mme 字节 14 起按 12 位紧凑打包
         const int count = int(get_bits(mme, 8, 0, 8));
         const int diffs = count > 0 ? count - 1 : 0;
@@ -2298,7 +2331,7 @@ MsduInfo NW_2021_MsduParser::parse(const QByteArray& body) {
         }
         case NW_2021_MMeType::MME_ZEROCROSSNTBREPORT: {
             add_fields(out.tree, mme, 6, kMMeZeroCrossNTBReportSpec, kMMeZeroCrossNTBReportSpecN, mme_rel_base);
-            // 过零 NTB 差值列表(表88:自消息体 byte 8 起按 12bit 紧凑排列;
+            // 过零 NTB 差值列表(BPLC-2 表209:自消息体 byte 8 起按 12bit 紧凑排列;
             // 上报数量含基准 NTB 在内,差值个数 = 上报数量 - 1)
             if (mme.size() >= 14) {
                 const int total = (int)get_bits(mme, 8, 0, 8);

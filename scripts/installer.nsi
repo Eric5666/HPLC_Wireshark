@@ -104,7 +104,7 @@ Section "$(SEC_MAIN_NAME)" SEC_MAIN
   ; 另注: NSIS 的 File 指令**不支持 "source destination" 双参数**(第二个参数会被当 source),
   ; 且省略 destination 时 destination = source 的**文件名**(不含目录) —— 会把 PDF 装到安装根目录。
   ; 故用 /oname=<目标路径> 单文件形式(注意 /oname 后的值**不能加引号**, 否则引号会被当名字的一部分)。
-  ; 纵深防御: 打包脚本已按**白名单**只拷 13 个文件(见 scripts/package.sh / package_ci.sh),
+  ; 纵深防御: 打包脚本已按**白名单**只拷 12 个分发件 + 2 份 PDF(见 scripts/package.sh / package_ci.sh),
   ; 但万一有人把拷贝逻辑改回 cp -r 整目录, 这里的 /x 是最后一道闸 —— 开发期回归样本与调试产物
   ; (pcap/bin/txt/生成器/DESIGN.md/test_2026)绝不能进安装包。
   ; (NSIS 安装器自身的 $PLUGINSDIR/ 资源不在 ${SRC} 下, 不会被这里影响)

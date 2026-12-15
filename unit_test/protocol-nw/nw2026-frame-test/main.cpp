@@ -81,6 +81,7 @@ int main(int argc, char** argv) {
         dump_fields(s.tree, 0, stderr);
         // Display tree (what the UI field pane shows), SOF section included.
         PacketEntry e;
+        e.accepted = r.accept;   // 拒收帧在显示树中会追加原文 hex 节点,此处如实回填
         e.mpdu = r.mpdu;
         e.msdu = r.msdu;
         e.msdu_body = r.msdu_body;

@@ -207,7 +207,7 @@ cd usr/bin
   系统库不随包,由系统提供;需 glibc 不低于构建机版本,即 Ubuntu 24.04 / glibc 2.39
   或更新的发行版;例外:\`libgpg-error.so.0\` 留在包里,精简系统也能直接启动)
 - \`usr/share/bplc_sta_monitor/wireshark_support_plugins/\` — Wireshark 解析插件
-  (\`packet-*.lua\` 与 \`hplc_meter_frame.lua\` 一起放 Wireshark 插件目录,\`bplc_serial_extcap.py\` 为 extcap 抓包接口)
+  (\`packet-*.lua\` 与 \`hplc_meter_frame.lua\`、\`hplc_nw_app.lua\` 一起放 Wireshark 插件目录,\`bplc_serial_extcap.py\` 为 extcap 抓包接口)
 - \`tools/frame_wrap/\` — 原始报文 → 0x3C/0x3E 封装 txt GUI 工具
   (Linux 用 \`./tools/frame_wrap/frame_wrap.sh\` 启动,需 python3 + tkinter)
 - \`docs/\` — 用户手册(中英文)

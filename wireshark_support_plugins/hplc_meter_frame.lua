@@ -1,10 +1,10 @@
 --[[
     hplc_meter_frame.lua
-    电表/采集类规约帧识别、校验与字段树(packet-gw_2022.lua / packet-gw_2026.lua 共用)
+    电表/采集类规约帧识别、校验与字段树(packet-gw_2022.lua / packet-gw_2026.lua / packet-nw_2021.lua / packet-nw_2026.lua 共用)
     与 C++ src/protocol/common/meter_frame.h + meter_frame_tree.h 逐字段同口径。
 
-    不是独立 dissector:由 packet-gw_2022.lua / packet-gw_2026.lua 从同一目录 dofile 加载,
-    结果缓存在 _G.HPLC_METER_FRAME(两个插件共用一份,不重复加载)。本文件必须与插件放在同一目录;
+    不是独立 dissector:由 packet-gw_2022.lua / packet-gw_2026.lua / packet-nw_2021.lua / packet-nw_2026.lua
+    从同一目录 dofile 加载,结果缓存在 _G.HPLC_METER_FRAME(各插件共用一份,不重复加载)。本文件必须与插件放在同一目录;
     缺失时插件仍可加载,转发数据只显示 hex 并给出错误节点。
 
     API(字节访问 u8 = function(off) 返回 0-255,越界返回 0;偏移均为相对载荷起点的下标):

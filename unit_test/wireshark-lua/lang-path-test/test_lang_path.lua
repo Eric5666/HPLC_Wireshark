@@ -206,10 +206,12 @@ end
 
 -- ---------- 公共模块 hplc_meter_frame.lua:随插件分发、按插件所在目录加载、缺失时插件仍可加载 ----------
 print("== 公共模块 hplc_meter_frame.lua")
-local GW_PLUGINS = { "packet-gw_2022.lua", "packet-gw_2026.lua" }
-local function load_isolated(path)
+-- 使用公共模块的插件(GW 转发数据 + NW 应用层载荷内嵌电表帧)
+local MF_PLUGINS = { "packet-gw_2022.lua", "packet-gw_2026.lua", "packet-nw_2021.lua", "packet-nw_2026.lua" }
+local function load_isolated(path, preset)
     local G = {}
     for k, v in pairs(_G) do G[k] = v end
+    for k, v in pairs(preset or {}) do G[k] = v end
     G._G = G
     G.os = setmetatable({ getenv = function() return nil end }, { __index = os })
     G.io = setmetatable({ popen = function() return nil end }, { __index = io })
@@ -235,7 +237,7 @@ do
     print(string.format("  %s %-20s %s", msg and "FAIL" or "PASS", "hplc_meter_frame.lua", msg or "API_VERSION=1"))
     if msg then fails = fails + 1 end
 end
-for _, p in ipairs(GW_PLUGINS) do
+for _, p in ipairs(MF_PLUGINS) do
     total = total + 1
     local G, err = load_isolated(PLUGIN_DIR .. "/" .. p)
     local msg = err
@@ -247,7 +249,7 @@ end
 local tmpd = os.tmpname()
 os.remove(tmpd)
 local mk = os.execute('mkdir "' .. tmpd .. '"')
-for _, p in ipairs(GW_PLUGINS) do
+for _, p in ipairs(MF_PLUGINS) do
     total = total + 1
     local msg
     local src = real_open(PLUGIN_DIR .. "/" .. p, "rb")
@@ -266,6 +268,69 @@ for _, p in ipairs(GW_PLUGINS) do
     if msg then fails = fails + 1 end
 end
 os.remove(tmpd)
+
+-- ---------- 南网应用层公共模块 hplc_nw_app.lua:同目录加载、缺失时 NW 插件仍可加载 ----------
+print("== 公共模块 hplc_nw_app.lua")
+local APP_PLUGINS = { "packet-nw_2021.lua", "packet-nw_2026.lua" }
+do
+    total = total + 1
+    local ok, m = pcall(dofile, PLUGIN_DIR .. "/hplc_nw_app.lua")
+    local msg
+    if not ok then msg = "dofile 失败: " .. tostring(m)
+    elseif type(m) ~= "table" or m.API_VERSION ~= 2 or type(m.new) ~= "function" then
+        msg = "未返回 API_VERSION=2 且带 new 的模块表"
+    end
+    print(string.format("  %s %-20s %s", msg and "FAIL" or "PASS", "hplc_nw_app.lua", msg or "API_VERSION=2"))
+    if msg then fails = fails + 1 end
+end
+for _, p in ipairs(APP_PLUGINS) do
+    total = total + 1
+    local G, err = load_isolated(PLUGIN_DIR .. "/" .. p)
+    local msg = err
+    if G and type(rawget(G, "HPLC_NW_APP")) ~= "table" then msg = "未从插件所在目录加载 hplc_nw_app.lua" end
+    print(string.format("  %s %-20s %s", msg and "FAIL" or "PASS", p, msg or "同目录加载 hplc_nw_app.lua"))
+    if msg then fails = fails + 1 end
+end
+-- _G 里残留旧版/残缺模块(API_VERSION 不符或缺函数):插件不得复用缓存,须从同目录重新加载
+for _, p in ipairs(APP_PLUGINS) do
+    total = total + 1
+    local stale = {
+        HPLC_NW_APP = { API_VERSION = 1, new = function() return {} end },
+        HPLC_METER_FRAME = { API_VERSION = 1 },
+    }
+    local G, err = load_isolated(PLUGIN_DIR .. "/" .. p, stale)
+    local msg = err
+    if G then
+        local a, m = rawget(G, "HPLC_NW_APP"), rawget(G, "HPLC_METER_FRAME")
+        if type(a) ~= "table" or a.API_VERSION ~= 2 then msg = "复用了旧版 hplc_nw_app 缓存"
+        elseif type(m) ~= "table" or type(m.decode) ~= "function" then msg = "复用了残缺 hplc_meter_frame 缓存"
+        end
+    end
+    print(string.format("  %s %-20s %s", msg and "FAIL" or "PASS", p, msg or "旧版/残缺缓存不复用,同目录重新加载"))
+    if msg then fails = fails + 1 end
+end
+local tmpd2 = os.tmpname()
+os.remove(tmpd2)
+local mk2 = os.execute('mkdir "' .. tmpd2 .. '"')
+for _, p in ipairs(APP_PLUGINS) do
+    total = total + 1
+    local msg
+    local src = real_open(PLUGIN_DIR .. "/" .. p, "rb")
+    local dst = (mk2 == true or mk2 == 0) and real_open(tmpd2 .. "/" .. p, "wb") or nil
+    if not src or not dst then
+        msg = "无法复制插件到临时目录 " .. tmpd2
+    else
+        dst:write(src:read("*a")); dst:close(); src:close()
+        local G, err = load_isolated(tmpd2 .. "/" .. p)
+        if not G then msg = err
+        elseif rawget(G, "HPLC_NW_APP") ~= nil then msg = "缺失 hplc_nw_app.lua 时不应加载到模块"
+        end
+        os.remove(tmpd2 .. "/" .. p)
+    end
+    print(string.format("  %s %-20s %s", msg and "FAIL" or "PASS", p, msg or "缺少 hplc_nw_app.lua 仍可加载"))
+    if msg then fails = fails + 1 end
+end
+os.remove(tmpd2)
 
 -- 防止 stub 环境泄漏到宿主
 assert(os.getenv == real_getenv and io.open == real_open and io.popen == real_popen and package.config == real_config)

@@ -542,6 +542,7 @@ MsduInfo NW_2021_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
                             .arg(bpcs_ok ? QStringLiteral("OK") : QStringLiteral("FAIL"));
         crc.rel_start = gb.size() - 5;
         crc.rel_len   = 4;
+        if (!bpcs_ok) crc.severity = 3;   // 校验失败字段标红(与应用层单轨口径一致:按 severity 判)
         root.children.append(crc);
     }
     // 保留字节(1B)
@@ -570,6 +571,7 @@ MsduInfo NW_2021_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
                             .arg(ok24 ? QStringLiteral("OK") : QStringLiteral("FAIL"));
         pbc.rel_start = pbsize - 3;  // 相对载荷区起点(blk = payload+16)
         pbc.rel_len   = 3;
+        if (!ok24) pbc.severity = 3;
         root.children.append(pbc);
     }
 
