@@ -140,6 +140,13 @@ void ProtocolTree::show_packet(const PacketEntry& e) {
         root->setText(1, e.reason);
         addTopLevelItem(root);
         tree_add_item(root, "Reason", e.reason);
+        // 拒收帧(FCH CRC24 失败、PB 参数非法等)不按规约解释,但字节保持可见、可高亮联动:
+        // 整帧原文 hex
+        if (!e.raw_bytes.isEmpty()) {
+            tree_add_item(root, QStringLiteral("Frame (raw) [%1B]").arg(e.raw_bytes.size()),
+                          QString::fromLatin1(e.raw_bytes.toHex(' ').toUpper()), 0,
+                          e.raw_bytes.size());
+        }
         return;
     }
 

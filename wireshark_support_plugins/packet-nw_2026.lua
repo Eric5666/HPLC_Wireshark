@@ -1015,6 +1015,7 @@ f.app_reader_start = ProtoField.string("nw_2026.app.reader.start", T("启动标�
 f.app_mf           = ProtoField.string("nw_2026.app.mf",          T("电表帧", "Meter Frame"))
 f.app_mf_item      = ProtoField.string("nw_2026.app.mf.item",     T("电表帧字段", "Meter Frame Field"))
 f.app_ext          = ProtoField.string("nw_2026.app.ext",         T("业务扩展域", "Extended Domain"))
+f.app_trailing     = ProtoField.bytes ("nw_2026.app.trailing",    T("多余字节", "Trailing Bytes"), base.NONE)
 
 
 -- 媒介头 (串口混合采集 USER4/USER5 格式: [phr_mcs][option][channel][isRF], 之后纯 MPDU)
@@ -2366,8 +2367,9 @@ end
 -- 识别/校验/字段树走公共模块 hplc_meter_frame.lua(与本插件同目录,GW 插件共用;
 -- 与 C++ src/protocol/common/nw_meter_frame.h → meter_frame.h / meter_frame_tree.h 同口径)。
 -- 期望规约:南网透传类业务数据单元不带规约类型,先自动识别(645/698 须完整校验通过);
--- 识别不出而起始符为 0x68 时,按 645 结构(第 1、8 字节均为 0x68)选 645,否则选 698,
--- 走声明路径逐字段校验,失败字段标红(expert PI_ERROR)并在 Info 列追加一次「电表帧校验失败」。
+-- 只有明确的透传电表入口(forced)在识别不出而起始符为 0x68 时,按 645 结构(第 1、8 字节
+-- 均为 0x68)选 645,否则选 698,走声明路径逐字段校验,失败字段标红(expert PI_ERROR)并在
+-- Info 列追加一次「电表帧校验失败」;其他业务识别不出就保留原文 hex,不标红。
 -- 输出挂在「MeterFrame [N B]: 规约名」分组下。公共模块缺失时插件照常加载,载荷只显示 hex。
 -- 全部函数挂在 nw_mf 表下(主 chunk 局部变量数受 Lua 200 上限约束)。
 -- =========================================================================
@@ -2457,7 +2459,7 @@ function nw_mf.render(tree, nodes, c, problems)
     end
 end
 -- [off, endp) 识别电表帧并挂到 tree;识别不出(不加任何节点)返回 false,由调用方保留原文 hex
-function nw_mf.decode(tree, tvb, off, endp, problems)
+function nw_mf.decode(tree, tvb, off, endp, problems, forced)
     local M = nw_mf.M
     if not M or off >= endp then return false end
     local c = { tvb = tvb, n = tvb:len() }
@@ -2465,7 +2467,7 @@ function nw_mf.decode(tree, tvb, off, endp, problems)
     local kind, _, q = M.detect(u8, off, endp, M.NONE, false, true)
     local want, shown = M.NONE, kind
     if kind == M.NONE then
-        if u8(q) ~= 0x68 then return false end
+        if not forced or u8(q) ~= 0x68 then return false end
         want = M.is645(u8, q, endp) and M.DLT645 or M.DLT698
         shown = want
     end
@@ -2477,8 +2479,8 @@ function nw_mf.decode(tree, tvb, off, endp, problems)
     nw_mf.render(g, kids, c, problems)
     return true
 end
-local function dissect_dl_meter_stream(tree, tvb, off, endp, problems)
-    return nw_mf.decode(tree, tvb, off, endp, problems)
+local function dissect_dl_meter_stream(tree, tvb, off, endp, problems, forced)
+    return nw_mf.decode(tree, tvb, off, endp, problems, forced)
 end
 
 -- 透传类业务数据单元(表12/13/14/16/22/24/25/26/90/91)逐字段解析 + 载荷内 645/698
@@ -2496,10 +2498,17 @@ local function dissect_app_sdu(tree, tvb, region_off, region_end, ptype, bid, di
     local du = tree:add(f.app_sdu, tvb(region_off, region_end - region_off),
                         string.format("[%dB]", region_end - region_off))
     if region_end - region_off < hdr then
-        du:add(f.app_fwd_rsv, tvb(region_off, region_end - region_off),
-               T("(字段截断)", "(Field Truncated)"))
+        local du_len = region_end - region_off
+        local t = du:add(f.app_fwd_rsv, tvb(region_off, du_len),
+            T(string.format("非法:业务数据单元仅 %d B,不足头长 %d B(帧截断) [FAIL]", du_len, hdr),
+              string.format("Illegal: service data unit only %d B, header needs %d B (truncated) [FAIL]", du_len, hdr)))
+        t:add_expert_info(PI_MALFORMED, PI_ERROR, T("业务数据单元头不完整", "Service data unit header truncated"))
+        problems[#problems + 1] = T("长度非法", "Len FAIL")
         return
     end
+    -- 明确的透传电表入口:数据透传至设备、并发抄读、透传至模块且业务代码 = 0x00(透传 645 报文)
+    local code = (ptype == 1 and bid == 0x01) and tvb(region_off + 13, 1):uint() or 0xFF
+    local forced = ptype == 1 and (bid == 0x00 or bid == 0x02 or (bid == 0x01 and code == 0x00))
     if ptype == 4 and bid == 0x00 then
         -- 表90 抄控器-CCO 协议: 协议类型+序号+报文长度
         du:add(f.app_reader_pt, tvb(region_off, 1), string.format("0x%02X", tvb(region_off, 1):uint()))
@@ -2530,7 +2539,6 @@ local function dissect_app_sdu(tree, tvb, region_off, region_end, ptype, bid, di
                 du:add(f.app_fwd_rsv, tvb(region_off + 13, 2), hex_txt(tvb, region_off + 13, 2))
             end
         elseif ptype == 1 and bid == 0x01 then
-            local code = tvb(region_off + 13, 1):uint()
             du:add(f.app_fwd_rsv, tvb(region_off + 12, 1), string.format("0x%02X", tvb(region_off + 12, 1):uint()))
             du:add(f.app_biz_code, tvb(region_off + 13, 1),
                    string.format("0x%02X - %s", code, biz_code_name(code)))
@@ -2559,18 +2567,28 @@ local function dissect_app_sdu(tree, tvb, region_off, region_end, ptype, bid, di
             T("声明长度大于实际可用", "Declared length exceeds actual data"))
         problems[#problems + 1] = T("长度非法", "Len FAIL")
     end
+    -- 声明长度即内容边界:声明 < 可用 ⇒ 其后字节不进内容解析,以「多余字节」原文展示
+    local c_end = c_off + math.min(declared, math.max(c_avail, 0))
+    local c_len = c_end - c_off
+    local function add_trailing()
+        if c_end < region_end then du:add(f.app_trailing, tvb(c_end, region_end - c_end)) end
+    end
     if ptype == 1 and bid == 0x02 then
         -- 报文列表对象(表23): 报文条数 + n×[16b(低 12 位=报文长度)+报文内容]
-        local obj = du:add(f.app_list, tvb(c_off, math.max(c_avail, 0)),
-                           string.format("[%dB]", math.max(c_avail, 0)))
-        if c_avail < 1 then return end
+        local obj
+        if c_len > 0 then
+            obj = du:add(f.app_list, tvb(c_off, c_len), string.format("[%dB]", c_len))
+        else
+            obj = du:add(f.app_list, "[0B]")   -- 零长:不带字节范围(零长范围在块视图会抛错)
+        end
+        if c_len < 1 then add_trailing() return end
         local cnt = tvb(c_off, 1):uint()
         obj:add(f.app_msg_cnt, tvb(c_off, 1), string.format("%d", cnt))
         local p = c_off + 1
         for _ = 1, cnt do
-            if p + 2 > region_end then break end
+            if p + 2 > c_end then break end
             local elen = band(tvb(p, 1):uint() + tvb(p + 1, 1):uint() * 256, 0x0FFF)
-            local d_avail = region_end - (p + 2)
+            local d_avail = c_end - (p + 2)
             local show = math.min(elen, math.max(d_avail, 0))
             local ent = obj:add(f.app_msg_len, tvb(p, 2), string.format("%d", elen))
             if elen > d_avail then
@@ -2578,19 +2596,25 @@ local function dissect_app_sdu(tree, tvb, region_off, region_end, ptype, bid, di
                 ent:add_expert_info(PI_MALFORMED, PI_ERROR,
                     T("报文长度大于实际可用", "Message length exceeds actual data"))
                 problems[#problems + 1] = T("报文长度非法", "MsgLen FAIL")
+            elseif elen == 0 then
+                ent:append_text(T(" - 非法:报文长度为 0 [FAIL]", " - Illegal: message length is 0 [FAIL]"))
+                ent:add_expert_info(PI_MALFORMED, PI_ERROR, T("报文长度为 0", "Message length is 0"))
+                problems[#problems + 1] = T("报文长度非法", "MsgLen FAIL")
             end
             if show > 0 then
-                if not dissect_dl_meter_stream(ent, tvb, p + 2, p + 2 + show, problems) then
+                if not dissect_dl_meter_stream(ent, tvb, p + 2, p + 2 + show, problems, true) then
                     ent:add(f.app_msg_data, tvb(p + 2, show))
                 end
             end
             p = p + 2 + show
         end
+        add_trailing()
         return
     end
-    if c_avail > 0 and not dissect_dl_meter_stream(du, tvb, c_off, region_end, problems) then
-        du:add(f.app_msg_data, tvb(c_off, c_avail))
+    if c_len > 0 and not dissect_dl_meter_stream(du, tvb, c_off, c_end, problems, forced) then
+        du:add(f.app_msg_data, tvb(c_off, c_len))
     end
+    add_trailing()
 end
 
 -- =========================================================================
@@ -2643,27 +2667,32 @@ local function dissect_app(tvb, tree, pinfo, no_info)
     if pkt_len > 0 and pkt_len < payload_avail then region_end = 12 + pkt_len end
     local ext_flag = read_bits(tvb, 5 * 8 + 4, 1)
     if ext_flag == 1 and pkt_len > 0 and pkt_len <= payload_avail then
-        for v = 0, math.min(255, pkt_len - 1) do
+        -- 长度字节值 = 厂家编码 2B + 扩展数据区 ⇒ 值 >= 2
+        local located = false
+        for v = 2, math.min(255, pkt_len - 1) do
             local pos = 12 + pkt_len - 1 - v
             if pos < 12 then break end
             if tvb(pos, 1):uint() == v then
-                if v >= 2 then
-                    tree:add(f.app_ext, tvb(pos, v + 1), hex_txt(tvb, pos, v + 1))
-                end
+                tree:add(f.app_ext, tvb(pos, v + 1), hex_txt(tvb, pos, v + 1))
                 region_end = pos
+                located = true
                 break
             end
+        end
+        if not located then
+            tree:add(f.app_ext, T("未定位:尾部无匹配的扩展域长度字节,按业务报文域整段处理",
+                                  "Not located: no matching length byte at tail, whole region treated as business data"))
         end
     end
     -- 透传家族: 业务数据单元逐字段 + 载荷内 645/698; 其他业务: APP Data 起点嗅探
     local dir = band(tvb(5, 1):uint(), 0x80) / 128
     local fwd = (packet_type == 1 and ((port == 0x11 and (bid == 0x00 or bid == 0x02))
                     or (port == 0x13 and (bid == 0x01 or bid == 0x03))))
-             or (packet_type == 4 and (bid == 0x00 or bid == 0x01))
+             or (packet_type == 4 and port == 0x11 and (bid == 0x00 or bid == 0x01))
     if fwd and region_end > 12 then
         dissect_app_sdu(tree, tvb, 12, region_end, packet_type, bid, dir, problems)
     elseif region_end > 12 then
-        dissect_dl_meter_stream(tree, tvb, 12, region_end, problems)
+        dissect_dl_meter_stream(tree, tvb, 12, region_end, problems, false)
     end
     -- 子帧摘要(C++ cm.summary 格式: 应用报文 类型 (BID=0xXX 释义)), 供聚合帧收集
     local pt_name = app_packet_type_vals[packet_type] or string.format("0x%X", packet_type)
@@ -2797,7 +2826,7 @@ local function dissect_mac_frame(tvb, tree, pinfo, snid, sof_src_tei, no_info)
             return
         end
         -- G1 MSDU CRC32 预判: 失败 → 不做字段解释, 整段原文 hex + ICV 证据
-        -- (与 Qt msdu_crc_gate 降级口径一致; 用户 2026-12 策略)
+        -- (与 Qt msdu_crc_gate 降级口径一致)
         local icv_present, icv_fail = false, false
         local icv_off, icv_rx_v, icv_calc_v = 0, 0, 0
         if msdu_len > 0 and 4 + msdu_len + 4 <= tvb:len() then
@@ -3007,7 +3036,7 @@ local function dissect_mac_frame(tvb, tree, pinfo, snid, sof_src_tei, no_info)
     local msdu_len = read_bits(tvb, 16, 16)
     local hdr_len = (head_flag == 0) and 32 or 12
     -- G1 MSDU CRC32 预判: 失败 → 不做字段解释(也不产出 TEI/MAC 学习与 Info 修饰),
-    -- 整段原文 hex + ICV 证据(与 Qt msdu_crc_gate 降级口径一致; 用户 2026-12 策略)
+    -- 整段原文 hex + ICV 证据(与 Qt msdu_crc_gate 降级口径一致)
     local icv_present, icv_fail = false, false
     local icv_off, icv_rx_v, icv_calc_v = 0, 0, 0
     if msdu_len > 0 and hdr_len + msdu_len + 4 <= tvb:len() then
@@ -3355,7 +3384,7 @@ nw.fields = {
     f.app_fwd_len, f.app_biz_code, f.app_intv, f.app_cfg, f.app_resp_state,
     f.app_list_len, f.app_list, f.app_msg_cnt, f.app_msg_len, f.app_msg_data,
     f.app_reader_pt, f.app_reader_seq, f.app_reader_baud, f.app_reader_start,
-    f.app_mf, f.app_mf_item, f.app_ext,
+    f.app_mf, f.app_mf_item, f.app_ext, f.app_trailing,
     f.media_phr_mcs, f.media_option, f.media_channel, f.media_is_rf,
     f.col_orig_dst, f.col_orig_src,
     f.bmp_byte,
@@ -3524,7 +3553,7 @@ function nw.dissector(tvb, pinfo, tree)
     fc_tree:add(f.fc_fccs_calc, tvb(13, 3), fccs_calc)
     fc_tree:add(f.fc_fccs_ok, tvb(13, 1), fccs_calc == fccs_rx)
     -- G5 拒收: FCH CRC24 失败 → 载荷不可按规约解释(FCH 字段照常呈现),
-    -- 剩余载荷原文 hex(与 Qt accept=false 拒收口径一致; 用户 2026-12 策略)
+    -- 剩余载荷原文 hex(与 Qt accept=false 拒收口径一致)
     if fccs_calc ~= fccs_rx then
         if tvb:len() > 16 then
             root:add(f.frame_raw, tvb(16, tvb:len() - 16)):append_text(

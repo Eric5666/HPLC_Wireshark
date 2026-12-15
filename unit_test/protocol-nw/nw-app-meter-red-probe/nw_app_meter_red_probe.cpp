@@ -4,8 +4,11 @@
 ///     输出挂在「MeterFrame [N B]」分组下,值为识别出的规约名;失败字段 severity = 3。
 ///   - 整行标红由 frame_crc_red() → app_check_failed_scan() 决定:MeterFrame 分组内有
 ///     severity >= 3 字段即红。分组名或标红方式一改,本探针的「应红」用例会失败。
-///   - 期望规约:先自动识别(645/698 完整校验通过);识别不出而起始符为 0x68 时按 645 结构
-///     (第 1、8 字节均为 0x68)选 645,否则选 698,逐字段校验。
+///   - 期望规约:先自动识别(645/698 完整校验通过);只有明确的透传电表入口(数据透传至设备、
+///     并发抄读、透传至模块且业务代码 0x00)在识别不出而起始符为 0x68 时按 645 结构
+///     (第 1、8 字节均为 0x68)选 645,否则选 698,逐字段校验;其他业务识别不出不建树、不标红(H1-H3)。
+///   - 结构用例(H 组):声明长度作内容边界(其后字节为 TrailingBytes)、零长列表、报文长度 0、
+///     业务扩展域定位(长度字节值 >= 2,定位失败标注)、业务数据单元头不足。
 ///     698 地址第 3 字节为 0x68 的合法帧须识别为 698(G1)。
 ///   - 698 L bit14 置位按千字节换算(公共模块口径);换算后超出本载荷 ⇒ 长度域 L 与实际不符,标红(G2)。
 ///   - 每个用例分别在中文与英文显示下各跑一遍,NW_2021 与 NW_2026 解析器各跑一遍。
@@ -98,6 +101,47 @@ static const Case kCases[] = {
       true, "DL/T 698.45" },
 };
 
+/// 结构用例:载荷与 test/lua-smoke/app_smoke.lua H 组同源
+struct StructCase {
+    const char* name;
+    const char* hex;
+    bool red;             ///< 期望整行标红
+    bool meter;           ///< 期望存在 MeterFrame 分组
+    const char* node;     ///< 期望存在的节点名前缀(nullptr = 不查)
+};
+static const StructCase kStructCases[] = {
+    { "H1 命令帧 68H 坏帧不嗅探不标红",
+      "11010100020005010100100068123456789012681104333334336916",
+      false, false, nullptr },
+    { "H2 透传至模块 BizCode=0x01 坏帧不标红",
+      "1301010001000101010020000000000000001122334455660001100068123456789012681104333334336916",
+      false, false, nullptr },
+    { "H3 抄控器协议端口非 0x11 不按透传",
+      "1301010004000001010014000007100068123456789012681104333334336916",
+      false, false, nullptr },
+    { "H4 转发长度小于可用 余字节不解析",
+      "110101000100000101002200000000000000112233445566050010006812345678901268110433333433681668AA",
+      false, true, "TrailingBytes" },
+    { "H5 转发长度为 0 不解析内容",
+      "1101010001000001010020000000000000001122334455660500000068123456789012681104333334336916",
+      false, false, "TrailingBytes" },
+    { "H6 并发抄读列表长度 0",
+      "110101000100020101001200000000000000112233445566000A05000000",
+      false, false, "ListLen" },
+    { "H7 报文长度为 0 标非法",
+      "110101000100020101001500000000000000112233445566000A05000300010000",
+      true, false, "MsgLen" },
+    { "H8 扩展域末字节 00 不误切",
+      "110101000110000101002100000000000000112233445566050010006812345678901268110433333433681600",
+      false, true, "TrailingBytes" },
+    { "H9 扩展域定位",
+      "110101000110000101002300000000000000112233445566050010006812345678901268110433333433681602AABB",
+      false, true, "Ext Domain [" },
+    { "H10 业务数据单元头不足",
+      "1101010001000001010008000000000000001122",
+      true, false, "FwdLen" },
+};
+
 static bool g_dump = false;   ///< --dump:打印每例 MeterFrame 子树(排查用)
 static void dump(const QVector<MsduFieldNode>& nodes, int depth) {
     for (const MsduFieldNode& n : nodes) {
@@ -132,6 +176,20 @@ static void run_all(const char* tag, bool en) {
         }
         check(app_check_failed_scan(m.tree) == c.red, p + (c.red ? "应用层判据为红" : "应用层判据不红"));
         check(row_red(m) == c.red, p + (c.red ? "整行标红" : "整行不标红"));
+    }
+    for (const StructCase& c : kStructCases) {
+        const QByteArray app = QByteArray::fromHex(c.hex);
+        const MsduInfo m = Parser::parse(make_body(app));
+        const QString p = QStringLiteral("[%1/%2] %3: ").arg(tag, lang, QString::fromUtf8(c.name));
+        const MsduFieldNode* crc = find_node(m.tree, QStringLiteral("MSDU CRC32"));
+        check(crc && crc->value.contains(QLatin1String("OK")), p + "MSDU CRC32 OK(隔离应用层判据)");
+        const bool meter = find_node(m.tree, QStringLiteral("MeterFrame")) != nullptr;
+        check(meter == c.meter, p + (c.meter ? "存在 MeterFrame 分组" : "无 MeterFrame 分组"));
+        if (c.node)
+            check(find_node(m.tree, QString::fromUtf8(c.node)) != nullptr,
+                  p + "存在节点 " + QString::fromUtf8(c.node));
+        check(row_red(m) == c.red, p + (c.red ? "整行标红" : "整行不标红"));
+        if (g_dump) dump(m.tree, 1);
     }
 }
 

@@ -170,7 +170,7 @@ inline bool app_check_failed_scan(const QVector<MsduFieldNode>& nodes) {
              || n.name.startsWith(QLatin1String("FwdLen"))
              || n.name.startsWith(QLatin1String("MsgLen"))
              || n.name.startsWith(QLatin1String("ListLen")))
-            && n.value.contains(QLatin1String("FAIL")))
+            && (n.severity >= 3 || n.value.contains(QLatin1String("FAIL"))))
             return true;
         if (n.name.startsWith(QLatin1String("MeterFrame")) && app_subtree_has_error(n.children))
             return true;
@@ -183,7 +183,7 @@ inline bool app_check_failed_scan(const QVector<MsduFieldNode>& nodes) {
 inline bool beacon_pb_crc_failed(const QVector<MsduFieldNode>& nodes) {
     for (const MsduFieldNode& n : nodes) {
         if (n.name == QLatin1String("PB CRC24")
-            && n.value.contains(QLatin1String("FAIL"))) return true;
+            && (n.severity >= 3 || n.value.contains(QLatin1String("FAIL")))) return true;
         if (beacon_pb_crc_failed(n.children)) return true;
     }
     return false;

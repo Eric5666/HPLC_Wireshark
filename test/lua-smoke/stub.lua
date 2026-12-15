@@ -91,6 +91,10 @@ function TreeItem:add(field, a, b)
     if type(a) == "string" then
         item.labels[#item.labels + 1] = a
     elseif a ~= nil then
+        -- 与真实 Wireshark 一致:带零长 TvbRange 添加字段会抛错(零长节点须不带范围添加)
+        if type(a) == "table" and a.length == 0 then
+            error("zero-length TvbRange added to tree: " .. tostring(item.name))
+        end
         item.range = a
         if type(b) == "string" then item.labels[#item.labels + 1] = b else item.value = b end
     elseif b ~= nil then

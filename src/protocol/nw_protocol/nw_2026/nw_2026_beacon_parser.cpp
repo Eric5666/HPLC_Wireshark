@@ -266,7 +266,7 @@ MsduInfo NW_2026_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
 
     if (!bpcs_ok) {
         // BPCS(表51 帧载荷校验序列)校验失败:载荷内容不可信(误码/厂家自定义/透传)。
-        // 按「校验失败回退原文 hex」策略(用户 2026-12)整段以原文 hex 呈现并保留
+        // 按「校验失败回退原文 hex」策略整段以原文 hex 呈现并保留
         // 字节级高亮;不再解释固定头/管理条目,也不产出 TEI/MAC 学习。
         // BPCS/保留字节/块尾检查序列仍按位置呈现(见函数尾段)。
         MsduFieldNode hx;

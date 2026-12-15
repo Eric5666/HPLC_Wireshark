@@ -1,6 +1,7 @@
 // wasmoon(真实 Lua 5.4) 运行 harness:由 node -e "require('./harness.js')()" 调用
-//   node -e "require('./harness.js')()"                     → smoke.lua(28 项基线冒烟)
-//   node -e "require('./harness.js')('app_smoke.lua')..."   → 应用层 645/698 校验用例
+//   node -e "require('./harness.js')()"                     → app_smoke.lua(应用层 645/698 校验用例)
+//   node -e "require('./harness.js')('xxx.lua')"            → 指定脚本
+// CI 用原生 Lua 5.4 入口 run.lua(无需 node/wasmoon),本 harness 供无 Lua 环境时使用
 // (直接 node harness.js 会触发 wasmoon 在 Node24 下的 environ_get 断言, -e 入口可稳定绕过)
 const fs = require("fs");
 const path = require("path");
@@ -24,7 +25,7 @@ module.exports = async function (extraLua) {
   const files = [
     path.join(__dirname, "stub.lua"),
     luaPath,
-    path.join(__dirname, extraLua || "smoke.lua"),
+    path.join(__dirname, extraLua || "app_smoke.lua"),
   ];
   // 公共帧模块 hplc_meter_frame.lua:doString 无文件路径,插件按目录 dofile 找不到,
   // 预先放进 _G.HPLC_METER_FRAME(插件优先取该缓存)

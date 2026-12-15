@@ -9,6 +9,7 @@ on:
       - 'tools/**'
       - 'samples/**'
       - 'wireshark_support_plugins/**'
+      - 'test/**'
       - '.github/workflows/**'
       # plugin-autotest-linux 整编主程序(main.cpp / BPLC_STA_Monitor.pro / 3rdparty)
       - 'main.cpp'
@@ -445,7 +446,9 @@ jobs:
           "$BIN"
 
           # 南网应用层内嵌电表帧(公共模块 common/nw_meter_frame.h)整行标红判据:MeterFrame 分组、
-          # 规约识别(含 698 地址字节为 68H)、698 L bit14 千字节换算;nw_2021/nw_2026 × 中/英各一遍
+          # 规约识别(含 698 地址字节为 68H)、698 L bit14 千字节换算;H 组结构用例:非透传入口不强制
+          # 按 645/698 校验、声明长度作内容边界、零长列表、报文长度 0、业务扩展域定位、头不足;
+          # nw_2021/nw_2026 × 中/英各一遍(每遍 91 项,共 364)
           (cd unit_test/protocol-nw/nw-app-meter-red-probe && bash build.sh)
           BIN=unit_test/protocol-nw/nw-app-meter-red-probe/build/nw_app_meter_red_probe/release/nw_app_meter_red_probe
           [ -x "$BIN" ] || BIN=unit_test/protocol-nw/nw-app-meter-red-probe/build/nw_app_meter_red_probe/nw_app_meter_red_probe
@@ -455,7 +458,7 @@ jobs:
             exit 1
           fi
           "$BIN" | tee "$RUNNER_TEMP/nw-app-meter-red.out"
-          grep -qF "RESULT: ALL PASS (216 pass, 0 fail)" "$RUNNER_TEMP/nw-app-meter-red.out"
+          grep -qF "RESULT: ALL PASS (364 pass, 0 fail)" "$RUNNER_TEMP/nw-app-meter-red.out"
 
           # MSDU CRC32 三态门控 + 反转义宽松(方案 A,用户 2026-11)W1-W6:
           # 防止把 0x3D 反转义改回严格后无人察觉(门禁兜底)
@@ -669,6 +672,18 @@ jobs:
           bash unit_test/wireshark-lua/gw2022-app-payload-probe/run.sh | tee "$RUNNER_TEMP/gw2022-app-payload.out"
           test "$(grep -cF "RESULT: ALL PASS (1473/1473 pass)" "$RUNNER_TEMP/gw2022-app-payload.out")" = 2
           grep -qF "GW2022 APP PAYLOAD: ALL PASS (zh+en)" "$RUNNER_TEMP/gw2022-app-payload.out"
+
+      # 南网应用层冒烟(test/lua-smoke,无头桩,英文界面):packet-nw_2026.lua / packet-nw_2021.lua 各一套,
+      # 内嵌 645/698 校验(公共模块 hplc_meter_frame.lua)、表2 帧长/透传长度、并发抄读、抄控器、
+      # H 组结构用例(非透传入口不强制校验、声明长度边界、零长列表不抛错、报文长度 0、扩展域定位、头不足)。
+      # 桩对零长 TvbRange 入树抛错(与真实 Wireshark 一致)。每套 122 项。
+      - name: Wireshark Lua NW app-layer smoke (test/lua-smoke)
+        run: |
+          set -e
+          lua5.4 test/lua-smoke/run.lua nw_2026 app_smoke.lua | tee "$RUNNER_TEMP/nw2026-app-smoke.out"
+          grep -qF "APP SMOKE RESULT: 122 passed, 0 failed" "$RUNNER_TEMP/nw2026-app-smoke.out"
+          lua5.4 test/lua-smoke/run.lua nw_2021 app_smoke_nw2021.lua | tee "$RUNNER_TEMP/nw2021-app-smoke.out"
+          grep -qF "APP SMOKE RESULT: 122 passed, 0 failed" "$RUNNER_TEMP/nw2021-app-smoke.out"
 
   # ---------------------------------------------------------------------------
   # L6 libFuzzer 目标(unit_test/fuzz):帧解析入口 get_bits / PB 组装 / add_fields,

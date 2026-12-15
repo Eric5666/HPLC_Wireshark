@@ -5,9 +5,10 @@
 ///            1. 把南网解析器的节点模型(MsduFieldNode,rel_start = 载荷在 MSDU 帧内起点 + 字节号)适配成
 ///               meter_frame_tree.h 要求的 Ops / Ctx;
 ///            2. 决定期望规约:南网透传类业务数据单元不带规约类型字段,先按自动识别(645/698 须完整校验通过,
-///               其后 DLMS HDLC / wrapper / Modbus);识别不出而起始符为 0x68 时,按 645 结构
-///               (第 1、8 字节均为 0x68)选 DL/T 645,否则选 DL/T 698.45,走声明路径逐字段校验,
-///               使 CS/HCS/FCS 错、长度不符、帧不完整等失败字段标红。
+///               其后 DLMS HDLC / wrapper / Modbus)。只有明确的透传电表入口(forced = true)在识别不出
+///               而起始符为 0x68 时,按 645 结构(第 1、8 字节均为 0x68)选 DL/T 645,否则选 DL/T 698.45,
+///               走声明路径逐字段校验,使 CS/HCS/FCS 错、长度不符、帧不完整等失败字段标红;
+///               其他业务(forced = false)识别不出就不加节点,载荷保留原文 hex,不标红。
 ///          输出挂在一个「MeterFrame [N B]」分组下(值为识别出的规约名)。分组内任一字段 severity = 3
 ///          ⇒ 整行标红(msdu_crc_state.h app_check_failed_scan)。
 ///          Lua 侧同口径:packet-nw_2021.lua / packet-nw_2026.lua 调 hplc_meter_frame.lua 的 M.decode。
@@ -90,8 +91,10 @@ inline bool has_error(const QVector<MsduFieldNode>& nodes) {
 }
 
 /// [off, end) 识别电表帧并挂到 parent 的「MeterFrame [N B]」分组下;app = 应用层载荷,
-/// rel_base = app[0] 在 MSDU 帧内的偏移。识别不出(不加任何节点)返回 false,由调用方保留原文 hex。
-inline bool decode(QVector<MsduFieldNode>& parent, const QByteArray& app, int off, int end, int rel_base) {
+/// rel_base = app[0] 在 MSDU 帧内的偏移;forced 见文件头。识别不出(不加任何节点)返回 false,
+/// 由调用方保留原文 hex。
+inline bool decode(QVector<MsduFieldNode>& parent, const QByteArray& app, int off, int end, int rel_base,
+                   bool forced) {
     using meter_frame::MeterFrameKind;
     if (off < 0 || end > app.size() || off >= end) return false;
     const Ctx c(app, rel_base);
@@ -101,7 +104,7 @@ inline bool decode(QVector<MsduFieldNode>& parent, const QByteArray& app, int of
     MeterFrameKind want = MeterFrameKind::None;
     MeterFrameKind shown = hit.kind;
     if (hit.kind == MeterFrameKind::None) {
-        if (c.u8(hit.start) != 0x68) return false;
+        if (!forced || c.u8(hit.start) != 0x68) return false;
         want = meter_frame::is645(d, c.n, hit.start, end) ? MeterFrameKind::Dlt645 : MeterFrameKind::Dlt698;
         shown = want;
     }

@@ -3,10 +3,10 @@
 #
 # 用法:
 #   bash build.sh                                    # 自动找 Qt / make
-#   QT_ROOT=C:/Qt/6.11.2/mingw_64 bash build.sh      # Windows 指定 Qt
+#   QT_ROOT=C:/Qt/6.11.3/mingw_64 bash build.sh      # Windows 指定 Qt
 #   QT_ROOT=/usr/lib/qt6 bash build.sh               # Linux/CI 指定 Qt
 #
-# Qt 查找顺序: $QT_ROOT → $QT → C:/Qt/6.11.2/mingw_64 → $HOME/qt/6.11.2/gcc_64 → /usr/lib/qt6 → /usr
+# Qt 查找顺序: $QT_ROOT → $QT → C:/Qt/6.11.3/mingw_64 → $HOME/Qt/6.11.3/gcc_64 → C:/Qt/6.11.2/mingw_64 → $HOME/qt/6.11.2/gcc_64 → /usr/lib/qt6 → /usr
 # qmake 查找顺序(发行版命名不同):bin/qmake.exe → bin/qmake → bin/qmake6 → bin/qmake6.exe → bin/qmake-qt6
 set -e
 cd "$(dirname "$0")"
@@ -23,7 +23,7 @@ done
 
 QT="${QT_ROOT:-${QT:-}}"
 if [ -z "$QT" ]; then
-    for cand in "C:/Qt/6.11.2/mingw_64" "$HOME/qt/6.11.2/gcc_64" "/usr/lib/qt6" "/usr"; do
+    for cand in "C:/Qt/6.11.3/mingw_64" "$HOME/Qt/6.11.3/gcc_64" "C:/Qt/6.11.2/mingw_64" "$HOME/qt/6.11.2/gcc_64" "/usr/lib/qt6" "/usr"; do
         if [ -d "$cand/include/QtCore" ]; then QT="$cand"; break; fi
     done
 fi

@@ -207,7 +207,7 @@ static void merge_msdu_learn(MsduInfo& dst, const MsduInfo& cm) {
 }
 
 // MSDU CRC32 FAIL(表6 帧尾 4B)时,msdu_crc_gate 已把字段树降级为「只留 CRC 证据
-// 节点」(用户 2026-11 裁决);按「校验失败回退原文 hex」策略(用户 2026-12)在
+// 节点」;按「校验失败回退原文 hex」策略在
 // 证据节点之外追加原始载荷 hex 节点 —— 字段解释不采信,但字节必须可见且可高亮联动。
 // rel 相对重组体流(r.msdu_body,树层 MsduRawMap 据此换算 raw 高亮)。
 static void append_fail_payload_hex(MsduInfo& msdu, const QByteArray& body) {

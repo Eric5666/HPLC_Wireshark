@@ -118,6 +118,16 @@ local CASES = {
   { name = [[F3 串口转发 表91]], hex = [[1101010004000101010025000000802500000300000019006817004345AAAAAAAAAAAA005B4F0501000010020000D51D16]], expect = {[[Detected as DL/T 698.45]], [[9600]]}, notexpect = {}, info = {} },
   { name = [[G1 698 地址第3字节为 68H 识别为 698]], hex = [[110101000100000101002900000000000000112233445566050019006817004345AAAA68AAAAAA00A4120501000010020000D51D16]], expect = {[[Detected as DL/T 698.45]], [[Header Check HCS: 0x12a4]], [[Frame Check FCS: 0x1dd5]]}, notexpect = {[[DL/T 645]], [[EXPERT:]]}, info = {} },
   { name = [[G2 698 L bit14 千字节换算后超出载荷]], hex = [[110101000100000101002600000000000000112233445566050016006801404345AAAAAAAAAAAA00129A0501000010020000]], expect = {[[MeterFrame [22 B]: DL/T 698.45]], [[Length Field L: 1 KB]], [[EXPERT:Length Field L Does Not Match: L Gives a 1026-Byte Frame, 22 Bytes Remain]]}, notexpect = {}, info = {[[Meter Frame FAIL]]} },
+  { name = [[H1 命令帧 68H 坏帧不嗅探不标红]], hex = [[11010100020005010100100068123456789012681104333334336916]], expect = {}, notexpect = {[[MeterFrame]], [[EXPERT:]]}, info = {} },
+  { name = [[H2 透传至模块 BizCode=0x01 坏帧不标红]], hex = [[1301010001000101010020000000000000001122334455660001100068123456789012681104333334336916]], expect = {[[Precise Time Sync]]}, notexpect = {[[MeterFrame]], [[EXPERT:]]}, info = {} },
+  { name = [[H3 抄控器协议端口非 0x11 不按透传]], hex = [[1301010004000001010014000007100068123456789012681104333334336816]], expect = {}, notexpect = {[[Protocol Type]], [[Service Data Unit]]}, info = {} },
+  { name = [[H4 转发长度小于可用 余字节不解析]], hex = [[110101000100000101002200000000000000112233445566050010006812345678901268110433333433681668AA]], expect = {[[Detected as DL/T 645]], [[Trailing Bytes]]}, notexpect = {[[EXPERT:]]}, info = {} },
+  { name = [[H5 转发长度为 0 不解析内容]], hex = [[1101010001000001010020000000000000001122334455660500000068123456789012681104333334336916]], expect = {[[Trailing Bytes]]}, notexpect = {[[MeterFrame]], [[EXPERT:]]}, info = {} },
+  { name = [[H6 并发抄读列表长度 0 不抛错]], hex = [[110101000100020101001200000000000000112233445566000A05000000]], expect = {[[Message List Object (Table 23)]]}, notexpect = {[[EXPERT:]]}, info = {} },
+  { name = [[H7 报文长度为 0 标非法]], hex = [[110101000100020101001500000000000000112233445566000A05000300010000]], expect = {[[Illegal: message length is 0]]}, notexpect = {}, info = {[[MsgLen FAIL]]} },
+  { name = [[H8 扩展域末字节 00 不误切]], hex = [[110101000110000101002100000000000000112233445566050010006812345678901268110433333433681600]], expect = {[[Detected as DL/T 645]], [[Not located]], [[Trailing Bytes]]}, notexpect = {[[EXPERT:]]}, info = {} },
+  { name = [[H9 扩展域定位]], hex = [[110101000110000101002300000000000000112233445566050010006812345678901268110433333433681602AABB]], expect = {[[Detected as DL/T 645]], [[Extended Domain]]}, notexpect = {[[Trailing Bytes]], [[EXPERT:]]}, info = {} },
+  { name = [[H10 业务数据单元头不足]], hex = [[1101010001000001010008000000000000001122]], expect = {[[header needs 16 B]]}, notexpect = {}, info = {[[Len FAIL]]} },
 }
 
 local pass, fail = 0, 0

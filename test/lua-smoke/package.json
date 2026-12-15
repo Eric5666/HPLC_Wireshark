@@ -1,8 +1,8 @@
-﻿{
+{
   "name": "nw2026-lua-smoke",
   "private": true,
   "version": "1.0.0",
   "description": "packet-nw_2026.lua hex-fallback smoke regression (wasmoon Lua 5.4)",
   "scripts": { "test": "node -e \"require('./harness.js')().then(ok=>{process.exitCode=ok?0:1}).catch(e=>{console.error(e.message);process.exitCode=2})\"" },
-  "dependencies": { "wasmoon": "^1.16.0" }
+  "dependencies": { "wasmoon": "1.16.0" }
 }
