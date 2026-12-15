@@ -14,6 +14,7 @@
 #define BPLC_PACKETLISTMODEL_H
 
 #include "bplcframe.h"
+#include "packet_filter.h"   // PacketPreparedFilter(过滤引擎,与 MCP 工具共用)
 #include "packetentry_serialize.h"   // pser::BlockReader(盘块随机访问)
 #include <QAbstractTableModel>
 #include <QVector>
@@ -26,18 +27,6 @@
 
 struct PacketBlockSink;   ///< 后台落盘完成回调的接收端(定义见 packetlistmodel.cpp)
 
-/// @brief 过滤条件词(表达式预处理产物,定义见 packetlistmodel.cpp)
-struct PacketFilterCond {
-    QString term;          ///< 子串条件(已 trim+小写;tei<0 且 type_byte==-1 时用)
-    int     type_byte = -1;///< >=0 帧型关键词的帧型字节;-1 子串;-2 永假(空词/TEI 溢出)
-    int     tei = -1;      ///< >=0:sta-<数字> 的 TEI 等值谓词(比 src/dst TEI,不走子串)
-};
-
-/// @brief 预处理后的过滤表达式:'|' 分组、组内 '&' 合取(与 m_filter 同步重建)
-struct PacketPreparedFilter {
-    QVector<QVector<PacketFilterCond>> groups;
-    bool empty = true;     ///< 表达式为空 = 全部通过
-};
 
 class PacketListModel : public QAbstractTableModel {
     Q_OBJECT
