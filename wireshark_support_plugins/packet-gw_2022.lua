@@ -865,12 +865,12 @@ f.rfdl_grp_size = ProtoField.uint8 ("gw_2022.rfdl.grp.size", T("位图大小(字
 f.rfdl_grp_bitmap = ProtoField.bytes ("gw_2022.rfdl.grp.bitmap", T("位图", "Bitmap"), base.NONE)
 
 -- 应用层报文 APP_BASE (msdu_type=48, 表 报文ID)
-f.app_port = ProtoField.uint8 ("gw_2022.app.port", T("端口号", "Port Number"), base.HEX, app_port_vals)
-f.app_packet_id = ProtoField.uint16 ("gw_2022.app.packet_id", T("报文ID", "Packet ID"), base.HEX, app_packet_id_vals)
-f.app_ctrl_word = ProtoField.uint8 ("gw_2022.app.ctrl_word", T("报文控制字", "Packet Control Word"), base.HEX)
+f.app_port = ProtoField.uint8 ("gw_2022.app.port", T("端口号 [8b]", "Port Number [8b]"), base.HEX, app_port_vals)
+f.app_packet_id = ProtoField.uint16 ("gw_2022.app.packet_id", T("报文ID [16b]", "Packet ID [16b]"), base.HEX, app_packet_id_vals)
+f.app_ctrl_word = ProtoField.uint8 ("gw_2022.app.ctrl_word", T("报文控制字 [8b]", "Packet Control Word [8b]"), base.HEX)
 f.app_payload = ProtoField.bytes ("gw_2022.app.payload", T("应用层载荷(Payload)", "Application Payload"), base.NONE)
-f.app_business_id = ProtoField.uint16 ("gw_2022.app.business_id", T("业务报文ID(PacketID低12bit)", "Business Packet ID (PacketID Low 12 Bits)"), base.HEX, app_packet_id_vals)
-f.app_security = ProtoField.uint8 ("gw_2022.app.security", T("安全机制(PacketID高4bit)", "Security Mechanism (PacketID High 4 Bits)"), base.HEX, app_security_vals)
+f.app_business_id = ProtoField.uint16 ("gw_2022.app.business_id", T("业务报文ID(PacketID低12bit) [12b]", "Business Packet ID (PacketID Low 12 Bits) [12b]"), base.HEX, app_packet_id_vals)
+f.app_security = ProtoField.uint8 ("gw_2022.app.security", T("安全机制(PacketID高4bit) [4b]", "Security Mechanism (PacketID High 4 Bits) [4b]"), base.HEX, app_security_vals)
 -- 应用层按规约解析节点(HDC1.0-4.3 §5.2-§5.13,gw2022_app_spec.decode):
 -- 字段节点用通用 string 字段 + set_text("名: 值"),纯分组节点用 app_spec_group(无对应字节)
 f.app_spec_item = ProtoField.string ("gw_2022.app.spec_item", T("应用层字段", "Application Field"))
@@ -1066,6 +1066,36 @@ local function add_span(tree, field, v, off, len)
         last = tree:add(field, v(seg_s, seg_e - seg_s))
     end
     return last
+end
+
+-- 整段载荷原文 bytes 节点带字节数标注(用户 2026-12-16;C++ app_field_size::annotate_raw「Payload [NB]」同口径):
+-- 分段同 add_span,每段文案「<label> [NB]: <本段 hex>」(N = 整段实际字节数,hex 小写空格分隔同 C++),
+-- 续段另注「跨块续段」;返回首段
+local function add_span_sized(tree, field, v, off, len, label)
+    if len == nil then len = ((type(v) == "table") and v.len() or v:len()) - off end
+    if len <= 0 then return nil end
+    local body = (type(v) == "table") and v.body or nil
+    local segs = {}
+    if not body or math.floor((off + len - 1) / body) == math.floor(off / body) then
+        segs[1] = { off, len }
+    else
+        for i = math.floor(off / body), math.floor((off + len - 1) / body) do
+            local seg_s = math.max(off, i * body)
+            local seg_e = math.min(off + len, (i + 1) * body)
+            segs[#segs + 1] = { seg_s, seg_e - seg_s }
+        end
+    end
+    local first
+    for k, sg in ipairs(segs) do
+        local it = tree:add(field, v(sg[1], sg[2]))
+        local hx = {}
+        for i = 0, sg[2] - 1 do hx[#hx + 1] = string.format("%02x", v(sg[1] + i, 1):uint()) end
+        local txt = string.format("%s [%dB]: %s", label, len, table.concat(hx, " "))
+        if k > 1 then txt = txt .. string.format(T(" (跨块续段 %dB)", " (continued across PB, %dB)"), sg[2]) end
+        it:set_text(txt)
+        first = first or it
+    end
+    return first
 end
 
 
@@ -2153,13 +2183,13 @@ function gw2022_app_spec.hdc20_fv(list, name, value, off, len)
     if off ~= nil then n.name = gw2022_app_spec.size_annot(name, value, len, len, true) end
     return n
 end
--- 建完后统一补比特位/字节数标注(C++ app_field_size::annotate_tree 同口径):有范围(off ≥ 0)、名不以「(」开头、
--- 非载荷原文「Payload」「EventPacket Payload」的节点
+-- 建完后统一补比特位/字节数标注(C++ app_field_size::annotate_tree 同口径):有范围(off ≥ 0、len > 0)的节点;
+-- 名以「(」开头的说明节点与载荷原文「Payload」「EventPacket Payload」按变长字节串标「[NB]」(C++ annotate_raw)
 function gw2022_app_spec.size_tree(nodes)
     for _, nd in ipairs(nodes) do
-        if nd.off ~= nil and nd.off >= 0 and nd.name:sub(1, 1) ~= "(" and nd.name ~= "Payload"
-            and nd.name ~= "EventPacket Payload" then
-            nd.name = gw2022_app_spec.size_annot(nd.name, nd.value, nd.len, nd.len, false)
+        if nd.off ~= nil and nd.off >= 0 then
+            local raw = nd.name:sub(1, 1) == "(" or nd.name == "Payload" or nd.name == "EventPacket Payload"
+            nd.name = gw2022_app_spec.size_annot(nd.name, nd.value, nd.len, nd.len, raw)
         end
         gw2022_app_spec.size_tree(nd.kids)
     end
@@ -4325,7 +4355,9 @@ function gw.dissector(tvb, pinfo, tree)
                         local it
                         if n > 0 then it = app_tree:add(f.app_spec_item, mac_tvb(pl, n), why)
                         else it = app_tree:add(f.app_spec_item, why) end
-                        it:set_text(T("(回退为原文)", "(Raw Fallback)") .. ": " .. why)
+                        -- 「(回退为原文) [NB]」N = 载荷实际字节数(0 字节无高亮不标;C++ annotate_raw 同口径)
+                        it:set_text(T("(回退为原文)", "(Raw Fallback)") .. (n > 0 and string.format(" [%dB]", n) or "")
+                            .. ": " .. why)
                     end
                 end
                 -- HDC1.0-4.3 表2 无、仅 HDC2.0-4.3 表2 有的 ID:按 HDC2.0-4.3 解析(C++ gw2022_app_hdc20_parse 同口径);
@@ -4357,17 +4389,20 @@ function gw.dissector(tvb, pinfo, tree)
                         local it
                         if n > 0 then it = app_tree:add(f.app_spec_item, mac_tvb(pl, n), why)
                         else it = app_tree:add(f.app_spec_item, why) end
-                        it:set_text(T("(回退为原文)", "(Raw Fallback)") .. ": " .. why)
+                        -- 「(回退为原文) [NB]」N = 载荷实际字节数(0 字节无高亮不标;C++ annotate_raw 同口径)
+                        it:set_text(T("(回退为原文)", "(Raw Fallback)") .. (n > 0 and string.format(" [%dB]", n) or "")
+                            .. ": " .. why)
                     else
                         if not parsed then
-                            gw2022_app_spec.hdc20_f(nodes, "Payload", gw2022_app_spec.hex({ B = B, n = n }, 0, n), 0, n)
+                            gw2022_app_spec.hdc20_fv(nodes, "Payload", gw2022_app_spec.hex({ B = B, n = n }, 0, n), 0, n)
                             skip_payload = true
                         end
                         gw2022_app_spec.render(app_tree, nodes, mac_tvb, pl)
                     end
                 end
                 if not skip_payload and app_payload_len > 0 and msdu_off + 4 + app_payload_len <= mac_tvb:len() then
-                    add_span(app_tree, f.app_payload, mac_tvb, msdu_off + 4, app_payload_len)
+                    add_span_sized(app_tree, f.app_payload, mac_tvb, msdu_off + 4, app_payload_len,
+                        T("应用层载荷(Payload)", "Application Payload"))
                 end
                 -- info 列追加报文 ID 说明(业务 ID 已掩低 12bit)
                 local pid_name = app_packet_id_vals[business_id] or ""

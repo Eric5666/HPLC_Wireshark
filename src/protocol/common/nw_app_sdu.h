@@ -263,7 +263,8 @@ inline void parse_transparent(QVector<MsduFieldNode>& tree, const QByteArray& ap
             const int elen = eraw & 0x0FFF;
             const int d_avail = c_end - (p + 2);
             const int show = qMin(elen, qMax(d_avail, 0));
-            MsduFieldNode& ent = group(obj.children, QStringLiteral("MeterMsg[%1]").arg(i));
+            // 名后标注条目实际字节数(16b 长度 + 报文内容,用户 2026-12-16 应用层字段补大小标注)
+            MsduFieldNode& ent = group(obj.children, QStringLiteral("MeterMsg[%1] [%2 B]").arg(i).arg(2 + show));
             ent.rel_start = rel_base + p;
             ent.rel_len = 2 + show;
             const bool bad = elen > d_avail || elen == 0;

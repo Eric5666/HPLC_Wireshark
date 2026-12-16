@@ -212,8 +212,8 @@ RSV1 [4b] = 0 @2+1
 Data Length [12b] = 18 @2+2
 Unparsed Data [18B] = 68 99 99 99 99 99 99 68 08 06 33 33 33 33 33 33 00 16 @4+18
 ## sec:0x2004 完整性保护
-(Raw Fallback) = Security Mechanism 2 (Not Plaintext), Payload Not Parsed as Plaintext @0+22
-Payload = 01 01 20 01 68 99 99 99 99 99 99 68 08 06 33 33 33 33 33 33 00 16 @0+22
+(Raw Fallback) [22B] = Security Mechanism 2 (Not Plaintext), Payload Not Parsed as Plaintext @0+22
+Payload [22B] = 01 01 20 01 68 99 99 99 99 99 99 68 08 06 33 33 33 33 33 33 00 16 @0+22
 ## ok:0x0006 下行 表15
 Protocol Version [6b] = 1 @0+1
 Header Length [6b] = 4 @0+2
@@ -408,8 +408,8 @@ Meter[2] =  @-
   Module Type [4b] = 0 @51+1
   RSV2 [4b] = 0 @51+1
 ## short:0x0011 报文头长度8 实际不足20
-(Raw Fallback) = Payload Is 8 Bytes, Shorter than the Header Length of 20 Bytes @0+8
-Payload = 01 02 00 00 00 00 00 00 @0+8
+(Raw Fallback) [8B] = Payload Is 8 Bytes, Shorter than the Header Length of 20 Bytes @0+8
+Payload [8B] = 01 02 00 00 00 00 00 00 @0+8
 ## ok:0x0012 下行 表5
 Protocol Version [6b] = 1 @0+1
 Header Length [6b] = 8 @0+2
@@ -646,8 +646,8 @@ Message Content [16B] = 68 11 11 11 11 11 11 68 11 04 33 33 34 33 18 16 @12+16
   End Byte [8b] = 0x16 @27+1
   Check Result [16B] = Check Passed @12+16
 ## short:0x0041 不足12字节
-(Raw Fallback) = Payload Is 8 Bytes, Shorter than the Header Length of 12 Bytes @0+8
-Payload = 00 01 80 25 00 00 00 00 @0+8
+(Raw Fallback) [8B] = Payload Is 8 Bytes, Shorter than the Header Length of 12 Bytes @0+8
+Payload [8B] = 00 01 80 25 00 00 00 00 @0+8
 ## ok:0x00A1 下行 采集启动 表30
 Protocol Version [6b] = 1 @0+1
 Header Length [6b] = 12 @0+2
@@ -1197,8 +1197,8 @@ Forward Data [16B] = 68 11 11 11 11 11 11 68 11 04 33 33 34 33 18 16 @4+16
   Check Result [16B] = Check Passed @4+16
 Extra Bytes [2B] = ee ef @20+2
 ## short:0x0008 实际不足报文头12
-(Raw Fallback) = Payload Is 9 Bytes, Shorter than the Header Length of 12 Bytes @0+9
-Payload = 01 b3 00 00 02 01 11 22 33 @0+9
+(Raw Fallback) [9B] = Payload Is 9 Bytes, Shorter than the Header Length of 12 Bytes @0+9
+Payload [9B] = 01 b3 00 00 02 01 11 22 33 @0+9
 ## bad:0x0011 报文头长度10 实际够长
 Protocol Version [6b] = 1 @0+1
 Header Length [6b] = 10 (Spec Requires 20/36) @0+2 [ERR]
@@ -1648,8 +1648,8 @@ Header Length [6b] = 2 @0+2
 RSV0 [4b] = 0 @1+1
 Alarm Threshold [16b] [BCD XXX.X ℃] = 10.0 ℃ @2+2
 ## short:0x00E6 载荷 1 字节
-(Raw Fallback) = Payload Is 1 Bytes, Shorter than the Header Length of 2 Bytes @0+1
-Payload = 81 @0+1
+(Raw Fallback) [1B] = Payload Is 1 Bytes, Shorter than the Header Length of 2 Bytes @0+1
+Payload [1B] = 81 @0+1
 ## iaok:0x0005 下行 表57 645 帧
 Protocol Version [6b] = 1 @0+1
 Header Length [6b] = 6 @0+2
@@ -1693,7 +1693,7 @@ Message Sequence [16b] = 1 @4+2
 Forward Data [4B] = 68 11 11 11 @6+4
 ## iabad:0x0005 下行不足6字节
 (Message truncated) = Message truncated: expected at least 6 bytes, got 4 @-
-Payload = 81 01 02 00 @0+4
+Payload [4B] = 81 01 02 00 @0+4
 ## iabad:0x0005 上行确认不足4字节
 Uplink Format = Confirm Message (Table 16) @-
 Protocol Version [6b] = 1 @0+1
@@ -1741,7 +1741,7 @@ Collection Period [8b] [min] = 15 @14+1
 ## iabad:0x00E2 报文头长度10
 Protocol Version [6b] = 1 @0+1
 Header Length [6b] = 10 (invalid, spec 16/15) @0+2
-Payload = 81 02 00 00 00 00 00 00 00 00 @0+10
+Payload [10B] = 81 02 00 00 00 00 00 00 00 00 @0+10
 ## iabad:0x00E2 下行数据项个数3 只有1项
 Protocol Version [6b] = 1 @0+1
 Header Length [6b] = 16 @0+2
@@ -1943,7 +1943,7 @@ Aggregate Frame [1] =  @-
   Length L [16b] = 9 @10+2
   (Message truncated) = Message truncated: expected at least 21 bytes, got 15 @-
 ## iabad:0x00E5 不足4字节(补 Payload)
-Payload = 01 01 00 @0+3
+Payload [3B] = 01 01 00 @0+3
 ## iaok:0x00E7 设置下行 表46/47
 Protocol Version [6b] = 1 @0+1
 Header Length [6b] = 6 @0+2
@@ -2018,7 +2018,7 @@ Meter Response Data (Compressed) [4B] = 5d 00 00 80 - LZMA @14+4
 ## iabad:0x00E7 报文头长度9
 Protocol Version [6b] = 1 @0+1
 Header Length [6b] = 9 (invalid, spec 6/15/4/14) @0+2
-Payload = 41 02 00 00 00 00 00 00 00 00 00 00 @0+12
+Payload [12B] = 41 02 00 00 00 00 00 00 00 00 00 00 @0+12
 ## iabad:0x00E7 读取上行 CRC16 错
 Protocol Version [6b] = 1 @0+1
 Header Length [6b] = 14 @0+2
@@ -3210,11 +3210,11 @@ Data Content =  @-
 (Message truncated) = Message truncated: expected at least 6 bytes, got 0 @-
 Payload =  @-
 ## sec:0x20E6 下行 完整性保护
-(Raw Fallback) = Security Mechanism 2 (Not Plaintext), Payload Not Parsed as Plaintext @0+4
-Payload = 81 00 00 01 @0+4
+(Raw Fallback) [4B] = Security Mechanism 2 (Not Plaintext), Payload Not Parsed as Plaintext @0+4
+Payload [4B] = 81 00 00 01 @0+4
 ## sec:0x10E6 上行确认 机密性保护
-(Raw Fallback) = Security Mechanism 1 (Not Plaintext), Payload Not Parsed as Plaintext @0+4
-Payload = 01 31 02 01 @0+4
+(Raw Fallback) [4B] = Security Mechanism 1 (Not Plaintext), Payload Not Parsed as Plaintext @0+4
+Payload [4B] = 01 31 02 01 @0+4
 ## bad:0x00E6 下行 端口0x12
 (APP PortNum) [ERR]
 Protocol Version [6b] = 1 @0+1
@@ -3248,12 +3248,12 @@ Data (DATA) =  @-
   Start Collection NTB2 = Feature Notification Data Is 14 Bytes, Sequences Require 18 Bytes @- [ERR]
 ## short:0x0011 端口0x12 + 实际不足报文头20
 (APP PortNum) [ERR]
-(Raw Fallback) = Payload Is 8 Bytes, Shorter than the Header Length of 20 Bytes @0+8
-Payload = 01 02 00 00 00 00 00 00 @0+8
+(Raw Fallback) [8B] = Payload Is 8 Bytes, Shorter than the Header Length of 20 Bytes @0+8
+Payload [8B] = 01 02 00 00 00 00 00 00 @0+8
 ## sec:0x2004 完整性保护 + 端口0x12
 (APP PortNum) [ERR]
-(Raw Fallback) = Security Mechanism 2 (Not Plaintext), Payload Not Parsed as Plaintext @0+22
-Payload = 01 01 20 01 68 99 99 99 99 99 99 68 08 06 33 33 33 33 33 33 00 16 @0+22
+(Raw Fallback) [22B] = Security Mechanism 2 (Not Plaintext), Payload Not Parsed as Plaintext @0+22
+Payload [22B] = 01 01 20 01 68 99 99 99 99 99 99 68 08 06 33 33 33 33 33 33 00 16 @0+22
 ## bad:0x0004 方向无法判定(源/目的均非CCO)
 Transfer Direction = Cannot Determine Direction (Neither Source Nor Destination TEI Is CCO) @- [ERR]
 Unparsed Data [22B] = 01 01 20 01 68 99 99 99 99 99 99 68 08 06 33 33 33 33 33 33 00 16 @0+22
@@ -3632,8 +3632,8 @@ Forward Data Protocol Type [4b] = 0 - Transparent Transmission @2+1
 Forward Data Length [12b] = 27 @2+2
 Forward Data [27B] = 7e 00 19 03 21 32 ab 32 e6 e6 00 c0 01 c1 00 08 00 00 01 00 00 ff 02 00 60 1a 7e @4+27
 ## sec:0x1005 机密性保护
-(Raw Fallback) = Security Mechanism 1 (Not Plaintext), Payload Not Parsed as Plaintext @0+22
-Payload = 81 01 02 01 01 00 68 11 11 11 11 11 11 68 11 04 33 33 34 33 18 16 @0+22
+(Raw Fallback) [22B] = Security Mechanism 1 (Not Plaintext), Payload Not Parsed as Plaintext @0+22
+Payload [22B] = 81 01 02 01 01 00 68 11 11 11 11 11 11 68 11 04 33 33 34 33 18 16 @0+22
 ## bad:0x0005 端口0x12
 (APP PortNum) [ERR]
 Protocol Version [6b] = 1 @0+1
@@ -3644,8 +3644,8 @@ Forward Data Length [12b] = 16 @2+2
 Message Sequence [16b] = 1 @4+2
 Forward Data [16B] = 68 11 11 11 11 11 11 68 11 04 33 33 34 33 18 16 @6+16
 ## sec:0x20E2 完整性保护
-(Raw Fallback) = Security Mechanism 2 (Not Plaintext), Payload Not Parsed as Plaintext @0+15
-Payload = c1 03 05 00 00 00 a1 a2 a3 a4 a5 a6 03 01 0f @0+15
+(Raw Fallback) [15B] = Security Mechanism 2 (Not Plaintext), Payload Not Parsed as Plaintext @0+15
+Payload [15B] = c1 03 05 00 00 00 a1 a2 a3 a4 a5 a6 03 01 0f @0+15
 ## bad:0x00E2 端口0x12
 (APP PortNum) [ERR]
 Protocol Version [6b] = 1 @0+1
@@ -3659,8 +3659,8 @@ Result [1b] = 0 - Set OK @13+1
 RSV1 [6b] = 0 @13+1
 Collection Period [8b] [min] = 15 @14+1
 ## sec:0x30E3 全面保护
-(Raw Fallback) = Security Mechanism 3 (Not Plaintext), Payload Not Parsed as Plaintext @0+20
-Payload = 01 05 07 00 00 00 0a 11 22 33 44 55 66 03 26 12 11 18 26 00 @0+20
+(Raw Fallback) [20B] = Security Mechanism 3 (Not Plaintext), Payload Not Parsed as Plaintext @0+20
+Payload [20B] = 01 05 07 00 00 00 0a 11 22 33 44 55 66 03 26 12 11 18 26 00 @0+20
 ## bad:0x00E3 端口0x12
 (APP PortNum) [ERR]
 Protocol Version [6b] = 1 @0+1
@@ -3675,8 +3675,8 @@ Destination MAC Address [48b] = 11:22:33:44:55:66 @7+6
 Task Number [8b] = 3 @13+1
 Freeze Time [48b] [BCD] = 26-12-11 18:26:00 @14+6
 ## sec:0x10E5 机密性保护
-(Raw Fallback) = Security Mechanism 1 (Not Plaintext), Payload Not Parsed as Plaintext @0+25
-Payload = 01 01 00 02 11 22 33 44 55 66 03 00 01 02 03 a1 a2 a3 a4 a5 a6 02 00 09 08 @0+25
+(Raw Fallback) [25B] = Security Mechanism 1 (Not Plaintext), Payload Not Parsed as Plaintext @0+25
+Payload [25B] = 01 01 00 02 11 22 33 44 55 66 03 00 01 02 03 a1 a2 a3 a4 a5 a6 02 00 09 08 @0+25
 ## bad:0x00E5 端口0x12
 (APP PortNum) [ERR]
 Protocol Version [6b] = 1 @0+1
@@ -3693,8 +3693,8 @@ Aggregate Frame [2] =  @-
   Length L [16b] = 2 @21+2
   DATA [2B] = 09 08 @23+2
 ## sec:0x20E7 完整性保护
-(Raw Fallback) = Security Mechanism 2 (Not Plaintext), Payload Not Parsed as Plaintext @0+20
-Payload = 01 01 11 00 26 12 11 18 26 00 01 11 22 33 44 55 66 02 01 02 @0+20
+(Raw Fallback) [20B] = Security Mechanism 2 (Not Plaintext), Payload Not Parsed as Plaintext @0+20
+Payload [20B] = 01 01 11 00 26 12 11 18 26 00 01 11 22 33 44 55 66 02 01 02 @0+20
 ## bad:0x00E7 端口0x12
 (APP PortNum) [ERR]
 Protocol Version [6b] = 1 @0+1
@@ -3710,8 +3710,8 @@ Read Meter [1] =  @-
   Task Number 1 [8b] = 1 @18+1
   Task Number 2 [8b] = 2 @19+1
 ## sec:0x30E8 全面保护
-(Raw Fallback) = Security Mechanism 3 (Not Plaintext), Payload Not Parsed as Plaintext @0+27
-Payload = 81 13 03 00 26 12 11 18 26 00 e2 1f 0d 00 00 a1 a2 a3 a4 a5 a6 02 02 aa bb 01 cc @0+27
+(Raw Fallback) [27B] = Security Mechanism 3 (Not Plaintext), Payload Not Parsed as Plaintext @0+27
+Payload [27B] = 81 13 03 00 26 12 11 18 26 00 e2 1f 0d 00 00 a1 a2 a3 a4 a5 a6 02 02 aa bb 01 cc @0+27
 ## bad:0x00E8 端口0x12
 (APP PortNum) [ERR]
 Protocol Version [6b] = 1 @0+1
@@ -3734,8 +3734,8 @@ Meter [1] Response =  @-
   Data Item 2 Data [1B] = cc @26+1
 ## sec:0x1005 上行确认 机密性保护 + 端口0x12
 (APP PortNum) [ERR]
-(Raw Fallback) = Security Mechanism 1 (Not Plaintext), Payload Not Parsed as Plaintext @0+4
-Payload = 01 31 02 01 @0+4
+(Raw Fallback) [4B] = Security Mechanism 1 (Not Plaintext), Payload Not Parsed as Plaintext @0+4
+Payload [4B] = 01 31 02 01 @0+4
 ## sec:0x30E8 载荷 1 字节 全面保护
-(Raw Fallback) = Security Mechanism 3 (Not Plaintext), Payload Not Parsed as Plaintext @0+1
-Payload = 41 @0+1
+(Raw Fallback) [1B] = Security Mechanism 3 (Not Plaintext), Payload Not Parsed as Plaintext @0+1
+Payload [1B] = 41 @0+1

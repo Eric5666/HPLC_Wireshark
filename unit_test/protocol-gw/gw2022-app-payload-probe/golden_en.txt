@@ -202,8 +202,8 @@ RSV1 [4b] = 0 @2+1
 Data Length [12b] = 18 @2+2
 Unparsed Data [18B] = 68 99 99 99 99 99 99 68 08 06 33 33 33 33 33 33 00 16 @4+18
 ## sec:0x2004 完整性保护
-(Raw Fallback) = Security Mechanism 2 (Not Plaintext), Payload Not Parsed as Plaintext @0+22
-Payload = 01 01 20 01 68 99 99 99 99 99 99 68 08 06 33 33 33 33 33 33 00 16 @0+22
+(Raw Fallback) [22B] = Security Mechanism 2 (Not Plaintext), Payload Not Parsed as Plaintext @0+22
+Payload [22B] = 01 01 20 01 68 99 99 99 99 99 99 68 08 06 33 33 33 33 33 33 00 16 @0+22
 ## ok:0x0006 下行 表32
 Protocol Version [6b] = 1 @0+1
 Header Length [6b] = 4 @0+2
@@ -423,8 +423,8 @@ Source MAC Address [48b] = a1:a2:a3:a4:a5:a6 @24+6
 Destination MAC Address [48b] = 11:22:33:44:55:66 @30+6
 Meter List [16B] = 01 02 03 04 05 06 02 31 07 08 09 0a 0b 0c 03 02 @36+16
 ## short:0x0011 报文头长度8 实际不足20
-(Raw Fallback) = Payload Is 8 Bytes, Shorter than the Header Length of 20 Bytes @0+8
-Payload = 01 02 00 00 00 00 00 00 @0+8
+(Raw Fallback) [8B] = Payload Is 8 Bytes, Shorter than the Header Length of 20 Bytes @0+8
+Payload [8B] = 01 02 00 00 00 00 00 00 @0+8
 ## ok:0x0012 下行 表14
 Protocol Version [6b] = 1 @0+1
 Header Length [6b] = 8 @0+2
@@ -661,8 +661,8 @@ Message Content [16B] = 68 11 11 11 11 11 11 68 11 04 33 33 34 33 18 16 @12+16
   End Byte [8b] = 0x16 @27+1
   Check Result [16B] = Check Passed @12+16
 ## short:0x0041 不足12字节
-(Raw Fallback) = Payload Is 8 Bytes, Shorter than the Header Length of 12 Bytes @0+8
-Payload = 00 01 80 25 00 00 00 00 @0+8
+(Raw Fallback) [8B] = Payload Is 8 Bytes, Shorter than the Header Length of 12 Bytes @0+8
+Payload [8B] = 00 01 80 25 00 00 00 00 @0+8
 ## ok:0x00A1 下行 采集启动 表56
 Protocol Version [6b] = 1 @0+1
 Header Length [6b] = 12 @0+2
@@ -1212,8 +1212,8 @@ Forward Data [16B] = 68 11 11 11 11 11 11 68 11 04 33 33 34 33 18 16 @4+16
   Check Result [16B] = Check Passed @4+16
 Extra Bytes [2B] = ee ef @20+2
 ## short:0x0008 实际不足报文头12
-(Raw Fallback) = Payload Is 9 Bytes, Shorter than the Header Length of 12 Bytes @0+9
-Payload = 01 b3 00 00 02 01 11 22 33 @0+9
+(Raw Fallback) [9B] = Payload Is 9 Bytes, Shorter than the Header Length of 12 Bytes @0+9
+Payload [9B] = 01 b3 00 00 02 01 11 22 33 @0+9
 ## bad:0x0011 报文头长度10 实际够长
 Protocol Version [6b] = 1 @0+1
 Header Length [6b] = 10 (Spec Requires 20/36) @0+2 [ERR]
@@ -1751,13 +1751,13 @@ Forward Data [16B] = 68 11 11 11 11 11 11 68 11 04 33 33 34 33 18 16 @8+16
   End Byte [8b] = 0x16 @23+1
   Check Result [16B] = Check Passed @8+16
 ## hex:0x0020 确认/否认(保持原 hex)
-Payload = 01 31 34 12 @0+4
+Payload [4B] = 01 31 34 12 @0+4
 ## hex:0x00A0 鉴权安全(表2 无格式)
-Payload = 01 02 03 04 @0+4
+Payload [4B] = 01 02 03 04 @0+4
 ## hex:0x00A4 配电信息上报(表2 无格式)
-Payload = 01 01 55 aa @0+4
+Payload [4B] = 01 01 55 aa @0+4
 ## hex:0x00B0 非标
-Payload = 01 02 03 @0+3
+Payload [3B] = 01 02 03 @0+3
 ## v2ok:0x0005 下行 表57 645 帧
 (APP PacketID) = Unidirectional Service Message (Defined in HDC2.0)
 Protocol Version [6b] = 1 @0+1
@@ -1832,7 +1832,7 @@ Collection Period [8b] [min] = 15 @14+1
 (APP PacketID) = Minute Collection Task Config (Defined in HDC2.0)
 Protocol Version [6b] = 1 @0+1
 Header Length [6b] = 10 (invalid, spec 16/15) @0+2
-Payload = 81 02 00 00 00 00 00 00 00 00 @0+10
+Payload [10B] = 81 02 00 00 00 00 00 00 00 00 @0+10
 ## v2bad:0x00E2 下行数据项个数3 只有1项
 (APP PacketID) = Minute Collection Task Config (Defined in HDC2.0)
 Protocol Version [6b] = 1 @0+1
@@ -1977,8 +1977,8 @@ Alarm Threshold [16b] [BCD XXX.X ℃] = 25.5 ℃ @2+2
 Extra Bytes [1B] = 00 (Payload Is 5 Bytes, Spec Requires 4 Bytes) @4+1 [ERR]
 ## v2bad:0x00E6 下行 不足报文头
 (APP PacketID) = Alarm Temperature Threshold Config (Defined in HDC2.0)
-(Raw Fallback) = Payload Is 1 Bytes, Shorter than the Header Length of 2 Bytes @0+1
-Payload = 81 @0+1
+(Raw Fallback) [1B] = Payload Is 1 Bytes, Shorter than the Header Length of 2 Bytes @0+1
+Payload [1B] = 81 @0+1
 ## v2ok:0x00E7 设置下行 表46/47
 (APP PacketID) = Collection Task Data Aggregation Read/Set (Defined in HDC2.0)
 Protocol Version [6b] = 1 @0+1
@@ -2048,7 +2048,7 @@ Meter [1] Response =  @-
 (APP PacketID) = Collection Task Data Aggregation Read/Set (Defined in HDC2.0)
 Protocol Version [6b] = 1 @0+1
 Header Length [6b] = 9 (invalid, spec 6/15/4/14) @0+2
-Payload = 41 02 00 00 00 00 00 00 00 00 00 00 @0+12
+Payload [12B] = 41 02 00 00 00 00 00 00 00 00 00 00 @0+12
 ## v2bad:0x00E7 读取上行 CRC16 错
 (APP PacketID) = Collection Task Data Aggregation Read/Set (Defined in HDC2.0)
 Protocol Version [6b] = 1 @0+1
@@ -3221,20 +3221,20 @@ Data Content =  @-
 Payload =  @-
 ## v2bad:0x2005 完整性保护(整体回退)
 (APP PacketID) = Unidirectional Service Message (Defined in HDC2.0)
-(Raw Fallback) = Security Mechanism 2 (Not Plaintext), Payload Not Parsed as Plaintext @0+22
-Payload = 81 01 02 01 01 00 68 11 11 11 11 11 11 68 11 04 33 33 34 33 18 16 @0+22
+(Raw Fallback) [22B] = Security Mechanism 2 (Not Plaintext), Payload Not Parsed as Plaintext @0+22
+Payload [22B] = 81 01 02 01 01 00 68 11 11 11 11 11 11 68 11 04 33 33 34 33 18 16 @0+22
 ## v2bad:0x30E5 全面保护(整体回退)
 (APP PacketID) = Multi-User Aggregate Frame (Defined in HDC2.0)
-(Raw Fallback) = Security Mechanism 3 (Not Plaintext), Payload Not Parsed as Plaintext @0+15
-Payload = 01 01 00 01 11 22 33 44 55 66 03 00 01 02 03 @0+15
+(Raw Fallback) [15B] = Security Mechanism 3 (Not Plaintext), Payload Not Parsed as Plaintext @0+15
+Payload [15B] = 01 01 00 01 11 22 33 44 55 66 03 00 01 02 03 @0+15
 ## v2bad:0x20E6 下行 完整性保护(整体回退)
 (APP PacketID) = Alarm Temperature Threshold Config (Defined in HDC2.0)
-(Raw Fallback) = Security Mechanism 2 (Not Plaintext), Payload Not Parsed as Plaintext @0+4
-Payload = 81 00 00 01 @0+4
+(Raw Fallback) [4B] = Security Mechanism 2 (Not Plaintext), Payload Not Parsed as Plaintext @0+4
+Payload [4B] = 81 00 00 01 @0+4
 ## v2bad:0x10E6 上行确认 机密性保护(整体回退)
 (APP PacketID) = Alarm Temperature Threshold Config (Defined in HDC2.0)
-(Raw Fallback) = Security Mechanism 1 (Not Plaintext), Payload Not Parsed as Plaintext @0+4
-Payload = 01 31 05 00 @0+4
+(Raw Fallback) [4B] = Security Mechanism 1 (Not Plaintext), Payload Not Parsed as Plaintext @0+4
+Payload [4B] = 01 31 05 00 @0+4
 ## v2bad:0x0005 端口0x12(端口号标红)
 (APP PacketID) = Unidirectional Service Message (Defined in HDC2.0)
 (APP PortNum) [ERR]
@@ -3279,12 +3279,12 @@ Data (DATA) =  @-
   Start Collection NTB2 = Feature Notification Data Is 14 Bytes, Sequences Require 18 Bytes @- [ERR]
 ## short:0x0011 端口0x12 + 实际不足报文头20
 (APP PortNum) [ERR]
-(Raw Fallback) = Payload Is 8 Bytes, Shorter than the Header Length of 20 Bytes @0+8
-Payload = 01 02 00 00 00 00 00 00 @0+8
+(Raw Fallback) [8B] = Payload Is 8 Bytes, Shorter than the Header Length of 20 Bytes @0+8
+Payload [8B] = 01 02 00 00 00 00 00 00 @0+8
 ## sec:0x2004 完整性保护 + 端口0x12
 (APP PortNum) [ERR]
-(Raw Fallback) = Security Mechanism 2 (Not Plaintext), Payload Not Parsed as Plaintext @0+22
-Payload = 01 01 20 01 68 99 99 99 99 99 99 68 08 06 33 33 33 33 33 33 00 16 @0+22
+(Raw Fallback) [22B] = Security Mechanism 2 (Not Plaintext), Payload Not Parsed as Plaintext @0+22
+Payload [22B] = 01 01 20 01 68 99 99 99 99 99 99 68 08 06 33 33 33 33 33 33 00 16 @0+22
 ## bad:0x0004 方向无法判定(源/目的均非CCO)
 Transfer Direction = Cannot Determine Direction (Neither Source Nor Destination TEI Is CCO) @- [ERR]
 Unparsed Data [22B] = 01 01 20 01 68 99 99 99 99 99 99 68 08 06 33 33 33 33 33 33 00 16 @0+22

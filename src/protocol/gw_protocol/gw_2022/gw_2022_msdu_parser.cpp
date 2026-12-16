@@ -2197,6 +2197,7 @@ static void gw2022_app_spec_fallback(QVector<MsduFieldNode>& out, const QString&
     w.name = trl::L("(回退为原文)");
     w.value = why;
     if (!b.isEmpty()) { w.rel_start = app_base; w.rel_len = int(b.size()); }
+    app_field_size::annotate_raw(w);   // 「(回退为原文) [NB]」(用户 2026-12-16)
     out.append(w);
     if (b.isEmpty()) return;
     MsduFieldNode raw;
@@ -2204,6 +2205,7 @@ static void gw2022_app_spec_fallback(QVector<MsduFieldNode>& out, const QString&
     raw.value = QString(b.toHex(' '));
     raw.rel_start = app_base;
     raw.rel_len   = int(b.size());
+    app_field_size::annotate_raw(raw);   // 「Payload [NB]」/「EventPacket Payload [NB]」
     out.append(raw);
 }
 
@@ -4602,13 +4604,14 @@ MsduInfo GW_2022_MsduParser::parse(const QByteArray& body) {
             } else {
                 const int from = root.children.size();
                 const bool hdc20_ok = gw2022_app_hdc20_parse(root.children, b, app_base, business_id);
-                // 建完后统一补比特位/字节数标注(用户 2026-12-16;Lua hdc20 size_tree 同口径);下方补的「Payload」原文不在此列
+                // 建完后统一补比特位/字节数标注(用户 2026-12-16;Lua hdc20 size_tree 同口径);下方补的「Payload」原文构造处标「[NB]」
                 app_field_size::annotate_tree(root.children, from);
                 if (!hdc20_ok) {
                     MsduFieldNode raw;
                     raw.name = QStringLiteral("Payload");
                     raw.value = QString(b.toHex(' '));
                     if (!b.isEmpty()) { raw.rel_start = app_base; raw.rel_len = int(b.size()); }   // 0 字节载荷不设高亮
+                    app_field_size::annotate_raw(raw);   // 「Payload [NB]」(0 字节不标)
                     root.children.append(raw);
                 }
                 gw2022_app_hdc20_rsv_number(root.children, from);
@@ -4620,6 +4623,7 @@ MsduInfo GW_2022_MsduParser::parse(const QByteArray& body) {
             raw.name = QStringLiteral("Payload");
             raw.value = QString(b.toHex(' '));
             if (!b.isEmpty()) { raw.rel_start = app_base; raw.rel_len = int(b.size()); }   // 0 字节载荷不设高亮
+            app_field_size::annotate_raw(raw);   // 「Payload [NB]」(0 字节不标)
             root.children.append(raw);
         }
     } else if (static_cast<GW_2022_MsduType>(msdu_type) == GW_2022_MsduType::IP) {

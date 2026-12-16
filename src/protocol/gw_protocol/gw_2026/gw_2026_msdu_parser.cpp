@@ -2516,6 +2516,7 @@ static void app_spec_fallback(QVector<MsduFieldNode>& out, const QString& why, c
     w.name = trl::L("(回退为原文)");
     w.value = why;
     if (!b.isEmpty()) { w.rel_start = app_base; w.rel_len = int(b.size()); }
+    app_field_size::annotate_raw(w);   // 「(回退为原文) [NB]」(用户 2026-12-16)
     out.append(w);
     if (b.isEmpty()) return;
     MsduFieldNode raw;
@@ -2523,6 +2524,7 @@ static void app_spec_fallback(QVector<MsduFieldNode>& out, const QString& why, c
     raw.value = QString(b.toHex(' '));
     raw.rel_start = app_base;
     raw.rel_len   = int(b.size());
+    app_field_size::annotate_raw(raw);   // 「Payload [NB]」/「EventPacket Payload [NB]」
     out.append(raw);
 }
 
@@ -4713,7 +4715,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 break;
         }
         // 0x0005/0x00E2/0x00E3/0x00E5/0x00E7/0x00E8(原内联标注分支,Lua decode_ia 同口径):建完后统一补
-        // 比特位/字节数标注(用户 2026-12-16);未按格式解析时补的「Payload」原文不在此列
+        // 比特位/字节数标注(用户 2026-12-16);未按格式解析时补的「Payload」原文构造处标「[NB]」
         if (!spec_id && !sec_fallback) {
             switch (business_id) {
             case 0x0005: case 0x00E2: case 0x00E3: case 0x00E5: case 0x00E7: case 0x00E8:
@@ -4733,6 +4735,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 raw.rel_start = head_size + 4;   // msdu_body 在 body 起点 head_size + APP 头 4B
                 raw.rel_len   = int(b.size());
             }
+            app_field_size::annotate_raw(raw);   // 「Payload [NB]」/「EventPacket Payload [NB]」(0 字节不标)
             root.children.append(raw);
         }
         app_ia_rsv_number(root.children, rsv_from);

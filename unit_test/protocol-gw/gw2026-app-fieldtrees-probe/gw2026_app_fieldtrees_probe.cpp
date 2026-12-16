@@ -744,7 +744,7 @@ int main(int argc, char** argv) {
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x0099, b));
         check("fallback: present", m.present);
         check("fallback: business_id==0x99", m.business_id == 0x99);
-        const MsduFieldNode* pl = find_exact(m.tree, QStringLiteral("Payload"));
+        const MsduFieldNode* pl = find_exact(m.tree, QStringLiteral("Payload [3B]"));   // 原文按实际字节「[NB]」
         check("fallback: Payload hex 回落",
               pl && pl->value == QStringLiteral("ab cd ef"));
     }
@@ -983,7 +983,7 @@ int main(int argc, char** argv) {
             std::snprintf(nm, sizeof nm, "N-R7-4: %s %s截断节点", c.tag, c.trunc ? "有" : "无");
             check(nm, (find_first(m.tree, QStringLiteral("(消息截断)")) != nullptr) == c.trunc);
             std::snprintf(nm, sizeof nm, "N-R7-4: %s 回落 Payload 节点", c.tag);
-            check(nm, find_exact(m.tree, QStringLiteral("Payload")) != nullptr);
+            check(nm, find_exact(m.tree, QStringLiteral("Payload [%1B]").arg(c.body.size())) != nullptr);
         }
         const ShortCase full[] = {
             {0x0005, QByteArray(6, 0), true, "0x0005 下行 6B"},
@@ -1006,10 +1006,10 @@ int main(int argc, char** argv) {
     // 2-3B ⇒ 报文头照常,报警门限值按实际字节 hex 并标红;> 4B ⇒「多余字节」标红;均无截断节点
     {
         const MsduInfo m1 = GW_2026_MsduParser::parse(app_msdu(0x00E6, QByteArray::fromHex("81")));
-        const MsduFieldNode* fb = find_exact(m1.tree, QStringLiteral("(回退为原文)"));
+        const MsduFieldNode* fb = find_exact(m1.tree, QStringLiteral("(回退为原文) [1B]"));
         check("e6: 0x00E6 下行 1B 整体回退", fb && fb->value == QStringLiteral("载荷长度 1 字节，不足报文头长度 2 字节")
                                               && fb->rel_len == 1);
-        const MsduFieldNode* pl = find_exact(m1.tree, QStringLiteral("Payload"));
+        const MsduFieldNode* pl = find_exact(m1.tree, QStringLiteral("Payload [1B]"));
         check("e6: 0x00E6 下行 1B 回落 Payload", pl && pl->value == QStringLiteral("81") && pl->rel_len == 1);
         check("e6: 0x00E6 下行 1B 无协议版本号", find_exact(m1.tree, QStringLiteral("协议版本号 [6b]")) == nullptr);
         struct E6Len { const char* hex; const char* val; int rlen; const char* tag; };
@@ -1029,7 +1029,7 @@ int main(int argc, char** argv) {
                       && (e.rlen == 0 ? th->rel_start < 0 : th->rel_len == e.rlen));
             std::snprintf(nm, sizeof nm, "e6: 0x00E6 下行 %s 无截断节点、无 Payload", e.tag);
             check(nm, find_first(m.tree, QStringLiteral("(消息截断)")) == nullptr
-                      && find_exact(m.tree, QStringLiteral("Payload")) == nullptr);
+                      && find_first(m.tree, QStringLiteral("Payload")) == nullptr);
         }
         const MsduInfo m6 = GW_2026_MsduParser::parse(app_msdu(0x00E6, QByteArray::fromHex("81000001aabb")));
         const MsduFieldNode* th6 = find_exact(m6.tree, QStringLiteral("报警门限值 [16b] [BCD XXX.X ℃]"));

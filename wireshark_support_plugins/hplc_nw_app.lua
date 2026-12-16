@@ -70,6 +70,24 @@ function M.new(ctx)
         item:append_text(" (" .. T(zh, en) .. ")")
         item:add_expert_info(PI_PROTOCOL, PI_WARN, T(zh, en))
     end
+    -- 字节数标注(用户 2026-12-16;与 C++ nw_app_sdu.h 节点名「[N B]」同口径):文案「<名> [N B]」或「<名> [N B]: <值>」
+    -- (只改显示文案,字段值/过滤值不变)
+    local function sized(item, zh, en, n, value)
+        item:set_text(string.format("%s [%d B]", T(zh, en), n) .. (value and (": " .. value) or ""))
+        return item
+    end
+    -- 原文 bytes 节点(报文内容/多余字节):按物理块分段同 add_span,每段「<名> [N B]: <本段 hex>」
+    -- (N = 整段实际字节数,hex 大写空格分隔同 C++ MsgData/TrailingBytes),续段另注「跨块续段」;返回首段
+    local function add_bytes_sized(tree, field, tvb, off, len, zh, en)
+        local first
+        for k, sg in ipairs(span_segs(tvb, off, len)) do
+            local it = tree:add(field, tvb(sg[1], sg[2]))
+            sized(it, zh, en, len, hex_txt(tvb, sg[1], sg[2])
+                .. (k > 1 and string.format(T(" (跨块续段 %dB)", " (continued across PB, %dB)"), sg[2]) or ""))
+            first = first or it
+        end
+        return first
+    end
     -- 保留字段:非 0 告警(与 C++ nw_app_sdu.h warn_reserved 同口径)
     local function add_rsv(du, tvb, off, len, text)
         local it = du:add(f.app_fwd_rsv, tvb(off, len), text)
@@ -244,9 +262,11 @@ function M.new(ctx)
     function O.sdu(tree, tvb, region_off, region_end, ptype, bid, dir, problems)
         local hdr = sdu_hdr(ptype, bid, dir)
         local du_len = region_end - region_off
-        local du = tree:add(f.app_sdu, tvb(region_off, du_len), string.format("[%dB]", du_len))
+        local du = sized(tree:add(f.app_sdu, tvb(region_off, du_len), string.format("[%dB]", du_len)), "业务数据单元", "Service Data Unit", du_len)
         if du_len < hdr then
-            local t = du:add(f.app_fwd_rsv, tvb(region_off, du_len),
+            -- 头不足:挂在声明长度字段上、无字节映射(与 C++「FwdLen/ListLen/MsgLen [16b]」叶节点同口径)
+            local lf = (ptype == 4) and f.app_msg_len or ((ptype == 1 and bid == 0x02) and f.app_list_len or f.app_fwd_len)
+            local t = du:add(lf,
                 T(string.format("非法:业务数据单元仅 %d B,不足头长 %d B(帧截断) [FAIL]", du_len, hdr),
                   string.format("Illegal: service data unit only %d B, header needs %d B (truncated) [FAIL]", du_len, hdr)))
             t:add_expert_info(PI_MALFORMED, PI_ERROR, T("业务数据单元头不完整", "Service data unit header truncated"))
@@ -314,7 +334,9 @@ function M.new(ctx)
         local c_end = c_off + math.min(declared, c_avail)
         local c_len = c_end - c_off
         local function add_trailing()
-            if c_end < region_end then add_span(du, f.app_trailing, tvb, c_end, region_end - c_end) end
+            if c_end < region_end then
+                add_bytes_sized(du, f.app_trailing, tvb, c_end, region_end - c_end, "多余字节", "Trailing Bytes")
+            end
         end
         if ptype == 1 and bid == 0x02 then
             -- 报文列表对象(SPLC 第5部分 表23): 报文条数 + n×[16b(低 12 位=报文长度)+报文内容]
@@ -324,6 +346,7 @@ function M.new(ctx)
             else
                 obj = du:add(f.app_list, "[0B]")   -- 零长:不带字节范围
             end
+            sized(obj, "报文列表对象(表23)", "Message List Object (Table 23)", c_len)
             if c_len < 1 then add_trailing() return end
             local cnt = u8t(tvb, c_off)
             local cnt_item = obj:add(f.app_msg_cnt, tvb(c_off, 1), string.format("%d", cnt))
@@ -337,6 +360,8 @@ function M.new(ctx)
                 local d_avail = c_end - (p + 2)
                 local show = math.min(elen, math.max(d_avail, 0))
                 local ent = obj:add(f.app_msg_len, tvb(p, 2), string.format("%d", elen))
+                -- 表23:D15~D12 保留、D11~D0 报文长度 ⇒ 12b(表90/91 报文长度为 16b,见字段名;C++「MsgLen [12b]」同口径)
+                ent:set_text(string.format("%s [12b]: %d", T("报文长度", "Message Length"), elen))
                 if elen > d_avail then
                     ent:append_text(len_err_text(elen, math.max(d_avail, 0)))
                     ent:add_expert_info(PI_MALFORMED, PI_ERROR, T("报文长度大于实际可用", "Message length exceeds actual data"))
@@ -350,7 +375,7 @@ function M.new(ctx)
                     warn(ent, "不符:高 4 位保留应为 0(0x" .. h .. ")", "Mismatch: upper 4 reserved bits should be 0 (0x" .. h .. ")")
                 end
                 if show > 0 and not O.meter(ent, tvb, p + 2, p + 2 + show, problems, true) then
-                    add_span(ent, f.app_msg_data, tvb, p + 2, show)
+                    add_bytes_sized(ent, f.app_msg_data, tvb, p + 2, show, "报文内容", "Message Data")
                 end
                 p = p + 2 + show
             end
@@ -361,7 +386,7 @@ function M.new(ctx)
             end
             if p < c_end then   -- 声明条数解析完后列表内仍有剩余字节
                 local rest = c_end - p
-                local it = add_span(obj, f.app_trailing, tvb, p, rest)
+                local it = add_bytes_sized(obj, f.app_trailing, tvb, p, rest, "多余字节", "Trailing Bytes")
                 fail(it, string.format(" - 非法:报文条数之外仍有 %d B [FAIL]", rest),
                      string.format(" - Illegal: %d B remain after the declared messages [FAIL]", rest),
                      "报文条数之外仍有剩余字节", "Bytes remain after the declared messages", problems,
@@ -371,7 +396,7 @@ function M.new(ctx)
             return
         end
         if c_len > 0 and not O.meter(du, tvb, c_off, c_end, problems, forced) then
-            add_span(du, f.app_msg_data, tvb, c_off, c_len)
+            add_bytes_sized(du, f.app_msg_data, tvb, c_off, c_len, "报文内容", "Message Data")
         end
         add_trailing()
     end
@@ -433,7 +458,8 @@ function M.new(ctx)
         if ext_flag == 1 then
             local pkt_end = region_end
             local function ext_ok(pos, v)
-                add_val_span(tree, f.app_ext, tvb, pos, v + 1, hex_txt(tvb, pos, v + 1))
+                sized(add_val_span(tree, f.app_ext, tvb, pos, v + 1, hex_txt(tvb, pos, v + 1)),
+                      "业务扩展域", "Extended Domain", v + 1, hex_txt(tvb, pos, v + 1))
                 region_end = pos
             end
             local function ext_fail(zh, en)
@@ -501,7 +527,7 @@ function M.new(ctx)
         if blen < 3 then return end
         local ev = u8t(tvb, off)
         if ev ~= 1 and ev ~= 3 and ev ~= 4 then return end
-        local g = add_val_span(tree, f.app_pe, tvb, off, blen, string.format("[%dB]", blen))
+        local g = sized(add_val_span(tree, f.app_pe, tvb, off, blen, string.format("[%dB]", blen)), "停上电事件", "Power On/Off Event", blen)
         g:add(f.app_pe_type, tvb(off, 1), ev)
         if ev == 1 then
             local start = le16(tvb, off + 1)
@@ -532,6 +558,7 @@ function M.new(ctx)
         for i = 0, math.min(cnt, fit) - 1 do
             local p = off + 3 + 7 * i
             local m = add_val_span(g, f.app_pe_meter, tvb, p, 7, string.format("[%d]", i))
+            m:set_text(string.format("%s[%d] [7 B]", T("电表", "Meter"), i))   -- C++「Meter[i] [7 B]」同口径
             m:add(f.app_pe_addr, tvb(p, 6), mac_to_str(tvb, p))
             m:add(f.app_pe_state, tvb(p + 6, 1), u8t(tvb, p + 6))
         end

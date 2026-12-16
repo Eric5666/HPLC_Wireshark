@@ -1507,9 +1507,16 @@ do
         check_substr("A17 0x0020 载荷 " .. n .. "B 截断文案",
             tostring(field_vals(rec, "gw_2026.app.truncated")[1] or ""),
             {"期望至少 4 字节，实际 " .. n .. " 字节", "expected at least 4 bytes, got " .. n})
+        -- 可见截断节点带高亮 ⇒ 文案标实际字节数「(消息截断) [NB]」(用户 2026-12-16)
+        check_substr("A17 0x0020 载荷 " .. n .. "B 截断节点标字节数",
+            tostring(field_append(rec, "gw_2026.app.truncated") or ""),
+            {"(消息截断) [" .. n .. "B]: ", "(Message truncated) [" .. n .. "B]: "})
     end
     local rec = run_dissector(dissector_fn, build_app_sof(0x0020, {0x81, 0x00, 0x00, 0x00}))
     check("A17 0x0020 载荷 4B 无截断节点", #field_vals(rec, "gw_2026.app.truncated"), 0)
+    -- 应用层载荷原文标实际字节数(C++「Payload [NB]」同口径,用户 2026-12-16)
+    check_substr("A17 0x0020 载荷 4B 应用层载荷标字节数", tostring(field_append(rec, "gw_2026.app.payload") or ""),
+        {"应用层载荷(Payload) [4B]: 81 00 00 00", "Application Payload [4B]: 81 00 00 00"})
 end
 do
     -- 0x00E3: 下行不足 20B / 上行不足 23B 补节点
@@ -1913,7 +1920,7 @@ do
         check("A20 0x0005 下行载荷 " .. n .. "B 无版本号节点", ia_count(rec, IA_VER) + #field_vals(rec, "gw_2026.app.version"), 0)
         check("A20 0x0005 下行载荷 " .. n .. "B 无报文头长度节点", ia_count(rec, IA_HLEN) + #field_vals(rec, "gw_2026.app.hdr_len"), 0)
         check("A20 0x0005 下行载荷 " .. n .. "B 有截断节点", ia_count(rec, IA_TRUNC), 1)
-        check("A20 0x0005 下行载荷 " .. n .. "B 有载荷节点", ia_count(rec, {"Payload"}), 1)
+        check("A20 0x0005 下行载荷 " .. n .. "B 有载荷节点", ia_count(rec, {"Payload [" .. n .. "B]"}), 1)   -- 原文「[NB]」
     end
     local rec = run_dissector(dissector_fn, build_app_sof(0x0005, {0x81, 0x01, 0x00, 0x00, 0x00, 0x00}))
     check("A20 0x0005 下行载荷 6B 有版本号节点", ia_count(rec, IA_VER), 1)
@@ -1932,7 +1939,7 @@ do
             check(tag .. " 无版本号节点", ia_count(rec, IA_VER) + #field_vals(rec, "gw_2026.app.version"), 0)
             check(tag .. " 无报文头长度节点", ia_count(rec, IA_HLEN) + #field_vals(rec, "gw_2026.app.hdr_len"), 0)
             check(tag .. " 无截断节点", ia_count(rec, IA_TRUNC) + #field_vals(rec, "gw_2026.app.truncated"), 0)
-            check(tag .. " 有载荷节点", ia_count(rec, {"Payload"}), 1)
+            check(tag .. " 有载荷节点", ia_count(rec, {"Payload [" .. n .. "B]"}), 1)   -- 原文「[NB]」
         end
         -- 足长对照: 4B 有头字段、无截断节点
         local rec = run_dissector(dissector_fn, build_app_sof(id, {0x81, 0x01, 0x00, 0x00}))
@@ -1949,8 +1956,8 @@ do
     -- 均不渲染旧通用报文头字段(gw_2026.app.version/hdr_len), 不补截断节点
     local rec = run_dissector(dissector_fn, build_app_sof(0x00E6, {0x81}))
     check_substr("A20 0x00E6 下行载荷 1B 整体回退", tostring(field_append(rec, "gw_2026.app.spec_item", 1)),
-        {"(回退为原文): 载荷长度 1 字节，不足报文头长度 2 字节",
-         "(Raw Fallback): Payload Is 1 Bytes, Shorter than the Header Length of 2 Bytes"})
+        {"(回退为原文) [1B]: 载荷长度 1 字节，不足报文头长度 2 字节",
+         "(Raw Fallback) [1B]: Payload Is 1 Bytes, Shorter than the Header Length of 2 Bytes"})
     check("A20 0x00E6 下行载荷 1B 只有回退原因", #field_vals(rec, "gw_2026.app.spec_item"), 1)
     for _, n in ipairs({2, 3}) do
         local body = {0x81, 0x00}

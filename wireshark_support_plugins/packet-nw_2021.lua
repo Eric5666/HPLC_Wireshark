@@ -918,7 +918,7 @@ f.app_respond_flag = ProtoField.bool ("nw_2021.app.respond_flag", T("响应标�
 f.app_start_flag = ProtoField.bool ("nw_2021.app.start_flag", T("启动标志位 [1b]", "Start Flag [1b]"), 8, nil, 0x40)
 f.app_trans_dir = ProtoField.bool ("nw_2021.app.trans_dir", T("传输方向位 [1b]", "Transmission Direction [1b]"), 8, nil, 0x80)
 f.app_business_id = ProtoField.uint8 ("nw_2021.app.business_id", T("业务标识(BID) [8b]", "Business ID (BID) [8b]"), base.HEX)
-f.app_bid_desc = ProtoField.string ("nw_2021.app.bid_desc", T("业务标识释义", "Business ID Description"))
+f.app_bid_desc = ProtoField.string ("nw_2021.app.bid_desc", T("业务标识释义 [8b]", "Business ID Description [8b]"))
 f.app_version = ProtoField.uint8 ("nw_2021.app.version", T("应用版本号 [8b]", "Application Version [8b]"), base.DEC)
 f.app_packet_sn = ProtoField.uint16 ("nw_2021.app.packet_sn", T("帧序号 [16b]", "Packet SN [16b]"), base.DEC)
 f.app_packet_len = ProtoField.uint16 ("nw_2021.app.packet_len", T("帧长 [16b] (字节)", "Packet Length [16b] (bytes)"), base.DEC)
@@ -2099,6 +2099,7 @@ local function dissect_app(tvb, tree, pinfo)
         local why = string.format(T("非法:应用层报文仅 %d B,不足报文头 12 B(帧截断) [FAIL]",
             "Illegal: application packet only %d B, header needs 12 B (truncated) [FAIL]"), n)
         local it = (n > 0) and tree:add(f.app_payload, tvb(0, n)) or tree:add(f.app_payload, "")
+        if n > 0 then it:set_text(string.format(T("应用层载荷(APP Data) [%d B]", "Application Payload (APP Data) [%d B]"), n)) end
         it:append_text(" - " .. why)
         it:add_expert_info(PI_MALFORMED, PI_ERROR, why)
         pinfo.cols.info = tostring(pinfo.cols.info) .. " [" .. T("应用头不足", "APP Header Short") .. "]"
@@ -2133,7 +2134,17 @@ local function dissect_app(tvb, tree, pinfo)
     local len_item = add_le(tree, f.app_packet_len, tvb, 10, 2)
     -- 应用层载荷 (业务报文头之后, 含业务扩展域)
     if tvb:len() > 12 then
-        add_span(tree, f.app_payload, tvb, 12, nil)
+        -- 应用层载荷原文带字节数(用户 2026-12-16;C++「APP Data [N B]」同口径):按物理块分段,
+        -- 每段「应用层载荷(APP Data) [N B]: <本段 hex>」,续段另注「跨块续段」
+        local plen = tvb:len() - 12
+        for k, sg in ipairs(span_segs(tvb, 12, plen)) do
+            local it = tree:add(f.app_payload, tvb(sg[1], sg[2]))
+            local hx = {}
+            for i = 0, sg[2] - 1 do hx[#hx + 1] = string.format("%02X", tvb(sg[1] + i, 1):uint()) end
+            it:set_text(string.format(T("应用层载荷(APP Data) [%d B]: %s", "Application Payload (APP Data) [%d B]: %s"),
+                plen, table.concat(hx, " "))
+                .. (k > 1 and string.format(T(" (跨块续段 %dB)", " (continued across PB, %dB)"), sg[2]) or ""))
+        end
     end
     if nw_mods.app then
         nw_mods.app.check_header(hit, tvb, bid_name ~= nil)

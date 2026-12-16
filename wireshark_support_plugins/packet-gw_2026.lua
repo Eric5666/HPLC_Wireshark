@@ -1113,11 +1113,11 @@ f.ce_gain = ProtoField.uint8 ("gw_2026.ce.gain", T("数据载荷增益", "Data P
 f.ce_table = ProtoField.bytes ("gw_2026.ce.table", T("SAT 表", "SAT Table"), base.NONE)
 
 -- 应用层报文 APP_BASE (msdu_type=48, 表 报文ID)
-f.app_port = ProtoField.uint8 ("gw_2026.app.port", T("端口号", "Port Number"), base.HEX, app_port_vals)
+f.app_port = ProtoField.uint8 ("gw_2026.app.port", T("端口号 [8b]", "Port Number [8b]"), base.HEX, app_port_vals)
 -- 报文ID 按 HDC2.0-4.3 表1 为 16bit 整值(含高4bit安全机制), 过滤器 gw_2026.app.packet_id == 0x2004 可直接用;
 -- 低 12bit 业务 ID 与高 4bit 安全机制另设子字段
-f.app_packet_id = ProtoField.uint16 ("gw_2026.app.packet_id", T("报文ID", "Packet ID"), base.HEX)
-f.app_business_id = ProtoField.uint16 ("gw_2026.app.business_id", T("业务报文ID(PacketID低12bit)", "Business Packet ID (PacketID Low 12 Bits)"), base.HEX, app_packet_id_vals)
+f.app_packet_id = ProtoField.uint16 ("gw_2026.app.packet_id", T("报文ID [16b]", "Packet ID [16b]"), base.HEX)
+f.app_business_id = ProtoField.uint16 ("gw_2026.app.business_id", T("业务报文ID(PacketID低12bit) [12b]", "Business Packet ID (PacketID Low 12 Bits) [12b]"), base.HEX, app_packet_id_vals)
 f.app_version = ProtoField.uint8 ("gw_2026.app.version", T("协议版本号 [6b]", "Protocol Version [6b]"), base.DEC, nil, 0x3F)
 -- 报文头长度 6bit 跨 byte0 bit6-7 + byte1 bit0-3:按 2 字节小端取值,掩码 0x0FC0(bit6-11)
 f.app_hdr_len = ProtoField.uint16("gw_2026.app.hdr_len", T("报文头长度 [6b]", "Header Length [6b]"), base.DEC, nil, 0x0FC0)
@@ -1134,8 +1134,8 @@ f.app_crc16 = ProtoField.uint16 ("gw_2026.app.crc16", T("CRC16校验 [MODBUS]", 
 f.app_crc16_calc = ProtoField.uint16 ("gw_2026.app.crc16_calc", T("CRC16 计算值", "CRC16 Calculated"), base.HEX)
 f.app_crc16_ok = ProtoField.bool ("gw_2026.app.crc16_ok", T("CRC16 校验通过", "CRC16 Check Passed"), 8, nil, 0x01)
 f.app_comp_flag = ProtoField.uint8 ("gw_2026.app.comp_flag", T("数据压缩标志 [3b](byte1 bit5-7)", "Data Compression Flag [3b] (byte1 bit5-7)"), base.DEC, app_comp_vals, 0xE0)
-f.app_security = ProtoField.uint8 ("gw_2026.app.security", T("安全机制(PacketID高4bit)", "Security Mechanism (PacketID High 4 Bits)"), base.HEX, app_security_vals)
-f.app_ctrl_word = ProtoField.uint8 ("gw_2026.app.ctrl_word", T("报文控制字", "Packet Control Word"), base.HEX)
+f.app_security = ProtoField.uint8 ("gw_2026.app.security", T("安全机制(PacketID高4bit) [4b]", "Security Mechanism (PacketID High 4 Bits) [4b]"), base.HEX, app_security_vals)
+f.app_ctrl_word = ProtoField.uint8 ("gw_2026.app.ctrl_word", T("报文控制字 [8b]", "Packet Control Word [8b]"), base.HEX)
 f.app_payload = ProtoField.bytes ("gw_2026.app.payload", T("应用层载荷(Payload)", "Application Payload"), base.NONE)
 -- 应用层按规约解析节点(HDC2.0-4.3 §5.2-§5.12,app_spec_decode):
 -- 字段节点用通用 string 字段 + set_text("名: 值"),纯分组节点用 app_spec_group(无对应字节)
@@ -1377,6 +1377,45 @@ local function add_span(tree, field, v, off, len)
         last = tree:add(field, v(seg_s, seg_e - seg_s))
     end
     return last
+end
+
+-- 整段载荷原文 bytes 节点带字节数标注(用户 2026-12-16;C++ app_field_size::annotate_raw「Payload [NB]」同口径):
+-- 分段同 add_span,每段文案「<label> [NB]: <本段 hex>」(N = 整段实际字节数,hex 小写空格分隔同 C++),
+-- 续段另注「跨块续段」;返回首段
+local function add_span_sized(tree, field, v, off, len, label)
+    if len == nil then len = ((type(v) == "table") and v.len() or v:len()) - off end
+    if len <= 0 then return nil end
+    local body = (type(v) == "table") and v.body or nil
+    local segs = {}
+    if not body or math.floor((off + len - 1) / body) == math.floor(off / body) then
+        segs[1] = { off, len }
+    else
+        for i = math.floor(off / body), math.floor((off + len - 1) / body) do
+            local seg_s = math.max(off, i * body)
+            local seg_e = math.min(off + len, (i + 1) * body)
+            segs[#segs + 1] = { seg_s, seg_e - seg_s }
+        end
+    end
+    local first
+    for k, sg in ipairs(segs) do
+        local it = tree:add(field, v(sg[1], sg[2]))
+        local hx = {}
+        for i = 0, sg[2] - 1 do hx[#hx + 1] = string.format("%02x", v(sg[1] + i, 1):uint()) end
+        local txt = string.format("%s [%dB]: %s", label, len, table.concat(hx, " "))
+        if k > 1 then txt = txt .. string.format(T(" (跨块续段 %dB)", " (continued across PB, %dB)"), sg[2]) end
+        it:set_text(txt)
+        first = first or it
+    end
+    return first
+end
+
+-- 可见「(消息截断)」节点带高亮时标实际字节数「(消息截断) [NB]: …」(用户 2026-12-16;说明节点按变长字节串口径,
+-- C++ 同名节点无字节映射故不标);值与过滤值不变
+local function trunc_sized(it, n, txt)
+    if it ~= nil and n > 0 then
+        it:set_text(T("(消息截断)", "(Message truncated)") .. string.format(" [%dB]: ", n) .. txt)
+    end
+    return it
 end
 
 
@@ -2471,13 +2510,13 @@ function app_spec.ia_fv(list, name, value, off, len)
     if off ~= nil then n.name = app_spec.size_annot(name, value, len, len, true) end
     return n
 end
--- 建完后统一补比特位/字节数标注(C++ app_field_size::annotate_tree 同口径):有范围(off ≥ 0)、名不以「(」开头、
--- 非载荷原文「Payload」「EventPacket Payload」的节点
+-- 建完后统一补比特位/字节数标注(C++ app_field_size::annotate_tree 同口径):有范围(off ≥ 0、len > 0)的节点;
+-- 名以「(」开头的说明节点与载荷原文「Payload」「EventPacket Payload」按变长字节串标「[NB]」(C++ annotate_raw)
 function app_spec.size_tree(nodes)
     for _, nd in ipairs(nodes) do
-        if nd.off ~= nil and nd.off >= 0 and nd.name:sub(1, 1) ~= "(" and nd.name ~= "Payload"
-            and nd.name ~= "EventPacket Payload" then
-            nd.name = app_spec.size_annot(nd.name, nd.value, nd.len, nd.len, false)
+        if nd.off ~= nil and nd.off >= 0 then
+            local raw = nd.name:sub(1, 1) == "(" or nd.name == "Payload" or nd.name == "EventPacket Payload"
+            nd.name = app_spec.size_annot(nd.name, nd.value, nd.len, nd.len, raw)
         end
         app_spec.size_tree(nd.kids)
     end
@@ -5171,7 +5210,7 @@ function gw.dissector(tvb, pinfo, tree)
                               string.format("Application packet truncated: MSDU length %d bytes, less than APP_BASE 4 bytes", msdu_len))
                 local at = mac_tree:add(gw, T("应用层报文 (截断)", "Application Layer Packet (truncated)"))
                 if msdu_len > 0 and msdu_off + msdu_len <= mac_tvb:len() then
-                    at:add(f.app_truncated, mac_tvb(msdu_off, msdu_len), txt)
+                    trunc_sized(at:add(f.app_truncated, mac_tvb(msdu_off, msdu_len), txt), msdu_len, txt)
                 else
                     at:add(f.app_truncated, txt)
                 end
@@ -5214,7 +5253,7 @@ function gw.dissector(tvb, pinfo, tree)
                           string.format("Message truncated: expected at least %d bytes, got %d", expect_n, show_len))
                     -- 0 字节(0x0020 载荷 0 字节、0x0005 声明长度为负)无可高亮字节:只带值、不带范围
                     -- (块体视图不接受 0 长范围,同 ia_hidden 的 trunc 守卫)
-                    if show_len > 0 then app_tree:add(f.app_truncated, mac_tvb(msdu_off + 4, show_len), txt)
+                    if show_len > 0 then trunc_sized(app_tree:add(f.app_truncated, mac_tvb(msdu_off + 4, show_len), txt), show_len, txt)
                     else app_tree:add(f.app_truncated, txt) end
                 end
                 if app_payload_len < 2 then
@@ -5271,7 +5310,9 @@ function gw.dissector(tvb, pinfo, tree)
                         local it
                         if n > 0 then it = app_tree:add(f.app_spec_item, mac_tvb(pl, n), why)
                         else it = app_tree:add(f.app_spec_item, why) end
-                        it:set_text(T("(回退为原文)", "(Raw Fallback)") .. ": " .. why)
+                        -- 「(回退为原文) [NB]」N = 载荷实际字节数(0 字节无高亮不标;C++ annotate_raw 同口径)
+                        it:set_text(T("(回退为原文)", "(Raw Fallback)") .. (n > 0 and string.format(" [%dB]", n) or "")
+                            .. ": " .. why)
                     end
                 end
                 local skip_payload = false
@@ -5283,7 +5324,7 @@ function gw.dissector(tvb, pinfo, tree)
                     local parsed, nodes = app_spec.decode_ia(B, n, business_id)
                     if not parsed then
                         -- 未按格式解析:已出节点后补载荷原文(同 C++ parsed=false「Payload」),不再重复附加应用层载荷
-                        app_spec.ia_f(nodes, "Payload", app_spec.hex({ B = B, n = n }, 0, n), 0, n)
+                        app_spec.ia_fv(nodes, "Payload", app_spec.hex({ B = B, n = n }, 0, n), 0, n)
                         skip_payload = true
                     end
                     app_spec.render(app_tree, nodes, mac_tvb, pl)
@@ -5315,16 +5356,17 @@ function gw.dissector(tvb, pinfo, tree)
                         if business_id == 0x00E6 and dir_bit == 1 then
                             -- §5.17.2 上行为表16 确认报文(与 C++ try_uplink_confirm 同口径):
                             -- byte1 bit4 方向位,bit5 确认位,bit6-7 保留;头长期望 4(不足 4B 的截断帧不校验)
-                            app_tree:add(f.app_up_fmt, mac_tvb(pl + 1, 1), T("确认报文(表16)", "Confirm Message (Table 16)"))
+                            -- 说明节点不带字节映射(C++ try_uplink_confirm「上行报文格式」同口径,无大小标注)
+                            app_tree:add(f.app_up_fmt, T("确认报文(表16)", "Confirm Message (Table 16)"))
                             add_val(app_tree, f.app_dir_bit, mac_tvb, pl + 1, 1, b1)
                             add_val(app_tree, f.app_ack_bit, mac_tvb, pl + 1, 1, b1)
                             add_val(app_tree, f.app_byte1_rsv2, mac_tvb, pl + 1, 1, b1)
                             if app_payload_len < 4 then
                                 -- 与 C++ try_uplink_confirm 同口径:不足 4B 的上行确认帧补截断节点
                                 -- (期望至少 4 字节);已截断的短帧不校验头长,不设 expect、不内联异常标注
-                                app_tree:add(f.app_truncated, mac_tvb(pl, app_payload_len),
-                                    T(string.format("消息截断：期望至少 4 字节，实际 %d 字节", app_payload_len),
-                                      string.format("Message truncated: expected at least 4 bytes, got %d", app_payload_len)))
+                                local ttx = T(string.format("消息截断：期望至少 4 字节，实际 %d 字节", app_payload_len),
+                                      string.format("Message truncated: expected at least 4 bytes, got %d", app_payload_len))
+                                trunc_sized(app_tree:add(f.app_truncated, mac_tvb(pl, app_payload_len), ttx), app_payload_len, ttx)
                             else expect = 4 end
                         elseif business_id == 0x0020 then
                             -- HDC2.0-4.3 表16:byte1 bit4 方向位,bit5 确认位,bit6-7 保留
@@ -5339,12 +5381,13 @@ function gw.dissector(tvb, pinfo, tree)
                         end
                         -- 0x0020 最小固定长度 4(C++ 同口径):载荷不足时补截断节点
                         if business_id == 0x0020 and app_payload_len < 4 then
-                            app_tree:add(f.app_truncated, mac_tvb(pl, app_payload_len),
-                                T(string.format("消息截断：期望至少 %d 字节，实际 %d 字节", 4, app_payload_len),
-                                  string.format("Message truncated: expected at least %d bytes, got %d", 4, app_payload_len)))
+                            local ttx = T(string.format("消息截断：期望至少 %d 字节，实际 %d 字节", 4, app_payload_len),
+                                  string.format("Message truncated: expected at least %d bytes, got %d", 4, app_payload_len))
+                            trunc_sized(app_tree:add(f.app_truncated, mac_tvb(pl, app_payload_len), ttx), app_payload_len, ttx)
                         end
                     end
-                    add_span(app_tree, f.app_payload, mac_tvb, msdu_off + 4, app_payload_len)
+                    add_span_sized(app_tree, f.app_payload, mac_tvb, msdu_off + 4, app_payload_len,
+                        T("应用层载荷(Payload)", "Application Payload"))
                 end
                 -- info 列追加报文 ID 说明(业务 ID 已掩低 12bit)
                 local pid_name = app_packet_id_vals[business_id] or ""

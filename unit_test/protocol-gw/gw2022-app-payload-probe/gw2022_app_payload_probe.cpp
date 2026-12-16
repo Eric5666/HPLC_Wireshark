@@ -77,13 +77,23 @@ static QByteArray build_msdu(const Vec& v) {
     return hdr + payload + tail;
 }
 
+// 整段载荷原文节点:「Payload」「EventPacket Payload」,有高亮时带「[NB]」(用户 2026-12-16)
 static bool is_payload_name(const QString& n) {
-    return n == QStringLiteral("Payload") || n == QStringLiteral("EventPacket Payload");
+    return n == QStringLiteral("Payload") || n.startsWith(QStringLiteral("Payload ["))
+        || n == QStringLiteral("EventPacket Payload") || n.startsWith(QStringLiteral("EventPacket Payload ["));
+}
+// golden 记作「Payload」+ 原名的大小标注(Lua 侧 app_payload 同口径)
+static QString payload_golden_name(const QString& n) {
+    const int i = int(n.indexOf(QStringLiteral(" [")));
+    return QStringLiteral("Payload") + (i >= 0 ? n.mid(i) : QString());
+}
+static bool is_fallback_name(const QString& n) {
+    return n.startsWith(QStringLiteral("(回退为原文)")) || n.startsWith(QStringLiteral("(Raw Fallback)"));
 }
 
 static void dump(const QVector<MsduFieldNode>& nodes, int depth, QStringList& out) {
     for (const MsduFieldNode& n : nodes) {
-        const QString name = is_payload_name(n.name) ? QStringLiteral("Payload") : n.name;
+        const QString name = is_payload_name(n.name) ? payload_golden_name(n.name) : n.name;
         // 0 长节点(rel_len <= 0)无高亮:同 GUI tree_msdu_raw_ranges(rel_len <= 0 不出区间)与 Lua render
         // (0 长按无范围节点添加),按无范围「-」记录
         const QString rng = (n.rel_start < 0 || n.rel_len <= 0) ? QStringLiteral("-")
@@ -126,7 +136,7 @@ static bool port_err(const MsduFieldNode& app) {
 static bool v2_anomaly(const QVector<MsduFieldNode>& nodes) {
     for (const MsduFieldNode& n : nodes) {
         if (n.severity >= 3 || n.value.contains(QStringLiteral("(异常")) || n.name == QStringLiteral("(消息截断)")
-            || n.name == QStringLiteral("(回退为原文)") || n.value.endsWith(QStringLiteral(" FAIL"))
+            || is_fallback_name(n.name) || n.value.endsWith(QStringLiteral(" FAIL"))
             || is_payload_name(n.name))
             return true;
         if (v2_anomaly(n.children)) return true;
@@ -221,7 +231,7 @@ int main(int argc, char** argv) {
         if (perr) actual << QStringLiteral("(APP PortNum) [ERR]");
         dump(body, 0, actual);
         const int len = v.body.size();
-        const bool fallback = !body.isEmpty() && body[0].name == QStringLiteral("(回退为原文)");
+        const bool fallback = !body.isEmpty() && is_fallback_name(body[0].name);
         QString why;
         check(v.tag + QStringLiteral(" 全部节点高亮范围在载荷/父节点内"), all_in_range(body, 0, len, &why));
         if (!why.isEmpty()) std::printf("    %s\n", why.toUtf8().constData());
