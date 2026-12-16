@@ -392,6 +392,15 @@ p_plugin_dissect_reset_probe() {   # A-9:解剖重置广播(ResetDissector,arch 
     (cd "$d" && run dissect-reset 120 ./dissect_reset_probe) && OUT="$LOGD/dissect-reset.out" \
         && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
 }
+p_plugin_host_error_probe() {   # A-10:host 异常隔离,native 插件 parse 抛异常不杀 host(真实 host + thrower 插件)
+    build plugin/host-error-probe || return 1
+    local d; d=$(rundir host-error)
+    cp "$UT/plugin/host-error-probe/build/host_error_probe/host_error_probe" \
+       "$UT/plugin/host-error-probe/build/host_error_probe/bplc-plugin-host" \
+       "$UT/plugin/host-error-probe/build/host_error_probe/libthrower.so" "$d/" || return 1
+    (cd "$d" && run host-error 120 ./host_error_probe) && OUT="$LOGD/host-error.out" \
+        && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
+}
 p_plugin_host_exit_uaf_probe() {   # 宿主退出/崩溃时 QProcess 在自身信号里被 delete(UAF),ASan+UBSan + 释放填充
     build plugin/host-exit-uaf-probe || return 1
     local d; d=$(rundir host-exit-uaf)

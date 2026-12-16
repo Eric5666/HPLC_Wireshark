@@ -6,9 +6,32 @@
 #include <QDataStream>
 #include <QTimer>
 
+#include <exception>
+
 #include "plugin_backend.h"
 #include "plugin_feed.h"
 #include "plugin_serialization.h"
+
+namespace {
+
+/// @brief A-10:后端通知类入口的异常隔离
+/// @details native 插件的回调抛 C++ 异常时若不接住,会穿过 host 事件
+///          循环 std::terminate 杀掉整个 host 进程(插件被停用、帧丢失)。
+///          通知类入口无回复可带错误,接住后告警即可,host 继续存活。
+///          请求类入口(parse/render/图形事件)有回复帧,在各自 handler
+///          内接住并以失败回复,不走本 helper。
+template <typename F>
+void guard_backend(const char* what, F&& fn) {
+    try {
+        fn();
+    } catch (const std::exception& e) {
+        qWarning() << "PluginHost:" << what << "threw:" << e.what();
+    } catch (...) {
+        qWarning() << "PluginHost:" << what << "threw unknown exception";
+    }
+}
+
+}  // namespace
 
 PluginHost::PluginHost(const QString& socket_name, const QString& plugin_dir,
                        QObject* parent)
@@ -158,14 +181,16 @@ void PluginHost::handle_message(plugin_ipc::MsgType t, QDataStream& ds,
             break;
         }
         if (m_hello_done && m_backend)
-            m_backend->on_parser_activated(active);
+            guard_backend("on_parser_activated",
+                          [&] { m_backend->on_parser_activated(active); });
         break;
     }
     case plugin_ipc::MsgType::ResetDissector:
         // A-9:新采集/回放等重建分发器时广播;只发给已完成握手的插件,
         // 与 HelloAck 同 socket 按序到达,正常情况下 m_hello_done 恒真。
         if (m_hello_done && m_backend)
-            m_backend->on_dissect_reset();
+            guard_backend("on_dissect_reset",
+                          [&] { m_backend->on_dissect_reset(); });
         break;
     case plugin_ipc::MsgType::HelloAck: {
         bool ok = false; QString reason;
@@ -214,7 +239,8 @@ void PluginHost::handle_msdu_feed(const QByteArray& payload) {
         qWarning() << "PluginHost: dropping malformed MsduInfoFeed";
         return;
     }
-    m_backend->on_msdu_info(msdu, meta);
+    guard_backend("on_msdu_info",
+                  [&] { m_backend->on_msdu_info(msdu, meta); });
 }
 
 void PluginHost::handle_parse_request(QDataStream& ds) {
@@ -230,11 +256,25 @@ void PluginHost::handle_parse_request(QDataStream& ds) {
         o << false;  // ok=false
         o << QStringLiteral("not ready");
     } else {
-        QString err;
-        const ParseResult r = m_backend->parse(frame, msdu, filter, &err);
-        // JS 等脚本后端可能置 err:accept=false 时 reject_reason 已填
-        o << r.accept << r << msdu;
-        Q_UNUSED(err);
+        // A-10:native 插件 parse() 抛 C++ 异常时接住,以 accept=false +
+        // 异常文本回复(manager 侧 reject_reason),host 存活、后续请求
+        // 照常应答;不接住则异常穿过事件循环杀 host、帧丢失且插件被
+        // 当崩溃停用。Lua 已有 protected entry、JS 错误是 QJSValue,
+        // 本层一处覆盖全部后端。
+        try {
+            QString err;
+            const ParseResult r = m_backend->parse(frame, msdu, filter, &err);
+            // JS 等脚本后端可能置 err:accept=false 时 reject_reason 已填
+            o << r.accept << r << msdu;
+            Q_UNUSED(err);
+        } catch (const std::exception& e) {
+            qWarning() << "PluginHost: parse threw:" << e.what();
+            o << false << QStringLiteral("plugin exception: %1")
+                              .arg(QString::fromUtf8(e.what()));
+        } catch (...) {
+            qWarning() << "PluginHost: parse threw unknown exception";
+            o << false << QStringLiteral("plugin exception: unknown");
+        }
     }
     send_message(plugin_ipc::MsgType::ParseResponse, resp);
 }
@@ -247,13 +287,26 @@ void PluginHost::handle_render_request(QDataStream& ds) {
     QDataStream o(&resp, QIODevice::WriteOnly);
     o.setVersion(plugin_ipc::kStreamVersion);
     o << seq;
-    if (!m_hello_done || !m_backend || !m_backend->has_graphics()) {
+    // A-10:has_graphics/render_graphics 同 parse 一样隔离异常,
+    // 以失败回复代替杀 host。
+    bool graphics = false;
+    guard_backend("has_graphics",
+                  [&] { graphics = m_backend && m_backend->has_graphics(); });
+    if (!m_hello_done || !m_backend || !graphics) {
         o << false << QImage();
     } else {
-        QString err;
-        const QImage img = m_backend->render_graphics(w, h, &err);
-        o << !img.isNull() << img;
-        Q_UNUSED(err);
+        try {
+            QString err;
+            const QImage img = m_backend->render_graphics(w, h, &err);
+            o << !img.isNull() << img;
+            Q_UNUSED(err);
+        } catch (const std::exception& e) {
+            qWarning() << "PluginHost: render_graphics threw:" << e.what();
+            o << false << QImage();
+        } catch (...) {
+            qWarning() << "PluginHost: render_graphics threw unknown exception";
+            o << false << QImage();
+        }
     }
     send_message(plugin_ipc::MsgType::RenderResponse, resp);
 }
@@ -266,12 +319,24 @@ void PluginHost::handle_graphics_event(QDataStream& ds) {
     QDataStream o(&resp, QIODevice::WriteOnly);
     o.setVersion(plugin_ipc::kStreamVersion);
     o << seq;
-    if (!m_hello_done || !m_backend || !m_backend->has_graphics()) {
+    // A-10:同 render,异常隔离后以 false 回复。
+    bool graphics = false;
+    guard_backend("has_graphics",
+                  [&] { graphics = m_backend && m_backend->has_graphics(); });
+    if (!m_hello_done || !m_backend || !graphics) {
         o << false;
     } else {
-        QString err;
-        o << m_backend->handle_graphics_event(e, &err);
-        Q_UNUSED(err);
+        try {
+            QString err;
+            o << m_backend->handle_graphics_event(e, &err);
+            Q_UNUSED(err);
+        } catch (const std::exception& ex) {
+            qWarning() << "PluginHost: handle_graphics_event threw:" << ex.what();
+            o << false;
+        } catch (...) {
+            qWarning() << "PluginHost: handle_graphics_event threw unknown exception";
+            o << false;
+        }
     }
     send_message(plugin_ipc::MsgType::EventAck, resp);
 }
