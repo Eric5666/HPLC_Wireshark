@@ -1820,6 +1820,10 @@ static QString boot_reason_suffix(const QByteArray& mme) {
 
 }  // namespace
 
+MsduInfo NW_2026_MsduParser::parse(const QByteArray& body) {
+    return parse(body, -1);
+}
+
 MsduInfo NW_2026_MsduParser::parse(const QByteArray& body, int std_version) {
     const nw_app_sdu::StdVersionScope ver_scope(std_version);   // 应用层控制域按标准版本号分派
     MsduInfo out;

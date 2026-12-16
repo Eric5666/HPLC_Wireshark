@@ -149,9 +149,10 @@ local CASES = {
   { name = [[P2 停上电地址]], hex = [[130101000380010101001100030200010203040506000A0B0C0D0E0F01]], expect = {[[01:02:03:04:05:06]], [[0a:0b:0c:0d:0e:0f]], [[Meter[0] [7 B]]}, notexpect = {[[EXPERT:]]}, info = {} },
   { name = [[P3 停上电电表个数大于实际标红]], hex = [[130101000380010101000A0003030001020304050600]], expect = {[[Illegal: meter count 3 > actual 1]]}, notexpect = {}, info = {[[MeterCount FAIL]]} },
   { name = [[P4 停上电体限定在帧长内]], hex = [[130101000380010101000A00030100010203040506000A0B0C0D0E0F01]], expect = {[[01:02:03:04:05:06]]}, notexpect = {[[0a:0b:0c:0d:0e:0f]], [[EXPERT:]]}, info = {} },
-  { name = [[I1 并发抄读配置字保留位非 0 只告警]], hex = [[110101000100020101001200000000000000112233445566F50A05000000]], expect = {[[Config Word [8b]], [[0xF5 15(D3-D0:RSV)]], [[WARN:Mismatch: reserved bits should be 0]]}, notexpect = {[[EXPERT:]]}, info = {} },
-  { name = [[I2 并发抄读上行应答状态]], hex = [[1101010001800201010011001122334455660000000000001000000000]], expect = {[[Response State [8b]], [[0x10 1(D3-D0:RSV)]]}, notexpect = {[[EXPERT:]], [[WARN:]]}, info = {} },
-  { name = [[I3 控制域任务优先级(SPLC 表3)]], hex = [[110101000103020101001200000000000000112233445566F00A05000000]], expect = {[[Task Priority [4b]], [[Ctrl Reserved [4b]], [[0xF0 15(D3-D0:RSV)]]}, notexpect = {[[EXPERT:]], [[WARN:]], [[Ctrl Reserved [8b]]}, info = {} },
+  { name = [[I1 表22配置字各位域及保留位告警]], hex = [[110101000100020101001200000000000000112233445566F50A05000000]], expect = {[[Config Word [8b]], [[0xF5]], [[No-Reply Retry Flag [D4]: 1 - Retry]], [[Denial Retry Flag [D5]: 1 - Retry]], [[Maximum Retry Count [D6-D7]: 3]], [[Config Word Reserved Bits [D0-D3]: 0x0005]], [[WARN:Mismatch: reserved bits should be 0]]}, notexpect = {[[EXPERT:]]}, info = {} },
+  { name = [[I2 表24应答状态及保留位]], hex = [[1101010001800201010011001122334455660000000000000000000000]], expect = {[[Response State [8b]], [[0x00]], [[Response State Code [D7-D4]: 0 - Normal Response]], [[Response State Reserved Bits [D0-D3]: 0x0000]]}, notexpect = {[[EXPERT:]], [[WARN:]]}, info = {} },
+  { name = [[I3 控制域任务优先级(SPLC 表3)]], hex = [[110101000103020101001200000000000000112233445566F00A05000000]], expect = {[[Task Priority [4b]], [[Ctrl Reserved [4b]], [[0xF0]], [[No-Reply Retry Flag [D4]: 1 - Retry]]}, notexpect = {[[EXPERT:]], [[WARN:]], [[Ctrl Reserved [8b]]}, info = {} },
+  { name = [[I4 表24应答状态低位保留非 0 告警]], hex = [[1101010001800201010011001122334455660000000000001100000000]], expect = {[[Response State Code [D7-D4]: 1]], [[Response State Reserved Bits [D0-D3]: 0x0001]], [[WARN:Mismatch: reserved bits should be 0]]}, notexpect = {[[EXPERT:]]}, info = {} },
 }
 
 local pass, fail = 0, 0

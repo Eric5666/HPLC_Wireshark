@@ -1015,7 +1015,13 @@ f.app_fwd_len      = ProtoField.string("nw_2026.app.fwd.len",     T("转发数�
 f.app_biz_code     = ProtoField.string("nw_2026.app.biz_code",    T("业务代码(表15) [8b]", "Business Code (Table 15) [8b]"))
 f.app_intv         = ProtoField.string("nw_2026.app.intv",        T("报文间间隔 [8b] (×10ms)", "Message Interval [8b] (x10ms)"))
 f.app_cfg          = ProtoField.string("nw_2026.app.cfg",         T("配置字 [8b]", "Config Word [8b]"))
+f.app_cfg_unanswered = ProtoField.uint8("nw_2026.app.cfg.unanswered_retry", T("未应答重试标志 [D4]", "No-Reply Retry Flag [D4]"), base.DEC, nil, 0x10)
+f.app_cfg_deny_retry = ProtoField.uint8("nw_2026.app.cfg.deny_retry", T("否认重试标志 [D5]", "Denial Retry Flag [D5]"), base.DEC, nil, 0x20)
+f.app_cfg_max_retry = ProtoField.uint8("nw_2026.app.cfg.max_retry", T("最大重试次数 [D6-D7]", "Maximum Retry Count [D6-D7]"), base.DEC, nil, 0xC0)
+f.app_cfg_rsv = ProtoField.uint8("nw_2026.app.cfg.reserved", T("配置字保留位 [D0-D3]", "Config Word Reserved Bits [D0-D3]"), base.HEX, nil, 0x0F)
 f.app_resp_state   = ProtoField.string("nw_2026.app.resp_state",  T("应答状态 [8b]", "Response State [8b]"))
+f.app_resp_code = ProtoField.uint8("nw_2026.app.resp_state.code", T("应答状态码 [D7-D4]", "Response State Code [D7-D4]"), base.DEC, nil, 0xF0)
+f.app_resp_rsv = ProtoField.uint8("nw_2026.app.resp_state.reserved", T("应答状态保留位 [D0-D3]", "Response State Reserved Bits [D0-D3]"), base.HEX, nil, 0x0F)
 f.app_list_len     = ProtoField.string("nw_2026.app.list_len",    T("报文列表对象长度 [16b]", "Message List Length [16b]"))
 f.app_list         = ProtoField.string("nw_2026.app.list",        T("报文列表对象(表23)", "Message List Object (Table 23)"))
 f.app_msg_cnt      = ProtoField.string("nw_2026.app.msg_cnt",     T("报文条数 [8b]", "Message Count [8b]"))
@@ -3214,7 +3220,8 @@ nw.fields = {
     f.app_start_flag, f.app_trans_dir, f.app_business_id, f.app_bid_desc,
     f.app_version, f.app_packet_sn, f.app_packet_len, f.app_payload,
     f.app_sdu, f.app_fwd_src, f.app_fwd_dst, f.app_fwd_timeout, f.app_fwd_rsv,
-    f.app_fwd_len, f.app_biz_code, f.app_intv, f.app_cfg, f.app_resp_state,
+    f.app_fwd_len, f.app_biz_code, f.app_intv, f.app_cfg, f.app_cfg_unanswered, f.app_cfg_deny_retry,
+    f.app_cfg_max_retry, f.app_cfg_rsv, f.app_resp_state, f.app_resp_code, f.app_resp_rsv,
     f.app_list_len, f.app_list, f.app_msg_cnt, f.app_msg_len, f.app_msg_data,
     f.app_reader_pt, f.app_reader_seq, f.app_reader_baud, f.app_reader_start,
     f.app_mf, f.app_mf_item, f.app_ext, f.app_trailing,

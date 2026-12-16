@@ -297,19 +297,48 @@ function M.new(ctx)
             du:add(f.app_fwd_src, tvb(r, 6), mac_to_str(tvb, r))
             du:add(f.app_fwd_dst, tvb(r + 6, 6), mac_to_str(tvb, r + 6))
             if ptype == 1 and bid == 0x02 then
-                -- 配置字(表22)/ 应答状态(表24):1B = D7~D4 字段 + D3~D0 保留,单节点 [8b],
-                -- 值「原始字节 D7~D4 取值(D3-D0:RSV)」(与 C++ nw_app_sdu.h 同口径,用户 2026-12-16);保留位非 0 告警
+                -- 配置字(表22)/应答状态(表24):保留原始字节父节点,并将有定义字段与低 4 位保留位独立展开。
                 local b12 = u8t(tvb, r + 12)
-                local b12_txt = string.format("0x%02X %d(D3-D0:RSV)", b12, math.floor(b12 / 16))
                 if dir == 0 then
-                    local cit = du:add(f.app_cfg, tvb(r + 12, 1), b12_txt)
-                    if b12 % 16 ~= 0 then warn(cit, "不符:保留位应为 0", "Mismatch: reserved bits should be 0") end
+                    local cfg_item = du:add(f.app_cfg, tvb(r + 12, 1), string.format("0x%02X", b12))
+                    local no_reply = math.floor(b12 / 0x10) % 2
+                    local no_reply_item = cfg_item:add(f.app_cfg_unanswered, tvb(r + 12, 1))
+                    no_reply_item:set_text(string.format("%s: %d - %s",
+                        T("未应答重试标志 [D4]", "No-Reply Retry Flag [D4]"), no_reply,
+                        no_reply == 0 and T("不重试", "Do Not Retry") or T("重试", "Retry")))
+                    local deny_retry = math.floor(b12 / 0x20) % 2
+                    local deny_item = cfg_item:add(f.app_cfg_deny_retry, tvb(r + 12, 1))
+                    deny_item:set_text(string.format("%s: %d - %s",
+                        T("否认重试标志 [D5]", "Denial Retry Flag [D5]"), deny_retry,
+                        deny_retry == 0 and T("不重试", "Do Not Retry") or T("重试", "Retry")))
+                    local max_retry = math.floor(b12 / 0x40)
+                    local max_item = cfg_item:add(f.app_cfg_max_retry, tvb(r + 12, 1))
+                    max_item:set_text(string.format("%s: %d",
+                        T("最大重试次数 [D6-D7]", "Maximum Retry Count [D6-D7]"), max_retry))
+                    local reserved = band(b12, 0x0F)
+                    local reserved_item = cfg_item:add(f.app_cfg_rsv, tvb(r + 12, 1))
+                    reserved_item:set_text(string.format("%s: 0x%04X",
+                        T("配置字保留位 [D0-D3]", "Config Word Reserved Bits [D0-D3]"), reserved))
+                    if reserved ~= 0 then
+                        warn(reserved_item, "不符:保留位应为 0", "Mismatch: reserved bits should be 0")
+                    end
                     du:add(f.app_intv, tvb(r + 13, 1), string.format("%d", u8t(tvb, r + 13)))
                     du:add(f.app_fwd_timeout, tvb(r + 14, 1), string.format("%d", u8t(tvb, r + 14)))
                     add_rsv(du, tvb, r + 15, 1, string.format("0x%02X", u8t(tvb, r + 15)))
                 else
-                    local sit = du:add(f.app_resp_state, tvb(r + 12, 1), b12_txt)
-                    if b12 % 16 ~= 0 then warn(sit, "不符:保留位应为 0", "Mismatch: reserved bits should be 0") end
+                    local response_item = du:add(f.app_resp_state, tvb(r + 12, 1), string.format("0x%02X", b12))
+                    local state = math.floor(b12 / 0x10)
+                    local state_item = response_item:add(f.app_resp_code, tvb(r + 12, 1))
+                    state_item:set_text(string.format("%s: %d%s",
+                        T("应答状态码 [D7-D4]", "Response State Code [D7-D4]"), state,
+                        state == 0 and (" - " .. T("正常应答", "Normal Response")) or ""))
+                    local reserved = band(b12, 0x0F)
+                    local reserved_item = response_item:add(f.app_resp_rsv, tvb(r + 12, 1))
+                    reserved_item:set_text(string.format("%s: 0x%04X",
+                        T("应答状态保留位 [D0-D3]", "Response State Reserved Bits [D0-D3]"), reserved))
+                    if reserved ~= 0 then
+                        warn(reserved_item, "不符:保留位应为 0", "Mismatch: reserved bits should be 0")
+                    end
                     add_rsv(du, tvb, r + 13, 2, hex_txt(tvb, r + 13, 2))
                 end
             elseif ptype == 1 and bid == 0x01 then

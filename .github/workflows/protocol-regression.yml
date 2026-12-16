@@ -683,29 +683,29 @@ jobs:
       # 南网应用层冒烟(test/lua-smoke,无头桩,英文界面):packet-nw_2026.lua / packet-nw_2021.lua 各一套,
       # 内嵌 645/698 校验(公共模块 hplc_meter_frame.lua)、表2 帧长/透传长度、并发抄读、抄控器、
       # H 组结构用例(与 nw-app-meter-red-probe 同源;公共模块 hplc_nw_app.lua)。桩对零长 TvbRange 入树抛错
-      # (与真实 Wireshark 一致);加载后检查每个 ProtoField 均已登记进 Proto.fields。每套 239 项(含 X 组跨物理块断言、P 组停上电事件;
-      # 214 + 8:H28 越界断言改按电表帧字段 +1,字段大小标注 [N B]/[12b]/[16b] 断言 +7,用户 2026-12-16)。
+      # (与真实 Wireshark 一致);加载后检查每个 ProtoField 均已登记进 Proto.fields。每套 251 项(含 X 组跨物理块断言、P 组停上电事件;
+      # 额外覆盖表22配置字 D4/D5/D6-D7/D0-D3、表24状态与保留位字段树)。
       - name: Wireshark Lua NW app-layer smoke (test/lua-smoke)
         run: |
           set -e
           lua5.4 test/lua-smoke/run.lua nw_2026 app_smoke.lua | tee "$RUNNER_TEMP/nw2026-app-smoke.out"
-          grep -qF "APP SMOKE RESULT: 239 passed, 0 failed" "$RUNNER_TEMP/nw2026-app-smoke.out"
+          grep -qF "APP SMOKE RESULT: 251 passed, 0 failed" "$RUNNER_TEMP/nw2026-app-smoke.out"
           lua5.4 test/lua-smoke/run.lua nw_2021 app_smoke_nw2021.lua | tee "$RUNNER_TEMP/nw2021-app-smoke.out"
-          grep -qF "APP SMOKE RESULT: 239 passed, 0 failed" "$RUNNER_TEMP/nw2021-app-smoke.out"
+          grep -qF "APP SMOKE RESULT: 251 passed, 0 failed" "$RUNNER_TEMP/nw2021-app-smoke.out"
 
       # 南网应用层真机 tshark 端到端(test/lua-tshark):用例直接取 test/lua-smoke 的 CASES(同源),
       # 构造载波 SOF + 标准 MAC 长帧头 + MSDU 的 pcap,真实 tshark 加载插件(公共模块同目录加载),
-      # 断言 -V 子串、Error 级专家信息与 Info 列;另跑中文界面回退,并跑两块帧跨物理块端到端(PDML 位置断言)。2026 共 244 项、2021 共 242 项(随冒烟用例 +17);Build & Release 的 lua-tshark-gate 跑同一套。
+      # 断言 -V 子串、Error 级专家信息与 Info 列;另跑中文界面回退,并跑两块帧跨物理块端到端(PDML 位置断言)。2026 共 256 项、2021 共 254 项;Build & Release 的 lua-tshark-gate 跑同一套。
       - name: Wireshark Lua NW app-layer tshark end-to-end (test/lua-tshark)
         run: |
           tshark --version | head -1
           python3 test/lua-tshark/app_tshark_check.py \
             --lua2021 wireshark_support_plugins/packet-nw_2021.lua \
             --lua2026 wireshark_support_plugins/packet-nw_2026.lua | tee /tmp/tshark26.log
-          grep -qF "APP TSHARK RESULT: 244/244 passed" /tmp/tshark26.log
+          grep -qF "APP TSHARK RESULT: 256/256 passed" /tmp/tshark26.log
           python3 test/lua-tshark/app_tshark_check_nw2021.py \
             --lua2021 wireshark_support_plugins/packet-nw_2021.lua | tee /tmp/tshark21.log
-          grep -qF "APP TSHARK(2021) RESULT: 242/242 passed" /tmp/tshark21.log
+          grep -qF "APP TSHARK(2021) RESULT: 254/254 passed" /tmp/tshark21.log
 
   # ---------------------------------------------------------------------------
   # L6 libFuzzer 目标(unit_test/fuzz):帧解析入口 get_bits / PB 组装 / add_fields,

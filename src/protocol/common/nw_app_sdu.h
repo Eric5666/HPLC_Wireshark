@@ -89,7 +89,7 @@ static const FieldSpec kFwdModSpec[] = {
     { "BizCode", 13, 0, 8,  Fmt::HEX4 },
     { "FwdLen",  14, 0, 16, Fmt::DEC },
 };
-// SPLC 第5部分 表22 并发抄读下行:源+目的+配置字(D7~D4,D3~D0 保留)+报文间间隔+设备超时+保留+报文列表对象长度
+// SPLC 第5部分 表22 并发抄读下行:配置字 D4 未应答重试 / D5 否认重试 / D6~D7 最大重试次数 / D0~D3 保留
 static const FieldSpec kParaDnSpec[] = {
     { "SrcAddr",    0, 0, 48, Fmt::MAC },
     { "DstAddr",    6, 0, 48, Fmt::MAC },
@@ -99,7 +99,7 @@ static const FieldSpec kParaDnSpec[] = {
     { "RSV0",       15, 0, 8,  Fmt::HEX4 },
     { "ListLen",    16, 0, 16, Fmt::DEC },
 };
-// SPLC 第5部分 表24 并发抄读上行:源+目的+应答状态(D7~D4,D3~D0 保留)+保留(2B)+报文列表对象长度
+// SPLC 第5部分 表24 并发抄读上行:应答状态 D7~D4 / D0~D3 保留(表24,9.3.2.4:0=正常应答)
 static const FieldSpec kParaUpSpec[] = {
     { "SrcAddr",   0, 0, 48, Fmt::MAC },
     { "DstAddr",   6, 0, 48, Fmt::MAC },
@@ -107,6 +107,20 @@ static const FieldSpec kParaUpSpec[] = {
     { "RSV0",      13, 0, 16, Fmt::HEX4 },
     { "ListLen",   15, 0, 16, Fmt::DEC },
 };
+// 配置字子字段相对配置字字节起点;字段值按表22 9.3.1.4 展示。
+static const FieldSpec kParaCfgWordBitsSpec[] = {
+    { "NoReplyRetryFlag D4", 0, 4, 1, Fmt::DEC },
+    { "DenyRetryFlag D5",    0, 5, 1, Fmt::DEC },
+    { "MaxRetryCount D6-D7", 0, 6, 2, Fmt::DEC },
+    { "RSVCfgWord D0-D3",    0, 0, 4, Fmt::HEX4 },
+};
+static const int kParaCfgWordBitsSpecN = int(sizeof(kParaCfgWordBitsSpec)/sizeof(kParaCfgWordBitsSpec[0]));
+// 应答状态按表24保留为 4-bit 状态码;低 4-bit 保留独立展示。
+static const FieldSpec kParaRespStateBitsSpec[] = {
+    { "RespStateCode D7-D4", 0, 4, 4, Fmt::DEC },
+    { "RSVRespState D0-D3",  0, 0, 4, Fmt::HEX4 },
+};
+static const int kParaRespStateBitsSpecN = int(sizeof(kParaRespStateBitsSpec)/sizeof(kParaRespStateBitsSpec[0]));
 // SPLC 第5部分 表90 抄控器-CCO 协议:协议类型+序号+报文长度
 static const FieldSpec kReader90Spec[] = {
     { "ProtoType", 0, 0, 8,  Fmt::HEX4 },
@@ -236,19 +250,28 @@ inline void parse_transparent(QVector<MsduFieldNode>& tree, const QByteArray& ap
     du.rel_len = du_len;
     add_fields(du.children, app.left(region_end), region_off, L.spec, L.n, rel_base);   // 读取不越过业务报文域
     warn_reserved(du.children);
-    // 并发抄读 配置字(表22)/ 应答状态(表24):1B = D7~D4 字段 + D3~D0 保留,保持单节点 [8b],
-    // 值显示「原始字节 D7~D4 取值(D3-D0:RSV)」,如 0xF0 15(D3-D0:RSV)(用户 2026-12-16 裁定);保留位非 0 告警
+    // 并发抄读配置字(表22)/应答状态(表24):保留原始字节节点,并嵌套展示有定义的高位字段和独立低位保留字段。
     if (pt == 1 && bid == 0x02 && du_len >= 13) {
         const quint8 b = quint8(app[region_off + 12]);
         const char* fname = dir == 0 ? "CfgWord" : "RespState";
         for (auto& n : du.children) {
             if (!n.name.startsWith(QLatin1String(fname))) continue;
-            n.value = QStringLiteral("0x%1 %2(D3-D0:RSV)")
-                          .arg(QString::number(b, 16).rightJustified(2, QLatin1Char('0')).toUpper())
-                          .arg(b >> 4);
-            if (b & 0x0F) {
-                n.value += QStringLiteral(" (%1)").arg(trl::L("不符:保留位应为 0"));
-                if (n.severity < 2) n.severity = 2;
+            n.value = QStringLiteral("0x%1").arg(QString::number(b, 16).rightJustified(2, QLatin1Char('0')).toUpper());
+            const bool is_cfg_word = dir == 0;
+            const FieldSpec* bit_specs = is_cfg_word ? kParaCfgWordBitsSpec : kParaRespStateBitsSpec;
+            const int bit_specs_n = is_cfg_word ? kParaCfgWordBitsSpecN : kParaRespStateBitsSpecN;
+            add_fields(n.children, app.left(region_end), region_off + 12, bit_specs, bit_specs_n, rel_base);
+            warn_reserved(n.children);
+            for (auto& bit : n.children) {
+                if (bit.name.startsWith(QLatin1String("NoReplyRetryFlag"))
+                    || bit.name.startsWith(QLatin1String("DenyRetryFlag"))) {
+                    bit.value += bit.value == QLatin1String("0")
+                        ? QStringLiteral(" - %1").arg(trl::L("不重试"))
+                        : QStringLiteral(" - %1").arg(trl::L("重试"));
+                } else if (bit.name.startsWith(QLatin1String("RespStateCode"))
+                           && bit.value == QLatin1String("0")) {
+                    bit.value += QStringLiteral(" - %1").arg(trl::L("正常应答"));
+                }
             }
             break;
         }
@@ -443,6 +466,9 @@ inline void register_i18n() {
     trl::register_en("非法:应用层报文仅 %1 B,不足报文头 12 B(帧截断) [FAIL]",
                      "Illegal: application packet only %1 B, header needs 12 B (truncated) [FAIL]");
     trl::register_en("不符:保留位应为 0", "Mismatch: reserved bits should be 0");
+    trl::register_en("不重试", "Do Not Retry");
+    trl::register_en("重试", "Retry");
+    trl::register_en("正常应答", "Normal Response");
     trl::register_en("不符:高 4 位保留应为 0(0x%1)", "Mismatch: upper 4 reserved bits should be 0 (0x%1)");
     trl::register_en("%1 - 非法:报文条数 %1 大于实际 %2 [FAIL]", "%1 - Illegal: message count %1 > actual %2 [FAIL]");
     trl::register_en("非法:报文条数之外仍有 %1 B [FAIL] %2", "Illegal: %1 B remain after the declared messages [FAIL] %2");
