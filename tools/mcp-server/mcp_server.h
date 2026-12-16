@@ -98,6 +98,8 @@ private:
     QJsonObject tool_get_topology(const McpSession& session, QString& error);
     QJsonObject tool_list_anomalies(const McpSession& session,
                                     const QJsonObject& args, QString& error);
+    QJsonObject tool_analyze_capture(const McpSession& session,
+                                     const QJsonObject& args, QString& error);
     QJsonObject tool_search_protocol_docs(const QJsonObject& args,
                                           QString& error);
 

@@ -189,11 +189,12 @@ def main():
 
         status, _, doc = alice.rpc("tools/list")
         names = [t["name"] for t in doc.get("result", {}).get("tools", [])]
-        check("tools/list has 10 tools",
+        check("tools/list has 11 tools",
               names == ["login", "logout", "open_capture", "capture_summary",
                         "query_frames", "get_frame_tree",
                         "get_context_frames", "get_topology",
-                        "list_anomalies", "search_protocol_docs"], str(names))
+                        "list_anomalies", "search_protocol_docs",
+                        "analyze_capture"], str(names))
 
         _, result, _ = alice.call("capture_summary")
         check("tool before login rejected", result.get("isError") is True)
@@ -281,6 +282,35 @@ def main():
         _, result, _ = alice.call("search_protocol_docs", {"query": "x"})
         check("search_protocol_docs short query rejected",
               result.get("isError") is True)
+
+        _, result, ana = alice.call("analyze_capture", {})
+        stats = ana.get("statistics", {})
+        conf = ana.get("conflicts", {})
+        path = ana.get("path", {})
+        check("analyze_capture all sections",
+              result.get("isError") is False
+              and stats.get("frames") == frame_count
+              and 0.0 <= stats.get("success_rate", -1) <= 1.0
+              and "broadcast" in stats and "ack" in stats
+              and isinstance(stats.get("time_buckets"), list)
+              and conf.get("inferred") is True
+              and isinstance(conf.get("suspect_buckets"), list)
+              and "matching_rule" in path, str(ana)[:400])
+        _, result, ana2 = alice.call(
+            "analyze_capture", {"sections": ["statistics"]})
+        check("analyze_capture sections subset",
+              result.get("isError") is False
+              and "statistics" in ana2 and "conflicts" not in ana2
+              and "path" not in ana2, str(ana2)[:200])
+        _, result, _ = alice.call(
+            "analyze_capture", {"sections": ["bogus"]})
+        check("analyze_capture bad section rejected",
+              result.get("isError") is True)
+        _, result, ana3 = alice.call(
+            "analyze_capture", {"sections": ["path"], "index": 1})
+        check("analyze_capture path by index",
+              result.get("isError") is True
+              or "trace" in ana3.get("path", {}), str(ana3)[:300])
 
         _, result, _ = alice.call("open_capture", {
             "path": "/etc/hostname", "protocol": "NW_2026"})

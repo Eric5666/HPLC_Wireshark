@@ -31,6 +31,7 @@
 | `get_context_frames(index, before, after)` | 中心帧前后上下文行(同 query 行形,钳制文件边界) |
 | `get_topology()` | 本句柄抓包拓扑:按 NID 的节点(TEI/MAC/父/角色/在线状态)、待入网、异常汇总 |
 | `list_anomalies(offset, limit)` | 异常帧清单:标红/拒收(带原因)/severity>=2 节点,分页+总数 |
+| `analyze_capture(sections, bucket_seconds, limit, index, src_tei, dst_tei)` | 一站式分析,sections 可选 statistics/conflicts/path 缺省全出。statistics:成功率(总/帧型/站点/ACK 接收)、广播与信标数量及周期均值/中位/抖动/缺周期估计、各层级节点数、邻居数分布、时间桶。conflicts:按时间桶以坏帧率、ACK 失败率、重传估计推断冲突嫌疑窗并给证据帧号(推断,非实测;重传=SOF 重发标志或同源 TEI+MSDU 序号+摘要 10 秒内重复)。path:以 MSDU 指纹(body 哈希+原始源/目的 TEI+序号)跨跳匹配同一报文,给逐跳时刻与源到目的总耗时;可按帧号、原始源/目的 TEI 查,缺省出最近多跳;同内容周期报文同指纹,须结合跳 TEI 与剩余跳数判读 |
 | `search_protocol_docs(query, limit)` | 检索随包协议文档提取件(md),返回文档路径/行号/摘录 |
 
 ## 管理网页

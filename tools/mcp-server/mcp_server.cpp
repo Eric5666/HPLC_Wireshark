@@ -15,6 +15,7 @@
 #include "topo_state.h"              // 拓扑状态模型(纯 QtCore,无 QtSql)
 
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDirIterator>
 #include <QDir>
@@ -32,6 +33,7 @@
 #include <QUrl>
 #include <QUuid>
 #include <algorithm>
+#include <cmath>
 #include <thread>
 
 namespace {
@@ -237,6 +239,149 @@ void replay_topology(const ParsedCapture& capture,
             }
         }
     }
+}
+
+// ---- analyze_capture 三段分析(统计/冲突推断/路径追踪) ----
+// 口径:成功=accepted 且未标红(frame_crc_red 唯一判据);广播帧=
+/// 信标帧,或目的 TEI=广播(0xFFF),或 SOF 广播标志,或 MSDU 发送类型
+/// 非单播(1 全网/2 本地/3 代理广播)。冲突段全为推断,非实测。
+bool is_broadcast_frame(const PacketEntry& e) {
+    return e.accepted
+        && (e.mpdu.frame_type == 0 || e.mpdu.dst_tei == kTeiBroadcast
+            || e.mpdu.bc_flag
+            || (e.msdu.present && e.msdu.msdu_send_type > 0));
+}
+
+double rate_of(int ok, int total) {
+    return total > 0 ? double(ok) / total : 0.0;
+}
+
+/// @brief 周期统计:间隔序列 → 均值/中位/最小/最大/标准差/抖动/缺周期估计
+QJsonObject period_stats_json(const QVector<qint64>& epochs_ms,
+                              const QVector<int>& indices) {
+    QJsonObject obj;
+    obj[QStringLiteral("count")] = epochs_ms.size();
+    if (!epochs_ms.isEmpty()) {
+        obj[QStringLiteral("first_index")] = indices.first();
+        obj[QStringLiteral("last_index")] = indices.last();
+        obj[QStringLiteral("first_epoch_ms")] = double(epochs_ms.first());
+        obj[QStringLiteral("last_epoch_ms")] = double(epochs_ms.last());
+    }
+    if (epochs_ms.size() < 2) return obj;
+    QVector<double> gaps;
+    for (int i = 1; i < epochs_ms.size(); ++i)
+        gaps.append(double(epochs_ms[i] - epochs_ms[i - 1]));
+    QVector<double> sorted = gaps;
+    std::sort(sorted.begin(), sorted.end());
+    const double median = sorted.size() % 2
+        ? sorted[sorted.size() / 2]
+        : (sorted[sorted.size() / 2 - 1] + sorted[sorted.size() / 2]) / 2.0;
+    double sum = 0;
+    for (double g : gaps) sum += g;
+    const double mean = sum / gaps.size();
+    double var = 0;
+    for (double g : gaps) var += (g - mean) * (g - mean);
+    const double stddev = std::sqrt(var / gaps.size());
+    int missing = 0;
+    if (median > 0)
+        for (double g : gaps)
+            if (g > 1.5 * median)
+                missing += int(std::llround(g / median)) - 1;
+    obj[QStringLiteral("period_mean_ms")] = mean;
+    obj[QStringLiteral("period_median_ms")] = median;
+    obj[QStringLiteral("period_min_ms")] = sorted.first();
+    obj[QStringLiteral("period_max_ms")] = sorted.last();
+    obj[QStringLiteral("period_stddev_ms")] = stddev;
+    obj[QStringLiteral("jitter_ms")] = stddev;  // 抖动以间隔标准差计
+    obj[QStringLiteral("missing_periods_est")] = missing;
+    return obj;
+}
+
+struct BucketAgg {
+    int frames = 0, accepted = 0, red = 0, ok = 0;
+    int ack_total = 0, ack_fail = 0, retrans = 0;
+    QVector<int> evidence;   // 标红/拒收帧号(封顶)
+};
+
+/// @brief 时间分桶:以首帧时刻为原点,bucket_seconds 一桶
+QHash<int, BucketAgg> bucketize(const ParsedCapture& capture,
+                                int bucket_seconds,
+                                const QSet<int>& retrans_indices) {
+    QHash<int, BucketAgg> buckets;
+    const qint64 origin = capture.first_epoch_ms;
+    const qint64 width = qint64(bucket_seconds) * 1000;
+    for (const PacketEntry& e : capture.entries) {
+        const int b = width > 0 && e.epoch_ms >= origin
+            ? int((e.epoch_ms - origin) / width) : 0;
+        BucketAgg& agg = buckets[b];
+        ++agg.frames;
+        const bool red = frame_crc_red(e);
+        if (e.accepted) ++agg.accepted;
+        if (red) ++agg.red;
+        if (e.accepted && !red) ++agg.ok;
+        if (e.accepted && e.mpdu.frame_type == 2) {
+            ++agg.ack_total;
+            if (e.mpdu.ack_rx_res != 0) ++agg.ack_fail;
+        }
+        if (retrans_indices.contains(e.index)) ++agg.retrans;
+        if ((!e.accepted || red) && agg.evidence.size() < 20)
+            agg.evidence.append(e.index);
+    }
+    return buckets;
+}
+
+/// @brief 重传估计:同源 TEI + 同 MSDU 序号 + 同摘要在短窗内重复出现,
+///        或 SOF 重发标志置位。返回重传帧号集合(首发不计)。
+QSet<int> retransmission_indices(const ParsedCapture& capture,
+                                 qint64 window_ms = 10000) {
+    QSet<int> out;
+    QHash<QString, qint64> seen;   // 键 → 上次时刻
+    for (const PacketEntry& e : capture.entries) {
+        if (!e.accepted) continue;
+        if (e.mpdu.re_send_flag) out.insert(e.index);
+        if (!e.msdu.present) continue;
+        const QString key = QStringLiteral("%1|%2|%3|%4")
+            .arg(e.mpdu.src_tei).arg(e.msdu.msdu_seq)
+            .arg(e.msdu.msdu_src_tei).arg(e.msdu.summary);
+        auto it = seen.find(key);
+        if (it != seen.end() && e.epoch_ms - it.value() <= window_ms
+            && e.epoch_ms >= it.value())
+            out.insert(e.index);
+        seen[key] = e.epoch_ms;
+    }
+    return out;
+}
+
+/// @brief MSDU 指纹:body 哈希 + 原始源/目的 TEI + 序号(跨跳不变部分)。
+///        简头/无 MSDU 返回空。局限:同内容周期报文会同指纹,靠时间窗与
+///        跳数递减辅助判读,结果中明示。
+QString msdu_fingerprint(const PacketEntry& e) {
+    if (!e.accepted || !e.msdu.present || e.msdu_body.isEmpty())
+        return QString();
+    const QByteArray hash = QCryptographicHash::hash(
+        e.msdu_body, QCryptographicHash::Sha1).toHex().left(16);
+    return QStringLiteral("%1|%2|%3|%4")
+        .arg(QString::fromLatin1(hash)).arg(e.msdu.msdu_src_tei)
+        .arg(e.msdu.msdu_dst_tei).arg(e.msdu.msdu_seq);
+}
+
+QJsonObject hop_json(const PacketEntry& e, qint64 prev_epoch_ms) {
+    QJsonObject hop;
+    hop[QStringLiteral("index")] = e.index;
+    hop[QStringLiteral("epoch_ms")] = double(e.epoch_ms);
+    if (prev_epoch_ms >= 0)
+        hop[QStringLiteral("delta_from_prev_ms")]
+            = double(e.epoch_ms - prev_epoch_ms);
+    hop[QStringLiteral("frame_type")] = e.mpdu.frame_type_name();
+    hop[QStringLiteral("src_tei")] = int(e.mpdu.src_tei);
+    hop[QStringLiteral("dst_tei")] = int(e.mpdu.dst_tei);
+    hop[QStringLiteral("orig_src_tei")] = e.msdu.msdu_src_tei;
+    hop[QStringLiteral("orig_dst_tei")] = e.msdu.msdu_dst_tei;
+    hop[QStringLiteral("route_hops_left")]
+        = e.msdu.route_hops_left == 0xFF
+              ? QJsonValue() : QJsonValue(int(e.msdu.route_hops_left));
+    hop[QStringLiteral("summary")] = frame_summary(e);
+    return hop;
 }
 
 const char* http_status_text(int status) {
@@ -830,6 +975,52 @@ QJsonObject McpServer::tools_list_result() const {
                                 "document path, line number and excerpt per hit."),
                  schema(props, {QStringLiteral("query")}));
     }
+    {
+        QJsonObject props;
+        QJsonObject sections = prop(QStringLiteral("array"),
+            QStringLiteral("Sections to include: statistics, conflicts, "
+                           "path. Default: all three."));
+        QJsonObject items;
+        items[QStringLiteral("type")] = QStringLiteral("string");
+        items[QStringLiteral("enum")] = QJsonArray{
+            QStringLiteral("statistics"), QStringLiteral("conflicts"),
+            QStringLiteral("path")};
+        sections[QStringLiteral("items")] = items;
+        props[QStringLiteral("sections")] = sections;
+        props[QStringLiteral("bucket_seconds")]
+            = prop(QStringLiteral("integer"),
+                   QStringLiteral("Time bucket width in seconds for "
+                                  "statistics/conflicts (default 60)"));
+        props[QStringLiteral("limit")]
+            = prop(QStringLiteral("integer"),
+                   QStringLiteral("Cap for top stations, suspect windows "
+                                  "and traces (default 50, max 500)"));
+        props[QStringLiteral("index")]
+            = prop(QStringLiteral("integer"),
+                   QStringLiteral("Path section: trace the MSDU carried "
+                                  "by this 1-based frame index"));
+        props[QStringLiteral("src_tei")]
+            = prop(QStringLiteral("integer"),
+                   QStringLiteral("Path section: original source TEI filter"));
+        props[QStringLiteral("dst_tei")]
+            = prop(QStringLiteral("integer"),
+                   QStringLiteral("Path section: original destination "
+                                  "TEI filter"));
+        add_tool(QStringLiteral("analyze_capture"),
+                 QStringLiteral(
+                     "One-shot analysis of the opened capture in three "
+                     "sections. statistics: success rates (overall, per "
+                     "frame type, per station, ACK rx), broadcast/beacon "
+                     "count and period/jitter/missing periods, nodes per "
+                     "topology level, neighbor counts, time buckets. "
+                     "conflicts: inferred suspect time windows from "
+                     "bad-frame density, ACK failure and retransmission "
+                     "estimate, with evidence frame indices (inference, "
+                     "not direct collision measurement). path: source-to-"
+                     "destination hop trace and end-to-end duration by "
+                     "MSDU fingerprint matching across hops."),
+                 schema(props, {}));
+    }
     QJsonObject result;
     result[QStringLiteral("tools")] = tools;
     return result;
@@ -962,6 +1153,8 @@ bool McpServer::call_tool(Connection& conn, const QJsonValue& id,
         out = tool_get_topology(*session, error);
     else if (name == QLatin1String("list_anomalies"))
         out = tool_list_anomalies(*session, args, error);
+    else if (name == QLatin1String("analyze_capture"))
+        out = tool_analyze_capture(*session, args, error);
     else if (name == QLatin1String("search_protocol_docs"))
         out = tool_search_protocol_docs(args, error);
     else
@@ -1323,6 +1516,388 @@ QJsonObject McpServer::tool_list_anomalies(const McpSession& session,
     out[QStringLiteral("offset")] = offset;
     out[QStringLiteral("limit")] = limit;
     out[QStringLiteral("rows")] = rows;
+    return out;
+}
+
+QJsonObject McpServer::tool_analyze_capture(const McpSession& session,
+                                            const QJsonObject& args,
+                                            QString& error) {
+    if (!session.capture) {
+        error = QStringLiteral("no capture opened in this handle; "
+                               "call open_capture first");
+        return QJsonObject();
+    }
+    const ParsedCapture& capture = *session.capture;
+    const auto& entries = capture.entries;
+    // sections:缺省全出;未知段名报错
+    QSet<QString> sections;
+    const QJsonArray want = args.value(QStringLiteral("sections")).toArray();
+    if (want.isEmpty()) {
+        sections = {QStringLiteral("statistics"),
+                    QStringLiteral("conflicts"),
+                    QStringLiteral("path")};
+    } else {
+        for (const QJsonValue& v : want) {
+            const QString s = v.toString();
+            if (s != QLatin1String("statistics")
+                && s != QLatin1String("conflicts")
+                && s != QLatin1String("path")) {
+                error = QStringLiteral(
+                    "sections entries must be statistics/conflicts/path");
+                return QJsonObject();
+            }
+            sections.insert(s);
+        }
+    }
+    const int bucket_seconds = qBound(
+        1, args.value(QStringLiteral("bucket_seconds")).toInt(60), 86400);
+    const int limit = qBound(1, args.value(QStringLiteral("limit")).toInt(50),
+                             500);
+    const QSet<int> retrans = retransmission_indices(capture);
+
+    QJsonObject out;
+    out[QStringLiteral("capture_path")] = capture.path;
+    out[QStringLiteral("protocol")] = capture.protocol_name;
+    out[QStringLiteral("frame_count")] = entries.size();
+
+    // ---------- statistics ----------
+    if (sections.contains(QStringLiteral("statistics"))) {
+        int accepted = 0, red = 0, ok = 0;
+        struct Agg { int frames = 0, ok = 0, red = 0, rejected = 0; };
+        QHash<QString, Agg> by_type;
+        QHash<int, Agg> by_tei;
+        QHash<int, int> ack_rx_res;
+        int ack_total = 0, ack_fail = 0;
+        QVector<qint64> bc_epochs, beacon_epochs;
+        QVector<int> bc_indices, beacon_indices;
+        QHash<int, int> bc_send_types;
+        for (const PacketEntry& e : entries) {
+            const bool is_red = frame_crc_red(e);
+            const bool good = e.accepted && !is_red;
+            if (e.accepted) ++accepted;
+            if (is_red) ++red;
+            if (good) ++ok;
+            Agg& t = by_type[e.accepted ? e.mpdu.frame_type_name()
+                                        : QStringLiteral("REJECTED")];
+            ++t.frames; t.ok += good; t.red += is_red;
+            t.rejected += !e.accepted;
+            if (e.mpdu.src_tei != 0) {
+                Agg& s = by_tei[int(e.mpdu.src_tei)];
+                ++s.frames; s.ok += good; s.red += is_red;
+                s.rejected += !e.accepted;
+            }
+            if (e.accepted && e.mpdu.frame_type == 2) {
+                ++ack_total;
+                ack_rx_res[int(e.mpdu.ack_rx_res)]++;
+                if (e.mpdu.ack_rx_res != 0) ++ack_fail;
+            }
+            if (is_broadcast_frame(e)) {
+                bc_epochs.append(e.epoch_ms);
+                bc_indices.append(e.index);
+                if (e.msdu.present && e.msdu.msdu_send_type > 0)
+                    bc_send_types[e.msdu.msdu_send_type]++;
+                if (e.mpdu.frame_type == 0) {
+                    beacon_epochs.append(e.epoch_ms);
+                    beacon_indices.append(e.index);
+                }
+            }
+        }
+        QJsonObject stats;
+        stats[QStringLiteral("frames")] = entries.size();
+        stats[QStringLiteral("accepted")] = accepted;
+        stats[QStringLiteral("rejected")] = entries.size() - accepted;
+        stats[QStringLiteral("red_frames")] = red;
+        stats[QStringLiteral("success_rate")] = rate_of(ok, entries.size());
+        stats[QStringLiteral("success_definition")] = QStringLiteral(
+            "accepted and not red (frame_crc_red)");
+        QJsonObject types;
+        for (auto it = by_type.constBegin(); it != by_type.constEnd(); ++it) {
+            QJsonObject o;
+            o[QStringLiteral("frames")] = it->frames;
+            o[QStringLiteral("success_rate")] = rate_of(it->ok, it->frames);
+            o[QStringLiteral("red")] = it->red;
+            o[QStringLiteral("rejected")] = it->rejected;
+            types[it.key()] = o;
+        }
+        stats[QStringLiteral("by_frame_type")] = types;
+        QJsonObject ack;
+        ack[QStringLiteral("total")] = ack_total;
+        ack[QStringLiteral("rx_fail")] = ack_fail;
+        ack[QStringLiteral("rx_success_rate")]
+            = rate_of(ack_total - ack_fail, ack_total);
+        QJsonObject rx;
+        for (auto it = ack_rx_res.constBegin(); it != ack_rx_res.constEnd();
+             ++it)
+            rx[QString::number(it.key())] = it.value();
+        ack[QStringLiteral("rx_res_distribution")] = rx;
+        stats[QStringLiteral("ack")] = ack;
+        // 按源 TEI:帧量降序 top limit
+        QList<int> teis = by_tei.keys();
+        std::sort(teis.begin(), teis.end(), [&](int a, int b) {
+            return by_tei[a].frames > by_tei[b].frames;
+        });
+        QJsonArray stations;
+        for (int tei : teis.mid(0, limit)) {
+            const Agg& s = by_tei[tei];
+            QJsonObject o;
+            o[QStringLiteral("tei")] = tei;
+            o[QStringLiteral("frames")] = s.frames;
+            o[QStringLiteral("success_rate")] = rate_of(s.ok, s.frames);
+            o[QStringLiteral("red")] = s.red;
+            o[QStringLiteral("rejected")] = s.rejected;
+            stations.append(o);
+        }
+        stats[QStringLiteral("stations_total")] = teis.size();
+        stats[QStringLiteral("stations_top")] = stations;
+        // 广播:总数/周期 + 信标单列
+        QJsonObject bc = period_stats_json(bc_epochs, bc_indices);
+        QJsonObject send_types;
+        for (auto it = bc_send_types.constBegin();
+             it != bc_send_types.constEnd(); ++it)
+            send_types[QString::number(it.key())] = it.value();
+        bc[QStringLiteral("msdu_send_types")] = send_types;
+        bc[QStringLiteral("beacon")]
+            = period_stats_json(beacon_epochs, beacon_indices);
+        stats[QStringLiteral("broadcast")] = bc;
+        // 拓扑派生:层级分布 + 邻居数
+        QHash<quint32, TopoState> states;
+        replay_topology(capture, states);
+        QJsonArray topo_nets;
+        QList<quint32> nids = states.keys();
+        std::sort(nids.begin(), nids.end());
+        for (quint32 nid : nids) {
+            const TopoState& ts = states[nid];
+            if (!ts.has_topology_content()) continue;
+            const QHash<quint16, int> levels = ts.compute_levels();
+            QHash<int, int> level_nodes, level_online;
+            struct Nb { int tei; int count; };
+            QVector<Nb> nbs;
+            QHash<int, int> nb_dist;
+            for (auto it = ts.nodes.constBegin(); it != ts.nodes.constEnd();
+                 ++it) {
+                const int lv = levels.value(it.key(), -1);
+                level_nodes[lv]++;
+                if (it->online()) level_online[lv]++;
+                const int c = ts.neighbors.value(it.key()).size();
+                nbs.append({int(it.key()), c});
+                nb_dist[c]++;
+            }
+            std::sort(nbs.begin(), nbs.end(),
+                      [](const Nb& a, const Nb& b) {
+                          return a.count > b.count;
+                      });
+            QJsonArray level_rows;
+            QList<int> lvs = level_nodes.keys();
+            std::sort(lvs.begin(), lvs.end());
+            for (int lv : lvs) {
+                QJsonObject o;
+                o[QStringLiteral("level")] = lv;
+                o[QStringLiteral("nodes")] = level_nodes[lv];
+                o[QStringLiteral("online")] = level_online.value(lv, 0);
+                level_rows.append(o);
+            }
+            QJsonObject dist;
+            for (auto it = nb_dist.constBegin(); it != nb_dist.constEnd();
+                 ++it)
+                dist[QString::number(it.key())] = it.value();
+            QJsonArray top_nb;
+            for (const Nb& n : nbs.mid(0, limit)) {
+                QJsonObject o;
+                o[QStringLiteral("tei")] = n.tei;
+                o[QStringLiteral("neighbor_count")] = n.count;
+                top_nb.append(o);
+            }
+            QJsonObject net;
+            net[QStringLiteral("nid")] = double(nid);
+            net[QStringLiteral("nodes_total")] = ts.nodes.size();
+            net[QStringLiteral("levels")] = level_rows;
+            net[QStringLiteral("neighbor_count_distribution")] = dist;
+            net[QStringLiteral("top_neighbor_nodes")] = top_nb;
+            topo_nets.append(net);
+        }
+        stats[QStringLiteral("topology")] = topo_nets;
+        // 时间桶
+        const QHash<int, BucketAgg> buckets
+            = bucketize(capture, bucket_seconds, retrans);
+        QList<int> bkeys = buckets.keys();
+        std::sort(bkeys.begin(), bkeys.end());
+        QJsonArray bucket_rows;
+        for (int b : bkeys.mid(0, 1000)) {
+            const BucketAgg& a = buckets[b];
+            QJsonObject o;
+            o[QStringLiteral("bucket")] = b;
+            o[QStringLiteral("start_epoch_ms")]
+                = double(capture.first_epoch_ms
+                         + qint64(b) * bucket_seconds * 1000);
+            o[QStringLiteral("frames")] = a.frames;
+            o[QStringLiteral("accepted")] = a.accepted;
+            o[QStringLiteral("red")] = a.red;
+            o[QStringLiteral("success_rate")] = rate_of(a.ok, a.frames);
+            bucket_rows.append(o);
+        }
+        stats[QStringLiteral("bucket_seconds")] = bucket_seconds;
+        stats[QStringLiteral("time_buckets")] = bucket_rows;
+        out[QStringLiteral("statistics")] = stats;
+    }
+
+    // ---------- conflicts(推断) ----------
+    if (sections.contains(QStringLiteral("conflicts"))) {
+        const QHash<int, BucketAgg> buckets
+            = bucketize(capture, bucket_seconds, retrans);
+        QList<int> bkeys = buckets.keys();
+        std::sort(bkeys.begin(), bkeys.end());
+        // 嫌疑阈值:坏帧率(拒收+标红)/帧数 >=10% 且帧数>=5,
+        // 或 ACK 失败率>=20%(ACK>=5),或重传率>=10%
+        QJsonArray suspects;
+        int suspect_frames = 0;
+        for (int b : bkeys) {
+            const BucketAgg& a = buckets[b];
+            const double bad_rate
+                = rate_of(a.frames - a.ok, a.frames);
+            const double ack_fail_rate = rate_of(a.ack_fail, a.ack_total);
+            const double retrans_rate = rate_of(a.retrans, a.frames);
+            const bool suspect
+                = (a.frames >= 5 && bad_rate >= 0.10)
+                  || (a.ack_total >= 5 && ack_fail_rate >= 0.20)
+                  || (a.frames >= 5 && retrans_rate >= 0.10);
+            if (!suspect) continue;
+            suspect_frames += a.frames;
+            if (suspects.size() >= limit) continue;
+            QJsonObject o;
+            o[QStringLiteral("bucket")] = b;
+            o[QStringLiteral("start_epoch_ms")]
+                = double(capture.first_epoch_ms
+                         + qint64(b) * bucket_seconds * 1000);
+            o[QStringLiteral("end_epoch_ms")]
+                = double(capture.first_epoch_ms
+                         + qint64(b + 1) * bucket_seconds * 1000);
+            o[QStringLiteral("frames")] = a.frames;
+            o[QStringLiteral("bad_rate")] = bad_rate;
+            o[QStringLiteral("red")] = a.red;
+            o[QStringLiteral("rejected")] = a.frames - a.accepted;
+            o[QStringLiteral("ack_total")] = a.ack_total;
+            o[QStringLiteral("ack_fail_rate")] = ack_fail_rate;
+            o[QStringLiteral("retransmissions_est")] = a.retrans;
+            o[QStringLiteral("retrans_rate")] = retrans_rate;
+            QJsonArray ev;
+            for (int idx : a.evidence) ev.append(idx);
+            o[QStringLiteral("evidence_indices")] = ev;
+            suspects.append(o);
+        }
+        QJsonObject conf;
+        conf[QStringLiteral("inferred")] = true;
+        conf[QStringLiteral("note")] = QStringLiteral(
+            "Conflict is inferred from bad-frame density, ACK failure rate "
+            "and retransmission estimate per time bucket; captures carry "
+            "no direct collision measurement. Retransmission estimate: "
+            "SOF re-send flag, or same src TEI + MSDU seq + summary "
+            "repeated within 10 s.");
+        conf[QStringLiteral("bucket_seconds")] = bucket_seconds;
+        conf[QStringLiteral("buckets_total")] = bkeys.size();
+        conf[QStringLiteral("suspect_buckets")] = suspects;
+        conf[QStringLiteral("suspect_bucket_count")]
+            = int(std::count_if(bkeys.begin(), bkeys.end(), [&](int b) {
+                  const BucketAgg& a = buckets[b];
+                  return (a.frames >= 5
+                          && rate_of(a.frames - a.ok, a.frames) >= 0.10)
+                      || (a.ack_total >= 5
+                          && rate_of(a.ack_fail, a.ack_total) >= 0.20)
+                      || (a.frames >= 5
+                          && rate_of(a.retrans, a.frames) >= 0.10);
+              }));
+        conf[QStringLiteral("retransmissions_est_total")] = retrans.size();
+        conf[QStringLiteral("frames_in_suspect_buckets")] = suspect_frames;
+        out[QStringLiteral("conflicts")] = conf;
+    }
+
+    // ---------- path(源→目的耗时) ----------
+    if (sections.contains(QStringLiteral("path"))) {
+        QHash<QString, QVector<const PacketEntry*>> by_fp;
+        for (const PacketEntry& e : entries) {
+            const QString fp = msdu_fingerprint(e);
+            if (!fp.isEmpty()) by_fp[fp].append(&e);
+        }
+        auto trace_json = [](const QVector<const PacketEntry*>& hops) {
+            QJsonObject t;
+            QJsonArray rows;
+            qint64 prev = -1;
+            for (const PacketEntry* e : hops) {
+                rows.append(hop_json(*e, prev));
+                prev = e->epoch_ms;
+            }
+            t[QStringLiteral("hops")] = rows;
+            t[QStringLiteral("hop_count")] = hops.size();
+            t[QStringLiteral("end_to_end_ms")]
+                = hops.size() > 1
+                      ? double(hops.last()->epoch_ms
+                               - hops.first()->epoch_ms)
+                      : 0.0;
+            t[QStringLiteral("complete_evidence")] = hops.size() > 1;
+            if (hops.size() <= 1)
+                t[QStringLiteral("note")] = QStringLiteral(
+                    "only one hop carrying this MSDU was captured; "
+                    "end-to-end duration cannot be established from "
+                    "this capture point");
+            return t;
+        };
+        QJsonObject path;
+        path[QStringLiteral("matching_rule")] = QStringLiteral(
+            "same MSDU fingerprint = SHA1(msdu_body) + orig src/dst TEI "
+            "+ MSDU seq; hops sorted by capture time. Identical periodic "
+            "payloads share a fingerprint, so read hop TEIs and "
+            "route_hops_left together with the timestamps.");
+        const int index = args.value(QStringLiteral("index")).toInt(0);
+        const bool has_src = args.contains(QStringLiteral("src_tei"));
+        const bool has_dst = args.contains(QStringLiteral("dst_tei"));
+        if (index > 0) {
+            if (index > entries.size()) {
+                error = QStringLiteral("index out of range (1..%1)")
+                            .arg(entries.size());
+                return QJsonObject();
+            }
+            const PacketEntry& e = entries[index - 1];
+            const QString fp = msdu_fingerprint(e);
+            if (fp.isEmpty()) {
+                error = QStringLiteral(
+                    "frame %1 carries no complete MSDU to trace").arg(index);
+                return QJsonObject();
+            }
+            path[QStringLiteral("mode")] = QStringLiteral("by_index");
+            path[QStringLiteral("trace")] = trace_json(by_fp.value(fp));
+        } else if (has_src || has_dst) {
+            const int src = args.value(QStringLiteral("src_tei")).toInt(-1);
+            const int dst = args.value(QStringLiteral("dst_tei")).toInt(-1);
+            QJsonArray traces;
+            for (auto it = by_fp.constBegin(); it != by_fp.constEnd();
+                 ++it) {
+                const PacketEntry* first = it->first();
+                if (has_src && first->msdu.msdu_src_tei != src) continue;
+                if (has_dst && first->msdu.msdu_dst_tei != dst) continue;
+                traces.append(trace_json(*it));
+                if (traces.size() >= limit) break;
+            }
+            path[QStringLiteral("mode")] = QStringLiteral("by_tei_pair");
+            path[QStringLiteral("traces")] = traces;
+        } else {
+            // 缺省:最近的多跳 trace(按末跳时刻降序)
+            QVector<QVector<const PacketEntry*>> multi;
+            for (auto it = by_fp.constBegin(); it != by_fp.constEnd(); ++it)
+                if (it->size() > 1) multi.append(*it);
+            std::sort(multi.begin(), multi.end(),
+                      [](const QVector<const PacketEntry*>& a,
+                         const QVector<const PacketEntry*>& b) {
+                          return a.last()->epoch_ms > b.last()->epoch_ms;
+                      });
+            QJsonArray traces;
+            for (const auto& hops : multi.mid(0, limit))
+                traces.append(trace_json(hops));
+            path[QStringLiteral("mode")]
+                = QStringLiteral("recent_multi_hop");
+            path[QStringLiteral("multi_hop_traces_total")] = multi.size();
+            path[QStringLiteral("traces")] = traces;
+        }
+        out[QStringLiteral("path")] = path;
+    }
     return out;
 }
 
