@@ -13,6 +13,7 @@
 #include "updatemirror.h"
 #include "exportservice.h"
 #include "capturecontroller.h"
+#include "mcp_launcher.h"
 #include "i18n.h"
 #include "topo_window.h"
 #include "plugin_panels.h"
@@ -365,6 +366,10 @@ void MainWindow::build_ui() {
     auto* act_filt = menu_analyze->addAction(trl::L("应用显示过滤器"));
     act_filt->setShortcut(QKeySequence("Ctrl+F"));
     connect(act_filt, &QAction::triggered, this, &MainWindow::on_apply_filter);
+
+    // ---- 工具菜单:MCP 服务器小工具(独立进程,管理页在浏览器) ----
+    m_mcp_launcher = new McpLauncher(this);
+    m_mcp_launcher->setup_menu(menuBar(), this);
 
     // ---- 帮助菜单:检查更新 / 关于 ----
     auto* menu_help = menuBar()->addMenu(trl::L("帮助(&H)"));
