@@ -1,9 +1,9 @@
 # HPLC_Wireshark MCP Server
 
 Standalone tool exposing HPLC_Wireshark capture analysis as an MCP server
-for agents. It can be launched by the main program (later phase) or run
-standalone. The admin web page is phase 2; configuration is a JSON file
-for now.
+for agents. It ships with the main program (same directory) and can be
+launched from its Tools menu, or run standalone. The admin web page is
+served by the tool itself (`/admin`); the main program opens that page.
 
 ## Shape and security rules
 
@@ -25,7 +25,7 @@ for now.
 - All tools are read-only; frame references use 1-based index, matching
   the GUI row numbers.
 
-## Tools (milestone 1)
+## Tools
 
 | Tool | Description |
 |---|---|
@@ -34,11 +34,38 @@ for now.
 | `open_capture(path, protocol)` | Open and parse a capture; protocol is required: `GW_2022`/`GW_2026`/`NW_2021`/`NW_2026` (files carry no protocol id). Returns frame count, time range, distributions |
 | `capture_summary()` | Summary of this handle's capture: totals, accepted/rejected, red frames, distributions |
 | `query_frames(filter, offset, limit)` | Display-filter query (same syntax as the GUI: `\|` or, `&` and, frame-type keywords, `sta-<tei>`, MAC pattern, substring), paged frame rows |
-| `get_frame_tree(index)` | MSDU/beacon field trees (name/value/severity/rel_start/rel_len/children) plus MPDU scalars; FCH/MPDU bit-field tree not included in v1 |
+| `get_frame_tree(index)` | MSDU/beacon field trees (name/value/severity/rel_start/rel_len/children) plus MPDU scalars; FCH/MPDU bit-field tree not included yet |
+| `get_context_frames(index, before, after)` | Rows around a center frame (same row shape as query), clamped to file bounds |
+| `get_topology()` | Topology of this handle's capture: per-NID nodes (TEI/MAC/parent/role/online), pending joiners, anomaly aggregates |
+| `list_anomalies(offset, limit)` | Anomalous frames: red / rejected with reason / severity>=2 nodes, paged with total |
+| `search_protocol_docs(query, limit)` | Search shipped protocol document extracts (md); returns doc path, line, excerpt |
 
-Later phases: context frames, topology query, anomaly list, protocol
-document search, admin web page (session management, kick, password
-change, black/whitelist editing), main-program launching and packaging.
+## Admin web page
+
+Same port, `/admin`, separate admin password (`admin_password_hash`;
+disabled with a log line when unset). Functions: session list (username,
+IP, connect/last-activity time, status, open capture, handle), kick,
+change connection password (new logins only), change admin password,
+blacklist (saving disconnects matching sessions), whitelist toggle and
+entries (enabling disconnects non-listed sessions). Defaults: whitelist
+off, blacklist empty. Changes are written back to the config file
+atomically (in-memory only with a page warning when no config path is
+known); hashes are never returned. The main program passes a one-time
+ticket (`--admin-ticket`, single use, 5 minutes) so the page opens
+already logged in. The page is bilingual (zh/en toggle, default from
+config `language`).
+
+## Main-program launching and packaging
+
+Main program Tools menu: start/stop the MCP server, open the admin page.
+First run generates the config (`mcp_server.json` in the writable config
+dir): random connection/admin passwords shown once, hashes only in the
+file; loopback 9477 and the Documents directory allowed by default. An
+externally started server is not taken over (admin page only); quitting
+the main program stops a server it started. The Windows installer and
+the Linux tarball/AppImage ship `hplc_mcp_server` next to the main
+program plus the protocol document extracts (md only, about 2.7 MB;
+pdf/docx originals are not shipped).
 
 ## Build
 
@@ -66,13 +93,13 @@ because the ReaderWorker header references its types).
 See `config.example.json` for fields. The plain `password` field is for
 local debugging only; use `password_hash` in real deployments.
 
-## Known limits (milestone 1)
+## Known limits
 
 - Parse results live in memory (shared weak-ref cache); memory grows
   with frame count. No disk paging yet.
 - No server-initiated stream (GET 405); batch requests unsupported
   (removed in MCP 2025-06-18).
-- Password/black/whitelist changes need a config edit and restart;
-  online management (kick etc.) comes with the admin web page.
+- Black/whitelist matching is exact (no CIDR); TLS keys are RSA only;
+  admin sessions idle out after 30 minutes.
 - Parser message language is process-global (config `language`: en/zh),
   fixed at startup.

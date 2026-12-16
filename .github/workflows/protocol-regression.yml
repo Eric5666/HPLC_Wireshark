@@ -1054,3 +1054,30 @@ jobs:
             find . -maxdepth 3 -type f | head -30
             exit 1
           fi
+
+  # MCP 服务器小工具:构建 + 冒烟(登录句柄/十工具/管理页/票据/黑白名单)
+  mcp-server-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Qt 6.11.3
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.11.3'
+          modules: 'qtserialport'
+          cache: true
+      - name: Build MCP server tool and run smoke
+        run: |
+          set -e
+          mkdir -p build/mcp-server
+          cd build/mcp-server
+          qmake ../../tools/mcp-server/mcp_server.pro CONFIG+=release CONFIG-=debug
+          make -j2
+          cd ../..
+          python3 tools/mcp-server/tests/smoke_mcp.py \
+            "$GITHUB_WORKSPACE/build/mcp-server/hplc_mcp_server" \
+            "$GITHUB_WORKSPACE" | tee /tmp/mcp-smoke.log
+          grep -qE "SMOKE RESULT: [0-9]+/[0-9]+ passed" /tmp/mcp-smoke.log
+          ! grep -q "^FAIL" /tmp/mcp-smoke.log

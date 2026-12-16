@@ -20,7 +20,7 @@ if [ ! -f 3rdparty/install/crashpad/bin/crashpad_handler ]; then
 fi
 
 echo "== 1/4 qmake + 构建(默认 crashpad 后端)"
-rm -rf build_linux build_linux_host
+rm -rf build_linux build_linux_host build_linux_mcp
 mkdir -p build_linux
 cd build_linux
 qmake ../BPLC_STA_Monitor.pro
@@ -33,6 +33,13 @@ cd build_linux_host
 qmake ../src/plugin/host/bplc-plugin-host.pro
 make -j"$(nproc)"
 cd ..
+# MCP 服务器小工具 hplc_mcp_server:独立工程,主程序工具菜单拉起
+# (须与主程序同目录),不在主 .pro 里,须单独构建。
+mkdir -p build_linux_mcp
+cd build_linux_mcp
+qmake ../tools/mcp-server/mcp_server.pro
+make -j"$(nproc)"
+cd ..
 
 echo "== 2/4 ldd 收集运行时库"
 rm -rf AppDir
@@ -41,6 +48,23 @@ cp build_linux/BPLC_STA_Monitor AppDir/usr/bin/
 # bplc-plugin-host 必须与主程序同目录(主程序按 exe 目录查找,见上)
 cp build_linux_host/bplc-plugin-host AppDir/usr/bin/
 chmod +x AppDir/usr/bin/bplc-plugin-host
+# hplc_mcp_server 必须与主程序同目录(主程序按 exe 目录查找)
+cp build_linux_mcp/hplc_mcp_server AppDir/usr/bin/
+chmod +x AppDir/usr/bin/hplc_mcp_server
+# 协议文档提取件(md,约 2.7MB)随包供 MCP search_protocol_docs 检索;
+# 只发 md,不发 pdf/docx 原件。保持相对目录结构。
+mkdir -p AppDir/usr/share/bplc_sta_monitor/protocol_doc
+( cd docs/protocol_doc && find . -name '*.md' -print0 | while IFS= read -r -d '' f; do
+    mkdir -p "../../AppDir/usr/share/bplc_sta_monitor/protocol_doc/$(dirname "$f")"
+    cp "$f" "../../AppDir/usr/share/bplc_sta_monitor/protocol_doc/$f"
+  done )
+n_src=$(find docs/protocol_doc -name '*.md' | wc -l)
+n_pkg=$(find AppDir/usr/share/bplc_sta_monitor/protocol_doc -name '*.md' | wc -l)
+if [ "$n_src" -ne "$n_pkg" ]; then
+    echo "::error::协议文档提取件应为 $n_src 个, 实际 $n_pkg" >&2
+    exit 1
+fi
+echo "协议文档提取件随包: $n_pkg 个 md"
 # crashpad_handler 必须与主程序同目录(后端按 exe 目录查找)
 cp 3rdparty/install/crashpad/bin/crashpad_handler AppDir/usr/bin/
 chmod +x AppDir/usr/bin/crashpad_handler
@@ -76,7 +100,7 @@ for f in frame_wrap.sh frame_wrap_gui.py README.md; do
 done
 echo "frame_wrap 分发件自检通过: 3 个"
 # ldd 收集所有 .so 依赖(含 Qt6):主程序、插件宿主、崩溃转储辅助进程
-for exe in BPLC_STA_Monitor bplc-plugin-host crashpad_handler; do
+for exe in BPLC_STA_Monitor bplc-plugin-host hplc_mcp_server crashpad_handler; do
     [ -f "AppDir/usr/bin/$exe" ] || continue
     ldd "AppDir/usr/bin/$exe" 2>/dev/null | grep -o '/[^ ]*\.so[^ ]*' | sort -u | while read -r lib; do
         cp -L "$lib" AppDir/usr/lib/ 2>/dev/null || true
@@ -200,6 +224,7 @@ cd usr/bin
 - \`usr/bin/BPLC_STA_Monitor\` — 主程序(请经 \`run.sh\` 启动,勿直接运行)
 - \`usr/bin/run.sh\` — 启动器(设置库路径与 Qt 插件路径)
 - \`usr/bin/bplc-plugin-host\` — 插件宿主进程(须与主程序同目录,勿删除)
+- \`usr/bin/hplc_mcp_server\` — MCP 服务器小工具(主程序工具菜单拉起,须与主程序同目录,勿删除)
 - \`usr/bin/crashpad_handler\` — 崩溃转储辅助进程(须与主程序同目录,勿删除)
 - 配置文件由程序首次启动时自动生成(带注释的完整模板); 包内不含任何配置文件
   (压缩包为程序同目录,AppImage 为用户配置目录)
@@ -246,6 +271,12 @@ HASH=$(awk 'NR==1{print $4}' "$SYMFILE")
 mkdir -p "$SYMDIR/$HASH"
 mv "$SYMFILE" "$SYMDIR/$HASH/BPLC_STA_Monitor.sym"
 # 宿主进程的符号一并归档(宿主崩溃时同样需要符号化定位)
+MCPSYMDIR="symbols_tmp/hplc_mcp_server"
+MCPSYMFILE=$(mktemp)
+3rdparty/install/symtools/dump_syms build_linux_mcp/hplc_mcp_server > "$MCPSYMFILE"
+MCPHASH=$(awk 'NR==1{print $4}' "$MCPSYMFILE")
+mkdir -p "$MCPSYMDIR/$MCPHASH"
+mv "$MCPSYMFILE" "$MCPSYMDIR/$MCPHASH/hplc_mcp_server.sym"
 HOSTSYMDIR="symbols_tmp/bplc-plugin-host"
 HOSTSYMFILE=$(mktemp)
 3rdparty/install/symtools/dump_syms build_linux_host/bplc-plugin-host > "$HOSTSYMFILE"
