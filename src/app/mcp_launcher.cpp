@@ -24,6 +24,7 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QPlainTextEdit>
 #include <QProcess>
 #include <QPushButton>
 #include <QRandomGenerator>
@@ -42,19 +43,29 @@ struct I18nRegMcpLauncher {
         trl::register_en("启动 MCP 服务器", "Start MCP Server");
         trl::register_en("停止 MCP 服务器", "Stop MCP Server");
         trl::register_en("打开 MCP 管理页", "Open MCP Admin Page");
+        trl::register_en("复制 Agent 配置提示词", "Copy Agent Setup Prompt");
+        trl::register_en("把下面这段提示词复制后粘贴给你的 Agent(Claude/Codex/Copilot/Orca 等),它会自行添加并连接 MCP 服务。",
+                         "Copy the prompt below and paste it to your agent (Claude/Codex/Copilot/Orca, etc.); it will add and connect to the MCP service by itself.");
+        trl::register_en("复制提示词", "Copy Prompt");
+        trl::register_en("服务器IP", "server IP");
+        trl::register_en("<填你设定的连接密码>",
+                         "<fill in the connection password you set>");
+        trl::register_en("   (地址里的占位符换成运行该服务的机器的实际 IP。)\n",
+                         "   (Replace the placeholder in the URL with the actual IP of the machine running the service.)\n");
+        trl::register_en(
+            "请接入我的 HPLC Wireshark MCP 服务,用它做抓包分析。\n\n1. 添加一个 MCP 服务器,名称 hplc-wireshark,传输类型流式 HTTP(streamable HTTP),地址:%1\n%3   如果你能改自己的 MCP 配置,就自己添加并重连;不能的话,把需要我添加的配置原文告诉我。\n2. 调用任何其他工具前,先调用 login 工具登录:用户名填你的 agent 名称,密码填 %2\n3. 使用规则:\n   - open_capture 必须给服务器机器上的文件路径加协议,四选一:GW_2022、GW_2026、NW_2021、NW_2026。只能打开服务器允许目录下的文件。\n   - 所有结论必须引用帧号和字段值作证据,没有证据不要下结论。\n   - 工具共十个:login、logout、open_capture、capture_summary、query_frames(显示过滤语法)、get_frame_tree、get_context_frames、get_topology、list_anomalies、search_protocol_docs。\n4. 登录成功后确认连接可用,然后等我的分析需求。",
+            "Please connect to my HPLC Wireshark MCP service and use it for capture analysis.\n\n1. Add an MCP server named hplc-wireshark, transport streamable HTTP, URL: %1\n%3   If you can edit your own MCP configuration, add it yourself and reconnect; otherwise tell me the exact configuration entry to add.\n2. Before any other tool, call the login tool first: username = your agent name, password = %2\n3. Usage rules:\n   - open_capture requires a file path on the server machine plus a protocol: GW_2022, GW_2026, NW_2021 or NW_2026. Only files under the server's allowed directories can be opened.\n   - Every conclusion must cite the frame index and field values as evidence; do not conclude without evidence.\n   - Tools: login, logout, open_capture, capture_summary, query_frames (display-filter syntax), get_frame_tree, get_context_frames, get_topology, list_anomalies, search_protocol_docs.\n4. After logging in, confirm the connection works, then wait for my analysis request.");
         trl::register_en("MCP 服务器", "MCP Server");
         trl::register_en("未找到 MCP 服务器小工具(hplc_mcp_server),请确认它与主程序在同一目录。",
                          "MCP server tool (hplc_mcp_server) not found next to the main program.");
         trl::register_en("MCP 服务器已在运行(外部启动),直接打开管理页;停止请在启动它的终端操作。",
                          "MCP server is already running (started externally); opening the admin page. Stop it from its own terminal.");
-        trl::register_en("MCP 服务器已启动,管理页已在浏览器打开。agent 连接地址:%1",
-                         "MCP server started; admin page opened in the browser. Agent endpoint: %1");
         trl::register_en("MCP 服务器启动失败:%1", "Failed to start MCP server: %1");
         trl::register_en("MCP 服务器已停止。", "MCP server stopped.");
         trl::register_en("MCP 服务器未运行。", "MCP server is not running.");
         trl::register_en("首次生成 MCP 配置", "MCP configuration created");
-        trl::register_en("已生成连接密码与管理密码,只显示这一次,请妥善保存。配置文件只保存哈希:%1",
-                         "Connection and admin passwords were generated and are shown only once. The config file stores hashes only: %1");
+        trl::register_en("连接密码与管理密码首次均为默认 admin,请尽快修改(连接密码在管理页改,管理密码也在管理页改)。配置文件只保存哈希:%1",
+                         "Both the connection and admin passwords default to \"admin\" on first run; change them soon on the admin page. The config file stores hashes only: %1");
         trl::register_en("连接密码(agent 登录用)", "Connection password (agent login)");
         trl::register_en("管理密码(管理页登录用)", "Admin password (admin page login)");
         trl::register_en("复制", "Copy");
@@ -69,17 +80,6 @@ const I18nRegMcpLauncher g_i18n_reg_mcp_launcher;
 QString sha256_hex(const QString& text) {
     return QString::fromLatin1(QCryptographicHash::hash(
         text.toUtf8(), QCryptographicHash::Sha256).toHex());
-}
-
-/// @brief 随机密码:16 位,避开易混字符(0/O/1/l/I)
-QString random_password() {
-    static const char kAlphabet[]
-        = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
-    QString out;
-    for (int i = 0; i < 16; ++i)
-        out.append(QLatin1Char(kAlphabet[QRandomGenerator::system()->bounded(
-            int(sizeof(kAlphabet) - 1))]));
-    return out;
 }
 
 QString random_ticket() {
@@ -113,6 +113,9 @@ void McpLauncher::setup_menu(QMenuBar* menu_bar, QWidget* window) {
     m_act_admin = menu->addAction(trl::L("打开 MCP 管理页"));
     connect(m_act_admin, &QAction::triggered, this,
             &McpLauncher::on_open_admin);
+    m_act_prompt = menu->addAction(trl::L("复制 Agent 配置提示词"));
+    connect(m_act_prompt, &QAction::triggered, this,
+            &McpLauncher::on_show_agent_prompt);
     connect(menu, &QMenu::aboutToShow, this, &McpLauncher::refresh_actions);
     refresh_actions();
 }
@@ -159,6 +162,9 @@ bool McpLauncher::ensure_config() {
         cfg = doc.object();
         if (cfg.contains(QStringLiteral("port")))
             m_port = cfg.value(QStringLiteral("port")).toInt(m_port);
+        if (cfg.contains(QStringLiteral("listen_address")))
+            m_listen = cfg.value(QStringLiteral("listen_address")).toString(
+                m_listen);
     }
     const bool need_conn
         = cfg.value(QStringLiteral("password_hash")).toString().isEmpty();
@@ -168,11 +174,15 @@ bool McpLauncher::ensure_config() {
 
     QString conn_password, admin_password;
     if (need_conn) {
-        conn_password = random_password();
+        // 用户定规(2026-12-16):首次默认连接密码固定 admin,
+        // 弹框明示并提示修改;删哈希重置同样回到默认。
+        conn_password = QStringLiteral("admin");
         cfg[QStringLiteral("password_hash")] = sha256_hex(conn_password);
     }
     if (need_admin) {
-        admin_password = random_password();
+        // 用户定规(2026-12-16):首次默认管理密码固定 admin,
+        // 弹框明示并提示到管理页修改;删哈希重置同样回到默认。
+        admin_password = QStringLiteral("admin");
         cfg[QStringLiteral("admin_password_hash")] = sha256_hex(admin_password);
     }
     if (!cfg.contains(QStringLiteral("listen_address")))
@@ -220,6 +230,9 @@ bool McpLauncher::ensure_config() {
         return false;
     }
     show_passwords_once(conn_password, admin_password);
+    // 本次刚生成的连接密码保留在内存,供启动成功后的提示词嵌入
+    if (!conn_password.isEmpty())
+        m_generated_conn_password = conn_password;
     return true;
 }
 
@@ -229,7 +242,7 @@ void McpLauncher::show_passwords_once(const QString& conn_password,
     dlg.setWindowTitle(trl::L("首次生成 MCP 配置"));
     auto* layout = new QVBoxLayout(&dlg);
     auto* note = new QLabel(
-        trl::L("已生成连接密码与管理密码,只显示这一次,请妥善保存。配置文件只保存哈希:%1")
+        trl::L("连接密码与管理密码首次均为默认 admin,请尽快修改(连接密码在管理页改,管理密码也在管理页改)。配置文件只保存哈希:%1")
             .arg(config_path()),
         &dlg);
     note->setWordWrap(true);
@@ -254,6 +267,76 @@ void McpLauncher::show_passwords_once(const QString& conn_password,
     connect(close, &QPushButton::clicked, &dlg, &QDialog::accept);
     layout->addWidget(close);
     dlg.exec();
+}
+
+void McpLauncher::peek_config_endpoint() {
+    QFile f(config_path());
+    if (!f.open(QIODevice::ReadOnly)) return;
+    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
+    if (!doc.isObject()) return;
+    const QJsonObject cfg = doc.object();
+    if (cfg.contains(QStringLiteral("port")))
+        m_port = cfg.value(QStringLiteral("port")).toInt(m_port);
+    if (cfg.contains(QStringLiteral("listen_address")))
+        m_listen = cfg.value(QStringLiteral("listen_address")).toString(
+            m_listen);
+}
+
+QString McpLauncher::build_agent_prompt(const QString& password) const {
+    const bool any_addr = m_listen == QLatin1String("0.0.0.0")
+        || m_listen == QLatin1String("::");
+    const bool loopback = m_listen == QLatin1String("127.0.0.1")
+        || m_listen == QLatin1String("localhost")
+        || m_listen == QLatin1String("::1");
+    QString url;
+    if (any_addr)
+        url = QStringLiteral("http://<%1>:%2/mcp")
+                  .arg(trl::L("服务器IP")).arg(m_port);
+    else if (loopback)
+        url = QStringLiteral("http://127.0.0.1:%1/mcp").arg(m_port);
+    else
+        url = QStringLiteral("http://%1:%2/mcp").arg(m_listen).arg(m_port);
+    const QString pw = password.isEmpty()
+        ? trl::L("<填你设定的连接密码>") : password;
+    const QString ip_note = any_addr
+        ? trl::L("   (地址里的占位符换成运行该服务的机器的实际 IP。)\n")
+        : QString();
+    return trl::L(
+        "请接入我的 HPLC Wireshark MCP 服务,用它做抓包分析。\n\n1. 添加一个 MCP 服务器,名称 hplc-wireshark,传输类型流式 HTTP(streamable HTTP),地址:%1\n%3   如果你能改自己的 MCP 配置,就自己添加并重连;不能的话,把需要我添加的配置原文告诉我。\n2. 调用任何其他工具前,先调用 login 工具登录:用户名填你的 agent 名称,密码填 %2\n3. 使用规则:\n   - open_capture 必须给服务器机器上的文件路径加协议,四选一:GW_2022、GW_2026、NW_2021、NW_2026。只能打开服务器允许目录下的文件。\n   - 所有结论必须引用帧号和字段值作证据,没有证据不要下结论。\n   - 工具共十个:login、logout、open_capture、capture_summary、query_frames(显示过滤语法)、get_frame_tree、get_context_frames、get_topology、list_anomalies、search_protocol_docs。\n4. 登录成功后确认连接可用,然后等我的分析需求。")
+        .arg(url, pw, ip_note);
+}
+
+void McpLauncher::show_agent_prompt_dialog() {
+    peek_config_endpoint();
+    QDialog dlg(m_window);
+    dlg.setWindowTitle(trl::L("复制 Agent 配置提示词"));
+    dlg.resize(640, 480);
+    auto* layout = new QVBoxLayout(&dlg);
+    auto* note = new QLabel(
+        trl::L("把下面这段提示词复制后粘贴给你的 Agent(Claude/Codex/Copilot/Orca 等),它会自行添加并连接 MCP 服务。"),
+        &dlg);
+    note->setWordWrap(true);
+    layout->addWidget(note);
+    auto* edit = new QPlainTextEdit(
+        build_agent_prompt(m_generated_conn_password), &dlg);
+    edit->setReadOnly(true);
+    layout->addWidget(edit, 1);
+    auto* row = new QHBoxLayout();
+    auto* copy = new QPushButton(trl::L("复制提示词"), &dlg);
+    connect(copy, &QPushButton::clicked, &dlg, [edit] {
+        QApplication::clipboard()->setText(edit->toPlainText());
+    });
+    row->addWidget(copy);
+    row->addStretch(1);
+    auto* close = new QPushButton(trl::L("关闭"), &dlg);
+    connect(close, &QPushButton::clicked, &dlg, &QDialog::accept);
+    row->addWidget(close);
+    layout->addLayout(row);
+    dlg.exec();
+}
+
+void McpLauncher::on_show_agent_prompt() {
+    show_agent_prompt_dialog();
 }
 
 void McpLauncher::launch_with_ticket() {
@@ -292,11 +375,9 @@ void McpLauncher::launch_with_ticket() {
             open_admin_url(ticket);
             if (m_window)
                 m_window->setToolTip(QString());
-            QMessageBox::information(
-                m_window, trl::L("MCP 服务器"),
-                trl::L("MCP 服务器已启动,管理页已在浏览器打开。agent 连接地址:%1")
-                    .arg(QStringLiteral("http://127.0.0.1:%1/mcp").arg(m_port)));
             refresh_actions();
+            // 弹出规范提示词,用户复制给 agent 自行配置接入
+            show_agent_prompt_dialog();
             return;
         }
         if (!m_process || m_process->state() == QProcess::NotRunning
@@ -336,6 +417,7 @@ void McpLauncher::on_start() {
             trl::L("MCP 服务器已在运行(外部启动),直接打开管理页;停止请在启动它的终端操作。"));
         open_admin_url(QString());
         refresh_actions();
+        show_agent_prompt_dialog();
         return;
     }
     launch_with_ticket();

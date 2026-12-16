@@ -28,12 +28,22 @@ private:
     void on_start();
     void on_stop();
     void on_open_admin();
+    void on_show_agent_prompt();
     void refresh_actions();
 
     QString tool_path() const;
     QString config_path() const;
-    /// @brief 配置不存在(或缺密码哈希)时生成:随机连接/管理密码只
-    ///        展示一次,配置只存哈希。返回 false 表示用户取消或写失败。
+    /// @brief 只读窥视配置里的监听地址与端口(不生成配置/密码)
+    void peek_config_endpoint();
+    /// @brief 生成可直接粘贴给 agent 的规范配置提示词。
+    ///        password 非空时嵌入(仅本次启动刚生成的连接密码);
+    ///        为空时写占位符,提醒用户填自己设定的密码。
+    QString build_agent_prompt(const QString& password) const;
+    /// @brief 弹出提示词对话框(只读文本区 + 复制按钮)
+    void show_agent_prompt_dialog();
+    /// @brief 配置不存在(或缺密码哈希)时生成:连接/管理密码首次
+    ///        均默认 admin(用户定规,弹框明示并提示修改);
+    ///        配置只存哈希。返回 false 表示用户取消或写失败。
     bool ensure_config();
     /// @brief 探测本机端口上是否已有 MCP 工具在跑(GET /admin 识别)
     bool probe_running() const;
@@ -47,7 +57,11 @@ private:
     QAction* m_act_start = nullptr;
     QAction* m_act_stop = nullptr;
     QAction* m_act_admin = nullptr;
+    QAction* m_act_prompt = nullptr;
     int m_port = 9477;               ///< 与小工具默认端口一致(配置可改)
+    QString m_listen = QStringLiteral("127.0.0.1");  ///< 配置监听地址
+    /// 本次启动刚生成的连接密码(仅内存,供提示词嵌入;不落盘)
+    QString m_generated_conn_password;
 };
 
 #endif  // BPLC_MCP_LAUNCHER_H

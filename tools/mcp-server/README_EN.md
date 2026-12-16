@@ -57,10 +57,17 @@ config `language`).
 
 ## Main-program launching and packaging
 
-Main program Tools menu: start/stop the MCP server, open the admin page.
-First run generates the config (`mcp_server.json` in the writable config
-dir): random connection/admin passwords shown once, hashes only in the
-file; loopback 9477 and the Documents directory allowed by default. An
+Main program Tools menu: start/stop the MCP server, open the admin page,
+copy the agent setup prompt. After a successful start a standardized
+prompt (endpoint/login/usage rules) pops up; paste it to your agent and
+it adds and connects to the service by itself. The menu entry reopens it
+anytime. First run generates the config (`mcp_server.json` in the
+writable config dir): both the connection and admin passwords default to
+`admin` on first run (stated in the dialog; change them on the admin
+page — after a change the new password applies, and deleting the hash
+resets back to the default `admin`), embedded directly in the setup
+prompt, hashes only in the file; loopback 9477 and the Documents
+directory allowed by default. An
 externally started server is not taken over (admin page only); quitting
 the main program stops a server it started. The Windows installer and
 the Linux tarball/AppImage ship `hplc_mcp_server` next to the main
