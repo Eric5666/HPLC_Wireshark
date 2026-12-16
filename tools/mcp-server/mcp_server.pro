@@ -40,12 +40,14 @@ SOURCES += \
     main.cpp \
     server_config.cpp \
     capture_store.cpp \
-    mcp_server.cpp
+    mcp_server.cpp \
+    admin_page.cpp
 
 HEADERS += \
     server_config.h \
     capture_store.h \
-    mcp_server.h
+    mcp_server.h \
+    admin_page.h
 
 # 公共层:i18n(解析器文案注册)+ 文件回放切帧 + 拓扑回放(纯 QtCore)
 SOURCES += \

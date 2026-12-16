@@ -2,7 +2,7 @@
 /// @brief HPLC_Wireshark MCP 服务器独立小工具入口
 /// @details 独立控制台进程:可由主程序拉起,也可独立启动;agent 经
 ///          MCP Streamable HTTP 连接,用户名+密码登录后一人一柄调用
-///          只读抓包分析工具。管理网页为第二阶段,本期配置走 JSON 文件。
+///          只读抓包分析工具。管理网页在 /admin(独立管理密码)。
 ///          日志只写 stderr(QsLog 调试目的地),stdout 保持干净。
 #include "i18n.h"
 #include "mcp_server.h"
@@ -60,6 +60,16 @@ int main(int argc, char* argv[]) {
         QStringLiteral("allow-dir"),
         QStringLiteral("Directory open_capture may read (repeatable)."),
         QStringLiteral("dir"));
+    const QCommandLineOption opt_admin_password(
+        QStringLiteral("admin-password"),
+        QStringLiteral("Admin page password (dev use; prefer "
+                       "admin_password_hash in config)."),
+        QStringLiteral("password"));
+    const QCommandLineOption opt_admin_ticket(
+        QStringLiteral("admin-ticket"),
+        QStringLiteral("One-time admin ticket for /admin?ticket=... "
+                       "(single use, 5 minutes; used by the main program)."),
+        QStringLiteral("ticket"));
     const QCommandLineOption opt_docs_dir(
         QStringLiteral("docs-dir"),
         QStringLiteral("Protocol document extracts directory for "
@@ -75,7 +85,8 @@ int main(int argc, char* argv[]) {
                        "(insecure; trusted LAN debugging only)."));
     parser.addOptions({opt_config, opt_listen, opt_port, opt_password,
                        opt_hash_password, opt_tls_cert, opt_tls_key,
-                       opt_allow_dir, opt_docs_dir, opt_language, opt_insecure});
+                       opt_allow_dir, opt_admin_password, opt_admin_ticket,
+                       opt_docs_dir, opt_language, opt_insecure});
     parser.process(app);
 
     if (parser.isSet(opt_hash_password)) {
@@ -114,6 +125,10 @@ int main(int argc, char* argv[]) {
     if (parser.isSet(opt_tls_key)) cfg.tls_key_path = parser.value(opt_tls_key);
     if (parser.isSet(opt_allow_dir))
         cfg.allowed_dirs = parser.values(opt_allow_dir);
+    if (parser.isSet(opt_admin_password))
+        cfg.admin_password_hash = password_hash_of(parser.value(opt_admin_password));
+    if (parser.isSet(opt_admin_ticket))
+        cfg.admin_ticket = parser.value(opt_admin_ticket);
     if (parser.isSet(opt_docs_dir)) cfg.docs_dir = parser.value(opt_docs_dir);
     if (parser.isSet(opt_language)) cfg.language = parser.value(opt_language);
     if (parser.isSet(opt_insecure)) cfg.allow_plain_external = true;

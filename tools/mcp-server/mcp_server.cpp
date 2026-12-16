@@ -7,6 +7,8 @@
 ///          其余工具须先 login 成功(句柄隔离见 McpSession)。
 #include "mcp_server.h"
 
+#include "admin_page.h"
+
 #include "common/msdu_crc_state.h"   // frame_crc_red 整行标红唯一判据
 #include "packet_filter.h"           // 显示过滤引擎(与 UI 共用)
 #include "topo_input.h"              // 帧 → 拓扑回放输入(纯 QtCore)
@@ -21,11 +23,13 @@
 #include <QHostAddress>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QRandomGenerator>
 #include <QSslCertificate>
 #include <QSslConfiguration>
 #include <QSslKey>
 #include <QSslSocket>
 #include <QTcpSocket>
+#include <QUrl>
 #include <QUuid>
 #include <algorithm>
 #include <thread>
@@ -239,11 +243,16 @@ const char* http_status_text(int status) {
     switch (status) {
         case 200: return "OK";
         case 202: return "Accepted";
+        case 302: return "Found";
         case 400: return "Bad Request";
+        case 401: return "Unauthorized";
+        case 403: return "Forbidden";
         case 404: return "Not Found";
         case 405: return "Method Not Allowed";
         case 413: return "Payload Too Large";
+        case 429: return "Too Many Requests";
         case 500: return "Internal Server Error";
+        case 503: return "Service Unavailable";
         default: return "Status";
     }
 }
@@ -257,6 +266,7 @@ struct McpServer::Connection {
     struct QueuedRequest {
         QString method;
         QString path;
+        QString query;
         QHash<QString, QString> headers;
         QByteArray body;
     };
@@ -319,6 +329,12 @@ bool McpServer::start(QString& error) {
         error = QStringLiteral("invalid listen address: %1").arg(m_cfg.listen_address);
         return false;
     }
+    if (!m_cfg.admin_ticket.isEmpty())
+        m_admin_ticket_expiry_ms
+            = QDateTime::currentMSecsSinceEpoch() + 5 * 60 * 1000;
+    if (m_cfg.admin_password_hash.isEmpty())
+        qWarning().noquote() << QStringLiteral(
+            "[mcp] admin page disabled: no admin_password_hash configured");
     if (!m_tcp->listen(addr, m_cfg.port)) {
         error = QStringLiteral("listen failed on %1:%2: %3")
                     .arg(m_cfg.listen_address).arg(m_cfg.port)
@@ -372,8 +388,12 @@ void McpServer::on_ready_read(QTcpSocket* socket) {
         if (request_line.size() < 2) { socket->abort(); return; }
         const QString method = request_line[0];
         QString path = request_line[1];
+        QString query;
         const int query_pos = path.indexOf(QLatin1Char('?'));
-        if (query_pos >= 0) path = path.left(query_pos);
+        if (query_pos >= 0) {
+            query = path.mid(query_pos + 1);
+            path = path.left(query_pos);
+        }
         QHash<QString, QString> headers;
         for (int i = 1; i < lines.size(); ++i) {
             const int colon = lines[i].indexOf(QLatin1Char(':'));
@@ -435,9 +455,9 @@ void McpServer::on_ready_read(QTcpSocket* socket) {
         }
         conn.buffer.remove(0, consumed);
         if (conn.busy) {
-            conn.queue.append({method, path, headers, body});
+            conn.queue.append({method, path, query, headers, body});
         } else {
-            handle_request(conn, method, path, headers, body);
+            handle_request(conn, method, path, query, headers, body);
             // handle_request 可能已断开连接
             if (!m_conns.contains(socket)) return;
         }
@@ -446,15 +466,25 @@ void McpServer::on_ready_read(QTcpSocket* socket) {
 
 void McpServer::send_response(QTcpSocket* socket, int status,
                               const QByteArray& body,
-                              const QString& session_id, bool close_after) {
+                              const QString& session_id, bool close_after,
+                              const QString& content_type,
+                              const QVector<QPair<QString, QString>>& extra_headers) {
     if (!socket || socket->state() == QAbstractSocket::UnconnectedState) return;
     QByteArray head = QStringLiteral("HTTP/1.1 %1 %2\r\n")
                           .arg(status).arg(http_status_text(status)).toLatin1();
     if (!body.isEmpty())
-        head += "Content-Type: application/json\r\n";
+        head += QStringLiteral("Content-Type: %1\r\n")
+                    .arg(content_type.isEmpty()
+                             ? QStringLiteral("application/json")
+                             : content_type)
+                    .toLatin1();
     head += QStringLiteral("Content-Length: %1\r\n").arg(body.size()).toLatin1();
     if (!session_id.isEmpty())
         head += QStringLiteral("Mcp-Session-Id: %1\r\n").arg(session_id).toLatin1();
+    for (const auto& h : extra_headers)
+        head += QStringLiteral("%1: %2\r\n").arg(h.first, h.second).toLatin1();
+    // 管理页与 API 不进缓存(会话数据敏感)
+    head += "Cache-Control: no-store\r\n";
     head += close_after ? "Connection: close\r\n" : "Connection: keep-alive\r\n";
     head += "\r\n";
     socket->write(head + body);
@@ -511,12 +541,17 @@ QJsonObject McpServer::tool_error(const QJsonValue& id, const QString& message) 
 }
 
 void McpServer::handle_request(Connection& conn, const QString& method,
-                               const QString& path,
+                               const QString& path, const QString& query,
                                const QHash<QString, QString>& headers,
                                const QByteArray& body) {
     QTcpSocket* socket = conn.socket;
     const bool close_after = headers.value(QStringLiteral("connection")).toLower()
         == QLatin1String("close");
+    if (path == QLatin1String("/admin")
+        || path.startsWith(QLatin1String("/admin/"))) {
+        handle_admin(conn, method, path, query, headers, body, close_after);
+        return;
+    }
     if (path != QLatin1String("/mcp")) {
         send_jsonrpc(socket, 404,
                      rpc_error(QJsonValue(), -32601,
@@ -903,7 +938,7 @@ bool McpServer::call_tool(Connection& conn, const QJsonValue& id,
                     while (!c.queue.isEmpty() && !c.busy) {
                         const Connection::QueuedRequest next
                             = c.queue.takeFirst();
-                        handle_request(c, next.method, next.path,
+                        handle_request(c, next.method, next.path, next.query,
                                        next.headers, next.body);
                         if (!m_conns.contains(sock)) break;
                     }
@@ -1411,6 +1446,12 @@ void McpServer::sweep_sessions() {
                 ++it;
         }
     }
+    for (auto it = m_admin_sessions.begin(); it != m_admin_sessions.end();) {
+        if (now_ms - it.value().last_active_ms > 1800 * 1000)
+            it = m_admin_sessions.erase(it);
+        else
+            ++it;
+    }
     for (auto it = m_login_fails.begin(); it != m_login_fails.end();) {
         if (it.value().locked_until_ms > 0
             && it.value().locked_until_ms <= now_ms)
@@ -1418,4 +1459,342 @@ void McpServer::sweep_sessions() {
         else
             ++it;
     }
+}
+
+// =====================================================================
+// 管理网页:/admin 页面 + /admin/api/* JSON(独立管理密码)
+// 安全:HttpOnly+SameSite=Strict cookie;变更须 X-Admin-Request 头;
+// 登录限流同用户登录;永不回传密码哈希;一次性票据 5 分钟单次兑换。
+// =====================================================================
+
+namespace {
+QString random_token() {
+    QByteArray bytes(32, Qt::Uninitialized);
+    QRandomGenerator::system()->fillRange(
+        reinterpret_cast<quint32*>(bytes.data()),
+        qsizetype(bytes.size() / sizeof(quint32)));
+    return QString::fromLatin1(bytes.toHex());
+}
+
+QStringList clean_entries(const QJsonArray& arr) {
+    QStringList out;
+    for (const QJsonValue& v : arr) {
+        const QString e = v.toString().trimmed();
+        if (!e.isEmpty() && e.size() <= 128 && !out.contains(e))
+            out.append(e);
+    }
+    return out;
+}
+
+QJsonArray string_list_json(const QStringList& list) {
+    QJsonArray arr;
+    for (const QString& v : list) arr.append(v);
+    return arr;
+}
+}  // namespace
+
+QString McpServer::make_admin_cookie_header(const QString& token) const {
+    QString cookie = QStringLiteral(
+        "hplc_admin=%1; HttpOnly; SameSite=Strict; Path=/admin; Max-Age=1800")
+        .arg(token);
+    if (m_cfg.tls_enabled()) cookie += QStringLiteral("; Secure");
+    return cookie;
+}
+
+QString McpServer::admin_token_of(const QHash<QString, QString>& headers) {
+    const QString cookie_header = headers.value(QStringLiteral("cookie"));
+    for (const QString& part : cookie_header.split(QLatin1Char(';'))) {
+        const QString p = part.trimmed();
+        if (!p.startsWith(QLatin1String("hplc_admin="))) continue;
+        const QString token = p.mid(11);
+        auto it = m_admin_sessions.find(token);
+        if (it == m_admin_sessions.end()) return QString();
+        const qint64 now_ms = QDateTime::currentMSecsSinceEpoch();
+        if (now_ms - it.value().last_active_ms > 1800 * 1000) {
+            m_admin_sessions.erase(it);
+            return QString();
+        }
+        it.value().last_active_ms = now_ms;
+        return token;
+    }
+    return QString();
+}
+
+bool McpServer::persist_config() {
+    if (m_cfg.config_path.isEmpty()) return false;
+    QString error;
+    if (!save_server_config(m_cfg.config_path, m_cfg, error)) {
+        qWarning().noquote()
+            << QStringLiteral("[mcp] admin: config persist failed: %1").arg(error);
+        return false;
+    }
+    return true;
+}
+
+int McpServer::kick_sessions(const QStringList& blacklist_entries,
+                             bool whitelist_enforce) {
+    int kicked = 0;
+    for (auto it = m_sessions.begin(); it != m_sessions.end();) {
+        const McpSession& s = *it.value();
+        bool drop = false;
+        if (!blacklist_entries.isEmpty()
+            && ServerConfig::list_matches(blacklist_entries, s.username, s.ip))
+            drop = true;
+        if (whitelist_enforce && m_cfg.whitelist_enabled
+            && !ServerConfig::list_matches(m_cfg.whitelist, s.username, s.ip))
+            drop = true;
+        if (drop) {
+            qInfo().noquote()
+                << QStringLiteral("[mcp] admin kick user=%1 ip=%2 handle=%3")
+                       .arg(s.username, s.ip, s.id);
+            it = m_sessions.erase(it);
+            ++kicked;
+        } else {
+            ++it;
+        }
+    }
+    return kicked;
+}
+
+void McpServer::handle_admin(Connection& conn, const QString& method,
+                             const QString& path, const QString& query,
+                             const QHash<QString, QString>& headers,
+                             const QByteArray& body, bool close_after) {
+    QTcpSocket* socket = conn.socket;
+    const QString peer_ip = socket->peerAddress().toString();
+    auto send_json = [&](int status, const QJsonObject& obj,
+                         const QVector<QPair<QString, QString>>& extra = {}) {
+        send_response(socket, status,
+                      QJsonDocument(obj).toJson(QJsonDocument::Compact),
+                      QString(), close_after,
+                      QStringLiteral("application/json; charset=utf-8"), extra);
+    };
+    auto send_error = [&](int status, const QString& message) {
+        QJsonObject obj;
+        obj[QStringLiteral("error")] = message;
+        send_json(status, obj);
+    };
+
+    if (m_cfg.admin_password_hash.isEmpty()) {
+        send_error(503, QStringLiteral(
+            "admin page disabled: set admin_password_hash in the server config"));
+        return;
+    }
+
+    // 一次性票据兑换(主程序拉起):GET /admin?ticket=... → cookie + 跳转
+    if (method == QLatin1String("GET") && path == QLatin1String("/admin")
+        && query.contains(QLatin1String("ticket="))) {
+        QString ticket;
+        for (const QString& part : query.split(QLatin1Char('&'))) {
+            if (part.startsWith(QLatin1String("ticket=")))
+                ticket = QUrl::fromPercentEncoding(part.mid(7).toLatin1());
+        }
+        const qint64 now_ms = QDateTime::currentMSecsSinceEpoch();
+        const bool ok = !m_cfg.admin_ticket.isEmpty()
+            && now_ms <= m_admin_ticket_expiry_ms
+            && hash_equals(password_hash_of(ticket),
+                           password_hash_of(m_cfg.admin_ticket));
+        m_cfg.admin_ticket.clear();   // 单次:无论成败即失效
+        m_admin_ticket_expiry_ms = 0;
+        if (!ok) {
+            qWarning().noquote()
+                << QStringLiteral("[mcp] admin ticket rejected ip=%1").arg(peer_ip);
+            send_error(401, QStringLiteral("invalid or expired ticket"));
+            return;
+        }
+        const QString token = random_token();
+        m_admin_sessions[token] = {now_ms, now_ms, peer_ip};
+        qInfo().noquote()
+            << QStringLiteral("[mcp] admin login via ticket ip=%1").arg(peer_ip);
+        send_response(socket, 302, QByteArray(), QString(), close_after,
+                      QString(),
+                      {{QStringLiteral("Location"), QStringLiteral("/admin")},
+                       {QStringLiteral("Set-Cookie"),
+                        make_admin_cookie_header(token)}});
+        return;
+    }
+
+    if (method == QLatin1String("GET") && path == QLatin1String("/admin")) {
+        send_response(socket, 200, admin_page_html(m_cfg.language), QString(),
+                      close_after,
+                      QStringLiteral("text/html; charset=utf-8"));
+        return;
+    }
+    if (!path.startsWith(QLatin1String("/admin/api/"))) {
+        send_error(404, QStringLiteral("unknown admin path"));
+        return;
+    }
+    const QString api = path.mid(11);   // login/logout/state/kick/...
+
+    // 变更类请求须带自定义头(跨站表单无法伪造,配合 SameSite=Strict)
+    if (method == QLatin1String("POST")
+        && headers.value(QStringLiteral("x-admin-request")).isEmpty()) {
+        send_error(403, QStringLiteral("missing X-Admin-Request header"));
+        return;
+    }
+    const QJsonObject req = QJsonDocument::fromJson(body).object();
+
+    if (api == QLatin1String("login") && method == QLatin1String("POST")) {
+        const qint64 now_ms = QDateTime::currentMSecsSinceEpoch();
+        LoginFail& fail = m_admin_login_fails[peer_ip];
+        if (fail.locked_until_ms > now_ms) {
+            send_error(429, QStringLiteral("too many failed admin logins"));
+            return;
+        }
+        const QString password
+            = req.value(QStringLiteral("password")).toString();
+        if (!hash_equals(password_hash_of(password),
+                         m_cfg.admin_password_hash)) {
+            if (++fail.count >= qMax(1, m_cfg.login_max_failures)) {
+                fail.locked_until_ms
+                    = now_ms + qint64(m_cfg.login_lockout_sec) * 1000;
+                fail.count = 0;
+            }
+            qWarning().noquote()
+                << QStringLiteral("[mcp] admin login failed ip=%1").arg(peer_ip);
+            send_error(401, QStringLiteral("login failed"));
+            return;
+        }
+        m_admin_login_fails.remove(peer_ip);
+        const QString token = random_token();
+        m_admin_sessions[token] = {now_ms, now_ms, peer_ip};
+        qInfo().noquote()
+            << QStringLiteral("[mcp] admin login ok ip=%1").arg(peer_ip);
+        QJsonObject obj;
+        obj[QStringLiteral("ok")] = true;
+        send_json(200, obj,
+                  {{QStringLiteral("Set-Cookie"),
+                    make_admin_cookie_header(token)}});
+        return;
+    }
+
+    const QString token = admin_token_of(headers);
+    if (token.isEmpty()) {
+        send_error(401, QStringLiteral("admin login required"));
+        return;
+    }
+
+    if (api == QLatin1String("logout") && method == QLatin1String("POST")) {
+        m_admin_sessions.remove(token);
+        QJsonObject obj;
+        obj[QStringLiteral("ok")] = true;
+        send_json(200, obj,
+                  {{QStringLiteral("Set-Cookie"),
+                    QStringLiteral("hplc_admin=; HttpOnly; SameSite=Strict; "
+                                   "Path=/admin; Max-Age=0")}});
+        return;
+    }
+    if (api == QLatin1String("state") && method == QLatin1String("GET")) {
+        const qint64 now_ms = QDateTime::currentMSecsSinceEpoch();
+        QJsonArray sessions;
+        QList<std::shared_ptr<McpSession>> list = m_sessions.values();
+        std::sort(list.begin(), list.end(),
+                  [](const std::shared_ptr<McpSession>& a,
+                     const std::shared_ptr<McpSession>& b) {
+                      return a->created_ms < b->created_ms;
+                  });
+        for (const auto& s : list) {
+            QJsonObject item;
+            item[QStringLiteral("handle")] = s->id;
+            item[QStringLiteral("username")] = s->username;
+            item[QStringLiteral("ip")] = s->ip;
+            item[QStringLiteral("logged_in")] = s->logged_in;
+            item[QStringLiteral("status")]
+                = now_ms - s->last_active_ms > 60 * 1000
+                      ? QStringLiteral("idle") : QStringLiteral("active");
+            item[QStringLiteral("created_ms")] = double(s->created_ms);
+            item[QStringLiteral("last_active_ms")] = double(s->last_active_ms);
+            item[QStringLiteral("capture_path")]
+                = s->capture ? QJsonValue(s->capture->path) : QJsonValue();
+            item[QStringLiteral("capture_protocol")]
+                = s->capture ? QJsonValue(s->capture->protocol_name)
+                             : QJsonValue();
+            sessions.append(item);
+        }
+        QJsonObject obj;
+        obj[QStringLiteral("sessions")] = sessions;
+        obj[QStringLiteral("blacklist")] = string_list_json(m_cfg.blacklist);
+        obj[QStringLiteral("whitelist_enabled")] = m_cfg.whitelist_enabled;
+        obj[QStringLiteral("whitelist")] = string_list_json(m_cfg.whitelist);
+        obj[QStringLiteral("persisted")] = !m_cfg.config_path.isEmpty();
+        obj[QStringLiteral("listen")]
+            = QStringLiteral("%1://%2:%3")
+                  .arg(m_cfg.tls_enabled() ? QStringLiteral("https")
+                                           : QStringLiteral("http"),
+                       server_address())
+                  .arg(server_port());
+        send_json(200, obj);
+        return;
+    }
+    if (method != QLatin1String("POST")) {
+        send_error(405, QStringLiteral("method not allowed"));
+        return;
+    }
+    if (api == QLatin1String("kick")) {
+        const QString handle = req.value(QStringLiteral("handle")).toString();
+        const bool removed = m_sessions.remove(handle) > 0;
+        qInfo().noquote()
+            << QStringLiteral("[mcp] admin kick handle=%1 removed=%2")
+                   .arg(handle).arg(removed);
+        QJsonObject obj;
+        obj[QStringLiteral("ok")] = true;
+        obj[QStringLiteral("kicked")] = removed ? 1 : 0;
+        send_json(200, obj);
+        return;
+    }
+    if (api == QLatin1String("password")
+        || api == QLatin1String("admin-password")) {
+        const QString new_password
+            = req.value(QStringLiteral("new_password")).toString();
+        if (new_password.size() < 6) {
+            send_error(400, QStringLiteral("password must be at least 6 characters"));
+            return;
+        }
+        if (api == QLatin1String("password"))
+            m_cfg.password_hash = password_hash_of(new_password);
+        else
+            m_cfg.admin_password_hash = password_hash_of(new_password);
+        const bool persisted = persist_config();
+        qInfo().noquote() << QStringLiteral("[mcp] admin changed %1 password")
+                                 .arg(api);
+        QJsonObject obj;
+        obj[QStringLiteral("ok")] = true;
+        obj[QStringLiteral("persisted")] = persisted;
+        send_json(200, obj);
+        return;
+    }
+    if (api == QLatin1String("blacklist")) {
+        m_cfg.blacklist = clean_entries(req.value(QStringLiteral("entries")).toArray());
+        const int kicked = kick_sessions(m_cfg.blacklist, false);
+        const bool persisted = persist_config();
+        qInfo().noquote()
+            << QStringLiteral("[mcp] admin blacklist updated entries=%1 kicked=%2")
+                   .arg(m_cfg.blacklist.size()).arg(kicked);
+        QJsonObject obj;
+        obj[QStringLiteral("ok")] = true;
+        obj[QStringLiteral("kicked")] = kicked;
+        obj[QStringLiteral("persisted")] = persisted;
+        send_json(200, obj);
+        return;
+    }
+    if (api == QLatin1String("whitelist")) {
+        m_cfg.whitelist_enabled
+            = req.value(QStringLiteral("enabled")).toBool();
+        m_cfg.whitelist = clean_entries(req.value(QStringLiteral("entries")).toArray());
+        // 白名单启用/更新后,不在名单内的现存会话一并断开(与黑名单同口径)
+        const int kicked = m_cfg.whitelist_enabled
+            ? kick_sessions(QStringList(), true) : 0;
+        const bool persisted = persist_config();
+        qInfo().noquote()
+            << QStringLiteral("[mcp] admin whitelist enabled=%1 entries=%2 kicked=%3")
+                   .arg(m_cfg.whitelist_enabled).arg(m_cfg.whitelist.size())
+                   .arg(kicked);
+        QJsonObject obj;
+        obj[QStringLiteral("ok")] = true;
+        obj[QStringLiteral("kicked")] = kicked;
+        obj[QStringLiteral("persisted")] = persisted;
+        send_json(200, obj);
+        return;
+    }
+    send_error(404, QStringLiteral("unknown admin api"));
 }

@@ -53,13 +53,16 @@ private:
     /// @brief 处理一个完整 HTTP 请求;异步工具(open_capture 解析)完成前
     ///        同连接后续请求排队,保证响应顺序
     void handle_request(Connection& conn, const QString& method,
-                        const QString& path,
+                        const QString& path, const QString& query,
                         const QHash<QString, QString>& headers,
                         const QByteArray& body);
     void send_response(QTcpSocket* socket, int status,
                        const QByteArray& body,
                        const QString& session_id = QString(),
-                       bool close_after = false);
+                       bool close_after = false,
+                       const QString& content_type = QString(),
+                       const QVector<QPair<QString, QString>>& extra_headers
+                           = {});
     void send_jsonrpc(QTcpSocket* socket, int status, const QJsonObject& obj,
                       const QString& session_id = QString(),
                       bool close_after = false);
@@ -98,6 +101,20 @@ private:
     QJsonObject tool_search_protocol_docs(const QJsonObject& args,
                                           QString& error);
 
+    // ---- 管理网页(/admin + /admin/api/*,独立管理密码) ----
+    void handle_admin(Connection& conn, const QString& method,
+                      const QString& path, const QString& query,
+                      const QHash<QString, QString>& headers,
+                      const QByteArray& body, bool close_after);
+    /// @brief 校验管理 cookie;有效返回 token 并刷新活动时间
+    QString admin_token_of(const QHash<QString, QString>& headers);
+    QString make_admin_cookie_header(const QString& token) const;
+    /// @brief 管理改动回写配置(无 config_path 时仅内存,返回 false)
+    bool persist_config();
+    /// @brief 剔除命中名单/指定句柄的会话,返回剔除数
+    int kick_sessions(const QStringList& blacklist_entries,
+                      bool whitelist_enforce);
+
     /// @brief 路径准入:规范化后必须位于 allowed_dirs 之一内
     bool path_allowed(const QString& path, QString& canonical,
                       QString& error) const;
@@ -109,6 +126,10 @@ private:
     QHash<QString, std::shared_ptr<McpSession>> m_sessions;
     struct LoginFail { int count = 0; qint64 locked_until_ms = 0; };
     QHash<QString, LoginFail> m_login_fails;   ///< 按 IP 的登录失败限流
+    struct AdminSession { qint64 created_ms = 0; qint64 last_active_ms = 0; QString ip; };
+    QHash<QString, AdminSession> m_admin_sessions;  ///< 管理 cookie token → 会话
+    QHash<QString, LoginFail> m_admin_login_fails;  ///< 管理登录限流(按 IP)
+    qint64 m_admin_ticket_expiry_ms = 0;  ///< 一次性票据过期时刻(启动+5 分钟)
     CaptureCache m_cache;
     QTimer m_sweep_timer;
 };

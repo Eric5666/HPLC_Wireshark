@@ -88,6 +88,42 @@ class Client:
         return status, result, result.get("structuredContent", {})
 
 
+class Admin:
+    """Minimal admin-page API client with manual cookie handling."""
+
+    def __init__(self, port):
+        self.base = f"http://127.0.0.1:{port}"
+        self.cookie = None
+
+    def raw(self, method, path, body=None, header=True, cookie="keep"):
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(self.base + path, data=data, method=method)
+        if body is not None:
+            req.add_header("Content-Type", "application/json")
+        if header:
+            req.add_header("X-Admin-Request", "1")
+        c = self.cookie if cookie == "keep" else cookie
+        if c:
+            req.add_header("Cookie", c)
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                return resp.status, resp.headers, resp.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.headers, e.read()
+
+    def login(self, password):
+        status, headers, payload = self.raw(
+            "POST", "/admin/api/login", {"password": password}, cookie=None)
+        set_cookie = headers.get("Set-Cookie", "")
+        if status == 200 and "hplc_admin=" in set_cookie:
+            self.cookie = set_cookie.split(";")[0]
+        return status, set_cookie
+
+    def api(self, method, path, body=None):
+        status, _, payload = self.raw(method, path, body)
+        return status, (json.loads(payload) if payload else {})
+
+
 def start_server(binary, config):
     fd, cfg_path = tempfile.mkstemp(suffix=".json", prefix="mcp-smoke-")
     with os.fdopen(fd, "w") as f:
@@ -273,6 +309,99 @@ def main():
         _, result, summary = alice.call("capture_summary")
         check("first handle unaffected", summary.get("frame_count") == frame_count)
 
+        # ---- Admin page / API ----
+        adm = Admin(19477)
+        status, _, page = adm.raw("GET", "/admin", cookie=None)
+        check("admin page served",
+              status == 200 and b"HPLC MCP" in page, f"status={status}")
+        status, _ = adm.api("GET", "/admin/api/state")
+        check("admin state requires login", status == 401, f"status={status}")
+        status, _ = adm.login("wrong-admin")
+        check("admin login wrong password rejected", status == 401)
+        status, set_cookie = adm.login(ADMIN_PASSWORD)
+        check("admin login ok + hardened cookie",
+              status == 200 and "HttpOnly" in set_cookie
+              and "SameSite=Strict" in set_cookie, set_cookie)
+        status, _, _ = adm.raw("POST", "/admin/api/kick",
+                               {"handle": "x"}, header=False)
+        check("admin mutation without CSRF header rejected", status == 403)
+        status, state = adm.api("GET", "/admin/api/state")
+        users = sorted(s2.get("username") for s2 in state.get("sessions", [])
+                       if s2.get("logged_in"))
+        check("admin lists sessions with user/ip/capture",
+              status == 200 and users == ["alice", "bob"]
+              and all(s2.get("ip") and "capture_path" in s2
+                      for s2 in state.get("sessions", [])),
+              str(state)[:300])
+        check("admin state carries no password hashes",
+              "password" not in json.dumps(state))
+
+        # Kick a third session; its next MCP call gets a session error
+        carol = Client(19477)
+        carol.initialize()
+        carol.call("login", {"username": "carol", "password": PASSWORD})
+        _, state = adm.api("GET", "/admin/api/state")
+        carol_handle = [s2["handle"] for s2 in state["sessions"]
+                        if s2.get("username") == "carol"][0]
+        status, out = adm.api("POST", "/admin/api/kick",
+                              {"handle": carol_handle})
+        check("admin kick session", status == 200 and out.get("kicked") == 1)
+        status, _, _ = carol.rpc("ping")
+        check("kicked session next call rejected", status == 404)
+
+        # Blacklist bob: existing session disconnected, persisted to config
+        status, out = adm.api("POST", "/admin/api/blacklist",
+                              {"entries": ["bob"]})
+        check("admin blacklist add kicks matching",
+              status == 200 and out.get("kicked") >= 1
+              and out.get("persisted") is True, str(out))
+        status, _, _ = bob.rpc("ping")
+        check("blacklisted session disconnected", status == 404)
+        with open(cfg_path) as f:
+            saved = json.load(f)
+        check("config persisted without plaintext secrets",
+              saved.get("blacklist") == ["bob"]
+              and "password" not in saved and "admin_password" not in saved
+              and "admin_ticket" not in saved
+              and len(saved.get("password_hash", "")) == 64, str(saved)[:200])
+        adm.api("POST", "/admin/api/blacklist", {"entries": []})
+
+        # Connection password change: existing handles unaffected
+        status, _ = adm.api("POST", "/admin/api/password",
+                            {"new_password": "new-conn-pass"})
+        check("admin change connection password", status == 200)
+        _, result, summary = alice.call("capture_summary")
+        check("existing handle unaffected by password change",
+              summary.get("frame_count") == frame_count)
+        dave = Client(19477)
+        dave.initialize()
+        _, result, _ = dave.call("login", {"username": "dave",
+                                           "password": PASSWORD})
+        check("old connection password rejected", result.get("isError") is True)
+        _, result, out = dave.call("login", {"username": "dave",
+                                             "password": "new-conn-pass"})
+        check("new connection password works",
+              result.get("isError") is False and out.get("username") == "dave")
+
+        # Admin password change + whitelist toggle round-trip
+        status, _ = adm.api("POST", "/admin/api/admin-password",
+                            {"new_password": "new-admin-pass"})
+        check("admin change admin password", status == 200)
+        adm2 = Admin(19477)
+        status, _ = adm2.login(ADMIN_PASSWORD)
+        check("old admin password rejected", status == 401)
+        status, _ = adm2.login("new-admin-pass")
+        check("new admin password works", status == 200)
+        status, out = adm2.api("POST", "/admin/api/whitelist",
+                               {"enabled": True, "entries": ["alice", "dave"]})
+        check("admin whitelist enable", status == 200, str(out))
+        adm2.api("POST", "/admin/api/whitelist",
+                 {"enabled": False, "entries": []})
+        status, _ = adm2.api("POST", "/admin/api/logout", {})
+        check("admin logout", status == 200)
+        status, _ = adm2.api("GET", "/admin/api/state")
+        check("admin state after logout rejected", status == 401)
+
         # Protocol-level errors
         status, _, _ = alice.raw("GET")
         check("GET /mcp 405", status == 405, f"status={status}")
@@ -306,6 +435,55 @@ def main():
                                             "password": PASSWORD})
             check(f"black/whitelist login {user} ok={expect_ok}",
                   (result.get("isError") is False) == expect_ok)
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+        os.unlink(cfg_path)
+
+    # One-time admin ticket (main-program launch path)
+    cfg3 = dict(base_config, port=19480, admin_ticket="ticket-abc-123")
+    proc, cfg_path = start_server(binary, cfg3)
+    try:
+        adm = Admin(19480)
+        # urllib follows redirects; use a no-redirect opener via raw handler
+        class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, *a, **k):
+                return None
+        opener = urllib.request.build_opener(NoRedirect)
+        try:
+            resp = opener.open("http://127.0.0.1:19480/admin?ticket=ticket-abc-123",
+                               timeout=10)
+            status, headers = resp.status, resp.headers
+        except urllib.error.HTTPError as e:
+            status, headers = e.code, e.headers
+        set_cookie = headers.get("Set-Cookie", "")
+        check("admin ticket exchange redirects with cookie",
+              status == 302 and "hplc_admin=" in set_cookie,
+              f"status={status} cookie={set_cookie}")
+        adm.cookie = set_cookie.split(";")[0]
+        status, _ = adm.api("GET", "/admin/api/state")
+        check("ticket cookie grants admin state", status == 200)
+        try:
+            resp = opener.open("http://127.0.0.1:19480/admin?ticket=ticket-abc-123",
+                               timeout=10)
+            status = resp.status
+        except urllib.error.HTTPError as e:
+            status = e.code
+        check("admin ticket is single-use", status == 401, f"status={status}")
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+        os.unlink(cfg_path)
+
+    # Admin disabled when no admin password configured
+    cfg4 = {k: v for k, v in base_config.items() if k != "admin_password"}
+    cfg4["port"] = 19481
+    proc, cfg_path = start_server(binary, cfg4)
+    try:
+        adm = Admin(19481)
+        status, _, _ = adm.raw("GET", "/admin", cookie=None)
+        check("admin disabled without admin password", status == 503,
+              f"status={status}")
     finally:
         proc.terminate()
         proc.wait(timeout=10)
