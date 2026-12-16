@@ -212,6 +212,17 @@ public:
                                  const QString& registration_id,
                                  bool active);
 
+    /// @brief A-9 解剖重置广播(任意线程调用,典型 GUI 线程;不阻塞)
+    /// @details 新采集/回放/协议切换/导入重建分发器时 MainWindow 调用:
+    ///          给全部 ready && !disabled && !retired && connected 的
+    ///          运行时发 ResetDissector,插件清跨帧状态(外置解析器重组、
+    ///          feed 订阅者累计等)。写出经 post_message 排队到 IPC 线程;
+    ///          best-effort,无 ack;重置不算解析活动,不调 touch_activity。
+    ///          arch c52ed850 同名方法移植(arch 只发解剖器,ipc 无解剖器
+    ///          资格概念,改发全部就绪运行时——feed 订阅者同样持有跨帧
+    ///          状态;未实现 on_dissect_reset 的插件静默忽略)。
+    void reset_dissectors();
+
     // ---- 图形(Phase3) ----
     /// @brief 插件是否有图形能力
     bool has_graphics(const QString& protocol_id) const;

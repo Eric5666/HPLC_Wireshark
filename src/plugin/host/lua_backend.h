@@ -30,6 +30,8 @@
 /// 主界面控制(Phase4):
 ///   host.jumpToFrame(frameIndex)  -- 主帧列表定位到指定帧(选中+居中)
 /// 主界面 → 插件通知:
+///   on_dissect_reset()  -- A-9:新采集/回放/协议切换/导入重建时通知清
+///     跨帧状态;未定义时静默忽略
 ///   on_frame_selected(frameIndex, forceHistory)  -- 主帧列表选中变化;
 ///     forceHistory=true 时强制历史冻结(双击),否则插件按是否为最新帧
 ///     自行决定 live/历史;未定义时静默忽略
@@ -86,6 +88,9 @@ public:
     /// @details 只发给声明了 provides_windows 的插件;函数未定义时静默
     ///          忽略。须快速返回(通知,无回复)。
     void on_parser_activated(bool active) override;
+    /// @brief A-9:调用脚本全局函数 on_dissect_reset()
+    /// @details 函数未定义时静默忽略。须快速返回(通知,无回复)。
+    void on_dissect_reset() override;
 
 private:
     /// @brief 在 lua_pcall 内执行 body(经 C 函数 protected_entry);body 中未被内层
@@ -102,6 +107,7 @@ private:
     void on_msdu_info_impl(const MsduInfo& msdu,
                            const plugin_ipc::MsduFeedMeta& meta);
     void on_parser_activated_impl(bool active);
+    void on_dissect_reset_impl();
 
     /// @brief Lua fields 表(数组) → MsduFieldNode 树(递归)。表在栈顶
     bool convert_fields(QVector<MsduFieldNode>* out, QString* err, int depth = 0);

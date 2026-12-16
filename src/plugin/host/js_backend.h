@@ -42,6 +42,8 @@
 ///   on_parser_activated(active)  // A-2:本插件的外置解析器成为/不再是
 ///     生效解析器时通知(仅 provides_windows 插件,选择应用时确定,不等
 ///     首帧);active=true 开自己的窗口,false 自己关窗;未定义时静默忽略
+///   on_dissect_reset()  // A-9:新采集/回放/协议切换/导入重建时通知清
+///     跨帧状态;未定义时静默忽略
 ///   on_msdu_info(msdu)  // A-1 feed:内置解析出完整 MSDU 时通知(仅订阅者,
 ///     清单 subscribe_msdu_info=true);未定义时静默忽略;须快速返回(通知,无回复)
 ///     msdu = { present, simpleHead, msduSeq, srcTei, dstTei, sendType,
@@ -187,6 +189,9 @@ public:
     /// @details 只发给声明了 provides_windows 的插件;函数未定义时静默
     ///          忽略;脚本异常记入调试输出。须快速返回(通知,无回复)。
     void on_parser_activated(bool active) override;
+    /// @brief A-9:调用脚本全局函数 on_dissect_reset()
+    /// @details 函数未定义时静默忽略;脚本异常记入调试输出。须快速返回。
+    void on_dissect_reset() override;
 
 private:
     bool convert_fields(const QJSValue& js_fields, QVector<MsduFieldNode>* out,

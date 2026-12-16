@@ -579,6 +579,7 @@ bool MainWindow::confirm_protocol_rebuild() {
 void MainWindow::reset_dispatcher() {
     m_capture->reset_dispatcher();   // 丢弃积压帧 + 按 config.ini 新协议重建解析器
     if (m_plugin_engine) m_plugin_engine->reset_all();  // 新采集/回放:插件状态清零
+    PluginManager::instance().reset_dissectors();  // A-9:host 插件清跨帧状态
     apply_external_parser_ui();      // A-2:按新分发器的生效解析器定宿主视图显隐
 }
 

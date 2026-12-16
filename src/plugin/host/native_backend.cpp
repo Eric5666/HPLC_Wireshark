@@ -33,6 +33,8 @@ bool NativeBackend::initialize(const PluginManifest& m, QString* err) {
     m_feed = qobject_cast<IMsduFeedPlugin*>(inst);
     // A-2 激活接口(可选:外置解析器自带窗口时实现,开/关窗通知)
     m_activated = qobject_cast<IParserActivatedPlugin*>(inst);
+    // A-9 重置接口(可选:持有跨帧状态时实现,新采集/回放时清状态)
+    m_reset = qobject_cast<IDissectResetPlugin*>(inst);
 
     if (!m_plugin && !m_graphics) {
         *err = QStringLiteral("implements neither IProtocolParserPlugin nor IGraphicsPlugin");
@@ -73,6 +75,7 @@ void NativeBackend::shutdown() {
     m_graphics = nullptr;
     m_feed = nullptr;
     m_activated = nullptr;
+    m_reset = nullptr;
     // 先删插件根实例再卸库:实例的虚表/回调驻留在 DLL 内,实例存活时
     // unload 即使成功也会留下悬空指针(渲染回调等会踩已卸载代码)。
     delete m_instance;
@@ -103,6 +106,10 @@ void NativeBackend::on_msdu_info(const MsduInfo& msdu,
 
 void NativeBackend::on_parser_activated(bool active) {
     if (m_activated) m_activated->on_parser_activated(active);
+}
+
+void NativeBackend::on_dissect_reset() {
+    if (m_reset) m_reset->dissect_reset();
 }
 
 bool NativeBackend::has_graphics() const {

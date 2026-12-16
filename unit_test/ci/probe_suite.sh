@@ -385,6 +385,13 @@ p_plugin_parser_activation_probe() {   # A-2:外置解析器激活通知(ParserA
     (cd "$d" && run parser-activation 120 ./parser_activation_probe) && OUT="$LOGD/parser-activation.out" \
         && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
 }
+p_plugin_dissect_reset_probe() {   # A-9:解剖重置广播(ResetDissector,arch 移植)发送门控,ready 收/未 ready 不收
+    build plugin/dissect-reset-probe || return 1
+    local d; d=$(rundir dissect-reset)
+    cp "$UT/plugin/dissect-reset-probe/build/dissect_reset_probe/dissect_reset_probe" "$d/" || return 1
+    (cd "$d" && run dissect-reset 120 ./dissect_reset_probe) && OUT="$LOGD/dissect-reset.out" \
+        && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
+}
 p_plugin_host_exit_uaf_probe() {   # 宿主退出/崩溃时 QProcess 在自身信号里被 delete(UAF),ASan+UBSan + 释放填充
     build plugin/host-exit-uaf-probe || return 1
     local d; d=$(rundir host-exit-uaf)

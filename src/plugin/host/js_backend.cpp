@@ -741,6 +741,17 @@ void JsBackend::on_msdu_info(const MsduInfo& msdu,
         qWarning() << "JsBackend::on_msdu_info:" << err;
 }
 
+void JsBackend::on_dissect_reset() {
+    CallGuard guard(m_watchdog);  // M10:超时打断死循环
+    const QJSValue fn =
+        m_engine.globalObject().property(QStringLiteral("on_dissect_reset"));
+    if (!fn.isCallable()) return;  // 脚本不关心重置:静默忽略
+    const QJSValue r = fn.call();
+    QString err;
+    if (!check_error(r, &err, QStringLiteral("on_dissect_reset")))
+        qWarning() << "JsBackend::on_dissect_reset:" << err;
+}
+
 void JsBackend::on_parser_activated(bool active) {
     CallGuard guard(m_watchdog);  // M10:超时打断死循环
     const QJSValue fn =

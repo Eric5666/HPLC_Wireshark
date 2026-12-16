@@ -1476,3 +1476,21 @@ void LuaBackend::on_parser_activated(bool active) {
     if (!run_protected([&] { on_parser_activated_impl(active); }, &err))
         qWarning() << "LuaBackend::on_parser_activated:" << err;
 }
+
+void LuaBackend::on_dissect_reset_impl() {
+    raw_getglobal(m_lua, "on_dissect_reset");
+    if (!lua_isfunction(m_lua, -1)) {
+        lua_pop(m_lua, 1);
+        return;  // 脚本不关心重置:静默忽略
+    }
+    if (guarded_pcall(m_lua, 0, 0) != LUA_OK) {
+        qWarning() << "LuaBackend::on_dissect_reset:"
+                   << pop_lua_error(m_lua);
+    }
+}
+
+void LuaBackend::on_dissect_reset() {
+    QString err;
+    if (!run_protected([&] { on_dissect_reset_impl(); }, &err))
+        qWarning() << "LuaBackend::on_dissect_reset:" << err;
+}

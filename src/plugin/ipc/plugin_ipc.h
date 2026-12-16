@@ -79,6 +79,12 @@ enum class MsgType : quint8 {
     Ping = 20,          ///< app→host: {seq:quint64} 心跳
     Pong = 21,          ///< host→app: {seq:quint64}
     Shutdown = 30,      ///< app→host: 优雅退出
+    /// @brief A-9 解剖重置:app→host,{} 空载荷(arch c52ed850 同值)。
+    ///        新采集/回放/协议切换/导入重建分发器时广播,插件清跨帧
+    ///        状态(外置解析器的重组、feed 订阅者的累计统计等)。
+    ///        best-effort:无 seq、无 ack、无回复;只发给已握手就绪的
+    ///        运行时(见 PluginManager::reset_dissectors)。
+    ResetDissector = 31,
     Error = 40,         ///< host→app: {seq:quint64, message:QString} 解析异常等
     // 图形插件(Phase3)
     RenderRequest = 50,  ///< app→host: {seq:quint64, width:int, height:int} 请求重绘

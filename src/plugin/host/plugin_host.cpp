@@ -161,6 +161,12 @@ void PluginHost::handle_message(plugin_ipc::MsgType t, QDataStream& ds,
             m_backend->on_parser_activated(active);
         break;
     }
+    case plugin_ipc::MsgType::ResetDissector:
+        // A-9:新采集/回放等重建分发器时广播;只发给已完成握手的插件,
+        // 与 HelloAck 同 socket 按序到达,正常情况下 m_hello_done 恒真。
+        if (m_hello_done && m_backend)
+            m_backend->on_dissect_reset();
+        break;
     case plugin_ipc::MsgType::HelloAck: {
         bool ok = false; QString reason;
         ds >> ok >> reason;

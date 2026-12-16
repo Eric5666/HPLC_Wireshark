@@ -696,6 +696,23 @@ bool PluginManager::notify_parser_activated(const QString& protocol_id,
     return true;
 }
 
+void PluginManager::reset_dissectors() {
+    QList<PluginRuntime*> runtimes;
+    {
+        QReadLocker rl(&m_plugins_lock);
+        runtimes = m_plugins.values();
+    }
+    for (PluginRuntime* rt : runtimes) {
+        if (!rt->ready.load() || rt->disabled.load() || rt->retired.load() ||
+            !rt->connected.load())
+            continue;  // 未就绪:不发(插件尚无跨帧状态可清)
+        // 排队到 IPC 线程写出,不阻塞调用方;重置不算活动,不调
+        // touch_activity(与 A-1 feed / A-2 激活同款)。
+        post_message(rt, static_cast<quint8>(plugin_ipc::MsgType::ResetDissector),
+                     QByteArray());
+    }
+}
+
 quint64 PluginManager::begin_request(PluginRuntime* rt) {
     const quint64 seq = ++rt->seq;
     QMutexLocker lock(&rt->ipc_mutex);

@@ -96,6 +96,13 @@ public:
     ///          无回复:实现须快速返回。
     virtual void on_parser_activated(bool /*active*/) {}
 
+    // ---- A-9 解剖重置 ----
+    /// @brief 新采集/回放/协议切换/导入重建时的重置通知
+    /// @details 插件清跨帧状态(重组、累计统计等);缺省无操作,脚本未
+    ///          定义 on_dissect_reset 时静默忽略。通知,无回复:实现须
+    ///          快速返回。arch IDissectorPlugin::dissect_reset 移植。
+    virtual void on_dissect_reset() {}
+
     // ---- 图形能力(Phase3,缺省无) ----
     /// @brief 是否提供图形能力
     virtual bool has_graphics() const { return false; }

@@ -987,6 +987,7 @@ jobs:
       # plugin-proxy-fallback(A2):逐帧懒回退到内置解析器(无运行时),回退只取内置层、永不取 Ext 条目
       # hello-capabilities(A-5):Hello 能力位 + 注册唯一 id + 下拉框标识;未声明能力的插件 ready 但不注册,旧版 4 字段 Hello 兼容
       # parser-activation(A-2):外置解析器激活通知(ParserActivated)发送门控;激活/切回、未 ready、注册 id 不符、无运行时四路
+      # dissect-reset(A-9):解剖重置广播(ResetDissector,arch 移植)发送门控;ready 收、未 ready 不收
       # frame-dispatcher-lifetime:FrameDispatcher 构造→shutdown→析构 50 轮,ASan+UBSan 构建(77b89dc 释放后使用回归)
       # i18n-concurrency:CONFIG+=tsan(-fsanitize=thread)构建,TSAN_OPTIONS=halt_on_error=1;
       #   先跑一个故意数据竞争的自检程序确认 TSan 真的生效,再确认探针二进制带 TSan 运行时
@@ -1005,6 +1006,7 @@ jobs:
           plugin/hello-capabilities-probe
           plugin/msdu-feed-probe
           plugin/parser-activation-probe
+          plugin/dissect-reset-probe
           common/i18n-concurrency-probe
           app/updater-filename-probe
           app/frame-dispatcher-lifetime-probe
