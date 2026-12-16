@@ -241,8 +241,8 @@ void replay_topology(const ParsedCapture& capture,
     }
 }
 
-// ---- analyze_capture 三段分析(统计/冲突推断/路径追踪) ----
-// 口径:成功=accepted 且未标红(frame_crc_red 唯一判据);广播帧=
+/// ---- analyze_capture 三段分析(统计/冲突推断/路径追踪) ----
+/// 口径:成功=accepted 且未标红(frame_crc_red 唯一判据);广播帧=
 /// 信标帧,或目的 TEI=广播(0xFFF),或 SOF 广播标志,或 MSDU 发送类型
 /// 非单播(1 全网/2 本地/3 代理广播)。冲突段全为推断,非实测。
 bool is_broadcast_frame(const PacketEntry& e) {
@@ -1737,6 +1737,9 @@ QJsonObject McpServer::tool_analyze_capture(const McpSession& session,
         }
         stats[QStringLiteral("bucket_seconds")] = bucket_seconds;
         stats[QStringLiteral("time_buckets")] = bucket_rows;
+        stats[QStringLiteral("time_buckets_total")] = bkeys.size();
+        stats[QStringLiteral("time_buckets_truncated")]
+            = bkeys.size() > bucket_rows.size();
         out[QStringLiteral("statistics")] = stats;
     }
 
@@ -1748,6 +1751,14 @@ QJsonObject McpServer::tool_analyze_capture(const McpSession& session,
         std::sort(bkeys.begin(), bkeys.end());
         // 嫌疑阈值:坏帧率(拒收+标红)/帧数 >=10% 且帧数>=5,
         // 或 ACK 失败率>=20%(ACK>=5),或重传率>=10%
+        const auto is_suspect = [](const BucketAgg& a) {
+            return (a.frames >= 5
+                    && rate_of(a.frames - a.ok, a.frames) >= 0.10)
+                || (a.ack_total >= 5
+                    && rate_of(a.ack_fail, a.ack_total) >= 0.20)
+                || (a.frames >= 5
+                    && rate_of(a.retrans, a.frames) >= 0.10);
+        };
         QJsonArray suspects;
         int suspect_frames = 0;
         for (int b : bkeys) {
@@ -1756,11 +1767,7 @@ QJsonObject McpServer::tool_analyze_capture(const McpSession& session,
                 = rate_of(a.frames - a.ok, a.frames);
             const double ack_fail_rate = rate_of(a.ack_fail, a.ack_total);
             const double retrans_rate = rate_of(a.retrans, a.frames);
-            const bool suspect
-                = (a.frames >= 5 && bad_rate >= 0.10)
-                  || (a.ack_total >= 5 && ack_fail_rate >= 0.20)
-                  || (a.frames >= 5 && retrans_rate >= 0.10);
-            if (!suspect) continue;
+            if (!is_suspect(a)) continue;
             suspect_frames += a.frames;
             if (suspects.size() >= limit) continue;
             QJsonObject o;
@@ -1797,13 +1804,7 @@ QJsonObject McpServer::tool_analyze_capture(const McpSession& session,
         conf[QStringLiteral("suspect_buckets")] = suspects;
         conf[QStringLiteral("suspect_bucket_count")]
             = int(std::count_if(bkeys.begin(), bkeys.end(), [&](int b) {
-                  const BucketAgg& a = buckets[b];
-                  return (a.frames >= 5
-                          && rate_of(a.frames - a.ok, a.frames) >= 0.10)
-                      || (a.ack_total >= 5
-                          && rate_of(a.ack_fail, a.ack_total) >= 0.20)
-                      || (a.frames >= 5
-                          && rate_of(a.retrans, a.frames) >= 0.10);
+                  return is_suspect(buckets[b]);
               }));
         conf[QStringLiteral("retransmissions_est_total")] = retrans.size();
         conf[QStringLiteral("frames_in_suspect_buckets")] = suspect_frames;
@@ -1849,6 +1850,26 @@ QJsonObject McpServer::tool_analyze_capture(const McpSession& session,
         const int index = args.value(QStringLiteral("index")).toInt(0);
         const bool has_src = args.contains(QStringLiteral("src_tei"));
         const bool has_dst = args.contains(QStringLiteral("dst_tei"));
+        // src_tei/dst_tei 须为 0..65535 整数,非数字不得静默当 0
+        const auto parse_tei = [&args, &error](const char* name,
+                                               bool present, int& out) {
+            if (!present) return true;
+            const QJsonValue v = args.value(QLatin1String(name));
+            const double d = v.toDouble(-1);
+            if (!v.isDouble() || d < 0 || d > 65535
+                || d != std::floor(d)) {
+                error = QStringLiteral(
+                    "%1 must be an integer in 0..65535").arg(
+                        QLatin1String(name));
+                return false;
+            }
+            out = int(d);
+            return true;
+        };
+        int src_tei = -1, dst_tei = -1;
+        if (!parse_tei("src_tei", has_src, src_tei)
+            || !parse_tei("dst_tei", has_dst, dst_tei))
+            return QJsonObject();
         if (index > 0) {
             if (index > entries.size()) {
                 error = QStringLiteral("index out of range (1..%1)")
@@ -1865,18 +1886,35 @@ QJsonObject McpServer::tool_analyze_capture(const McpSession& session,
             path[QStringLiteral("mode")] = QStringLiteral("by_index");
             path[QStringLiteral("trace")] = trace_json(by_fp.value(fp));
         } else if (has_src || has_dst) {
-            const int src = args.value(QStringLiteral("src_tei")).toInt(-1);
-            const int dst = args.value(QStringLiteral("dst_tei")).toInt(-1);
-            QJsonArray traces;
+            // QHash 遍历序不稳定:先收集匹配项,按首跳时刻(再首帧号、
+            // 指纹)排序后截断,保证 limit 结果可复现
+            QVector<QPair<QString, QVector<const PacketEntry*>>> matched;
             for (auto it = by_fp.constBegin(); it != by_fp.constEnd();
                  ++it) {
                 const PacketEntry* first = it->first();
-                if (has_src && first->msdu.msdu_src_tei != src) continue;
-                if (has_dst && first->msdu.msdu_dst_tei != dst) continue;
-                traces.append(trace_json(*it));
-                if (traces.size() >= limit) break;
+                if (has_src && first->msdu.msdu_src_tei != src_tei)
+                    continue;
+                if (has_dst && first->msdu.msdu_dst_tei != dst_tei)
+                    continue;
+                matched.append({it.key(), *it});
             }
+            std::sort(matched.begin(), matched.end(),
+                      [](const auto& a, const auto& b) {
+                          const PacketEntry* fa = a.second.first();
+                          const PacketEntry* fb = b.second.first();
+                          if (fa->epoch_ms != fb->epoch_ms)
+                              return fa->epoch_ms < fb->epoch_ms;
+                          if (fa->index != fb->index)
+                              return fa->index < fb->index;
+                          return a.first < b.first;
+                      });
+            QJsonArray traces;
+            for (const auto& m : matched.mid(0, limit))
+                traces.append(trace_json(m.second));
             path[QStringLiteral("mode")] = QStringLiteral("by_tei_pair");
+            path[QStringLiteral("traces_total")] = matched.size();
+            path[QStringLiteral("traces_truncated")]
+                = matched.size() > traces.size();
             path[QStringLiteral("traces")] = traces;
         } else {
             // 缺省:最近的多跳 trace(按末跳时刻降序)
@@ -1886,7 +1924,10 @@ QJsonObject McpServer::tool_analyze_capture(const McpSession& session,
             std::sort(multi.begin(), multi.end(),
                       [](const QVector<const PacketEntry*>& a,
                          const QVector<const PacketEntry*>& b) {
-                          return a.last()->epoch_ms > b.last()->epoch_ms;
+                          if (a.last()->epoch_ms != b.last()->epoch_ms)
+                              return a.last()->epoch_ms
+                                  > b.last()->epoch_ms;
+                          return a.first()->index < b.first()->index;
                       });
             QJsonArray traces;
             for (const auto& hops : multi.mid(0, limit))

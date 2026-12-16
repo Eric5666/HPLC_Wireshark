@@ -293,6 +293,9 @@ def main():
               and 0.0 <= stats.get("success_rate", -1) <= 1.0
               and "broadcast" in stats and "ack" in stats
               and isinstance(stats.get("time_buckets"), list)
+              and stats.get("time_buckets_total")
+              == len(stats.get("time_buckets", []))
+              and stats.get("time_buckets_truncated") is False
               and conf.get("inferred") is True
               and isinstance(conf.get("suspect_buckets"), list)
               and "matching_rule" in path, str(ana)[:400])
@@ -311,6 +314,11 @@ def main():
         check("analyze_capture path by index",
               result.get("isError") is True
               or "trace" in ana3.get("path", {}), str(ana3)[:300])
+        _, result, _ = alice.call(
+            "analyze_capture",
+            {"sections": ["path"], "src_tei": "not-a-number"})
+        check("analyze_capture non-numeric src_tei rejected",
+              result.get("isError") is True)
 
         _, result, _ = alice.call("open_capture", {
             "path": "/etc/hostname", "protocol": "NW_2026"})
