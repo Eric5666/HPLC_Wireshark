@@ -8,6 +8,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSaveFile>
 
 bool ServerConfig::listen_is_loopback() const {
     if (listen_address == QLatin1String("localhost")) return true;
@@ -77,6 +78,14 @@ bool load_server_config(const QString& path, ServerConfig& cfg, QString& error) 
         // 明文密码字段仅为本地调试方便,正式部署请用 password_hash
         cfg.password_hash = password_hash_of(o.value(QStringLiteral("password")).toString());
     }
+    if (o.contains(QStringLiteral("admin_password_hash")))
+        cfg.admin_password_hash = o.value(QStringLiteral("admin_password_hash")).toString().trimmed().toLower();
+    if (o.contains(QStringLiteral("admin_password")))
+        cfg.admin_password_hash = password_hash_of(o.value(QStringLiteral("admin_password")).toString());
+    if (o.contains(QStringLiteral("docs_dir")))
+        cfg.docs_dir = o.value(QStringLiteral("docs_dir")).toString();
+    if (o.contains(QStringLiteral("admin_ticket")))
+        cfg.admin_ticket = o.value(QStringLiteral("admin_ticket")).toString();
     if (o.contains(QStringLiteral("tls_cert_path")))
         cfg.tls_cert_path = o.value(QStringLiteral("tls_cert_path")).toString();
     if (o.contains(QStringLiteral("tls_key_path")))
@@ -99,6 +108,54 @@ bool load_server_config(const QString& path, ServerConfig& cfg, QString& error) 
         cfg.login_max_failures = o.value(QStringLiteral("login_max_failures")).toInt();
     if (o.contains(QStringLiteral("login_lockout_sec")))
         cfg.login_lockout_sec = o.value(QStringLiteral("login_lockout_sec")).toInt();
+    cfg.config_path = path;
+    return true;
+}
+
+bool save_server_config(const QString& path, const ServerConfig& cfg,
+                        QString& error) {
+    // 保留未知键:先读旧文件对象,再覆盖已知键
+    QJsonObject o;
+    QFile old(path);
+    if (old.open(QIODevice::ReadOnly)) {
+        const QJsonDocument doc = QJsonDocument::fromJson(old.readAll());
+        if (doc.isObject()) o = doc.object();
+    }
+    auto str_list = [](const QStringList& list) {
+        QJsonArray arr;
+        for (const QString& v : list) arr.append(v);
+        return arr;
+    };
+    o[QStringLiteral("listen_address")] = cfg.listen_address;
+    o[QStringLiteral("port")] = int(cfg.port);
+    o[QStringLiteral("password_hash")] = cfg.password_hash;
+    o[QStringLiteral("admin_password_hash")] = cfg.admin_password_hash;
+    o[QStringLiteral("docs_dir")] = cfg.docs_dir;
+    o[QStringLiteral("tls_cert_path")] = cfg.tls_cert_path;
+    o[QStringLiteral("tls_key_path")] = cfg.tls_key_path;
+    o[QStringLiteral("allow_plain_external")] = cfg.allow_plain_external;
+    o[QStringLiteral("allowed_dirs")] = str_list(cfg.allowed_dirs);
+    o[QStringLiteral("blacklist")] = str_list(cfg.blacklist);
+    o[QStringLiteral("whitelist_enabled")] = cfg.whitelist_enabled;
+    o[QStringLiteral("whitelist")] = str_list(cfg.whitelist);
+    o[QStringLiteral("language")] = cfg.language;
+    o[QStringLiteral("session_idle_timeout_sec")] = cfg.session_idle_timeout_sec;
+    o[QStringLiteral("login_max_failures")] = cfg.login_max_failures;
+    o[QStringLiteral("login_lockout_sec")] = cfg.login_lockout_sec;
+    // 明文密码与一次性票据永不落盘
+    o.remove(QStringLiteral("password"));
+    o.remove(QStringLiteral("admin_password"));
+    o.remove(QStringLiteral("admin_ticket"));
+    QSaveFile f(path);
+    if (!f.open(QIODevice::WriteOnly)) {
+        error = QStringLiteral("cannot write config file: %1").arg(f.errorString());
+        return false;
+    }
+    f.write(QJsonDocument(o).toJson(QJsonDocument::Indented));
+    if (!f.commit()) {
+        error = QStringLiteral("cannot commit config file: %1").arg(f.errorString());
+        return false;
+    }
     return true;
 }
 

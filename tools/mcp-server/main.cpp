@@ -60,6 +60,11 @@ int main(int argc, char* argv[]) {
         QStringLiteral("allow-dir"),
         QStringLiteral("Directory open_capture may read (repeatable)."),
         QStringLiteral("dir"));
+    const QCommandLineOption opt_docs_dir(
+        QStringLiteral("docs-dir"),
+        QStringLiteral("Protocol document extracts directory for "
+                       "search_protocol_docs."),
+        QStringLiteral("dir"));
     const QCommandLineOption opt_language(
         QStringLiteral("language"),
         QStringLiteral("Parser message language: en (default) or zh."),
@@ -70,7 +75,7 @@ int main(int argc, char* argv[]) {
                        "(insecure; trusted LAN debugging only)."));
     parser.addOptions({opt_config, opt_listen, opt_port, opt_password,
                        opt_hash_password, opt_tls_cert, opt_tls_key,
-                       opt_allow_dir, opt_language, opt_insecure});
+                       opt_allow_dir, opt_docs_dir, opt_language, opt_insecure});
     parser.process(app);
 
     if (parser.isSet(opt_hash_password)) {
@@ -109,6 +114,7 @@ int main(int argc, char* argv[]) {
     if (parser.isSet(opt_tls_key)) cfg.tls_key_path = parser.value(opt_tls_key);
     if (parser.isSet(opt_allow_dir))
         cfg.allowed_dirs = parser.values(opt_allow_dir);
+    if (parser.isSet(opt_docs_dir)) cfg.docs_dir = parser.value(opt_docs_dir);
     if (parser.isSet(opt_language)) cfg.language = parser.value(opt_language);
     if (parser.isSet(opt_insecure)) cfg.allow_plain_external = true;
     if (cfg.allowed_dirs.isEmpty())

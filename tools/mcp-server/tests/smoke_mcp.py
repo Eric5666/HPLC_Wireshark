@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Smoke test for hplc_mcp_server (milestone 1).
+"""Smoke test for hplc_mcp_server (milestones 1+2).
 
 Starts the server on loopback with a test password and an allowed
 directory containing a sample NW capture, then drives it over MCP
@@ -23,6 +23,7 @@ import urllib.error
 import urllib.request
 
 PASSWORD = "smoke-test-password"
+ADMIN_PASSWORD = "smoke-admin-pass"
 FAILURES = []
 CHECKS = 0
 
@@ -136,6 +137,8 @@ def main():
         "password": PASSWORD,
         "allowed_dirs": [sample_dir, capture_dir],
         "language": "en",
+        "docs_dir": os.path.join(repo, "docs", "protocol_doc"),
+        "admin_password": ADMIN_PASSWORD,
     }
     proc, cfg_path = start_server(binary, base_config)
     try:
@@ -150,9 +153,11 @@ def main():
 
         status, _, doc = alice.rpc("tools/list")
         names = [t["name"] for t in doc.get("result", {}).get("tools", [])]
-        check("tools/list has 6 tools",
+        check("tools/list has 10 tools",
               names == ["login", "logout", "open_capture", "capture_summary",
-                        "query_frames", "get_frame_tree"], str(names))
+                        "query_frames", "get_frame_tree",
+                        "get_context_frames", "get_topology",
+                        "list_anomalies", "search_protocol_docs"], str(names))
 
         _, result, _ = alice.call("capture_summary")
         check("tool before login rejected", result.get("isError") is True)
@@ -203,6 +208,42 @@ def main():
         _, result, _ = alice.call("get_frame_tree",
                                   {"index": frame_count + 100})
         check("get_frame_tree out of range rejected",
+              result.get("isError") is True)
+
+        _, result, ctx = alice.call("get_context_frames",
+                                    {"index": 3, "before": 2, "after": 10})
+        check("get_context_frames clamped",
+              result.get("isError") is False
+              and ctx.get("first_index") == 1
+              and ctx.get("last_index") == frame_count
+              and len(ctx.get("rows", [])) == frame_count, str(ctx)[:300])
+        _, result, _ = alice.call("get_context_frames", {"index": 999})
+        check("get_context_frames out of range rejected",
+              result.get("isError") is True)
+
+        _, result, topo = alice.call("get_topology")
+        check("get_topology structure",
+              result.get("isError") is False
+              and isinstance(topo.get("networks"), list)
+              and topo.get("frame_count") == frame_count, str(topo)[:300])
+
+        _, result, anom = alice.call("list_anomalies", {"limit": 5})
+        check("list_anomalies paged",
+              result.get("isError") is False
+              and isinstance(anom.get("total"), int)
+              and len(anom.get("rows", [])) <= 5
+              and all("kind" in r and "detail" in r
+                      for r in anom.get("rows", [])), str(anom)[:300])
+
+        _, result, docs = alice.call("search_protocol_docs",
+                                     {"query": "TEI", "limit": 5})
+        check("search_protocol_docs hits",
+              result.get("isError") is False
+              and len(docs.get("hits", [])) >= 1
+              and all(h.get("doc", "").endswith(".md") and h.get("line", 0) >= 1
+                      for h in docs.get("hits", [])), str(docs)[:300])
+        _, result, _ = alice.call("search_protocol_docs", {"query": "x"})
+        check("search_protocol_docs short query rejected",
               result.get("isError") is True)
 
         _, result, _ = alice.call("open_capture", {

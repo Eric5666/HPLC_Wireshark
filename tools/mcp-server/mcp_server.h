@@ -3,7 +3,7 @@
 /// @details 形态(用户 2026-12-16 定):独立小工具即 MCP 服务器;连接须
 ///          用户名+统一密码登录(login 工具),每登录者一个隔离句柄实例
 ///          (MCP 会话),多用户并发互不影响;工具全部只读。
-///          管理网页为第二阶段,本期黑白名单/密码经配置文件生效。
+///          管理网页见 /admin(第二期);黑白名单/密码可经管理页维护并回写配置。
 #ifndef BPLC_MCP_SERVER_H
 #define BPLC_MCP_SERVER_H
 
@@ -90,6 +90,13 @@ private:
                                   const QJsonObject& args, QString& error);
     QJsonObject tool_get_frame_tree(const McpSession& session,
                                     const QJsonObject& args, QString& error);
+    QJsonObject tool_get_context_frames(const McpSession& session,
+                                        const QJsonObject& args, QString& error);
+    QJsonObject tool_get_topology(const McpSession& session, QString& error);
+    QJsonObject tool_list_anomalies(const McpSession& session,
+                                    const QJsonObject& args, QString& error);
+    QJsonObject tool_search_protocol_docs(const QJsonObject& args,
+                                          QString& error);
 
     /// @brief 路径准入:规范化后必须位于 allowed_dirs 之一内
     bool path_allowed(const QString& path, QString& canonical,

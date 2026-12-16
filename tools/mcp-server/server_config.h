@@ -13,6 +13,10 @@ struct ServerConfig {
     QString listen_address = QStringLiteral("127.0.0.1");  ///< 监听地址
     quint16 port = 9477;                                   ///< 监听端口(0=系统分配)
     QString password_hash;        ///< 连接密码的 SHA-256 十六进制(小写);空=未设密码,拒绝启动
+    QString admin_password_hash;  ///< 管理页密码 SHA-256 十六进制;空=管理页禁用
+    QString docs_dir;             ///< 协议文档提取件目录(search_protocol_docs);空=按 exe 相对位置探测
+    QString admin_ticket;         ///< 一次性管理票据(主程序拉起时传;不落盘,5 分钟有效)
+    QString config_path;          ///< 本配置来源文件(管理页改动回写;空=仅内存)
     QString tls_cert_path;        ///< TLS 证书 PEM 路径(与 tls_key_path 同时给才启用 TLS)
     QString tls_key_path;         ///< TLS 私钥 PEM 路径
     bool allow_plain_external = false;  ///< 显式放行非回环明文监听(不安全,仅内网调试)
@@ -40,6 +44,11 @@ struct ServerConfig {
 
 /// @brief 从 JSON 文件加载配置(文件不存在/解析失败返回 false 并填 error)
 bool load_server_config(const QString& path, ServerConfig& cfg, QString& error);
+
+/// @brief 把配置原子回写 JSON 文件(管理页改动持久化;保留未知键,
+///        绝不写明文密码与一次性票据)
+bool save_server_config(const QString& path, const ServerConfig& cfg,
+                        QString& error);
 
 /// @brief 明文密码 → SHA-256 十六进制(小写),与配置 password_hash 同口径
 QString password_hash_of(const QString& password);

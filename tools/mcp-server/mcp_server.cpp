@@ -9,8 +9,12 @@
 
 #include "common/msdu_crc_state.h"   // frame_crc_red 整行标红唯一判据
 #include "packet_filter.h"           // 显示过滤引擎(与 UI 共用)
+#include "topo_input.h"              // 帧 → 拓扑回放输入(纯 QtCore)
+#include "topo_state.h"              // 拓扑状态模型(纯 QtCore,无 QtSql)
 
+#include <QCoreApplication>
 #include <QDateTime>
+#include <QDirIterator>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -158,6 +162,77 @@ QJsonObject capture_stats_json(const ParsedCapture& capture) {
     if (!reject_reasons.isEmpty())
         obj[QStringLiteral("reject_reasons")] = count_map_json(reject_reasons);
     return obj;
+}
+
+/// @brief MAC 格式化:帧内字节序,低字节为首字节(与 topo_window 同口径)
+QString format_mac(quint64 v) {
+    QStringList parts;
+    for (int i = 0; i < 6; ++i)
+        parts.append(QStringLiteral("%1").arg((v >> (8 * i)) & 0xFF, 2, 16,
+                                              QLatin1Char('0')));
+    return parts.join(QLatin1Char(':')).toUpper();
+}
+
+/// @brief 字段树中首个 severity>=2 节点(深度优先);无则返回空名
+bool first_severe_node(const QVector<MsduFieldNode>& tree, QString& name,
+                       QString& value, int& severity) {
+    for (const MsduFieldNode& node : tree) {
+        if (node.severity >= 2) {
+            name = node.name;
+            value = node.value;
+            severity = node.severity;
+            return true;
+        }
+        if (first_severe_node(node.children, name, value, severity))
+            return true;
+    }
+    return false;
+}
+
+/// @brief 逐帧拓扑回放(复刻 TopoReplayWorker::apply_frame 的内存段,
+///        去掉 SQLite 持久化):事件 apply + 信道信息 + 介质/双模/重启采样。
+///        TEI-MAC 学习只来自解析器已编码的 TopoEvent,不新增学习点。
+void replay_topology(const ParsedCapture& capture,
+                     QHash<quint32, TopoState>& states) {
+    for (const PacketEntry& e : capture.entries) {
+        if (!e.accepted) continue;
+        const TopoFrameInput f = make_topo_frame_input(e);
+        if (f.net_id == 0) continue;
+        for (const TopoEvent& ev : f.events) {
+            if (ev.kind == TopoEventKind::Other || ev.nid == 0) continue;
+            TopoState& ts = states[ev.nid];
+            if (ts.nid == 0) ts.nid = ev.nid;
+            ts.apply(ev);
+        }
+        if (f.has_channel_info) {
+            auto it = states.find(f.net_id);
+            if (it != states.end())
+                it->apply_channel_info(f.reporter_tei, f.channel_event);
+        }
+        if (f.msdu_present)
+            ensure_restart_sample_state(states, f.net_id, f.restart_count);
+        auto it = states.find(f.net_id);
+        if (it == states.end()) continue;
+        TopoState& ts = it.value();
+        if (ts.nid == 0) ts.nid = f.net_id;
+        const quint16 tei = f.frame_src_tei ? f.frame_src_tei : f.frame_dst_tei;
+        ts.note_frame_medium(tei, f.is_rf);
+        ts.note_rf_capable(f.frame_src_tei, f.is_rf);
+        if (f.msdu_present) {
+            ts.note_restart_count(f.msdu_src_tei, f.is_rf, f.restart_count,
+                                  f.epoch_ms, f.frame_index);
+            ts.note_restart_origin(f.net_id, f.msdu_src_tei, f.msdu_src_mac,
+                                   f.restart_count, f.epoch_ms,
+                                   f.frame_index, f.is_rf, true, f.frame_kind);
+        }
+        if (f.msdu_src_mac) {
+            auto pit = ts.pending.find(f.msdu_src_mac);
+            if (pit != ts.pending.end() && !pit.value().is_rf_known) {
+                pit.value().is_rf = f.is_rf;
+                pit.value().is_rf_known = true;
+            }
+        }
+    }
 }
 
 const char* http_status_text(int status) {
@@ -676,6 +751,50 @@ QJsonObject McpServer::tools_list_result() const {
                                 "included in v1."),
                  schema(props, {QStringLiteral("index")}));
     }
+    {
+        QJsonObject props;
+        props[QStringLiteral("index")]
+            = prop(QStringLiteral("integer"), QStringLiteral("1-based center frame index"));
+        props[QStringLiteral("before")]
+            = prop(QStringLiteral("integer"), QStringLiteral("Frames before center (default 5, max 500)"));
+        props[QStringLiteral("after")]
+            = prop(QStringLiteral("integer"), QStringLiteral("Frames after center (default 5, max 500)"));
+        add_tool(QStringLiteral("get_context_frames"),
+                 QStringLiteral("Frame rows around a center frame, clamped to "
+                                "file bounds; same row shape as query_frames."),
+                 schema(props, {QStringLiteral("index")}));
+    }
+    add_tool(QStringLiteral("get_topology"),
+             QStringLiteral("Topology state of the opened capture per network "
+                            "(NID): nodes with TEI/MAC/parent/role/online "
+                            "state, pending joiners and anomaly aggregates, "
+                            "replayed from parser topology events."),
+             schema(QJsonObject(), {}));
+    {
+        QJsonObject props;
+        props[QStringLiteral("offset")]
+            = prop(QStringLiteral("integer"), QStringLiteral("Row offset into anomalies (default 0)"));
+        props[QStringLiteral("limit")]
+            = prop(QStringLiteral("integer"), QStringLiteral("Max rows to return (default 100, max 1000)"));
+        add_tool(QStringLiteral("list_anomalies"),
+                 QStringLiteral("Anomalous frames: red (CRC/severity), rejected "
+                                "with reason, or carrying severity>=2 field "
+                                "nodes; paged with total count."),
+                 schema(props, {}));
+    }
+    {
+        QJsonObject props;
+        props[QStringLiteral("query")]
+            = prop(QStringLiteral("string"),
+                   QStringLiteral("Case-insensitive substring to search in the "
+                                  "shipped protocol document extracts (md)"));
+        props[QStringLiteral("limit")]
+            = prop(QStringLiteral("integer"), QStringLiteral("Max hits (default 20, max 100)"));
+        add_tool(QStringLiteral("search_protocol_docs"),
+                 QStringLiteral("Search protocol document extracts; returns "
+                                "document path, line number and excerpt per hit."),
+                 schema(props, {QStringLiteral("query")}));
+    }
     QJsonObject result;
     result[QStringLiteral("tools")] = tools;
     return result;
@@ -802,6 +921,14 @@ bool McpServer::call_tool(Connection& conn, const QJsonValue& id,
         out = tool_query_frames(*session, args, error);
     else if (name == QLatin1String("get_frame_tree"))
         out = tool_get_frame_tree(*session, args, error);
+    else if (name == QLatin1String("get_context_frames"))
+        out = tool_get_context_frames(*session, args, error);
+    else if (name == QLatin1String("get_topology"))
+        out = tool_get_topology(*session, error);
+    else if (name == QLatin1String("list_anomalies"))
+        out = tool_list_anomalies(*session, args, error);
+    else if (name == QLatin1String("search_protocol_docs"))
+        out = tool_search_protocol_docs(args, error);
     else
         error = QStringLiteral("unknown tool: %1").arg(name);
     send_jsonrpc(socket, 200,
@@ -968,6 +1095,283 @@ QJsonObject McpServer::tool_get_frame_tree(const McpSession& session,
         "FCH/MPDU bit-field tree is not included in v1; msdu/beacon trees "
         "carry name/value/severity/rel_start/rel_len (rel offsets are "
         "relative to the reassembled MSDU body).");
+    return out;
+}
+
+
+QJsonObject McpServer::tool_get_context_frames(const McpSession& session,
+                                               const QJsonObject& args,
+                                               QString& error) {
+    if (!session.capture) {
+        error = QStringLiteral("no capture opened in this handle; "
+                               "call open_capture first");
+        return QJsonObject();
+    }
+    const QVector<PacketEntry>& entries = session.capture->entries;
+    const int index = args.value(QStringLiteral("index")).toInt(0);
+    if (index < 1 || index > entries.size()) {
+        error = QStringLiteral("frame index %1 out of range 1..%2")
+                    .arg(index).arg(entries.size());
+        return QJsonObject();
+    }
+    const int before = qBound(0, args.value(QStringLiteral("before")).toInt(5), 500);
+    const int after = qBound(0, args.value(QStringLiteral("after")).toInt(5), 500);
+    const int first = qMax(1, index - before);
+    const int last = qMin(int(entries.size()), index + after);
+    QJsonArray rows;
+    for (int i = first; i <= last; ++i)
+        rows.append(frame_row_json(entries[i - 1]));
+    QJsonObject out;
+    out[QStringLiteral("center_index")] = index;
+    out[QStringLiteral("first_index")] = first;
+    out[QStringLiteral("last_index")] = last;
+    out[QStringLiteral("frame_count")] = entries.size();
+    out[QStringLiteral("rows")] = rows;
+    return out;
+}
+
+QJsonObject McpServer::tool_get_topology(const McpSession& session,
+                                         QString& error) {
+    if (!session.capture) {
+        error = QStringLiteral("no capture opened in this handle; "
+                               "call open_capture first");
+        return QJsonObject();
+    }
+    QHash<quint32, TopoState> states;
+    replay_topology(*session.capture, states);
+
+    QList<quint32> nids = states.keys();
+    std::sort(nids.begin(), nids.end());
+    QJsonArray networks;
+    for (quint32 nid : nids) {
+        const TopoState& ts = states[nid];
+        if (!ts.has_topology_content()) continue;
+        const TopoOnlineCounts counts = ts.online_counts();
+        const QHash<quint16, int> levels = ts.compute_levels();
+        // 有子节点的 TEI 视为代理(角色推导;rf_role 原始值另行给出)
+        QSet<quint16> parents;
+        for (const TopoNode& n : ts.nodes)
+            if (n.parent_tei != kTeiInvalid && n.parent_tei != 0)
+                parents.insert(n.parent_tei);
+
+        QList<quint16> teis = ts.nodes.keys();
+        std::sort(teis.begin(), teis.end());
+        QJsonArray nodes;
+        for (quint16 tei : teis) {
+            const TopoNode& n = ts.nodes[tei];
+            QJsonObject node;
+            node[QStringLiteral("tei")] = int(tei);
+            node[QStringLiteral("mac")]
+                = n.mac ? QJsonValue(format_mac(n.mac)) : QJsonValue();
+            node[QStringLiteral("parent_tei")]
+                = n.parent_tei == kTeiInvalid
+                      ? QJsonValue()
+                      : QJsonValue(int(n.parent_tei));
+            node[QStringLiteral("role")]
+                = tei == kTeiCco ? QStringLiteral("cco")
+                  : parents.contains(tei) ? QStringLiteral("proxy")
+                                          : QStringLiteral("sta");
+            node[QStringLiteral("rf_role")] = int(n.rf_role);
+            node[QStringLiteral("status")]
+                = n.status == NodeStatus::Online ? QStringLiteral("online")
+                  : n.status == NodeStatus::Offline
+                        ? QStringLiteral("offline")
+                        : QStringLiteral("online_going");
+            node[QStringLiteral("online")] = n.online();
+            node[QStringLiteral("level")] = levels.value(tei, -1);
+            node[QStringLiteral("link_type")]
+                = n.link_type_known ? QJsonValue(int(n.link_type))
+                                    : QJsonValue();
+            node[QStringLiteral("rf_capable")] = n.rf_capable;
+            node[QStringLiteral("is_rf")]
+                = n.is_rf_known ? QJsonValue(n.is_rf) : QJsonValue();
+            node[QStringLiteral("last_seen_ms")] = double(n.last_seen_ms);
+            QJsonArray neighbors;
+            for (quint16 nb : ts.neighbors.value(tei)) neighbors.append(int(nb));
+            node[QStringLiteral("neighbors")] = neighbors;
+            nodes.append(node);
+        }
+        QJsonArray pending;
+        QList<quint64> pending_macs = ts.pending.keys();
+        std::sort(pending_macs.begin(), pending_macs.end());
+        for (quint64 mac : pending_macs) {
+            const TopoNode& n = ts.pending[mac];
+            QJsonObject item;
+            item[QStringLiteral("mac")] = format_mac(mac);
+            item[QStringLiteral("status")] = QStringLiteral("online_going");
+            item[QStringLiteral("rf_capable")] = n.rf_capable;
+            item[QStringLiteral("last_seen_ms")] = double(n.last_seen_ms);
+            pending.append(item);
+        }
+        QJsonArray anomalies;
+        for (const TopoAnomaly& a : ts.anomalies) {
+            QJsonObject item;
+            item[QStringLiteral("kind")] = int(a.kind);
+            item[QStringLiteral("tei")] = int(a.tei);
+            item[QStringLiteral("mac")]
+                = a.mac ? QJsonValue(format_mac(a.mac)) : QJsonValue();
+            item[QStringLiteral("trips")] = a.trips;
+            item[QStringLiteral("first_frame")] = double(a.first_frame);
+            item[QStringLiteral("last_frame")] = double(a.last_frame);
+            anomalies.append(item);
+            if (anomalies.size() >= 100) break;
+        }
+        QJsonObject net;
+        net[QStringLiteral("nid")] = double(nid);
+        net[QStringLiteral("cco_mac")]
+            = ts.cco_mac ? QJsonValue(format_mac(ts.cco_mac)) : QJsonValue();
+        net[QStringLiteral("online")] = counts.online;
+        net[QStringLiteral("online_going")] = counts.online_going;
+        net[QStringLiteral("offline")] = counts.offline;
+        net[QStringLiteral("nodes")] = nodes;
+        net[QStringLiteral("pending")] = pending;
+        net[QStringLiteral("anomalies")] = anomalies;
+        networks.append(net);
+    }
+    QJsonObject out;
+    out[QStringLiteral("path")] = session.capture->path;
+    out[QStringLiteral("protocol")] = session.capture->protocol_name;
+    out[QStringLiteral("frame_count")] = session.capture->entries.size();
+    out[QStringLiteral("networks")] = networks;
+    return out;
+}
+
+QJsonObject McpServer::tool_list_anomalies(const McpSession& session,
+                                           const QJsonObject& args,
+                                           QString& error) {
+    if (!session.capture) {
+        error = QStringLiteral("no capture opened in this handle; "
+                               "call open_capture first");
+        return QJsonObject();
+    }
+    const int offset = qMax(0, args.value(QStringLiteral("offset")).toInt(0));
+    const int limit = qBound(1, args.value(QStringLiteral("limit")).toInt(100),
+                             1000);
+    QJsonArray rows;
+    int total = 0;
+    for (const PacketEntry& e : session.capture->entries) {
+        const bool red = frame_crc_red(e);
+        QString severe_name, severe_value;
+        int severe_level = 0;
+        const bool severe
+            = first_severe_node(e.msdu.tree, severe_name, severe_value,
+                                severe_level)
+              || first_severe_node(e.beacon.tree, severe_name, severe_value,
+                                   severe_level);
+        if (e.accepted && !red && !severe) continue;
+        if (total >= offset && rows.size() < limit) {
+            QJsonArray kinds;
+            if (!e.accepted) kinds.append(QStringLiteral("rejected"));
+            if (red) kinds.append(QStringLiteral("red"));
+            if (severe) kinds.append(QStringLiteral("severity"));
+            QJsonObject row;
+            row[QStringLiteral("index")] = e.index;
+            row[QStringLiteral("kind")] = kinds.first().toString();
+            row[QStringLiteral("kinds")] = kinds;
+            row[QStringLiteral("detail")]
+                = !e.accepted ? e.reason
+                  : severe ? QStringLiteral("%1: %2 (severity %3)")
+                                 .arg(severe_name, severe_value)
+                                 .arg(severe_level)
+                           : frame_summary(e);
+            row[QStringLiteral("summary")] = frame_summary(e);
+            row[QStringLiteral("accepted")] = e.accepted;
+            row[QStringLiteral("red")] = red;
+            row[QStringLiteral("epoch_ms")] = double(e.epoch_ms);
+            row[QStringLiteral("protocol")] = protocol_name_of(e.protocol);
+            rows.append(row);
+        }
+        ++total;
+    }
+    QJsonObject out;
+    out[QStringLiteral("total")] = total;
+    out[QStringLiteral("offset")] = offset;
+    out[QStringLiteral("limit")] = limit;
+    out[QStringLiteral("rows")] = rows;
+    return out;
+}
+
+QJsonObject McpServer::tool_search_protocol_docs(const QJsonObject& args,
+                                                 QString& error) {
+    const QString query = args.value(QStringLiteral("query")).toString().trimmed();
+    if (query.size() < 2) {
+        error = QStringLiteral("query must be at least 2 characters");
+        return QJsonObject();
+    }
+    const int limit = qBound(1, args.value(QStringLiteral("limit")).toInt(20),
+                             100);
+    // 文档目录:配置优先;未配置按打包布局/exe 相对位置探测
+    QString docs_dir = m_cfg.docs_dir;
+    if (!docs_dir.isEmpty()) {
+        const QString canon = QFileInfo(docs_dir).canonicalFilePath();
+        if (canon.isEmpty() || !QFileInfo(canon).isDir()) {
+            error = QStringLiteral(
+                "configured docs_dir does not exist: %1").arg(docs_dir);
+            return QJsonObject();
+        }
+        docs_dir = canon;
+    } else {
+        const QString exe_dir = QCoreApplication::applicationDirPath();
+        const QStringList candidates = {
+            exe_dir + QStringLiteral("/docs/protocol_doc"),
+            exe_dir + QStringLiteral("/../share/bplc_sta_monitor/protocol_doc"),
+            exe_dir + QStringLiteral("/../../docs/protocol_doc"),
+            QDir::currentPath() + QStringLiteral("/docs/protocol_doc"),
+        };
+        for (const QString& cand : candidates) {
+            const QString canon = QFileInfo(cand).canonicalFilePath();
+            if (!canon.isEmpty() && QFileInfo(canon).isDir()) {
+                docs_dir = canon;
+                break;
+            }
+        }
+        if (docs_dir.isEmpty()) {
+            error = QStringLiteral(
+                "protocol docs not found; set docs_dir in the server config "
+                "to the shipped protocol_doc directory");
+            return QJsonObject();
+        }
+    }
+    // 只搜 docs_dir 内的 md 提取件(递归,符号链接不跟随出目录)
+    QStringList files;
+    QDirIterator it(docs_dir, {QStringLiteral("*.md")}, QDir::Files,
+                    QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        const QString path = it.next();
+        const QString canon = QFileInfo(path).canonicalFilePath();
+        if (!canon.isEmpty()
+            && canon.startsWith(docs_dir + QLatin1Char('/')))
+            files.append(canon);
+    }
+    std::sort(files.begin(), files.end());
+
+    QJsonArray hits;
+    int scanned = 0;
+    for (const QString& path : files) {
+        if (hits.size() >= limit) break;
+        QFile f(path);
+        if (f.size() > 8 * 1024 * 1024) continue;
+        if (!f.open(QIODevice::ReadOnly)) continue;
+        ++scanned;
+        const QString text = QString::fromUtf8(f.readAll());
+        const QStringList lines = text.split(QLatin1Char('\n'));
+        for (int i = 0; i < lines.size() && hits.size() < limit; ++i) {
+            if (!lines[i].contains(query, Qt::CaseInsensitive)) continue;
+            QString excerpt = lines[i].trimmed();
+            if (excerpt.size() > 300) excerpt = excerpt.left(300) + QStringLiteral("...");
+            QJsonObject hit;
+            hit[QStringLiteral("doc")] = path.mid(docs_dir.size() + 1);
+            hit[QStringLiteral("line")] = i + 1;
+            hit[QStringLiteral("excerpt")] = excerpt;
+            hits.append(hit);
+        }
+    }
+    QJsonObject out;
+    out[QStringLiteral("query")] = query;
+    out[QStringLiteral("docs_dir")] = docs_dir;
+    out[QStringLiteral("files_scanned")] = scanned;
+    out[QStringLiteral("hits")] = hits;
+    out[QStringLiteral("truncated")] = hits.size() >= limit;
     return out;
 }
 
