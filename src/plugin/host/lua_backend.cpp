@@ -1040,11 +1040,15 @@ bool LuaBackend::initialize_impl(const PluginManifest& m, QString* err) {
             auto* backend = static_cast<LuaBackend*>(lua_touserdata(L, lua_upvalueindex(1)));
             const char* to = lua_tostring(L, 1);
             const char* topic = lua_tostring(L, 2);
-            const char* text = lua_tostring(L, 3);
+            // payload 带长度读:Lua 字符串可含 NUL/任意字节,tostring +
+            // QByteArray(const char*) 会在首个 NUL 截断。to/topic 是
+            // 名字/主题文本,仍按 UTF-8 QString。
+            size_t text_len = 0;
+            const char* text = lua_tolstring(L, 3, &text_len);
             if (backend->m_bus_send_cb && to && topic && text)
                 backend->m_bus_send_cb(QString::fromUtf8(to),
                                        QString::fromUtf8(topic),
-                                       QByteArray(text));
+                                       QByteArray(text, int(text_len)));
             return 0;
         });
     }, 1);
@@ -1521,7 +1525,9 @@ void LuaBackend::on_plugin_message_impl(const QString& from,
     }
     lua_pushstring(m_lua, from.toUtf8().constData());
     lua_pushstring(m_lua, topic.toUtf8().constData());
-    lua_pushstring(m_lua, QString::fromUtf8(payload).toUtf8().constData());
+    // payload 按字节原样投递:Lua 字符串是字节串,pushlstring 带长度,
+    // 含 NUL/非 UTF-8 字节不截断不替换(经 QString::fromUtf8 会坏)。
+    lua_pushlstring(m_lua, payload.constData(), size_t(payload.size()));
     if (guarded_pcall(m_lua, 3, 0) != LUA_OK) {
         qWarning() << "LuaBackend::on_plugin_message:"
                    << pop_lua_error(m_lua);

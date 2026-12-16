@@ -18,7 +18,13 @@
 ///          - bus-a 发消息给 bus-b 且 from 冒充 evil-name:bus-b 收到
 ///            的 from 被覆写为 bus-a,信号 from 同为 bus-a;
 ///          - bus-a 自寻址:信号照常发出,但 host→host 不直投
-///            (bus-a 的 bus.txt 无 self 行)。
+///            (bus-a 的 bus.txt 无 self 行);
+///          - 防灌限额(1 MiB/条、100 条/秒/发送方):超大 payload 经
+///            send 入口返回 false 且不投递,经 route 整条丢弃(信号
+///            不发、目标收不到);同发送方突发 150 条恰放行 100 条且
+///            目标恰收 100 条,另一发送方不受影响;
+///          - 含 NUL 的 payload 经 route 字节原样到达(bus_raw.bin
+///            原始字节核对;Lua 后端 pushlstring 修复靠代码复核)。
 ///          预期输出 `RESULT: ALL PASS (0 failures)`,exit 0。
 ///          必须以 ASan+UBSan 构建运行(build.sh 已加)。
 
@@ -135,6 +141,10 @@ int fake_host_main(int argc, char** argv) {
                             QStringLiteral("%1|%2|%3\n")
                                 .arg(from, topic, QString::fromUtf8(mp))
                                 .toUtf8());
+                // 原始字节另落一份,供 NUL payload 字节原样核对
+                append_file(dir + QStringLiteral("/bus_raw.bin"),
+                            from.toUtf8() + '|' + topic.toUtf8() + '|' + mp +
+                                '\n');
             } else if (mt == plugin_ipc::MsgType::Shutdown) {
                 app.quit();
             }
@@ -152,10 +162,38 @@ int fake_host_main(int argc, char** argv) {
         f.close();
         QFile::remove(trig);
         if (parts.size() != 4) return;
+        // text 特殊值:@oversized = 上限+1 字节;@nul = 含 NUL 字节串
+        QByteArray body;
+        if (parts.at(2) == QStringLiteral("@oversized"))
+            body = QByteArray(plugin_ipc::kMaxPluginMessagePayloadBytes + 1,
+                              'x');
+        else if (parts.at(2) == QStringLiteral("@nul"))
+            body = QByteArray("a\0b\0c", 5);
+        else
+            body = parts.at(2).toUtf8();
         QByteArray p;
         QDataStream o(&p, QIODevice::WriteOnly);
         o.setVersion(plugin_ipc::kStreamVersion);
-        o << parts.at(3) << parts.at(0) << parts.at(1) << parts.at(2).toUtf8();
+        o << parts.at(3) << parts.at(0) << parts.at(1) << body;
+        if (parts.at(2) == QStringLiteral("@oversized")) {
+            // 总线 payload 上限(1 MiB)与 IPC 帧上限 kMaxIpcFrame 同为
+            // 1 MiB:超限 payload 的帧 encode_frame 根本编不出来,真实
+            // host 发不出;恶意 host 手写原始帧则在 manager IPC 线程被
+            // 帧长守卫拦下(停用+断开),到不了 route。此处手写原始帧
+            // 模拟恶意 host,断言目标收不到、信号不发。route 内的超限
+            // 检查是纵深防御(帧上限将来放大时生效),其 limiter 分支
+            // 由 send 入口超限断言覆盖。
+            const QByteArray env = plugin_ipc::encode_envelope(
+                static_cast<quint8>(plugin_ipc::MsgType::PluginMessage), p);
+            QByteArray frame;
+            QDataStream fo(&frame, QIODevice::WriteOnly);
+            fo.setByteOrder(QDataStream::BigEndian);
+            fo << quint32(env.size());
+            frame.append(env);
+            s.write(frame);
+            s.flush();
+            return;
+        }
         send(plugin_ipc::MsgType::PluginMessage, p);
     });
     poll.start(50);
@@ -200,10 +238,13 @@ int main(int argc, char** argv) {
     const QString plugins = tmp.path() + QStringLiteral("/plugins");
     const QString a_dir = plugins + QStringLiteral("/bus-a");
     const QString b_dir = plugins + QStringLiteral("/bus-b");
+    const QString c_dir = plugins + QStringLiteral("/bus-c");
     check("bus-a fixture written", make_fixture(a_dir,
           R"({"api_version":1,"name":"bus-a","protocol_id":"BUS_A","display_name":"总线 A","display_name_en":"Bus A","entry":"parser.lua","runtime":"lua","version":"1.0.0","has_parser":true})"));
     check("bus-b fixture written", make_fixture(b_dir,
           R"({"api_version":1,"name":"bus-b","protocol_id":"BUS_B","display_name":"总线 B","display_name_en":"Bus B","entry":"parser.lua","runtime":"lua","version":"1.0.0","has_parser":true})"));
+    check("bus-c fixture written", make_fixture(c_dir,
+          R"({"api_version":1,"name":"bus-c","protocol_id":"BUS_C","display_name":"总线 C","display_name_en":"Bus C","entry":"parser.lua","runtime":"lua","version":"1.0.0","has_parser":true})"));
 
     auto& pm = PluginManager::instance();
     QStringList signals_seen;
@@ -219,6 +260,8 @@ int main(int argc, char** argv) {
           spin_until([&] { return pm.is_plugin_protocol(QStringLiteral("BUS_A")); }, 20000));
     check("bus-b ready",
           spin_until([&] { return pm.is_plugin_protocol(QStringLiteral("BUS_B")); }, 20000));
+    check("bus-c ready",
+          spin_until([&] { return pm.is_plugin_protocol(QStringLiteral("BUS_C")); }, 20000));
 
     const QString b_bus = b_dir + QStringLiteral("/bus.txt");
     const QString a_bus = a_dir + QStringLiteral("/bus.txt");
@@ -262,6 +305,76 @@ int main(int argc, char** argv) {
     spin_for(500);
     check("self-addressed not host-to-host delivered",
           !read_file(a_bus).contains(QStringLiteral("self")));
+
+    // --- (5) 超大 payload 经 send 入口:返回 false,目标收不到 ---
+    const QByteArray oversized(
+        plugin_ipc::kMaxPluginMessagePayloadBytes + 1, 'x');
+    check("oversized send_plugin_message refused",
+          !pm.send_plugin_message(QStringLiteral("bus-b"),
+                                  QStringLiteral("probe"),
+                                  QStringLiteral("big"), oversized));
+    spin_for(500);
+    check("oversized not delivered to bus-b",
+          !read_file(b_bus).contains(QStringLiteral("big")));
+
+    // --- (6) 超大 payload 经 route(bus-c 手写原始帧模拟恶意 host):
+    //         帧长守卫拦截,目标收不到、信号不发(bus-c 会被停用) ---
+    write_file(c_dir + QStringLiteral("/trigger.txt"),
+               QByteArrayLiteral("bus-b|bigroute|@oversized|bus-c"));
+    spin_for(1000);
+    check("oversized routed message not delivered to bus-b",
+          !read_file(b_bus).contains(QStringLiteral("bigroute")));
+    bool bigroute_signalled = false;
+    for (const QString& s : signals_seen)
+        if (s.contains(QStringLiteral("bigroute"))) bigroute_signalled = true;
+    check("oversized routed message not signalled", !bigroute_signalled);
+
+    // --- (7) 含 NUL 的 payload 经 route 字节原样到达 ---
+    write_file(a_dir + QStringLiteral("/trigger.txt"),
+               QByteArrayLiteral("bus-b|nul|@nul|bus-a"));
+    const QByteArray nul_line =
+        QByteArrayLiteral("bus-a|nul|") + QByteArray("a\0b\0c", 5) + '\n';
+    check("NUL payload delivered byte-exact via route",
+          spin_until(
+              [&] {
+                  QFile f(b_dir + QStringLiteral("/bus_raw.bin"));
+                  return f.open(QIODevice::ReadOnly) &&
+                         f.readAll().contains(nul_line);
+              },
+              10000));
+
+    // --- (8) 限流:同发送方突发 150 条恰放行 100,目标恰收 100;
+    //         另一发送方不受影响(每发送方独立窗口) ---
+    int admitted = 0;
+    for (int i = 0; i < 150; ++i)
+        if (pm.send_plugin_message(QStringLiteral("bus-b"),
+                                   QStringLiteral("burst-sender"),
+                                   QStringLiteral("burst"),
+                                   QByteArrayLiteral("m")))
+            ++admitted;
+    check("burst of 150 admitted exactly 100", admitted == 100);
+    check("burst delivered exactly 100 to bus-b",
+          spin_until(
+              [&] {
+                  return read_file(b_bus).count(QStringLiteral("|burst|")) ==
+                         100;
+              },
+              15000));
+    spin_for(500);
+    check("burst still exactly 100 after drain",
+          read_file(b_bus).count(QStringLiteral("|burst|")) == 100);
+    check("different sender not rate limited",
+          pm.send_plugin_message(QStringLiteral("bus-b"),
+                                 QStringLiteral("other-sender"),
+                                 QStringLiteral("burst"),
+                                 QByteArrayLiteral("m")));
+    check("other sender message delivered",
+          spin_until(
+              [&] {
+                  return read_file(b_bus).count(QStringLiteral("|burst|")) ==
+                         101;
+              },
+              10000));
 
     pm.stop_all();
     QTimer::singleShot(0, &app, &QCoreApplication::quit);

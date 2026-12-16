@@ -421,6 +421,20 @@ void LocalPluginEngine::send_plugin_message(const QString& to,
                                             const QString& from,
                                             const QString& topic,
                                             const QByteArray& payload) {
+    // 防灌入口(进程内目标):与 manager 同限额,按 from 计;超限静默
+    // 丢弃(告警每窗口至多一次),不排队到工作线程。
+    bool warn = false;
+    const auto verdict = m_bus_limiter.check(from, payload.size(), &warn);
+    if (verdict != plugin_ipc::PluginMessageVerdict::kAllow) {
+        if (warn)
+            qWarning() << "LocalPluginEngine: dropping bus message from"
+                       << from << "topic" << topic << "payload"
+                       << payload.size() << "bytes:"
+                       << (verdict == plugin_ipc::PluginMessageVerdict::kOversized
+                               ? "oversized (cap 1 MiB)"
+                               : "rate limited (100/s per sender)");
+        return;
+    }
     QMetaObject::invokeMethod(m_worker, "on_plugin_message",
                               Qt::QueuedConnection,
                               Q_ARG(QString, to), Q_ARG(QString, from),

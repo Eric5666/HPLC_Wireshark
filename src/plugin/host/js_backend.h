@@ -43,9 +43,12 @@
 ///     生效解析器时通知(仅 provides_windows 插件,选择应用时确定,不等
 ///     首帧);active=true 开自己的窗口,false 自己关窗;未定义时静默忽略
 ///   host.sendPluginMessage(toName, topic, text)  // 插件间通讯:按插件
-///     名发消息(主进程总线中转,目标不存在静默丢弃)
+///     名发消息(主进程总线中转,目标不存在静默丢弃);text 为 UTF-8
+///     文本(JS 端约定,见 ipluginbus.h);主进程限额 1 MiB/条、
+///     100 条/秒/发送方,超限静默丢弃
 ///   on_plugin_message(from, topic, text)  // 收到其他插件的总线消息;
-///     未定义时静默忽略
+///     text 为 UTF-8 解码结果,非 UTF-8 payload 字节会被替换(二进制
+///     请用 native/Lua);未定义时静默忽略
 ///   on_dissect_reset()  // A-9:新采集/回放/协议切换/导入重建时通知清
 ///     跨帧状态;未定义时静默忽略
 ///   on_msdu_info(msdu)  // A-1 feed:内置解析出完整 MSDU 时通知(仅订阅者,
@@ -104,6 +107,8 @@ public:
 public slots:
     void jumpToFrame(double index) { if (jump_cb) jump_cb(static_cast<qint64>(index)); }
     /// @brief 插件间通讯:host.sendPluginMessage(toName, topic, text)
+    /// @details JS 端 payload 是 UTF-8 文本(约定见 ipluginbus.h);
+    ///          主进程入口限额 1 MiB/条、100 条/秒/发送方,超限丢弃。
     void sendPluginMessage(const QString& to, const QString& topic,
                            const QString& text) {
         if (bus_send_cb) bus_send_cb(to, topic, text.toUtf8());
@@ -204,7 +209,10 @@ public:
     /// @details 函数未定义时静默忽略;脚本异常记入调试输出。须快速返回。
     void on_dissect_reset() override;
     /// @brief 插件间通讯:调用脚本全局函数 on_plugin_message(from, topic, text)
-    /// @details 函数未定义时静默忽略;脚本异常记入调试输出。须快速返回。
+    /// @details text 为 payload 的 UTF-8 解码,非 UTF-8 字节会被替换
+    ///          (JS 端文本约定,二进制 payload 用 native/Lua,见
+    ///          ipluginbus.h)。函数未定义时静默忽略;脚本异常记入调试
+    ///          输出。须快速返回。
     void on_plugin_message(const QString& from, const QString& topic,
                            const QByteArray& payload) override;
 

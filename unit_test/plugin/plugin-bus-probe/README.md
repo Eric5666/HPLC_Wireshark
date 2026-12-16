@@ -15,11 +15,15 @@
 - 可执行文件自复制为 `bplc-plugin-host`，`--socket` 参数进入
   fake-host 模式（同 A-2 探针的做法）。
 - fake host 按清单声明发 Hello；收到 `PluginMessage` 后把
-  `from|topic|payload` 逐行追加进插件目录 `bus.txt`。
+  `from|topic|payload` 逐行追加进插件目录 `bus.txt`，原始字节
+  另追加 `bus_raw.bin`（供 NUL payload 核对）。
 - 插件目录出现 `trigger.txt`（内容 `to|topic|text|from`）时，
   fake host 按内容发一条 `PluginMessage` 并删触发文件——确定性
-  触发 host 侧发送，不靠时序。
-- 两个夹具 `bus-a` / `bus-b` 均声明 `has_parser` → ready 并注册。
+  触发 host 侧发送，不靠时序。`text` 特殊值：`@oversized` =
+  上限+1 字节（手写原始帧模拟恶意 host，见下）、`@nul` = 含
+  NUL 字节串。
+- 三个夹具 `bus-a` / `bus-b` / `bus-c` 均声明 `has_parser` →
+  ready 并注册（`bus-c` 专供超大原始帧，会被帧长守卫停用）。
 
 ## 断言
 
@@ -27,7 +31,13 @@
 2. 发往未知名字返回 false；
 3. `bus-a` 发给 `bus-b` 且 `from` 冒充 `evil-name`：`bus-b`
    收到的 `from` 被覆写为 `bus-a`，信号 `from` 同为 `bus-a`；
-4. `bus-a` 自寻址：信号照常发出，但 host→host 不直投。
+4. `bus-a` 自寻址：信号照常发出，但 host→host 不直投；
+5. 防灌限额（1 MiB/条、100 条/秒/发送方）：超大 payload 经
+   `send_plugin_message` 返回 false 且不投递；`bus-c` 手写超大
+   原始帧（总线 payload 上限与 IPC 帧上限同为 1 MiB，真实 host
+   编不出此帧）被帧长守卫拦截，目标收不到、信号不发；同发送方
+   突发 150 条恰放行 100、目标恰收 100，另一发送方不受影响；
+6. 含 NUL 的 payload 经 route 字节原样到达（`bus_raw.bin` 核对）。
 
 ## 运行
 

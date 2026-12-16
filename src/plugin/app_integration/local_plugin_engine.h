@@ -17,6 +17,7 @@
 #include <QString>
 
 #include "bplcframe.h"
+#include "plugin_ipc.h"
 #include "plugin_manifest.h"
 
 #include "../plugin_api/igraphicsplugin.h"
@@ -133,6 +134,9 @@ public slots:
     /// @brief 主界面主题切换(GUI 线程调用,排队到工作线程更新各后端 ui_dark)
     void notify_theme_changed(bool dark);
     /// @brief 向本引擎的目标插件投递一条总线消息(按插件名,排队到工作线程)
+    /// @details 防灌与 manager 入口同限额(payload 超 1 MiB 或发送方超
+    ///          100 条/秒丢弃,告警节流):进程内→进程内路径不经 manager,
+    ///          须在此设防。GUI 线程调用。
     void send_plugin_message(const QString& to, const QString& from,
                              const QString& topic, const QByteArray& payload);
     void reset_all();
@@ -156,6 +160,7 @@ signals:
 private:
     QThread*      m_thread = nullptr;
     PluginWorker* m_worker = nullptr;
+    plugin_ipc::PluginMessageRateLimiter m_bus_limiter;  ///< 总线防灌(同 manager 限额;GUI 线程用,内部加锁)
 };
 
 #endif // BPLC_LOCAL_PLUGIN_ENGINE_H

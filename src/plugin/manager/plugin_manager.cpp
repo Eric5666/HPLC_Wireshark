@@ -731,18 +731,55 @@ void PluginManager::route_plugin_message(const QString& from,
                                          const QString& to,
                                          const QString& topic,
                                          const QByteArray& payload) {
+    // 防灌入口(host 来源):payload 超 1 MiB 或发送方超 100 条/秒整条
+    // 丢弃——不发信号、不直投,免得灌主线程与其他插件;告警每窗口至多
+    // 一次。配额在此处计,直投走 deliver 不再重复计数。
+    bool warn = false;
+    const auto verdict = m_bus_limiter.check(from, payload.size(), &warn);
+    if (verdict != plugin_ipc::PluginMessageVerdict::kAllow) {
+        if (warn)
+            qWarning() << "PluginManager: dropping bus message from" << from
+                       << "topic" << topic << "payload" << payload.size()
+                       << "bytes:"
+                       << (verdict == plugin_ipc::PluginMessageVerdict::kOversized
+                               ? "oversized (cap 1 MiB)"
+                               : "rate limited (100/s per sender)");
+        return;
+    }
     emit plugin_message_received(from, to, topic, payload);
     // host→host 直投:目标是另一个 host 插件时在本层转发(无需绕 UI 层;
     // 进程内同名实例由 MainWindow 经信号补投,按名广播语义)。自寻址
     // 不直投(信号仍发,进程内同名实例照常收到)。
     if (!to.isEmpty() && to != from)
-        send_plugin_message(to, from, topic, payload);
+        deliver_plugin_message(to, from, topic, payload);
 }
 
 bool PluginManager::send_plugin_message(const QString& to_name,
                                         const QString& from_name,
                                         const QString& topic,
                                         const QByteArray& payload) {
+    // 防灌入口(进程内来源经 MainWindow 接线到此):与 route 同限额,
+    // 按 from_name 计;超限返回 false 静默丢弃(告警节流)。
+    bool warn = false;
+    const auto verdict =
+        m_bus_limiter.check(from_name, payload.size(), &warn);
+    if (verdict != plugin_ipc::PluginMessageVerdict::kAllow) {
+        if (warn)
+            qWarning() << "PluginManager: dropping bus message from"
+                       << from_name << "topic" << topic << "payload"
+                       << payload.size() << "bytes:"
+                       << (verdict == plugin_ipc::PluginMessageVerdict::kOversized
+                               ? "oversized (cap 1 MiB)"
+                               : "rate limited (100/s per sender)");
+        return false;
+    }
+    return deliver_plugin_message(to_name, from_name, topic, payload);
+}
+
+bool PluginManager::deliver_plugin_message(const QString& to_name,
+                                           const QString& from_name,
+                                           const QString& topic,
+                                           const QByteArray& payload) {
     QList<PluginRuntime*> runtimes;
     {
         QReadLocker rl(&m_plugins_lock);

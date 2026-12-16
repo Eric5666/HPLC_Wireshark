@@ -38,6 +38,7 @@
 #include "bplcframe.h"
 #include "igraphicsplugin.h"
 #include "iprotocolparser.h"
+#include "plugin_ipc.h"
 #include "plugin_manifest.h"
 
 class QLocalServer;
@@ -229,8 +230,9 @@ public:
     /// @details 目标是 ready && !disabled && !retired && connected 的
     ///          运行时才经 post_message 排队发出;同名多运行时取先到
     ///          的一个(arch 语义)。总线不算解析活动,不调
-    ///          touch_activity。
-    /// @return true = 已排队发出;false = 目标不存在/未就绪(静默丢弃)
+    ///          touch_activity。防灌:payload 超 1 MiB 或发送方超
+    ///          100 条/秒直接丢弃(见 plugin_ipc 限流器,告警节流)。
+    /// @return true = 已排队发出;false = 目标不存在/未就绪/超限丢弃
     bool send_plugin_message(const QString& to_name, const QString& from_name,
                              const QString& topic, const QByteArray& payload);
 
@@ -311,6 +313,14 @@ private:
     ///        不再多加一跳排队。
     void route_plugin_message(const QString& from, const QString& to,
                               const QString& topic, const QByteArray& payload);
+    /// @brief 总线投递本体(不做限流检查):按名找 ready 运行时排队发出。
+    ///        route 已在入口计过配额,直投走本函数避免同一条消息在
+    ///        route 与 send 两处重复计数(否则 host 来源实际限额减半);
+    ///        公开 send_plugin_message 先过限流再调本函数。
+    bool deliver_plugin_message(const QString& to_name,
+                                const QString& from_name,
+                                const QString& topic,
+                                const QByteArray& payload);
     /// @brief 直接写 socket(仅 IPC 线程)
     void send_message(PluginRuntime* rt, quint8 type, const QByteArray& payload);
     /// @brief 任意线程发消息:排队到 IPC 线程写 socket(已在 IPC 线程则直接写)
@@ -369,6 +379,7 @@ private:
     int m_hb_interval_ms = 5000;
     int m_hb_idle_ms = 30000;
     int m_hb_timeout_ms = 15000;
+    plugin_ipc::PluginMessageRateLimiter m_bus_limiter;  ///< 总线防灌:1 MiB/条 + 100 条/秒/发送方(GUI 线程用,内部加锁)
     QThread* m_ipc_thread = nullptr;  ///< "PluginIpc" 线程
     QObject* m_ipc_ctx = nullptr;     ///< 住在 IPC 线程的上下文对象:server 的父对象、
                                       ///< 排队调用/信号连接的接收方

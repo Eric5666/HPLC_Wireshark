@@ -31,9 +31,11 @@
 ///   host.jumpToFrame(frameIndex)  -- 主帧列表定位到指定帧(选中+居中)
 /// 主界面 → 插件通知:
 ///   host.sendPluginMessage(toName, topic, text)  -- 插件间通讯:按插件
-///     名发消息(主进程总线中转,目标不存在静默丢弃)
+///     名发消息(主进程总线中转,目标不存在静默丢弃);text 按字节原样
+///     发送(Lua 字符串是字节串,含 NUL 不截断);主进程限额 1 MiB/条、
+///     100 条/秒/发送方,超限静默丢弃
 ///   on_plugin_message(from, topic, text)  -- 收到其他插件的总线消息;
-///     未定义时静默忽略
+///     text 为 payload 字节原样;未定义时静默忽略
 ///   on_dissect_reset()  -- A-9:新采集/回放/协议切换/导入重建时通知清
 ///     跨帧状态;未定义时静默忽略
 ///   on_frame_selected(frameIndex, forceHistory)  -- 主帧列表选中变化;
@@ -96,7 +98,9 @@ public:
     /// @details 函数未定义时静默忽略。须快速返回(通知,无回复)。
     void on_dissect_reset() override;
     /// @brief 插件间通讯:调用脚本全局函数 on_plugin_message(from, topic, text)
-    /// @details 函数未定义时静默忽略。须快速返回(通知,无回复)。
+    /// @details text 为 payload 字节原样(pushlstring,含 NUL/非 UTF-8
+    ///          不截断不替换)。函数未定义时静默忽略。须快速返回
+    ///          (通知,无回复)。
     void on_plugin_message(const QString& from, const QString& topic,
                            const QByteArray& payload) override;
 

@@ -4,6 +4,12 @@
 ///          其他插件的消息经 on_plugin_message 投递。寻址用插件名
 ///          （plugin.json 的 name），topic 自定义，payload 为不透明字节
 ///          （约定 UTF-8 JSON）。目标不存在时主进程静默丢弃。
+///          脚本 API 的 payload 形态按后端而异：Lua 字符串是字节串，
+///          收发均按字节原样（含 NUL/非 UTF-8 不截断）；JS 是 UTF-8
+///          文本，投递时非 UTF-8 字节会被替换，二进制 payload 请用
+///          native 或 Lua。native 本接口即 QByteArray 原样。
+///          防灌限额（主进程入口强制，超限静默丢弃）：单条 payload
+///          至多 1 MiB，每发送方至多 100 条/秒。
 #ifndef BPLC_IPLUGINBUS_H
 #define BPLC_IPLUGINBUS_H
 
