@@ -43,11 +43,11 @@ struct Ctx {
 
 /// meter_frame_tree.h 要求的 Ops(节点助手,口径与 GW 解析器的 app_spec_* 一致)
 struct Ops {
+    /// 节点名按 app_field_size.h 规则加「[Nb]/[NB]」大小标注(var = 变长字节串,见 addv)
     static int add(QVector<MsduFieldNode>& out, const Ctx& c, const QString& name, const QString& value,
-                   int off, int len, int lim = -1) {
+                   int off, int len, int lim = -1, bool var = false) {
         const int e = (lim < 0 || lim > c.n) ? c.n : lim;
         MsduFieldNode f;
-        f.name = name;
         f.value = value;
         f.rel_start = -1;
         f.rel_len = 0;
@@ -56,8 +56,13 @@ struct Ops {
             f.rel_start = c.base + off;
             f.rel_len = l;
         }
+        f.name = app_field_size::annotate(name, value.isEmpty(), len, f.rel_len, var);
         out.append(f);
         return int(out.size()) - 1;
+    }
+    static int addv(QVector<MsduFieldNode>& out, const Ctx& c, const QString& name, const QString& value,
+                    int off, int len, int lim = -1) {
+        return add(out, c, name, value, off, len, lim, true);
     }
     static void err(QVector<MsduFieldNode>& out, int idx, const QString& why) {
         if (idx < 0 || idx >= out.size()) return;
@@ -72,7 +77,7 @@ struct Ops {
     static int tail(QVector<MsduFieldNode>& out, const Ctx& c, const QString& name, int off, int lim) {
         const int e = (lim < 0 || lim > c.n) ? c.n : lim;
         if (off < 0 || off >= e) return -1;
-        return add(out, c, name, hex(c, off, e - off), off, e - off, e);
+        return add(out, c, name, hex(c, off, e - off), off, e - off, e, true);
     }
     static QString rhex(const Ctx& c, int off, int len) {
         QString s;
@@ -140,7 +145,7 @@ inline bool decode(QVector<MsduFieldNode>& parent, const QByteArray& app, int of
     }
     if (want == MeterFrameKind::None || kids.isEmpty()) {
         kids.clear();
-        const int i = Ops::add(kids, c, trl::L("转发数据"), Ops::hex(c, off, end - off), off, end - off, end);
+        const int i = Ops::addv(kids, c, trl::L("转发数据"), Ops::hex(c, off, end - off), off, end - off, end);
         Ops::err(kids, i, trl::L("未识别为电表帧(645/698/DLMS/Modbus)"));
         add_group(parent, kids, trl::L("无法识别"), off, end, rel_base);
         return true;

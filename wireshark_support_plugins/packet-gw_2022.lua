@@ -1126,14 +1126,34 @@ function gw2022_app_spec.u8(c, off)
     return c.B[off] or 0
 end
 function gw2022_app_spec.fail(c, why) c.why = why; return false end
--- 追加节点,返回下标;范围截到 [off, min(off+len, lim))
-function gw2022_app_spec.add(list, c, name, value, off, len, lim)
+-- 应用层字段节点名的比特位/字节数标注(用户 2026-12-16;与 C++ common/app_field_size.h annotate 逐字同口径):
+-- 无字节映射 / 已带「[Nb]」「[NB]」「[N B]」⇒ 不变;变长字节串(var)、值为空的分组节点、声明长度 > 8 字节
+-- ⇒「[NB]」(N = 实际覆盖字节数);其余定长字段 ⇒「[Nb]」(N = 声明字节数 × 8)。
+-- 标注插在名中已有单位括号之前(「冻结时标 [BCD]」⇒「冻结时标 [48b] [BCD]」),否则追加在末尾。
+function gw2022_app_spec.size_annot(name, value, len, l, var)
+    if l == nil or l <= 0 or name:find("%[%d+ ?[bB]%]") then return name end
+    local sfx
+    if var or value == nil or value == "" or (len or 0) > 8 then sfx = string.format("[%dB]", l)
+    else sfx = string.format("[%db]", (len or 0) * 8) end
+    if name:sub(-1) == "]" then
+        local i = name:find(" [", 1, true)
+        if i then return name:sub(1, i - 1) .. " " .. sfx .. name:sub(i) end
+    end
+    return name .. " " .. sfx
+end
+-- 追加节点,返回下标;范围截到 [off, min(off+len, lim));节点名按 size_annot 加大小标注(var = 变长字节串)
+function gw2022_app_spec.add(list, c, name, value, off, len, lim, var)
     local e = (lim == nil or lim > c.n) and c.n or lim
     local l = math.min(len or 0, e - (off or 0))
     local n = { name = name, value = value, kids = {} }
     if off ~= nil and off >= 0 and l > 0 then n.off = off; n.len = l end
+    n.name = gw2022_app_spec.size_annot(name, value, len, n.len, var)
     list[#list + 1] = n
     return #list
+end
+-- 变长字节串节点(事件数据/转发数据/位图/ID 信息等):标注实际覆盖字节数「[NB]」(C++ gw2022_app_spec_addv)
+function gw2022_app_spec.addv(list, c, name, value, off, len, lim)
+    return gw2022_app_spec.add(list, c, name, value, off, len, lim, true)
 end
 function gw2022_app_spec.grp(list, name)
     list[#list + 1] = { name = name, value = "", kids = {} }
@@ -1199,7 +1219,7 @@ end
 function gw2022_app_spec.tail(list, c, name, off, lim)
     local e = (lim == nil or lim > c.n) and c.n or lim
     if off < 0 or off >= e then return nil end
-    return gw2022_app_spec.add(list, c, name, gw2022_app_spec.hex(c, off, e - off), off, e - off, e)
+    return gw2022_app_spec.add(list, c, name, gw2022_app_spec.hex(c, off, e - off), off, e - off, e, true)
 end
 function gw2022_app_spec.unparsed() return T("未解析数据", "Unparsed Data") end
 function gw2022_app_spec.extra_name() return T("多余字节", "Extra Bytes") end
@@ -1315,7 +1335,7 @@ function gw2022_app_spec.body(out, c, il, ip, proto, name, off, declared)
     if declared ~= avail then A.err(out, il, A.dlen_why(declared, avail)) end
     if declared > avail then A.tail(out, c, name, off); return end
     if declared > 0 then
-        local id = A.add(out, c, name, A.hex(c, off, declared), off, declared)
+        local id = A.addv(out, c, name, A.hex(c, off, declared), off, declared)
         if ip then
             local kids = {}
             A.fwd(kids, out, ip, c, proto, off, off + declared)
@@ -1468,11 +1488,11 @@ function gw2022_app_spec.event(out, c)
                 local start = A.bits(c, 13, 0, 16)
                 A.add(g, c, T("发生事件站点起始TEI", "Event Start TEI"), A.num(start), 13, 2, lim)
                 if dlen > 3 then
-                    local ib = A.add(g, c, T("发生事件的节点位图", "Event Node Bitmap"), A.hex(c, 15, dlen - 3), 15, dlen - 3, lim)
+                    local ib = A.addv(g, c, T("发生事件的节点位图", "Event Node Bitmap"), A.hex(c, 15, dlen - 3), 15, dlen - 3, lim)
                     local bm = {}
                     for i = 0, (dlen - 3) * 8 - 1 do
                         if A.bits(c, 15 + math.floor(i / 8), i % 8, 1) == 1 then
-                            A.add(bm, c, string.format("TEI %d", start + i),
+                            A.add(bm, c, string.format("TEI %d [1b]", start + i),
                                 string.format(T("在位图(第%d字节)", "In Bitmap (Byte %d)"), math.floor(i / 8)), 15 + math.floor(i / 8), 1, lim)
                         end
                     end
@@ -1494,7 +1514,7 @@ function gw2022_app_spec.event(out, c)
                 else
                     for i = 0, cnt - 1 do
                         local off = 15 + 7 * i
-                        local m = A.grp(g, string.format(T("电表[%d]", "Meter[%d]"), i + 1))
+                        local m = A.grp(g, string.format(T("电表[%d]", "Meter[%d]"), i + 1) .. " [7B]")
                         local mk = {}
                         A.add(mk, c, T("电表地址", "Meter Address"), A.mac(c, off), off, 6, lim)
                         A.add(mk, c, T("带电状态", "Power State"),
@@ -1524,7 +1544,8 @@ function gw2022_app_spec.event(out, c)
                 A.tail(g, c, A.extra_name(), 21, lim)
             end
         end
-        local ig = A.grp(out, T("事件数据", "Event Data"))
+        -- 事件数据为纯分组(无字节映射),名后标注数据域实际字节数(C++ 同,用户 2026-12-16)
+        local ig = A.grp(out, T("事件数据", "Event Data") .. string.format(" [%dB]", dlen))
         out[ig].kids = g
     end
     if dlen < avail then A.tail(out, c, A.extra_name(), lim) end
@@ -1689,7 +1710,7 @@ function gw2022_app_spec.upg_status(out, c, tei_dir)
     -- 表45(查询站点升级状态上行)/ §5.9.2.4.5:位图从第 0 比特起按有效块数计,字节数 = ⌈有效块数/8⌉
     local bm = math.floor((n + 7) / 8)
     if not A.count(out, c, ic, n, 12, bm, T("位图", "Bitmap")) then return true end
-    if bm > 0 then A.add(out, c, T("位图", "Bitmap"), A.hex(c, 12, bm), 12, bm) end
+    if bm > 0 then A.addv(out, c, T("位图", "Bitmap"), A.hex(c, 12, bm), 12, bm) end
     A.tail(out, c, A.extra_name(), 12 + bm)
     return true
 end
@@ -1792,7 +1813,7 @@ function gw2022_app_spec.upg_info(out, c)
             v = A.hex(c, d, len)   -- 保留元素:原文
         end
         if len > 0 then
-            local iv = A.add(k, c, T("元素数据", "Element Data"), v, d, len)
+            local iv = A.addv(k, c, T("元素数据", "Element Data"), v, d, len)
             if bad_ver then A.err(k, iv, T("版本信息 BCD 编码非法", "Invalid BCD in Version Info")) end
         end
         out[g].kids = k
@@ -1845,7 +1866,7 @@ function gw2022_app_spec.seq(out, c, off, feature, si, dlen, need_before, phase)
     local A = gw2022_app_spec
     local sname = string.format(T("台区特征信息序列%d", "Feature Sequence %d"), si)
     if off + 4 > c.n then
-        local i = A.add(out, c, sname, A.hex(c, off, c.n - off), off, c.n - off)
+        local i = A.addv(out, c, sname, A.hex(c, off, c.n - off), off, c.n - off)
         A.err(out, i, A.fmt("台区特征信息序列%d不足 4 字节", "Feature Sequence %d Shorter than 4 Bytes", si))
         return -1
     end
@@ -2063,7 +2084,7 @@ function gw2022_app_spec.query_id(out, c)
         return true
     end
     if idt == 1 and n == 24 then
-        local g = A.add(out, c, T("ID信息", "ID Info"), A.hex(c, 5, n), 5, n)
+        local g = A.addv(out, c, T("ID信息", "ID Info"), A.hex(c, 5, n), 5, n)
         local k = {}
         A.add(k, c, T("固定值(字节1-3)", "Fixed Value (Bytes 1-3)"), A.hex(c, 5, 3), 5, 3)
         A.add(k, c, T("固定值(字节4-6，中国电力科学研究院)", "Fixed Value (Bytes 4-6, CEPRI)"), A.hex(c, 8, 3), 8, 3)
@@ -2075,7 +2096,7 @@ function gw2022_app_spec.query_id(out, c)
         A.add(k, c, T("校验码", "Check Code"), A.hex(c, 21, 8), 21, 8)
         out[g].kids = k
     elseif n > 0 then
-        A.add(out, c, T("ID信息", "ID Info"), A.hex(c, 5, n), 5, n)
+        A.addv(out, c, T("ID信息", "ID Info"), A.hex(c, 5, n), 5, n)
     end
     A.add(out, c, T("设备类型", "Device Type"), A.enum(A.u8(c, 5 + n), {
         [1] = T("抄控器", "Collector"), [2] = T("终端本地通信单元", "Terminal Local Communication Unit"),
@@ -2125,6 +2146,23 @@ function gw2022_app_spec.hdc20_f(list, name, value, off, len)
     if off ~= nil then n.off = off; n.len = len end
     list[#list + 1] = n
     return n
+end
+-- 变长字节串原值节点(转发数据/数据内容/DATA/数据项N数据等):构造时即标「[NB]」(C++ 构造处 annotate var 同)
+function gw2022_app_spec.hdc20_fv(list, name, value, off, len)
+    local n = gw2022_app_spec.hdc20_f(list, name, value, off, len)
+    if off ~= nil then n.name = gw2022_app_spec.size_annot(name, value, len, len, true) end
+    return n
+end
+-- 建完后统一补比特位/字节数标注(C++ app_field_size::annotate_tree 同口径):有范围(off ≥ 0)、名不以「(」开头、
+-- 非载荷原文「Payload」「EventPacket Payload」的节点
+function gw2022_app_spec.size_tree(nodes)
+    for _, nd in ipairs(nodes) do
+        if nd.off ~= nil and nd.off >= 0 and nd.name:sub(1, 1) ~= "(" and nd.name ~= "Payload"
+            and nd.name ~= "EventPacket Payload" then
+            nd.name = gw2022_app_spec.size_annot(nd.name, nd.value, nd.len, nd.len, false)
+        end
+        gw2022_app_spec.size_tree(nd.kids)
+    end
 end
 function gw2022_app_spec.hdc20_g(list, name)
     local n = { name = name, value = "", kids = {} }
@@ -2256,7 +2294,7 @@ function gw2022_app_spec.hdc20_meter_b0(mg, c, off)
 end
 function gw2022_app_spec.hdc20_compressed(out, c, comp)
     local A = gw2022_app_spec
-    A.hdc20_f(out, T("电表响应数据(压缩)", "Meter Response Data (Compressed)"),
+    A.hdc20_fv(out, T("电表响应数据(压缩)", "Meter Response Data (Compressed)"),
         A.hex(c, 14, c.n - 14) .. " - " .. (comp == 1 and T("LZ4算法", "LZ4 Algorithm") or T("LZMA", "LZMA")), 14, c.n - 14)
 end
 
@@ -2276,7 +2314,7 @@ function gw2022_app_spec.hdc20_0005(out, c)
     A.hdc20_f(out, lname, A.num(dlen), 2, 2)
     A.hdc20_f(out, T("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 4, 0, 16)), 4, 2)
     local avail = math.min(dlen, c.n - 6)
-    A.hdc20_f(out, T("转发数据", "Forward Data"), A.hex(c, 6, avail), 6, avail)
+    A.hdc20_fv(out, T("转发数据", "Forward Data"), A.hex(c, 6, avail), 6, avail)
     if dlen > avail then
         A.hdc20_trunc(out, 6 + dlen, c.n)
     elseif dlen < c.n - 6 then
@@ -2380,7 +2418,7 @@ function gw2022_app_spec.hdc20_00e3(out, c)
     local dn = T("数据长度 [16b]", "Data Length [16b]")
     A.hdc20_f(out, dn, A.num(dlen), 21, 2)
     local avail = math.min(dlen, c.n - 23)
-    A.hdc20_f(out, T("数据内容", "Data Content"), A.hex(c, 23, avail), 23, avail)
+    A.hdc20_fv(out, T("数据内容", "Data Content"), A.hex(c, 23, avail), 23, avail)
     if dlen > avail then
         A.hdc20_trunc(out, 23 + dlen, c.n)
     elseif dlen < c.n - 23 then
@@ -2406,7 +2444,7 @@ function gw2022_app_spec.hdc20_00e5(out, c)
         A.hdc20_f(ag, T("目的地址", "Destination Address"), A.mac(c, off), off, 6)
         A.hdc20_f(ag, T("长度L [16b]", "Length L [16b]"), A.num(L), off + 6, 2)
         if off + 8 + L <= c.n then
-            A.hdc20_f(ag, T("DATA", "DATA"), A.hex(c, off + 8, L), off + 8, L)
+            A.hdc20_fv(ag, T("DATA", "DATA"), A.hex(c, off + 8, L), off + 8, L)
         else
             A.hdc20_trunc(ag, off + 8 + L, c.n)
         end
@@ -2429,7 +2467,7 @@ function gw2022_app_spec.temp_threshold(out, c)
     if h == 0 then A.tail(out, c, A.unparsed(), 2); return true end
     local name = T("报警门限值 [BCD XXX.X ℃]", "Alarm Threshold [BCD XXX.X ℃]")
     if c.n < 4 then
-        local i = A.add(out, c, name, A.hex(c, 2, c.n - 2), 2, c.n - 2)
+        local i = A.addv(out, c, name, A.hex(c, 2, c.n - 2), 2, c.n - 2)
         A.err(out, i, A.fmt("载荷长度 %d 字节，按规约应为 %d 字节", "Payload Is %d Bytes, Spec Requires %d Bytes", c.n, 4))
         return true
     end
@@ -2562,7 +2600,7 @@ function gw2022_app_spec.hdc20_00e7(out, c)
                                 local il = A.u8(c, off)
                                 if off + 1 + il <= c.n then
                                     A.hdc20_f(tg, string.format(T("数据项%d长度", "Data Item %d Length"), 1), A.num(il), off, 1)
-                                    A.hdc20_f(tg, string.format(T("数据项%d数据", "Data Item %d Data"), 1), A.hex(c, off + 1, il), off + 1, il)
+                                    A.hdc20_fv(tg, string.format(T("数据项%d数据", "Data Item %d Data"), 1), A.hex(c, off + 1, il), off + 1, il)
                                     off = off + 1 + il
                                 else
                                     A.hdc20_trunc(tg, off + 1 + il, c.n)
@@ -2575,12 +2613,12 @@ function gw2022_app_spec.hdc20_00e7(out, c)
                 local rem_trunc_meter = (tc == 0 and c.n - off < 8)
                 if not trunc and tc == 0 and off < c.n and not rem_trunc_meter then
                     local pg = A.hdc20_f(out, T("电表[*]响应", "Meter [*] Response"), "", off, c.n - off)
-                    A.hdc20_f(pg.kids, T("电表[*]数据", "Meter [*] Data"), A.hex(c, off, c.n - off), off, c.n - off)
+                    A.hdc20_fv(pg.kids, T("电表[*]数据", "Meter [*] Data"), A.hex(c, off, c.n - off), off, c.n - off)
                     off = c.n
                 end
                 if not trunc and off < c.n and not rem_trunc_meter then
                     local pg = A.hdc20_f(mg, T("任务[*]响应", "Task [*] Response"), "", off, c.n - off)
-                    A.hdc20_f(pg.kids, T("数据项[*]数据", "Data Item [*] Data"), A.hex(c, off, c.n - off), off, c.n - off)
+                    A.hdc20_fv(pg.kids, T("数据项[*]数据", "Data Item [*] Data"), A.hex(c, off, c.n - off), off, c.n - off)
                     off = c.n
                 end
                 if trunc then
@@ -2661,7 +2699,7 @@ function gw2022_app_spec.hdc20_00e8(out, c)
                     local il = A.u8(c, off)
                     A.hdc20_f(mg, string.format(T("数据项%d长度", "Data Item %d Length"), t + 1), A.num(il), off, 1)
                     if off + 1 + il <= c.n then
-                        A.hdc20_f(mg, string.format(T("数据项%d数据", "Data Item %d Data"), t + 1), A.hex(c, off + 1, il), off + 1, il)
+                        A.hdc20_fv(mg, string.format(T("数据项%d数据", "Data Item %d Data"), t + 1), A.hex(c, off + 1, il), off + 1, il)
                         off = off + 1 + il
                     else
                         A.hdc20_trunc(mg, off + 1 + il, c.n)
@@ -2700,6 +2738,7 @@ end
 function gw2022_app_spec.hdc20(B, n, bid)
     local parsed, out, why = gw2022_app_spec.hdc20_raw(B, n, bid)
     gw2022_app_spec.hdc20_rsv_number(out)
+    gw2022_app_spec.size_tree(out)   -- 比特位/字节数标注(用户 2026-12-16;C++ annotate_tree 同口径)
     return parsed, out, why
 end
 function gw2022_app_spec.hdc20_raw(B, n, bid)

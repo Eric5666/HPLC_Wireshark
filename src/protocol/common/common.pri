@@ -12,6 +12,7 @@
 #   - meter_frame_tree.h 转发帧字段树模板(按各解析器节点助手实例化),header-only
 #   - nw_meter_frame.h   南网应用层内嵌电表帧:meter_frame 适配(节点助手 + 期望规约选择),nw_2021 与 nw_2026 共用
 #   - nw_app_sdu.h       南网应用层业务报文域:帧长/扩展域/透传业务数据单元,nw_2021 与 nw_2026 共用
+#   - app_field_size.h   应用层字段树节点名的比特位/字节数标注规则,国网/南网应用层与内嵌电表帧共用
 
 HEADERS += \
     $$PWD/protocolvariant.h \
@@ -26,6 +27,7 @@ HEADERS += \
     $$PWD/meter_frame.h \
     $$PWD/meter_frame_tree.h \
     $$PWD/nw_meter_frame.h \
-    $$PWD/nw_app_sdu.h
+    $$PWD/nw_app_sdu.h \
+    $$PWD/app_field_size.h
 
 INCLUDEPATH += $$PWD

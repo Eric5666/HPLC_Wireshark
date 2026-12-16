@@ -399,7 +399,7 @@ for _, v in ipairs(vecs) do
             if len > 0 and npay ~= 1 then okh = false; whyh = whyh or ("app.payload " .. npay .. " 条") end
             local vcrc = nil
             for _, nd in ipairs(nodes) do
-                if nd.name == "CRC16校验 [MODBUS]" or nd.name == "CRC16 Check [MODBUS]" then vcrc = nd.value end
+                if nd.name == "CRC16校验 [16b] [MODBUS]" or nd.name == "CRC16 Check [16b] [MODBUS]" then vcrc = nd.value end
             end
             if vcrc ~= nil then
                 if hcrc ~= tonumber(vcrc:match("^0x(%x+)") or "", 16) or hcrc_ok ~= (vcrc:sub(-3) == " OK") then

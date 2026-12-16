@@ -73,6 +73,7 @@ function M.new(ctx)
     -- 保留字段:非 0 告警(与 C++ nw_app_sdu.h warn_reserved 同口径)
     local function add_rsv(du, tvb, off, len, text)
         local it = du:add(f.app_fwd_rsv, tvb(off, len), text)
+        it:set_text(string.format("%s [%db]: %s", T("保留", "Reserved"), len * 8, text))   -- 比特位标注(用户 2026-12-16)
         local nz = false
         for i = 0, len - 1 do if u8t(tvb, off + i) ~= 0 then nz = true end end
         if nz then warn(it, "不符:保留位应为 0", "Mismatch: reserved bits should be 0") end
@@ -92,13 +93,32 @@ function M.new(ctx)
         if off < 0 or off >= c.n then return 0 end
         return c.tvb(off, 1):uint()
     end
-    function A.add(list, c, name, value, off, len, lim)
+    -- 节点名的比特位/字节数标注(用户 2026-12-16;与 C++ common/app_field_size.h annotate 逐字同口径):
+    -- 无字节映射 / 已带「[Nb]」「[NB]」「[N B]」⇒ 不变;变长字节串(var)、值为空的分组节点、声明长度 > 8 字节
+    -- ⇒「[NB]」(N = 实际覆盖字节数);其余定长字段 ⇒「[Nb]」(N = 声明字节数 × 8);插在已有单位括号之前
+    function A.size_annot(name, value, len, l, var)
+        if l == nil or l <= 0 or name:find("%[%d+ ?[bB]%]") then return name end
+        local sfx
+        if var or value == nil or value == "" or (len or 0) > 8 then sfx = string.format("[%dB]", l)
+        else sfx = string.format("[%db]", (len or 0) * 8) end
+        if name:sub(-1) == "]" then
+            local i = name:find(" [", 1, true)
+            if i then return name:sub(1, i - 1) .. " " .. sfx .. name:sub(i) end
+        end
+        return name .. " " .. sfx
+    end
+    function A.add(list, c, name, value, off, len, lim, var)
         local e = (lim == nil or lim > c.n) and c.n or lim
         local l = math.min(len or 0, e - (off or 0))
         local n = { name = name, value = value, kids = {} }
         if off ~= nil and off >= 0 and l > 0 then n.off = off; n.len = l end
+        n.name = A.size_annot(name, value, len, n.len, var)
         list[#list + 1] = n
         return #list
+    end
+    -- 变长字节串节点(数据域/APDU/信息域/校验结果/转发数据等,C++ Ops::addv):名标「[NB]」
+    function A.addv(list, c, name, value, off, len, lim)
+        return A.add(list, c, name, value, off, len, lim, true)
     end
     function A.err(list, i, why)
         local n = i and list[i]
@@ -125,7 +145,7 @@ function M.new(ctx)
     function A.tail(list, c, name, off, lim)
         local e = (lim == nil or lim > c.n) and c.n or lim
         if off < 0 or off >= e then return nil end
-        return A.add(list, c, name, A.hex(c, off, e - off), off, e - off, e)
+        return A.add(list, c, name, A.hex(c, off, e - off), off, e - off, e, true)
     end
     function A.unparsed() return T("未解析数据", "Unparsed Data") end
     function A.extra_name() return T("多余字节", "Extra Bytes") end
@@ -198,7 +218,7 @@ function M.new(ctx)
         end
         if want == MF.NONE or #kids == 0 then
             kids = {}
-            local i = A.add(kids, c, T("转发数据", "Forward Data"), A.hex(c, off, endp - off), off, endp - off, endp)
+            local i = A.addv(kids, c, T("转发数据", "Forward Data"), A.hex(c, off, endp - off), off, endp - off, endp)
             A.err(kids, i, T("未识别为电表帧(645/698/DLMS/Modbus)", "Not a Meter Frame (645/698/DLMS/Modbus)"))
             add_group(tree, tvb, off, endp, T("无法识别", "Not Recognized"), kids, c, problems)
             return true
@@ -246,6 +266,7 @@ function M.new(ctx)
             du:add(f.app_reader_pt, tvb(r, 1), string.format("0x%02X", u8t(tvb, r)))
             du:add(f.app_reader_start, tvb(r + 1, 1), string.format("%d", band(b1, 0x01)))
             local rit = du:add(f.app_fwd_rsv, tvb(r + 1, 1), string.format("0x%02X", band(b1, 0xFE)))
+            rit:set_text(string.format("%s [7b]: 0x%02X", T("保留", "Reserved"), band(b1, 0xFE)))
             if band(b1, 0xFE) ~= 0 then warn(rit, "不符:保留位应为 0", "Mismatch: reserved bits should be 0") end
             local baud = 0
             for i = 0, 3 do baud = baud + u8t(tvb, r + 2 + i) * 2 ^ (8 * i) end

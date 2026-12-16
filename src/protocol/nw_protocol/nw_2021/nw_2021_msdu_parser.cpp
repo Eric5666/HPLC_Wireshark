@@ -1169,7 +1169,8 @@ static void parse_power_on_off(MsduInfo& out, const QByteArray& app, int rel_bas
             out.topo_extra_events.append(ev);
         }
     };
-    MsduFieldNode& pg = group(out.tree, QStringLiteral("Power On/Off Event"));
+    // 名后标注事件体字节数(用户 2026-12-16:应用层字段补大小标注,南网分组口径「[N B]」)
+    MsduFieldNode& pg = group(out.tree, QStringLiteral("Power On/Off Event [%1 B]").arg(body.size()));
     pg.rel_start = rel_base + 12; pg.rel_len = body.size();
     if (ev_type == 1) {
         // 位图方式(表340):起始 TEI + 节点位图
@@ -1187,7 +1188,7 @@ static void parse_power_on_off(MsduInfo& out, const QByteArray& app, int rel_bas
                 const quint16 tei = (quint16)(start_tei + 8 * i + j);
                 if (!tei || tei > 4095) continue;   // TEI 0=广播/保留,12-bit 上限 4095
                 MsduFieldNode bn;
-                bn.name = trl::L("断电 TEI=%1").arg(tei);
+                bn.name = trl::L("断电 TEI=%1").arg(tei) + QStringLiteral(" [1b]");
                 bn.value = trl::L("在位图(第%1字节)").arg(i);
                 bn.rel_start = rel_base + 12 + 3 + i; bn.rel_len = 1;
                 pg.children.append(bn);
@@ -1216,7 +1217,7 @@ static void parse_power_on_off(MsduInfo& out, const QByteArray& app, int rel_bas
         if (off + 7 > body.size()) break;   // 尾部截断:只解完整的表项
         const quint64 meter_mac = get_bits(body, off, 0, 48);
         const quint8 power_state = (quint8)get_bits(body, off + 6, 0, 8);
-        MsduFieldNode& mg = group(pg.children, QStringLiteral("Meter[%1]").arg(i));
+        MsduFieldNode& mg = group(pg.children, QStringLiteral("Meter[%1] [7 B]").arg(i));
         mg.rel_start = rel_base + 12 + off; mg.rel_len = 7;
         add_fields(mg.children, body, off, kPowerEventMeterSpec, kPowerEventMeterSpecN,
                    rel_base + 12);

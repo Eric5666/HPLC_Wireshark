@@ -243,7 +243,7 @@ int main(int argc, char** argv) {
             check(v.tag + QStringLiteral(" 无标红节点"), nerr == 0);
             check(v.tag + QStringLiteral(" 首节点为协议版本号或协议类型"),
                   !body.isEmpty() && (body[0].name == QStringLiteral("协议版本号 [6b]")
-                                      || body[0].name == QStringLiteral("协议类型")));
+                                      || body[0].name == QStringLiteral("协议类型 [8b]")));
         } else if (v.tag.startsWith(QStringLiteral("bad:"))) {
             check(v.tag + QStringLiteral(" 不整体回退(局部 hex)"), !body.isEmpty() && !fallback);
             check(v.tag + QStringLiteral(" 至少一个标红节点"), nerr > 0);

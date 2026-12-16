@@ -535,7 +535,7 @@ local IA_DIR = {"方向位 [1b]", "Direction Bit [1b]"}
 local IA_ACK = {"确认位 [1b]", "Confirm Bit [1b]"}
 local IA_COMP = {"数据压缩标志 [3b]", "Data Compression Flag [3b]"}
 local IA_UPFMT = {"上行报文格式", "Uplink Format"}
-local IA_CRC = {"CRC16校验 [MODBUS]", "CRC16 Check [MODBUS]"}
+local IA_CRC = {"CRC16校验 [16b] [MODBUS]", "CRC16 Check [16b] [MODBUS]"}
 local IA_VER = {"协议版本号 [6b]", "Protocol Version [6b]"}
 local function ia_match(text, names)
     for _, nm in ipairs(names) do
@@ -1228,7 +1228,7 @@ do
     check("A13 0x00E6 下行 无上行格式", #field_vals(rec, "gw_2026.app.up_fmt"), 0)
     check_txt("A13 0x00E6 下行 RSV0 [4b]=0", field_append(rec, "gw_2026.app.spec_item", 3), {"RSV0 [4b]: 0"})
     check_txt("A13 0x00E6 下行 报警门限值 85.0 ℃", field_append(rec, "gw_2026.app.spec_item", 4),
-        {"报警门限值 [BCD XXX.X ℃]: 85.0 ℃", "Alarm Threshold [BCD XXX.X ℃]: 85.0 ℃"})
+        {"报警门限值 [16b] [BCD XXX.X ℃]: 85.0 ℃", "Alarm Threshold [16b] [BCD XXX.X ℃]: 85.0 ℃"})
     check("A13 0x00E6 下行 头长=2 无异常", field_append(rec, "gw_2026.app.hdr_len") == nil, true)
     check("A13 0x00E6 下行 无标红", spec_errs(rec), 0)
 end
@@ -1967,7 +1967,7 @@ do
     end
     rec = run_dissector(dissector_fn, build_app_sof(0x00E6, {0x81, 0x00, 0x00, 0x01}))
     check_txt("A20 0x00E6 下行载荷 4B 门限值 10.0 ℃", field_append(rec, "gw_2026.app.spec_item", 4),
-        {"报警门限值 [BCD XXX.X ℃]: 10.0 ℃", "Alarm Threshold [BCD XXX.X ℃]: 10.0 ℃"})
+        {"报警门限值 [16b] [BCD XXX.X ℃]: 10.0 ℃", "Alarm Threshold [16b] [BCD XXX.X ℃]: 10.0 ℃"})
     check("A20 0x00E6 下行载荷 4B 无标红", spec_errs(rec), 0)
 end
 
