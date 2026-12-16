@@ -593,6 +593,20 @@ void PluginManager::handle_message(const QString& plugin_id,
         // 解析错误不禁用插件,仅记录(可日志)
         break;
     }
+    case plugin_ipc::MsgType::PluginMessage: {
+        // 插件间通讯:host 插件发出,主进程总线按目标名中转。from 不信
+        // 线上自报,按本运行时清单名覆写(防插件冒充他人;诚实 host 本
+        // 就填自己的清单名,行为不变)。载荷损坏丢弃 + 告警。
+        QString from, to, topic; QByteArray mp;
+        ds >> from >> to >> topic >> mp;
+        if (ds.status() != QDataStream::Ok) {
+            qWarning() << "PluginManager: dropping malformed PluginMessage from"
+                       << plugin_id;
+            break;
+        }
+        route_plugin_message(rt->manifest.name, to, topic, mp);
+        break;
+    }
     case plugin_ipc::MsgType::RequestRedraw: {
         // 插件主动请求重绘:通知所有注册的视图(GUI 对象,只能在 GUI 线程)
         for (PluginGraphicsView* v : m_graphics_views.value(plugin_id))
@@ -711,6 +725,46 @@ void PluginManager::reset_dissectors() {
         post_message(rt, static_cast<quint8>(plugin_ipc::MsgType::ResetDissector),
                      QByteArray());
     }
+}
+
+void PluginManager::route_plugin_message(const QString& from,
+                                         const QString& to,
+                                         const QString& topic,
+                                         const QByteArray& payload) {
+    emit plugin_message_received(from, to, topic, payload);
+    // host→host 直投:目标是另一个 host 插件时在本层转发(无需绕 UI 层;
+    // 进程内同名实例由 MainWindow 经信号补投,按名广播语义)。自寻址
+    // 不直投(信号仍发,进程内同名实例照常收到)。
+    if (!to.isEmpty() && to != from)
+        send_plugin_message(to, from, topic, payload);
+}
+
+bool PluginManager::send_plugin_message(const QString& to_name,
+                                        const QString& from_name,
+                                        const QString& topic,
+                                        const QByteArray& payload) {
+    QList<PluginRuntime*> runtimes;
+    {
+        QReadLocker rl(&m_plugins_lock);
+        runtimes = m_plugins.values();
+    }
+    for (PluginRuntime* rt : runtimes) {
+        if (rt->manifest.name != to_name) continue;
+        if (!rt->ready.load() || rt->disabled.load() || rt->retired.load() ||
+            !rt->connected.load())
+            return false;  // 目标未就绪:静默丢弃(arch 语义)
+        QByteArray body;
+        QDataStream o(&body, QIODevice::WriteOnly);
+        o.setVersion(plugin_ipc::kStreamVersion);
+        o << from_name << to_name << topic << payload;
+        // 排队到 IPC 线程写出,不阻塞调用方;总线不算活动,不调
+        // touch_activity。arch 的 tryLock+直写在 ipc 传输下不需要:
+        // post_message 本就排队,目标忙也不会停转调用方。
+        post_message(rt, static_cast<quint8>(plugin_ipc::MsgType::PluginMessage),
+                     body);
+        return true;
+    }
+    return false;  // 目标不存在:静默丢弃
 }
 
 quint64 PluginManager::begin_request(PluginRuntime* rt) {

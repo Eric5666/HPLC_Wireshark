@@ -219,6 +219,11 @@ bool JsBackend::initialize(const PluginManifest& m, QString* err) {
     m_host_helper->env_cb = [this](const QString& name) {
         return plugin_env_value(name, m_plugin_dir, m_ui_english, m_ui_dark);
     };
+    m_host_helper->bus_send_cb = [this](const QString& to,
+                                        const QString& topic,
+                                        const QByteArray& payload) {
+        if (m_bus_send_cb) m_bus_send_cb(to, topic, payload);
+    };
     m_host_helper->table_cb = [this](const QString& title,
                                      const QStringList& cols,
                                      const QList<QStringList>& rows) {
@@ -761,4 +766,18 @@ void JsBackend::on_parser_activated(bool active) {
     QString err;
     if (!check_error(r, &err, QStringLiteral("on_parser_activated")))
         qWarning() << "JsBackend::on_parser_activated:" << err;
+}
+
+void JsBackend::on_plugin_message(const QString& from, const QString& topic,
+                                  const QByteArray& payload) {
+    CallGuard guard(m_watchdog);  // M10:超时打断死循环
+    const QJSValue fn =
+        m_engine.globalObject().property(QStringLiteral("on_plugin_message"));
+    if (!fn.isCallable()) return;  // 脚本未定义回调:静默忽略
+    const QJSValue r = fn.call(QJSValueList{
+        QJSValue(from), QJSValue(topic),
+        QJSValue(QString::fromUtf8(payload))});
+    QString err;
+    if (!check_error(r, &err, QStringLiteral("on_plugin_message")))
+        qWarning() << "JsBackend::on_plugin_message:" << err;
 }

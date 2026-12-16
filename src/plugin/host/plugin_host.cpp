@@ -71,6 +71,17 @@ bool PluginHost::start(QString* err) {
     m_backend->set_redraw_callback([self]() {
         self->send_message(plugin_ipc::MsgType::RequestRedraw, QByteArray());
     });
+    // 插件间通讯:插件发出 → PluginMessage 给主进程总线中转
+    // (from 填自己的清单名;manager 侧还会按运行时清单名覆写)
+    m_backend->set_bus_send_callback(
+        [self](const QString& to, const QString& topic,
+               const QByteArray& payload) {
+            QByteArray p;
+            QDataStream ds(&p, QIODevice::WriteOnly);
+            ds.setVersion(plugin_ipc::kStreamVersion);
+            ds << self->m_manifest.name << to << topic << payload;
+            self->send_message(plugin_ipc::MsgType::PluginMessage, p);
+        });
     // 后端协议 id 须与清单一致
     if (m_backend->protocol_id() != m_manifest.protocol_id) {
         *err = QStringLiteral("protocolId mismatch: manifest=%1 backend=%2")
@@ -192,6 +203,21 @@ void PluginHost::handle_message(plugin_ipc::MsgType t, QDataStream& ds,
             guard_backend("on_dissect_reset",
                           [&] { m_backend->on_dissect_reset(); });
         break;
+    case plugin_ipc::MsgType::PluginMessage: {
+        // 总线投递:主进程中转来的其他插件消息。载荷损坏丢弃 + 告警;
+        // 后端回调异常经 guard_backend 隔离(A-10),不杀 host。
+        QString from, to, topic; QByteArray mp;
+        ds >> from >> to >> topic >> mp;
+        if (ds.status() != QDataStream::Ok) {
+            qWarning() << "PluginHost: dropping malformed PluginMessage";
+            break;
+        }
+        if (m_hello_done && m_backend)
+            guard_backend("on_plugin_message", [&] {
+                m_backend->on_plugin_message(from, topic, mp);
+            });
+        break;
+    }
     case plugin_ipc::MsgType::HelloAck: {
         bool ok = false; QString reason;
         ds >> ok >> reason;

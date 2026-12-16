@@ -223,6 +223,17 @@ public:
     ///          状态;未实现 on_dissect_reset 的插件静默忽略)。
     void reset_dissectors();
 
+    // ---- 插件间通讯(最小总线,arch c52ed850 移植) ----
+    /// @brief 向指定 host 插件投递一条总线消息(按插件名寻址,任意线程
+    ///        调用,不阻塞)
+    /// @details 目标是 ready && !disabled && !retired && connected 的
+    ///          运行时才经 post_message 排队发出;同名多运行时取先到
+    ///          的一个(arch 语义)。总线不算解析活动,不调
+    ///          touch_activity。
+    /// @return true = 已排队发出;false = 目标不存在/未就绪(静默丢弃)
+    bool send_plugin_message(const QString& to_name, const QString& from_name,
+                             const QString& topic, const QByteArray& payload);
+
     // ---- 图形(Phase3) ----
     /// @brief 插件是否有图形能力
     bool has_graphics(const QString& protocol_id) const;
@@ -260,6 +271,12 @@ public:
 signals:
     /// @brief 插件状态变化(崩溃/禁用/就绪),UI 可据此提示
     void plugin_status_changed(const QString& plugin_id, const QString& status);
+    /// @brief 收到某 host 插件发往其他插件的总线消息(主进程中转;
+    ///        MainWindow 据此补投进程内引擎实例,host→host 直投已由
+    ///        route_plugin_message 在 manager 内完成)
+    void plugin_message_received(const QString& from, const QString& to,
+                                 const QString& topic,
+                                 const QByteArray& payload);
 
 private:
     explicit PluginManager(QObject* parent = nullptr);
@@ -287,6 +304,13 @@ private:
     void shutdown_runtime(PluginRuntime* rt);
     /// @brief 非响应消息处理(GUI 线程;frame 含类型字节)
     void handle_message(const QString& plugin_id, const QByteArray& frame);
+    /// @brief 总线路由:信号广播 + host→host 直投(to 非空且 != from)。
+    ///        handle_message 在 GUI 线程且不持锁,直投经 post_message
+    ///        排队到 IPC 线程,无 arch 的锁耦合(arch 须排队到主线程
+    ///        防请求等待循环持源 runtime 锁时同步拿目标锁自锁),故
+    ///        不再多加一跳排队。
+    void route_plugin_message(const QString& from, const QString& to,
+                              const QString& topic, const QByteArray& payload);
     /// @brief 直接写 socket(仅 IPC 线程)
     void send_message(PluginRuntime* rt, quint8 type, const QByteArray& payload);
     /// @brief 任意线程发消息:排队到 IPC 线程写 socket(已在 IPC 线程则直接写)

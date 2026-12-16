@@ -30,6 +30,10 @@
 /// 主界面控制(Phase4):
 ///   host.jumpToFrame(frameIndex)  -- 主帧列表定位到指定帧(选中+居中)
 /// 主界面 → 插件通知:
+///   host.sendPluginMessage(toName, topic, text)  -- 插件间通讯:按插件
+///     名发消息(主进程总线中转,目标不存在静默丢弃)
+///   on_plugin_message(from, topic, text)  -- 收到其他插件的总线消息;
+///     未定义时静默忽略
 ///   on_dissect_reset()  -- A-9:新采集/回放/协议切换/导入重建时通知清
 ///     跨帧状态;未定义时静默忽略
 ///   on_frame_selected(frameIndex, forceHistory)  -- 主帧列表选中变化;
@@ -91,6 +95,10 @@ public:
     /// @brief A-9:调用脚本全局函数 on_dissect_reset()
     /// @details 函数未定义时静默忽略。须快速返回(通知,无回复)。
     void on_dissect_reset() override;
+    /// @brief 插件间通讯:调用脚本全局函数 on_plugin_message(from, topic, text)
+    /// @details 函数未定义时静默忽略。须快速返回(通知,无回复)。
+    void on_plugin_message(const QString& from, const QString& topic,
+                           const QByteArray& payload) override;
 
 private:
     /// @brief 在 lua_pcall 内执行 body(经 C 函数 protected_entry);body 中未被内层
@@ -108,6 +116,8 @@ private:
                            const plugin_ipc::MsduFeedMeta& meta);
     void on_parser_activated_impl(bool active);
     void on_dissect_reset_impl();
+    void on_plugin_message_impl(const QString& from, const QString& topic,
+                                const QByteArray& payload);
 
     /// @brief Lua fields 表(数组) → MsduFieldNode 树(递归)。表在栈顶
     bool convert_fields(QVector<MsduFieldNode>* out, QString* err, int depth = 0);

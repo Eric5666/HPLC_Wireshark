@@ -42,6 +42,10 @@
 ///   on_parser_activated(active)  // A-2:本插件的外置解析器成为/不再是
 ///     生效解析器时通知(仅 provides_windows 插件,选择应用时确定,不等
 ///     首帧);active=true 开自己的窗口,false 自己关窗;未定义时静默忽略
+///   host.sendPluginMessage(toName, topic, text)  // 插件间通讯:按插件
+///     名发消息(主进程总线中转,目标不存在静默丢弃)
+///   on_plugin_message(from, topic, text)  // 收到其他插件的总线消息;
+///     未定义时静默忽略
 ///   on_dissect_reset()  // A-9:新采集/回放/协议切换/导入重建时通知清
 ///     跨帧状态;未定义时静默忽略
 ///   on_msdu_info(msdu)  // A-1 feed:内置解析出完整 MSDU 时通知(仅订阅者,
@@ -95,8 +99,15 @@ public:
     std::function<QString(const QString&)> env_cb;
     std::function<void(const QString&, const QStringList&,
                        const QList<QStringList>&)> table_cb;
+    std::function<void(const QString&, const QString&, const QByteArray&)>
+        bus_send_cb;
 public slots:
     void jumpToFrame(double index) { if (jump_cb) jump_cb(static_cast<qint64>(index)); }
+    /// @brief 插件间通讯:host.sendPluginMessage(toName, topic, text)
+    void sendPluginMessage(const QString& to, const QString& topic,
+                           const QString& text) {
+        if (bus_send_cb) bus_send_cb(to, topic, text.toUtf8());
+    }
     QVariant getSetting(const QString& key, const QVariant& defaultValue = QVariant()) {
         if (setting_cb) return setting_cb(key, defaultValue);
         return defaultValue;
@@ -192,6 +203,10 @@ public:
     /// @brief A-9:调用脚本全局函数 on_dissect_reset()
     /// @details 函数未定义时静默忽略;脚本异常记入调试输出。须快速返回。
     void on_dissect_reset() override;
+    /// @brief 插件间通讯:调用脚本全局函数 on_plugin_message(from, topic, text)
+    /// @details 函数未定义时静默忽略;脚本异常记入调试输出。须快速返回。
+    void on_plugin_message(const QString& from, const QString& topic,
+                           const QByteArray& payload) override;
 
 private:
     bool convert_fields(const QJSValue& js_fields, QVector<MsduFieldNode>* out,

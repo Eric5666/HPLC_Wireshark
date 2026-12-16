@@ -92,6 +92,13 @@ enum class MsgType : quint8 {
     GraphicsEventMsg = 52, ///< app→host: {seq:quint64, event:GraphicsEvent} 鼠标/滚轮/缩放
     EventAck = 53,       ///< host→app: {seq:quint64, needs_redraw:bool}
     RequestRedraw = 54,  ///< host→app: {} 插件主动请求重绘(如动画/数据更新)
+    /// @brief 插件间通讯(最小总线,arch c52ed850 同值):双向,
+    ///        {from:QString, to:QString, topic:QString, payload:QByteArray}
+    ///        QDataStream 载荷。寻址用插件名(plugin.json 的 name),
+    ///        topic 自定义,payload 不透明字节(约定 UTF-8 JSON,脚本侧
+    ///        为文本);主进程中转,目标不存在静默丢弃。host→app 的
+    ///        from 由 manager 按运行时清单名覆写,不信线上自报(防冒充)。
+    PluginMessage = 60,
 };
 
 /// @brief A-1 feed 条目的元信息(proto FrameMeta 的域内镜像)

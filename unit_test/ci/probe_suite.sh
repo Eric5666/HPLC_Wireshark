@@ -401,6 +401,13 @@ p_plugin_host_error_probe() {   # A-10:host 异常隔离,native 插件 parse 抛
     (cd "$d" && run host-error 120 ./host_error_probe) && OUT="$LOGD/host-error.out" \
         && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
 }
+p_plugin_plugin_bus_probe() {   # 插件间通讯总线(PluginMessage,arch 移植)manager 路由:按名投递/未知拒绝/from 覆写防冒充/自寻址不直投
+    build plugin/plugin-bus-probe || return 1
+    local d; d=$(rundir plugin-bus)
+    cp "$UT/plugin/plugin-bus-probe/build/plugin_bus_probe/plugin_bus_probe" "$d/" || return 1
+    (cd "$d" && run plugin-bus 120 ./plugin_bus_probe) && OUT="$LOGD/plugin-bus.out" \
+        && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
+}
 p_plugin_host_exit_uaf_probe() {   # 宿主退出/崩溃时 QProcess 在自身信号里被 delete(UAF),ASan+UBSan + 释放填充
     build plugin/host-exit-uaf-probe || return 1
     local d; d=$(rundir host-exit-uaf)

@@ -11,6 +11,7 @@
 #include "imsdufeedplugin.h"
 #include "iparseractivatedplugin.h"
 #include "idissectresetplugin.h"
+#include "ipluginbus.h"
 
 /// @brief native (C++) 插件后端
 class NativeBackend : public IPluginBackend {
@@ -31,6 +32,11 @@ public:
     void on_parser_activated(bool active) override;
     /// @brief A-9:转发给实现 IDissectResetPlugin 的插件实例;未实现则忽略
     void on_dissect_reset() override;
+    /// @brief 插件间通讯:注入总线发送函数给实现 IPluginBusAware 的实例
+    void set_bus_send_callback(BusSendCallback cb) override;
+    /// @brief 插件间通讯:转发给实现 IPluginBusAware 的插件实例;未实现则忽略
+    void on_plugin_message(const QString& from, const QString& topic,
+                           const QByteArray& payload) override;
 
     // ---- 图形(Phase3) ----
     bool has_graphics() const override;
@@ -48,6 +54,7 @@ private:
     IMsduFeedPlugin* m_feed = nullptr;          ///< 不拥有(可空,未实现 feed 接口)
     IParserActivatedPlugin* m_activated = nullptr;  ///< 不拥有(可空,未实现激活接口)
     IDissectResetPlugin* m_reset = nullptr;  ///< 不拥有(可空,未实现重置接口)
+    IPluginBusAware* m_bus_aware = nullptr;  ///< 不拥有(可空,未实现总线接口)
     IProtocolParser* m_parser = nullptr;        ///< 拥有(可空)
     QString m_protocol_id;
 };

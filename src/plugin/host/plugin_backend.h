@@ -132,10 +132,26 @@ public:
     using RedrawCallback = std::function<void()>;
     virtual void set_redraw_callback(RedrawCallback cb) { m_redraw_cb = cb; }
 
+    // ---- 插件间通讯(最小总线,arch c52ed850 移植) ----
+    /// @brief 插件发送总线消息的回调类型(宿主注入;插件经后端成员
+    ///        m_bus_send_cb 发,to=目标插件名)
+    using BusSendCallback = std::function<void(const QString& to,
+                                               const QString& topic,
+                                               const QByteArray& payload)>;
+    virtual void set_bus_send_callback(BusSendCallback cb) {
+        m_bus_send_cb = std::move(cb);
+    }
+    /// @brief 收到其他插件的总线消息(宿主投递;缺省忽略,脚本未定义
+    ///        on_plugin_message 时静默忽略)。通知,无回复:须快速返回。
+    virtual void on_plugin_message(const QString& /*from*/,
+                                   const QString& /*topic*/,
+                                   const QByteArray& /*payload*/) {}
+
 protected:
     RedrawCallback m_redraw_cb;  ///< 插件调此请求主进程重绘
     HostJumpCallback m_host_jump_cb;  ///< 插件请求主界面跳帧
     HostTableCallback m_host_table_cb;  ///< 插件请求主界面弹表格窗口
+    BusSendCallback m_bus_send_cb;  ///< 插件经此向总线发消息(宿主中转)
     bool m_ui_english = false;  ///< 界面语言是否为英文(宿主注入)
     bool m_ui_dark = true;  ///< 界面是否深色(宿主注入,缺省深色)
 };

@@ -35,6 +35,17 @@ bool NativeBackend::initialize(const PluginManifest& m, QString* err) {
     m_activated = qobject_cast<IParserActivatedPlugin*>(inst);
     // A-9 重置接口(可选:持有跨帧状态时实现,新采集/回放时清状态)
     m_reset = qobject_cast<IDissectResetPlugin*>(inst);
+    // 插件间通讯接口(可选:实现后宿主注入发送函数,消息经总线中转)
+    m_bus_aware = qobject_cast<IPluginBusAware*>(inst);
+    // 进程内引擎 reset_all 会 shutdown+initialize 同一后端:总线发送
+    // 函数须在重新 initialize 后补注入(首次注入在 set_bus_send_callback,
+    // 那时 m_bus_send_cb 尚空则跳过)。
+    if (m_bus_aware && m_bus_send_cb)
+        m_bus_aware->set_bus_sender(
+            [this](const QString& to, const QString& topic,
+                   const QByteArray& payload) {
+                if (m_bus_send_cb) m_bus_send_cb(to, topic, payload);
+            });
 
     if (!m_plugin && !m_graphics) {
         *err = QStringLiteral("implements neither IProtocolParserPlugin nor IGraphicsPlugin");
@@ -76,6 +87,7 @@ void NativeBackend::shutdown() {
     m_feed = nullptr;
     m_activated = nullptr;
     m_reset = nullptr;
+    m_bus_aware = nullptr;
     // 先删插件根实例再卸库:实例的虚表/回调驻留在 DLL 内,实例存活时
     // unload 即使成功也会留下悬空指针(渲染回调等会踩已卸载代码)。
     delete m_instance;
@@ -110,6 +122,22 @@ void NativeBackend::on_parser_activated(bool active) {
 
 void NativeBackend::on_dissect_reset() {
     if (m_reset) m_reset->dissect_reset();
+}
+
+void NativeBackend::set_bus_send_callback(BusSendCallback cb) {
+    IPluginBackend::set_bus_send_callback(cb);
+    if (m_bus_aware) {
+        m_bus_aware->set_bus_sender(
+            [this](const QString& to, const QString& topic,
+                   const QByteArray& payload) {
+                if (m_bus_send_cb) m_bus_send_cb(to, topic, payload);
+            });
+    }
+}
+
+void NativeBackend::on_plugin_message(const QString& from, const QString& topic,
+                                      const QByteArray& payload) {
+    if (m_bus_aware) m_bus_aware->on_plugin_message(from, topic, payload);
 }
 
 bool NativeBackend::has_graphics() const {

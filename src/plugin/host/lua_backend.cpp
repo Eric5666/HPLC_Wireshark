@@ -1033,6 +1033,22 @@ bool LuaBackend::initialize_impl(const PluginManifest& m, QString* err) {
         });
     }, 1);
     lua_setfield(m_lua, -2, "jumpToFrame");
+    // host.sendPluginMessage(toName, topic, text):插件间通讯
+    lua_pushlightuserdata(m_lua, self);
+    lua_pushcclosure(m_lua, [](lua_State* L) -> int {
+        return call_guarded(L, [&] {
+            auto* backend = static_cast<LuaBackend*>(lua_touserdata(L, lua_upvalueindex(1)));
+            const char* to = lua_tostring(L, 1);
+            const char* topic = lua_tostring(L, 2);
+            const char* text = lua_tostring(L, 3);
+            if (backend->m_bus_send_cb && to && topic && text)
+                backend->m_bus_send_cb(QString::fromUtf8(to),
+                                       QString::fromUtf8(topic),
+                                       QByteArray(text));
+            return 0;
+        });
+    }, 1);
+    lua_setfield(m_lua, -2, "sendPluginMessage");
     lua_pushlightuserdata(m_lua, self);
     lua_pushcclosure(m_lua, [](lua_State* L) -> int {
         return call_guarded(L, [&] {
@@ -1493,4 +1509,29 @@ void LuaBackend::on_dissect_reset() {
     QString err;
     if (!run_protected([&] { on_dissect_reset_impl(); }, &err))
         qWarning() << "LuaBackend::on_dissect_reset:" << err;
+}
+
+void LuaBackend::on_plugin_message_impl(const QString& from,
+                                        const QString& topic,
+                                        const QByteArray& payload) {
+    raw_getglobal(m_lua, "on_plugin_message");
+    if (!lua_isfunction(m_lua, -1)) {
+        lua_pop(m_lua, 1);
+        return;  // 脚本未定义回调:静默忽略
+    }
+    lua_pushstring(m_lua, from.toUtf8().constData());
+    lua_pushstring(m_lua, topic.toUtf8().constData());
+    lua_pushstring(m_lua, QString::fromUtf8(payload).toUtf8().constData());
+    if (guarded_pcall(m_lua, 3, 0) != LUA_OK) {
+        qWarning() << "LuaBackend::on_plugin_message:"
+                   << pop_lua_error(m_lua);
+    }
+}
+
+void LuaBackend::on_plugin_message(const QString& from, const QString& topic,
+                                   const QByteArray& payload) {
+    QString err;
+    if (!run_protected(
+            [&] { on_plugin_message_impl(from, topic, payload); }, &err))
+        qWarning() << "LuaBackend::on_plugin_message:" << err;
 }
