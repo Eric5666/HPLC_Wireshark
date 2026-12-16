@@ -484,7 +484,7 @@ NW_2026_Parser::Result NW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
                 QStringList cas_sums;   // 各级联帧 MSDU 类型摘要(MSDU Type 列展示聚合内容)
                 // topo 事件:首段事件进 topo_event,后续段事件进 topo_extra_events(见 merge_msdu_learn)
                 for (const auto& c : res.cascade) {
-                    const MsduInfo cm = NW_2026_MsduParser::parse(c.mac);
+                    const MsduInfo cm = NW_2026_MsduParser::parse(c.mac, r.mpdu.version);
                     const bool pb_fallback_ok = pb_asm::cascade_span_avoids_bad_blocks(
                         c, res.blocks, layout.body_len(r.mpdu.pb_size));
                     if (msdu_crc_allows_learning(cm, pb_fallback_ok))
@@ -559,7 +559,7 @@ NW_2026_Parser::Result NW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
                 //   FAIL ⇒ 摘要清空、字段树只留 `MSDU CRC32 … FAIL` 证据节点(msdu_crc_gate)。
                 // 序号完整性(body_parseable)只在 MSDU CRC 缺失(N-A)时兜底。
                 {
-                    const MsduInfo cand = NW_2026_MsduParser::parse(res.msdu_body);
+                    const MsduInfo cand = NW_2026_MsduParser::parse(res.msdu_body, r.mpdu.version);
                     const MsduCrcState crc_state = msdu_crc_state(cand);
                     if (crc_state != MsduCrcState::NotAvailable || pb_asm::body_parseable(res)) {
                         r.msdu = msdu_crc_gate(cand);
@@ -613,7 +613,7 @@ NW_2026_Parser::Result NW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
                     if (ar.any_aggregated) {
                         if (learnable) {
                             for (const auto& c : ar.cascade) {
-                                const MsduInfo cm = NW_2026_MsduParser::parse(c.mac);
+                                const MsduInfo cm = NW_2026_MsduParser::parse(c.mac, r.mpdu.version);
                                 const bool pb_fallback_ok = pb_asm::cascade_span_avoids_bad_blocks(
                                     c, ar.blocks, layout.body_len(psz));
                                 if (msdu_crc_allows_learning(cm, pb_fallback_ok))
@@ -628,7 +628,7 @@ NW_2026_Parser::Result NW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
                         // 序号重组完整后先解析候选;MSDU CRC32 OK 可覆盖 PB CRC FAIL,
                         // CRC 不可用时才回退到 PB 块 span 校验。
                         if (learnable) {
-                            const MsduInfo cm = NW_2026_MsduParser::parse(ar.msdu_body);
+                            const MsduInfo cm = NW_2026_MsduParser::parse(ar.msdu_body, r.mpdu.version);
                             const bool pb_fallback_ok = ar.all_crc_ok
                                 || pb_asm::msdu_span_avoids_bad_blocks(
                                        ar.msdu_body, ar.blocks, layout.body_len(psz));
@@ -820,7 +820,7 @@ void NW_2026_Parser::parse_ofdma_type1(Result& r, const quint8* p, int raw_sz) {
                             // 逐条按 MSDU CRC 判定;CRC 不可用时才要求记录 span 避开坏块。
                             if (learnable) {
                                 for (const auto& c : res.cascade) {
-                                    const MsduInfo cm = NW_2026_MsduParser::parse(c.mac);
+                                    const MsduInfo cm = NW_2026_MsduParser::parse(c.mac, r.mpdu.version);
                                     const bool pb_fallback_ok = pb_asm::cascade_span_avoids_bad_blocks(
                                         c, res.blocks, layout.body_len(ts.pb_size));
                                     if (msdu_crc_allows_learning(cm, pb_fallback_ok))
@@ -828,7 +828,7 @@ void NW_2026_Parser::parse_ofdma_type1(Result& r, const quint8* p, int raw_sz) {
                                 }
                             }
                         } else if (learnable) {
-                            const MsduInfo cm = NW_2026_MsduParser::parse(st.msdu);
+                            const MsduInfo cm = NW_2026_MsduParser::parse(st.msdu, r.mpdu.version);
                             const bool pb_fallback_ok = res.all_crc_ok
                                 || pb_asm::msdu_span_avoids_bad_blocks(
                                        st.msdu, res.blocks, layout.body_len(ts.pb_size));

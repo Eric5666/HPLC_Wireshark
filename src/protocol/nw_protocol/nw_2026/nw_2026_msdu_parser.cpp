@@ -913,6 +913,8 @@ static const FieldSpec kChannelCtrlInfoSpec[] = {
 static const int kChannelCtrlInfoSpecN = int(sizeof(kChannelCtrlInfoSpec)/sizeof(kChannelCtrlInfoSpec[0]));
 
 // 业务报文头(SPLC 第5部分 表2:控制域 2B + 业务标识 1B + 应用版本号 1B + 帧序号 2B + 帧长 2B)
+// 控制域 D11~D4 整段保留 [8b]:标准版本号 1(BPLC 聚合等本地解析帧,BPLC-2 表274)与未知版本沿用;
+// 标准版本号 2 用下方 kBusinessHeaderSpecSplc(SPLC 第5部分 表3)
 static const FieldSpec kBusinessHeaderSpec[] = {
     { "PacketType",    0, 0, 4,  Fmt::DEC },
     { "RSVBits1",      0, 4, 8,  Fmt::HEX4 },
@@ -926,6 +928,22 @@ static const FieldSpec kBusinessHeaderSpec[] = {
     { "PacketLen",     6, 0, 16, Fmt::DEC },
 };
 static const int kBusinessHeaderSpecN = int(sizeof(kBusinessHeaderSpec)/sizeof(kBusinessHeaderSpec[0]));
+// 业务报文头(标准版本号 = 2 / SPLC):控制域按 SPLC 第5部分 表3 —— D3~D0 帧类型域 / D7~D4 保留 /
+// D11~D8 任务优先级(6.3.1.2,0 最高)/ D12~D15 标志位;其余同上(用户 2026-12-16 裁定按版本号分派)
+static const FieldSpec kBusinessHeaderSpecSplc[] = {
+    { "PacketType",    0, 0, 4,  Fmt::DEC },
+    { "RSVBits1",      0, 4, 4,  Fmt::HEX4 },
+    { "TaskPriority",  1, 0, 4,  Fmt::DEC },
+    { "ExtBusinessFlag", 1, 4, 1, Fmt::DEC },
+    { "RespondFlag",     1, 5, 1, Fmt::DEC },
+    { "StartFlag",       1, 6, 1, Fmt::DEC },
+    { "TransDirectionFlag", 1, 7, 1, Fmt::DEC },
+    { "BusinessID",    2, 0, 8,  Fmt::HEX4 },
+    { "AppVersion",    3, 0, 8,  Fmt::DEC },
+    { "PacketSN",      4, 0, 16, Fmt::DEC },
+    { "PacketLen",     6, 0, 16, Fmt::DEC },
+};
+static const int kBusinessHeaderSpecSplcN = int(sizeof(kBusinessHeaderSpecSplc)/sizeof(kBusinessHeaderSpecSplc[0]));
 
 
 
@@ -1112,7 +1130,11 @@ static void parse_app(MsduInfo& out, const QByteArray& app, int rel_base, quint1
     MsduFieldNode& bh = group(out.tree, QStringLiteral("Business Header [8B]"));
     const int bh_idx = int(out.tree.size()) - 1;
     bh.rel_start = rel_base + 4; bh.rel_len = 8;
-    add_fields(bh.children, app, 4, kBusinessHeaderSpec, kBusinessHeaderSpecN, rel_base);
+    // 控制域按标准版本号分派:2(SPLC)⇒ 表3 任务优先级;1(BPLC)/未知 ⇒ D11~D4 保留 [8b](原有)
+    if (nw_app_sdu::ctrl_is_splc())
+        add_fields(bh.children, app, 4, kBusinessHeaderSpecSplc, kBusinessHeaderSpecSplcN, rel_base);
+    else
+        add_fields(bh.children, app, 4, kBusinessHeaderSpec, kBusinessHeaderSpecN, rel_base);
     // 帧类型域 + 控制域标志位 + 业务标识值解释(表4/5/6/7/8/9)
     translate_enum_i18n(bh.children, "PacketType", kPacketTypeZh, 16);
     translate_enum_i18n(bh.children, "ExtBusinessFlag", kExtBusinessFlagZh, 2);
@@ -1798,7 +1820,8 @@ static QString boot_reason_suffix(const QByteArray& mme) {
 
 }  // namespace
 
-MsduInfo NW_2026_MsduParser::parse(const QByteArray& body) {
+MsduInfo NW_2026_MsduParser::parse(const QByteArray& body, int std_version) {
+    const nw_app_sdu::StdVersionScope ver_scope(std_version);   // 应用层控制域按标准版本号分派
     MsduInfo out;
     if (body.size() < 4) { pa::warn("nw_2026:content_short", QStringLiteral("body %1B<4B").arg(body.size())); return out; }
     const quint8* p = reinterpret_cast<const quint8*>(body.constData());

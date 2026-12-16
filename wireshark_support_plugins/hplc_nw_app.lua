@@ -297,13 +297,19 @@ function M.new(ctx)
             du:add(f.app_fwd_src, tvb(r, 6), mac_to_str(tvb, r))
             du:add(f.app_fwd_dst, tvb(r + 6, 6), mac_to_str(tvb, r + 6))
             if ptype == 1 and bid == 0x02 then
+                -- 配置字(表22)/ 应答状态(表24):1B = D7~D4 字段 + D3~D0 保留,单节点 [8b],
+                -- 值「原始字节 D7~D4 取值(D3-D0:RSV)」(与 C++ nw_app_sdu.h 同口径,用户 2026-12-16);保留位非 0 告警
+                local b12 = u8t(tvb, r + 12)
+                local b12_txt = string.format("0x%02X %d(D3-D0:RSV)", b12, math.floor(b12 / 16))
                 if dir == 0 then
-                    du:add(f.app_cfg, tvb(r + 12, 1), string.format("0x%02X", u8t(tvb, r + 12)))
+                    local cit = du:add(f.app_cfg, tvb(r + 12, 1), b12_txt)
+                    if b12 % 16 ~= 0 then warn(cit, "不符:保留位应为 0", "Mismatch: reserved bits should be 0") end
                     du:add(f.app_intv, tvb(r + 13, 1), string.format("%d", u8t(tvb, r + 13)))
                     du:add(f.app_fwd_timeout, tvb(r + 14, 1), string.format("%d", u8t(tvb, r + 14)))
                     add_rsv(du, tvb, r + 15, 1, string.format("0x%02X", u8t(tvb, r + 15)))
                 else
-                    du:add(f.app_resp_state, tvb(r + 12, 1), string.format("%d", u8t(tvb, r + 12)))
+                    local sit = du:add(f.app_resp_state, tvb(r + 12, 1), b12_txt)
+                    if b12 % 16 ~= 0 then warn(sit, "不符:保留位应为 0", "Mismatch: reserved bits should be 0") end
                     add_rsv(du, tvb, r + 13, 2, hex_txt(tvb, r + 13, 2))
                 end
             elseif ptype == 1 and bid == 0x01 then
@@ -402,7 +408,7 @@ function M.new(ctx)
     end
 
     -- 通道控制信息与业务报文头固定取值核对(与 C++ nw_app_sdu.h check_header 同口径),不符只告警。
-    -- it = { port, pid, rsv, ctrl_rsv0, ctrl_rsv1, ver, bid }:插件添加的树节点;bid_defined = 表9 有释义
+    -- it = { port, pid, rsv, ctrl_rsv0/ctrl_rsv1/ctrl_rsv8(按标准版本号择一组), ver, bid }:插件添加的树节点;bid_defined = 表9 有释义
     function O.check_header(it, tvb, bid_defined)
         if tvb:len() < 12 then return end
         local port = u8t(tvb, 0)
@@ -414,10 +420,17 @@ function M.new(ctx)
             warn(it.pid, "不符:应用层报文标识符固定为 0x0101", "Mismatch: application packet ID is fixed at 0x0101")
         end
         if u8t(tvb, 3) ~= 0 then warn(it.rsv, "不符:保留位应为 0", "Mismatch: reserved bits should be 0") end
-        if math.floor(u8t(tvb, 4) / 16) ~= 0 then
+        -- 控制域保留位(按标准版本号,见插件 cur_std_ver):ctrl_rsv8 = BPLC-2 表274 D11~D4 [8b];
+        -- ctrl_rsv0 = D7~D4;ctrl_rsv1 = D11~D8(仅未知版本的原有两段展示;SPLC 表3 D11~D8 为任务优先级,不传不核对)
+        if it.ctrl_rsv8 and (math.floor(u8t(tvb, 4) / 16) ~= 0 or u8t(tvb, 5) % 16 ~= 0) then
+            warn(it.ctrl_rsv8, "不符:保留位应为 0", "Mismatch: reserved bits should be 0")
+        end
+        if it.ctrl_rsv0 and math.floor(u8t(tvb, 4) / 16) ~= 0 then
             warn(it.ctrl_rsv0, "不符:保留位应为 0", "Mismatch: reserved bits should be 0")
         end
-        if u8t(tvb, 5) % 16 ~= 0 then warn(it.ctrl_rsv1, "不符:保留位应为 0", "Mismatch: reserved bits should be 0") end
+        if it.ctrl_rsv1 and u8t(tvb, 5) % 16 ~= 0 then
+            warn(it.ctrl_rsv1, "不符:保留位应为 0", "Mismatch: reserved bits should be 0")
+        end
         if u8t(tvb, 7) ~= 1 then
             warn(it.ver, "不符:本版本应用版本号固定为 1", "Mismatch: application version is fixed at 1")
         end

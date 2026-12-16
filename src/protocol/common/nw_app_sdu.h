@@ -27,6 +27,25 @@
 
 namespace nw_app_sdu {
 
+/// 应用层控制域布局按帧的 FCH 标准版本号分派(用户 2026-12-16 裁定,按版本而非整体切换):
+///   · 标准版本号 = 2(SPLC,SPLC 第4部分 表17)⇒ SPLC 第5部分 表3:D7~D4 保留 [4b] + D11~D8 任务优先级 [4b];
+///   · 标准版本号 = 1(BPLC,双模第2部分 表118 / SPLC 第4部分 表17)⇒ BPLC-2 表274:D11~D4 保留 [8b];
+///   · 其他/未知(0、3~15、未传入)⇒ 沿用原有展示(D11~D4 保留 [8b])。
+/// 由 NW_202x_MsduParser::parse(body, std_version) 在解析期间设置(线程内作用域),parse_app 读取。
+inline int& std_version_ctx() {
+    thread_local int v = -1;
+    return v;
+}
+struct StdVersionScope {
+    int prev;
+    explicit StdVersionScope(int v) : prev(std_version_ctx()) { std_version_ctx() = v; }
+    ~StdVersionScope() { std_version_ctx() = prev; }
+    StdVersionScope(const StdVersionScope&) = delete;
+    StdVersionScope& operator=(const StdVersionScope&) = delete;
+};
+/// 当前帧控制域是否按 SPLC 第5部分 表3(D11~D8 任务优先级)解
+inline bool ctrl_is_splc() { return std_version_ctx() == 2; }
+
 /// 追加叶节点并填相对 msdu_body 的 rel 区间(高亮联动用;abs_off < 0 = 无字节映射)
 inline MsduFieldNode& leaf(QVector<MsduFieldNode>& out, const QString& name, const QString& value,
                            int abs_off, int len, quint8 severity = 0) {
@@ -70,7 +89,7 @@ static const FieldSpec kFwdModSpec[] = {
     { "BizCode", 13, 0, 8,  Fmt::HEX4 },
     { "FwdLen",  14, 0, 16, Fmt::DEC },
 };
-// SPLC 第5部分 表22 并发抄读下行:源+目的+配置字+报文间间隔+设备超时+保留+报文列表对象长度
+// SPLC 第5部分 表22 并发抄读下行:源+目的+配置字(D7~D4,D3~D0 保留)+报文间间隔+设备超时+保留+报文列表对象长度
 static const FieldSpec kParaDnSpec[] = {
     { "SrcAddr",    0, 0, 48, Fmt::MAC },
     { "DstAddr",    6, 0, 48, Fmt::MAC },
@@ -80,7 +99,7 @@ static const FieldSpec kParaDnSpec[] = {
     { "RSV0",       15, 0, 8,  Fmt::HEX4 },
     { "ListLen",    16, 0, 16, Fmt::DEC },
 };
-// SPLC 第5部分 表24 并发抄读上行:源+目的+应答状态+保留(2B)+报文列表对象长度
+// SPLC 第5部分 表24 并发抄读上行:源+目的+应答状态(D7~D4,D3~D0 保留)+保留(2B)+报文列表对象长度
 static const FieldSpec kParaUpSpec[] = {
     { "SrcAddr",   0, 0, 48, Fmt::MAC },
     { "DstAddr",   6, 0, 48, Fmt::MAC },
@@ -180,18 +199,23 @@ inline void warn_reserved(QVector<MsduFieldNode>& nodes) {
 
 /// 通道控制信息与业务报文头的固定取值核对(BPLC-2 §9.2 表272-表280;SPLC 第5部分 6.1-6.3 同口径),
 /// 不符只告警(severity 2),不标整行红:
-///   报文端口号 ∈ {0x11, 0x13};报文标识符固定 0x0101;通道控制信息保留字节与控制域 D11~D4 为 0;
+///   报文端口号 ∈ {0x11, 0x13};报文标识符固定 0x0101;通道控制信息保留字节与控制域保留位为 0
+///   (标准版本号 1/未知:BPLC-2 表274 控制域保留为 D11~D4;标准版本号 2:SPLC 第5部分 表3 仅 D7~D4 保留,
+///   D11~D8 为任务优先级,不核对);
 ///   应用版本号本版本固定为 1;端口号 + 帧类型 + 业务标识组合须在表9 有定义(厂家调试/厂测帧类型除外)。
 /// 传输方向位、启动标志位、响应标识位两种取值均合法,规约未规定与业务标识的强制对应,不作校验;
 /// 南网应用层报文头无安全(加密)标识位。
 /// @param cci_idx / bh_idx 通道控制信息、业务报文头分组在 tree 中的下标;bid_defined = 表9 有释义
+///        (控制域保留位范围按 ctrl_is_splc():标准版本号 2 ⇒ 仅 D7~D4,否则 D11~D4)
 inline void check_header(QVector<MsduFieldNode>& tree, int cci_idx, int bh_idx, const QByteArray& app,
                          bool bid_defined) {
+    const bool splc_ctrl = ctrl_is_splc();
     if (app.size() < 12 || cci_idx < 0 || bh_idx < 0 || cci_idx >= tree.size() || bh_idx >= tree.size()) return;
     const quint8 port = quint8(app[0]);
     const int pid = le16(app, 1);
     const int pt = quint8(app[4]) & 0x0F;
-    const int ctrl_rsv = (quint8(app[4]) >> 4) | ((quint8(app[5]) & 0x0F) << 4);
+    const int ctrl_rsv = splc_ctrl ? (quint8(app[4]) >> 4)
+                                   : ((quint8(app[4]) >> 4) | ((quint8(app[5]) & 0x0F) << 4));
     QVector<MsduFieldNode>& cci = tree[cci_idx].children;
     if (port != 0x11 && port != 0x13) warn(cci, "PortNum", trl::L("不符:报文端口号应为 0x11 或 0x13"));
     if (pid != 0x0101) warn(cci, "PacketID", trl::L("不符:应用层报文标识符固定为 0x0101"));
@@ -212,6 +236,23 @@ inline void parse_transparent(QVector<MsduFieldNode>& tree, const QByteArray& ap
     du.rel_len = du_len;
     add_fields(du.children, app.left(region_end), region_off, L.spec, L.n, rel_base);   // 读取不越过业务报文域
     warn_reserved(du.children);
+    // 并发抄读 配置字(表22)/ 应答状态(表24):1B = D7~D4 字段 + D3~D0 保留,保持单节点 [8b],
+    // 值显示「原始字节 D7~D4 取值(D3-D0:RSV)」,如 0xF0 15(D3-D0:RSV)(用户 2026-12-16 裁定);保留位非 0 告警
+    if (pt == 1 && bid == 0x02 && du_len >= 13) {
+        const quint8 b = quint8(app[region_off + 12]);
+        const char* fname = dir == 0 ? "CfgWord" : "RespState";
+        for (auto& n : du.children) {
+            if (!n.name.startsWith(QLatin1String(fname))) continue;
+            n.value = QStringLiteral("0x%1 %2(D3-D0:RSV)")
+                          .arg(QString::number(b, 16).rightJustified(2, QLatin1Char('0')).toUpper())
+                          .arg(b >> 4);
+            if (b & 0x0F) {
+                n.value += QStringLiteral(" (%1)").arg(trl::L("不符:保留位应为 0"));
+                if (n.severity < 2) n.severity = 2;
+            }
+            break;
+        }
+    }
     const quint8 code = (du_len >= 14) ? quint8(app[region_off + 13]) : quint8(0xFF);
     if (pt == 1 && bid == 0x01 && du_len >= 14) {
         for (auto& n : du.children)

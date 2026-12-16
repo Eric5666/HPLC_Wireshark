@@ -988,6 +988,11 @@ f.app_rsv = ProtoField.uint8 ("nw_2026.app.rsv", T("保留 [8b]", "Reserved [8b]
 f.app_packet_type = ProtoField.uint8 ("nw_2026.app.packet_type", T("帧类型域 [4b]", "Packet Type [4b]"), base.DEC, app_packet_type_vals, 0x0F)
 f.app_ctrl_rsv0 = ProtoField.uint8 ("nw_2026.app.ctrl_rsv0", T("控制域保留 [4b]", "Ctrl Reserved [4b]"), base.HEX, nil, 0xF0)
 f.app_ctrl_rsv1 = ProtoField.uint8 ("nw_2026.app.ctrl_rsv1", T("控制域保留 [4b]", "Ctrl Reserved [4b]"), base.HEX, nil, 0x0F)
+-- 控制域按帧 FCH 标准版本号分派(用户 2026-12-16;与 C++ nw_app_sdu.h ctrl_is_splc 同口径):
+--   2(SPLC,SPLC 第4部分 表17)⇒ SPLC 第5部分 表3:D7~D4 保留 [4b](ctrl_rsv0)+ D11~D8 任务优先级 [4b];
+--   1(BPLC,双模第2部分 表118)⇒ BPLC-2 表274:D11~D4 保留 [8b];其他/未知 ⇒ 原有两段 [4b] 展示
+f.app_task_prio = ProtoField.uint8 ("nw_2026.app.task_prio", T("任务优先级 [4b]", "Task Priority [4b]"), base.DEC, nil, 0x0F)
+f.app_ctrl_rsv8 = ProtoField.uint16("nw_2026.app.ctrl_rsv", T("控制域保留 [8b]", "Ctrl Reserved [8b]"), base.HEX, nil, 0x0FF0)
 f.app_ext_flag = ProtoField.bool ("nw_2026.app.ext_flag", T("业务扩展域标识位 [1b]", "Extended Field Flag [1b]"), 8, nil, 0x10)
 f.app_respond_flag = ProtoField.bool ("nw_2026.app.respond_flag", T("响应标识位 [1b]", "Response Flag [1b]"), 8, nil, 0x20)
 f.app_start_flag = ProtoField.bool ("nw_2026.app.start_flag", T("启动标志位 [1b]", "Start Flag [1b]"), 8, nil, 0x40)
@@ -2447,6 +2452,8 @@ end
 -- =========================================================================
 -- APP 应用层报文 (通道控制信息 4B + 业务报文头 8B + APP Data)
 -- =========================================================================
+-- 本帧 FCH 标准版本号(2=SPLC / 1=BPLC / nil=未知),nw.dissector 入口按帧设置,dissect_app 据此分派控制域
+local cur_std_ver = nil
 local function dissect_app(tvb, tree, pinfo, no_info)
     if tvb:len() < 12 then
         -- 通道控制信息 4B + 业务报文头 8B 不全:标红(与 C++ nw_app_sdu::short_header 同口径)
@@ -2471,8 +2478,16 @@ local function dissect_app(tvb, tree, pinfo, no_info)
     local packet_type = band(tvb(4, 1):uint(), 0x0F)
     local bid = tvb(6, 1):uint()
     tree:add(f.app_packet_type, tvb(4, 1))
-    hit.ctrl_rsv0 = tree:add(f.app_ctrl_rsv0, tvb(4, 1))
-    hit.ctrl_rsv1 = tree:add(f.app_ctrl_rsv1, tvb(5, 1))
+    -- 控制域 D11~D4 按本帧标准版本号分派(cur_std_ver,入口读 FCH byte12 bit4-7)
+    if cur_std_ver == 2 then
+        hit.ctrl_rsv0 = tree:add(f.app_ctrl_rsv0, tvb(4, 1))
+        tree:add(f.app_task_prio, tvb(5, 1))
+    elseif cur_std_ver == 1 then
+        hit.ctrl_rsv8 = add_le(tree, f.app_ctrl_rsv8, tvb, 4, 2)
+    else
+        hit.ctrl_rsv0 = tree:add(f.app_ctrl_rsv0, tvb(4, 1))
+        hit.ctrl_rsv1 = tree:add(f.app_ctrl_rsv1, tvb(5, 1))
+    end
     tree:add(f.app_ext_flag, tvb(5, 1))
     tree:add(f.app_respond_flag, tvb(5, 1))
     tree:add(f.app_start_flag, tvb(5, 1))
@@ -3195,7 +3210,7 @@ nw.fields = {
     f.rf_route_tei, f.rf_route_type, f.rf_combo, f.rf_nbr_tei, f.rf_nbr_rate,
     f.rf_nbr_snr, f.rf_nbr_rssi, f.rf_grp_tei, f.rf_grp_size, f.rf_grp_bitmap,
     f.app_port, f.app_packet_id, f.app_rsv, f.app_packet_type,
-    f.app_ctrl_rsv0, f.app_ctrl_rsv1, f.app_ext_flag, f.app_respond_flag,
+    f.app_ctrl_rsv0, f.app_ctrl_rsv1, f.app_task_prio, f.app_ctrl_rsv8, f.app_ext_flag, f.app_respond_flag,
     f.app_start_flag, f.app_trans_dir, f.app_business_id, f.app_bid_desc,
     f.app_version, f.app_packet_sn, f.app_packet_len, f.app_payload,
     f.app_sdu, f.app_fwd_src, f.app_fwd_dst, f.app_fwd_timeout, f.app_fwd_rsv,
@@ -3234,10 +3249,12 @@ function nw.dissector(tvb, pinfo, tree)
         pinfo.cols.protocol = "NW-HPLC"
     end
 
+    cur_std_ver = nil
     if tvb:len() < 16 then
         tree:add_expert_info(PI_MALFORMED, PI_WARN, T("帧长不足 16 字节(最小 MPDU 帧控制)", "Frame < 16 bytes (min FCH)"))
         return 0
     end
+    cur_std_ver = math.floor(band(tvb(12, 1):uint(), 0xF0) / 16)
 
     local dt = band(tvb(0, 1):uint(), 0x07)
     -- SNID 5bit(表16): 低 4b 在 FCH(0,4,4), 高位按帧型坐标合并(试行规约 §5.1.2.2.1):

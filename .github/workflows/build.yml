@@ -30,9 +30,9 @@ jobs:
         run: |
           set -e
           lua5.4 test/lua-smoke/run.lua nw_2026 app_smoke.lua | tee /tmp/s26.log
-          grep -qF "APP SMOKE RESULT: 222 passed, 0 failed" /tmp/s26.log
+          grep -qF "APP SMOKE RESULT: 239 passed, 0 failed" /tmp/s26.log
           lua5.4 test/lua-smoke/run.lua nw_2021 app_smoke_nw2021.lua | tee /tmp/s21.log
-          grep -qF "APP SMOKE RESULT: 222 passed, 0 failed" /tmp/s21.log
+          grep -qF "APP SMOKE RESULT: 239 passed, 0 failed" /tmp/s21.log
       - name: NW app-layer tshark end-to-end (test/lua-tshark)
         run: |
           set -e
@@ -40,10 +40,10 @@ jobs:
           python3 test/lua-tshark/app_tshark_check.py \
             --lua2021 wireshark_support_plugins/packet-nw_2021.lua \
             --lua2026 wireshark_support_plugins/packet-nw_2026.lua | tee /tmp/tshark26.log
-          grep -qF "APP TSHARK RESULT: 227/227 passed" /tmp/tshark26.log
+          grep -qF "APP TSHARK RESULT: 244/244 passed" /tmp/tshark26.log
           python3 test/lua-tshark/app_tshark_check_nw2021.py \
             --lua2021 wireshark_support_plugins/packet-nw_2021.lua | tee /tmp/tshark21.log
-          grep -qF "APP TSHARK(2021) RESULT: 225/225 passed" /tmp/tshark21.log
+          grep -qF "APP TSHARK(2021) RESULT: 242/242 passed" /tmp/tshark21.log
 
   build-windows:
     needs: [lua-tshark-gate]

@@ -268,12 +268,71 @@ static void run_all(const char* tag, bool en) {
     }
 }
 
+/// I 组(用户 2026-12-16):并发抄读 配置字(表22)/ 应答状态(表24)单节点 [8b] 显示「原始字节 D7~D4(D3-D0:RSV)」,
+/// 保留位非 0 告警;控制域按 FCH 标准版本号分派(2=SPLC 表3 任务优先级 / 1=BPLC 表274 D11~D4 保留 / 未知=原有)。
+/// 载荷与 test/lua-smoke/app_smoke*.lua I1-I3 同源
+static const char* kI1 = "110101000100020101001200000000000000112233445566F50A05000000";   // 配置字 0xF5
+static const char* kI2 = "1101010001800201010011001122334455660000000000001000000000";     // 应答状态 0x10
+static const char* kI3 = "110101000103020101001200000000000000112233445566F00A05000000";   // 控制域 D11~D8=3,配置字 0xF0
+static bool g_show = false;   ///< --show:打印 I 组业务报文头/业务数据单元子树(报告摘录用)
+static void show(const char* title, const MsduInfo& m) {
+    if (!g_show) return;
+    std::printf("---- %s\n", title);
+    for (const MsduFieldNode& n : m.tree)
+        if (n.name.startsWith(QLatin1String("Business Header")) || n.name.contains(QStringLiteral("[")) ) {
+            if (n.name.startsWith(QLatin1String("Business Header")) || find_node(n.children, QStringLiteral("CfgWord"))
+                || find_node(n.children, QStringLiteral("RespState")) || find_node(n.children, QStringLiteral("SrcAddr")))
+                dump(QVector<MsduFieldNode>{n}, 1);
+        }
+}
+template <typename Parser>
+static void run_ctrl(const char* tag, bool en) {
+    trl::set_enabled(en);
+    const QString p = QStringLiteral("[%1/%2] ").arg(QLatin1String(tag), QLatin1String(en ? "en" : "zh"));
+    {   // I1 配置字保留位非 0:单节点 [8b] + 告警(severity 2),不标整行红
+        const MsduInfo m = Parser::parse(make_body(QByteArray::fromHex(kI1)), 2);
+        show("I1 v2", m);
+        const MsduFieldNode* n = find_node(m.tree, QStringLiteral("CfgWord [8b]"));
+        check(n && n->value.startsWith(QStringLiteral("0xF5 15(D3-D0:RSV) (")), p + "I1 CfgWord 值 0xF5 15(D3-D0:RSV) + 告警");
+        check(n && n->severity == 2, p + "I1 CfgWord 保留位非 0 告警(severity 2)");
+        check(!row_red(m), p + "I1 整行不标红");
+    }
+    {   // I2 应答状态
+        const MsduInfo m = Parser::parse(make_body(QByteArray::fromHex(kI2)), 2);
+        show("I2 v2", m);
+        const MsduFieldNode* n = find_node(m.tree, QStringLiteral("RespState [8b]"));
+        check(n && n->value == QStringLiteral("0x10 1(D3-D0:RSV)"), p + "I2 RespState 值 0x10 1(D3-D0:RSV)");
+        check(n && n->severity == 0, p + "I2 RespState 保留位为 0 无告警");
+    }
+    for (int ver : { 2, 1, 0, -1 }) {   // I3 控制域按标准版本号分派
+        const MsduInfo m = Parser::parse(make_body(QByteArray::fromHex(kI3)), ver);
+        show(ver == 2 ? "I3 v2" : ver == 1 ? "I3 v1" : ver == 0 ? "I3 v0" : "I3 unknown", m);
+        const QString q = p + QStringLiteral("I3 标准版本号 %1: ").arg(ver);
+        const MsduFieldNode* tp = find_node(m.tree, QStringLiteral("TaskPriority"));
+        const MsduFieldNode* r4 = find_node(m.tree, QStringLiteral("RSVBits1 [4b]"));
+        const MsduFieldNode* r8 = find_node(m.tree, QStringLiteral("RSVBits1 [8b]"));
+        const MsduFieldNode* cw = find_node(m.tree, QStringLiteral("CfgWord [8b]"));
+        check(cw && cw->value == QStringLiteral("0xF0 15(D3-D0:RSV)") && cw->severity == 0, q + "CfgWord 0xF0 15(D3-D0:RSV) 无告警");
+        if (ver == 2) {
+            check(tp && tp->name == QStringLiteral("TaskPriority [4b]") && tp->value == QStringLiteral("3"), q + "TaskPriority [4b] = 3");
+            check(r4 && !r8 && r4->severity == 0, q + "RSVBits1 [4b](D7~D4)无告警");
+        } else {
+            check(!tp && r8 && !r4, q + "RSVBits1 [8b](D11~D4),无 TaskPriority");
+            check(r8 && r8->severity == 2, q + "RSVBits1 [8b] 非 0 告警(severity 2)");
+        }
+        check(!row_red(m), q + "整行不标红");
+    }
+}
+
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
     g_dump = argc > 1 && QByteArray(argv[1]) == "--dump";
+    g_show = argc > 1 && QByteArray(argv[1]) == "--show";
     for (bool en : { false, true }) {
         run_all<NW_2021_MsduParser>("NW_2021", en);
         run_all<NW_2026_MsduParser>("NW_2026", en);
+        run_ctrl<NW_2021_MsduParser>("NW_2021", en);
+        run_ctrl<NW_2026_MsduParser>("NW_2026", en);
     }
     trl::set_enabled(false);
     std::printf("RESULT: %s (%d pass, %d fail)\n", g_fail ? "FAILED" : "ALL PASS", g_pass, g_fail);

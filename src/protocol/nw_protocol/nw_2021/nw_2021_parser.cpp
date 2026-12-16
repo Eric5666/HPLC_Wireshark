@@ -271,7 +271,7 @@ NW_2021_Parser::Result NW_2021_Parser::parse_inner(const BplcFrame& in, MsduStat
                 // 序号完整性(body_parseable:缺块/重复冲突/越界)只在 MSDU CRC 缺失(N-A)时兜底,
                 // 防止错位体流在没有校验证据的情况下被当成有效载荷。
                 {
-                    const MsduInfo cand = NW_2021_MsduParser::parse(msdu_body);
+                    const MsduInfo cand = NW_2021_MsduParser::parse(msdu_body, r.mpdu.version);
                     const MsduCrcState crc_state = msdu_crc_state(cand);
                     if (crc_state != MsduCrcState::NotAvailable || pb_asm::body_parseable(res)) {
                         r.msdu = msdu_crc_gate(cand);

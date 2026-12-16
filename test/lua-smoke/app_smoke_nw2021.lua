@@ -63,7 +63,7 @@ local function build_app(appbytes)
     f[6] = 0x20
     f[7] = 0x21                       -- PB 个数=1(低4b) + TMI=2(高4b -> 136B 块); 位序 LSB 起
     f[8] = 0x64
-    f[12] = 0x01                      -- 标准版本号=0(BPLC 旧布局, 不触发 nw_2026 委托) + TMI_EXT=1
+    f[12] = 0x11                      -- 标准版本号=1(BPLC,不触发 nw_2026 委托;控制域按 BPLC-2 表274)+ TMI_EXT=1
     le_put(f, 13, crc24(f, 0, 13), 3)
     local b = 20
     f[b] = 0x02                       -- version=1, 长头 32B
@@ -150,6 +150,9 @@ local CASES = {
   { name = [[P2 停上电地址]], hex = [[130101000380010101001100030200010203040506000A0B0C0D0E0F01]], expect = {[[01:02:03:04:05:06]], [[0a:0b:0c:0d:0e:0f]], [[Meter[0] [7 B]]}, notexpect = {[[EXPERT:]]}, info = {} },
   { name = [[P3 停上电电表个数大于实际标红]], hex = [[130101000380010101000A0003030001020304050600]], expect = {[[Illegal: meter count 3 > actual 1]]}, notexpect = {}, info = {[[MeterCount FAIL]]} },
   { name = [[P4 停上电体限定在帧长内]], hex = [[130101000380010101000A00030100010203040506000A0B0C0D0E0F01]], expect = {[[01:02:03:04:05:06]]}, notexpect = {[[0a:0b:0c:0d:0e:0f]], [[EXPERT:]]}, info = {} },
+  { name = [[I1 并发抄读配置字保留位非 0 只告警]], hex = [[110101000100020101001200000000000000112233445566F50A05000000]], expect = {[[Config Word [8b]], [[0xF5 15(D3-D0:RSV)]], [[WARN:Mismatch: reserved bits should be 0]]}, notexpect = {[[EXPERT:]]}, info = {} },
+  { name = [[I2 并发抄读上行应答状态]], hex = [[1101010001800201010011001122334455660000000000001000000000]], expect = {[[Response State [8b]], [[0x10 1(D3-D0:RSV)]]}, notexpect = {[[EXPERT:]], [[WARN:]]}, info = {} },
+  { name = [[I3 控制域 D11~D8 保留非 0 只告警(BPLC 表274)]], hex = [[110101000103020101001200000000000000112233445566F00A05000000]], expect = {[[Ctrl Reserved [8b]], [[WARN:Mismatch: reserved bits should be 0]], [[0xF0 15(D3-D0:RSV)]]}, notexpect = {[[EXPERT:]], [[Task Priority]], [[Ctrl Reserved [4b]]}, info = {} },
 }
 
 local pass, fail = 0, 0
@@ -197,7 +200,7 @@ local function build_app_2pb(appbytes)
     f[6] = 0x20
     f[7] = 0x22                       -- PB 个数=2(低4b) + TMI=2(高4b -> 136B 块)
     f[8] = 0x64
-    f[12] = 0x01
+    f[12] = 0x11                      -- 标准版本号=1(BPLC)+ TMI_EXT=1
     le_put(f, 13, crc24(f, 0, 13), 3)
     local lg = {}                                   -- 逻辑块体(两块拼接)
     for i = 0, 2 * body - 1 do lg[i] = 0 end
