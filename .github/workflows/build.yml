@@ -155,7 +155,7 @@ jobs:
         run: |
           cd release
           ls BPLC_STA_Monitor.exe crashpad_handler.exe hplc_mcp_server.exe
-          ls docs/protocol_doc/*/*.md > /dev/null
+          ls docs/protocol_doc/*/*/*.md > /dev/null
           ls tools/frame_wrap/frame_wrap.bat tools/frame_wrap/frame_wrap_gui.py tools/frame_wrap/README.md
           rm -rf crashpad_db
           set +e
@@ -314,7 +314,7 @@ jobs:
           for f in io.github.aron566.BPLC_STA_Monitor.desktop BPLC_STA_Monitor.png AppRun usr/bin/BPLC_STA_Monitor usr/bin/bplc-plugin-host usr/bin/hplc_mcp_server usr/bin/crashpad_handler usr/share/applications/io.github.aron566.BPLC_STA_Monitor.desktop usr/share/metainfo/io.github.aron566.BPLC_STA_Monitor.metainfo.xml usr/share/metainfo/io.github.aron566.BPLC_STA_Monitor.appdata.xml tools/frame_wrap/frame_wrap.sh; do
             [ -e "squashfs-root/$f" ] || { echo "::error::AppImage 缺失 $f"; exit 1; }
           done
-          ls squashfs-root/usr/share/bplc_sta_monitor/protocol_doc/*/*.md > /dev/null || { echo "::error::AppImage 缺协议文档提取件"; exit 1; }
+          ls squashfs-root/usr/share/bplc_sta_monitor/protocol_doc/*/*/*.md > /dev/null || { echo "::error::AppImage 缺协议文档提取件"; exit 1; }
           echo "AppImage 内容齐全(桌面文件/图标/AppRun/主程序/插件宿主/MCP工具/崩溃处理/报文封装工具/协议文档)"
           # 系统库必须已剔除(glibc/GL/X11/dbus/glib 等走目标系统),Qt 主库必须还在
           for lib in libc.so.6 libstdc++.so.6 libGL.so.1 libX11.so.6 libdbus-1.so.3 libglib-2.0.so.0; do
