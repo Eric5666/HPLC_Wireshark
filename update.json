@@ -1,15 +1,15 @@
 {
   "updates": {
     "linux": {
-      "changelog": "Windows 安装器修复：卸载段丢失导致装完即自毁、卸载器不可用的缺陷修复；向导语言跟随系统，中文文件名手册进包<br/>Linux 新增 AppImage 单文件镜像，压缩包剔除系统库并收齐 xcb/wayland 依赖<br/>启动日志版本号与工程版本统一",
-      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.2.3/BPLC_STA_Monitor_v2.2.3_linux_x86_64.tar.gz",
-      "latest-version": "2.2.3",
+      "changelog": "国网应用层载荷解析与公共电表帧模块（645/698/Modbus/DLMS），南网 2021/2026 应用层 645/698 校验与原文回退<br/>盘块格式升 22、插件接口升 9，旧抓包块与旧插件不兼容，升级前请确认<br/>发版构建新增 Lua/tshark 闸门",
+      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.2.4/BPLC_STA_Monitor_v2.2.4_linux_x86_64.tar.gz",
+      "latest-version": "2.2.4",
       "mandatory-update": false
     },
     "windows": {
-      "changelog": "Windows 安装器修复：卸载段丢失导致装完即自毁、卸载器不可用的缺陷修复；向导语言跟随系统，中文文件名手册进包<br/>Linux 新增 AppImage 单文件镜像，压缩包剔除系统库并收齐 xcb/wayland 依赖<br/>启动日志版本号与工程版本统一",
-      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.2.3/BPLC_STA_Monitor_Setup_v2.2.3.exe",
-      "latest-version": "2.2.3",
+      "changelog": "国网应用层载荷解析与公共电表帧模块（645/698/Modbus/DLMS），南网 2021/2026 应用层 645/698 校验与原文回退<br/>盘块格式升 22、插件接口升 9，旧抓包块与旧插件不兼容，升级前请确认<br/>发版构建新增 Lua/tshark 闸门",
+      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.2.4/BPLC_STA_Monitor_Setup_v2.2.4.exe",
+      "latest-version": "2.2.4",
       "mandatory-update": false
     }
   }

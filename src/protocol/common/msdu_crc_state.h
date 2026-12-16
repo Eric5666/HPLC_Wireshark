@@ -149,11 +149,37 @@ inline bool msdu_crc_allows_learning(const MsduInfo& msdu, bool pb_fallback_ok) 
         || (state == MsduCrcState::NotAvailable && pb_fallback_ok);
 }
 
+/// @brief 子树内是否有标红字段(severity >= 3)
+inline bool app_subtree_has_error(const QVector<MsduFieldNode>& nodes) {
+    for (const MsduFieldNode& n : nodes)
+        if (n.severity >= 3 || app_subtree_has_error(n.children)) return true;
+    return false;
+}
+
+/// @brief 南网应用层校验失败扫描(递归),单一判据:应用层子树内任一字段 severity >= 3。
+/// @details 南网应用层自「Channel Control Info」分组起(nw_2021/nw_2026 parse_app 追加在同一层,
+///          其后依次是业务报文头、业务数据单元、业务扩展域、MeterFrame 等),该节点及其后同级节点
+///          的整棵子树都属应用层;其中任一字段标红(帧长/转发长度/报文长度/列表/扩展域定位失败、
+///          内嵌电表帧校验失败、头不足等)即整行标红。告警(severity 2)不计。
+///          只认南网节点名:GW 应用层非法字段同样 severity = 3,但按其口径只标字段、不标整行。
+inline bool app_check_failed_scan(const QVector<MsduFieldNode>& nodes) {
+    bool in_app = false;
+    for (const MsduFieldNode& n : nodes) {
+        if (!in_app && n.name.startsWith(QLatin1String("Channel Control Info"))) in_app = true;
+        if (in_app) {
+            if (n.severity >= 3 || app_subtree_has_error(n.children)) return true;
+        } else if (app_check_failed_scan(n.children)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /// @brief 信标树 PB CRC24 失败扫描(递归;信标载荷区 PB 块只记树节点,不进 mpdu.pb_crc_oks)
 inline bool beacon_pb_crc_failed(const QVector<MsduFieldNode>& nodes) {
     for (const MsduFieldNode& n : nodes) {
         if (n.name == QLatin1String("PB CRC24")
-            && n.value.contains(QLatin1String("FAIL"))) return true;
+            && (n.severity >= 3 || n.value.contains(QLatin1String("FAIL")))) return true;
         if (beacon_pb_crc_failed(n.children)) return true;
     }
     return false;
@@ -168,8 +194,10 @@ inline bool beacon_pb_crc_failed(const QVector<MsduFieldNode>& nodes) {
 ///           3. 已尝试组装且帧级未通过(含截断;合法 0 块帧 pb_size=0 不进此条);
 ///           4. MSDU 帧尾 CRC32 失败;
 ///           5. 信标载荷 CRC32(BPCS)失败;
-///           6. 信标 PB 块 CRC24 失败(信标 PB 失败只标红、不阻断学习,与 MSDU CRC 覆盖
-///              PB CRC 同口径)。
+///          6. 信标 PB 块 CRC24 失败(信标 PB 失败只标红、不阻断学习,与 MSDU CRC 覆盖
+///             PB CRC 同口径);
+///          7. 南网应用层校验失败(表2 帧长/透传长度非法,或载荷内嵌电表帧有标红字段,
+///             见 app_check_failed_scan)。
 inline bool frame_crc_red(const PacketEntry& e) {
     if (e.mpdu.fch_crc_checked && !e.mpdu.fch_crc_ok) return true;
     for (bool ok : e.mpdu.pb_crc_oks)
@@ -180,6 +208,7 @@ inline bool frame_crc_red(const PacketEntry& e) {
     // 学习阻断由 update_tei_mac 另行负责(见 packetlistmodel.cpp)。
     if (e.beacon.present && msdu_crc_state(e.beacon) == MsduCrcState::Fail) return true;
     if (e.beacon.present && beacon_pb_crc_failed(e.beacon.tree)) return true;
+    if (e.msdu.present && app_check_failed_scan(e.msdu.tree)) return true;
     return false;
 }
 

@@ -433,41 +433,49 @@ local app_packet_type_vals = {
     [0xF] = T("厂测帧", "Factory frame"),
 }
 
--- 业务标识(BID)释义: 依赖帧类型域(表9), 返回 nil 表示保留/无释义
+-- 业务标识释义(表9):按 (端口号, 帧类型, 业务标识) 联合判定,端口不匹配即保留组合(返回 nil);
+-- 与 C++ src/protocol/common/nw_app_bid.h nw_app_bid_name 逐项一致(中英文案同 register_en)。
 local function business_id_name(port, ptype, bid)
+    local bp, mp = port == 0x11, port == 0x13
+    local function on(ok, zh, en) if ok then return T(zh, en) end return nil end
     if ptype == 0x0 then
-        if bid == 0x00 then return T("确认", "ACK") end
-        if bid == 0x01 then return T("否认", "NACK") end
+        if bid == 0x00 then return on(bp, "确认", "ACK") end
+        if bid == 0x01 then return on(bp, "否认", "NACK") end
     elseif ptype == 0x1 then
-        if bid == 0x00 then return T("数据透传至设备", "Forward to device") end
-        if bid == 0x01 then return T("数据透传至模块", "Forward to module") end
+        if bid == 0x00 then return on(bp, "数据透传至设备", "Data Forward to Device") end
+        if bid == 0x01 then return on(mp, "数据透传至模块", "Data Forward to Module") end
+        if bid == 0x02 then return on(bp, "并发抄读端设备", "Concurrent Meter Reading") end
+        if bid == 0x03 then return on(mp, "站点间通信", "Inter-Station Communication") end
     elseif ptype == 0x2 then
-        if bid == 0x00 then return T("查询终端搜索结果", "Query search result") end
-        if bid == 0x01 then return T("下发搜索终端列表", "Distribute search list") end
-        if bid == 0x02 then return T("文件传输", "File transfer") end
-        if bid == 0x03 then return T("允许/禁止从节点事件", "Enable/disable node event") end
-        if bid == 0x04 then return T("从节点重启", "Reboot node") end
-        if bid == 0x05 then return T("从节点信息查询", "Query node info") end
-        if bid == 0x06 then return T("下发通信地址映射表列表", "Distribute address map") end
-        if bid == 0x07 then return T("查询从节点运行状态信息", "Query node running status") end
-        if bid == 0x08 then return T("查询从节点信道信息", "Query node channel info") end
-        if bid == 0x10 then return T("台区户变关系/相位识别", "Station/phase identification") end
-        if bid == 0xF0 then return T("测试帧", "Test frame") end
+        if bid == 0x00 then return on(bp, "查询终端搜索结果", "Query Meter Search Result") end
+        if bid == 0x01 then return on(bp, "下发搜索终端列表", "Distribute Meter Search List") end
+        if bid == 0x02 then return on(bp, "文件传输", "File Transmission") end
+        if bid == 0x03 then return on(bp, "允许/禁止从节点事件", "Enable/Disable Node Event") end
+        if bid == 0x04 then return on(bp, "从节点重启", "Node Restart") end
+        if bid == 0x05 then return on(bp, "从节点信息查询", "Node Info Query") end
+        if bid == 0x06 then return on(bp, "下发通信地址映射表列表", "Issue Comm Address Map List") end
+        if bid == 0x07 then return on(mp, "查询从节点运行状态信息", "Query Node Running Status") end
+        if bid == 0x08 then return on(mp, "查询从节点信道信息", "Query Node Channel Info") end
+        if bid == 0x09 then return on(mp, "查询模块运行参数", "Query Module Running Parameters") end
+        if bid == 0x10 then return on(bp, "台区户变关系/相位识别", "Transformer-Station Phase Identification") end
+        if bid == 0xF0 then return on(bp, "测试帧", "Test Frame") end
     elseif ptype == 0x3 then
-        if bid == 0x00 then return T("电表事件主动上报", "Meter event report") end
-        if bid == 0x01 then return T("停上电事件上报", "Power on/off event report") end
+        if bid == 0x00 then return on(bp, "电表事件主动上报", "Meter Event Report") end
+        if bid == 0x01 then return on(mp, "停上电事件上报", "Power On/Off Event Report") end
         if bid == 0x02 then
-            if port == 0x13 then return T("通信模块事件上报", "Comm module event report") end
-            return T("设备事件主动上报", "Device event report")
+            if mp then return T("通信模块事件上报", "Communication Module Event Report") end
+            return on(bp, "设备事件主动上报", "Device Event Report")
         end
     elseif ptype == 0x4 then
-        if bid == 0x00 then return T("抄控器-CCO协议", "Reader-CCO protocol") end
-        if bid == 0x01 then return T("数据透传串口转发", "Forward via UART") end
+        if bid == 0x00 then return on(bp, "抄控器-CCO协议", "Handheld Reader-CCO Protocol") end
+        if bid == 0x01 then return on(bp, "数据透传串口转发", "Data Forward via UART") end
     elseif ptype == 0x5 then
-        if bid == 0x04 then return T("从节点重启", "Reboot node") end
-        if bid == 0x05 then return T("从节点信息查询", "Query node info") end
-        if bid == 0x07 then return T("查询从节点运行状态信息", "Query node running status") end
-        if bid == 0x08 then return T("查询从节点信道信息", "Query node channel info") end
+        if bid == 0x04 then return on(bp, "从节点重启", "Node Restart") end
+        if bid == 0x05 then return on(bp, "从节点信息查询", "Node Info Query") end
+        if bid == 0x07 then return on(mp, "查询从节点运行状态信息", "Query Node Running Status") end
+        if bid == 0x08 then return on(mp, "查询从节点信道信息", "Query Node Channel Info") end
+    elseif ptype == 0x6 then
+        if bid == 0x00 then return on(bp, "数据订阅业务", "Data Subscription") end
     end
     return nil
 end
@@ -486,6 +494,8 @@ f.fc_std_ver = ProtoField.uint8 ("nw_2026.fc.std_ver", T("标准版本号", "Sta
 f.fc_fccs = ProtoField.uint24 ("nw_2026.fc.fccs", T("帧控制校验序列(FCCS,CRC24)", "Frame Control Check Sequence (FCCS, CRC24)"), base.HEX)
 f.fc_fccs_calc = ProtoField.uint24 ("nw_2026.fc.fccs_calc", T("FCCS 计算值", "FCCS Calculated"), base.HEX)
 f.fc_fccs_ok = ProtoField.bool ("nw_2026.fc.fccs_ok", T("FCCS 校验通过", "FCCS Check Passed"), 8, nil, 0x01)
+-- 拒收帧载荷原文 (FCH/eFC CRC 失败或 PB 参数非法: 载荷不可按规约解释, 以原文 hex 呈现)
+f.frame_raw = ProtoField.bytes ("nw_2026.frame.raw", T("拒收帧载荷原文(hex)", "Rejected Frame Payload (raw)"), base.NONE)
 
 -- 信标帧可变区域 (字节1-12, 载波/无线同坐标至源TEI)
 f.beacon_bts = ProtoField.uint32 ("nw_2026.beacon.bts", T("信标时间戳(BTS,原始NTB)", "Beacon Timestamp (BTS, raw NTB)"), base.DEC)
@@ -536,6 +546,10 @@ f.sof_rsv = ProtoField.uint32 ("nw_2026.sof.rsv", T("保留", "Reserved"), base.
 f.efc = ProtoField.bytes ("nw_2026.efc", T("eFC(DL-OFDMA 增强帧控制,表27)", "eFC (DL-OFDMA Enhanced FC, Table 27)"), base.NONE)
 f.efc_st0_pbn = ProtoField.uint8 ("nw_2026.efc.st0_pbn", T("站点0 物理块数字段(0→1块,1→2块)", "Station0 PB Count Field (0→1 PB, 1→2 PB)"), base.DEC, nil, 0x04)
 f.efc_st0_tmi = ProtoField.uint8 ("nw_2026.efc.st0_tmi", T("站点0 TMI 编号", "Station0 TMI Index"), base.DEC)
+-- eFC 自带 CRC24(表27, e[13..15]): 坏 eFC 会读出错误的 PB 数/TMI, 与 Qt 拒收同口径
+f.efc_crc = ProtoField.uint24 ("nw_2026.efc.crc", T("eFC 校验序列(CRC24)", "eFC Check Sequence (CRC24)"), base.HEX)
+f.efc_crc_calc = ProtoField.uint24 ("nw_2026.efc.crc_calc", T("eFC CRC 计算值", "eFC CRC Calculated"), base.HEX)
+f.efc_crc_ok = ProtoField.bool ("nw_2026.efc.crc_ok", T("eFC CRC 校验通过", "eFC CRC Check Passed"), 8, nil, 0x01)
 -- eFC 站点字段(表27/28/29, 与 Qt 解析器同坐标;仅展示不重组)
 f.efc_tfnum = ProtoField.uint8 ("nw_2026.efc.tfnum", T("TF 个数(字段值+1)×2", "TF Count ((v+1)*2)"), base.DEC, nil, 0x03)
 f.efc_st_pbn = ProtoField.uint8 ("nw_2026.efc.st_pbn", T("站点物理块个数(字段值+1)", "Station PB Count (v+1)"), base.DEC)
@@ -644,6 +658,8 @@ f.beacon_bpcs = ProtoField.uint32 ("nw_2026.beacon.bpcs", T("帧载荷校验序�
 f.beacon_bpcs_calc = ProtoField.uint32 ("nw_2026.beacon.bpcs_calc", T("BPCS 计算值", "BPCS Calculated"), base.HEX)
 f.beacon_bpcs_ok = ProtoField.bool ("nw_2026.beacon.bpcs_ok", T("BPCS 校验通过", "BPCS Check Passed"), 8, nil, 0x01)
 f.beacon_bpcs_rsv = ProtoField.uint8 ("nw_2026.beacon.bpcs_rsv", T("保留字节", "Reserved Byte"), base.HEX)
+-- BPCS 失败时的载荷原文 (不解释固定头/条目, 整段 hex 呈现)
+f.beacon_raw = ProtoField.bytes ("nw_2026.beacon.raw", T("信标载荷原文(hex)", "Beacon Payload (raw)"), base.NONE)
 
 -- 站点能力条目 (0x01, 内容 20B)
 f.ent_net_level = ProtoField.uint8 ("nw_2026.beacon.cap.net_level", T("层级数", "Level"), base.DEC, nil, 0x3F)
@@ -752,11 +768,15 @@ f.sh_data = ProtoField.bytes ("nw_2026.sh.data", T("MSDU载荷", "MSDU Payload")
 f.mac_icv = ProtoField.uint32 ("nw_2026.mac.icv", T("完整性校验值(ICV,CRC32)", "Integrity Check Value (ICV, CRC32)"), base.HEX)
 f.mac_icv_calc = ProtoField.uint32 ("nw_2026.mac.icv_calc", T("ICV 计算值", "ICV Calculated"), base.HEX)
 f.mac_icv_ok = ProtoField.bool ("nw_2026.mac.icv_ok", T("ICV 校验通过", "ICV Check Passed"), 8, nil, 0x01)
+-- ICV 失败时的 MSDU 原文 (不做字段解释, 整段 hex 呈现)
+f.mac_raw = ProtoField.bytes ("nw_2026.mac.raw", T("MSDU 载荷原文(hex)", "MSDU Payload (raw)"), base.NONE)
 
 -- MMe 管理消息头 (6B)
 f.mme_version = ProtoField.uint8 ("nw_2026.mme.version", T("管理消息版本", "Management Message Version"), base.HEX)
 f.mme_type = ProtoField.uint16 ("nw_2026.mme.type", T("管理消息类型(MMType)", "Management Message Type (MMType)"), base.HEX, mme_type_vals)
 f.mme_rsv = ProtoField.bytes ("nw_2026.mme.rsv", T("保留", "Reserved"), base.NONE)
+-- MMe 版本≠1 或公共头截断时的数据原文 (不做字段解释, 整段 hex 呈现)
+f.mme_raw = ProtoField.bytes ("nw_2026.mme.raw", T("MMe 数据原文(hex)", "MMe Data (raw)"), base.NONE)
 
 -- 关联请求 MMeAssocReq (0x0030)
 f.ar_sta_mac = ProtoField.ether ("nw_2026.assoc_req.sta_mac", T("站点MAC地址", "STA MAC Address"))
@@ -979,6 +999,44 @@ f.app_packet_sn = ProtoField.uint16 ("nw_2026.app.packet_sn", T("帧序号", "Pa
 f.app_packet_len = ProtoField.uint16 ("nw_2026.app.packet_len", T("帧长(字节)", "Packet Length (bytes)"), base.DEC)
 f.app_payload = ProtoField.bytes ("nw_2026.app.payload", T("应用层载荷(APP Data)", "Application Payload (APP Data)"), base.NONE)
 
+-- 应用层业务数据单元(透传家族,SPLC 第5部分 表12-16/22-26/90/91)+ 内嵌 645/698 帧校验
+-- 与 Qt nw_2026_msdu_parser.cpp parse_app/parse_app_transparent/parse_dl6xx 同口径
+f.app_sdu          = ProtoField.string("nw_2026.app.sdu",         T("业务数据单元", "Service Data Unit"))
+f.app_fwd_src      = ProtoField.string("nw_2026.app.fwd.src",     T("源地址", "Source Address"))
+f.app_fwd_dst      = ProtoField.string("nw_2026.app.fwd.dst",     T("目的地址", "Destination Address"))
+f.app_fwd_timeout  = ProtoField.string("nw_2026.app.fwd.tmo",     T("设备超时时间(×100ms)", "Device Timeout (x100ms)"))
+f.app_fwd_rsv      = ProtoField.string("nw_2026.app.fwd.rsv",     T("保留", "Reserved"))
+f.app_fwd_len      = ProtoField.string("nw_2026.app.fwd.len",     T("转发数据长度", "Forward Data Length"))
+f.app_biz_code     = ProtoField.string("nw_2026.app.biz_code",    T("业务代码(表15)", "Business Code (Table 15)"))
+f.app_intv         = ProtoField.string("nw_2026.app.intv",        T("报文间间隔(×10ms)", "Message Interval (x10ms)"))
+f.app_cfg          = ProtoField.string("nw_2026.app.cfg",         T("配置字", "Config Word"))
+f.app_resp_state   = ProtoField.string("nw_2026.app.resp_state",  T("应答状态", "Response State"))
+f.app_list_len     = ProtoField.string("nw_2026.app.list_len",    T("报文列表对象长度", "Message List Length"))
+f.app_list         = ProtoField.string("nw_2026.app.list",        T("报文列表对象(表23)", "Message List Object (Table 23)"))
+f.app_msg_cnt      = ProtoField.string("nw_2026.app.msg_cnt",     T("报文条数", "Message Count"))
+f.app_msg_len      = ProtoField.string("nw_2026.app.msg_len",     T("报文长度", "Message Length"))
+f.app_msg_data     = ProtoField.bytes ("nw_2026.app.msg_data",    T("报文内容", "Message Data"), base.NONE)
+f.app_reader_pt    = ProtoField.string("nw_2026.app.reader.pt",   T("协议类型", "Protocol Type"))
+f.app_reader_seq   = ProtoField.string("nw_2026.app.reader.seq",  T("序号", "Sequence"))
+f.app_reader_baud  = ProtoField.string("nw_2026.app.reader.baud", T("串口波特率", "UART Baud Rate"))
+f.app_reader_start = ProtoField.string("nw_2026.app.reader.start", T("启动标志", "Start Flag"))
+f.app_mf           = ProtoField.string("nw_2026.app.mf",          T("电表帧", "Meter Frame"))
+f.app_mf_item      = ProtoField.string("nw_2026.app.mf.item",     T("电表帧字段", "Meter Frame Field"))
+f.app_ext          = ProtoField.string("nw_2026.app.ext",         T("业务扩展域", "Extended Domain"))
+f.app_trailing     = ProtoField.bytes ("nw_2026.app.trailing",    T("多余字节", "Trailing Bytes"), base.NONE)
+-- 停上电事件上报体(BPLC-2 §9.6.3 表340/341;与 C++ parse_power_on_off 同口径,体限定在帧长声明的业务报文域)
+f.app_pe          = ProtoField.string("nw_2026.app.pe",          T("停上电事件", "Power On/Off Event"))
+f.app_pe_type     = ProtoField.uint8 ("nw_2026.app.pe.type",     T("事件类型", "Event Type"), base.DEC,
+    {[0]=T("保留", "Reserved"), [1]=T("停电事件(位图)", "Power-Off Event (Bitmap)"), [2]=T("保留", "Reserved"),
+     [3]=T("停电事件(地址)", "Power-Off Event (Address)"), [4]=T("上电事件(地址)", "Power-On Event (Address)")})
+f.app_pe_start    = ProtoField.uint16("nw_2026.app.pe.start_tei", T("起始 TEI", "Start TEI"), base.DEC)
+f.app_pe_tei      = ProtoField.string("nw_2026.app.pe.tei",      T("断电 TEI", "Power-Off TEI"))
+f.app_pe_cnt      = ProtoField.uint16("nw_2026.app.pe.meter_cnt", T("电表个数", "Meter Count"), base.DEC)
+f.app_pe_meter    = ProtoField.string("nw_2026.app.pe.meter",    T("电表", "Meter"))
+f.app_pe_addr     = ProtoField.string("nw_2026.app.pe.addr",     T("电表地址", "Meter Address"))
+f.app_pe_state    = ProtoField.uint8 ("nw_2026.app.pe.state",    T("带电状态", "Power State"), base.DEC,
+    {[0]=T("停电", "Power Off"), [1]=T("未停电", "Powered")})
+
 
 -- 媒介头 (串口混合采集 USER4/USER5 格式: [phr_mcs][option][channel][isRF], 之后纯 MPDU)
 f.media_phr_mcs = ProtoField.uint8 ("nw_2026.media.phr_mcs", T("PHR MCS", "PHR MCS"), base.HEX)
@@ -1050,6 +1108,7 @@ local function make_block_view(tvb, base, pbsz, n)
     })
     v.len = function() return total end
     v.body = body    -- 供 add_span 判断跨块分段
+    v.phase = 0      -- 本视图 0 偏移在块体坐标中的位置(子视图累加 delta, 供 add_span 对齐块边界)
     return v
 end
 
@@ -1058,12 +1117,33 @@ local function view_slice(v, delta)
     local s = setmetatable({}, {
         __call = function(_, off, len)
             off = off or 0
-            if len == nil then len = v.len() - delta - off end
+            if len == nil then len = v:len() - delta - off end
             return v(off + delta, len)
         end,
     })
-    s.len = function() return v.len() - delta end
-    if type(v) == "table" then s.body = v.body end   -- 真实 tvb 无 body(无需分段)
+    s.len = function() return v:len() - delta end
+    if type(v) == "table" then s.body, s.phase = v.body, (v.phase or 0) + delta end   -- 真实 tvb 无 body(无需分段)
+    return s
+end
+
+-- 逻辑视图的定长子视图(delta 起、最长 len 字节):APP 体必须按 MSDU 帧头声明的
+-- msdu_len 裁剪, 否则块体视图会把 PB 块尾填充算进应用层载荷(帧长/645/698 校验失真).
+-- 真实 tvb 用 Range 子集; 视图按上限裁剪(delegate 原视图, 跨块逻辑不变).
+local function view_clamp(v, delta, len)
+    if type(v) ~= "table" then
+        return v(delta, math.min(len, v:len() - delta))
+    end
+    local avail = v.len() - delta
+    local n = math.min(len, avail)
+    local s = setmetatable({}, {
+        __call = function(_, off, l)
+            off = off or 0
+            if l == nil then l = n - off end
+            return v(off + delta, l)
+        end,
+    })
+    s.len = function() return n end
+    s.body, s.phase = v.body, (v.phase or 0) + delta
     return s
 end
 
@@ -1077,18 +1157,51 @@ local function add_span(tree, field, v, off, len)
     end
     local body = v.body
     if len == nil then len = v.len() - off end
-    if not body or math.floor((off + len - 1) / body) == math.floor(off / body) then
+    if len <= 0 then return nil end
+    -- 子视图(view_slice/view_clamp)的 0 偏移不在块边界上:按 phase 换算回块体坐标再切分,
+    -- 否则分段点错位,段内仍夹带 PB 头/块尾 CRC
+    local ph = v.phase or 0
+    local a, z = off + ph, off + ph + len - 1
+    if not body or math.floor(z / body) == math.floor(a / body) then
         return tree:add(field, v(off, len))
     end
     local last
-    for i = math.floor(off / body), math.floor((off + len - 1) / body) do
-        local seg_s = math.max(off, i * body)
-        local seg_e = math.min(off + len, (i + 1) * body)
+    for i = math.floor(a / body), math.floor(z / body) do
+        local seg_s = math.max(off, i * body - ph)
+        local seg_e = math.min(off + len, (i + 1) * body - ph)
         last = tree:add(field, v(seg_s, seg_e - seg_s))
     end
     return last
 end
 
+
+-- 范围 [off, off+len) 按物理块拆成的段列表 { {off, len}, ... }(视图坐标);真实 tvb / 未跨块时只有一段
+local function span_segs(v, off, len)
+    local body = type(v) == "table" and v.body or nil
+    local ph = type(v) == "table" and (v.phase or 0) or 0
+    if not body or len <= 0 or math.floor((off + ph + len - 1) / body) == math.floor((off + ph) / body) then
+        return { { off, len } }
+    end
+    local segs = {}
+    for i = math.floor((off + ph) / body), math.floor((off + ph + len - 1) / body) do
+        local s0 = math.max(off, i * body - ph)
+        local e0 = math.min(off + len, (i + 1) * body - ph)
+        segs[#segs + 1] = { s0, e0 - s0 }
+    end
+    return segs
+end
+
+-- 原文 bytes 节点(带附注):跨物理块时按块分段,首段带附注,其余段注「跨块续段」(值与高亮均不含块间字节)
+local function add_span_note(tree, field, v, off, len, note)
+    local segs = span_segs(v, off, len)
+    local first = tree:add(field, v(segs[1][1], segs[1][2]))
+    first:append_text(note)
+    for i = 2, #segs do
+        tree:add(field, v(segs[i][1], segs[i][2])):append_text(
+            string.format(T(" (跨块续段 %dB)", " (continued across PB, %dB)"), segs[i][2]))
+    end
+    return first
+end
 
 -- 12bit TEI @ 字节 off 起 (bit0)
 local function add_tei12(tree, field, tvb, off)
@@ -1213,7 +1326,7 @@ end
 --     字节16 → PB 基址 32; 训练帧(表24/25)无数据物理块
 --   无线(表131): LID(4,0,8)/帧长(5,0,12)/载荷PB大小(6,4,4)/MCS(7,0,4)/重传(7,5,1), 单块
 local function dissect_sof_vf(tvb, tree, is_rf)
-    local r = { pb_base = 16, pb_num = 0, pbsize = -1, otype1 = 0 }
+    local r = { pb_base = 16, pb_num = 0, pbsize = -1, otype1 = 0, efc_bad = false }
     add_tei12(tree, f.sof_src_tei, tvb, 1)
     add_tei12h(tree, f.sof_dst_tei, tvb, 2)
     if is_rf then
@@ -1268,6 +1381,19 @@ local function dissect_sof_vf(tvb, tree, is_rf)
                 -- eFC 16B 自字节16, 站点循环位推进(与 Qt 解析器同坐标), 仅展示不重组;
                 -- 站点数-1 取 FCH byte4 bit6-7, 尾字段每站都有: 表27=SACK RU / 表28=TxPowerBackoff
                 local efc_tree = tree:add(f.efc, tvb(16, 16))
+                if otype == 0 then
+                    -- eFC 自带 CRC24(表27, e[13..15]): 坏 eFC 会读出错误的 PB 数/TMI(分段全错),
+                    -- 与 Qt accept=false 拒收同口径: 标记 efc_bad, 由入口按原文 hex 呈现
+                    local efc_rx = tvb(29, 3):le_uint()
+                    local efc_calc = crc24_lsb(tvb, 16, 16)
+                    efc_tree:add(f.efc_crc, tvb(29, 3), efc_rx)
+                    efc_tree:add(f.efc_crc_calc, tvb(29, 3), efc_calc)
+                    efc_tree:add(f.efc_crc_ok, tvb(29, 1), efc_calc == efc_rx)
+                    if efc_calc ~= efc_rx then
+                        r.efc_bad = true
+                        return r
+                    end
+                end
                 local sn = read_bits(tvb, 4 * 8 + 6, 2)
                 efc_tree:add(f.efc_tfnum, tvb(16, 1))
                 local bp = 2   -- eFC 内位偏移(TF 个数 2b 之后)
@@ -1675,42 +1801,58 @@ end
 --   BPCS 覆盖 gb 前 gb_len-5 字节(固定头+管理区); 块尾 3B 为 PB CRC24
 local function dissect_beacon_payload(tvb, tree, off, pbsize)
     local gb_end = off + pbsize - 3     -- 帧载荷区末尾(不含 PB CRC24)
-    -- 固定头 (表51, 6B, 统一载波/无线): byte0 标志组 / byte1 组网序列号 /
-    --   byte2 SNID低4b+无线option+PLC能力 / byte3 无线信道 /
-    --   byte4 通道数+网络版本号+信标机制+发现信标使能 / byte5 保留
-    tree:add(f.beacon_type, tvb(off, 1))
-    tree:add(f.beacon_net_cplt, tvb(off, 1))
-    tree:add(f.beacon_reduce, tvb(off, 1))
-    tree:add(f.beacon_multi_net, tvb(off, 1))
-    tree:add(f.beacon_start_assoc, tvb(off, 1))
-    tree:add(f.beacon_snid_high, tvb(off, 1))
-    tree:add(f.beacon_net_seq, tvb(off + 1, 1))
-    tree:add(f.beacon_snid, tvb(off + 2, 1))
-    tree:add(f.beacon_rf_opt, tvb(off + 2, 1))
-    tree:add(f.beacon_plc_cap, tvb(off + 2, 1))
-    tree:add(f.beacon_rf_ch, tvb(off + 3, 1))
-    tree:add(f.beacon_chnum, tvb(off + 4, 1))
-    tree:add(f.beacon_netver, tvb(off + 4, 1))
-    tree:add(f.beacon_mech, tvb(off + 4, 1))
-    tree:add(f.beacon_disc_en, tvb(off + 4, 1))
-    tree:add(f.beacon_head_rsv, tvb(off + 4, 1))
-    tree:add(f.beacon_head_rsv, tvb(off + 5, 1))
+    -- G4 BPCS 预判: 失败 → 整段载荷退化为原文 hex(与 Qt nw_2026_beaconparser 策略一致)
+    local bpcs_ok, bpcs_rx, bpcs_calc = true, nil, nil
+    if gb_end - 5 >= off then
+        bpcs_rx = tvb(gb_end - 5, 4):le_uint()
+        bpcs_calc = crc32_le(tvb, off, pbsize - 4)
+        bpcs_ok = (bpcs_calc == bpcs_rx)
+    end
+    if not bpcs_ok then
+        -- 载荷不可信(误码/厂家自定义/透传): 不解释固定头与管理条目(不产出 TEI/MAC 学习),
+        -- 整段以原文 hex 呈现; BPCS/保留字节/块尾 PB CRC24 仍在函数尾段按位呈现
+        -- 原文只覆盖 BPCS 之前的内容(末 5B = BPCS 4B + 保留 1B 在尾段单独呈现,避免高亮重叠)
+        local clen = gb_end - 5 - off
+        if clen > 0 then
+            tree:add(f.beacon_raw, tvb(off, clen)):append_text(
+                string.format(" (%dB, %s)", clen, T("BPCS 校验失败", "BPCS check failed")))
+        end
+    else
+        -- 固定头 (表51, 6B, 统一载波/无线): byte0 标志组 / byte1 组网序列号 /
+        --   byte2 SNID低4b+无线option+PLC能力 / byte3 无线信道 /
+        --   byte4 通道数+网络版本号+信标机制+发现信标使能 / byte5 保留
+        tree:add(f.beacon_type, tvb(off, 1))
+        tree:add(f.beacon_net_cplt, tvb(off, 1))
+        tree:add(f.beacon_reduce, tvb(off, 1))
+        tree:add(f.beacon_multi_net, tvb(off, 1))
+        tree:add(f.beacon_start_assoc, tvb(off, 1))
+        tree:add(f.beacon_snid_high, tvb(off, 1))
+        tree:add(f.beacon_net_seq, tvb(off + 1, 1))
+        tree:add(f.beacon_snid, tvb(off + 2, 1))
+        tree:add(f.beacon_rf_opt, tvb(off + 2, 1))
+        tree:add(f.beacon_plc_cap, tvb(off + 2, 1))
+        tree:add(f.beacon_rf_ch, tvb(off + 3, 1))
+        tree:add(f.beacon_chnum, tvb(off + 4, 1))
+        tree:add(f.beacon_netver, tvb(off + 4, 1))
+        tree:add(f.beacon_mech, tvb(off + 4, 1))
+        tree:add(f.beacon_disc_en, tvb(off + 4, 1))
+        tree:add(f.beacon_head_rsv, tvb(off + 4, 1))
+        tree:add(f.beacon_head_rsv, tvb(off + 5, 1))
 
-    -- 信标管理信息从 off+6 到 BPCS 起点(gb_end-5)
-    local pos = dissect_beacon_mgmt_info(tvb, tree, off + 6, gb_end - 5)
+        -- 信标管理信息从 off+6 到 BPCS 起点(gb_end-5)
+        local pos = dissect_beacon_mgmt_info(tvb, tree, off + 6, gb_end - 5)
 
-    -- 填充区: 管理区消费终点到 BPCS 前
-    if pos < gb_end - 5 then
-        tree:add(f.pb_padding, tvb(pos, gb_end - 5 - pos))
+        -- 填充区: 管理区消费终点到 BPCS 前
+        if pos < gb_end - 5 then
+            tree:add(f.pb_padding, tvb(pos, gb_end - 5 - pos))
+        end
     end
 
-    -- BPCS CRC32 (帧载荷区倒数 5..2 字节): 校验 off..gb_end-5 (不含 BPCS 与保留字节)
-    if gb_end - 5 >= off then
-        local bpcs_rx = tvb(gb_end - 5, 4):le_uint()
-        local bpcs_calc = crc32_le(tvb, off, pbsize - 4)
+    -- BPCS CRC32 证据(帧载荷区倒数 5..2 字节;校验 off..gb_end-5, 不含 BPCS 与保留字节)
+    if bpcs_rx then
         tree:add(f.beacon_bpcs, tvb(gb_end - 5, 4), bpcs_rx)
         tree:add(f.beacon_bpcs_calc, tvb(gb_end - 5, 4), bpcs_calc)
-        tree:add(f.beacon_bpcs_ok, tvb(gb_end - 5, 1), bpcs_calc == bpcs_rx)
+        tree:add(f.beacon_bpcs_ok, tvb(gb_end - 5, 1), bpcs_ok)
     end
     -- 保留字节 (帧载荷区最后 1B)
     tree:add(f.beacon_bpcs_rsv, tvb(gb_end - 1, 1))
@@ -2253,37 +2395,111 @@ local function mme_body_sta_mac_tei(mmtype, tvb)
 end
 
 -- =========================================================================
+-- 应用层业务报文域(帧长/业务扩展域/透传业务数据单元/内嵌电表帧):公共模块 hplc_nw_app.lua,
+-- 内嵌电表帧识别与校验走 hplc_meter_frame.lua;两者与本插件同目录(packet-nw_2021.lua 共用;
+-- 与 C++ src/protocol/common/nw_app_sdu.h + nw_meter_frame.h 同口径)。按本文件所在目录 dofile,
+-- 结果缓存在 _G.HPLC_NW_APP / _G.HPLC_METER_FRAME。模块缺失时插件照常加载:hplc_nw_app.lua 缺失 ⇒
+-- 应用层载荷只显示原始数据并给出错误节点;hplc_meter_frame.lua 缺失 ⇒ 透传电表入口给出错误节点。
+-- 全部挂在 nw_mods 表下(主 chunk 局部变量数受 Lua 200 上限约束)。
+-- =========================================================================
+local nw_mods = {}
+-- 加载并校验:API_VERSION 与所需函数逐一核对(_G 缓存同样核对),旧版或残缺模块按未加载处理
+function nw_mods.load(file, key, ver, need)
+    local function bad(m)
+        if type(m) ~= "table" or rawget(m, "API_VERSION") ~= ver then return "API_VERSION ~= " .. ver end
+        for _, fn in ipairs(need) do
+            if type(rawget(m, fn)) ~= "function" then return "missing " .. fn end
+        end
+        return nil
+    end
+    local g = _G
+    if type(g) == "table" then
+        local cached = rawget(g, key)
+        if cached ~= nil and bad(cached) == nil then return cached end
+    end
+    local src = ""
+    local ok, info = pcall(function() return debug.getinfo(1, "S") end)
+    if ok and type(info) == "table" and type(info.source) == "string" then src = info.source end
+    local dir = ""
+    if src:sub(1, 1) == "@" then dir = src:sub(2):match("^(.*[/\\])") or "" end
+    local path = dir .. file
+    local lok, m = pcall(dofile, path)
+    if not lok then return nil, tostring(m) end
+    local why = bad(m)
+    if why then return nil, path .. ": unexpected module (" .. why .. ")" end
+    if type(g) == "table" then rawset(g, key, m) end
+    return m
+end
+nw_mods.MF, nw_mods.MF_err = nw_mods.load("hplc_meter_frame.lua", "HPLC_METER_FRAME", 1,
+    { "decode", "detect", "is645", "kind_name" })
+nw_mods.APP, nw_mods.APP_err = nw_mods.load("hplc_nw_app.lua", "HPLC_NW_APP", 2, { "new" })
+if nw_mods.APP then
+    nw_mods.app = nw_mods.APP.new({ f = f, T = T, mac_to_str = mac_to_str, MF = nw_mods.MF, MF_err = nw_mods.MF_err,
+                                     add_span = add_span, span_segs = span_segs })
+    for _, fn in ipairs({ "check_header", "region" }) do
+        if type(nw_mods.app[fn]) ~= "function" then
+            nw_mods.app, nw_mods.APP_err = nil, "hplc_nw_app.lua: instance missing " .. fn
+            break
+        end
+    end
+end
+
+-- =========================================================================
 -- APP 应用层报文 (通道控制信息 4B + 业务报文头 8B + APP Data)
 -- =========================================================================
 local function dissect_app(tvb, tree, pinfo, no_info)
-    if tvb:len() < 12 then return nil end
+    if tvb:len() < 12 then
+        -- 通道控制信息 4B + 业务报文头 8B 不全:标红(与 C++ nw_app_sdu::short_header 同口径)
+        local n = tvb:len()
+        local why = string.format(T("非法:应用层报文仅 %d B,不足报文头 12 B(帧截断) [FAIL]",
+            "Illegal: application packet only %d B, header needs 12 B (truncated) [FAIL]"), n)
+        local it = (n > 0) and tree:add(f.app_payload, tvb(0, n)) or tree:add(f.app_payload, "")
+        it:append_text(" - " .. why)
+        it:add_expert_info(PI_MALFORMED, PI_ERROR, why)
+        if not no_info then
+            pinfo.cols.info = tostring(pinfo.cols.info) .. " [" .. T("应用头不足", "APP Header Short") .. "]"
+        end
+        return T("应用报文(截断)", "APP (truncated)")
+    end
     -- 通道控制信息 (4B)
-    tree:add(f.app_port, tvb(0, 1))
-    tree:add(f.app_packet_id, tvb(1, 2), read_bits(tvb, 8, 16))
-    tree:add(f.app_rsv, tvb(3, 1))
+    local hit = {}
+    hit.port = tree:add(f.app_port, tvb(0, 1))
+    hit.pid = tree:add(f.app_packet_id, tvb(1, 2), read_bits(tvb, 8, 16))
+    hit.rsv = tree:add(f.app_rsv, tvb(3, 1))
     -- 业务报文头 (8B)
     local packet_type = band(tvb(4, 1):uint(), 0x0F)
     local bid = tvb(6, 1):uint()
     tree:add(f.app_packet_type, tvb(4, 1))
-    tree:add(f.app_ctrl_rsv0, tvb(4, 1))
-    tree:add(f.app_ctrl_rsv1, tvb(5, 1))
+    hit.ctrl_rsv0 = tree:add(f.app_ctrl_rsv0, tvb(4, 1))
+    hit.ctrl_rsv1 = tree:add(f.app_ctrl_rsv1, tvb(5, 1))
     tree:add(f.app_ext_flag, tvb(5, 1))
     tree:add(f.app_respond_flag, tvb(5, 1))
     tree:add(f.app_start_flag, tvb(5, 1))
     tree:add(f.app_trans_dir, tvb(5, 1))
-    tree:add(f.app_business_id, tvb(6, 1))
+    hit.bid = tree:add(f.app_business_id, tvb(6, 1))
     -- 业务标识释义 (依赖帧类型域, 表9)
     local port = tvb(0, 1):uint()
     local bid_name = business_id_name(port, packet_type, bid)
     if bid_name then
         tree:add(f.app_bid_desc, tvb(6, 1), bid_name)
     end
-    tree:add(f.app_version, tvb(7, 1))
+    hit.ver = tree:add(f.app_version, tvb(7, 1))
     add_le(tree, f.app_packet_sn, tvb, 8, 2)
-    add_le(tree, f.app_packet_len, tvb, 10, 2)
+    -- 帧长(表2/6.3.5: 业务报文域 L0 + 业务扩展域 L1 总字节数)及其后各层校验见 hplc_nw_app.lua
+    local problems = {}
+    local len_item = add_le(tree, f.app_packet_len, tvb, 10, 2)
     -- 应用层载荷 (业务报文头之后, 含业务扩展域)
     if tvb:len() > 12 then
         add_span(tree, f.app_payload, tvb, 12, nil)
+    end
+    if nw_mods.app then
+        nw_mods.app.check_header(hit, tvb, bid_name ~= nil)
+        nw_mods.app.region(tree, tvb, len_item, problems)
+    elseif tvb:len() > 12 then
+        local it = tree:add(f.app_mf_item, string.format(T("公共模块 hplc_nw_app.lua 未加载，应用层载荷仅显示原始数据（%s）",
+            "Shared Module hplc_nw_app.lua Not Loaded, Application Payload Shown as Raw Data Only (%s)"), tostring(nw_mods.APP_err)))
+        it:add_expert_info(PI_MALFORMED, PI_ERROR, T("公共模块未加载", "Shared module not loaded"))
+        problems[#problems + 1] = T("公共模块未加载", "Module Missing")
     end
     -- 子帧摘要(C++ cm.summary 格式: 应用报文 类型 (BID=0xXX 释义)), 供聚合帧收集
     local pt_name = app_packet_type_vals[packet_type] or string.format("0x%X", packet_type)
@@ -2297,6 +2513,9 @@ local function dissect_app(tvb, tree, pinfo, no_info)
             pinfo.cols.info = cur_info .. string.format(" APP[%s BID=0x%02X %s]", pt_name, bid, bid_name)
         else
             pinfo.cols.info = cur_info .. string.format(" APP[%s BID=0x%02X]", pt_name, bid)
+        end
+        if #problems > 0 then
+            pinfo.cols.info = tostring(pinfo.cols.info) .. " [" .. table.concat(problems, ", ") .. "]"
         end
     end
     return summary
@@ -2399,6 +2618,45 @@ local function dissect_mac_frame(tvb, tree, pinfo, snid, sof_src_tei, no_info)
         local msdu_len = read_bits(tvb, 16, 16)
         mac_tree:add(f.sh_len, tvb(2, 2), msdu_len)
         local msg_type = tvb(1, 1):uint()
+        -- G6 截断: MSDU 未收全 → 已收载荷原文 hex(与 Qt 单跳截断回退一致; 不再解释类型)
+        if msdu_len > 0 and 4 + msdu_len > tvb:len() then
+            if tvb:len() > 4 then
+                add_span_note(mac_tree, f.sh_data, tvb, 4, tvb:len() - 4,
+                    string.format(T(" (截断, 已收 %dB / 声明 %dB)", " (truncated, %dB received / %dB declared)"),
+                        tvb:len() - 4, msdu_len))
+            end
+            mac_tree:add_expert_info(PI_MALFORMED, PI_WARN,
+                T("单跳帧 MSDU 截断", "Single-hop MSDU payload truncated"))
+            if not no_info then
+                pinfo.cols.info = tostring(pinfo.cols.info) .. T(" (截断)", " (truncated)")
+            end
+            return
+        end
+        -- G1 MSDU CRC32 预判: 失败 → 不做字段解释, 整段原文 hex + ICV 证据
+        -- (与 Qt msdu_crc_gate 降级口径一致)
+        local icv_present, icv_fail = false, false
+        local icv_off, icv_rx_v, icv_calc_v = 0, 0, 0
+        if msdu_len > 0 and 4 + msdu_len + 4 <= tvb:len() then
+            icv_present = true
+            icv_off = 4 + msdu_len
+            icv_rx_v = read_bits(tvb, icv_off * 8, 32)
+            icv_calc_v = crc32_le(tvb, 4, msdu_len + 4)
+            icv_fail = (icv_calc_v ~= icv_rx_v)
+        end
+        if icv_fail then
+            add_span_note(mac_tree, f.mac_raw, tvb, 0, 4 + msdu_len,
+                string.format(" (%dB, %s)", 4 + msdu_len, T("ICV 校验失败", "ICV check failed")))
+            mac_tree:add_expert_info(PI_MALFORMED, PI_WARN,
+                T("MSDU CRC32 校验失败: 载荷不可信, 按原文 hex 呈现",
+                  "MSDU CRC32 FAIL: payload untrusted, shown raw"))
+            mac_tree:add(f.mac_icv, tvb(icv_off, 4), icv_rx_v)
+            mac_tree:add(f.mac_icv_calc, tvb(icv_off, 4), icv_calc_v)
+            mac_tree:add(f.mac_icv_ok, tvb(icv_off, 1), false)
+            if not no_info then
+                pinfo.cols.info = tostring(pinfo.cols.info) .. T(" [MSDU CRC32 失败]", " [MSDU CRC32 FAIL]")
+            end
+            return
+        end
         if msg_type == 2 and 4 + msdu_len <= tvb:len() then
             -- 无线发现列表(表214): 站点MAC 6B + 统计序号 1B + IE TLV
             -- (7b类型 + 1b长度类型 + 1/2B长度 + 内容; 内容逐字段 表215/217/218/219-220/226-227)
@@ -2554,22 +2812,21 @@ local function dissect_mac_frame(tvb, tree, pinfo, snid, sof_src_tei, no_info)
             mac_tree:add(nw, tvb(4, msdu_len), T("IPv4 报文", "IPv4 Packet"))
         elseif msg_type ~= 1 and msg_type ~= 128 then
             if 4 + msdu_len <= tvb:len() then
-                mac_tree:add(f.pb_tbl, tvb(4, msdu_len),
-                    string.format(T("保留类型 %d 载荷", "Reserved type %d payload"), msg_type))
+                -- ProtoField.bytes 的第三参数是原始字节值(wslua 按 range 长度从该串拷贝,
+                -- 传说明文字会越界读堆内存): 说明文字只能 append_text
+                mac_tree:add(f.pb_tbl, tvb(4, msdu_len)):append_text(" (" ..
+                    string.format(T("保留类型 %d 载荷", "Reserved type %d payload"), msg_type) .. ")")
             end
         end
-        -- MSDU 载荷 + 帧尾 CRC32 (校验载荷, 不含单跳头)
+        -- MSDU 载荷 (帧尾 CRC32 已在函数前段预判, 此处只补证据)
         if msdu_len > 0 and 4 + msdu_len <= tvb:len() then
             if msg_type == 1 or msg_type == 2 or msg_type == 128 or msg_type > 128 then
                 add_span(mac_tree, f.sh_data, tvb, 4, msdu_len)
             end
-            local icv_off = 4 + msdu_len
-            if icv_off + 4 <= tvb:len() then
-                local icv_rx = read_bits(tvb, icv_off * 8, 32)
-                local icv_calc = crc32_le(tvb, 4, msdu_len + 4)
-                tree:add(f.mac_icv, tvb(icv_off, 4), icv_rx)
-                tree:add(f.mac_icv_calc, tvb(icv_off, 4), icv_calc)
-                tree:add(f.mac_icv_ok, tvb(icv_off, 1), icv_calc == icv_rx)
+            if icv_present then
+                tree:add(f.mac_icv, tvb(icv_off, 4), icv_rx_v)
+                tree:add(f.mac_icv_calc, tvb(icv_off, 4), icv_calc_v)
+                tree:add(f.mac_icv_ok, tvb(icv_off, 1), true)
             end
         end
         return
@@ -2584,6 +2841,32 @@ local function dissect_mac_frame(tvb, tree, pinfo, snid, sof_src_tei, no_info)
     local mac_tree = tree:add(nw, tvb(), T("MAC 帧", "MAC Frame"))
     local head_flag = read_bits(tvb, 0, 1)
     local msdu_len = read_bits(tvb, 16, 16)
+    local hdr_len = (head_flag == 0) and 32 or 12
+    -- G1 MSDU CRC32 预判: 失败 → 不做字段解释(也不产出 TEI/MAC 学习与 Info 修饰),
+    -- 整段原文 hex + ICV 证据(与 Qt msdu_crc_gate 降级口径一致)
+    local icv_present, icv_fail = false, false
+    local icv_off, icv_rx_v, icv_calc_v = 0, 0, 0
+    if msdu_len > 0 and hdr_len + msdu_len + 4 <= tvb:len() then
+        icv_present = true
+        icv_off = hdr_len + msdu_len
+        icv_rx_v = read_bits(tvb, icv_off * 8, 32)
+        icv_calc_v = crc32_le(tvb, hdr_len, msdu_len + 4)
+        icv_fail = (icv_calc_v ~= icv_rx_v)
+    end
+    if icv_fail then
+        add_span_note(mac_tree, f.mac_raw, tvb, 0, hdr_len + msdu_len,
+            string.format(" (%dB, %s)", hdr_len + msdu_len, T("ICV 校验失败", "ICV check failed")))
+        mac_tree:add_expert_info(PI_MALFORMED, PI_WARN,
+            T("MSDU CRC32 校验失败: 载荷不可信, 按原文 hex 呈现",
+              "MSDU CRC32 FAIL: payload untrusted, shown raw"))
+        mac_tree:add(f.mac_icv, tvb(icv_off, 4), icv_rx_v)
+        mac_tree:add(f.mac_icv_calc, tvb(icv_off, 4), icv_calc_v)
+        mac_tree:add(f.mac_icv_ok, tvb(icv_off, 1), false)
+        if not no_info then
+            pinfo.cols.info = tostring(pinfo.cols.info) .. T(" [MSDU CRC32 失败]", " [MSDU CRC32 FAIL]")
+        end
+        return
+    end
     mac_tree:add(f.mac_version, tvb(0, 1))
     mac_tree:add(f.mac_head_flag, tvb(0, 1))
     add_val(mac_tree, f.mac_msdu_len, tvb, 2, 2, msdu_len)
@@ -2593,10 +2876,8 @@ local function dissect_mac_frame(tvb, tree, pinfo, snid, sof_src_tei, no_info)
     mac_tree:add(f.mac_bcast_dir, tvb(8, 1))
     mac_tree:add(f.mac_send_type, tvb(9, 1))
     add_le(mac_tree, f.mac_msdu_seq, tvb, 10, 2)
-    local hdr_len = 12
     if head_flag == 0 then
         mac_tree:add(f.mac_hdr_rsv, tvb(12, 20))
-        hdr_len = 32
     end
 
     -- 方向判断 + 原始目标地址列: 源TEI=1(CCO) 且 目的TEI!=0xFFF → 下行; 否则上行
@@ -2697,54 +2978,75 @@ local function dissect_mac_frame(tvb, tree, pinfo, snid, sof_src_tei, no_info)
             local mmt = mac_tree:add(nw, tvb(msdu_off, payload_len), T("管理消息(MMe)", "Management Message (MMe)"))
             local mme_summary = nil
             if payload_len >= 6 then
-                local mmtype = read_bits(body_tvb, 8, 16)
+                local mm_ver = body_tvb(0, 1):uint()
                 mmt:add(f.mme_version, body_tvb(0, 1))
-                mmt:add(f.mme_type, body_tvb(1, 2), mmtype)
-                mmt:add(f.mme_rsv, body_tvb(3, 3))
-                mme_summary = mme_short_name(mmtype)
-                -- info 列追加管理消息类型 (非聚合帧)
-                if not no_info then
-                    local mt_name = mme_type_vals[mmtype] or ""
-                    local cur_info = tostring(pinfo.cols.info)
-                    if mt_name ~= "" then
-                        -- info 列拼接:cur_info 为空时不加前导空格(保持左对齐)
-                        pinfo.cols.info = (cur_info == "" or cur_info == "NW-HPLC" or cur_info == "NW-RF")
-                            and mt_name or (cur_info .. string.format(" %s", mt_name))
-                    else
-                        -- 未分配类型统一带“保留”后缀(与 C++ mme_type_name 回落口径一致)
-                        pinfo.cols.info = cur_info .. string.format(" MMType=0x%04x (%s)", mmtype, T("保留", "Reserved"))
+                if mm_ver ~= 1 then
+                    -- G2 版本≠1(厂家自定义/新规约扩展): 报文头布局不可按表76 解,
+                    -- 整段 MMe 按原文 hex 呈现, 不做字段解释(不学习 TEI/MAC)
+                    add_span_note(mmt, f.mme_raw, tvb, msdu_off, payload_len,
+                        string.format(" (%dB, %s %d)", payload_len, T("不支持的版本", "unsupported version"), mm_ver))
+                    mme_summary = T("MMe 版本不支持", "MMe Version Unsupported")
+                    if not no_info then
+                        pinfo.cols.info = tostring(pinfo.cols.info)
+                            .. string.format(" MMeVersion=%d (%s)", mm_ver, T("不支持", "unsupported"))
                     end
-                end
-                -- 消息体 (MMe 头 6B 之后)
-                if payload_len > 6 then
-                    local ok, err = pcall(dissect_mme_body, body_tvb, mmt, mmtype)
-                    if not ok then
-                        mmt:add_expert_info(PI_MALFORMED, PI_WARN,
-                            T("管理消息体解析失败(可能截断): ", "MMe body parse failed (possibly truncated): ") .. tostring(err))
+                else
+                    local mmtype = read_bits(body_tvb, 8, 16)
+                    mmt:add(f.mme_type, body_tvb(1, 2), mmtype)
+                    mmt:add(f.mme_rsv, body_tvb(3, 3))
+                    mme_summary = mme_short_name(mmtype)
+                    -- info 列追加管理消息类型 (非聚合帧)
+                    if not no_info then
+                        local mt_name = mme_type_vals[mmtype] or ""
+                        local cur_info = tostring(pinfo.cols.info)
+                        if mt_name ~= "" then
+                            -- info 列拼接:cur_info 为空时不加前导空格(保持左对齐)
+                            pinfo.cols.info = (cur_info == "" or cur_info == "NW-HPLC" or cur_info == "NW-RF")
+                                and mt_name or (cur_info .. string.format(" %s", mt_name))
+                        else
+                            -- 未分配类型统一带“保留”后缀(与 C++ mme_type_name 回落口径一致)
+                            pinfo.cols.info = cur_info .. string.format(" MMType=0x%04x (%s)", mmtype, T("保留", "Reserved"))
+                        end
                     end
-                end
-                -- 代理转发主体标记(与 C++ packetlistmodel COL_MSDU_TYPE 同口径):
-                -- 单一 MMe 主体 MAC ≠ 本跳发送方 MAC → Info 追加 " STA-N [MAC:...]"
-                -- ⚠️ 本调用在 dissect_mme_body 的 pcall 之外:按 mmtype 最小长度守卫
-                -- (BPLC-2/SPLC-4 同构),防未来 helper 演化引入裸 tvb() 访问时整个 dissector 报错
-                local BODY_MIN_LEN = { [0x0030]=12, [0x0031]=16, [0x0034]=22, [0x0049]=16, [0x0055]=16 }
-                local body_mac_str, body_tei
-                if body_tvb:len() >= (BODY_MIN_LEN[mmtype] or 0) then
-                    body_mac_str, body_tei = mme_body_sta_mac_tei(mmtype, body_tvb)
-                end
-                if body_mac_str and src_mac_str and body_mac_str ~= src_mac_str and not no_info then
-                    local body = (body_tei and body_tei ~= 0)
-                        and string.format("STA-%d", body_tei) or "STA-X"
-                    pinfo.cols.info = tostring(pinfo.cols.info)
-                        .. string.format(" %s [MAC:%s]", body, body_mac_str)
+                    -- 消息体 (MMe 头 6B 之后)
+                    if payload_len > 6 then
+                        local ok, err = pcall(dissect_mme_body, body_tvb, mmt, mmtype)
+                        if not ok then
+                            mmt:add_expert_info(PI_MALFORMED, PI_WARN,
+                                T("管理消息体解析失败(可能截断): ", "MMe body parse failed (possibly truncated): ") .. tostring(err))
+                        end
+                    end
+                    -- 代理转发主体标记(与 C++ packetlistmodel COL_MSDU_TYPE 同口径):
+                    -- 单一 MMe 主体 MAC ≠ 本跳发送方 MAC → Info 追加 " STA-N [MAC:...]"
+                    -- ⚠️ 本调用在 dissect_mme_body 的 pcall 之外:按 mmtype 最小长度守卫
+                    -- (BPLC-2/SPLC-4 同构),防未来 helper 演化引入裸 tvb() 访问时整个 dissector 报错
+                    local BODY_MIN_LEN = { [0x0030]=12, [0x0031]=16, [0x0034]=22, [0x0049]=16, [0x0055]=16 }
+                    local body_mac_str, body_tei
+                    if body_tvb:len() >= (BODY_MIN_LEN[mmtype] or 0) then
+                        body_mac_str, body_tei = mme_body_sta_mac_tei(mmtype, body_tvb)
+                    end
+                    if body_mac_str and src_mac_str and body_mac_str ~= src_mac_str and not no_info then
+                        local body = (body_tei and body_tei ~= 0)
+                            and string.format("STA-%d", body_tei) or "STA-X"
+                        pinfo.cols.info = tostring(pinfo.cols.info)
+                            .. string.format(" %s [MAC:%s]", body, body_mac_str)
+                    end
                 end
             else
+                -- G3 公共头(表76:6B)不完整: 已收字节按原文 hex
+                if payload_len > 0 then
+                    mmt:add(f.mme_version, body_tvb(0, 1))
+                    add_span_note(mmt, f.mme_raw, tvb, msdu_off, payload_len,
+                        string.format(" (%dB, %s)", payload_len, T("截断", "truncated")))
+                end
                 mme_summary = T("未识别", "unrecognized")
             end
             mac_summary = mme_summary
         else
             local app_tree = mac_tree:add(nw, tvb(msdu_off, payload_len), T("应用层报文", "Application Layer Packet"))
-            local ok, app_summary = pcall(dissect_app, body_tvb, app_tree, pinfo, no_info)
+            -- APP 体按 msdu_len 裁剪(块体视图含 PB 块尾填充, 不裁剪会让帧长/645/698 校验读到填充)
+            local app_tvb = view_clamp(tvb, msdu_off, payload_len)
+            local ok, app_summary = pcall(dissect_app, app_tvb, app_tree, pinfo, no_info)
             if not ok then
                 app_tree:add_expert_info(PI_MALFORMED, PI_WARN,
                     T("应用层报文解析失败(可能截断): ", "APP parse failed (possibly truncated): ") .. tostring(app_summary))
@@ -2755,14 +3057,11 @@ local function dissect_mac_frame(tvb, tree, pinfo, snid, sof_src_tei, no_info)
         end
     end
 
-    -- MSDU 帧尾 4B CRC32: 校验 MSDU 载荷(MAC 帧头之后, 不含帧头)
-    local icv_off = hdr_len + msdu_len
-    if msdu_len > 0 and icv_off + 4 <= tvb:len() then
-        local icv_rx = read_bits(tvb, icv_off * 8, 32)
-        local icv_calc = crc32_le(tvb, hdr_len, msdu_len + 4)
-        tree:add(f.mac_icv, tvb(icv_off, 4), icv_rx)
-        tree:add(f.mac_icv_calc, tvb(icv_off, 4), icv_calc)
-        tree:add(f.mac_icv_ok, tvb(icv_off, 1), icv_calc == icv_rx)
+    -- MSDU 帧尾 4B CRC32 证据(校验三态已在函数前段预判; 走到此处即通过)
+    if icv_present then
+        tree:add(f.mac_icv, tvb(icv_off, 4), icv_rx_v)
+        tree:add(f.mac_icv_calc, tvb(icv_off, 4), icv_calc_v)
+        tree:add(f.mac_icv_ok, tvb(icv_off, 1), true)
     end
     return mac_summary, dir_mark
 end
@@ -2773,7 +3072,7 @@ end
 
 nw.fields = {
     f.fc_dt, f.fc_conind, f.fc_snid, f.fc_vf, f.fc_std_ver, f.fc_fccs,
-    f.fc_fccs_calc, f.fc_fccs_ok,
+    f.fc_fccs_calc, f.fc_fccs_ok, f.frame_raw,
     f.beacon_bts, f.beacon_bts_sec, f.beacon_bpc, f.beacon_src_tei,
     f.beacon_tmi, f.beacon_symbol_cnt, f.beacon_phase, f.beacon_pblen,
     f.beacon_mcs, f.beacon_rsv1, f.beacon_rsv2, f.beacon_rsv3,
@@ -2796,8 +3095,10 @@ nw.fields = {
     f.beacon_net_seq, f.beacon_snid, f.beacon_head_rsv,
     f.sof_multi, f.sof_train, f.sof_ofdma_type, f.sof_bitload,
     f.efc, f.efc_st0_pbn, f.efc_st0_tmi,
+    f.efc_crc, f.efc_crc_calc, f.efc_crc_ok,
     f.beacon_entry_cnt, f.beacon_ent_type, f.beacon_ent_len, f.beacon_ent_data,
     f.beacon_bpcs, f.beacon_bpcs_calc, f.beacon_bpcs_ok, f.beacon_bpcs_rsv,
+    f.beacon_raw,
     f.ent_net_level, f.ent_sta_line, f.ent_tei, f.ent_role, f.ent_beacon_usage,
     f.ent_sta_mac, f.ent_pco_tei, f.ent_path_rate, f.ent_cap_rsv,
     f.ent_nc_beacon_cnt, f.ent_c_beacon_cnt, f.ent_csma_line_cnt,
@@ -2815,7 +3116,7 @@ nw.fields = {
     f.ent_lite_mac, f.ent_lite_hop, f.ent_lite_band, f.ent_lite_rsv,
     f.ent_lite_slot_ntb, f.ent_lite_slot_len,
     f.ent_switch_mech, f.ent_switch_ntb, f.ent_proxy_tei, f.ent_proxy_rsv,
-    f.efc_tfnum, f.efc_st_pbn, f.efc_st_tei, f.efc_st_tmi, f.efc_st_ru,
+    f.efc_tfnum, f.efc_st_pbn, f.efc_st_tei, f.efc_st_tmi, f.efc_st_ru, f.efc_st_sackru, f.efc_st_backoff,
     f.efc_st0_sackru, f.efc_st0_backoff,
     f.efc29_st_tei, f.efc29_st_status, f.efc29_st_rsv,
     f.pb_agg, f.cas_len, f.cas_start, f.cas_end, f.cas_rsv,
@@ -2828,8 +3129,8 @@ nw.fields = {
     f.msdu_dst_mac, f.msdu_src_mac, f.msdu_vlan, f.msdu_type, f.msdu_vlan_s, f.msdu_type_s,
     f.sh_type, f.sh_len, f.sh_data,
     f.sh_htype, f.sh_rsv0,
-    f.mac_icv, f.mac_icv_calc, f.mac_icv_ok,
-    f.mme_version, f.mme_type, f.mme_rsv,
+    f.mac_icv, f.mac_icv_calc, f.mac_icv_ok, f.mac_raw,
+    f.mme_version, f.mme_type, f.mme_rsv, f.mme_raw,
     f.ar_sta_mac, f.ar_proxy_tei, f.ar_link_type, f.ar_link_rsv, f.ar_phase,
     f.ar_dev_type, f.ar_rsv, f.ar_mac_type, f.ar_module, f.ar_link,
     f.ar_assoc_rand, f.ar_manuf_info, f.ar_boot_reason, f.ar_boot_ver,
@@ -2886,6 +3187,12 @@ nw.fields = {
     f.app_ctrl_rsv0, f.app_ctrl_rsv1, f.app_ext_flag, f.app_respond_flag,
     f.app_start_flag, f.app_trans_dir, f.app_business_id, f.app_bid_desc,
     f.app_version, f.app_packet_sn, f.app_packet_len, f.app_payload,
+    f.app_sdu, f.app_fwd_src, f.app_fwd_dst, f.app_fwd_timeout, f.app_fwd_rsv,
+    f.app_fwd_len, f.app_biz_code, f.app_intv, f.app_cfg, f.app_resp_state,
+    f.app_list_len, f.app_list, f.app_msg_cnt, f.app_msg_len, f.app_msg_data,
+    f.app_reader_pt, f.app_reader_seq, f.app_reader_baud, f.app_reader_start,
+    f.app_mf, f.app_mf_item, f.app_ext, f.app_trailing,
+    f.app_pe, f.app_pe_type, f.app_pe_start, f.app_pe_tei, f.app_pe_cnt, f.app_pe_meter, f.app_pe_addr, f.app_pe_state,
     f.media_phr_mcs, f.media_option, f.media_channel, f.media_is_rf,
     f.col_orig_dst, f.col_orig_src,
     f.bmp_byte,
@@ -3053,6 +3360,31 @@ function nw.dissector(tvb, pinfo, tree)
     fc_tree:add(f.fc_fccs, tvb(13, 3), fccs_rx)
     fc_tree:add(f.fc_fccs_calc, tvb(13, 3), fccs_calc)
     fc_tree:add(f.fc_fccs_ok, tvb(13, 1), fccs_calc == fccs_rx)
+    -- G5 拒收: FCH CRC24 失败 → 载荷不可按规约解释(FCH 字段照常呈现),
+    -- 剩余载荷原文 hex(与 Qt accept=false 拒收口径一致)
+    if fccs_calc ~= fccs_rx then
+        if tvb:len() > 16 then
+            root:add(f.frame_raw, tvb(16, tvb:len() - 16)):append_text(
+                string.format(" (%dB, %s)", tvb:len() - 16, T("FCH CRC 失败", "FCH CRC FAIL")))
+        end
+        root:add_expert_info(PI_MALFORMED, PI_WARN,
+            T("FCH CRC24 校验失败: 拒收帧, 载荷按原文 hex 呈现",
+              "FCH CRC24 FAIL: frame rejected, payload shown raw"))
+        pinfo.cols.info = tostring(pinfo.cols.info) .. T("  拒收(FCH CRC)", "  Rejected (FCH CRC)")
+        return tvb:len()
+    end
+    -- G5 拒收: DL-OFDMA eFC CRC24 失败(见 dissect_sof_vf efc_bad) → 同上
+    if sof_res and sof_res.efc_bad then
+        if tvb:len() > 16 then
+            root:add(f.frame_raw, tvb(16, tvb:len() - 16)):append_text(
+                string.format(" (%dB, %s)", tvb:len() - 16, T("eFC CRC 失败", "eFC CRC FAIL")))
+        end
+        root:add_expert_info(PI_MALFORMED, PI_WARN,
+            T("DL-OFDMA eFC CRC24 校验失败: 拒收帧, 载荷按原文 hex 呈现",
+              "eFC CRC24 FAIL: frame rejected, payload shown raw"))
+        pinfo.cols.info = tostring(pinfo.cols.info) .. T("  拒收(eFC CRC)", "  Rejected (eFC CRC)")
+        return tvb:len()
+    end
 
     -- 信标帧载荷 (dt=0): 物理块紧跟 FCH
     if dt == 0 and tvb:len() > 16 then
@@ -3066,6 +3398,11 @@ function nw.dissector(tvb, pinfo, tree)
             dissect_beacon_payload(tvb, root:add(nw, tvb(16, pbsize), T("信标帧载荷", "Beacon Payload")), 16, pbsize)
         else
             root:add_expert_info(PI_MALFORMED, PI_WARN, T("TMI/载荷PB大小 无效或帧长不足", "Invalid TMI/PBLen or frame too short"))
+            -- G5 拒收: PB 参数非法 → 载荷原文 hex(与 Qt accept=false 口径一致)
+            if tvb:len() > 16 then
+                root:add(f.frame_raw, tvb(16, tvb:len() - 16)):append_text(
+                    string.format(" (%dB, %s)", tvb:len() - 16, T("PB 参数非法", "invalid PB params")))
+            end
         end
     end
 
@@ -3154,6 +3491,17 @@ function nw.dissector(tvb, pinfo, tree)
                 blk_tree:add(f.pb_crc_calc, tvb(bstart + pbsize - 3, 3), crc_calc)
                 blk_tree:add(f.pb_crc_ok, tvb(bstart + pbsize - 3, 1), crc_calc == crc_rx)
                 blocks_done = blocks_done + 1
+            end
+            if blocks_done < pb_num and blocks_done > 0 then
+                -- 帧级截断: 未收全的 PB 块不再解释, 剩余字节按原文 hex
+                -- (与 Qt 帧级截断判定「已尝试组装且帧级未通过」同口径)
+                local tail_off = pb_base + blocks_done * pbsize
+                if tail_off < tvb:len() then
+                    root:add(f.frame_raw, tvb(tail_off, tvb:len() - tail_off)):append_text(
+                        string.format(" (%dB, %s)", tvb:len() - tail_off, T("PB 块截断", "PB blocks truncated")))
+                end
+                root:add_expert_info(PI_MALFORMED, PI_WARN,
+                    string.format(T("PB 块截断: %d/%d 块不全", "PB blocks truncated: %d of %d complete"), blocks_done, pb_num))
             end
             if blocks_done == pb_num and pbsize > 16 then
                 -- 16B PB 为 SACK 载体(表49/50,已按字段展示),不做 MAC 帧重组
@@ -3254,6 +3602,11 @@ function nw.dissector(tvb, pinfo, tree)
             end
         else
             root:add_expert_info(PI_MALFORMED, PI_WARN, T("TMI 编号无效或 PB 个数越界", "Invalid TMI index or PB count out of range"))
+            -- G5 拒收: PB 参数非法 → 载荷原文 hex(与 Qt accept=false 口径一致)
+            if tvb:len() > 16 then
+                root:add(f.frame_raw, tvb(16, tvb:len() - 16)):append_text(
+                    string.format(" (%dB, %s)", tvb:len() - 16, T("PB 参数非法", "invalid PB params")))
+            end
         end
     end
 

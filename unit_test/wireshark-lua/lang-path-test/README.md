@@ -25,12 +25,16 @@ Wireshark Lua 插件（`wireshark_support_plugins/packet-{gw_2022,gw_2026,nw_202
 language 文件路径正确、`Proto` 描述的语言与文件内容一致、**非 Windows 不调用 `io.popen`**、Windows 无区域
 变量时恰好查一次注册表。另有一组用**真实** `io.popen` 加载四个插件，检查 cwd 不出现 `nul` 文件；`run.sh`
 因此在 `mktemp -d` 的空目录里运行，结束后再检查一次该目录。
+最后一组（5 项）检查公共模块 `hplc_meter_frame.lua`：随插件放在同一目录、能单独加载且 `API_VERSION=1`；
+`packet-gw_2022.lua` / `packet-gw_2026.lua` 从自身所在目录加载到它；插件单独复制到没有该模块的临时目录时仍能加载（76 → 81）。
+
+另一组（5 项）检查南网应用层公共模块 `hplc_nw_app.lua`：能单独加载且 `API_VERSION=1`、带 `new`；`packet-nw_2021.lua` / `packet-nw_2026.lua` 从插件所在目录加载它；插件单独放进无该模块的临时目录时仍可加载。
 
 ```bash
 bash run.sh            # 或 LUA=/path/to/lua bash run.sh
 ```
 
-预期 `RESULT: ALL PASS (76/76 passed, 0 failures)`，exit 0。
+预期 `RESULT: ALL PASS (81/81 passed, 0 failures)`，exit 0。
 
 - 语言文件路径修复前为 8/44（只有 Windows+APPDATA 与环境变量覆盖两类通过）；
 - `system_is_chinese()` 修复前（e3cd720）为 48/76：非 Windows 场景调用了 `reg query`、真实 popen 组在 cwd

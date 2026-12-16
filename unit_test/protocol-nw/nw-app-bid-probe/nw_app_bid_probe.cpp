@@ -27,7 +27,7 @@ static int g_fail = 0;
 /// @details 走 parse_single_hop 的 msdu_type==1 分支 —— 与真实单跳应用帧同一条路径,
 ///          parse_app 不被旁路,断言才有意义(probe 不校验 CRC,末 4B 填 0)。
 static QByteArray make_body(quint8 port, quint8 packet_type, quint8 bid, bool uplink,
-                            const QByteArray& app_data = QByteArray()) {
+                            const QByteArray& app_data = QByteArray(), int pkt_len = -1) {
     QByteArray app;
     app.append(char(port));                              // 表1 报文端口号
     app.append(char(0x01)); app.append(char(0x01));      // 表1 报文标识符 0x0101
@@ -37,7 +37,8 @@ static QByteArray make_body(quint8 port, quint8 packet_type, quint8 bid, bool up
     app.append(char(bid));                               // 表9 业务标识
     app.append(char(0x01));                              // 6.3.3 应用版本号(固定 1)
     app.append(char(0x00)); app.append(char(0x00));      // 6.3.4 帧序号
-    app.append(char(0x08)); app.append(char(0x00));      // 6.3.5 帧长
+    const int data_len = pkt_len >= 0 ? pkt_len : app_data.isEmpty() ? 8 : int(app_data.size());
+    app.append(char(data_len & 0xFF)); app.append(char((data_len >> 8) & 0xFF));  // 6.3.5 帧长 = 业务报文域
     if (app_data.isEmpty())
         for (int i = 0; i < 8; ++i) app.append(char(0xA0 + i));  // 业务数据单元内容
     else
@@ -259,6 +260,31 @@ static void check_power_event(const char* tag) {
         CHECK("  截断地址只解完整表项",
               out.topo_event.kind == TopoEventKind::PowerOff
               && out.topo_extra_events.isEmpty());
+        const MsduFieldNode* mc = find_node(out.tree, QStringLiteral("MeterCount"));
+        CHECK("  截断地址:电表个数大于实际标红", mc && mc->severity == 3
+              && mc->value.contains(QLatin1String("FAIL")));
+    }
+    // 帧长边界:两只表,帧长只覆盖第 1 只 ⇒ 第 2 只不解(体限定在帧长声明的业务报文域内)
+    {
+        QByteArray body;
+        body.append(char(0x03));
+        body.append(char(0x01)); body.append(char(0x00));
+        append_mac_le(body, MAC_A); body.append(char(0x00));
+        append_mac_le(body, MAC_B); body.append(char(0x01));
+        const MsduInfo out = Parser::parse(make_body(0x13, 0x03, 0x01, true, body, 3 + 7));
+        CHECK("  帧长边界外的表项不解",
+              out.topo_event.kind == TopoEventKind::PowerOff && out.topo_extra_events.isEmpty()
+              && find_node(out.tree, QStringLiteral("Meter[1]")) == nullptr);
+    }
+    // 帧长大于实际载荷(截断):不解体、不产事件
+    {
+        QByteArray body;
+        body.append(char(0x03));
+        body.append(char(0x01)); body.append(char(0x00));
+        append_mac_le(body, MAC_A); body.append(char(0x00));
+        const MsduInfo out = Parser::parse(make_body(0x13, 0x03, 0x01, true, body, 40));
+        CHECK("  帧长大于实际不产 TopoEvent", out.topo_event.kind == TopoEventKind::Other
+              && find_node(out.tree, QStringLiteral("Power On/Off Event")) == nullptr);
     }
 }
 

@@ -233,6 +233,20 @@ static void merge_msdu_learn(MsduInfo& dst, const MsduInfo& cm) {
     for (const auto& e : cm.topo_extra_events) dst.topo_extra_events.append(e);
 }
 
+// MSDU CRC32 FAIL(表6 帧尾 4B)时,msdu_crc_gate 已把字段树降级为「只留 CRC 证据
+// 节点」;按「校验失败回退原文 hex」策略在
+// 证据节点之外追加原始载荷 hex 节点 —— 字段解释不采信,但字节必须可见且可高亮联动。
+// rel 相对重组体流(r.msdu_body,树层 MsduRawMap 据此换算 raw 高亮)。
+static void append_fail_payload_hex(MsduInfo& msdu, const QByteArray& body) {
+    if (msdu_crc_state(msdu) != MsduCrcState::Fail || body.isEmpty()) return;
+    MsduFieldNode hex;
+    hex.name      = QStringLiteral("MSDU Payload (raw) [%1B]").arg(body.size());
+    hex.value     = QString::fromLatin1(body.toHex(' ').toUpper());
+    hex.rel_start = 0;
+    hex.rel_len   = body.size();
+    msdu.tree.append(hex);
+}
+
 NW_2026_Parser::Result NW_2026_Parser::parse(const BplcFrame& in, MsduState& msdu, const Filter& f) {
     Result r = parse_inner(in, msdu, f);
     m_time_anchor.apply(r, m_display_ctx);
@@ -558,6 +572,8 @@ NW_2026_Parser::Result NW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
                 // 必须在树建完、cascade/total_len/摘要赋值之后再 gate(否则 fail_evidence
                 // 复制的快照缺 cascade 标志);frame_crc_red 已用递归 msdu_crc_state 标红。
                 r.msdu = msdu_crc_gate(r.msdu);
+                // FAIL ⇒ 除 CRC 证据节点外,级联体流按原文 hex 呈现(保留高亮联动)
+                append_fail_payload_hex(r.msdu, r.msdu_body);
             } else if (!res.msdu_body.isEmpty()) {
                 r.msdu_body = res.msdu_body;
                 // 表6:单跳帧协议(版本=2)仅无线信道支持;载波信道收到属异常(排查信道/串口错配)
@@ -574,6 +590,8 @@ NW_2026_Parser::Result NW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
                     const MsduCrcState crc_state = msdu_crc_state(cand);
                     if (crc_state != MsduCrcState::NotAvailable || pb_asm::body_parseable(res)) {
                         r.msdu = msdu_crc_gate(cand);
+                        // FAIL ⇒ 除 CRC 证据节点外,重组体流按原文 hex 呈现(保留高亮联动)
+                        append_fail_payload_hex(r.msdu, r.msdu_body);
                         // 高亮:单块连续 = 首块块体起点(块体在 raw_bytes 中的绝对偏移);
                         // 多块重组时各块体被 PB 头/保留/CRC 隔断,不连续 → -1(沿用国网约定)
                         r.msdu_raw_base = (r.mpdu.pb_num == 1 && !res.blocks.isEmpty())

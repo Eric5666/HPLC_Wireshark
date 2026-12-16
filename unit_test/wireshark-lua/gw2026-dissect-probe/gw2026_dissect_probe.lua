@@ -110,6 +110,8 @@ end
 -- =========================================================================
 -- Tree stub (记录型): tree:add 记录 (field_name, value, range_len)
 -- =========================================================================
+-- 桩外契约违例(真实 Wireshark 会出错/读越界的调用): run_dissector 逐帧计入失败
+local stub_violations = {}
 local function make_tree(records, own)
     local t = {}
     setmetatable(t, {
@@ -124,6 +126,16 @@ local function make_tree(records, own)
                         local rlen = nil
                         if type(b) == "table" and b.__range then
                             rlen = b.__len
+                            -- 真实 wslua(4.4 wslua_tree.c): FT_BYTES 带显式值时
+                            -- proto_tree_add_bytes(.., range.len, luaL_checkstring(值)),按 range
+                            -- 长度从该串拷贝且不校验串长;值不是等长原始字节串 ⇒ 越界读堆内存,
+                            -- 显示内容逐次运行不同。桩内直接判违例。
+                            if c ~= nil and a.__ftype == "bytes"
+                                and not (type(c) == "string" and #c == rlen) then
+                                stub_violations[#stub_violations + 1] = string.format(
+                                    "%s: bytes 字段显式值须为 %d 字节原始串, 实为 %s(%s)",
+                                    a.__fname, rlen, type(c), tostring(c))
+                            end
                             if v == nil then
                                 if a.__ftype == "string" then
                                     v = b:bytes_str()   -- string 字段: 读 ASCII
@@ -165,6 +177,11 @@ local function make_tree(records, own)
                 end
             elseif k == "add_proto_expert_info" then
                 return function() end
+            elseif k == "set_hidden" then
+                -- 隐藏字段(TreeItem:set_hidden):详情树不显示,仍可过滤;记录在本条 record 上
+                return function(_, b)
+                    if own then own.hidden = (b ~= false) end
+                end
             end
         end,
     })
@@ -431,18 +448,33 @@ local function check_substr(name, got, expect)
 end
 
 -- 从 records 提取某字段的 value 序列 (按出现顺序)
+-- field_vals / field_rlen / field_texts / field_append 只看详情树可见项(隐藏字段见 hid_* )
 local function field_vals(records, name)
     local out = {}
     for _, r in ipairs(records) do
-        if r.name == name then out[#out + 1] = r.value end
+        if r.name == name and not r.hidden then out[#out + 1] = r.value end
     end
     return out
 end
 
+-- 隐藏字段(set_hidden)记录:按出现顺序
+local function hid_recs(records, name)
+    local out = {}
+    for _, r in ipairs(records) do
+        if r.name == name and r.hidden then out[#out + 1] = r end
+    end
+    return out
+end
+local function hid_val(records, name, idx)
+    local r = hid_recs(records, name)[idx or 1]
+    return r and r.value
+end
+local function hid_n(records, name) return #hid_recs(records, name) end
+
 local function field_rlen(records, name, idx)
     local n = 0
     for _, r in ipairs(records) do
-        if r.name == name then
+        if r.name == name and not r.hidden then
             n = n + 1
             if n == idx then return r.rlen end
         end
@@ -454,7 +486,7 @@ end
 local function field_texts(records, name, idx)
     local n = 0
     for _, r in ipairs(records) do
-        if r.name == name then
+        if r.name == name and not r.hidden then
             n = n + 1
             if n == (idx or 1) then return r.text end
         end
@@ -466,13 +498,72 @@ end
 local function field_append(records, name, idx)
     local n = 0
     for _, r in ipairs(records) do
-        if r.name == name then
+        if r.name == name and not r.hidden then
             n = n + 1
             if n == (idx or 1) then return r.append end
         end
     end
     return nil
 end
+
+-- app_spec 渲染的节点(spec_item 带范围 / spec_group 无范围)按序列出: { text = set_text 文案, err = 是否紧跟 expert }
+local function spec_nodes(records)
+    local out = {}
+    for _, r in ipairs(records) do
+        if r.name == "gw_2026.app.spec_item" or r.name == "gw_2026.app.spec_group" then
+            out[#out + 1] = { text = r.append, err = false }
+        elseif r.name == "expert" and #out > 0 and not out[#out].err then
+            out[#out].err = true
+        end
+    end
+    return out
+end
+local function spec_errs(records)
+    local n = 0
+    for _, nd in ipairs(spec_nodes(records)) do if nd.err then n = n + 1 end end
+    return n
+end
+
+-- 0x0005/0x00E2/0x00E3/0x00E5/0x00E7/0x00E8:与 C++ 对应分支逐节点同口径,渲染为 app_spec_item / app_spec_group
+-- (set_text「名: 值」,值为空时只有名)。names 为 zh/en 字段名表,任一命中即可。
+local IA_HLEN = {"报文头长度 [6b]", "Header Length [6b]"}
+local IA_TRUNC = {"(消息截断)", "(Message truncated)"}
+local IA_RSV4 = {"RSV0 [4b]"}   -- byte1 bit4-7 保留:RSV+序号(本报文首个保留字段,用户 2026-12-14)
+local IA_RSV3 = {"RSV0 [3b]"}   -- byte1 bit5-7 保留:RSV+序号(本报文首个保留字段,用户 2026-12-14)
+local IA_RSV2 = {"RSV0 [2b]"}   -- byte1 bit6-7 保留:RSV+序号(本报文首个保留字段,用户 2026-12-14)
+local IA_DIR = {"方向位 [1b]", "Direction Bit [1b]"}
+local IA_ACK = {"确认位 [1b]", "Confirm Bit [1b]"}
+local IA_COMP = {"数据压缩标志 [3b]", "Data Compression Flag [3b]"}
+local IA_UPFMT = {"上行报文格式", "Uplink Format"}
+local IA_CRC = {"CRC16校验 [MODBUS]", "CRC16 Check [MODBUS]"}
+local IA_VER = {"协议版本号 [6b]", "Protocol Version [6b]"}
+local function ia_match(text, names)
+    for _, nm in ipairs(names) do
+        if text == nm then return "" end
+        if text:sub(1, #nm + 2) == nm .. ": " then return text:sub(#nm + 3) end
+    end
+    return nil
+end
+-- 第一个同名节点的值(无则 nil)
+local function ia_val(records, names)
+    for _, r in ipairs(records) do
+        if (r.name == "gw_2026.app.spec_item" or r.name == "gw_2026.app.spec_group") and r.append then
+            local v = ia_match(r.append, names)
+            if v ~= nil then return v end
+        end
+    end
+    return nil
+end
+local function ia_count(records, names)
+    local n = 0
+    for _, r in ipairs(records) do
+        if (r.name == "gw_2026.app.spec_item" or r.name == "gw_2026.app.spec_group") and r.append
+            and ia_match(r.append, names) ~= nil then n = n + 1 end
+    end
+    return n
+end
+-- 值开头的整数(「1 - 上行」→ 1;「6 (异常,…)」→ 6)
+local function ia_num(v) return v and tonumber(v:match("^(%d+)")) or nil end
 
 -- 跑一次 dissector, 返回 records
 local capture_frames = {}
@@ -486,7 +577,13 @@ local function run_dissector(dissector_fn, frame_bytes, encap)
     local tvb = make_tvb(frame_bytes)
     local pinfo = { cols = { info = "" } }
     local tree = make_tree(records)
+    for i = #stub_violations, 1, -1 do stub_violations[i] = nil end
     local ok, perr = pcall(dissector_fn, tvb, pinfo, tree, encap)
+    if #stub_violations > 0 then
+        total = total + 1
+        fails = fails + 1
+        for _, msg in ipairs(stub_violations) do print("  FAIL stub contract: " .. msg) end
+    end
     if not ok then
         fails = fails + 1
         print("  FAIL dissector exception: " .. tostring(perr))
@@ -1088,32 +1185,33 @@ do
     -- 0x0005 表57: hlen=6, 保留(bit4-7)=8(bit4=0 下行; bit4=1 时按表16 上行确认解析); byte0=0x81, byte1=0x81
     local rec = run_dissector(dissector_fn, build_app_sof(0x0005,
         {0x81, 0x81, 0x03, 0x04, 0x12, 0x34, 0x68, 0xAA, 0x55, 0x16}))
-    check("A12 表57 保留(bit4-7)=8", field_vals(rec, "gw_2026.app.byte1_rsv4")[1], 8)
-    check("A12 表57 头长=6 无异常标注", field_append(rec, "gw_2026.app.hdr_len") == nil or not tostring(field_append(rec, "gw_2026.app.hdr_len")):find("异常", 1, true), true)
+    check("A12 表57 保留(bit4-7)=8", ia_val(rec, IA_RSV4), "8")
+    check("A12 表57 头长=6 无异常标注", ia_val(rec, IA_HLEN), "6")
 end
 do
     -- 0x00E8 表53 下行: hlen=4, 方向位=0 下行, 保留(bit5-7)=6; byte0=0x01, byte1=0xC1
-    local rec = run_dissector(dissector_fn, build_app_sof(0x00E8, {0x01, 0xC1, 0x34, 0x44}))
-    check("A12 表53 保留(bit5-7)=6", field_vals(rec, "gw_2026.app.byte1_rsv3")[1], 6)
-    check("A12 表53 方向位=0", field_vals(rec, "gw_2026.app.dir_bit")[1], 0)
+    -- (C++ 同口径:不足表53 最小 11B 时只出截断节点、不出保留位,故补足 11B,抄读表个数 0)
+    local rec = run_dissector(dissector_fn, build_app_sof(0x00E8, {0x01, 0xC1, 0x34, 0x44, 0, 0, 0, 0, 0, 0, 0}))
+    check("A12 表53 保留(bit5-7)=6", ia_val(rec, IA_RSV3), "6")
+    check("A12 表53 方向位=0", ia_num(ia_val(rec, IA_DIR)), 0)
 end
 do
     -- 0x00E7 表51 读取上行: hlen=14, 方向位=1 上行, 数据压缩标志=1 LZ4; byte0=0x81, byte1=0x33
     local rec = run_dissector(dissector_fn, build_app_sof(0x00E7,
         {0x81, 0x33, 0x22, 0x11, 0x26, 0x11, 0x30, 0x11, 0x22, 0x33, 0x00, 0x00, 0x00, 0x00}))
-    check("A12 数据压缩标志=1", field_vals(rec, "gw_2026.app.comp_flag")[1], 1)
-    check_txt("A12 数据压缩标志文案=LZ4", field_texts(rec, "gw_2026.app.comp_flag"), {"LZ4算法", "LZ4"})
+    check("A12 数据压缩标志=1", ia_num(ia_val(rec, IA_COMP)), 1)
+    check_txt("A12 数据压缩标志文案=LZ4", ia_val(rec, IA_COMP), {"1 - LZ4算法", "1 - LZ4 Algorithm"})
 end
 do
     -- 0x0005 上行(方向位=1)按表16: hlen=4, 确认位=1, 保留(bit6-7)=2; byte0=0x01, byte1=0xB1
     local rec = run_dissector(dissector_fn, build_app_sof(0x0005, {0x01, 0xB1, 0x34, 0x12}))
-    check_txt("A13 0x0005 上行格式=表16", field_vals(rec, "gw_2026.app.up_fmt")[1],
+    check_txt("A13 0x0005 上行格式=表16", ia_val(rec, IA_UPFMT),
         {"确认报文(表16)", "Confirm Message (Table 16)"})
-    check("A13 0x0005 上行 方向位=1", field_vals(rec, "gw_2026.app.dir_bit")[1], 1)
-    check("A13 0x0005 上行 确认位=1", field_vals(rec, "gw_2026.app.ack_bit")[1], 1)
-    check("A13 0x0005 上行 保留(bit6-7)=2", field_vals(rec, "gw_2026.app.byte1_rsv2")[1], 2)
-    check("A13 0x0005 上行 无 4b 保留", #field_vals(rec, "gw_2026.app.byte1_rsv4"), 0)
-    check("A13 0x0005 上行 头长=4 无异常", field_append(rec, "gw_2026.app.hdr_len") == nil, true)
+    check("A13 0x0005 上行 方向位=1", ia_num(ia_val(rec, IA_DIR)), 1)
+    check("A13 0x0005 上行 确认位=1", ia_num(ia_val(rec, IA_ACK)), 1)
+    check("A13 0x0005 上行 保留(bit6-7)=2", ia_val(rec, IA_RSV2), "2")
+    check("A13 0x0005 上行 无 4b 保留", ia_count(rec, IA_RSV4), 0)
+    check("A13 0x0005 上行 头长=4 无异常", ia_val(rec, IA_HLEN), "4")
 end
 do
     -- 0x00E6 上行(方向位=1)头长=2 -> 按表16 期望 4 内联异常; byte0=0x81, byte1=0x10
@@ -1124,11 +1222,15 @@ do
         {" (异常,规约应为 4)", " (invalid, spec 4)"})
 end
 do
-    -- 0x00E6 下行(方向位=0)仍按表60: 4b 保留, 无上行格式节点; byte0=0x81, byte1=0x00
+    -- 0x00E6 下行(方向位=0)按表60 走 app_spec(与 C++ app_spec_temp_threshold 同口径):
+    -- RSV0 [4b] + 报警门限值, 无上行格式节点、无标红; byte0=0x81, byte1=0x00, 数据 50 08 = 85.0 ℃
     local rec = run_dissector(dissector_fn, build_app_sof(0x00E6, {0x81, 0x00, 0x50, 0x08}))
     check("A13 0x00E6 下行 无上行格式", #field_vals(rec, "gw_2026.app.up_fmt"), 0)
-    check("A13 0x00E6 下行 4b 保留=0", field_vals(rec, "gw_2026.app.byte1_rsv4")[1], 0)
+    check_txt("A13 0x00E6 下行 RSV0 [4b]=0", field_append(rec, "gw_2026.app.spec_item", 3), {"RSV0 [4b]: 0"})
+    check_txt("A13 0x00E6 下行 报警门限值 85.0 ℃", field_append(rec, "gw_2026.app.spec_item", 4),
+        {"报警门限值 [BCD XXX.X ℃]: 85.0 ℃", "Alarm Threshold [BCD XXX.X ℃]: 85.0 ℃"})
     check("A13 0x00E6 下行 头长=2 无异常", field_append(rec, "gw_2026.app.hdr_len") == nil, true)
+    check("A13 0x00E6 下行 无标红", spec_errs(rec), 0)
 end
 do
     -- 0x00E8 表55 上行头长按字段布局 14(用户裁定): 14 无异常; byte0=0x81, byte1=0x13(hlen 高4位 3 + 方向位 1)
@@ -1136,11 +1238,11 @@ do
     for i = 1, 14 do body[i] = 0x00 end
     body[1] = 0x81; body[2] = 0x13
     local rec = run_dissector(dissector_fn, build_app_sof(0x00E8, body))
-    check("A14 0x00E8 上行头长 14 无异常", field_append(rec, "gw_2026.app.hdr_len") == nil, true)
+    check("A14 0x00E8 上行头长 14 无异常", ia_val(rec, IA_HLEN), "14")
     -- 12 -> 内联「(异常,规约应为 14)」; byte0=0x01, byte1=0x13
     body[1] = 0x01
     rec = run_dissector(dissector_fn, build_app_sof(0x00E8, body))
-    check_substr("A14 0x00E8 上行头长 12 异常内联", field_append(rec, "gw_2026.app.hdr_len"),
+    check_substr("A14 0x00E8 上行头长 12 异常内联", ia_val(rec, IA_HLEN),
         {" (异常,规约应为 14)", " (invalid, spec 14)"})
 end
 
@@ -1149,15 +1251,15 @@ print("\n== A15 上行确认短帧截断节点 (表16, 不足 4B) ==")
 do
     -- 0x0005 上行 3B: byte0=0x01, byte1=0xB1(方向位=1,确认位=1,保留=2,头长=4)
     local rec = run_dissector(dissector_fn, build_app_sof(0x0005, {0x01, 0xB1, 0x34}))
-    check("A15 0x0005 上行 3B 有截断节点", #field_vals(rec, "gw_2026.app.truncated"), 1)
-    check_substr("A15 0x0005 上行 3B 截断文案", tostring(field_vals(rec, "gw_2026.app.truncated")[1] or ""),
+    check("A15 0x0005 上行 3B 有截断节点", ia_count(rec, IA_TRUNC), 1)
+    check_substr("A15 0x0005 上行 3B 截断文案", tostring(ia_val(rec, IA_TRUNC) or ""),
         {"期望至少 4 字节，实际 3 字节", "expected at least 4 bytes, got 3"})
-    check("A15 0x0005 上行 3B 头长不校验", field_append(rec, "gw_2026.app.hdr_len") == nil, true)
+    check("A15 0x0005 上行 3B 头长不校验", ia_val(rec, IA_HLEN), "4")
 end
 do
     -- 0x0005 上行 4B 足长: 无截断节点
     local rec = run_dissector(dissector_fn, build_app_sof(0x0005, {0x01, 0xB1, 0x34, 0x12}))
-    check("A15 0x0005 上行 4B 无截断节点", #field_vals(rec, "gw_2026.app.truncated"), 0)
+    check("A15 0x0005 上行 4B 无截断节点", ia_count(rec, IA_TRUNC), 0)
 end
 do
     -- 0x00E6 上行 2B: byte0=0x81, byte1=0x10(方向位=1,头长=2)
@@ -1170,7 +1272,7 @@ print("\n== A18 报文头长度 uint16 掩码取值 ==")
 for _, c in ipairs({ {0x81, 0x01, 6}, {0x81, 0x13, 14}, {0xC1, 0x0F, 63} }) do
     local rec = run_dissector(dissector_fn, build_app_sof(0x00E8, {c[1], c[2], 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}))
     check(string.format("A18 头长 %02X %02X -> %d", c[1], c[2], c[3]),
-        field_vals(rec, "gw_2026.app.hdr_len")[1], c[3])
+        ia_num(ia_val(rec, IA_HLEN)), c[3])
 end
 
 -- ---- A19: 0x00E7 读取上行(表51)/0x00E8 上行(表55) CRC16 校验域(byte10-11 小端, MODBUS, 范围 byte12 至末尾) ----
@@ -1186,20 +1288,159 @@ do
     for _, id in ipairs({0x00E7, 0x00E8}) do
         local tag = string.format("A19 0x%04X", id)
         local rec = run_dissector(dissector_fn, build_app_sof(id, up_body(0x15, 0xC3)))
-        check(tag .. " CRC16 存储值(小端)", field_vals(rec, "gw_2026.app.crc16")[1], 0xC315)
-        check(tag .. " CRC16 计算值", field_vals(rec, "gw_2026.app.crc16_calc")[1], 0xC315)
-        check(tag .. " CRC16 通过", field_vals(rec, "gw_2026.app.crc16_ok")[1], true)
-        check(tag .. " CRC16 OK 文案", field_append(rec, "gw_2026.app.crc16"), " OK")
+        -- 值「0x存储值 OK/FAIL」(C++ 同口径:计算值与存储值相等即 OK,不另出计算值节点)
+        local cv = ia_val(rec, IA_CRC) or ""
+        check(tag .. " CRC16 存储值(小端)", tonumber(cv:match("^0x(%x+)") or "", 16), 0xC315)
+        check(tag .. " CRC16 计算值", cv, "0xc315 OK")
+        check(tag .. " CRC16 通过", cv:sub(-3) == " OK", true)
+        check(tag .. " CRC16 OK 文案", cv:sub(-3), " OK")
         rec = run_dissector(dissector_fn, build_app_sof(id, up_body(0xC3, 0x15)))   -- 大端摆放 → 不通过
-        check(tag .. " CRC16 大端摆放不通过", field_vals(rec, "gw_2026.app.crc16_ok")[1], false)
-        check(tag .. " CRC16 FAIL 文案", field_append(rec, "gw_2026.app.crc16"), " FAIL")
+        cv = ia_val(rec, IA_CRC) or ""
+        check(tag .. " CRC16 大端摆放不通过", cv:sub(-3) == " OK", false)
+        check(tag .. " CRC16 FAIL 文案", cv:sub(-5), " FAIL")
     end
     -- 上行不足 14B: 只补截断节点, 不渲染 CRC16
     local rec = run_dissector(dissector_fn, build_app_sof(0x00E8, {0x81, 0x13, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}))
-    check("A19 0x00E8 上行 13B 无 CRC16", #field_vals(rec, "gw_2026.app.crc16"), 0)
+    check("A19 0x00E8 上行 13B 无 CRC16", ia_count(rec, IA_CRC), 0)
     -- 下行(表53)无 CRC16 域
     rec = run_dissector(dissector_fn, build_app_sof(0x00E8, {0x01, 0x01, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}))
-    check("A19 0x00E8 下行无 CRC16", #field_vals(rec, "gw_2026.app.crc16"), 0)
+    check("A19 0x00E8 下行无 CRC16", ia_count(rec, IA_CRC), 0)
+end
+
+-- ---- A23: 0x0005/0x00E2/0x00E3/0x00E5/0x00E7/0x00E8 专用过滤字段恢复为隐藏字段 ----
+-- 可见树按 C++ 逐节点出 app_spec_item(文案不变,golden 由 gw2026-app-payload-probe 逐行核对);
+-- 850fd50 时的专用字段(app.version/hdr_len/dir_bit/ack_bit/byte1_rsv4/3/2/comp_flag/up_fmt/truncated/
+-- crc16/crc16_calc/crc16_ok/payload)按原分支补出并 set_hidden:详情树不可见,仍可过滤。值与原语义一致。
+print("\n== A23 6 个 ID 专用过滤字段(隐藏) ==")
+do
+    local A = "gw_2026.app."
+    local VIS_FIELDS = {"version", "hdr_len", "dir_bit", "ack_bit", "byte1_rsv4", "byte1_rsv3", "byte1_rsv2",
+        "comp_flag", "up_fmt", "truncated", "crc16", "crc16_calc", "crc16_ok"}
+    -- 这 6 个 ID 走 decode_ia 时可见树中不得出现专用字段(只出 app_spec_item;app.payload 照旧)
+    local function no_visible(rec)
+        for _, nm in ipairs(VIS_FIELDS) do if #field_vals(rec, A .. nm) > 0 then return false end end
+        return true
+    end
+    -- 0x0005 下行 表57(hlen=6, 保留 bit4-7=8):版本号/头长/4b 保留,无截断;已解析 ⇒ 可见 app.payload,无隐藏 payload
+    local rec = run_dissector(dissector_fn, build_app_sof(0x0005,
+        {0x81, 0x81, 0x03, 0x04, 0x12, 0x34, 0x68, 0xAA, 0x55, 0x16}))
+    check("A23 0x0005 下行 可见树无专用字段", no_visible(rec), true)
+    check("A23 0x0005 下行 隐藏 version=1", hid_val(rec, A .. "version"), 1)
+    check("A23 0x0005 下行 隐藏 hdr_len=6", hid_val(rec, A .. "hdr_len"), 6)
+    check("A23 0x0005 下行 隐藏 hdr_len 无异常标注", (hid_recs(rec, A .. "hdr_len")[1] or {}).append, nil)
+    check("A23 0x0005 下行 隐藏 byte1_rsv4=8", hid_val(rec, A .. "byte1_rsv4"), 8)
+    check("A23 0x0005 下行 无隐藏截断", hid_n(rec, A .. "truncated"), 0)
+    check("A23 0x0005 下行 可见 payload 1 条", #field_vals(rec, A .. "payload"), 1)
+    check("A23 0x0005 下行 无隐藏 payload", hid_n(rec, A .. "payload"), 0)
+    -- 0x0005 上行(方向位=1)表16:上行格式/方向位/确认位/2b 保留,头长 4 无异常
+    rec = run_dissector(dissector_fn, build_app_sof(0x0005, {0x01, 0xB1, 0x34, 0x12}))
+    check_txt("A23 0x0005 上行 隐藏 up_fmt", hid_val(rec, A .. "up_fmt"),
+        {"确认报文(表16)", "Confirm Message (Table 16)"})
+    check("A23 0x0005 上行 隐藏 dir_bit=1", hid_val(rec, A .. "dir_bit"), 1)
+    check("A23 0x0005 上行 隐藏 ack_bit=1", hid_val(rec, A .. "ack_bit"), 1)
+    check("A23 0x0005 上行 隐藏 byte1_rsv2=2", hid_val(rec, A .. "byte1_rsv2"), 2)
+    check("A23 0x0005 上行 无隐藏 byte1_rsv4", hid_n(rec, A .. "byte1_rsv4"), 0)
+    check("A23 0x0005 上行 隐藏 hdr_len=4", hid_val(rec, A .. "hdr_len"), 4)
+    -- 0x0005 载荷 1B:隐藏截断(期望 6);下行 3B:只有截断(期望 6),无版本号/头长(短载荷下行口径)
+    rec = run_dissector(dissector_fn, build_app_sof(0x0005, {0x01}))
+    check("A23 0x0005 1B 隐藏截断 1 条", hid_n(rec, A .. "truncated"), 1)
+    check_substr("A23 0x0005 1B 截断文案", tostring(hid_val(rec, A .. "truncated") or ""),
+        {"期望至少 6 字节，实际 1 字节", "expected at least 6 bytes, got 1"})
+    check("A23 0x0005 1B 隐藏 payload rlen=1", (hid_recs(rec, A .. "payload")[1] or {}).rlen, 1)
+    rec = run_dissector(dissector_fn, build_app_sof(0x0005, {0x81, 0x01, 0x00}))
+    check_substr("A23 0x0005 下行 3B 隐藏截断(期望 6)", tostring(hid_val(rec, A .. "truncated") or ""),
+        {"期望至少 6 字节，实际 3 字节", "expected at least 6 bytes, got 3"})
+    check("A23 0x0005 下行 3B 无隐藏版本号/头长", hid_n(rec, A .. "version") + hid_n(rec, A .. "hdr_len"), 0)
+    -- 0x00E2 表41 下行 hlen=16:4b 保留=10;hlen=7(既非 16 也非 15):头长内联「16/15」,无保留位
+    local e2 = {0x01, 0xA4}
+    for i = 3, 16 do e2[i] = 0 end
+    rec = run_dissector(dissector_fn, build_app_sof(0x00E2, e2))
+    check("A23 0x00E2 可见树无专用字段", no_visible(rec), true)
+    check("A23 0x00E2 隐藏 hdr_len=16", hid_val(rec, A .. "hdr_len"), 16)
+    check("A23 0x00E2 隐藏 byte1_rsv4=10", hid_val(rec, A .. "byte1_rsv4"), 10)
+    check("A23 0x00E2 hlen=16 无隐藏截断", hid_n(rec, A .. "truncated"), 0)
+    rec = run_dissector(dissector_fn, build_app_sof(0x00E2, {0xC1, 0x01, 0, 0}))
+    check("A23 0x00E2 hlen=7 隐藏 hdr_len=7", hid_val(rec, A .. "hdr_len"), 7)
+    check_substr("A23 0x00E2 hlen=7 隐藏头长异常 16/15", tostring((hid_recs(rec, A .. "hdr_len")[1] or {}).append),
+        {"规约应为 16/15", "spec 16/15"})
+    check("A23 0x00E2 hlen=7 无隐藏保留位", hid_n(rec, A .. "byte1_rsv4"), 0)
+    -- 0x00E3 表44 下行 hlen=20:方向位 0、3b 保留=5;表45 上行 hlen=23 载荷 10B:截断(期望 23)
+    local e3 = {0x01, 0xA5}
+    for i = 3, 20 do e3[i] = 0 end
+    rec = run_dissector(dissector_fn, build_app_sof(0x00E3, e3))
+    check("A23 0x00E3 可见树无专用字段", no_visible(rec), true)
+    check("A23 0x00E3 下行 隐藏 dir_bit=0", hid_val(rec, A .. "dir_bit"), 0)
+    check("A23 0x00E3 下行 隐藏 byte1_rsv3=5", hid_val(rec, A .. "byte1_rsv3"), 5)
+    check("A23 0x00E3 下行 隐藏 hdr_len=20", hid_val(rec, A .. "hdr_len"), 20)
+    rec = run_dissector(dissector_fn, build_app_sof(0x00E3, {0xC1, 0x15, 0, 0, 0, 0, 0, 0, 0, 0}))
+    check("A23 0x00E3 上行 隐藏 dir_bit=1", hid_val(rec, A .. "dir_bit"), 1)
+    check_substr("A23 0x00E3 上行 10B 隐藏截断(期望 23)", tostring(hid_val(rec, A .. "truncated") or ""),
+        {"期望至少 23 字节，实际 10 字节", "expected at least 23 bytes, got 10"})
+    -- 0x00E5 表58 hlen=4:4b 保留=7;载荷 3B:不出版本号/头长、不补截断(原口径)
+    rec = run_dissector(dissector_fn, build_app_sof(0x00E5, {0x01, 0x71, 0x00, 0x00}))
+    check("A23 0x00E5 可见树无专用字段", no_visible(rec), true)
+    check("A23 0x00E5 隐藏 version=1", hid_val(rec, A .. "version"), 1)
+    check("A23 0x00E5 隐藏 byte1_rsv4=7", hid_val(rec, A .. "byte1_rsv4"), 7)
+    check("A23 0x00E5 隐藏 hdr_len=4", hid_val(rec, A .. "hdr_len"), 4)
+    rec = run_dissector(dissector_fn, build_app_sof(0x00E5, {0x01, 0x71, 0x00}))
+    check("A23 0x00E5 3B 无隐藏版本号/头长/截断",
+        hid_n(rec, A .. "version") + hid_n(rec, A .. "hdr_len") + hid_n(rec, A .. "truncated"), 0)
+    check("A23 0x00E5 3B 隐藏 payload rlen=3", (hid_recs(rec, A .. "payload")[1] or {}).rlen, 3)
+    -- 0x00E7 表51 / 0x00E8 表55 上行 CRC16:存值小端、计算值 MODBUS(byte12 起)、crc16_ok = 存值==计算值
+    -- 同 A19:响应数据 09 00 + "123456789" ⇒ CRC16/MODBUS = 0xC315;15 C3 = OK,C3 15 = FAIL
+    local resp = {0x09, 0x00, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39}
+    local function up_body(crc_lo, crc_hi)
+        local b = {0x81, 0x33, 0x01, 0x00, 0x26, 0x12, 0x05, 0x23, 0x15, 0x00, crc_lo, crc_hi}
+        for _, x in ipairs(resp) do b[#b + 1] = x end
+        return b
+    end
+    for _, id in ipairs({0x00E7, 0x00E8}) do
+        local tag = string.format("A23 0x%04X 上行", id)
+        rec = run_dissector(dissector_fn, build_app_sof(id, up_body(0x15, 0xC3)))
+        check(tag .. " 可见树无专用字段", no_visible(rec), true)
+        check(tag .. " 隐藏 dir_bit=1", hid_val(rec, A .. "dir_bit"), 1)
+        check(tag .. " 隐藏 comp_flag=1", hid_val(rec, A .. "comp_flag"), 1)
+        check(tag .. " 隐藏 hdr_len=14", hid_val(rec, A .. "hdr_len"), 14)
+        check(tag .. " OK 隐藏 crc16(小端存值)=0xC315", hid_val(rec, A .. "crc16"), 0xC315)
+        check(tag .. " OK 隐藏 crc16_calc=0xC315", hid_val(rec, A .. "crc16_calc"), 0xC315)
+        check(tag .. " OK 隐藏 crc16_ok=true", hid_val(rec, A .. "crc16_ok"), true)
+        check(tag .. " OK 可见 CRC16 节点不变", ia_val(rec, IA_CRC), "0xc315 OK")
+        rec = run_dissector(dissector_fn, build_app_sof(id, up_body(0xC3, 0x15)))
+        check(tag .. " FAIL 隐藏 crc16(小端存值)=0x15C3", hid_val(rec, A .. "crc16"), 0x15C3)
+        check(tag .. " FAIL 隐藏 crc16_calc=0xC315", hid_val(rec, A .. "crc16_calc"), 0xC315)
+        check(tag .. " FAIL 隐藏 crc16_ok=false", hid_val(rec, A .. "crc16_ok"), false)
+        check(tag .. " FAIL 可见 CRC16 节点不变", ia_val(rec, IA_CRC), "0x15c3 FAIL")
+    end
+    -- 0x00E7 表49 读取下行 hlen=4:方向位 0、3b 保留=3,载荷 11B 无截断
+    rec = run_dissector(dissector_fn, build_app_sof(0x00E7, {0x01, 0x61, 0, 0, 0, 0, 0, 0, 0, 0, 0}))
+    check("A23 0x00E7 读取下行 隐藏 dir_bit=0", hid_val(rec, A .. "dir_bit"), 0)
+    check("A23 0x00E7 读取下行 隐藏 byte1_rsv3=3", hid_val(rec, A .. "byte1_rsv3"), 3)
+    check("A23 0x00E7 读取下行 无隐藏截断", hid_n(rec, A .. "truncated"), 0)
+    -- 0x00E7 hlen=9(非 6/15/4/14):未按格式解析 ⇒ 可见「Payload」spec_item、无可见 app.payload;
+    -- 隐藏头长内联「6/15/4/14」、无分支字段,隐藏 app.payload 覆盖整段载荷
+    rec = run_dissector(dissector_fn, build_app_sof(0x00E7, {0x41, 0x02, 0xAA, 0xBB, 0xCC}))
+    check("A23 0x00E7 hlen=9 隐藏 hdr_len=9", hid_val(rec, A .. "hdr_len"), 9)
+    check_substr("A23 0x00E7 hlen=9 隐藏头长异常 6/15/4/14", tostring((hid_recs(rec, A .. "hdr_len")[1] or {}).append),
+        {"规约应为 6/15/4/14", "spec 6/15/4/14"})
+    check("A23 0x00E7 hlen=9 无隐藏分支字段", hid_n(rec, A .. "dir_bit") + hid_n(rec, A .. "byte1_rsv4")
+        + hid_n(rec, A .. "byte1_rsv3") + hid_n(rec, A .. "comp_flag"), 0)
+    check("A23 0x00E7 hlen=9 无可见 app.payload", #field_vals(rec, A .. "payload"), 0)
+    check("A23 0x00E7 hlen=9 隐藏 payload rlen=5", (hid_recs(rec, A .. "payload")[1] or {}).rlen, 5)
+    -- 0x00E8 表53 下行 11B:方向位 0、3b 保留=6;上行 13B:截断(期望 14),不出 CRC16
+    rec = run_dissector(dissector_fn, build_app_sof(0x00E8, {0x01, 0xC1, 0x34, 0x44, 0, 0, 0, 0, 0, 0, 0}))
+    check("A23 0x00E8 下行 隐藏 dir_bit=0", hid_val(rec, A .. "dir_bit"), 0)
+    check("A23 0x00E8 下行 隐藏 byte1_rsv3=6", hid_val(rec, A .. "byte1_rsv3"), 6)
+    check("A23 0x00E8 下行 无隐藏 CRC16", hid_n(rec, A .. "crc16") + hid_n(rec, A .. "crc16_ok"), 0)
+    rec = run_dissector(dissector_fn, build_app_sof(0x00E8, {0x81, 0x13, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}))
+    check_substr("A23 0x00E8 上行 13B 隐藏截断(期望 14)", tostring(hid_val(rec, A .. "truncated") or ""),
+        {"期望至少 14 字节，实际 13 字节", "expected at least 14 bytes, got 13"})
+    check("A23 0x00E8 上行 13B 无隐藏 CRC16", hid_n(rec, A .. "crc16") + hid_n(rec, A .. "crc16_calc")
+        + hid_n(rec, A .. "crc16_ok"), 0)
+    -- 其余 ID 不出隐藏字段(0x0020 仍为可见专用字段)
+    rec = run_dissector(dissector_fn, build_app_sof(0x0020, {0x01, 0xF1, 0xAA, 0x55}))
+    local nh = 0
+    for _, r in ipairs(rec) do if r.hidden then nh = nh + 1 end end
+    check("A23 0x0020 无隐藏字段", nh, 0)
 end
 
 -- ---- A16: N-R6-2 0x0005 载荷 0 至 1 字节截断节点 (与 C++ 0x0005 分支同口径, 期望至少 6B) ----
@@ -1207,24 +1448,24 @@ print("\n== A16 0x0005 载荷 0 至 1 字节截断节点 ==")
 do
     -- 0x0005 载荷 1B: 补截断节点, 期望至少 6 字节
     local rec = run_dissector(dissector_fn, build_app_sof(0x0005, {0x01}))
-    check("A16 0x0005 载荷 1B 有截断节点", #field_vals(rec, "gw_2026.app.truncated"), 1)
-    check_substr("A16 0x0005 载荷 1B 截断文案", tostring(field_vals(rec, "gw_2026.app.truncated")[1] or ""),
+    check("A16 0x0005 载荷 1B 有截断节点", ia_count(rec, IA_TRUNC), 1)
+    check_substr("A16 0x0005 载荷 1B 截断文案", tostring(ia_val(rec, IA_TRUNC) or ""),
         {"期望至少 6 字节，实际 1 字节", "expected at least 6 bytes, got 1"})
 end
 do
     -- 0x0005 载荷 0B: 补截断节点, 期望至少 6 字节
     local rec = run_dissector(dissector_fn, build_app_sof(0x0005, {}))
-    check("A16 0x0005 载荷 0B 有截断节点", #field_vals(rec, "gw_2026.app.truncated"), 1)
-    check_substr("A16 0x0005 载荷 0B 截断文案", tostring(field_vals(rec, "gw_2026.app.truncated")[1] or ""),
+    check("A16 0x0005 载荷 0B 有截断节点", ia_count(rec, IA_TRUNC), 1)
+    check_substr("A16 0x0005 载荷 0B 截断文案", tostring(ia_val(rec, IA_TRUNC) or ""),
         {"期望至少 6 字节，实际 0 字节", "expected at least 6 bytes, got 0"})
 end
 do
-    -- 0x00E6 载荷 1B: C++ 同情形不补节点(仅静默置解析失败并回落载荷 hex), 脚本侧同样不补
+    -- 0x00E6 载荷 1B: 不足报文头长度 2 ⇒ 整体回退(回退原因 + 载荷 hex, 与 C++ 同口径), 不补截断节点
     local rec = run_dissector(dissector_fn, build_app_sof(0x00E6, {0x81}))
     check("A16 0x00E6 载荷 1B 无截断节点", #field_vals(rec, "gw_2026.app.truncated"), 0)
 end
 do
-    -- 0x00E6 载荷 0B: 同上, 不补节点
+    -- 0x00E6 载荷 0B: 同上(只有回退原因), 不补截断节点
     local rec = run_dissector(dissector_fn, build_app_sof(0x00E6, {}))
     check("A16 0x00E6 载荷 0B 无截断节点", #field_vals(rec, "gw_2026.app.truncated"), 0)
 end
@@ -1247,14 +1488,14 @@ do
         local body = {0x81, 0x01}
         for i = 3, n do body[i] = 0x00 end
         local rec = run_dissector(dissector_fn, build_app_sof(0x0005, body))
-        check("A17 0x0005 下行载荷 " .. n .. "B 有截断节点", #field_vals(rec, "gw_2026.app.truncated"), 1)
+        check("A17 0x0005 下行载荷 " .. n .. "B 有截断节点", ia_count(rec, IA_TRUNC), 1)
         check_substr("A17 0x0005 下行载荷 " .. n .. "B 截断文案",
-            tostring(field_vals(rec, "gw_2026.app.truncated")[1] or ""),
+            tostring(ia_val(rec, IA_TRUNC) or ""),
             {"期望至少 6 字节，实际 " .. n .. " 字节", "expected at least 6 bytes, got " .. n})
     end
     -- 0x0005 下行载荷 6B 足长: 无截断节点
     local rec = run_dissector(dissector_fn, build_app_sof(0x0005, {0x81, 0x01, 0x00, 0x00, 0x00, 0x00}))
-    check("A17 0x0005 下行载荷 6B 无截断节点", #field_vals(rec, "gw_2026.app.truncated"), 0)
+    check("A17 0x0005 下行载荷 6B 无截断节点", ia_count(rec, IA_TRUNC), 0)
 end
 do
     -- 0x0020: 载荷不足 4B 补节点 (C++ 表16 分支同口径); 4B 足长无节点
@@ -1273,23 +1514,23 @@ end
 do
     -- 0x00E3: 下行不足 20B / 上行不足 23B 补节点
     local rec = run_dissector(dissector_fn, build_app_sof(0x00E3, {0x01, 0x05}))
-    check("A17 0x00E3 下行 2B 有截断节点", #field_vals(rec, "gw_2026.app.truncated"), 1)
-    check_substr("A17 0x00E3 下行 2B 截断文案", tostring(field_vals(rec, "gw_2026.app.truncated")[1] or ""),
+    check("A17 0x00E3 下行 2B 有截断节点", ia_count(rec, IA_TRUNC), 1)
+    check_substr("A17 0x00E3 下行 2B 截断文案", tostring(ia_val(rec, IA_TRUNC) or ""),
         {"期望至少 20 字节，实际 2 字节", "expected at least 20 bytes, got 2"})
     rec = run_dissector(dissector_fn, build_app_sof(0x00E3, {0xC1, 0x15}))
-    check("A17 0x00E3 上行 2B 有截断节点", #field_vals(rec, "gw_2026.app.truncated"), 1)
-    check_substr("A17 0x00E3 上行 2B 截断文案", tostring(field_vals(rec, "gw_2026.app.truncated")[1] or ""),
+    check("A17 0x00E3 上行 2B 有截断节点", ia_count(rec, IA_TRUNC), 1)
+    check_substr("A17 0x00E3 上行 2B 截断文案", tostring(ia_val(rec, IA_TRUNC) or ""),
         {"期望至少 23 字节，实际 2 字节", "expected at least 23 bytes, got 2"})
 end
 do
     -- 0x00E2: 头长 16 不足 16B / 头长 15 不足 15B 补节点
     local rec = run_dissector(dissector_fn, build_app_sof(0x00E2, {0x01, 0x04}))
-    check("A17 0x00E2 头长 16 载荷 2B 有截断节点", #field_vals(rec, "gw_2026.app.truncated"), 1)
-    check_substr("A17 0x00E2 头长 16 截断文案", tostring(field_vals(rec, "gw_2026.app.truncated")[1] or ""),
+    check("A17 0x00E2 头长 16 载荷 2B 有截断节点", ia_count(rec, IA_TRUNC), 1)
+    check_substr("A17 0x00E2 头长 16 截断文案", tostring(ia_val(rec, IA_TRUNC) or ""),
         {"期望至少 16 字节，实际 2 字节", "expected at least 16 bytes, got 2"})
     rec = run_dissector(dissector_fn, build_app_sof(0x00E2, {0xC1, 0x03}))
-    check("A17 0x00E2 头长 15 载荷 2B 有截断节点", #field_vals(rec, "gw_2026.app.truncated"), 1)
-    check_substr("A17 0x00E2 头长 15 截断文案", tostring(field_vals(rec, "gw_2026.app.truncated")[1] or ""),
+    check("A17 0x00E2 头长 15 载荷 2B 有截断节点", ia_count(rec, IA_TRUNC), 1)
+    check_substr("A17 0x00E2 头长 15 截断文案", tostring(ia_val(rec, IA_TRUNC) or ""),
         {"期望至少 15 字节，实际 2 字节", "expected at least 15 bytes, got 2"})
 end
 do
@@ -1302,9 +1543,9 @@ do
     }
     for _, c in ipairs(cases) do
         local rec = run_dissector(dissector_fn, build_app_sof(0x00E7, c.body))
-        check("A17 0x00E7 " .. c.name .. " 2B 有截断节点", #field_vals(rec, "gw_2026.app.truncated"), 1)
+        check("A17 0x00E7 " .. c.name .. " 2B 有截断节点", ia_count(rec, IA_TRUNC), 1)
         check_substr("A17 0x00E7 " .. c.name .. " 截断文案",
-            tostring(field_vals(rec, "gw_2026.app.truncated")[1] or ""),
+            tostring(ia_val(rec, IA_TRUNC) or ""),
             {"期望至少 " .. c.expect .. " 字节，实际 2 字节",
              "expected at least " .. c.expect .. " bytes, got 2"})
     end
@@ -1312,27 +1553,30 @@ end
 do
     -- 0x00E8: 下行不足 11B / 上行不足 14B 补节点
     local rec = run_dissector(dissector_fn, build_app_sof(0x00E8, {0x81, 0x00}))
-    check("A17 0x00E8 下行 2B 有截断节点", #field_vals(rec, "gw_2026.app.truncated"), 1)
-    check_substr("A17 0x00E8 下行 2B 截断文案", tostring(field_vals(rec, "gw_2026.app.truncated")[1] or ""),
+    check("A17 0x00E8 下行 2B 有截断节点", ia_count(rec, IA_TRUNC), 1)
+    check_substr("A17 0x00E8 下行 2B 截断文案", tostring(ia_val(rec, IA_TRUNC) or ""),
         {"期望至少 11 字节，实际 2 字节", "expected at least 11 bytes, got 2"})
     rec = run_dissector(dissector_fn, build_app_sof(0x00E8, {0x81, 0x13}))
-    check("A17 0x00E8 上行 2B 有截断节点", #field_vals(rec, "gw_2026.app.truncated"), 1)
-    check_substr("A17 0x00E8 上行 2B 截断文案", tostring(field_vals(rec, "gw_2026.app.truncated")[1] or ""),
+    check("A17 0x00E8 上行 2B 有截断节点", ia_count(rec, IA_TRUNC), 1)
+    check_substr("A17 0x00E8 上行 2B 截断文案", tostring(ia_val(rec, IA_TRUNC) or ""),
         {"期望至少 14 字节，实际 2 字节", "expected at least 14 bytes, got 2"})
 end
 do
-    -- C++ 侧只静默置解析失败、不补节点的分支, 脚本侧同样不补: 0x00E5、0x00E6 下行
+    -- C++ 侧不补截断节点的分支, 脚本侧同样不补: 0x00E5(静默置解析失败)、0x00E6 下行(app_spec 数据不足标红)
     local rec = run_dissector(dissector_fn, build_app_sof(0x00E5, {0x81, 0x00}))
-    check("A17 0x00E5 载荷 2B 无截断节点", #field_vals(rec, "gw_2026.app.truncated"), 0)
+    check("A17 0x00E5 载荷 2B 无截断节点", ia_count(rec, IA_TRUNC), 0)
     rec = run_dissector(dissector_fn, build_app_sof(0x00E6, {0x81, 0x00}))
     check("A17 0x00E6 下行 2B 无截断节点", #field_vals(rec, "gw_2026.app.truncated"), 0)
 end
 do
-    -- 问题二(a): MSDU 长度小于 4 (msdu_len=2, 业务 0x0005): 不报错, 只标截断, 实际 0 字节
+    -- 问题二(a): MSDU 长度小于 4 (msdu_len=2, 业务 0x0005): 不报错, 只标截断。
+    -- 2026-12-14(PR #35 复核意见四):APP_BASE 本身不足 4B ⇒ 不再越过 MSDU 读端口号/报文 ID(与 C++「应用报文 (截断)」守卫一致),
+    -- 截断文案改为 APP_BASE 不足,且不出报文 ID 字段
     local rec = run_dissector(dissector_fn, patch_msdu_len(build_app_sof(0x0005, {}), 2))
     check("A17 msdu_len=2 有截断节点", #field_vals(rec, "gw_2026.app.truncated"), 1)
     check_substr("A17 msdu_len=2 截断文案", tostring(field_vals(rec, "gw_2026.app.truncated")[1] or ""),
-        {"期望至少 6 字节，实际 0 字节", "expected at least 6 bytes, got 0"})
+        {"MSDU 长度 2 字节，不足 APP_BASE 4 字节", "MSDU length 2 bytes, less than APP_BASE 4 bytes"})
+    check("A17 msdu_len=2 不越过 MSDU 读报文 ID", #field_vals(rec, "gw_2026.app.packet_id"), 0)
 end
 do
     -- 问题二(b): 报文比声明短 (声明载荷 1B, 帧截到 37B): 不报错, 只标截断, 实际 0 字节
@@ -1365,8 +1609,8 @@ do
     for i = 1, 16 do body[i] = 0x00 end
     body[1] = 0x81; body[2] = 0x52
     local rec = run_dissector(dissector_fn, build_app_sof(0x00E2, body))
-    check("A12 0x00E2 头长不符无保留节点", #field_vals(rec, "gw_2026.app.byte1_rsv4"), 0)
-    check_substr("A12 0x00E2 头长异常内联", field_append(rec, "gw_2026.app.hdr_len"),
+    check("A12 0x00E2 头长不符无保留节点", ia_count(rec, IA_RSV4), 0)
+    check_substr("A12 0x00E2 头长异常内联", ia_val(rec, IA_HLEN),
         {" (异常,规约应为 16/15)", " (invalid, spec 16/15)"})
 end
 
@@ -1515,6 +1759,20 @@ for _, msg_type in ipairs({0, 1, 2}) do
     local rec = run_dissector(dissector_fn, f)
     check("R9 type " .. msg_type .. " discovery header", #values(rec, "rfdl.sta_mac"), msg_type <= 1 and 1 or 0)
     check("R9 no channel-eval misdispatch", #values(rec, "ce.bru_valid"), 0)
+    if msg_type == 2 then
+        -- 保留类型载荷: bytes 字段只带 range(值=MSDU 原始字节),说明文字走 append_text;
+        -- 范围 = MSDU 长度 7B(不含尾部 CRC32/填充)。曾把说明串当 bytes 值传入,真实
+        -- tshark 下按 range 长度越界读堆内存,-V 输出逐次运行不同。
+        local ie = nil
+        for _, r in ipairs(rec) do if r.name == "gw_2026.rfdl.ie.data" then ie = r end end
+        check("R9 type 2 reserved payload node", ie ~= nil, true)
+        if ie then
+            check("R9 type 2 range = MSDU 7B", ie.rlen, 7)
+            check("R9 type 2 no explicit bytes value", type(ie.value) ~= "string", true)
+            check_substr("R9 type 2 label via append_text", ie.append or "",
+                {"保留类型 2 载荷", "Reserved type 2 payload"})
+        end
+    end
 end
 
 
@@ -1646,41 +1904,71 @@ end
 -- ---- A20: N-R7-4 短载荷下行不渲染头字段 (与 C++ 同口径) ----
 print("\n== A20 短载荷下行无头字段 (N-R7-4) ==")
 do
-    -- 0x0005 下行 2/5B: 无版本号/报文头长度节点, 有截断节点(期望 6); 6B 足长对照有头字段、无截断节点
+    -- 0x0005 下行 2/5B: 无版本号/报文头长度节点, 有截断节点(期望 6)+ Payload 原文(C++ parsed=false 同口径);
+    -- 6B 足长对照有头字段、无截断节点(节点为 app_spec_item,见 ia_val)
     for _, n in ipairs({2, 5}) do
         local body = {0x81, 0x01}
         for i = 3, n do body[i] = 0x00 end
         local rec = run_dissector(dissector_fn, build_app_sof(0x0005, body))
-        check("A20 0x0005 下行载荷 " .. n .. "B 无版本号节点", #field_vals(rec, "gw_2026.app.version"), 0)
-        check("A20 0x0005 下行载荷 " .. n .. "B 无报文头长度节点", #field_vals(rec, "gw_2026.app.hdr_len"), 0)
-        check("A20 0x0005 下行载荷 " .. n .. "B 有截断节点", #field_vals(rec, "gw_2026.app.truncated"), 1)
-        check("A20 0x0005 下行载荷 " .. n .. "B 有载荷节点", #field_vals(rec, "gw_2026.app.payload"), 1)
+        check("A20 0x0005 下行载荷 " .. n .. "B 无版本号节点", ia_count(rec, IA_VER) + #field_vals(rec, "gw_2026.app.version"), 0)
+        check("A20 0x0005 下行载荷 " .. n .. "B 无报文头长度节点", ia_count(rec, IA_HLEN) + #field_vals(rec, "gw_2026.app.hdr_len"), 0)
+        check("A20 0x0005 下行载荷 " .. n .. "B 有截断节点", ia_count(rec, IA_TRUNC), 1)
+        check("A20 0x0005 下行载荷 " .. n .. "B 有载荷节点", ia_count(rec, {"Payload"}), 1)
     end
     local rec = run_dissector(dissector_fn, build_app_sof(0x0005, {0x81, 0x01, 0x00, 0x00, 0x00, 0x00}))
-    check("A20 0x0005 下行载荷 6B 有版本号节点", #field_vals(rec, "gw_2026.app.version"), 1)
-    check("A20 0x0005 下行载荷 6B 有报文头长度节点", #field_vals(rec, "gw_2026.app.hdr_len"), 1)
-    check("A20 0x0005 下行载荷 6B 无截断节点", #field_vals(rec, "gw_2026.app.truncated"), 0)
+    check("A20 0x0005 下行载荷 6B 有版本号节点", ia_count(rec, IA_VER), 1)
+    check("A20 0x0005 下行载荷 6B 有报文头长度节点", ia_count(rec, IA_HLEN), 1)
+    check("A20 0x0005 下行载荷 6B 无截断节点", ia_count(rec, IA_TRUNC), 0)
 end
 do
-    -- 0x00E5/0x00E6 下行 2/3B: 无版本号/报文头长度节点; C++ 只静默置解析失败、不补节点, 故无截断节点
-    for _, id in ipairs({0x00E5, 0x00E6}) do
+    -- 0x00E5 下行 2/3B: 无版本号/报文头长度节点; C++ 只静默置解析失败、不补节点, 故无截断节点
+    -- (0x00E6 下行改走 app_spec, 见下方 A20 0x00E6 段)
+    for _, id in ipairs({0x00E5}) do
         for _, n in ipairs({2, 3}) do
             local body = {0x81, 0x01}
             for i = 3, n do body[i] = 0x00 end
             local rec = run_dissector(dissector_fn, build_app_sof(id, body))
             local tag = string.format("A20 0x%04X 下行载荷 %dB", id, n)
-            check(tag .. " 无版本号节点", #field_vals(rec, "gw_2026.app.version"), 0)
-            check(tag .. " 无报文头长度节点", #field_vals(rec, "gw_2026.app.hdr_len"), 0)
-            check(tag .. " 无截断节点", #field_vals(rec, "gw_2026.app.truncated"), 0)
-            check(tag .. " 有载荷节点", #field_vals(rec, "gw_2026.app.payload"), 1)
+            check(tag .. " 无版本号节点", ia_count(rec, IA_VER) + #field_vals(rec, "gw_2026.app.version"), 0)
+            check(tag .. " 无报文头长度节点", ia_count(rec, IA_HLEN) + #field_vals(rec, "gw_2026.app.hdr_len"), 0)
+            check(tag .. " 无截断节点", ia_count(rec, IA_TRUNC) + #field_vals(rec, "gw_2026.app.truncated"), 0)
+            check(tag .. " 有载荷节点", ia_count(rec, {"Payload"}), 1)
         end
         -- 足长对照: 4B 有头字段、无截断节点
         local rec = run_dissector(dissector_fn, build_app_sof(id, {0x81, 0x01, 0x00, 0x00}))
         local tag = string.format("A20 0x%04X 下行载荷 4B", id)
-        check(tag .. " 有版本号节点", #field_vals(rec, "gw_2026.app.version"), 1)
-        check(tag .. " 有报文头长度节点", #field_vals(rec, "gw_2026.app.hdr_len"), 1)
-        check(tag .. " 无截断节点", #field_vals(rec, "gw_2026.app.truncated"), 0)
+        check(tag .. " 有版本号节点", ia_count(rec, IA_VER), 1)
+        check(tag .. " 有报文头长度节点", ia_count(rec, IA_HLEN), 1)
+        check(tag .. " 无截断节点", ia_count(rec, IA_TRUNC), 0)
     end
+end
+
+do
+    -- 0x00E6 下行(表60, app_spec 同 C++): 实际 < 报文头长度 2 ⇒ 整体回退; 2/3B ⇒ 报文头照常、
+    -- 报警门限值按实际字节 hex 并标红(载荷长度 N 字节，按规约应为 4 字节); 4B 合法无标红;
+    -- 均不渲染旧通用报文头字段(gw_2026.app.version/hdr_len), 不补截断节点
+    local rec = run_dissector(dissector_fn, build_app_sof(0x00E6, {0x81}))
+    check_substr("A20 0x00E6 下行载荷 1B 整体回退", tostring(field_append(rec, "gw_2026.app.spec_item", 1)),
+        {"(回退为原文): 载荷长度 1 字节，不足报文头长度 2 字节",
+         "(Raw Fallback): Payload Is 1 Bytes, Shorter than the Header Length of 2 Bytes"})
+    check("A20 0x00E6 下行载荷 1B 只有回退原因", #field_vals(rec, "gw_2026.app.spec_item"), 1)
+    for _, n in ipairs({2, 3}) do
+        local body = {0x81, 0x00}
+        for i = 3, n do body[i] = 0x00 end
+        rec = run_dissector(dissector_fn, build_app_sof(0x00E6, body))
+        local tag = string.format("A20 0x00E6 下行载荷 %dB", n)
+        check(tag .. " 无旧版本号节点", #field_vals(rec, "gw_2026.app.version"), 0)
+        check(tag .. " 无截断节点", #field_vals(rec, "gw_2026.app.truncated"), 0)
+        local nodes = spec_nodes(rec)
+        check(tag .. " 节点数 4(版本/头长/RSV0/门限值)", #nodes, 4)
+        check_substr(tag .. " 门限值标红原因", tostring(nodes[4] and nodes[4].text),
+            {string.format("载荷长度 %d 字节，按规约应为 4 字节", n), string.format("Payload Is %d Bytes, Spec Requires 4 Bytes", n)})
+        check(tag .. " 只有门限值标红", spec_errs(rec) == 1 and nodes[4] ~= nil and nodes[4].err, true)
+    end
+    rec = run_dissector(dissector_fn, build_app_sof(0x00E6, {0x81, 0x00, 0x00, 0x01}))
+    check_txt("A20 0x00E6 下行载荷 4B 门限值 10.0 ℃", field_append(rec, "gw_2026.app.spec_item", 4),
+        {"报警门限值 [BCD XXX.X ℃]: 10.0 ℃", "Alarm Threshold [BCD XXX.X ℃]: 10.0 ℃"})
+    check("A20 0x00E6 下行载荷 4B 无标红", spec_errs(rec), 0)
 end
 
 print("")

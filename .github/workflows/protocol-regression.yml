@@ -9,6 +9,7 @@ on:
       - 'tools/**'
       - 'samples/**'
       - 'wireshark_support_plugins/**'
+      - 'test/**'
       - '.github/workflows/**'
       # plugin-autotest-linux 整编主程序(main.cpp / BPLC_STA_Monitor.pro / 3rdparty)
       - 'main.cpp'
@@ -478,6 +479,23 @@ jobs:
           fi
           "$BIN"
 
+          # 南网应用层内嵌电表帧(公共模块 common/nw_meter_frame.h)整行标红判据:MeterFrame 分组、
+          # 规约识别(含 698 地址字节为 68H)、698 L bit14 千字节换算;H 组结构用例(common/nw_app_sdu.h):
+          # 非透传入口不强制校验、声明长度作内容边界、帧长/转发/列表/报文长度为 0 而有数据标非法、头不足、
+          # 透传入口坏帧不逃逸(非 68H 起始、698 不自洽、帧后垃圾、第二帧损坏)、扩展域按声明长度定位/候选不唯一/未定位、
+          # 报文头固定取值(报文标识符/保留位/应用版本号/表9 组合)不符只告警;
+          # nw_2021/nw_2026 × 中/英各一遍(每遍 182 项,共 728)
+          (cd unit_test/protocol-nw/nw-app-meter-red-probe && bash build.sh)
+          BIN=unit_test/protocol-nw/nw-app-meter-red-probe/build/nw_app_meter_red_probe/release/nw_app_meter_red_probe
+          [ -x "$BIN" ] || BIN=unit_test/protocol-nw/nw-app-meter-red-probe/build/nw_app_meter_red_probe/nw_app_meter_red_probe
+          if [ ! -x "$BIN" ]; then
+            echo "::error::未找到 nw_app_meter_red_probe 可执行文件(检查 build.sh 产物路径)"
+            find unit_test/protocol-nw/nw-app-meter-red-probe/build -maxdepth 3 -type f | head -20
+            exit 1
+          fi
+          "$BIN" | tee "$RUNNER_TEMP/nw-app-meter-red.out"
+          grep -qF "RESULT: ALL PASS (728 pass, 0 fail)" "$RUNNER_TEMP/nw-app-meter-red.out"
+
           # MSDU CRC32 三态门控 + 反转义宽松(方案 A,用户 2026-11)W1-W6:
           # 防止把 0x3D 反转义改回严格后无人察觉(门禁兜底)
           (cd unit_test/protocol-nw/msdu-crc-gate-probe && bash build.sh)
@@ -609,16 +627,20 @@ jobs:
       - name: Install Lua 5.4
         run: |
           sudo apt-get update -qq
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq lua5.4
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq lua5.4 tshark
           lua5.4 -v
 
       # 四个 dissector 加载期:语言文件路径跨平台 + system_is_chinese 只在 Windows 查注册表
-      # (非 Windows 不得 io.popen、cwd 不得冒出 nul 文件);run.sh 在 mktemp -d 空目录里跑
+      # (非 Windows 不得 io.popen、cwd 不得冒出 nul 文件);run.sh 在 mktemp -d 空目录里跑;
+      # 另 5 项:公共模块 hplc_meter_frame.lua 同目录加载 + 缺失时 gw 插件仍可加载(76 → 81);
+      # + 4 项:nw_2021/nw_2026 插件同样同目录加载公共模块、缺失时仍可加载(81 → 85);
+      # + 5 项:南网应用层公共模块 hplc_nw_app.lua 自身 + nw 插件同目录加载 + 缺失时仍可加载(85 → 90)
+      # + 2 项:_G 残留旧版/残缺模块时不复用缓存、同目录重新加载(90 → 92)
       - name: Wireshark Lua language-file path / system language regression (lang-path-test)
         run: |
           set -e
           bash unit_test/wireshark-lua/lang-path-test/run.sh | tee "$RUNNER_TEMP/lang-path.out"
-          grep -qF "RESULT: ALL PASS (76/76 passed, 0 failures)" "$RUNNER_TEMP/lang-path.out"
+          grep -qF "RESULT: ALL PASS (92/92 passed, 0 failures)" "$RUNNER_TEMP/lang-path.out"
 
       # gw2026 Lua 解码探针(无头, 不依赖 tshark): stub tvb/TreeItem, 喂 V6 构造帧,
       # 断言 A 批 A1-A6 字段值(时隙分配/表83邻居Option/表73-74 NID宽度/表79差分取位/
@@ -640,12 +662,84 @@ jobs:
       # 336+329-345=320, 两侧新增无重叠。
       # 之后另增 R15 等至 499;+ 6(R16 PB 截断照收: 国网 2022 入口 3, 2026 解剖器 3) = 505;
       # + 8(R17 国网 2022 无线精简中央信标实抓: 类型/NetSN/CCO MAC/BPC/BPCS 通过/PB CRC24/条目头/条目长度) = 513;
-      # + 10(R18 国网 2022 选择确认帧分介质: 无线 6, 载波 4) = 523。
+      # + 10(R18 国网 2022 选择确认帧分介质: 无线 6, 载波 4) = 523;
+      # 0x00E6 下行改走 app_spec(表60 同 C++): A13 下行 4b 保留 1 项改为 RSV0/门限值/无标红 3 项(+2),
+      # A20 0x00E6 由旧短载荷 11 项改为 1B 回退 2 + 2B/3B 各 5 + 4B 2 = 14 项(+3) = 528。
+      # 0x0005/0x00E2/0x00E3/0x00E5/0x00E7/0x00E8 改为与 C++ 逐节点同口径的 app_spec_item 后,A12-A20 中这些 ID
+      # 的断言逐条改按 app_spec_item 文案(报文头长度/保留位/方向位/压缩标志/CRC16/截断/Payload)核对,项数不变 = 528。
+      # + 76(A23 这 6 个 ID 的 850fd50 原专用过滤字段恢复为隐藏字段 set_hidden:可见树无专用字段、隐藏
+      # version/hdr_len/dir_bit/ack_bit/byte1_rsv4/3/2/comp_flag/up_fmt/truncated/crc16/crc16_calc/crc16_ok/payload
+      # 取值同原分支,CRC16 OK/FAIL 各一例 × 0x00E7/0x00E8;field_vals 等只看可见项)
+      # + 4(R9 单跳保留消息类型 2:bytes 字段只带 range、范围 = MSDU 7B、说明文字走 append_text;
+      # 桩另对每帧检查 ProtoField.bytes 显式值须为等长原始串,违例即判失败,防越界读堆内存) = 608
+      # + 1(A17 msdu_len=2:APP_BASE 不足 4B 不越过 MSDU 读报文 ID,截断文案改 APP_BASE 不足;PR #35 复核意见四) = 609。
       - name: Wireshark Lua gw2026 dissector field regression (gw2026-dissect-probe)
         run: |
           set -e
           bash unit_test/wireshark-lua/gw2026-dissect-probe/run.sh | tee "$RUNNER_TEMP/gw2026-dissect.out"
-          grep -qF "RESULT: ALL PASS (523/523 pass)" "$RUNNER_TEMP/gw2026-dissect.out"
+          grep -qF "RESULT: ALL PASS (609/609 pass)" "$RUNNER_TEMP/gw2026-dissect.out"
+
+      # gw2026 应用层按规约解析(HDC2.0-4.3 §5.2-§5.12, packet-gw_2026.lua app_spec):喂
+      # unit_test/protocol-gw/gw2026-app-payload-probe/vectors.txt(与 C++ 探针同一份,合法帧 + 非法帧),
+      # 中文/英文界面各一遍,节点名/值/高亮范围与 C++ 探针生成的 golden.txt / golden_en.txt 逐行一致;
+      # 非法帧(bad:)局部 hex + 标红(expert PI_ERROR,golden 行尾 [ERR]);实际 < 报文头长度/非明文(short:/sec:)
+      # 整体回退为「回退原因 + 应用层载荷原文」且两者范围 = 整个载荷;转发数据 645/698 帧校验;
+      # 全部节点范围在载荷/父节点内。0x00E6 下行(表60)同口径另有 9 条向量;iaok:/iabad:(0x0005/0x00E2/
+      # 0x00E3/0x00E5/0x00E7/0x00E8,C++ 原内联标注口径,不标红)41 条逐节点一致;渲染用到的字段均登记进
+      # gw.fields(含 app_spec_item / app_spec_group)。这 6 个 ID 的 850fd50 原专用过滤字段为隐藏字段(不进 golden),
+      # 每条 iaok:/iabad: 另断言隐藏字段只用原字段名、范围在载荷内、app.payload 恰 1 条、CRC16 与可见节点一致(+41)。
+      # 另把全部向量按多物理块(2-4 块 × 72B)送入:块体逻辑视图下零长节点不再中止整帧(Range is out of bounds),
+      # 应用层节点与单 PB 逐条一致(复核意见一 1)。这 6 个 ID 另有 sec:(非明文整体回退)/bad:(端口≠0x11 PortNum
+      # 标红)向量(用户 2026-12-14,与 0x00E6 同口径),保留字段为 RSVn;Modbus 公共功能码白名单 + 长度自洽、
+      # HDLC 帧格式类型 0xA 正反向量(复核第 7 项);0x00A1 告知总数量按采集相位校验正反向量(复核第 8 项);
+      # 0x0036 元素 0x01 版本信息两字节按传输顺序合成单个 hex「0x1234 - 硬件 & 软件版本号」、长度≠2 标红(2026-12-15)。每遍 1406 项。
+      - name: Wireshark Lua gw2026 app payload regression (gw2026-app-payload-probe)
+        run: |
+          set -e
+          bash unit_test/wireshark-lua/gw2026-app-payload-probe/run.sh | tee "$RUNNER_TEMP/gw2026-app-payload.out"
+          test "$(grep -cF "RESULT: ALL PASS (1406/1406 pass)" "$RUNNER_TEMP/gw2026-app-payload.out")" = 2
+          grep -qF "GW2026 APP PAYLOAD: ALL PASS (zh+en)" "$RUNNER_TEMP/gw2026-app-payload.out"
+
+      # gw2022 应用层按规约解析(HDC1.0-4.3 §5.2-§5.13, packet-gw_2022.lua gw2022_app_spec):喂
+      # unit_test/protocol-gw/gw2022-app-payload-probe/vectors.txt(与 C++ 探针同一份),中文/英文界面各一遍,
+      # 与 C++ 探针生成的 golden.txt / golden_en.txt 逐行一致;规约类型 1 = DL/T 645—1997 按 645 帧校验;
+      # hex:(0x0020/0x00A0/0x00A4/非标)只出应用层载荷原文;v2ok:/v2bad:(1.0 表2 无、仅 HDC2.0 表2 有的
+      # 0x0005/0x00E2/0x00E3/0x00E5/0x00E6/0x00E7/0x00E8)按 HDC2.0 解析,报文ID 带「(HDC2.0 定义)」标记;
+      # 同 gw2026 另跑多物理块(2-4 块 × 72B)零长节点回归;Modbus 白名单/长度自洽、HDLC 类型 0xA 正反向量
+      # (复核第 7 项,公共模块);0x00A1 告知总数量按采集相位校验正反向量(复核第 8 项);
+      # 0x0036 元素 0x01 版本信息两字节按传输顺序合成单个 hex「0x1234 - 硬件 & 软件版本号」、长度≠2 标红(2026-12-15)。每遍 1479 项。
+      - name: Wireshark Lua gw2022 app payload regression (gw2022-app-payload-probe)
+        run: |
+          set -e
+          bash unit_test/wireshark-lua/gw2022-app-payload-probe/run.sh | tee "$RUNNER_TEMP/gw2022-app-payload.out"
+          test "$(grep -cF "RESULT: ALL PASS (1479/1479 pass)" "$RUNNER_TEMP/gw2022-app-payload.out")" = 2
+          grep -qF "GW2022 APP PAYLOAD: ALL PASS (zh+en)" "$RUNNER_TEMP/gw2022-app-payload.out"
+
+      # 南网应用层冒烟(test/lua-smoke,无头桩,英文界面):packet-nw_2026.lua / packet-nw_2021.lua 各一套,
+      # 内嵌 645/698 校验(公共模块 hplc_meter_frame.lua)、表2 帧长/透传长度、并发抄读、抄控器、
+      # H 组结构用例(与 nw-app-meter-red-probe 同源;公共模块 hplc_nw_app.lua)。桩对零长 TvbRange 入树抛错
+      # (与真实 Wireshark 一致);加载后检查每个 ProtoField 均已登记进 Proto.fields。每套 214 项(含 X 组跨物理块断言、P 组停上电事件)。
+      - name: Wireshark Lua NW app-layer smoke (test/lua-smoke)
+        run: |
+          set -e
+          lua5.4 test/lua-smoke/run.lua nw_2026 app_smoke.lua | tee "$RUNNER_TEMP/nw2026-app-smoke.out"
+          grep -qF "APP SMOKE RESULT: 214 passed, 0 failed" "$RUNNER_TEMP/nw2026-app-smoke.out"
+          lua5.4 test/lua-smoke/run.lua nw_2021 app_smoke_nw2021.lua | tee "$RUNNER_TEMP/nw2021-app-smoke.out"
+          grep -qF "APP SMOKE RESULT: 214 passed, 0 failed" "$RUNNER_TEMP/nw2021-app-smoke.out"
+
+      # 南网应用层真机 tshark 端到端(test/lua-tshark):用例直接取 test/lua-smoke 的 CASES(同源),
+      # 构造载波 SOF + 标准 MAC 长帧头 + MSDU 的 pcap,真实 tshark 加载插件(公共模块同目录加载),
+      # 断言 -V 子串、Error 级专家信息与 Info 列;另跑中文界面回退,并跑两块帧跨物理块端到端(PDML 位置断言)。2026 共 219 项、2021 共 217 项;Build & Release 的 lua-tshark-gate 跑同一套。
+      - name: Wireshark Lua NW app-layer tshark end-to-end (test/lua-tshark)
+        run: |
+          tshark --version | head -1
+          python3 test/lua-tshark/app_tshark_check.py \
+            --lua2021 wireshark_support_plugins/packet-nw_2021.lua \
+            --lua2026 wireshark_support_plugins/packet-nw_2026.lua | tee /tmp/tshark26.log
+          grep -qF "APP TSHARK RESULT: 219/219 passed" /tmp/tshark26.log
+          python3 test/lua-tshark/app_tshark_check_nw2021.py \
+            --lua2021 wireshark_support_plugins/packet-nw_2021.lua | tee /tmp/tshark21.log
+          grep -qF "APP TSHARK(2021) RESULT: 217/217 passed" /tmp/tshark21.log
 
   # ---------------------------------------------------------------------------
   # L6 libFuzzer 目标(unit_test/fuzz):帧解析入口 get_bits / PB 组装 / add_fields,
@@ -732,6 +826,8 @@ jobs:
               protocol-gw/gw2026-p6-agg-probe
               protocol-gw/gw2026-tree-probe
               protocol-gw/gw2026-app-fieldtrees-probe
+              protocol-gw/gw2026-app-payload-probe
+              protocol-gw/gw2022-app-payload-probe
               topo/topo-asof-mac-fallback-probe
               storage/golden
           - group: nw

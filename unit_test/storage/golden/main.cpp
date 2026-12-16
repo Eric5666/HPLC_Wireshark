@@ -24,6 +24,7 @@ static PacketEntry make_entry(int i) {
     e.msdu.summary = QStringLiteral("summary-%1").arg(i);
     MsduFieldNode root = node(QStringLiteral("ItemHead [8b]"), QStringLiteral("0x12"), 0, 1);
     root.children.append(node(QStringLiteral("TEI [12b]"), QString::number(i), 1, 2));
+    root.children.last().severity = quint8(i % 4 == 3 ? 3 : 0);   // v22: 标红标志随块往返
     e.msdu.tree.append(root);
     e.msdu.tei_mac_pairs.append({quint16(i & 0xFFF), 0xAABBCCDDEE00ULL + quint64(i)});
     e.raw_bytes = QByteArray(64, char(i & 0xFF));

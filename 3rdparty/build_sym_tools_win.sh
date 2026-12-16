@@ -16,6 +16,9 @@ ROOT="$PWD"
 SRC="$ROOT/breakpad-src"
 OUT="$ROOT/install/symtools"
 
+# breakpad 固定到已验证可用 -std=c++17 构建的提交;上游 HEAD 已改用 std::ranges(需 C++20),不随 HEAD 漂移
+BREAKPAD_REF="${BREAKPAD_REF:-46572c24daf5c838adce70f0a836287ee045c331}"
+
 if [ -x "$OUT/dump_syms.exe" ]; then
     echo "Windows dump_syms 已存在: $OUT/dump_syms.exe"
     exit 0
@@ -29,8 +32,10 @@ fi
 if [ ! -d "$SRC/src/tools/windows/dump_syms" ]; then
     echo "== 拉取 breakpad 源码(与 build_sym_tools.sh 共享)"
     rm -rf "$SRC"
-    git clone --depth 1 https://github.com/google/breakpad.git "$SRC"
-    (cd "$SRC" && git submodule update --init --depth 1 src/third_party/lss)
+    git init -q "$SRC"
+    (cd "$SRC" && git remote add origin https://github.com/google/breakpad.git \
+        && git fetch -q --depth 1 origin "$BREAKPAD_REF" && git checkout -q FETCH_HEAD \
+        && git submodule update --init --depth 1 src/third_party/lss)
 fi
 
 mkdir -p "$OUT"
