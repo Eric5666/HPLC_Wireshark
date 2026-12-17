@@ -981,7 +981,7 @@ footer{
         <div class="card-ico">⬡</div>
         <h3>magpie 统一入口</h3>
         <p>在 magpie 资源库添加 URL 型服务器并带请求头
-           （Authorization 密码头 + X-Hplc-User 用户名头），勾选各 agent，
+           （X-Hplc-Password 密码头 + X-Hplc-User 用户名头；资源库勿用 Authorization 头，实测 Codex 握手失败，该头仅留直连），勾选各 agent，
            可选打开 MCP 路由；agent 连接即自动登录，直接调工具，
            不用逐个粘贴密码提示词。请求头密码仅 TLS 或回环接受，
            与 login 工具同一限流与黑白名单校验。</p>

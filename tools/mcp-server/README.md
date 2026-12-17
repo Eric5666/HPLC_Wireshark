@@ -10,7 +10,8 @@
   后续请求须带此头;`DELETE /mcp` 终止会话;`GET /mcp` 本期无推送流,返回 405。
 - 登录:两种方式。①连接后调用 `login` 工具(用户名 + 统一连接密码);
   ②请求头自动登录(magpie 统一入口,见下节):`initialize` 带
-  `Authorization: Bearer <连接密码>`(或 `X-Hplc-Password: <连接密码>`)
+  `X-Hplc-Password: <连接密码>`(直连客户端也可用
+  `Authorization: Bearer <连接密码>`)
   与 `X-Hplc-User: <用户名>`(缺省 `magpie`),会话直接登录,免调
   `login`。两种方式同一校验:限流、黑白名单、常数时间哈希比对;
   请求头密码错返回 401 并计入限流。请求头密码仅在 TLS 或回环
@@ -34,10 +35,12 @@
 
 1. magpie 资源库(Library → MCP)添加 URL 型服务器,名称
    `hplc-wireshark`,地址 `http://127.0.0.1:9477/mcp`(按实际监听改)。
-2. 给条目加请求头:`Authorization: Bearer <连接密码>` 与
+2. 给条目加请求头:`X-Hplc-Password: <连接密码>` 与
    `X-Hplc-User: <agent 名称>`。用户名按 agent 区分(如 claude、
    codex、copilot),管理页与审计日志据此辨认,黑白名单也可按名管。
-   也可用 `X-Hplc-Password: <连接密码>` 代替 Authorization。
+   资源库条目请用 `X-Hplc-Password`,不要用 `Authorization: Bearer`:
+   实测经 magpie 分发后 Codex 握手发送失败,三家均以
+   `X-Hplc-Password` 通过;`Authorization: Bearer` 仅留直连客户端。
 3. 勾选要给的 agent;可选打开 MCP 路由,各 agent 只剩一个 magpie
    入口(工具名带服务器前缀,部分 agent 走按需查找)。重启 agent 后
    连接即自动登录,直接调工具,不用再粘贴密码提示词。

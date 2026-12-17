@@ -652,10 +652,13 @@ no password prompt to paste per agent:
 1. In magpie Library (Library -> MCP) add a URL server named
    `hplc-wireshark`, URL `http://127.0.0.1:9477/mcp` (adjust to the
    actual listen address).
-2. Add headers: `Authorization: Bearer <connection password>` and
+2. Add headers: `X-Hplc-Password: <connection password>` and
    `X-Hplc-User: <agent name>` (distinct username per agent for the
-   admin page and audit log; `X-Hplc-Password` works instead of
-   Authorization).
+   admin page and audit log). Use `X-Hplc-Password` in the Library
+   entry, not `Authorization: Bearer`: distributed through magpie,
+   Authorization breaks the Codex handshake (send failure), while
+   `X-Hplc-Password` passes on Claude, Codex and Copilot;
+   `Authorization: Bearer` is for direct clients only.
 3. Tick the agents that should get it; optionally turn on the MCP
    router (one magpie entry per agent). Restart the agents and call
    tools directly.

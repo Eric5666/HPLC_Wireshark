@@ -649,9 +649,12 @@ agent 连接后先登录（调用 `login` 工具，或请求头自动登录，�
 
 1. magpie 资源库（Library → MCP）添加 URL 型服务器，名称
    `hplc-wireshark`，地址 `http://127.0.0.1:9477/mcp`（按实际监听改）。
-2. 条目加请求头：`Authorization: Bearer <连接密码>` 与
+2. 条目加请求头：`X-Hplc-Password: <连接密码>` 与
    `X-Hplc-User: <agent 名称>`（用户名按 agent 区分，管理页与审计
-   日志据此辨认；也可用 `X-Hplc-Password` 代替 Authorization）。
+   日志据此辨认）。资源库条目请用 `X-Hplc-Password`，不要用
+   `Authorization: Bearer`：实测经 magpie 分发后 Codex 握手发送
+   失败，三家均以 `X-Hplc-Password` 通过；`Authorization: Bearer`
+   仅留直连客户端。
 3. 勾选要给的 agent，可选打开 MCP 路由（各 agent 只剩一个 magpie
    入口）；重启 agent 后直接调工具。
 

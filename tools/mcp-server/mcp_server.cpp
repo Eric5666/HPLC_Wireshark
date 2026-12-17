@@ -959,7 +959,7 @@ bool McpServer::dispatch_rpc(Connection& conn, const QJsonObject& req,
             : QStringLiteral(
                   "Password login required: call the login tool with "
                   "username and password before other tools (or reconnect "
-                  "with Authorization: Bearer <password> and X-Hplc-User "
+                  "with X-Hplc-Password: <password> and X-Hplc-User "
                   "headers). Each session is an isolated handle. All tools "
                   "are read-only; frame references use 1-based index.");
         send_jsonrpc(socket, 200, rpc_result(id, result), session->id);

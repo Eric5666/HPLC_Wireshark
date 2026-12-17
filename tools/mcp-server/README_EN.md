@@ -14,8 +14,8 @@ served by the tool itself (`/admin`); the main program opens that page.
 - Login: two ways. (1) Call the `login` tool (username + shared
   connection password) after connecting. (2) Header auto-login (magpie
   unified entry, see below): `initialize` carries
-  `Authorization: Bearer <connection password>` (or
-  `X-Hplc-Password: <connection password>`) plus
+  `X-Hplc-Password: <connection password>` (direct clients may
+  also use `Authorization: Bearer <connection password>`) plus
   `X-Hplc-User: <username>` (default `magpie`); the session starts
   logged in, no `login` call needed. Both paths share the same checks:
   rate limiting, black/whitelist, constant-time hash compare; a wrong
@@ -50,11 +50,14 @@ Distribute this service to every agent through magpie's Library/router:
 1. In magpie Library (Library -> MCP) add a URL server named
    `hplc-wireshark`, URL `http://127.0.0.1:9477/mcp` (adjust to the
    actual listen address).
-2. Add headers to the entry: `Authorization: Bearer <connection
+2. Add headers to the entry: `X-Hplc-Password: <connection
    password>` and `X-Hplc-User: <agent name>`. Use a distinct username
    per agent (claude, codex, copilot) so the admin page, audit log and
-   black/whitelist can tell them apart. `X-Hplc-Password: <connection
-   password>` works instead of Authorization.
+   black/whitelist can tell them apart. Use `X-Hplc-Password` in the
+   Library entry, not `Authorization: Bearer`: distributed through
+   magpie, Authorization breaks the Codex handshake (send failure),
+   while `X-Hplc-Password` passes on Claude, Codex and Copilot;
+   `Authorization: Bearer` is for direct clients only.
 3. Tick the agents that should get it; optionally turn on the MCP
    router so each agent sees a single magpie entry (tool names get a
    server prefix, some agents use on-demand tool lookup). After
