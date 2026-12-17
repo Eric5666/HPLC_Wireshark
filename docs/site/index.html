@@ -569,6 +569,7 @@ footer{
       <a href="#intro">简介</a>
       <a href="#features">功能</a>
       <a href="#arch">架构</a>
+      <a href="#mcp">MCP / AI</a>
       <a href="#usage">使用</a>
       <a href="#config">配置</a>
       <a href="#scenarios">场景</a>
@@ -587,17 +588,18 @@ footer{
   <div class="inner hero-grid">
     <div>
       <div class="badge-row">
-        <span class="badge live" id="heroVer">v2.0.1</span>
+        <span class="badge live" id="heroVer">v2.2.4</span>
         <span class="badge">Qt 6.11 · C++17</span>
         <span class="badge">Apache-2.0</span>
         <span class="badge">Windows / Linux</span>
+        <span class="badge">MCP 接入 AI</span>
       </div>
       <h1>把电力线载波报文<br><span class="grad">拆到每一个 bit</span></h1>
       <p class="hero-desc">
         <b>BPLC STA Monitor</b> 是面向 HPLC（BPLC / HRF）协议的 STA 报文监控上位机。
         它从调试串口实时捕获固件输出的 <code class="inline-code">0x3C … 0x3E</code> 封装帧，
         逐层拆解 FCH / MPDU / PB / MSDU / MMe / APP，并把<b>协议字段树与十六进制原始字节双向联动高亮</b>——
-        点一个字段，就知道它来自哪几个字节。
+        点一个字段，就知道它来自哪几个字节。解析能力还可经 <b>MCP 服务接入 AI agent</b>，让 agent 直接查帧、看字段树、做抓包分析。
       </p>
       <p class="hero-meta">
         Qt 6 / C++17 桌面应用 · 约 <span>4.7 万行</span> C++ · 双协议栈
@@ -907,6 +909,71 @@ footer{
   </div>
 </section>
 
+
+<!-- ============ MCP / AI ============ -->
+<section id="mcp">
+  <div class="inner">
+    <div class="reveal">
+      <span class="eyebrow">MCP / AI Agent</span>
+      <h2 class="sec-title">MCP 服务接入 AI</h2>
+      <p class="sec-sub">
+        解析能力做成独立 MCP 小工具，随主程序打包、与主程序同目录。
+        主程序「工具」菜单一键拉起，也可独立启动；启动后弹出规范提示词，
+        复制粘贴给 AI agent 即可自动配置连接。MCP 为新功能，随下一版本发布，
+        当前最新版 v2.2.4 尚不包含。
+      </p>
+    </div>
+    <div class="grid g3">
+      <div class="card reveal">
+        <div class="card-ico">◎</div>
+        <h3>十一个只读工具</h3>
+        <p>登录 / 注销、打开抓包、抓包摘要、按显示过滤查帧、单帧字段树、
+           上下文帧、拓扑、异常清单、一站式分析、协议文档检索。
+           帧引用一律 1 起帧序号，与主界面行号一致。</p>
+        <span class="tagline">Read-only Tools</span>
+      </div>
+      <div class="card reveal">
+        <div class="card-ico">◈</div>
+        <h3>一站式抓包分析</h3>
+        <p>成功率（总 / 帧型 / 站点 / ACK 接收）、广播与信标数量及发送周期、
+           网络冲突推断（标明推断、给嫌疑窗与证据帧）、各层级节点数、
+           节点邻居数、报文源到目的耗时。</p>
+        <span class="tagline">Capture Analysis</span>
+      </div>
+      <div class="card reveal">
+        <div class="card-ico">⇄</div>
+        <h3>多用户句柄隔离</h3>
+        <p>统一连接密码登录，每个用户一个独立句柄，各自打开的抓包互不影响，
+           可并发调用；同一文件解析结果跨句柄共享缓存。</p>
+        <span class="tagline">Multi-user</span>
+      </div>
+    </div>
+    <div class="grid g2" style="margin-top:16px">
+      <div class="card reveal">
+        <div class="card-ico">⚙</div>
+        <h3>管理网页</h3>
+        <p>小工具自带管理页：登录者列表（用户名 / IP / 连接状态）、剔除、
+           修改连接与管理密码、黑名单与白名单（默认白名单关、黑名单空）。
+           首次默认密码在弹框中明示，请及时到管理页修改。</p>
+        <span class="tagline">Admin Page</span>
+      </div>
+      <div class="card reveal">
+        <div class="card-ico">◱</div>
+        <h3>安全口径</h3>
+        <p>工具全部只读；打开抓包限允许目录清单内；非回环监听强制 TLS；
+           登录失败限流。提示词要求 agent 结论挂帧号与字段值证据。
+           协议文档不随包，文档检索需自备文档目录并在配置中指定（可选）。</p>
+        <span class="tagline">Security</span>
+      </div>
+    </div>
+    <div class="flow-note" style="margin-top:16px">
+      <b>上手三步：</b>① 主程序「工具」菜单启动 MCP 服务器；
+      ② 复制弹出的提示词发给 agent，agent 自动添加服务并登录；
+      ③ 告诉 agent 抓包路径与协议（GW_2022 / GW_2026 / NW_2021 / NW_2026），即可提问分析。
+    </div>
+  </div>
+</section>
+
 <!-- ============ USAGE ============ -->
 <section id="usage">
   <div class="inner">
@@ -930,8 +997,8 @@ footer{
             <div class="step-n">1</div>
             <div class="step-body">
               <h4>下载安装包</h4>
-              <p>从 Releases 页面获取 <code class="inline-code js-win-file">BPLC_STA_Monitor_Setup_v2.0.1.exe</code>（Windows）
-                 或 <code class="inline-code js-lin-file">BPLC_STA_Monitor_v2.0.1_linux_x86_64.tar.gz</code>（Linux）。</p>
+              <p>从 Releases 页面获取 <code class="inline-code js-win-file">BPLC_STA_Monitor_Setup_v2.2.4.exe</code>（Windows）
+                 或 <code class="inline-code js-lin-file">BPLC_STA_Monitor_v2.2.4_linux_x86_64.tar.gz</code>（Linux）。</p>
             </div>
           </div>
           <div class="step">
@@ -941,10 +1008,10 @@ footer{
               <p>默认安装到 <code class="inline-code">%LOCALAPPDATA%\Programs\BPLC_STA_Monitor</code>，
                  自动创建桌面快捷方式与开始菜单项。升级安装会先关闭运行中的程序并覆盖旧文件，
                  同时保留已有的 <code class="inline-code">config.ini</code>。</p>
-              <div class="code-block"><button class="copy-btn" id="silentInstallCopy" data-copy="BPLC_STA_Monitor_Setup_v2.0.1.exe /S">复制</button><span class="cmt"># 静默安装（免 UAC）</span>
-<span class="js-win-file">BPLC_STA_Monitor_Setup_v2.0.1.exe</span> /S
+              <div class="code-block"><button class="copy-btn" id="silentInstallCopy" data-copy="BPLC_STA_Monitor_Setup_v2.2.4.exe /S">复制</button><span class="cmt"># 静默安装（免 UAC）</span>
+<span class="js-win-file">BPLC_STA_Monitor_Setup_v2.2.4.exe</span> /S
 <span class="cmt"># 静默安装到指定目录</span>
-<span class="js-win-file">BPLC_STA_Monitor_Setup_v2.0.1.exe</span> /S /D=C:\my\dir</div>
+<span class="js-win-file">BPLC_STA_Monitor_Setup_v2.2.4.exe</span> /S /D=C:\my\dir</div>
             </div>
           </div>
           <div class="step">
@@ -1032,8 +1099,8 @@ mingw32-make -j4
           <div class="step">
             <div class="step-n">3</div>
             <div class="step-body"><h4>一键打包</h4><p>全量构建 → windeployqt 收集 Qt 运行库 → NSIS 生成安装包。</p>
-              <div class="code-block"><button class="copy-btn" id="packageCopy" data-copy="bash scripts/package.sh 2.0.1">复制</button>bash scripts/package.sh <span class="js-ver">2.0.1</span>
-<span class="cmt"># 产物: dist/<span class="js-win-file">BPLC_STA_Monitor_Setup_v2.0.1.exe</span></span></div>
+              <div class="code-block"><button class="copy-btn" id="packageCopy" data-copy="bash scripts/package.sh 2.2.4">复制</button>bash scripts/package.sh <span class="js-ver">2.2.4</span>
+<span class="cmt"># 产物: dist/<span class="js-win-file">BPLC_STA_Monitor_Setup_v2.2.4.exe</span></span></div>
             </div>
           </div>
           <div class="step">
@@ -1713,28 +1780,28 @@ hplc &amp; beacon</div>
       <h2 class="sec-title" style="margin-bottom:10px">获取 BPLC STA Monitor</h2>
       <p class="sec-sub" style="margin-bottom:0">
         Windows 提供 NSIS 安装包（per-user，免 UAC），
-        Linux 提供 x86_64 压缩包；另附符号包用于崩溃栈符号化。
+        Linux 提供 x86_64 压缩包与 AppImage；另附符号包用于崩溃栈符号化。
       </p>
 
       <!-- 动态版本徽标：先渲染兜底值，再由脚本替换，min-height 固定避免首屏跳动 -->
       <div class="ver-badge" id="verBadge" data-state="fallback">
         <span class="ver-dot" aria-hidden="true"></span>
-        <span class="ver-txt">最新版本 <strong id="verTag">v2.0.1</strong><span id="verDateWrap"> · 发布于 <span id="verDate">2026-10-30</span></span></span>
-        <a class="ver-link" id="verLink" href="https://github.com/aron566/HPLC_Wireshark/releases/tag/v2.0.1" target="_blank" rel="noopener">查看 Release →</a>
+        <span class="ver-txt">最新版本 <strong id="verTag">v2.2.4</strong><span id="verDateWrap"> · 发布于 <span id="verDate">2026-12-15</span></span></span>
+        <a class="ver-link" id="verLink" href="https://github.com/aron566/HPLC_Wireshark/releases/tag/v2.2.4" target="_blank" rel="noopener">查看 Release →</a>
       </div>
 
       <div class="dl-grid">
         <div class="dl-card">
           <div class="dl-os">Windows · x64</div>
           <div class="dl-name">安装包（推荐）</div>
-          <div class="dl-file js-win-file" id="dlWinFile">BPLC_STA_Monitor_Setup_v2.0.1.exe</div>
-          <a class="dl-link" id="dlWinLink" href="https://github.com/aron566/HPLC_Wireshark/releases/download/v2.0.1/BPLC_STA_Monitor_Setup_v2.0.1.exe" target="_blank" rel="noopener">下载 →</a>
+          <div class="dl-file js-win-file" id="dlWinFile">BPLC_STA_Monitor_Setup_v2.2.4.exe</div>
+          <a class="dl-link" id="dlWinLink" href="https://github.com/aron566/HPLC_Wireshark/releases/download/v2.2.4/BPLC_STA_Monitor_Setup_v2.2.4.exe" target="_blank" rel="noopener">下载 →</a>
         </div>
         <div class="dl-card">
           <div class="dl-os">Linux · x86_64</div>
           <div class="dl-name">便携压缩包</div>
-          <div class="dl-file js-lin-file" id="dlLinFile">BPLC_STA_Monitor_v2.0.1_linux_x86_64.tar.gz</div>
-          <a class="dl-link" id="dlLinLink" href="https://github.com/aron566/HPLC_Wireshark/releases/download/v2.0.1/BPLC_STA_Monitor_v2.0.1_linux_x86_64.tar.gz" target="_blank" rel="noopener">下载 →</a>
+          <div class="dl-file js-lin-file" id="dlLinFile">BPLC_STA_Monitor_v2.2.4_linux_x86_64.tar.gz</div>
+          <a class="dl-link" id="dlLinLink" href="https://github.com/aron566/HPLC_Wireshark/releases/download/v2.2.4/BPLC_STA_Monitor_v2.2.4_linux_x86_64.tar.gz" target="_blank" rel="noopener">下载 →</a>
         </div>
         <div class="dl-card">
           <div class="dl-os">全部版本</div>
