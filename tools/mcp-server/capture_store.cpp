@@ -12,6 +12,7 @@
 #include "serialreader.h"
 
 #include <QDateTime>
+#include <QFileInfo>
 #include <QMutexLocker>
 #include <utility>
 
@@ -86,6 +87,9 @@ std::shared_ptr<const ParsedCapture> parse_capture_file(
     const QString& protocol_name, qint64 now_ms, QString& error) {
     auto capture = std::make_shared<ParsedCapture>();
     capture->path = canonical_path;
+    const QFileInfo file_info(canonical_path);
+    capture->file_size = file_info.size();
+    capture->file_mtime_ms = file_info.lastModified().toMSecsSinceEpoch();
     capture->protocol = protocol;
     capture->protocol_name = protocol_name;
 
@@ -170,15 +174,20 @@ std::shared_ptr<const ParsedCapture> parse_capture_file(
 }
 
 namespace {
-QString cache_key(const QString& path, ProtocolVariant protocol) {
-    return path + QLatin1Char('\n') + QString::number(int(protocol));
+QString cache_key(const QString& path, ProtocolVariant protocol,
+                  qint64 file_mtime_ms, qint64 file_size) {
+    return path + QLatin1Char('\n') + QString::number(int(protocol))
+        + QLatin1Char('\n') + QString::number(file_mtime_ms)
+        + QLatin1Char('\n') + QString::number(file_size);
 }
 }  // namespace
 
 std::shared_ptr<const ParsedCapture> CaptureCache::find(
-    const QString& canonical_path, ProtocolVariant protocol) {
+    const QString& canonical_path, ProtocolVariant protocol,
+    qint64 file_mtime_ms, qint64 file_size) {
     QMutexLocker lock(&m_mutex);
-    auto it = m_cache.find(cache_key(canonical_path, protocol));
+    auto it = m_cache.find(cache_key(canonical_path, protocol,
+                                     file_mtime_ms, file_size));
     if (it == m_cache.end()) return nullptr;
     auto alive = it->lock();
     if (!alive) m_cache.erase(it);
@@ -188,7 +197,8 @@ std::shared_ptr<const ParsedCapture> CaptureCache::find(
 std::shared_ptr<const ParsedCapture> CaptureCache::insert(
     std::shared_ptr<const ParsedCapture> capture) {
     QMutexLocker lock(&m_mutex);
-    const QString key = cache_key(capture->path, capture->protocol);
+    const QString key = cache_key(capture->path, capture->protocol,
+                                  capture->file_mtime_ms, capture->file_size);
     auto it = m_cache.find(key);
     if (it != m_cache.end()) {
         if (auto alive = it->lock()) return alive;

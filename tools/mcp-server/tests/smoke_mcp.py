@@ -6,13 +6,17 @@ directory containing a sample NW capture, then drives it over MCP
 Streamable HTTP: initialize, tools/list, login gate, wrong password,
 login, open_capture, capture_summary, query_frames, get_frame_tree,
 second-session isolation, path whitelist, logout, protocol errors,
-blacklist/whitelist enforcement, plain-external bind refusal.
+blacklist/whitelist enforcement, plain-external bind refusal,
+Host/Origin validation, password-change old-password checks and
+session invalidation, legacy-hash upgrade, ticket retry after a
+wrong attempt, username sanitization, capture/session caps.
 
 Usage: smoke_mcp.py [path-to-hplc_mcp_server] [repo-root]
 Defaults: ../../../../mcp-build/hplc_mcp_server is NOT assumed; pass the
 binary path explicitly or set HPLCMCP_BIN. Repo root defaults to the
 repository containing this script.
 """
+import hashlib
 import json
 import os
 import re
@@ -133,12 +137,18 @@ class Admin:
         return status, (json.loads(payload) if payload else {})
 
 
-def start_server(binary, config):
+def start_server(binary, config, env=None):
     fd, cfg_path = tempfile.mkstemp(suffix=".json", prefix="mcp-smoke-")
     with os.fdopen(fd, "w") as f:
         json.dump(config, f)
+    # Ticket env must not leak in from the caller's environment;
+    # only an explicit env argument may set it (ticket test).
+    child_env = {k: v for k, v in os.environ.items()
+                 if k not in ("HPLC_MCP_ADMIN_TICKET",
+                              "HPLC_MCP_ADMIN_TICKET_FILE")}
+    child_env.update(env or {})
     proc = subprocess.Popen(
-        [binary, "--config", cfg_path],
+        [binary, "--config", cfg_path], env=child_env,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     port = config["port"]
     deadline = time.time() + 15
@@ -149,6 +159,9 @@ def start_server(binary, config):
             c = Client(port)
             status, _ = c.initialize()
             if status == 200:
+                # Drop the probe session so session counts/caps in
+                # the tests below see only sessions they created.
+                c.raw("DELETE")
                 return proc, cfg_path
         except Exception:
             time.sleep(0.2)
@@ -219,8 +232,35 @@ def main():
                         "list_anomalies", "search_protocol_docs",
                         "analyze_capture"], str(names))
 
+        # DNS-rebinding guard on loopback: foreign Host/Origin -> 403,
+        # ordinary loopback request still accepted
+        evil_host = Client(19477, {"Host": "evil.example:19477"})
+        status, _ = evil_host.initialize()
+        check("evil Host 403", status == 403 and not evil_host.session,
+              f"status={status}")
+        evil_origin = Client(
+            19477, {"Origin": "http://evil.example:19477"})
+        status, _ = evil_origin.initialize()
+        check("evil Origin 403",
+              status == 403 and not evil_origin.session,
+              f"status={status}")
+        normal = Client(19477, {"Origin": "http://127.0.0.1:19477"})
+        status, _ = normal.initialize()
+        check("normal Host/Origin ok",
+              status == 200 and bool(normal.session), f"status={status}")
+        normal.raw("DELETE")
+
         _, result, _ = alice.call("capture_summary")
         check("tool before login rejected", result.get("isError") is True)
+
+        # Username sanitization (before password check / rate limit)
+        _, result, _ = alice.call("login", {"username": "alice\nmallory",
+                                            "password": PASSWORD})
+        check("username with newline rejected",
+              result.get("isError") is True)
+        _, result, _ = alice.call("login", {"username": "x" * 65,
+                                            "password": PASSWORD})
+        check("username too long rejected", result.get("isError") is True)
 
         _, result, _ = alice.call("login", {"username": "alice",
                                             "password": "wrong"})
@@ -453,16 +493,26 @@ def main():
               saved.get("blacklist") == ["bob"]
               and "password" not in saved and "admin_password" not in saved
               and "admin_ticket" not in saved
-              and len(saved.get("password_hash", "")) == 64, str(saved)[:200])
+              and saved.get("password_hash", "").startswith(
+                  "pbkdf2-sha256$"), str(saved)[:200])
         adm.api("POST", "/admin/api/blacklist", {"entries": []})
 
-        # Connection password change: existing handles unaffected
+        # Connection password change: wrong old_password rejected;
+        # correct old_password disconnects all existing MCP sessions
         status, _ = adm.api("POST", "/admin/api/password",
-                            {"new_password": "new-conn-pass"})
-        check("admin change connection password", status == 200)
-        _, result, summary = alice.call("capture_summary")
-        check("existing handle unaffected by password change",
-              summary.get("frame_count") == frame_count)
+                            {"old_password": "wrong-old-pass",
+                             "new_password": "new-conn-pass"})
+        check("change connection password wrong old 403", status == 403,
+              f"status={status}")
+        status, out = adm.api("POST", "/admin/api/password",
+                              {"old_password": PASSWORD,
+                               "new_password": "new-conn-pass"})
+        check("admin change connection password",
+              status == 200 and out.get("sessions_disconnected", 0) >= 1,
+              str(out))
+        status, _, _ = alice.rpc("ping")
+        check("existing MCP session disconnected by password change",
+              status == 404, f"status={status}")
         dave = Client(19477)
         dave.initialize()
         _, result, _ = dave.call("login", {"username": "dave",
@@ -472,11 +522,33 @@ def main():
                                              "password": "new-conn-pass"})
         check("new connection password works",
               result.get("isError") is False and out.get("username") == "dave")
+        # Alice re-logs in with the new password for the checks below
+        alice = Client(19477)
+        alice.initialize()
+        alice.notify("notifications/initialized")
+        alice.call("login", {"username": "alice",
+                             "password": "new-conn-pass"})
 
-        # Admin password change + whitelist toggle round-trip
+        # Admin password change: wrong old rejected; correct old
+        # invalidates other admin cookies, current one retained
+        adm_other = Admin(19477)
+        adm_other.login(ADMIN_PASSWORD)
         status, _ = adm.api("POST", "/admin/api/admin-password",
-                            {"new_password": "new-admin-pass"})
-        check("admin change admin password", status == 200)
+                            {"old_password": "wrong-old-pass",
+                             "new_password": "new-admin-pass"})
+        check("change admin password wrong old 403", status == 403,
+              f"status={status}")
+        status, out = adm.api("POST", "/admin/api/admin-password",
+                              {"old_password": ADMIN_PASSWORD,
+                               "new_password": "new-admin-pass"})
+        check("admin change admin password",
+              status == 200
+              and out.get("admin_sessions_invalidated", 0) >= 1, str(out))
+        status_other, _ = adm_other.api("GET", "/admin/api/state")
+        status_self, _ = adm.api("GET", "/admin/api/state")
+        check("other admin cookie invalidated, current retained",
+              status_other == 401 and status_self == 200,
+              f"other={status_other} self={status_self}")
         adm2 = Admin(19477)
         status, _ = adm2.login(ADMIN_PASSWORD)
         check("old admin password rejected", status == 401)
@@ -613,9 +685,15 @@ def main():
         proc.wait(timeout=10)
         os.unlink(cfg_path)
 
-    # One-time admin ticket (main-program launch path)
-    cfg3 = dict(base_config, port=19480, admin_ticket="ticket-abc-123")
-    proc, cfg_path = start_server(binary, cfg3)
+    # One-time admin ticket via HPLC_MCP_ADMIN_TICKET_FILE
+    # (main-program launch path; server deletes the file after reading)
+    cfg3 = dict(base_config, port=19480)
+    ticket_fd, ticket_path = tempfile.mkstemp(prefix="mcp-smoke-ticket-")
+    with os.fdopen(ticket_fd, "w") as f:
+        f.write("ticket-abc-123")
+    os.chmod(ticket_path, 0o600)
+    proc, cfg_path = start_server(
+        binary, cfg3, env={"HPLC_MCP_ADMIN_TICKET_FILE": ticket_path})
     try:
         adm = Admin(19480)
         # urllib follows redirects; use a no-redirect opener via raw handler
@@ -623,12 +701,21 @@ def main():
             def redirect_request(self, *a, **k):
                 return None
         opener = urllib.request.build_opener(NoRedirect)
-        try:
-            resp = opener.open("http://127.0.0.1:19480/admin?ticket=ticket-abc-123",
-                               timeout=10)
-            status, headers = resp.status, resp.headers
-        except urllib.error.HTTPError as e:
-            status, headers = e.code, e.headers
+
+        def ticket_get(ticket):
+            try:
+                resp = opener.open(
+                    f"http://127.0.0.1:19480/admin?ticket={ticket}",
+                    timeout=10)
+                return resp.status, resp.headers
+            except urllib.error.HTTPError as e:
+                return e.code, e.headers
+
+        # A wrong attempt must not burn the real ticket
+        status, _ = ticket_get("wrong-ticket")
+        check("wrong ticket rejected without invalidating real ticket",
+              status == 401, f"status={status}")
+        status, headers = ticket_get("ticket-abc-123")
         set_cookie = headers.get("Set-Cookie", "")
         check("admin ticket exchange redirects with cookie",
               status == 302 and "hplc_admin=" in set_cookie,
@@ -636,12 +723,7 @@ def main():
         adm.cookie = set_cookie.split(";")[0]
         status, _ = adm.api("GET", "/admin/api/state")
         check("ticket cookie grants admin state", status == 200)
-        try:
-            resp = opener.open("http://127.0.0.1:19480/admin?ticket=ticket-abc-123",
-                               timeout=10)
-            status = resp.status
-        except urllib.error.HTTPError as e:
-            status = e.code
+        status, _ = ticket_get("ticket-abc-123")
         check("admin ticket is single-use", status == 401, f"status={status}")
     finally:
         proc.terminate()
@@ -675,10 +757,13 @@ def main():
         c = Client(19482)
         c.initialize()
         c.call("login", {"username": "sig", "password": PASSWORD})
-        opener = threading.Thread(
-            target=lambda: c.call("open_capture",
-                                  {"path": big, "protocol": "NW_2026"}),
-            daemon=True)
+        def open_big():
+            try:
+                c.call("open_capture",
+                       {"path": big, "protocol": "NW_2026"})
+            except Exception:
+                pass   # server exits mid-request: disconnect expected
+        opener = threading.Thread(target=open_big, daemon=True)
         opener.start()
         time.sleep(0.3)
         proc.terminate()
@@ -723,6 +808,57 @@ def main():
               and docs.get("hits") == []
               and "does not exist" in docs.get("note", ""),
               json.dumps(result)[:300])
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+        os.unlink(cfg_path)
+
+    # Legacy unsalted SHA-256 hash: login works and the stored hash
+    # is upgraded in place to the salted PBKDF2 format. The same
+    # instance carries a tiny max_capture_bytes cap.
+    legacy_hash = hashlib.sha256(PASSWORD.encode()).hexdigest()
+    cfg8 = {k: v for k, v in base_config.items()
+            if k not in ("password", "admin_password")}
+    cfg8.update(port=19485, password_hash=legacy_hash,
+                admin_password_hash=hashlib.sha256(
+                    ADMIN_PASSWORD.encode()).hexdigest(),
+                max_capture_bytes=1)
+    proc, cfg_path = start_server(binary, cfg8)
+    try:
+        c = Client(19485)
+        c.initialize()
+        _, result, out = c.call("login", {"username": "legacy",
+                                          "password": PASSWORD})
+        check("legacy hash login works",
+              result.get("isError") is False
+              and out.get("username") == "legacy", str(out))
+        with open(cfg_path) as f:
+            saved = json.load(f)
+        check("legacy hash upgraded to pbkdf2 in config",
+              saved.get("password_hash", "").startswith("pbkdf2-sha256$")
+              and saved.get("password_hash") != legacy_hash,
+              str(saved.get("password_hash", ""))[:40])
+        _, result, out = c.call("open_capture", {
+            "path": multi, "protocol": "NW_2026"})
+        check("max_capture_bytes small cap rejects open_capture",
+              result.get("isError") is True
+              and "max_capture_bytes" in json.dumps(out), str(out)[:200])
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+        os.unlink(cfg_path)
+
+    # Session cap: max_sessions=2 admits two, third initialize 503
+    cfg9 = dict(base_config, port=19486, max_sessions=2)
+    proc, cfg_path = start_server(binary, cfg9)
+    try:
+        statuses = []
+        for _ in range(3):
+            c = Client(19486)
+            status, _ = c.initialize()
+            statuses.append(status)
+        check("max_sessions small cap third initialize 503",
+              statuses == [200, 200, 503], f"statuses={statuses}")
     finally:
         proc.terminate()
         proc.wait(timeout=10)

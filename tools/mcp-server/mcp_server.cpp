@@ -36,6 +36,7 @@
 #include <QUuid>
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <thread>
 
 namespace {
@@ -43,6 +44,8 @@ namespace {
 constexpr int kMaxHeaderBytes = 64 * 1024;
 constexpr int kMaxBodyBytes = 16 * 1024 * 1024;
 constexpr int kMaxTreeNodes = 5000;   ///< 单帧字段树节点上限(防灌满 agent 上下文)
+constexpr int kMaxQueuedRequests = 16;      ///< 单连接 pipeline 排队上限
+constexpr qint64 kConnectionIdleMs = 120 * 1000;  ///< 连接无字节空闲上限
 const char* kServerName = "hplc-wireshark-mcp";
 const char* kServerVersion = "0.1.0";
 const char* kLatestProtocol = "2025-06-18";
@@ -404,18 +407,32 @@ const char* http_status_text(int status) {
     }
 }
 
+/// @brief 用户名清洗:去首尾空白后非空、至多 64 字符、无控制字符
+///        (含换行,防审计日志注入);不合返回 false
+bool sanitize_username(const QString& raw, QString& out) {
+    out = raw.trimmed();
+    if (out.isEmpty() || out.size() > 64) return false;
+    for (const QChar c : out) {
+        const ushort u = c.unicode();
+        if (u < 0x20 || (u >= 0x7f && u <= 0x9f)) return false;
+    }
+    return true;
+}
+
 }  // namespace
 
 struct McpServer::Connection {
     QTcpSocket* socket = nullptr;
     QByteArray buffer;             ///< 未消费的入站字节
     bool busy = false;             ///< 异步工具处理中(同连接请求排队)
+    qint64 last_activity_ms = 0;   ///< 最近收到字节时刻(空闲超时判定)
     struct QueuedRequest {
         QString method;
         QString path;
         QString query;
         QHash<QString, QString> headers;
         QByteArray body;
+        QString http_version;
     };
     QVector<QueuedRequest> queue;
 };
@@ -423,7 +440,7 @@ struct McpServer::Connection {
 McpServer::McpServer(ServerConfig cfg, QObject* parent)
     : QObject(parent), m_cfg(std::move(cfg)) {
     connect(&m_sweep_timer, &QTimer::timeout, this, &McpServer::sweep_sessions);
-    m_sweep_timer.start(60 * 1000);
+    m_sweep_timer.start(10 * 1000);   // 连接空闲超时靠此扫除,间隔须远小于 120s
 }
 
 McpServer::~McpServer() { stop(); }
@@ -489,8 +506,12 @@ bool McpServer::start(QString& error) {
         }
         QSslCertificate cert(&cert_file, QSsl::Pem);
         QSslKey key(&key_file, QSsl::Rsa, QSsl::Pem);
+        if (key.isNull()) {   // RSA 不合再试 EC 密钥
+            key_file.seek(0);
+            key = QSslKey(&key_file, QSsl::Ec, QSsl::Pem);
+        }
         if (cert.isNull() || key.isNull()) {
-            error = QStringLiteral("invalid TLS cert/key (PEM expected, RSA key)");
+            error = QStringLiteral("invalid TLS cert/key (PEM expected, RSA or EC key)");
             return false;
         }
         auto* tls = new TlsTcpServer();
@@ -538,8 +559,26 @@ QString McpServer::server_address() const {
 void McpServer::on_new_connection() {
     while (QTcpSocket* socket = m_tcp->nextPendingConnection()) {
         if (m_shutting_down) { socket->abort(); socket->deleteLater(); continue; }
+        if (m_cfg.max_connections > 0
+            && m_conns.size() >= m_cfg.max_connections) {
+            // 超连接上限:明文(或已加密)回 503 后关闭;TLS 握手未完
+            // 无法写 HTTP,直接断开
+            auto* ssl = qobject_cast<QSslSocket*>(socket);
+            if (ssl && !ssl->isEncrypted()) {
+                socket->abort();
+                socket->deleteLater();
+            } else {
+                connect(socket, &QTcpSocket::disconnected, socket,
+                        &QObject::deleteLater);
+                send_response(socket, 503,
+                              QByteArray("{\"error\":\"too many connections\"}"),
+                              QString(), true);
+            }
+            continue;
+        }
         auto conn = std::make_shared<Connection>();
         conn->socket = socket;
+        conn->last_activity_ms = QDateTime::currentMSecsSinceEpoch();
         m_conns[socket] = conn;
         connect(socket, &QTcpSocket::readyRead, this,
                 [this, socket] { on_ready_read(socket); });
@@ -557,6 +596,7 @@ void McpServer::on_ready_read(QTcpSocket* socket) {
     auto it = m_conns.find(socket);
     if (it == m_conns.end()) return;
     Connection& conn = **it;
+    conn.last_activity_ms = QDateTime::currentMSecsSinceEpoch();
     conn.buffer += socket->readAll();
 
     // 增量解析 HTTP 请求(支持 keep-alive 顺序多请求与 chunked 请求体)
@@ -572,6 +612,7 @@ void McpServer::on_ready_read(QTcpSocket* socket) {
         if (request_line.size() < 2) { socket->abort(); return; }
         const QString method = request_line[0];
         QString path = request_line[1];
+        const QString http_version = request_line.value(2);
         QString query;
         const int query_pos = path.indexOf(QLatin1Char('?'));
         if (query_pos >= 0) {
@@ -609,6 +650,8 @@ void McpServer::on_ready_read(QTcpSocket* socket) {
             || header_counts.value(QStringLiteral("authorization")) > 1
             || header_counts.value(QStringLiteral("x-hplc-password")) > 1
             || header_counts.value(QStringLiteral("x-hplc-user")) > 1
+            || header_counts.value(QStringLiteral("host")) > 1
+            || header_counts.value(QStringLiteral("origin")) > 1
             || (has_cl && has_te)) {
             reject400();
             return;
@@ -760,9 +803,18 @@ void McpServer::on_ready_read(QTcpSocket* socket) {
         }
         conn.buffer.remove(0, consumed);
         if (conn.busy) {
-            conn.queue.append({method, path, query, headers, body});
+            if (conn.queue.size() >= kMaxQueuedRequests) {
+                send_response(socket, 429,
+                              QByteArray("{\"error\":\"too many pipelined "
+                                         "requests on this connection\"}"),
+                              QString(), true);
+                return;
+            }
+            conn.queue.append({method, path, query, headers, body,
+                               http_version});
         } else {
-            handle_request(conn, method, path, query, headers, body);
+            handle_request(conn, method, path, query, headers, body,
+                           http_version);
             // handle_request 可能已断开连接
             if (!m_conns.contains(socket)) return;
         }
@@ -848,10 +900,27 @@ QJsonObject McpServer::tool_error(const QJsonValue& id, const QString& message) 
 void McpServer::handle_request(Connection& conn, const QString& method,
                                const QString& path, const QString& query,
                                const QHash<QString, QString>& headers,
-                               const QByteArray& body) {
+                               const QByteArray& body,
+                               const QString& http_version) {
     QTcpSocket* socket = conn.socket;
     const bool close_after = headers.value(QStringLiteral("connection")).toLower()
         == QLatin1String("close");
+    // DNS rebinding 防护:/mcp 与 /admin* 一律校验 Host/Origin
+    // (管理页写请求另校验 Referer),违例 403
+    const bool is_admin_path = path == QLatin1String("/admin")
+        || path.startsWith(QLatin1String("/admin/"));
+    if ((is_admin_path || path == QLatin1String("/mcp"))
+        && !host_origin_ok(headers, http_version,
+                           is_admin_path
+                               && method == QLatin1String("POST"))) {
+        qWarning().noquote()
+            << QStringLiteral("[mcp] host/origin rejected path=%1 ip=%2")
+                   .arg(path, socket->peerAddress().toString());
+        send_response(socket, 403,
+                      QByteArray("{\"error\":\"host/origin mismatch\"}"),
+                      QString(), close_after);
+        return;
+    }
     if (path == QLatin1String("/admin")
         || path.startsWith(QLatin1String("/admin/"))) {
         handle_admin(conn, method, path, query, headers, body, close_after);
@@ -875,7 +944,19 @@ void McpServer::handle_request(Connection& conn, const QString& method,
         return;
     }
     if (method == QLatin1String("DELETE")) {
-        if (!session_header.isEmpty()) m_sessions.remove(session_header);
+        auto session_it = m_sessions.find(session_header);
+        if (session_it != m_sessions.end()
+            && session_it.value()->ip
+                   != socket->peerAddress().toString()) {
+            // 会话只能由其来源 IP 终止,防他人凭句柄号踢会话
+            send_jsonrpc(socket, 403,
+                         rpc_error(QJsonValue(), -32001,
+                                   QStringLiteral("session belongs to a "
+                                                  "different address")),
+                         QString(), close_after);
+            return;
+        }
+        if (session_it != m_sessions.end()) m_sessions.erase(session_it);
         send_response(socket, 200, QByteArray(), QString(), close_after);
         return;
     }
@@ -923,6 +1004,15 @@ bool McpServer::dispatch_rpc(Connection& conn, const QJsonObject& req,
     const qint64 now_ms = QDateTime::currentMSecsSinceEpoch();
 
     if (method == QLatin1String("initialize")) {
+        if (m_cfg.max_sessions > 0
+            && m_sessions.size() >= m_cfg.max_sessions) {
+            send_jsonrpc(socket, 503,
+                         rpc_error(id, -32000,
+                                   QStringLiteral("too many sessions "
+                                                  "(max %1); retry later")
+                                       .arg(m_cfg.max_sessions)));
+            return true;
+        }
         auto session = std::make_shared<McpSession>();
         session->id = QUuid::createUuid().toString(QUuid::WithoutBraces);
         session->ip = socket->peerAddress().toString();
@@ -1241,6 +1331,7 @@ bool McpServer::call_tool(Connection& conn, const QJsonValue& id,
                              .arg(session->username, session->ip, name);
 
     if (name == QLatin1String("logout")) {
+        ++session->generation;   // 在途异步 open_capture 完成时判废
         session->logged_in = false;
         session->username.clear();
         session->capture.reset();
@@ -1267,7 +1358,22 @@ bool McpServer::call_tool(Connection& conn, const QJsonValue& id,
             send_jsonrpc(socket, 200, tool_error(id, error), session_id);
             return true;
         }
-        if (auto cached = m_cache.find(canonical, protocol)) {
+        const QFileInfo file_info(canonical);
+        const qint64 file_size = file_info.size();
+        const qint64 file_mtime_ms
+            = file_info.lastModified().toMSecsSinceEpoch();
+        if (m_cfg.max_capture_bytes > 0
+            && file_size > m_cfg.max_capture_bytes) {
+            send_jsonrpc(socket, 200,
+                         tool_error(id, QStringLiteral(
+                             "capture file too large: %1 bytes exceeds "
+                             "the %2 byte limit (max_capture_bytes)")
+                             .arg(file_size).arg(m_cfg.max_capture_bytes)),
+                         session_id);
+            return true;
+        }
+        if (auto cached = m_cache.find(canonical, protocol, file_mtime_ms,
+                                       file_size)) {
             send_jsonrpc(socket, 200,
                          tool_result(id, tool_open_capture_done(*session, cached)),
                          session_id);
@@ -1286,6 +1392,10 @@ bool McpServer::call_tool(Connection& conn, const QJsonValue& id,
             return true;
         }
         conn.busy = true;
+        // 捕获登录代次与用户名:解析期间 logout/换用户登录则完成判废,
+        // 不把抓包挂到新登录态上
+        const quint64 generation = session->generation;
+        const QString username = session->username;
         const qint64 now_ms = QDateTime::currentMSecsSinceEpoch();
         QPointer<QTcpSocket> socket_guard(socket);
         QPointer<McpServer> server_guard(this);
@@ -1293,7 +1403,7 @@ bool McpServer::call_tool(Connection& conn, const QJsonValue& id,
         m_parse_tasks.push_back(task);
         task->thread = std::thread(
             [this, server_guard, socket_guard, id, session_id, canonical,
-             protocol, protocol_name, now_ms, task] {
+             protocol, protocol_name, now_ms, task, generation, username] {
             QString parse_error;
             auto parsed = parse_capture_file(canonical, protocol,
                                              protocol_name, now_ms,
@@ -1305,13 +1415,25 @@ bool McpServer::call_tool(Connection& conn, const QJsonValue& id,
             if (!server_guard) return;
             QMetaObject::invokeMethod(this, [this, server_guard, socket_guard,
                                              id, session_id, parsed,
-                                             parse_error] {
+                                             parse_error, generation,
+                                             username] {
                 if (!server_guard || m_shutting_down) return;
                 QTcpSocket* sock = socket_guard.data();
                 auto sess_it = m_sessions.find(session_id);
-                if (sock && sess_it != m_sessions.end()) {
-                    std::shared_ptr<McpSession> sess = *sess_it;
-                    if (!parsed) {
+                if (sock) {
+                    const bool session_changed
+                        = sess_it == m_sessions.end()
+                        || sess_it.value()->generation != generation
+                        || !sess_it.value()->logged_in
+                        || sess_it.value()->username != username;
+                    if (session_changed) {
+                        send_jsonrpc(sock, 200,
+                                     tool_error(id, QStringLiteral(
+                                         "session changed during "
+                                         "open_capture; capture not "
+                                         "attached, retry")),
+                                     session_id);
+                    } else if (!parsed) {
                         send_jsonrpc(sock, 200,
                                      tool_error(id, QStringLiteral(
                                          "open_capture failed: %1")
@@ -1321,7 +1443,8 @@ bool McpServer::call_tool(Connection& conn, const QJsonValue& id,
                         auto shared = m_cache.insert(parsed);
                         send_jsonrpc(sock, 200,
                                      tool_result(id, tool_open_capture_done(
-                                                         *sess, shared)),
+                                                         *sess_it.value(),
+                                                         shared)),
                                      session_id);
                     }
                 }
@@ -1334,7 +1457,8 @@ bool McpServer::call_tool(Connection& conn, const QJsonValue& id,
                         const Connection::QueuedRequest next
                             = c.queue.takeFirst();
                         handle_request(c, next.method, next.path, next.query,
-                                       next.headers, next.body);
+                                       next.headers, next.body,
+                                       next.http_version);
                         if (!m_conns.contains(sock)) break;
                     }
                 }
@@ -1373,13 +1497,15 @@ bool McpServer::authenticate(McpSession& session, const QString& username,
                              const QString& password, const QString& via,
                              QString& error, int& http_status) {
     http_status = 401;
-    if (username.isEmpty()) {
-        error = QStringLiteral("username is required");
+    QString clean_username;
+    if (!sanitize_username(username, clean_username)) {
+        error = QStringLiteral("invalid username (required, at most 64 "
+                               "characters, no control characters)");
         return false;
     }
     const qint64 now_ms = QDateTime::currentMSecsSinceEpoch();
     LoginFail& fail = m_login_fails[session.ip];
-    if (fail.locked_until_ms > now_ms) {
+    if (login_fail_locked(fail, now_ms)) {
         http_status = 429;
         error = QStringLiteral("too many failed logins from this address; "
                                "retry after %1 s")
@@ -1387,29 +1513,32 @@ bool McpServer::authenticate(McpSession& session, const QString& username,
         return false;
     }
     QString deny_reason;
-    const bool allowed = m_cfg.login_allowed(username, session.ip, &deny_reason);
-    const bool password_ok
-        = hash_equals(password_hash_of(password), m_cfg.password_hash);
+    const bool allowed
+        = m_cfg.login_allowed(clean_username, session.ip, &deny_reason);
+    const bool password_ok = password_matches(password, m_cfg.password_hash);
     if (!allowed || !password_ok) {
-        if (++fail.count >= qMax(1, m_cfg.login_max_failures)) {
-            fail.locked_until_ms = now_ms + qint64(m_cfg.login_lockout_sec) * 1000;
-            fail.count = 0;
-        }
+        note_login_failure(fail, now_ms);
         qWarning().noquote()
             << QStringLiteral("[mcp] login failed user=%1 ip=%2 via=%3 reason=%4")
-                   .arg(username, session.ip, via,
+                   .arg(clean_username, session.ip, via,
                         allowed ? QStringLiteral("bad password") : deny_reason);
         // 不区分密码错与名单拒绝,避免给探测者反馈
         error = QStringLiteral("login failed");
         return false;
     }
     m_login_fails.remove(session.ip);
-    session.username = username;
+    if (password_hash_is_legacy(m_cfg.password_hash)) {
+        // 旧格式哈希登录成功即升级为带盐哈希并回写配置
+        m_cfg.password_hash = password_hash_of(password);
+        persist_config();
+    }
+    ++session.generation;   // 登录/换用户:在途异步完成据此判废
+    session.username = clean_username;
     session.logged_in = true;
     session.capture.reset();   // 换用户登录:旧句柄状态不带入
     qInfo().noquote()
         << QStringLiteral("[mcp] login ok user=%1 ip=%2 via=%3")
-               .arg(username, session.ip, via);
+               .arg(clean_username, session.ip, via);
     return true;
 }
 
@@ -1471,15 +1600,9 @@ bool McpServer::try_header_auth(Connection& conn, McpSession& session,
     if (!encrypted && !peer_loopback)
         return reject(401, QStringLiteral(
             "header password login requires TLS or a loopback connection"));
-    QString username = headers.value(QStringLiteral("x-hplc-user")).trimmed();
-    if (username.isEmpty()) username = QStringLiteral("magpie");
-    const bool username_ok = username.size() <= 64
-        && std::all_of(username.begin(), username.end(), [](QChar c) {
-               return !c.isSpace() && c.unicode() >= 0x20
-                   && c.unicode() != 0x7f;
-           });
-    if (!username_ok)
-        return reject(401, QStringLiteral("invalid X-Hplc-User header"));
+    QString username = headers.value(QStringLiteral("x-hplc-user"));
+    if (username.trimmed().isEmpty()) username = QStringLiteral("magpie");
+    // 用户名清洗(长度/控制字符/空)在 authenticate 内统一做
     QString error;
     int http_status = 401;
     if (!authenticate(session, username, password, QStringLiteral("header"),
@@ -1498,7 +1621,7 @@ QJsonObject McpServer::tool_login(McpSession& session, const QJsonObject& args,
         return QJsonObject();
     QJsonObject out;
     out[QStringLiteral("logged_in")] = true;
-    out[QStringLiteral("username")] = username;
+    out[QStringLiteral("username")] = session.username;
     out[QStringLiteral("handle")] = session.id;
     return out;
 }
@@ -2243,7 +2366,7 @@ QJsonObject McpServer::tool_search_protocol_docs(const QJsonObject& args,
     }
     const int limit = qBound(1, args.value(QStringLiteral("limit")).toInt(20),
                              100);
-    // 协议文档不随包(用户定规):仅当用户自行配置 docs_dir 指向自备
+    // 协议文档不随包:仅当用户自行配置 docs_dir 指向自备
     // 文档目录时有内容;未配置/目录不存在不报错,返回空命中加说明,
     // 不做任何路径探测
     const auto empty_result = [&query](const QString& note) {
@@ -2338,8 +2461,39 @@ bool McpServer::path_allowed(const QString& path, QString& canonical,
     return false;
 }
 
+bool McpServer::login_fail_locked(LoginFail& fail, qint64 now_ms) {
+    if (fail.locked_until_ms > now_ms) return true;
+    const qint64 decay_ms
+        = qint64(qMax(1, m_cfg.login_lockout_sec)) * 1000;
+    if (fail.locked_until_ms > 0
+        || (fail.last_fail_ms > 0 && now_ms - fail.last_fail_ms > decay_ms)) {
+        // 锁定已到期,或距上次失败超过锁定窗口:计数衰减清零
+        fail.count = 0;
+        fail.locked_until_ms = 0;
+        fail.last_fail_ms = 0;
+    }
+    return false;
+}
+
+void McpServer::note_login_failure(LoginFail& fail, qint64 now_ms) {
+    fail.last_fail_ms = now_ms;
+    if (++fail.count >= qMax(1, m_cfg.login_max_failures)) {
+        fail.locked_until_ms
+            = now_ms + qint64(m_cfg.login_lockout_sec) * 1000;
+        fail.count = 0;
+    }
+}
+
 void McpServer::sweep_sessions() {
     const qint64 now_ms = QDateTime::currentMSecsSinceEpoch();
+    // 连接空闲超时:120s 无字节即断开(异步解析中的连接不算空闲)
+    for (QTcpSocket* socket : m_conns.keys()) {
+        auto it = m_conns.find(socket);
+        if (it != m_conns.end() && !it.value()->busy
+            && now_ms - it.value()->last_activity_ms
+                   > kConnectionIdleMs)
+            socket->abort();
+    }
     if (m_cfg.session_idle_timeout_sec > 0) {
         const qint64 idle_limit
             = qint64(m_cfg.session_idle_timeout_sec) * 1000;
@@ -2356,13 +2510,23 @@ void McpServer::sweep_sessions() {
         else
             ++it;
     }
-    for (auto it = m_login_fails.begin(); it != m_login_fails.end();) {
-        if (it.value().locked_until_ms > 0
-            && it.value().locked_until_ms <= now_ms)
-            it = m_login_fails.erase(it);
-        else
-            ++it;
-    }
+    // 登录失败条目清理:锁定到期、计数衰减窗口已过、空条目一并删,
+    // 防按 IP 条目无限累积(用户登录与管理登录/票据两表同口径)
+    const qint64 decay_ms
+        = qint64(qMax(1, m_cfg.login_lockout_sec)) * 1000;
+    auto clean_fails = [&](QHash<QString, LoginFail>& table) {
+        for (auto it = table.begin(); it != table.end();) {
+            const LoginFail& f = it.value();
+            const bool expired
+                = (f.locked_until_ms > 0 && f.locked_until_ms <= now_ms)
+                || (f.locked_until_ms == 0
+                    && (f.last_fail_ms == 0
+                        || now_ms - f.last_fail_ms > decay_ms));
+            it = expired ? table.erase(it) : std::next(it);
+        }
+    };
+    clean_fails(m_login_fails);
+    clean_fails(m_admin_login_fails);
 }
 
 // =====================================================================
@@ -2396,56 +2560,150 @@ QJsonArray string_list_json(const QStringList& list) {
     return arr;
 }
 
-/// @brief Host 头语法校验:主机名/IPv4/[IPv6] + 可选端口,无空白与控制符
-/// @details 不限定具体值,局域网 IP/主机名访问不受影响;只挡畸形与注入
-bool valid_host_header(const QString& host) {
+/// @brief Host 头解析:主机名/IPv4/[IPv6] + 可选端口,无空白与控制符
+/// @details 主机名归一为小写并去掉尾点;IPv6 归一为 QHostAddress 形式
+struct HostParts {
+    QString hostname;
+    int port = -1;   // -1=未写端口
+};
+
+bool parse_port_text(const QString& text, int& port) {
+    if (text.isEmpty() || text.size() > 5) return false;
+    for (const QChar c : text)
+        if (!c.isDigit()) return false;
+    port = text.toInt();
+    return port >= 1 && port <= 65535;
+}
+
+bool parse_host_header(const QString& host, HostParts& out) {
     if (host.isEmpty() || host.size() > 255) return false;
     QString name = host;
-    const int colon = host.lastIndexOf(QLatin1Char(':'));
-    if (colon >= 0 && !host.endsWith(QLatin1Char(']'))) {
-        bool ok = false;
-        const int port = host.mid(colon + 1).toInt(&ok);
-        if (!ok || port < 1 || port > 65535) return false;
+    out.port = -1;
+    if (host.startsWith(QLatin1Char('['))) {
+        const int close = host.indexOf(QLatin1Char(']'));
+        if (close <= 1) return false;
+        name = host.mid(1, close - 1);
+        const QString rest = host.mid(close + 1);
+        if (!rest.isEmpty()) {
+            if (!rest.startsWith(QLatin1Char(':'))
+                || !parse_port_text(rest.mid(1), out.port))
+                return false;
+        }
+        const QHostAddress addr(name);
+        if (addr.protocol() != QAbstractSocket::IPv6Protocol) return false;
+        out.hostname = addr.toString().toLower();
+        return true;
+    }
+    if (host.count(QLatin1Char(':')) > 1) return false;   // 裸 IPv6 不合
+    const int colon = host.indexOf(QLatin1Char(':'));
+    if (colon >= 0) {
+        if (!parse_port_text(host.mid(colon + 1), out.port)) return false;
         name = host.left(colon);
     }
-    if (name.startsWith(QLatin1Char('[')) && name.endsWith(QLatin1Char(']')))
-        name = name.mid(1, name.size() - 2);
+    if (name.endsWith(QLatin1Char('.'))) name.chop(1);
     if (name.isEmpty()) return false;
-    for (const QChar c : name) {
-        if (!(c.isLetterOrNumber() || c == QLatin1Char('.')
-              || c == QLatin1Char('-') || c == QLatin1Char(':')
-              || c == QLatin1Char('_')))
+    for (const QString& label : name.split(QLatin1Char('.'))) {
+        if (label.isEmpty() || label.startsWith(QLatin1Char('-'))
+            || label.endsWith(QLatin1Char('-')))
             return false;
+        for (const QChar c : label)
+            if (!(c.isLetterOrNumber() || c == QLatin1Char('-')
+                  || c == QLatin1Char('_')))
+                return false;
     }
+    out.hostname = name.toLower();
     return true;
 }
 
-/// @brief Origin/Referer 与 Host 同源校验(纵深防御,配合自定义头+SameSite)
-/// @details 头缺失视为通过(非浏览器客户端);存在则 scheme 须 http/https
-///          且 host:有效端口与 Host 一致
-bool origin_matches_host(const QString& origin, const QString& host) {
-    if (origin.isEmpty()) return true;
-    const QUrl url(origin);
+bool is_loopback_hostname(const QString& hostname) {
+    return hostname == QLatin1String("localhost")
+        || hostname == QLatin1String("127.0.0.1")
+        || hostname == QLatin1String("::1");
+}
+
+/// @brief Origin/Referer 解析:scheme 须 http/https,无 userinfo;
+///        Origin 不带路径(Referer 允许)。主机名归一同 Host。
+bool parse_origin_header(const QString& raw, bool allow_path,
+                         QString& scheme, HostParts& out) {
+    if (raw.isEmpty() || raw.size() > 2048) return false;
+    for (const QChar c : raw)
+        if (c.unicode() <= 0x20 || c.unicode() == 0x7f
+            || c == QLatin1Char('\\'))
+            return false;
+    const QUrl url(raw);
+    scheme = url.scheme().toLower();
     if (!url.isValid() || url.host().isEmpty()
-        || (url.scheme() != QLatin1String("http")
-            && url.scheme() != QLatin1String("https")))
+        || (scheme != QLatin1String("http")
+            && scheme != QLatin1String("https"))
+        || !url.userInfo().isEmpty() || !url.fragment().isEmpty())
         return false;
-    const int default_port = url.scheme() == QLatin1String("https") ? 443 : 80;
-    const int origin_port = url.port(default_port);
-    QString host_name = host;
-    int host_port = default_port;
-    const int colon = host.lastIndexOf(QLatin1Char(':'));
-    if (colon >= 0 && !host.endsWith(QLatin1Char(']'))) {
-        host_port = host.mid(colon + 1).toInt();
-        host_name = host.left(colon);
+    if (!allow_path && !url.path().isEmpty()
+        && url.path() != QLatin1String("/"))
+        return false;
+    out.port = url.port(-1);
+    if (out.port == 0 || out.port > 65535) return false;
+    QString name = url.host().toLower();
+    if (name.endsWith(QLatin1Char('.'))) name.chop(1);
+    if (name.contains(QLatin1Char(':'))) {   // IPv6
+        const QHostAddress addr(name);
+        if (addr.protocol() != QAbstractSocket::IPv6Protocol) return false;
+        name = addr.toString().toLower();
     }
-    if (host_name.startsWith(QLatin1Char('['))
-        && host_name.endsWith(QLatin1Char(']')))
-        host_name = host_name.mid(1, host_name.size() - 2);
-    return url.host().compare(host_name, Qt::CaseInsensitive) == 0
-        && origin_port == host_port;
+    if (name.isEmpty()) return false;
+    out.hostname = name;
+    return true;
 }
 }  // namespace
+
+bool McpServer::host_origin_ok(const QHash<QString, QString>& headers,
+                               const QString& http_version,
+                               bool check_referer) const {
+    const bool loopback_listen = m_cfg.listen_is_loopback();
+    const int listen_port = server_port();
+    // 校验一个 Origin/Referer 值(host 可为空=HTTP/1.0 缺 Host)
+    auto origin_ok = [&](const QString& raw, bool allow_path,
+                         const HostParts* host) {
+        if (raw.isEmpty()) return true;   // 非浏览器客户端可不带
+        QString scheme;
+        HostParts origin;
+        if (!parse_origin_header(raw, allow_path, scheme, origin))
+            return false;
+        if (loopback_listen) {
+            return is_loopback_hostname(origin.hostname)
+                && (origin.port < 0 || origin.port == listen_port);
+        }
+        if (!host) return false;   // 非回环无 Host 无从判同源
+        const int default_port
+            = scheme == QLatin1String("https") ? 443 : 80;
+        const int origin_port
+            = origin.port < 0 ? default_port : origin.port;
+        const int host_port = host->port < 0 ? default_port : host->port;
+        return origin.hostname == host->hostname
+            && origin_port == host_port;
+    };
+
+    const QString host_raw = headers.value(QStringLiteral("host"));
+    const QString origin_raw = headers.value(QStringLiteral("origin"));
+    const QString referer_raw = check_referer
+        ? headers.value(QStringLiteral("referer")) : QString();
+    if (host_raw.isEmpty()) {
+        // HTTP/1.1 必须带 Host;HTTP/1.0(或无版本)放行缺失,
+        // 但 Origin/Referer 存在仍须校验
+        if (!http_version.isEmpty()
+            && http_version != QLatin1String("HTTP/1.0"))
+            return false;
+        return origin_ok(origin_raw, false, nullptr)
+            && origin_ok(referer_raw, true, nullptr);
+    }
+    HostParts host;
+    if (!parse_host_header(host_raw, host)) return false;
+    if (loopback_listen
+        && (!is_loopback_hostname(host.hostname)
+            || (host.port >= 0 && host.port != listen_port)))
+        return false;
+    return origin_ok(origin_raw, false, &host)
+        && origin_ok(referer_raw, true, &host);
+}
 
 QString McpServer::make_admin_cookie_header(const QString& token) const {
     QString cookie = QStringLiteral(
@@ -2544,18 +2802,26 @@ void McpServer::handle_admin(Connection& conn, const QString& method,
                 ticket = QUrl::fromPercentEncoding(part.mid(7).toLatin1());
         }
         const qint64 now_ms = QDateTime::currentMSecsSinceEpoch();
+        // 票据尝试与管理登录共用失败限流;错票不失效,仅成功消费,
+        // 防他人抢先用错票把正主的票据作废
+        LoginFail& fail = m_admin_login_fails[peer_ip];
+        if (login_fail_locked(fail, now_ms)) {
+            send_error(429, QStringLiteral("too many failed admin logins"));
+            return;
+        }
         const bool ok = !m_cfg.admin_ticket.isEmpty()
             && now_ms <= m_admin_ticket_expiry_ms
-            && hash_equals(password_hash_of(ticket),
-                           password_hash_of(m_cfg.admin_ticket));
-        m_cfg.admin_ticket.clear();   // 单次:无论成败即失效
-        m_admin_ticket_expiry_ms = 0;
+            && hash_equals(ticket, m_cfg.admin_ticket);
         if (!ok) {
+            note_login_failure(fail, now_ms);
             qWarning().noquote()
                 << QStringLiteral("[mcp] admin ticket rejected ip=%1").arg(peer_ip);
             send_error(401, QStringLiteral("invalid or expired ticket"));
             return;
         }
+        m_cfg.admin_ticket.clear();   // 成功才消费
+        m_admin_ticket_expiry_ms = 0;
+        m_admin_login_fails.remove(peer_ip);
         const QString token = random_token();
         m_admin_sessions[token] = {now_ms, now_ms, peer_ip};
         qInfo().noquote()
@@ -2580,51 +2846,37 @@ void McpServer::handle_admin(Connection& conn, const QString& method,
     }
     const QString api = path.mid(11);   // login/logout/state/kick/...
 
-    // 变更类请求须带自定义头(跨站表单无法伪造,配合 SameSite=Strict),
-    // 并校验 Host 语法与 Origin/Referer 同源(纵深防御:防未来 CORS/代理
-    // 入口可构造自定义头时防护失效)
-    if (method == QLatin1String("POST")) {
-        if (headers.value(QStringLiteral("x-admin-request")).isEmpty()) {
-            send_error(403, QStringLiteral("missing X-Admin-Request header"));
-            return;
-        }
-        const QString host = headers.value(QStringLiteral("host"));
-        if (!valid_host_header(host)
-            || !origin_matches_host(
-                   headers.value(QStringLiteral("origin")), host)
-            || !origin_matches_host(
-                   headers.value(QStringLiteral("referer")), host)) {
-            qWarning().noquote()
-                << QStringLiteral("[mcp] admin write rejected: "
-                                  "host/origin mismatch ip=%1").arg(peer_ip);
-            send_error(403, QStringLiteral("host/origin mismatch"));
-            return;
-        }
+    // 变更类请求须带自定义头(跨站表单无法伪造,配合 SameSite=Strict);
+    // Host/Origin/Referer 已在 handle_request 统一校验
+    if (method == QLatin1String("POST")
+        && headers.value(QStringLiteral("x-admin-request")).isEmpty()) {
+        send_error(403, QStringLiteral("missing X-Admin-Request header"));
+        return;
     }
     const QJsonObject req = QJsonDocument::fromJson(body).object();
 
     if (api == QLatin1String("login") && method == QLatin1String("POST")) {
         const qint64 now_ms = QDateTime::currentMSecsSinceEpoch();
         LoginFail& fail = m_admin_login_fails[peer_ip];
-        if (fail.locked_until_ms > now_ms) {
+        if (login_fail_locked(fail, now_ms)) {
             send_error(429, QStringLiteral("too many failed admin logins"));
             return;
         }
         const QString password
             = req.value(QStringLiteral("password")).toString();
-        if (!hash_equals(password_hash_of(password),
-                         m_cfg.admin_password_hash)) {
-            if (++fail.count >= qMax(1, m_cfg.login_max_failures)) {
-                fail.locked_until_ms
-                    = now_ms + qint64(m_cfg.login_lockout_sec) * 1000;
-                fail.count = 0;
-            }
+        if (!password_matches(password, m_cfg.admin_password_hash)) {
+            note_login_failure(fail, now_ms);
             qWarning().noquote()
                 << QStringLiteral("[mcp] admin login failed ip=%1").arg(peer_ip);
             send_error(401, QStringLiteral("login failed"));
             return;
         }
         m_admin_login_fails.remove(peer_ip);
+        if (password_hash_is_legacy(m_cfg.admin_password_hash)) {
+            // 旧格式哈希登录成功即升级为带盐哈希并回写配置
+            m_cfg.admin_password_hash = password_hash_of(password);
+            persist_config();
+        }
         const QString token = random_token();
         m_admin_sessions[token] = {now_ms, now_ms, peer_ip};
         qInfo().noquote()
@@ -2713,22 +2965,53 @@ void McpServer::handle_admin(Connection& conn, const QString& method,
     }
     if (api == QLatin1String("password")
         || api == QLatin1String("admin-password")) {
+        const bool is_conn = api == QLatin1String("password");
+        // 改密码须验当前密码(old_password,对应被改的那一个),
+        // 防管理 cookie 被盗后直接改密锁死正主
+        const QString old_password
+            = req.value(QStringLiteral("old_password")).toString();
+        const QString& stored = is_conn ? m_cfg.password_hash
+                                        : m_cfg.admin_password_hash;
+        if (!password_matches(old_password, stored)) {
+            qWarning().noquote()
+                << QStringLiteral("[mcp] admin change %1 password rejected: "
+                                  "old_password mismatch ip=%2")
+                       .arg(api, peer_ip);
+            send_error(403, QStringLiteral("old_password is incorrect"));
+            return;
+        }
         const QString new_password
             = req.value(QStringLiteral("new_password")).toString();
         if (new_password.size() < 6) {
             send_error(400, QStringLiteral("password must be at least 6 characters"));
             return;
         }
-        if (api == QLatin1String("password"))
-            m_cfg.password_hash = password_hash_of(new_password);
-        else
-            m_cfg.admin_password_hash = password_hash_of(new_password);
-        const bool persisted = persist_config();
-        qInfo().noquote() << QStringLiteral("[mcp] admin changed %1 password")
-                                 .arg(api);
         QJsonObject obj;
         obj[QStringLiteral("ok")] = true;
-        obj[QStringLiteral("persisted")] = persisted;
+        if (is_conn) {
+            m_cfg.password_hash = password_hash_of(new_password);
+            // 连接密码变更:现存 MCP 会话全部断开,须以新密码重登
+            const int disconnected = m_sessions.size();
+            m_sessions.clear();
+            obj[QStringLiteral("sessions_disconnected")] = disconnected;
+        } else {
+            m_cfg.admin_password_hash = password_hash_of(new_password);
+            // 管理密码变更:其他管理 cookie 失效,当前会话保留
+            int invalidated = 0;
+            for (auto it = m_admin_sessions.begin();
+                 it != m_admin_sessions.end();) {
+                if (it.key() != token) {
+                    it = m_admin_sessions.erase(it);
+                    ++invalidated;
+                } else {
+                    ++it;
+                }
+            }
+            obj[QStringLiteral("admin_sessions_invalidated")] = invalidated;
+        }
+        obj[QStringLiteral("persisted")] = persist_config();
+        qInfo().noquote() << QStringLiteral("[mcp] admin changed %1 password")
+                                 .arg(api);
         send_json(200, obj);
         return;
     }

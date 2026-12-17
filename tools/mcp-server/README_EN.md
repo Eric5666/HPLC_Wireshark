@@ -27,17 +27,28 @@ served by the tool itself (`/admin`); the main program opens that page.
   cache.
 - Black/whitelist: blacklist empty by default, whitelist off by default;
   entries are usernames or IPs (exact match), checked at login.
-- External exposure: non-loopback listening requires TLS (PEM cert+key),
-  i.e. both the admin page and MCP must run over HTTPS; plain HTTP is
-  loopback-only unless `--insecure-allow-plain-external` (trusted-LAN
-  debugging only). Admin write requests additionally validate Host syntax
-  and Origin/Referer same-origin, on top of the custom request header and
-  SameSite=Strict cookie (CSRF defense in depth).
+- External exposure: non-loopback listening requires TLS (PEM cert+key,
+  RSA or EC key), i.e. both the admin page and MCP must run over HTTPS;
+  plain HTTP is loopback-only unless `--insecure-allow-plain-external`
+  (trusted-LAN debugging only).
+- Host/Origin validation (DNS-rebinding defense): `/mcp` and `/admin*`
+  are always checked, violations get 403. A loopback listener accepts
+  only loopback Host/Origin with the listen port; a non-loopback
+  listener requires Origin to match Host (same host and port). Admin
+  write requests additionally check Referer the same way, on top of the
+  custom request header and SameSite=Strict cookie (CSRF defense).
 - Parse concurrency: at most 4 uncached `open_capture` parses run at once;
   excess calls fail with an error asking to retry. On SIGTERM/SIGINT the
   process stops listening, drops connections, then waits for in-flight
   parses to finish before exiting.
 - File scope: `open_capture` only reads files under `allowed_dirs`.
+- Capacity caps (configurable): `max_capture_bytes` per-capture file
+  size limit (default 512 MiB, larger files are refused),
+  `max_connections` simultaneous connections (default 128),
+  `max_sessions` MCP sessions (default 256; `initialize` returns 503
+  when full).
+- Password storage: salted PBKDF2-HMAC-SHA256; legacy unsalted SHA-256
+  hashes still log in and are upgraded in place on success.
 - Login rate limit: repeated failures from one IP lock it out
   (default 5 failures / 60 s).
 - All tools are read-only; frame references use 1-based index, matching
@@ -91,15 +102,21 @@ text to external peers are refused.
 Same port, `/admin`, separate admin password (`admin_password_hash`;
 disabled with a log line when unset). Functions: session list (username,
 IP, connect/last-activity time, status, open capture, handle), kick,
-change connection password (new logins only), change admin password,
+change connection password, change admin password,
 blacklist (saving disconnects matching sessions), whitelist toggle and
 entries (enabling disconnects non-listed sessions). Defaults: whitelist
-off, blacklist empty. Changes are written back to the config file
+off, blacklist empty. Password changes require the old password:
+changing the connection password disconnects all existing MCP sessions
+(they must log in again with the new password); changing the admin
+password invalidates other admin cookies, keeping the current one.
+Changes are written back to the config file
 atomically (in-memory only with a page warning when no config path is
 known); hashes are never returned. The main program passes a one-time
-ticket (`--admin-ticket`, single use, 5 minutes) so the page opens
-already logged in. The page is bilingual (zh/en toggle, default from
-config `language`).
+ticket via the `HPLC_MCP_ADMIN_TICKET_FILE` environment variable
+(0600 ticket file, deleted after reading; single use, 5 minutes; a
+wrong attempt does not invalidate the real ticket but counts toward
+the rate limit) so the page opens already logged in. The page is
+bilingual (zh/en toggle, default from config `language`).
 
 ## Main-program launching and packaging
 
@@ -152,10 +169,14 @@ local debugging only; use `password_hash` in real deployments.
 ## Known limits
 
 - Parse results live in memory (shared weak-ref cache); memory grows
-  with frame count. No disk paging yet.
+  with frame count. No disk paging yet. Each entry's `dissect_fields`
+  field tree (plugin-dissected frames) stays resident with the entry
+  until the last referencing handle is released and the cache entry is
+  reclaimed; `max_capture_bytes` limits file size only, not parsed
+  memory, so large captures still need matching RAM headroom.
 - No server-initiated stream (GET 405); batch requests unsupported
   (removed in MCP 2025-06-18).
-- Black/whitelist matching is exact (no CIDR); TLS keys are RSA only;
+- Black/whitelist matching is exact (no CIDR); TLS keys are RSA or EC;
   admin sessions idle out after 30 minutes.
 - Parser message language is process-global (config `language`: en/zh),
   fixed at startup.

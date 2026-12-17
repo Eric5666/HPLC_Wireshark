@@ -13,8 +13,10 @@
 #include <QDesktopServices>
 #include <QDialog>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QHostAddress>
 #include <QHBoxLayout>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -26,14 +28,20 @@
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QProcess>
+#include <QProcessEnvironment>
 #include <QPushButton>
 #include <QRandomGenerator>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QSslSocket>
 #include <QTcpSocket>
 #include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
+
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
 
 namespace {
 
@@ -71,6 +79,8 @@ struct I18nRegMcpLauncher {
         trl::register_en("复制", "Copy");
         trl::register_en("关闭", "Close");
         trl::register_en("写入 MCP 配置失败:%1", "Failed to write MCP config: %1");
+        trl::register_en("写入 MCP 管理票据文件失败:%1",
+                         "Failed to write MCP admin ticket file: %1");
         trl::register_en("MCP 配置文件损坏,请检查或删除后重试:%1",
                          "MCP config file is invalid; check or delete it and retry: %1");
     }
@@ -80,6 +90,22 @@ const I18nRegMcpLauncher g_i18n_reg_mcp_launcher;
 QString sha256_hex(const QString& text) {
     return QString::fromLatin1(QCryptographicHash::hash(
         text.toUtf8(), QCryptographicHash::Sha256).toHex());
+}
+
+/// @brief 监听地址是否为通配(0.0.0.0/:: 等,含等价写法)
+bool listen_is_any(const QString& listen) {
+    const QHostAddress addr(listen);
+    return !addr.isNull()
+        && (addr == QHostAddress(QHostAddress::AnyIPv4)
+            || addr == QHostAddress(QHostAddress::AnyIPv6)
+            || addr == QHostAddress(QHostAddress::Any));
+}
+
+/// @brief 主机名写进 URL/Host 头的形式:IPv6 字面量加方括号,其余原样
+QString host_for_url(const QString& host) {
+    if (host.contains(QLatin1Char(':')) && !host.startsWith(QLatin1Char('[')))
+        return QLatin1Char('[') + host + QLatin1Char(']');
+    return host;
 }
 
 QString random_ticket() {
@@ -95,11 +121,7 @@ QString random_ticket() {
 McpLauncher::McpLauncher(QObject* parent) : QObject(parent) {}
 
 McpLauncher::~McpLauncher() {
-    if (m_process && m_process->state() != QProcess::NotRunning) {
-        m_process->terminate();
-        if (!m_process->waitForFinished(3000))
-            m_process->kill();
-    }
+    stop_process();
 }
 
 QMenu* McpLauncher::setup_menu(QMenuBar* menu_bar, QWidget* window) {
@@ -135,16 +157,82 @@ QString McpLauncher::config_path() const {
         + QStringLiteral("/mcp_server.json");
 }
 
+void McpLauncher::apply_config_endpoint(const QJsonObject& cfg) {
+    QString listen = cfg.value(QStringLiteral("listen_address"))
+                         .toString().trimmed();
+    // 配置里误写方括号的 IPv6 去括号,后面统一按需加
+    if (listen.startsWith(QLatin1Char('['))
+        && listen.endsWith(QLatin1Char(']')))
+        listen = listen.mid(1, listen.size() - 2);
+    m_listen = listen.isEmpty() ? QStringLiteral("127.0.0.1") : listen;
+    const int port = cfg.value(QStringLiteral("port")).toInt(9477);
+    m_port = (port >= 1 && port <= 65535) ? port : 9477;
+    // 与小工具同口径:证书与私钥同时非空才启用 TLS
+    m_tls = !cfg.value(QStringLiteral("tls_cert_path"))
+                 .toString().trimmed().isEmpty()
+        && !cfg.value(QStringLiteral("tls_key_path"))
+                .toString().trimmed().isEmpty();
+}
+
+QString McpLauncher::endpoint_url(const QString& path, bool prompt) const {
+    QString host;
+    if (listen_is_any(m_listen))
+        host = prompt ? QStringLiteral("<%1>").arg(trl::L("服务器IP"))
+                      : QStringLiteral("127.0.0.1");
+    else
+        host = host_for_url(m_listen);
+    return QStringLiteral("%1://%2:%3%4")
+        .arg(m_tls ? QStringLiteral("https") : QStringLiteral("http"),
+             host)
+        .arg(m_port)
+        .arg(path);
+}
+
 bool McpLauncher::probe_running() const {
-    QTcpSocket socket;
-    socket.connectToHost(QStringLiteral("127.0.0.1"), quint16(m_port));
-    if (!socket.waitForConnected(400)) return false;
-    socket.write("GET /admin HTTP/1.1\r\nHost: 127.0.0.1\r\n"
-                 "Connection: close\r\n\r\n");
-    if (!socket.waitForReadyRead(800)) return false;
-    const QByteArray resp = socket.readAll();
-    // 管理页 HTML 或管理禁用提示都说明是本工具在监听
-    return resp.contains("HPLC MCP") || resp.contains("admin page disabled");
+    const QString host = listen_is_any(m_listen)
+        ? QStringLiteral("127.0.0.1") : m_listen;
+    QSslSocket ssl_socket;
+    QTcpSocket plain_socket;
+    QTcpSocket* socket = &plain_socket;
+    if (m_tls) {
+        if (!QSslSocket::supportsSsl()) {
+            // 本机无 TLS 后端时退化为 TCP 连通性探测,避免把已在
+            // 运行的服务误报启动失败(浏览器打开时仍走 https)
+            plain_socket.connectToHost(host, quint16(m_port));
+            return plain_socket.waitForConnected(400);
+        }
+        socket = &ssl_socket;
+        // 只为识别本工具在监听:证书多为自签,不做校验
+        ssl_socket.setPeerVerifyMode(QSslSocket::VerifyNone);
+        ssl_socket.connectToHostEncrypted(host, quint16(m_port));
+        if (!ssl_socket.waitForEncrypted(1200)) return false;
+    } else {
+        plain_socket.connectToHost(host, quint16(m_port));
+        if (!plain_socket.waitForConnected(400)) return false;
+    }
+    const QByteArray request
+        = QStringLiteral("GET /admin HTTP/1.1\r\nHost: %1:%2\r\n"
+                         "Connection: close\r\n\r\n")
+              .arg(host_for_url(host))
+              .arg(m_port)
+              .toLatin1();
+    socket->write(request);
+    socket->flush();
+    QByteArray resp;
+    QElapsedTimer deadline;
+    deadline.start();
+    while (resp.size() < 64 * 1024 && deadline.elapsed() < 1500
+           && socket->waitForReadyRead(
+                  int(qMin<qint64>(800, 1500 - deadline.elapsed())))) {
+        resp += socket->readAll();
+        // 管理页 HTML 或管理禁用提示都说明是本工具在监听
+        if (resp.contains("HPLC MCP")
+            || resp.contains("admin page disabled"))
+            return true;
+        if (socket->state() == QAbstractSocket::UnconnectedState) break;
+    }
+    return resp.contains("HPLC MCP")
+        || resp.contains("admin page disabled");
 }
 
 bool McpLauncher::ensure_config() {
@@ -161,12 +249,8 @@ bool McpLauncher::ensure_config() {
             return false;
         }
         cfg = doc.object();
-        if (cfg.contains(QStringLiteral("port")))
-            m_port = cfg.value(QStringLiteral("port")).toInt(m_port);
-        if (cfg.contains(QStringLiteral("listen_address")))
-            m_listen = cfg.value(QStringLiteral("listen_address")).toString(
-                m_listen);
     }
+    apply_config_endpoint(cfg);
     const bool need_conn
         = cfg.value(QStringLiteral("password_hash")).toString().isEmpty();
     const bool need_admin
@@ -175,13 +259,13 @@ bool McpLauncher::ensure_config() {
 
     QString conn_password, admin_password;
     if (need_conn) {
-        // 用户定规(2026-12-16):首次默认连接密码固定 admin,
+        // 首次默认连接密码固定 admin,
         // 弹框明示并提示修改;删哈希重置同样回到默认。
         conn_password = QStringLiteral("admin");
         cfg[QStringLiteral("password_hash")] = sha256_hex(conn_password);
     }
     if (need_admin) {
-        // 用户定规(2026-12-16):首次默认管理密码固定 admin,
+        // 首次默认管理密码固定 admin,
         // 弹框明示并提示到管理页修改;删哈希重置同样回到默认。
         admin_password = QStringLiteral("admin");
         cfg[QStringLiteral("admin_password_hash")] = sha256_hex(admin_password);
@@ -260,31 +344,18 @@ void McpLauncher::show_passwords_once(const QString& conn_password,
 
 void McpLauncher::peek_config_endpoint() {
     QFile f(config_path());
-    if (!f.open(QIODevice::ReadOnly)) return;
+    if (!f.open(QIODevice::ReadOnly)) {
+        apply_config_endpoint(QJsonObject());
+        return;
+    }
     const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
     if (!doc.isObject()) return;
-    const QJsonObject cfg = doc.object();
-    if (cfg.contains(QStringLiteral("port")))
-        m_port = cfg.value(QStringLiteral("port")).toInt(m_port);
-    if (cfg.contains(QStringLiteral("listen_address")))
-        m_listen = cfg.value(QStringLiteral("listen_address")).toString(
-            m_listen);
+    apply_config_endpoint(doc.object());
 }
 
 QString McpLauncher::build_agent_prompt(const QString& password) const {
-    const bool any_addr = m_listen == QLatin1String("0.0.0.0")
-        || m_listen == QLatin1String("::");
-    const bool loopback = m_listen == QLatin1String("127.0.0.1")
-        || m_listen == QLatin1String("localhost")
-        || m_listen == QLatin1String("::1");
-    QString url;
-    if (any_addr)
-        url = QStringLiteral("http://<%1>:%2/mcp")
-                  .arg(trl::L("服务器IP")).arg(m_port);
-    else if (loopback)
-        url = QStringLiteral("http://127.0.0.1:%1/mcp").arg(m_port);
-    else
-        url = QStringLiteral("http://%1:%2/mcp").arg(m_listen).arg(m_port);
+    const bool any_addr = listen_is_any(m_listen);
+    const QString url = endpoint_url(QStringLiteral("/mcp"), true);
     const QString pw = password.isEmpty()
         ? trl::L("<填你设定的连接密码>") : password;
     const QString ip_note = any_addr
@@ -328,6 +399,44 @@ void McpLauncher::on_show_agent_prompt() {
     show_agent_prompt_dialog();
 }
 
+void McpLauncher::drain_child_output() {
+    if (!m_process) return;
+    m_child_output += m_process->readAll();
+    constexpr qsizetype kCap = 64 * 1024;
+    if (m_child_output.size() > kCap)
+        m_child_output.remove(0, m_child_output.size() - kCap);
+}
+
+void McpLauncher::stop_process() {
+    if (!m_process || m_process->state() == QProcess::NotRunning) return;
+#ifdef Q_OS_WIN
+    // 控制台子进程没有顶层窗口,terminate 的 WM_CLOSE 无效:
+    // 附到子进程的隐藏控制台,向其独立进程组发 CTRL_BREAK。
+    // 本进程先忽略控制台事件,免得被同一事件波及。
+    bool sent = false;
+    const DWORD pid = DWORD(m_process->processId());
+    if (pid != 0 && AttachConsole(pid)) {
+        SetConsoleCtrlHandler(nullptr, TRUE);
+        sent = GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, pid) != FALSE;
+        FreeConsole();
+        SetConsoleCtrlHandler(nullptr, FALSE);
+    }
+    if (!sent) m_process->terminate();
+#else
+    m_process->terminate();
+#endif
+    if (!m_process->waitForFinished(3000)) {
+        m_process->kill();
+        m_process->waitForFinished(3000);
+    }
+    drain_child_output();
+    // 服务端启动时已读并删除票据文件;若它没走到那一步,这里兜底清掉
+    if (!m_ticket_file.isEmpty()) {
+        QFile::remove(m_ticket_file);
+        m_ticket_file.clear();
+    }
+}
+
 void McpLauncher::launch_with_ticket() {
     if (!QFileInfo::exists(tool_path())) {
         QMessageBox::warning(
@@ -337,17 +446,84 @@ void McpLauncher::launch_with_ticket() {
     }
     if (!ensure_config()) return;
     const QString ticket = random_ticket();
+    // 票据不走命令行(进程列表可见):写进配置目录的 0600 文件,
+    // 路径经环境变量传给子进程,服务端读后即删
+    const QString config_dir = QFileInfo(config_path()).absolutePath();
+    QDir().mkpath(config_dir);
+    m_ticket_file = config_dir
+        + QStringLiteral("/mcp_admin_ticket_%1.txt").arg(random_ticket());
+    {
+        QFile ticket_file(m_ticket_file);
+        bool written = ticket_file.open(QIODevice::WriteOnly
+                                        | QIODevice::Truncate);
+        // 先收紧到 0600 再写入票据,避免票据短暂以默认权限落盘;
+        // Windows 无 POSIX 权限位,靠配置目录 ACL,不因设置失败中止
+        const bool perm_ok = written
+            && ticket_file.setPermissions(QFileDevice::ReadOwner
+                                          | QFileDevice::WriteOwner);
+#ifndef Q_OS_WIN
+        written = written && perm_ok;
+#else
+        Q_UNUSED(perm_ok)
+#endif
+        written = written
+            && ticket_file.write(ticket.toUtf8()) == ticket.size()
+            && ticket_file.flush();
+        if (!written) {
+            QMessageBox::warning(
+                m_window, trl::L("MCP 服务器"),
+                trl::L("写入 MCP 管理票据文件失败:%1")
+                    .arg(ticket_file.errorString()));
+            ticket_file.close();
+            QFile::remove(m_ticket_file);
+            m_ticket_file.clear();
+            return;
+        }
+    }
+    m_child_output.clear();
     m_process = new QProcess(this);
     m_process->setProcessChannelMode(QProcess::MergedChannels);
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.insert(QStringLiteral("HPLC_MCP_ADMIN_TICKET_FILE"), m_ticket_file);
+    env.remove(QStringLiteral("HPLC_MCP_ADMIN_TICKET"));
+    m_process->setProcessEnvironment(env);
+#ifdef Q_OS_WIN
+    // 独立进程组 + 隐藏控制台:停止时才能 AttachConsole 并向该组
+    // 发 CTRL_BREAK(见 stop_process)
+    m_process->setCreateProcessArgumentsModifier(
+        [](QProcess::CreateProcessArguments* args) {
+            args->flags |= CREATE_NEW_PROCESS_GROUP | CREATE_NEW_CONSOLE;
+            args->flags &= ~DWORD(CREATE_NO_WINDOW);
+            args->startupInfo->dwFlags |= STARTF_USESHOWWINDOW;
+            args->startupInfo->wShowWindow = SW_HIDE;
+        });
+#endif
     connect(m_process, &QProcess::stateChanged, this,
             [this](QProcess::ProcessState) { refresh_actions(); });
+    // 持续排空合并输出(stderr 已并入),避免管道写满堵住子进程;
+    // 只保留尾部 64KB 供启动失败时展示
+    connect(m_process, &QIODevice::readyRead, this,
+            &McpLauncher::drain_child_output);
+    connect(m_process, &QProcess::readyReadStandardOutput, this,
+            &McpLauncher::drain_child_output);
+    QProcess* proc = m_process;
+    connect(proc, &QProcess::finished, this,
+            [this, proc](int, QProcess::ExitStatus) {
+                if (m_process != proc) return;
+                drain_child_output();
+                if (!m_ticket_file.isEmpty()) {
+                    QFile::remove(m_ticket_file);
+                    m_ticket_file.clear();
+                }
+            });
     m_process->start(tool_path(),
-                     {QStringLiteral("--config"), config_path(),
-                      QStringLiteral("--admin-ticket"), ticket});
+                     {QStringLiteral("--config"), config_path()});
     if (!m_process->waitForStarted(5000)) {
         QMessageBox::warning(m_window, trl::L("MCP 服务器"),
                              trl::L("MCP 服务器启动失败:%1")
                                  .arg(m_process->errorString()));
+        QFile::remove(m_ticket_file);
+        m_ticket_file.clear();
         m_process->deleteLater();
         m_process = nullptr;
         return;
@@ -374,8 +550,8 @@ void McpLauncher::launch_with_ticket() {
             timer->stop();
             timer->deleteLater();
             delete attempts;
-            const QString output = m_process
-                ? QString::fromUtf8(m_process->readAll()) : QString();
+            drain_child_output();
+            const QString output = QString::fromUtf8(m_child_output);
             QMessageBox::warning(m_window, trl::L("MCP 服务器"),
                                  trl::L("MCP 服务器启动失败:%1").arg(output));
             refresh_actions();
@@ -386,7 +562,7 @@ void McpLauncher::launch_with_ticket() {
 }
 
 void McpLauncher::open_admin_url(const QString& ticket) {
-    QString url = QStringLiteral("http://127.0.0.1:%1/admin").arg(m_port);
+    QString url = endpoint_url(QStringLiteral("/admin"), false);
     if (!ticket.isEmpty())
         url += QStringLiteral("?ticket=")
             + QString::fromLatin1(QUrl::toPercentEncoding(ticket));
@@ -398,7 +574,7 @@ void McpLauncher::on_start() {
         open_admin_url(QString());
         return;
     }
-    // 配置里端口可能被改过:先读一遍再探测
+    // 配置里监听端点可能被改过:先读一遍再探测
     ensure_config();
     if (probe_running()) {
         QMessageBox::information(
@@ -413,8 +589,11 @@ void McpLauncher::on_start() {
 }
 
 void McpLauncher::on_open_admin() {
-    if ((m_process && m_process->state() != QProcess::NotRunning)
-        || probe_running()) {
+    const bool ours = m_process
+        && m_process->state() != QProcess::NotRunning;
+    // 非本进程拉起时按当前配置端点探测/打开;自己拉起的用启动时端点
+    if (!ours) peek_config_endpoint();
+    if (ours || probe_running()) {
         open_admin_url(QString());
         return;
     }
@@ -428,9 +607,7 @@ void McpLauncher::on_stop() {
         refresh_actions();
         return;
     }
-    m_process->terminate();
-    if (!m_process->waitForFinished(3000))
-        m_process->kill();
+    stop_process();
     m_process->deleteLater();
     m_process = nullptr;
     QMessageBox::information(m_window, trl::L("MCP 服务器"),

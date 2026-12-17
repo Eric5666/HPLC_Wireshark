@@ -1057,7 +1057,8 @@ jobs:
             exit 1
           fi
 
-  # MCP 服务器小工具:构建 + 冒烟(登录句柄/十工具/管理页/票据/黑白名单)
+  # MCP 服务器小工具:构建 + 冒烟(登录句柄/十一工具/管理页/票据/黑白名单/
+  # Host-Origin 校验/改密失效/旧哈希升级/容量上限;冒烟计数钉死,增删用例须同步)
   mcp-server-linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -1081,5 +1082,5 @@ jobs:
           python3 tools/mcp-server/tests/smoke_mcp.py \
             "$GITHUB_WORKSPACE/build/mcp-server/hplc_mcp_server" \
             "$GITHUB_WORKSPACE" | tee /tmp/mcp-smoke.log
-          grep -qE "SMOKE RESULT: [0-9]+/[0-9]+ passed" /tmp/mcp-smoke.log
+          grep -qF "SMOKE RESULT: 100/100 passed" /tmp/mcp-smoke.log
           ! grep -q "^FAIL" /tmp/mcp-smoke.log

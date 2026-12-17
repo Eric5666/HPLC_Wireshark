@@ -1,6 +1,6 @@
 /// @file server_config.h
 /// @brief MCP 服务器配置(JSON 文件 + CLI 覆盖)
-/// @details 安全口径(用户 2026-12-16 定):连接须用户名+统一密码登录;
+/// @details 安全口径:连接须用户名+统一密码登录;
 ///          黑名单默认空,白名单默认关;对外开放须 TLS,明文仅限回环绑定。
 #ifndef BPLC_MCP_SERVER_CONFIG_H
 #define BPLC_MCP_SERVER_CONFIG_H
@@ -12,10 +12,10 @@
 struct ServerConfig {
     QString listen_address = QStringLiteral("127.0.0.1");  ///< 监听地址
     quint16 port = 9477;                                   ///< 监听端口(0=系统分配)
-    QString password_hash;        ///< 连接密码的 SHA-256 十六进制(小写);空=未设密码,拒绝启动
-    QString admin_password_hash;  ///< 管理页密码 SHA-256 十六进制;空=管理页禁用
+    QString password_hash;        ///< 连接密码哈希:pbkdf2-sha256$<迭代>$<盐hex>$<哈希hex>(兼容旧 64 位 SHA-256 hex);空=未设密码,拒绝启动
+    QString admin_password_hash;  ///< 管理页密码哈希(格式同 password_hash);空=管理页禁用
     QString docs_dir;             ///< 用户自备协议文档目录(search_protocol_docs,md);空=未配置,工具返回空命中加说明(文档不随包)
-    QString admin_ticket;         ///< 一次性管理票据(主程序拉起时传;不落盘,5 分钟有效)
+    QString admin_ticket;         ///< 一次性管理票据(经环境变量/票据文件/配置传入;不落盘,5 分钟有效)
     QString config_path;          ///< 本配置来源文件(管理页改动回写;空=仅内存)
     QString tls_cert_path;        ///< TLS 证书 PEM 路径(与 tls_key_path 同时给才启用 TLS)
     QString tls_key_path;         ///< TLS 私钥 PEM 路径
@@ -28,6 +28,9 @@ struct ServerConfig {
     int session_idle_timeout_sec = 1800;      ///< MCP 会话空闲超时(秒);<=0 不超时
     int login_max_failures = 5;               ///< 同 IP 登录失败锁定阈值
     int login_lockout_sec = 60;               ///< 登录失败锁定时长(秒)
+    qint64 max_capture_bytes = 512LL * 1024 * 1024;  ///< open_capture 单文件大小上限(字节)
+    int max_connections = 128;                ///< 同时连接数上限
+    int max_sessions = 256;                   ///< MCP 会话数上限
 
     bool tls_enabled() const {
         return !tls_cert_path.isEmpty() && !tls_key_path.isEmpty();
@@ -50,10 +53,19 @@ bool load_server_config(const QString& path, ServerConfig& cfg, QString& error);
 bool save_server_config(const QString& path, const ServerConfig& cfg,
                         QString& error);
 
-/// @brief 明文密码 → SHA-256 十六进制(小写),与配置 password_hash 同口径
+/// @brief 明文密码 → 带盐哈希串 pbkdf2-sha256$<迭代>$<盐hex>$<哈希hex>
+/// @details PBKDF2-HMAC-SHA256,随机 16 字节盐;每次调用结果不同,
+///          不可拿两次返回值互比,校验须用 password_matches。
 QString password_hash_of(const QString& password);
 
-/// @brief 定长比较两个十六进制哈希(避免逐字早退泄露匹配长度)
+/// @brief 校验明文密码与已存哈希串(新 pbkdf2-sha256 格式与旧 64 位
+///        SHA-256 十六进制均可,定长比较;格式非法/为空返回 false)
+bool password_matches(const QString& password, const QString& stored);
+
+/// @brief 已存哈希是否为旧格式(64 位 SHA-256 十六进制,大小写不敏感)
+bool password_hash_is_legacy(const QString& stored);
+
+/// @brief 定长比较两个等长字符串(避免逐字早退泄露匹配长度)
 bool hash_equals(const QString& a, const QString& b);
 
 #endif  // BPLC_MCP_SERVER_CONFIG_H

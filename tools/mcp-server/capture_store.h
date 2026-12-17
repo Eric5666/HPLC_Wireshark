@@ -3,7 +3,8 @@
 /// @details 解析链与主程序一致:ReaderWorker 文件回放切帧 → DROP 帧绕过
 ///          解析器合成拒收行 → 四协议解析器之一逐帧解析 → 条目构建
 ///          (序号/时间/Delta/搜索文本,复刻 EntryBuilder 口径)。
-///          同一路径+协议的解析结果跨句柄共享(refcount),条目驻内存。
+///          同一路径+协议+文件 mtime+大小的解析结果跨句柄共享
+///          (refcount),文件变更后不命中旧缓存;条目驻内存。
 #ifndef BPLC_MCP_CAPTURE_STORE_H
 #define BPLC_MCP_CAPTURE_STORE_H
 
@@ -18,6 +19,8 @@
 /// @brief 一份已解析抓包(共享只读;条目驻内存,v1 不落盘)
 struct ParsedCapture {
     QString path;                    ///< 规范化绝对路径
+    qint64 file_size = 0;            ///< 解析前文件大小(字节,缓存键)
+    qint64 file_mtime_ms = 0;        ///< 解析前文件 mtime(epoch ms,缓存键)
     ProtocolVariant protocol = ProtocolVariant::GW_2026;
     QString protocol_name;           ///< GW_2022/GW_2026/NW_2021/NW_2026
     QVector<PacketEntry> entries;    ///< 全部帧条目(index 从 1 起,与主界面行号一致)
@@ -41,16 +44,18 @@ std::shared_ptr<const ParsedCapture> parse_capture_file(
 /// @details 弱引用缓存:最后一个句柄释放后条目内存随之回收,下次打开重解析。
 class CaptureCache {
 public:
-    /// @brief 取已缓存的解析结果(无则空)
+    /// @brief 取已缓存的解析结果(路径+协议+mtime+大小全合才命中,无则空)
     std::shared_ptr<const ParsedCapture> find(const QString& canonical_path,
-                                              ProtocolVariant protocol);
+                                              ProtocolVariant protocol,
+                                              qint64 file_mtime_ms,
+                                              qint64 file_size);
     /// @brief 放入缓存(同键已有存活条目时保留先到者并返回它)
     std::shared_ptr<const ParsedCapture> insert(
         std::shared_ptr<const ParsedCapture> capture);
 
 private:
     QMutex m_mutex;
-    QHash<QString, std::weak_ptr<const ParsedCapture>> m_cache;  ///< 键=路径+协议
+    QHash<QString, std::weak_ptr<const ParsedCapture>> m_cache;  ///< 键=路径+协议+mtime+大小
 };
 
 #endif  // BPLC_MCP_CAPTURE_STORE_H

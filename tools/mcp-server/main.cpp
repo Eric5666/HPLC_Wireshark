@@ -15,6 +15,7 @@
 #include <QCommandLineParser>
 #include <QCoreApplication>
 #include <QDir>
+#include <QFile>
 #include <cstdio>
 #include <csignal>
 #ifndef Q_OS_WIN
@@ -35,6 +36,46 @@ void on_signal(int) {
 #else
 void on_signal(int) { QCoreApplication::quit(); }
 #endif
+
+/// @brief 从环境变量取一次性管理票据(避免票据出现在进程命令行中)
+/// @details 优先 HPLC_MCP_ADMIN_TICKET_FILE 指向的票据文件(预期权限
+///          0600,读后即删,无论读成与否都尝试删除);文件缺失/为空时
+///          再看 HPLC_MCP_ADMIN_TICKET。两者皆无返回空串。
+QString admin_ticket_from_environment() {
+    const QString ticket_file =
+        qEnvironmentVariable("HPLC_MCP_ADMIN_TICKET_FILE");
+    if (!ticket_file.isEmpty()) {
+        QString ticket;
+        QFile f(ticket_file);
+        if (f.open(QIODevice::ReadOnly)) {
+#ifndef Q_OS_WIN
+            const QFileDevice::Permissions perms = f.permissions();
+            if (perms & (QFileDevice::ReadGroup | QFileDevice::WriteGroup
+                         | QFileDevice::ExeGroup | QFileDevice::ReadOther
+                         | QFileDevice::WriteOther | QFileDevice::ExeOther)) {
+                std::fprintf(stderr,
+                             "warning: admin ticket file %s is accessible "
+                             "by group/other (expected 0600)\n",
+                             qPrintable(ticket_file));
+            }
+#endif
+            ticket = QString::fromUtf8(f.readAll()).trimmed();
+            f.close();
+        } else {
+            std::fprintf(stderr, "warning: cannot read admin ticket file "
+                                 "%s: %s\n",
+                         qPrintable(ticket_file),
+                         qPrintable(f.errorString()));
+        }
+        if (!QFile::remove(ticket_file)) {
+            std::fprintf(stderr,
+                         "warning: cannot delete admin ticket file %s\n",
+                         qPrintable(ticket_file));
+        }
+        if (!ticket.isEmpty()) return ticket;
+    }
+    return qEnvironmentVariable("HPLC_MCP_ADMIN_TICKET").trimmed();
+}
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -67,14 +108,16 @@ int main(int argc, char* argv[]) {
         QStringLiteral("password"));
     const QCommandLineOption opt_hash_password(
         QStringLiteral("hash-password"),
-        QStringLiteral("Print SHA-256 hash of the given password and exit."),
+        QStringLiteral("Print salted PBKDF2-HMAC-SHA256 hash "
+                       "(pbkdf2-sha256$iterations$salt$hash) of the given "
+                       "password and exit."),
         QStringLiteral("password"));
     const QCommandLineOption opt_tls_cert(
         QStringLiteral("tls-cert"),
         QStringLiteral("TLS certificate PEM path."), QStringLiteral("path"));
     const QCommandLineOption opt_tls_key(
         QStringLiteral("tls-key"),
-        QStringLiteral("TLS private key PEM path (RSA)."),
+        QStringLiteral("TLS private key PEM path (RSA or EC)."),
         QStringLiteral("path"));
     const QCommandLineOption opt_allow_dir(
         QStringLiteral("allow-dir"),
@@ -87,8 +130,12 @@ int main(int argc, char* argv[]) {
         QStringLiteral("password"));
     const QCommandLineOption opt_admin_ticket(
         QStringLiteral("admin-ticket"),
-        QStringLiteral("One-time admin ticket for /admin?ticket=... "
-                       "(single use, 5 minutes; used by the main program)."),
+        QStringLiteral("Deprecated: one-time admin ticket for "
+                       "/admin?ticket=... (single use, 5 minutes). "
+                       "Command-line values are visible in the process "
+                       "list; prefer the HPLC_MCP_ADMIN_TICKET_FILE "
+                       "environment variable (0600 file, deleted after "
+                       "reading) or HPLC_MCP_ADMIN_TICKET."),
         QStringLiteral("ticket"));
     const QCommandLineOption opt_docs_dir(
         QStringLiteral("docs-dir"),
@@ -139,6 +186,10 @@ int main(int argc, char* argv[]) {
         }
         cfg.port = quint16(port);
     }
+    // 一次性管理票据优先级:--admin-ticket(已弃用,下行覆盖)>
+    // HPLC_MCP_ADMIN_TICKET_FILE > HPLC_MCP_ADMIN_TICKET > 配置 admin_ticket
+    const QString env_ticket = admin_ticket_from_environment();
+    if (!env_ticket.isEmpty()) cfg.admin_ticket = env_ticket;
     if (parser.isSet(opt_password))
         cfg.password_hash = password_hash_of(parser.value(opt_password));
     if (parser.isSet(opt_tls_cert)) cfg.tls_cert_path = parser.value(opt_tls_cert);

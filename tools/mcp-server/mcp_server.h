@@ -1,6 +1,6 @@
 /// @file mcp_server.h
 /// @brief MCP Streamable HTTP 服务器(手写 HTTP/1.1 于 QTcpServer/QSslSocket)
-/// @details 形态(用户 2026-12-16 定):独立小工具即 MCP 服务器;连接须
+/// @details 形态:独立小工具即 MCP 服务器;连接须
 ///          用户名+统一密码登录(login 工具),每登录者一个隔离句柄实例
 ///          (MCP 会话),多用户并发互不影响;工具全部只读。
 ///          管理网页见 /admin(第二期);黑白名单/密码可经管理页维护并回写配置。
@@ -31,6 +31,7 @@ struct McpSession {
     QString ip;                                   ///< 对端 IP
     QString username;                             ///< 登录用户名(未登录为空)
     bool logged_in = false;
+    quint64 generation = 0;   ///< 登录代次:login/logout/换用户时递增,异步完成据此判废
     std::shared_ptr<const ParsedCapture> capture; ///< 本句柄当前打开的抓包
     qint64 created_ms = 0;
     qint64 last_active_ms = 0;
@@ -61,7 +62,16 @@ private:
     void handle_request(Connection& conn, const QString& method,
                         const QString& path, const QString& query,
                         const QHash<QString, QString>& headers,
-                        const QByteArray& body);
+                        const QByteArray& body,
+                        const QString& http_version);
+    /// @brief DNS rebinding 防护:/mcp 与 /admin* 的 Host/Origin 校验
+    ///        (回环监听只认回环 Host/Origin 且端口须合监听端口;
+    ///        非回环要求 Origin 与 Host 同主机同端口;HTTP/1.1 缺
+    ///        Host 拒绝,HTTP/1.0 放行缺失)。check_referer 时
+    ///        Referer 存在亦须同口径(管理页写请求)。
+    bool host_origin_ok(const QHash<QString, QString>& headers,
+                        const QString& http_version,
+                        bool check_referer) const;
     void send_response(QTcpSocket* socket, int status,
                        const QByteArray& body,
                        const QString& session_id = QString(),
@@ -146,11 +156,16 @@ private:
     QTcpServer* m_tcp = nullptr;   ///< 明文或 TLS 监听(子类在 cpp 内)
     QHash<QTcpSocket*, std::shared_ptr<Connection>> m_conns;
     QHash<QString, std::shared_ptr<McpSession>> m_sessions;
-    struct LoginFail { int count = 0; qint64 locked_until_ms = 0; };
+    struct LoginFail { int count = 0; qint64 locked_until_ms = 0; qint64 last_fail_ms = 0; };
     QHash<QString, LoginFail> m_login_fails;   ///< 按 IP 的登录失败限流
     struct AdminSession { qint64 created_ms = 0; qint64 last_active_ms = 0; QString ip; };
     QHash<QString, AdminSession> m_admin_sessions;  ///< 管理 cookie token → 会话
-    QHash<QString, LoginFail> m_admin_login_fails;  ///< 管理登录限流(按 IP)
+    QHash<QString, LoginFail> m_admin_login_fails;  ///< 管理登录限流(按 IP,票据尝试共用)
+    /// @brief 限流判定:锁定未到期返回 true;锁定到期或距上次失败超过
+    ///        锁定窗口则计数衰减清零后返回 false
+    bool login_fail_locked(LoginFail& fail, qint64 now_ms);
+    /// @brief 记一次登录失败:达阈值锁定 login_lockout_sec
+    void note_login_failure(LoginFail& fail, qint64 now_ms);
     qint64 m_admin_ticket_expiry_ms = 0;  ///< 一次性票据过期时刻(启动+5 分钟)
     CaptureCache m_cache;
     QTimer m_sweep_timer;
