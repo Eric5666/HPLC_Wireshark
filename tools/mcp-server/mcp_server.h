@@ -195,6 +195,7 @@ private:
     void note_login_failure(LoginFail& fail, qint64 now_ms);
     qint64 m_admin_ticket_expiry_ms = 0;  ///< 一次性票据过期时刻(启动+5 分钟)
     CaptureCache m_cache;
+    QString m_spill_dir;   ///< 已解析的溢出目录(start 时备好;关落盘为空)
     /// @brief 全局共享解析内存预算(并发解析+驻留抓包合计,见配置
     ///        max_total_capture_memory_bytes);构造时按配置定额
     std::shared_ptr<CaptureMemoryBudget> m_memory_budget

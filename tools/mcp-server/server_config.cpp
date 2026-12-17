@@ -241,6 +241,12 @@ bool load_server_config(const QString& path, ServerConfig& cfg, QString& error) 
         cfg.max_total_capture_memory_bytes
             = o.value(QStringLiteral("max_total_capture_memory_bytes"))
                   .toInteger();
+    if (o.contains(QStringLiteral("spill_to_disk")))
+        cfg.spill_to_disk = o.value(QStringLiteral("spill_to_disk")).toBool();
+    if (o.contains(QStringLiteral("spill_dir")))
+        cfg.spill_dir = o.value(QStringLiteral("spill_dir")).toString();
+    if (o.contains(QStringLiteral("max_spill_bytes")))
+        cfg.max_spill_bytes = o.value(QStringLiteral("max_spill_bytes")).toInteger();
     if (o.contains(QStringLiteral("max_connections")))
         cfg.max_connections = o.value(QStringLiteral("max_connections")).toInt();
     if (o.contains(QStringLiteral("max_sessions")))
@@ -292,6 +298,9 @@ bool save_server_config(const QString& path, const ServerConfig& cfg,
         = cfg.max_capture_memory_bytes;
     o[QStringLiteral("max_total_capture_memory_bytes")]
         = cfg.max_total_capture_memory_bytes;
+    o[QStringLiteral("spill_to_disk")] = cfg.spill_to_disk;
+    o[QStringLiteral("spill_dir")] = cfg.spill_dir;
+    o[QStringLiteral("max_spill_bytes")] = cfg.max_spill_bytes;
     o[QStringLiteral("max_connections")] = cfg.max_connections;
     o[QStringLiteral("max_sessions")] = cfg.max_sessions;
     o[QStringLiteral("unauth_session_idle_timeout_sec")]

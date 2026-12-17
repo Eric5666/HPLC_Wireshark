@@ -234,6 +234,20 @@ def main():
             frame[3:7] = ntb.to_bytes(4, "little")
             out.write(frame)
 
+    # Big capture: 600 copies (crosses two 256-frame spill blocks),
+    # NTB stepped forward, skipping values whose bytes would collide
+    # with the envelope sentinel bytes.
+    spill_big = os.path.join(capture_dir, "spill_big_nw.bin")
+    with open(spill_big, "wb") as out:
+        ntb = base_ntb
+        for _ in range(600):
+            while any(b in (0x3C, 0x3D, 0x3E)
+                      for b in ntb.to_bytes(4, "little")):
+                ntb = (ntb + 1) & 0xFFFFFFFF
+            frame[3:7] = ntb.to_bytes(4, "little")
+            out.write(frame)
+            ntb = (ntb + 1600000) & 0xFFFFFFFF  # 0.064 s at 25 MHz
+
     base_config = {
         "listen_address": "127.0.0.1",
         "port": 19477,
@@ -1118,6 +1132,144 @@ def main():
         check("max_total_capture_memory_bytes budget rejects open",
               result.get("isError") is True
               and "max_total_capture_memory_bytes" in json.dumps(out),
+              str(out)[:200])
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+        os.unlink(cfg_path)
+
+    # Spill-to-disk vs all-memory: identical tool output. The spill
+    # server gets an explicit spill_dir with a planted stale file
+    # (dead owner pid) that startup cleanup must remove.
+    # Frames carry no absolute time, so epoch_ms anchors at parse
+    # time and legitimately differs between the two parses; zero
+    # timestamp fields before comparing, everything else must be
+    # byte-identical between spill and all-memory modes.
+    def normalize_epochs(obj):
+        if isinstance(obj, dict):
+            return {k: (0 if k.endswith("epoch_ms")
+                        or k == "last_seen_ms"
+                        else normalize_epochs(v))
+                    for k, v in obj.items()}
+        if isinstance(obj, list):
+            return [normalize_epochs(v) for v in obj]
+        return obj
+
+    spill_dir = tempfile.mkdtemp(prefix="mcp-smoke-spill-")
+    stale = os.path.join(spill_dir, "spill-2147483646-dead.spill")
+    with open(stale, "wb") as f:
+        f.write(b"stale")
+    cfg17 = dict(base_config, port=19494, spill_to_disk=True,
+                 spill_dir=spill_dir)
+    proc, cfg_path = start_server(binary, cfg17)
+    spill_trees = []
+    spill_open = {}
+    spill_rest = {}
+    try:
+        check("stale spill file cleaned at startup",
+              not os.path.exists(stale))
+        c = Client(19494)
+        c.initialize()
+        c.call("login", {"username": "spill", "password": PASSWORD})
+        _, result, spill_open = c.call("open_capture", {
+            "path": spill_big, "protocol": "NW_2026"})
+        spill_files = [os.path.join(spill_dir, n)
+                       for n in os.listdir(spill_dir)]
+        check("spill file exists while capture open, size matches",
+              result.get("isError") is False
+              and spill_open.get("frame_count") == 600
+              and spill_open.get("spill_bytes", 0) > 0
+              and len(spill_files) == 1
+              and os.path.getsize(spill_files[0])
+              == spill_open.get("spill_bytes")
+              and (os.name == "nt"
+                   or oct(os.stat(spill_files[0]).st_mode)[-3:] == "600"),
+              str(spill_open)[:200])
+        for i in range(1, 601):
+            _, _, tree = c.call("get_frame_tree", {"index": i})
+            spill_trees.append(json.dumps(
+                normalize_epochs(tree), sort_keys=True).encode())
+        _, _, spill_rest["summary"] = c.call("capture_summary")
+        _, _, spill_rest["query"] = c.call(
+            "query_frames", {"filter": "sof", "limit": 1000})
+        _, _, spill_rest["topology"] = c.call("get_topology")
+        _, _, spill_rest["anomalies"] = c.call(
+            "list_anomalies", {"limit": 1000})
+        _, _, spill_rest["analyze"] = c.call("analyze_capture")
+        c.call("logout")
+        deadline = time.time() + 5
+        while time.time() < deadline and os.listdir(spill_dir):
+            time.sleep(0.1)
+        check("spill file removed after logout releases capture",
+              os.listdir(spill_dir) == [],
+              str(os.listdir(spill_dir)))
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+        os.unlink(cfg_path)
+
+    cfg18 = dict(base_config, port=19495, spill_to_disk=False)
+    proc, cfg_path = start_server(binary, cfg18)
+    try:
+        c = Client(19495)
+        c.initialize()
+        c.call("login", {"username": "mem", "password": PASSWORD})
+        _, result, mem_open = c.call("open_capture", {
+            "path": spill_big, "protocol": "NW_2026"})
+        mem_trees = []
+        for i in range(1, 601):
+            _, _, tree = c.call("get_frame_tree", {"index": i})
+            mem_trees.append(json.dumps(
+                normalize_epochs(tree), sort_keys=True).encode())
+        check("spill vs no-spill get_frame_tree identical all 600 frames",
+              result.get("isError") is False
+              and mem_open.get("spill_bytes") == 0
+              and spill_trees == mem_trees)
+        mem_rest = {}
+        _, _, mem_rest["summary"] = c.call("capture_summary")
+        _, _, mem_rest["query"] = c.call(
+            "query_frames", {"filter": "sof", "limit": 1000})
+        _, _, mem_rest["topology"] = c.call("get_topology")
+        _, _, mem_rest["anomalies"] = c.call(
+            "list_anomalies", {"limit": 1000})
+        _, _, mem_rest["analyze"] = c.call("analyze_capture")
+        # estimated_memory_bytes/spill_bytes legitimately differ by mode
+        for rest in (spill_rest, mem_rest):
+            rest["summary"].pop("estimated_memory_bytes", None)
+            rest["summary"].pop("spill_bytes", None)
+        check("spill vs no-spill summary/query/topology/anomalies/"
+              "analyze identical",
+              normalize_epochs(spill_rest) == normalize_epochs(mem_rest))
+        check("spill index estimate far below all-memory estimate",
+              0 < spill_open.get("estimated_memory_bytes", 0)
+              < mem_open.get("estimated_memory_bytes", 0) // 4,
+              f"spill={spill_open.get('estimated_memory_bytes')} "
+              f"mem={mem_open.get('estimated_memory_bytes')}")
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+        os.unlink(cfg_path)
+
+    # Spill quota: tiny max_spill_bytes rejects the open; the server
+    # creates a missing spill_dir with owner-only permissions.
+    quota_spill_dir = os.path.join(capture_dir, "quota-spill")
+    cfg19 = dict(base_config, port=19496, spill_to_disk=True,
+                 spill_dir=quota_spill_dir, max_spill_bytes=1024)
+    proc, cfg_path = start_server(binary, cfg19)
+    try:
+        check("spill_dir created owner-only",
+              os.path.isdir(quota_spill_dir)
+              and (os.name == "nt"
+                   or oct(os.stat(quota_spill_dir).st_mode)[-3:] == "700"))
+        c = Client(19496)
+        c.initialize()
+        c.call("login", {"username": "quota", "password": PASSWORD})
+        _, result, out = c.call("open_capture", {
+            "path": multi, "protocol": "NW_2026"})
+        check("max_spill_bytes quota rejects open_capture",
+              result.get("isError") is True
+              and "max_spill_bytes" in json.dumps(out)
+              and os.listdir(quota_spill_dir) == [],
               str(out)[:200])
     finally:
         proc.terminate()

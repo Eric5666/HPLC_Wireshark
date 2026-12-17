@@ -11,9 +11,8 @@
 
 #include "admin_page.h"
 
-#include "common/msdu_crc_state.h"   // frame_crc_red 整行标红唯一判据
+// frame_crc_red 标红判据在解析期算入帧索引(capture_store),工具扫描只读索引
 #include "packet_filter.h"           // 显示过滤引擎(与 UI 共用)
-#include "topo_input.h"              // 帧 → 拓扑回放输入(纯 QtCore)
 #include "topo_state.h"              // 拓扑状态模型(纯 QtCore,无 QtSql)
 
 #include <QCoreApplication>
@@ -77,30 +76,31 @@ QString protocol_name_of(quint8 entry_protocol) {
     }
 }
 
-/// @brief 帧摘要文本(与列表 Info 口径接近:拒收行出原因,其余出 MSDU/信标摘要)
-QString frame_summary(const PacketEntry& e) {
-    if (!e.accepted) return e.reason;
-    if (!e.msdu.summary.isEmpty()) return e.msdu.summary;
-    if (!e.beacon.summary.isEmpty()) return e.beacon.summary;
-    return e.mpdu.frame_type_name();
+/// @brief 帧型名(与 MpduInfo::frame_type_name 同口径,索引扫描用)
+QString frame_type_name_of(quint8 frame_type) {
+    MpduInfo mpdu;
+    mpdu.frame_type = frame_type;
+    return mpdu.frame_type_name();
 }
 
-QJsonObject frame_row_json(const PacketEntry& e) {
+/// @brief 帧行 JSON(只读紧凑索引,落盘/全内存两模式输出一致);
+///        index 为 1 起帧序号
+QJsonObject frame_row_json(const FrameIndex& ix, int index) {
     QJsonObject row;
-    row[QStringLiteral("index")] = e.index;
-    row[QStringLiteral("epoch_ms")] = double(e.epoch_ms);
-    row[QStringLiteral("delta_us")] = double(e.delta_us);
-    row[QStringLiteral("protocol")] = protocol_name_of(e.protocol);
-    row[QStringLiteral("frame_type")] = e.mpdu.frame_type_name();
-    row[QStringLiteral("summary")] = frame_summary(e);
-    row[QStringLiteral("accepted")] = e.accepted;
-    if (!e.accepted) row[QStringLiteral("reason")] = e.reason;
-    row[QStringLiteral("red")] = frame_crc_red(e);
-    row[QStringLiteral("src_tei")] = int(e.mpdu.src_tei);
-    row[QStringLiteral("dst_tei")] = int(e.mpdu.dst_tei);
-    row[QStringLiteral("net_id")] = double(e.mpdu.net_id);
-    row[QStringLiteral("length")] = e.raw_bytes.size();
-    row[QStringLiteral("is_rf")] = e.meta.is_rf;
+    row[QStringLiteral("index")] = index;
+    row[QStringLiteral("epoch_ms")] = double(ix.epoch_ms);
+    row[QStringLiteral("delta_us")] = double(ix.delta_us);
+    row[QStringLiteral("protocol")] = protocol_name_of(ix.protocol);
+    row[QStringLiteral("frame_type")] = frame_type_name_of(ix.frame_type);
+    row[QStringLiteral("summary")] = ix.summary;
+    row[QStringLiteral("accepted")] = ix.accepted;
+    if (!ix.accepted) row[QStringLiteral("reason")] = ix.summary;
+    row[QStringLiteral("red")] = ix.red;
+    row[QStringLiteral("src_tei")] = int(ix.src_tei);
+    row[QStringLiteral("dst_tei")] = int(ix.dst_tei);
+    row[QStringLiteral("net_id")] = double(ix.net_id);
+    row[QStringLiteral("length")] = ix.length;
+    row[QStringLiteral("is_rf")] = ix.is_rf;
     return row;
 }
 
@@ -147,25 +147,26 @@ QJsonObject count_map_json(const QHash<QString, int>& counts) {
 QJsonObject capture_stats_json(const ParsedCapture& capture) {
     int accepted = 0, red = 0, msdu_present = 0;
     QHash<QString, int> frame_types, protocols, reject_reasons;
-    for (const PacketEntry& e : capture.entries) {
-        if (e.accepted) {
+    for (const FrameIndex& ix : capture.index) {
+        if (ix.accepted) {
             ++accepted;
-            frame_types[e.mpdu.frame_type_name()]++;
-            protocols[protocol_name_of(e.protocol)]++;
-            if (e.msdu.present) ++msdu_present;
+            frame_types[frame_type_name_of(ix.frame_type)]++;
+            protocols[protocol_name_of(ix.protocol)]++;
+            if (ix.msdu_present) ++msdu_present;
         } else {
-            reject_reasons[e.reason]++;
+            reject_reasons[ix.summary]++;  // 拒收行 summary 即拒收原因
         }
-        if (frame_crc_red(e)) ++red;
+        if (ix.red) ++red;
     }
     QJsonObject obj;
     obj[QStringLiteral("path")] = capture.path;
     obj[QStringLiteral("protocol")] = capture.protocol_name;
-    obj[QStringLiteral("frame_count")] = capture.entries.size();
+    obj[QStringLiteral("frame_count")] = capture.frame_count();
     obj[QStringLiteral("estimated_memory_bytes")]
         = double(capture.estimated_memory_bytes);
+    obj[QStringLiteral("spill_bytes")] = double(capture.spill_bytes);
     obj[QStringLiteral("accepted")] = accepted;
-    obj[QStringLiteral("rejected")] = capture.entries.size() - accepted;
+    obj[QStringLiteral("rejected")] = capture.frame_count() - accepted;
     obj[QStringLiteral("red_frames")] = red;
     obj[QStringLiteral("msdu_present")] = msdu_present;
     obj[QStringLiteral("first_epoch_ms")] = double(capture.first_epoch_ms);
@@ -202,62 +203,15 @@ bool first_severe_node(const QVector<MsduFieldNode>& tree, QString& name,
     return false;
 }
 
-/// @brief 逐帧拓扑回放(复刻 TopoReplayWorker::apply_frame 的内存段,
-///        去掉 SQLite 持久化):事件 apply + 信道信息 + 介质/双模/重启采样。
-///        TEI-MAC 学习只来自解析器已编码的 TopoEvent,不新增学习点。
-void replay_topology(const ParsedCapture& capture,
-                     QHash<quint32, TopoState>& states) {
-    for (const PacketEntry& e : capture.entries) {
-        // 与主程序 EntryBuilder::build 同口径:net_id!=0 即送拓扑,
-        // 拒收帧不跳过(其媒介/双模采样同样计入)
-        const TopoFrameInput f = make_topo_frame_input(e);
-        if (f.net_id == 0) continue;
-        for (const TopoEvent& ev : f.events) {
-            if (ev.kind == TopoEventKind::Other || ev.nid == 0) continue;
-            TopoState& ts = states[ev.nid];
-            if (ts.nid == 0) ts.nid = ev.nid;
-            ts.apply(ev);
-        }
-        if (f.has_channel_info) {
-            auto it = states.find(f.net_id);
-            if (it != states.end())
-                it->apply_channel_info(f.reporter_tei, f.channel_event);
-        }
-        if (f.msdu_present)
-            ensure_restart_sample_state(states, f.net_id, f.restart_count);
-        auto it = states.find(f.net_id);
-        if (it == states.end()) continue;
-        TopoState& ts = it.value();
-        if (ts.nid == 0) ts.nid = f.net_id;
-        const quint16 tei = f.frame_src_tei ? f.frame_src_tei : f.frame_dst_tei;
-        ts.note_frame_medium(tei, f.is_rf);
-        ts.note_rf_capable(f.frame_src_tei, f.is_rf);
-        if (f.msdu_present) {
-            ts.note_restart_count(f.msdu_src_tei, f.is_rf, f.restart_count,
-                                  f.epoch_ms, f.frame_index);
-            ts.note_restart_origin(f.net_id, f.msdu_src_tei, f.msdu_src_mac,
-                                   f.restart_count, f.epoch_ms,
-                                   f.frame_index, f.is_rf, true, f.frame_kind);
-        }
-        if (f.msdu_src_mac) {
-            auto pit = ts.pending.find(f.msdu_src_mac);
-            if (pit != ts.pending.end() && !pit.value().is_rf_known) {
-                pit.value().is_rf = f.is_rf;
-                pit.value().is_rf_known = true;
-            }
-        }
-    }
-}
-
 /// ---- analyze_capture 三段分析(统计/冲突推断/路径追踪) ----
 /// 口径:成功=accepted 且未标红(frame_crc_red 唯一判据);广播帧=
 /// 信标帧,或目的 TEI=广播(0xFFF),或 SOF 广播标志,或 MSDU 发送类型
 /// 非单播(1 全网/2 本地/3 代理广播)。冲突段全为推断,非实测。
-bool is_broadcast_frame(const PacketEntry& e) {
-    return e.accepted
-        && (e.mpdu.frame_type == 0 || e.mpdu.dst_tei == kTeiBroadcast
-            || e.mpdu.bc_flag
-            || (e.msdu.present && e.msdu.msdu_send_type > 0));
+bool is_broadcast_frame(const FrameIndex& ix) {
+    return ix.accepted
+        && (ix.frame_type == 0 || ix.dst_tei == kTeiBroadcast
+            || ix.bc_flag
+            || (ix.msdu_present && ix.msdu_send_type > 0));
 }
 
 double rate_of(int ok, int total) {
@@ -318,22 +272,22 @@ QHash<int, BucketAgg> bucketize(const ParsedCapture& capture,
     QHash<int, BucketAgg> buckets;
     const qint64 origin = capture.first_epoch_ms;
     const qint64 width = qint64(bucket_seconds) * 1000;
-    for (const PacketEntry& e : capture.entries) {
-        const int b = width > 0 && e.epoch_ms >= origin
-            ? int((e.epoch_ms - origin) / width) : 0;
+    for (int i = 0; i < capture.index.size(); ++i) {
+        const FrameIndex& ix = capture.index[i];
+        const int b = width > 0 && ix.epoch_ms >= origin
+            ? int((ix.epoch_ms - origin) / width) : 0;
         BucketAgg& agg = buckets[b];
         ++agg.frames;
-        const bool red = frame_crc_red(e);
-        if (e.accepted) ++agg.accepted;
-        if (red) ++agg.red;
-        if (e.accepted && !red) ++agg.ok;
-        if (e.accepted && e.mpdu.frame_type == 2) {
+        if (ix.accepted) ++agg.accepted;
+        if (ix.red) ++agg.red;
+        if (ix.accepted && !ix.red) ++agg.ok;
+        if (ix.accepted && ix.frame_type == 2) {
             ++agg.ack_total;
-            if (e.mpdu.ack_rx_res != 0) ++agg.ack_fail;
+            if (ix.ack_rx_res != 0) ++agg.ack_fail;
         }
-        if (retrans_indices.contains(e.index)) ++agg.retrans;
-        if ((!e.accepted || red) && agg.evidence.size() < 20)
-            agg.evidence.append(e.index);
+        if (retrans_indices.contains(i + 1)) ++agg.retrans;
+        if ((!ix.accepted || ix.red) && agg.evidence.size() < 20)
+            agg.evidence.append(i + 1);
     }
     return buckets;
 }
@@ -344,18 +298,22 @@ QSet<int> retransmission_indices(const ParsedCapture& capture,
                                  qint64 window_ms = 10000) {
     QSet<int> out;
     QHash<QString, qint64> seen;   // 键 → 上次时刻
-    for (const PacketEntry& e : capture.entries) {
-        if (!e.accepted) continue;
-        if (e.mpdu.re_send_flag) out.insert(e.index);
-        if (!e.msdu.present) continue;
+    for (int i = 0; i < capture.index.size(); ++i) {
+        const FrameIndex& ix = capture.index[i];
+        if (!ix.accepted) continue;
+        if (ix.re_send_flag) out.insert(i + 1);
+        if (!ix.msdu_present) continue;
+        // 重传键用 MSDU 摘要原文:索引 summary 仅在 msdu_summary_present
+        // 时即 MSDU 摘要,否则 MSDU 摘要为空串(见 FrameIndex 注释)
         const QString key = QStringLiteral("%1|%2|%3|%4")
-            .arg(e.mpdu.src_tei).arg(e.msdu.msdu_seq)
-            .arg(e.msdu.msdu_src_tei).arg(e.msdu.summary);
+            .arg(ix.src_tei).arg(ix.msdu_seq)
+            .arg(ix.msdu_src_tei)
+            .arg(ix.msdu_summary_present ? ix.summary : QString());
         auto it = seen.find(key);
-        if (it != seen.end() && e.epoch_ms - it.value() <= window_ms
-            && e.epoch_ms >= it.value())
-            out.insert(e.index);
-        seen[key] = e.epoch_ms;
+        if (it != seen.end() && ix.epoch_ms - it.value() <= window_ms
+            && ix.epoch_ms >= it.value())
+            out.insert(i + 1);
+        seen[key] = ix.epoch_ms;
     }
     return out;
 }
@@ -373,22 +331,32 @@ QString msdu_fingerprint(const PacketEntry& e) {
         .arg(e.msdu.msdu_dst_tei).arg(e.msdu.msdu_seq);
 }
 
-QJsonObject hop_json(const PacketEntry& e, qint64 prev_epoch_ms) {
+/// @brief 路径一跳的轻量记录(指纹分组时从条目摘出,余下字段查索引)
+struct HopRef {
+    int index = 0;              ///< 1 起帧序号
+    qint64 epoch_ms = 0;
+    quint16 src_tei = 0;
+    quint8 route_hops_left = 0xFF;
+};
+
+QJsonObject hop_json(const ParsedCapture& capture, const HopRef& hop_ref,
+                     qint64 prev_epoch_ms) {
+    const FrameIndex& ix = capture.index[hop_ref.index - 1];
     QJsonObject hop;
-    hop[QStringLiteral("index")] = e.index;
-    hop[QStringLiteral("epoch_ms")] = double(e.epoch_ms);
+    hop[QStringLiteral("index")] = hop_ref.index;
+    hop[QStringLiteral("epoch_ms")] = double(hop_ref.epoch_ms);
     if (prev_epoch_ms >= 0)
         hop[QStringLiteral("delta_from_prev_ms")]
-            = double(e.epoch_ms - prev_epoch_ms);
-    hop[QStringLiteral("frame_type")] = e.mpdu.frame_type_name();
-    hop[QStringLiteral("src_tei")] = int(e.mpdu.src_tei);
-    hop[QStringLiteral("dst_tei")] = int(e.mpdu.dst_tei);
-    hop[QStringLiteral("orig_src_tei")] = e.msdu.msdu_src_tei;
-    hop[QStringLiteral("orig_dst_tei")] = e.msdu.msdu_dst_tei;
+            = double(hop_ref.epoch_ms - prev_epoch_ms);
+    hop[QStringLiteral("frame_type")] = frame_type_name_of(ix.frame_type);
+    hop[QStringLiteral("src_tei")] = int(ix.src_tei);
+    hop[QStringLiteral("dst_tei")] = int(ix.dst_tei);
+    hop[QStringLiteral("orig_src_tei")] = ix.msdu_src_tei;
+    hop[QStringLiteral("orig_dst_tei")] = ix.msdu_dst_tei;
     hop[QStringLiteral("route_hops_left")]
-        = e.msdu.route_hops_left == 0xFF
-              ? QJsonValue() : QJsonValue(int(e.msdu.route_hops_left));
-    hop[QStringLiteral("summary")] = frame_summary(e);
+        = ix.route_hops_left == 0xFF
+              ? QJsonValue() : QJsonValue(int(ix.route_hops_left));
+    hop[QStringLiteral("summary")] = ix.summary;
     return hop;
 }
 
@@ -492,6 +460,12 @@ void McpServer::stop() {
 }
 
 bool McpServer::start(QString& error) {
+    if (m_cfg.spill_to_disk) {
+        // 落盘目录启动即备好并清理陈旧溢出文件:目录不可用则拒绝
+        // 启动(否则每个 open_capture 都在解析中途失败,更难排查)
+        m_spill_dir = resolve_spill_dir(m_cfg.spill_dir, m_cfg.config_path);
+        if (!prepare_spill_dir(m_spill_dir, error)) return false;
+    }
     if (m_cfg.password_hash.isEmpty()) {
         error = QStringLiteral(
             "no connection password configured (set password_hash in config "
@@ -1461,7 +1435,10 @@ bool McpServer::call_tool(Connection& conn, const QJsonValue& id,
         // 不把抓包挂到新登录态上
         const CaptureLimits limits{m_cfg.max_capture_frames,
                                    m_cfg.max_capture_memory_bytes,
-                                   m_memory_budget};
+                                   m_memory_budget,
+                                   m_cfg.spill_to_disk,
+                                   m_spill_dir,
+                                   m_cfg.max_spill_bytes};
         const quint64 generation = session->generation;
         const QString username = session->username;
         const qint64 now_ms = QDateTime::currentMSecsSinceEpoch();
@@ -1821,7 +1798,7 @@ QJsonObject McpServer::tool_open_capture_done(
     qInfo().noquote() << QStringLiteral("[mcp] user=%1 open %2 (%3, %4 frames)")
                              .arg(session.username, capture->path,
                                   capture->protocol_name)
-                             .arg(capture->entries.size());
+                             .arg(capture->frame_count());
     return capture_stats_json(*capture);
 }
 
@@ -1849,18 +1826,24 @@ QJsonObject McpServer::tool_query_frames(const McpSession& session,
                              1000);
     const PacketPreparedFilter prepared
         = packet_filter::prepare_filter(filter, session.capture->mac_tei);
+    const ParsedCapture& capture = *session.capture;
+    const QVector<quint16> no_teis;
     QJsonArray rows;
     int matched = 0;
-    for (const PacketEntry& e : session.capture->entries) {
-        QVector<quint16> o_src, o_dst;
-        packet_filter::entry_orig_teis(e, o_src, o_dst);
+    for (int i = 0; i < capture.index.size(); ++i) {
+        const FrameIndex& ix = capture.index[i];
+        const auto orig = capture.orig_teis.constFind(i);
+        const QVector<quint16>& o_src
+            = orig != capture.orig_teis.constEnd() ? orig->first : no_teis;
+        const QVector<quint16>& o_dst
+            = orig != capture.orig_teis.constEnd() ? orig->second : no_teis;
         if (!packet_filter::prepared_match(
-                prepared, e.mpdu.frame_type, e.mpdu.src_tei, e.mpdu.dst_tei,
-                e.msdu.msdu_src_tei, e.msdu.msdu_dst_tei, o_src, o_dst,
-                e.search_text))
+                prepared, ix.frame_type, ix.src_tei, ix.dst_tei,
+                ix.msdu_src_tei, ix.msdu_dst_tei, o_src, o_dst,
+                ix.search_text))
             continue;
         if (matched >= offset && rows.size() < limit)
-            rows.append(frame_row_json(e));
+            rows.append(frame_row_json(ix, i + 1));
         ++matched;
     }
     QJsonObject out;
@@ -1881,14 +1864,20 @@ QJsonObject McpServer::tool_get_frame_tree(const McpSession& session,
         return QJsonObject();
     }
     const int index = args.value(QStringLiteral("index")).toInt(0);
-    const QVector<PacketEntry>& entries = session.capture->entries;
-    if (index < 1 || index > entries.size()) {
+    const ParsedCapture& capture = *session.capture;
+    if (index < 1 || index > capture.frame_count()) {
         error = QStringLiteral("frame index %1 out of range 1..%2")
-                    .arg(index).arg(entries.size());
+                    .arg(index).arg(capture.frame_count());
         return QJsonObject();
     }
-    const PacketEntry& e = entries[index - 1];
-    QJsonObject out = frame_row_json(e);
+    PacketEntry e;
+    if (!capture.entry_at(index - 1, e)) {
+        error = QStringLiteral(
+            "frame %1 could not be read back from spill storage")
+                    .arg(index);
+        return QJsonObject();
+    }
+    QJsonObject out = frame_row_json(capture.index[index - 1], index);
     QJsonObject mpdu;
     mpdu[QStringLiteral("frame_type")] = int(e.mpdu.frame_type);
     mpdu[QStringLiteral("frame_type_name")] = e.mpdu.frame_type_name();
@@ -1939,25 +1928,25 @@ QJsonObject McpServer::tool_get_context_frames(const McpSession& session,
                                "call open_capture first");
         return QJsonObject();
     }
-    const QVector<PacketEntry>& entries = session.capture->entries;
+    const ParsedCapture& capture = *session.capture;
     const int index = args.value(QStringLiteral("index")).toInt(0);
-    if (index < 1 || index > entries.size()) {
+    if (index < 1 || index > capture.frame_count()) {
         error = QStringLiteral("frame index %1 out of range 1..%2")
-                    .arg(index).arg(entries.size());
+                    .arg(index).arg(capture.frame_count());
         return QJsonObject();
     }
     const int before = qBound(0, args.value(QStringLiteral("before")).toInt(5), 500);
     const int after = qBound(0, args.value(QStringLiteral("after")).toInt(5), 500);
     const int first = qMax(1, index - before);
-    const int last = qMin(int(entries.size()), index + after);
+    const int last = qMin(capture.frame_count(), index + after);
     QJsonArray rows;
     for (int i = first; i <= last; ++i)
-        rows.append(frame_row_json(entries[i - 1]));
+        rows.append(frame_row_json(capture.index[i - 1], i));
     QJsonObject out;
     out[QStringLiteral("center_index")] = index;
     out[QStringLiteral("first_index")] = first;
     out[QStringLiteral("last_index")] = last;
-    out[QStringLiteral("frame_count")] = entries.size();
+    out[QStringLiteral("frame_count")] = capture.frame_count();
     out[QStringLiteral("rows")] = rows;
     return out;
 }
@@ -1969,8 +1958,9 @@ QJsonObject McpServer::tool_get_topology(const McpSession& session,
                                "call open_capture first");
         return QJsonObject();
     }
-    QHash<quint32, TopoState> states;
-    replay_topology(*session.capture, states);
+    // 拓扑回放在解析期增量算好并缓存在抓包对象上,不再逐帧重放
+    const auto states_ptr = session.capture->topology_states();
+    const QHash<quint32, TopoState>& states = *states_ptr;
 
     QList<quint32> nids = states.keys();
     std::sort(nids.begin(), nids.end());
@@ -2063,7 +2053,7 @@ QJsonObject McpServer::tool_get_topology(const McpSession& session,
     QJsonObject out;
     out[QStringLiteral("path")] = session.capture->path;
     out[QStringLiteral("protocol")] = session.capture->protocol_name;
-    out[QStringLiteral("frame_count")] = session.capture->entries.size();
+    out[QStringLiteral("frame_count")] = session.capture->frame_count();
     out[QStringLiteral("networks")] = networks;
     return out;
 }
@@ -2079,41 +2069,52 @@ QJsonObject McpServer::tool_list_anomalies(const McpSession& session,
     const int offset = qMax(0, args.value(QStringLiteral("offset")).toInt(0));
     const int limit = qBound(1, args.value(QStringLiteral("limit")).toInt(100),
                              1000);
+    const ParsedCapture& capture = *session.capture;
     QJsonArray rows;
     int total = 0;
-    for (const PacketEntry& e : session.capture->entries) {
-        const bool red = frame_crc_red(e);
-        QString severe_name, severe_value;
-        int severe_level = 0;
-        const bool severe
-            = first_severe_node(e.msdu.tree, severe_name, severe_value,
-                                severe_level)
-              || first_severe_node(e.beacon.tree, severe_name, severe_value,
-                                   severe_level);
-        if (e.accepted && !red && !severe) continue;
-        if (total >= offset && rows.size() < limit) {
-            QJsonArray kinds;
-            if (!e.accepted) kinds.append(QStringLiteral("rejected"));
-            if (red) kinds.append(QStringLiteral("red"));
-            if (severe) kinds.append(QStringLiteral("severity"));
-            QJsonObject row;
-            row[QStringLiteral("index")] = e.index;
-            row[QStringLiteral("kind")] = kinds.first().toString();
-            row[QStringLiteral("kinds")] = kinds;
-            row[QStringLiteral("detail")]
-                = !e.accepted ? e.reason
-                  : severe ? QStringLiteral("%1: %2 (severity %3)")
-                                 .arg(severe_name, severe_value)
-                                 .arg(severe_level)
-                           : frame_summary(e);
-            row[QStringLiteral("summary")] = frame_summary(e);
-            row[QStringLiteral("accepted")] = e.accepted;
-            row[QStringLiteral("red")] = red;
-            row[QStringLiteral("epoch_ms")] = double(e.epoch_ms);
-            row[QStringLiteral("protocol")] = protocol_name_of(e.protocol);
-            rows.append(row);
-        }
-        ++total;
+    // severity 扫描须看字段树:落盘时逐块顺序解码(for_each_entry),
+    // 标红/摘要/时刻读索引,不重算判据
+    const bool scanned = capture.for_each_entry(
+        [&](const PacketEntry& e) {
+            const FrameIndex& ix = capture.index[e.index - 1];
+            QString severe_name, severe_value;
+            int severe_level = 0;
+            const bool severe
+                = first_severe_node(e.msdu.tree, severe_name, severe_value,
+                                    severe_level)
+                  || first_severe_node(e.beacon.tree, severe_name,
+                                       severe_value, severe_level);
+            if (ix.accepted && !ix.red && !severe) return true;
+            if (total >= offset && rows.size() < limit) {
+                QJsonArray kinds;
+                if (!ix.accepted) kinds.append(QStringLiteral("rejected"));
+                if (ix.red) kinds.append(QStringLiteral("red"));
+                if (severe) kinds.append(QStringLiteral("severity"));
+                QJsonObject row;
+                row[QStringLiteral("index")] = e.index;
+                row[QStringLiteral("kind")] = kinds.first().toString();
+                row[QStringLiteral("kinds")] = kinds;
+                row[QStringLiteral("detail")]
+                    = !ix.accepted ? ix.summary
+                      : severe ? QStringLiteral("%1: %2 (severity %3)")
+                                     .arg(severe_name, severe_value)
+                                     .arg(severe_level)
+                               : ix.summary;
+                row[QStringLiteral("summary")] = ix.summary;
+                row[QStringLiteral("accepted")] = ix.accepted;
+                row[QStringLiteral("red")] = ix.red;
+                row[QStringLiteral("epoch_ms")] = double(ix.epoch_ms);
+                row[QStringLiteral("protocol")]
+                    = protocol_name_of(ix.protocol);
+                rows.append(row);
+            }
+            ++total;
+            return true;
+        });
+    if (!scanned) {
+        error = QStringLiteral(
+            "anomaly scan could not read back spill storage");
+        return QJsonObject();
     }
     QJsonObject out;
     out[QStringLiteral("total")] = total;
@@ -2132,7 +2133,7 @@ QJsonObject McpServer::tool_analyze_capture(const McpSession& session,
         return QJsonObject();
     }
     const ParsedCapture& capture = *session.capture;
-    const auto& entries = capture.entries;
+    const int frame_total = capture.frame_count();
     // sections:缺省全出;未知段名报错
     QSet<QString> sections;
     const QJsonArray want = args.value(QStringLiteral("sections")).toArray();
@@ -2162,7 +2163,7 @@ QJsonObject McpServer::tool_analyze_capture(const McpSession& session,
     QJsonObject out;
     out[QStringLiteral("capture_path")] = capture.path;
     out[QStringLiteral("protocol")] = capture.protocol_name;
-    out[QStringLiteral("frame_count")] = entries.size();
+    out[QStringLiteral("frame_count")] = frame_total;
 
     // ---------- statistics ----------
     if (sections.contains(QStringLiteral("statistics"))) {
@@ -2175,43 +2176,44 @@ QJsonObject McpServer::tool_analyze_capture(const McpSession& session,
         QVector<qint64> bc_epochs, beacon_epochs;
         QVector<int> bc_indices, beacon_indices;
         QHash<int, int> bc_send_types;
-        for (const PacketEntry& e : entries) {
-            const bool is_red = frame_crc_red(e);
-            const bool good = e.accepted && !is_red;
-            if (e.accepted) ++accepted;
-            if (is_red) ++red;
+        for (int i = 0; i < capture.index.size(); ++i) {
+            const FrameIndex& ix = capture.index[i];
+            const bool good = ix.accepted && !ix.red;
+            if (ix.accepted) ++accepted;
+            if (ix.red) ++red;
             if (good) ++ok;
-            Agg& t = by_type[e.accepted ? e.mpdu.frame_type_name()
-                                        : QStringLiteral("REJECTED")];
-            ++t.frames; t.ok += good; t.red += is_red;
-            t.rejected += !e.accepted;
-            if (e.mpdu.src_tei != 0) {
-                Agg& s = by_tei[int(e.mpdu.src_tei)];
-                ++s.frames; s.ok += good; s.red += is_red;
-                s.rejected += !e.accepted;
+            Agg& t = by_type[ix.accepted
+                                 ? frame_type_name_of(ix.frame_type)
+                                 : QStringLiteral("REJECTED")];
+            ++t.frames; t.ok += good; t.red += ix.red;
+            t.rejected += !ix.accepted;
+            if (ix.src_tei != 0) {
+                Agg& s = by_tei[int(ix.src_tei)];
+                ++s.frames; s.ok += good; s.red += ix.red;
+                s.rejected += !ix.accepted;
             }
-            if (e.accepted && e.mpdu.frame_type == 2) {
+            if (ix.accepted && ix.frame_type == 2) {
                 ++ack_total;
-                ack_rx_res[int(e.mpdu.ack_rx_res)]++;
-                if (e.mpdu.ack_rx_res != 0) ++ack_fail;
+                ack_rx_res[int(ix.ack_rx_res)]++;
+                if (ix.ack_rx_res != 0) ++ack_fail;
             }
-            if (is_broadcast_frame(e)) {
-                bc_epochs.append(e.epoch_ms);
-                bc_indices.append(e.index);
-                if (e.msdu.present && e.msdu.msdu_send_type > 0)
-                    bc_send_types[e.msdu.msdu_send_type]++;
-                if (e.mpdu.frame_type == 0) {
-                    beacon_epochs.append(e.epoch_ms);
-                    beacon_indices.append(e.index);
+            if (is_broadcast_frame(ix)) {
+                bc_epochs.append(ix.epoch_ms);
+                bc_indices.append(i + 1);
+                if (ix.msdu_present && ix.msdu_send_type > 0)
+                    bc_send_types[ix.msdu_send_type]++;
+                if (ix.frame_type == 0) {
+                    beacon_epochs.append(ix.epoch_ms);
+                    beacon_indices.append(i + 1);
                 }
             }
         }
         QJsonObject stats;
-        stats[QStringLiteral("frames")] = entries.size();
+        stats[QStringLiteral("frames")] = frame_total;
         stats[QStringLiteral("accepted")] = accepted;
-        stats[QStringLiteral("rejected")] = entries.size() - accepted;
+        stats[QStringLiteral("rejected")] = frame_total - accepted;
         stats[QStringLiteral("red_frames")] = red;
-        stats[QStringLiteral("success_rate")] = rate_of(ok, entries.size());
+        stats[QStringLiteral("success_rate")] = rate_of(ok, frame_total);
         stats[QStringLiteral("success_definition")] = QStringLiteral(
             "accepted and not red (frame_crc_red)");
         QJsonObject types;
@@ -2263,9 +2265,9 @@ QJsonObject McpServer::tool_analyze_capture(const McpSession& session,
         bc[QStringLiteral("beacon")]
             = period_stats_json(beacon_epochs, beacon_indices);
         stats[QStringLiteral("broadcast")] = bc;
-        // 拓扑派生:层级分布 + 邻居数
-        QHash<quint32, TopoState> states;
-        replay_topology(capture, states);
+        // 拓扑派生:层级分布 + 邻居数(回放结果解析期已缓存)
+        const auto states_ptr = capture.topology_states();
+        const QHash<quint32, TopoState>& states = *states_ptr;
         QJsonArray topo_nets;
         QList<quint32> nids = states.keys();
         std::sort(nids.begin(), nids.end());
@@ -2428,39 +2430,50 @@ QJsonObject McpServer::tool_analyze_capture(const McpSession& session,
         constexpr qint64 kTraceGapSplitMs = 30000;
         constexpr qint64 kTraceMaxDurationMs = 5000;
         constexpr int kMaxHopsPerTrace = 64;
-        QHash<QString, QVector<const PacketEntry*>> by_fp;
-        for (const PacketEntry& e : entries) {
-            const QString fp = msdu_fingerprint(e);
-            if (!fp.isEmpty()) by_fp[fp].append(&e);
+        // 指纹须读 MSDU body:落盘时逐块顺序解码摘轻量跳记录,
+        // 不持有条目指针(块解码后即释放)
+        QHash<QString, QVector<HopRef>> by_fp;
+        const bool scanned = capture.for_each_entry(
+            [&](const PacketEntry& e) {
+                const QString fp = msdu_fingerprint(e);
+                if (!fp.isEmpty())
+                    by_fp[fp].append(HopRef{e.index, e.epoch_ms,
+                                            e.mpdu.src_tei,
+                                            e.msdu.route_hops_left});
+                return true;
+            });
+        if (!scanned) {
+            error = QStringLiteral(
+                "path analysis could not read back spill storage");
+            return QJsonObject();
         }
         struct Trace {
             QString fp;
-            QVector<const PacketEntry*> hops;
+            QVector<HopRef> hops;
         };
         QVector<Trace> traces_all;
         for (auto it = by_fp.constBegin(); it != by_fp.constEnd(); ++it) {
-            QVector<const PacketEntry*> hops = it.value();
+            QVector<HopRef> hops = it.value();
             std::sort(hops.begin(), hops.end(),
-                      [](const PacketEntry* a, const PacketEntry* b) {
-                          if (a->epoch_ms != b->epoch_ms)
-                              return a->epoch_ms < b->epoch_ms;
-                          return a->index < b->index;
+                      [](const HopRef& a, const HopRef& b) {
+                          if (a.epoch_ms != b.epoch_ms)
+                              return a.epoch_ms < b.epoch_ms;
+                          return a.index < b.index;
                       });
             Trace cur{it.key(), {}};
             QSet<quint16> cur_src_teis;
-            for (const PacketEntry* e : hops) {
+            for (const HopRef& e : hops) {
                 bool split = false;
                 if (!cur.hops.isEmpty()) {
-                    const PacketEntry* prev = cur.hops.last();
-                    split = e->epoch_ms - prev->epoch_ms > kTraceGapSplitMs
-                        || e->epoch_ms - cur.hops.first()->epoch_ms
+                    const HopRef& prev = cur.hops.last();
+                    split = e.epoch_ms - prev.epoch_ms > kTraceGapSplitMs
+                        || e.epoch_ms - cur.hops.first().epoch_ms
                                > kTraceMaxDurationMs
-                        || (e->mpdu.src_tei != prev->mpdu.src_tei
-                            && cur_src_teis.contains(e->mpdu.src_tei))
-                        || (e->msdu.route_hops_left != 0xFF
-                            && prev->msdu.route_hops_left != 0xFF
-                            && e->msdu.route_hops_left
-                                   > prev->msdu.route_hops_left);
+                        || (e.src_tei != prev.src_tei
+                            && cur_src_teis.contains(e.src_tei))
+                        || (e.route_hops_left != 0xFF
+                            && prev.route_hops_left != 0xFF
+                            && e.route_hops_left > prev.route_hops_left);
                 }
                 if (split) {
                     traces_all.append(cur);
@@ -2468,11 +2481,12 @@ QJsonObject McpServer::tool_analyze_capture(const McpSession& session,
                     cur_src_teis.clear();
                 }
                 cur.hops.append(e);
-                cur_src_teis.insert(e->mpdu.src_tei);
+                cur_src_teis.insert(e.src_tei);
             }
             if (!cur.hops.isEmpty()) traces_all.append(cur);
         }
-        auto trace_json = [kMaxHopsPerTrace](const QVector<const PacketEntry*>& hops) {
+        auto trace_json = [kMaxHopsPerTrace, &capture](
+                              const QVector<HopRef>& hops) {
             QJsonObject t;
             QJsonArray rows;
             // 截断时首尾各留一半:既看出发端也看到达目的端的跳
@@ -2482,13 +2496,13 @@ QJsonObject McpServer::tool_analyze_capture(const McpSession& session,
             const int omitted = total - head - tail;
             qint64 prev = -1;
             for (int i = 0; i < head; ++i) {
-                rows.append(hop_json(*hops[i], prev));
-                prev = hops[i]->epoch_ms;
+                rows.append(hop_json(capture, hops[i], prev));
+                prev = hops[i].epoch_ms;
             }
             if (omitted > 0) prev = -1;  // 尾段首跳不给跨省略区的 delta
             for (int i = total - tail; i < total; ++i) {
-                rows.append(hop_json(*hops[i], prev));
-                prev = hops[i]->epoch_ms;
+                rows.append(hop_json(capture, hops[i], prev));
+                prev = hops[i].epoch_ms;
             }
             t[QStringLiteral("hops")] = rows;
             t[QStringLiteral("hop_count")] = total;
@@ -2497,8 +2511,8 @@ QJsonObject McpServer::tool_analyze_capture(const McpSession& session,
             t[QStringLiteral("hops_omitted")] = omitted;
             t[QStringLiteral("end_to_end_ms")]
                 = hops.size() > 1
-                      ? double(hops.last()->epoch_ms
-                               - hops.first()->epoch_ms)
+                      ? double(hops.last().epoch_ms
+                               - hops.first().epoch_ms)
                       : 0.0;
             t[QStringLiteral("complete_evidence")]
                 = hops.size() > 1 && omitted == 0;
@@ -2550,12 +2564,18 @@ QJsonObject McpServer::tool_analyze_capture(const McpSession& session,
             || !parse_tei("dst_tei", has_dst, dst_tei))
             return QJsonObject();
         if (index > 0) {
-            if (index > entries.size()) {
+            if (index > frame_total) {
                 error = QStringLiteral("index out of range (1..%1)")
-                            .arg(entries.size());
+                            .arg(frame_total);
                 return QJsonObject();
             }
-            const PacketEntry& e = entries[index - 1];
+            PacketEntry e;
+            if (!capture.entry_at(index - 1, e)) {
+                error = QStringLiteral(
+                    "frame %1 could not be read back from spill storage")
+                            .arg(index);
+                return QJsonObject();
+            }
             const QString fp = msdu_fingerprint(e);
             if (fp.isEmpty()) {
                 error = QStringLiteral(
@@ -2563,11 +2583,11 @@ QJsonObject McpServer::tool_analyze_capture(const McpSession& session,
                 return QJsonObject();
             }
             // 返回该帧所在的那一段(同指纹拆段后),不是全指纹组
-            QVector<const PacketEntry*> segment;
+            QVector<HopRef> segment;
             for (const Trace& tr : traces_all) {
                 if (tr.fp != fp) continue;
-                for (const PacketEntry* hop : tr.hops)
-                    if (hop->index == index) segment = tr.hops;
+                for (const HopRef& hop : tr.hops)
+                    if (hop.index == index) segment = tr.hops;
                 if (!segment.isEmpty()) break;
             }
             path[QStringLiteral("mode")] = QStringLiteral("by_index");
@@ -2577,21 +2597,22 @@ QJsonObject McpServer::tool_analyze_capture(const McpSession& session,
             // 保证 limit 结果可复现
             QVector<Trace> matched;
             for (const Trace& tr : traces_all) {
-                const PacketEntry* first = tr.hops.first();
-                if (has_src && first->msdu.msdu_src_tei != src_tei)
+                const FrameIndex& first_ix
+                    = capture.index[tr.hops.first().index - 1];
+                if (has_src && first_ix.msdu_src_tei != src_tei)
                     continue;
-                if (has_dst && first->msdu.msdu_dst_tei != dst_tei)
+                if (has_dst && first_ix.msdu_dst_tei != dst_tei)
                     continue;
                 matched.append(tr);
             }
             std::sort(matched.begin(), matched.end(),
                       [](const Trace& a, const Trace& b) {
-                          const PacketEntry* fa = a.hops.first();
-                          const PacketEntry* fb = b.hops.first();
-                          if (fa->epoch_ms != fb->epoch_ms)
-                              return fa->epoch_ms < fb->epoch_ms;
-                          if (fa->index != fb->index)
-                              return fa->index < fb->index;
+                          const HopRef& fa = a.hops.first();
+                          const HopRef& fb = b.hops.first();
+                          if (fa.epoch_ms != fb.epoch_ms)
+                              return fa.epoch_ms < fb.epoch_ms;
+                          if (fa.index != fb.index)
+                              return fa.index < fb.index;
                           return a.fp < b.fp;
                       });
             QJsonArray traces;
@@ -2609,12 +2630,12 @@ QJsonObject McpServer::tool_analyze_capture(const McpSession& session,
                 if (tr.hops.size() > 1) multi.append(tr);
             std::sort(multi.begin(), multi.end(),
                       [](const Trace& a, const Trace& b) {
-                          if (a.hops.last()->epoch_ms
-                              != b.hops.last()->epoch_ms)
-                              return a.hops.last()->epoch_ms
-                                  > b.hops.last()->epoch_ms;
-                          return a.hops.first()->index
-                              < b.hops.first()->index;
+                          if (a.hops.last().epoch_ms
+                              != b.hops.last().epoch_ms)
+                              return a.hops.last().epoch_ms
+                                  > b.hops.last().epoch_ms;
+                          return a.hops.first().index
+                              < b.hops.first().index;
                       });
             QJsonArray traces;
             for (const Trace& tr : multi.mid(0, limit))

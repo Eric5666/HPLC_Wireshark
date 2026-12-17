@@ -29,10 +29,13 @@ struct ServerConfig {
     int session_idle_timeout_sec = 1800;      ///< MCP 会话空闲超时(秒);<=0 不超时
     int login_max_failures = 5;               ///< 同 IP 登录失败锁定阈值
     int login_lockout_sec = 60;               ///< 登录失败锁定时长(秒)
-    qint64 max_capture_bytes = 64LL * 1024 * 1024;   ///< open_capture 单文件大小上限(字节);<=0 不限
-    int max_capture_frames = 200000;                 ///< open_capture 单抓包帧数上限;<=0 不限
-    qint64 max_capture_memory_bytes = 1024LL * 1024 * 1024;  ///< 单抓包解析后驻内存估算预算(字节);<=0 不限
-    qint64 max_total_capture_memory_bytes = 2LL * 1024 * 1024 * 1024;  ///< 全局共享解析内存预算(字节):并发解析与驻留抓包合计估算上限;<=0 不限
+    qint64 max_capture_bytes = 512LL * 1024 * 1024;  ///< open_capture 单文件大小上限(字节);<=0 不限。默认 512 MiB(落盘模式下大文件可开;关落盘时大文件全驻内存,宜调小)
+    int max_capture_frames = 2000000;                ///< open_capture 单抓包帧数上限;<=0 不限。默认 200 万(落盘模式索引约 100 B/帧+文本)
+    qint64 max_capture_memory_bytes = 1024LL * 1024 * 1024;  ///< 单抓包驻内存估算预算(字节);<=0 不限。落盘时只计帧索引+搜索文本,关落盘时计全部条目
+    qint64 max_total_capture_memory_bytes = 2LL * 1024 * 1024 * 1024;  ///< 全局共享解析内存预算(字节):并发解析与驻留抓包合计估算上限(落盘时为索引口径);<=0 不限
+    bool spill_to_disk = true;        ///< 解析重数据落盘(紧凑索引驻内存,字段树等 256 帧一块压缩写临时溢出文件);false=旧全内存路径
+    QString spill_dir;                ///< 溢出目录;空=缓存目录下 hplc-mcp-spill(见 resolve_spill_dir),新建时权限 0700,文件 0600
+    qint64 max_spill_bytes = 8LL * 1024 * 1024 * 1024;  ///< 单抓包溢出文件配额(字节);<=0 不限,超限 open_capture 报错
     int max_connections = 128;                ///< 同时连接数上限
     int max_sessions = 256;                   ///< 已登录 MCP 会话数上限(未登录不计)
     int unauth_session_idle_timeout_sec = 60; ///< 未登录会话空闲超时(秒);<=0 不超时

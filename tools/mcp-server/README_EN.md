@@ -50,17 +50,37 @@ served by the tool itself (`/admin`); the main program opens that page.
   connections, then waits for in-flight parses to finish before
   exiting.
 - File scope: `open_capture` only reads files under `allowed_dirs`.
+- Spill-to-disk storage (on by default): with `spill_to_disk` true,
+  parsing streams and memory keeps only a compact frame index
+  (about 100 B per frame plus search text/summary); heavy data
+  (field trees, raw bytes) is compressed in blocks of 256 frames
+  into a temporary spill file, and tools scan the index or read
+  blocks on demand (32-block LRU decode cache). All eleven tools
+  return the same output as the all-memory mode (`open_capture` /
+  `capture_summary` additionally report `spill_bytes`, and
+  `estimated_memory_bytes` is the index estimate). `spill_dir`
+  selects the spill directory (empty = `hplc-mcp-spill` under the
+  system cache location; created owner-only 0700, files 0600;
+  stale spill files whose owner process is gone are cleaned at
+  startup; a spill file lives as long as the shared capture and
+  is deleted when the last handle releases it, delete-on-close on
+  Windows). `max_spill_bytes` caps one capture's spill file
+  (default 8 GiB, <= 0 unlimited; exceeding it fails the open).
+  Setting `spill_to_disk` false restores the old all-memory path
+  (entries fully resident, measured about 16 KB per frame).
 - Capacity caps (configurable): `max_capture_bytes` per-capture file
-  size limit (default 64 MiB, larger files are refused),
-  `max_capture_frames` per-capture frame limit (default 200000),
-  `max_capture_memory_bytes` per-capture parsed-memory estimate
-  budget (default 1 GiB; parsing aborts with an error when the
-  estimate crosses it, no partial result),
+  size limit (default 512 MiB, larger files are refused; lower it
+  when spill is off, since large files then live fully in RAM),
+  `max_capture_frames` per-capture frame limit (default 2000000),
+  `max_capture_memory_bytes` per-capture resident-memory estimate
+  budget (default 1 GiB; counts only the frame index plus search
+  text when spilling, all entries when not; parsing aborts with
+  an error when the estimate crosses it, no partial result),
   `max_total_capture_memory_bytes` shared parsed-memory budget
-  (default 2 GiB total estimate across the 4 concurrent parses
-  and resident captures; reserved atomically during parsing,
-  released when a capture is dropped; any of the four set <= 0
-  disables that cap),
+  (default 2 GiB, same caliber, total estimate across the 4
+  concurrent parses and resident captures; reserved atomically
+  during parsing, released when a capture is dropped; any of
+  these set <= 0 disables that cap),
   `max_connections` simultaneous connections (default 128),
   `max_sessions` authenticated MCP sessions (default 256; login /
   header-login `initialize` returns 503 when full). Unauthenticated
@@ -192,14 +212,16 @@ local debugging only; use `password_hash` in real deployments.
 
 ## Known limits
 
-- Parse results live in memory (shared weak-ref cache); memory grows
-  with frame count (measured on the order of 16 KB per frame, field
-  trees dominating). No disk paging yet; the file-size, frame-count
-  and memory-estimate caps above are the OOM guard, and large
-  captures need the caps raised plus matching RAM headroom. The
-  plugin `dissect_fields` tree is not kept resident (this tool runs
-  only the built-in parsers, where it is always empty and no tool
-  consumes it; it is dropped at parse time).
+- Parse results sit in a shared weak-ref cache: with spill on,
+  memory grows only with the frame index (about 100 B per frame
+  plus text) and heavy data lives in the spill file (see
+  spill-to-disk above), bounded by the `max_spill_bytes` quota;
+  with spill off everything is resident (about 16 KB per frame)
+  and the file-size, frame-count and memory-estimate caps are
+  the OOM guard. The plugin `dissect_fields` tree is neither kept
+  resident nor spilled (this tool runs only the built-in parsers,
+  where it is always empty and no tool consumes it; it is dropped
+  at parse time).
 - No server-initiated stream (GET 405); batch requests unsupported
   (removed in MCP 2025-06-18).
 - Black/whitelist matching is exact (no CIDR); TLS keys are RSA or EC;
