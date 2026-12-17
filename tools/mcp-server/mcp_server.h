@@ -195,6 +195,10 @@ private:
     void note_login_failure(LoginFail& fail, qint64 now_ms);
     qint64 m_admin_ticket_expiry_ms = 0;  ///< 一次性票据过期时刻(启动+5 分钟)
     CaptureCache m_cache;
+    /// @brief 全局共享解析内存预算(并发解析+驻留抓包合计,见配置
+    ///        max_total_capture_memory_bytes);构造时按配置定额
+    std::shared_ptr<CaptureMemoryBudget> m_memory_budget
+        = std::make_shared<CaptureMemoryBudget>();
     QTimer m_sweep_timer;
     /// @brief 在途解析任务:线程对象由服务器持有,stop()/析构时 join,
     ///        绝不 detach(防回调访问已释放的 this)

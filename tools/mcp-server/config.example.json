@@ -16,6 +16,7 @@
   "max_capture_memory_bytes": 1073741824,
   "max_connections": 128,
   "max_sessions": 256,
+  "max_total_capture_memory_bytes": 2147483648,
   "max_unauth_sessions_per_ip": 16,
   "password_hash": "REPLACE_WITH_PBKDF2_HASH_FROM_--hash-password",
   "port": 9477,

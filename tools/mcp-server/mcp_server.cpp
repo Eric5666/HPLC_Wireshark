@@ -442,6 +442,7 @@ struct McpServer::Connection {
 
 McpServer::McpServer(ServerConfig cfg, QObject* parent)
     : QObject(parent), m_cfg(std::move(cfg)) {
+    m_memory_budget->limit_bytes = m_cfg.max_total_capture_memory_bytes;
     connect(&m_sweep_timer, &QTimer::timeout, this, &McpServer::sweep_sessions);
     // 连接空闲超时靠此扫除,间隔须远小于 120s;未登录会话短超时
     // 配置得更小时扫除间隔随之收紧(下限 1s)
@@ -1339,9 +1340,11 @@ QJsonObject McpServer::tools_list_result() const {
                      "estimate, with evidence frame indices (inference, "
                      "not direct collision measurement). path: source-to-"
                      "destination hop trace and end-to-end duration by "
-                     "MSDU fingerprint matching across hops (gaps over "
-                     "30 s split traces; at most 64 hops returned per "
-                     "trace with hops_total/hops_truncated)."),
+                     "MSDU fingerprint matching across hops (traces "
+                     "split on >30 s gaps, >5 s segment duration, "
+                     "source TEI reappearing, or route_hops_left "
+                     "rising; at most 64 hops returned per trace, "
+                     "first/last 32, with hops_omitted)."),
                  schema(props, {}));
     }
     QJsonObject result;
@@ -1457,7 +1460,8 @@ bool McpServer::call_tool(Connection& conn, const QJsonValue& id,
         // 捕获登录代次与用户名:解析期间 logout/换用户登录则完成判废,
         // 不把抓包挂到新登录态上
         const CaptureLimits limits{m_cfg.max_capture_frames,
-                                   m_cfg.max_capture_memory_bytes};
+                                   m_cfg.max_capture_memory_bytes,
+                                   m_memory_budget};
         const quint64 generation = session->generation;
         const QString username = session->username;
         const qint64 now_ms = QDateTime::currentMSecsSinceEpoch();
@@ -2413,11 +2417,16 @@ QJsonObject McpServer::tool_analyze_capture(const McpSession& session,
 
     // ---------- path(源→目的耗时) ----------
     if (sections.contains(QStringLiteral("path"))) {
-        // 同指纹先按时刻排序,再以相邻间隔 >30 秒拆段:同内容周期
-        // 报文(抄表等)指纹相同,不拆会并成一条上万跳的假 trace。
-        // 单条 trace 返回跳数封顶 64,超出给 hops_total/hops_truncated,
-        // 防撑爆 agent 上下文;end_to_end_ms 按全段首末跳计。
+        // 同指纹先按时刻排序,再拆段:同内容周期报文(抄表等)指纹
+        // 相同,不拆会并成一条上万跳、跨数小时的假 trace。拆段条件
+        // 任一命中即在该跳前断开:相邻间隔 >30 秒;单段总时长 >5 秒
+        // (3.5 秒一条的周期报文靠此拆);源 TEI 在段内非连续地再次
+        // 出现(新一轮转发);route_hops_left 较前一跳回升(新一轮)。
+        // 单条 trace 返回跳数封顶 64(首尾各 32,中间省略计数),
+        // 防撑爆 agent 上下文;end_to_end_ms 按全段首末跳计;
+        // 截断时 complete_evidence=false(证据不全)。
         constexpr qint64 kTraceGapSplitMs = 30000;
+        constexpr qint64 kTraceMaxDurationMs = 5000;
         constexpr int kMaxHopsPerTrace = 64;
         QHash<QString, QVector<const PacketEntry*>> by_fp;
         for (const PacketEntry& e : entries) {
@@ -2438,53 +2447,85 @@ QJsonObject McpServer::tool_analyze_capture(const McpSession& session,
                           return a->index < b->index;
                       });
             Trace cur{it.key(), {}};
+            QSet<quint16> cur_src_teis;
             for (const PacketEntry* e : hops) {
-                if (!cur.hops.isEmpty()
-                    && e->epoch_ms - cur.hops.last()->epoch_ms
-                           > kTraceGapSplitMs) {
+                bool split = false;
+                if (!cur.hops.isEmpty()) {
+                    const PacketEntry* prev = cur.hops.last();
+                    split = e->epoch_ms - prev->epoch_ms > kTraceGapSplitMs
+                        || e->epoch_ms - cur.hops.first()->epoch_ms
+                               > kTraceMaxDurationMs
+                        || (e->mpdu.src_tei != prev->mpdu.src_tei
+                            && cur_src_teis.contains(e->mpdu.src_tei))
+                        || (e->msdu.route_hops_left != 0xFF
+                            && prev->msdu.route_hops_left != 0xFF
+                            && e->msdu.route_hops_left
+                                   > prev->msdu.route_hops_left);
+                }
+                if (split) {
                     traces_all.append(cur);
                     cur = Trace{it.key(), {}};
+                    cur_src_teis.clear();
                 }
                 cur.hops.append(e);
+                cur_src_teis.insert(e->mpdu.src_tei);
             }
             if (!cur.hops.isEmpty()) traces_all.append(cur);
         }
         auto trace_json = [kMaxHopsPerTrace](const QVector<const PacketEntry*>& hops) {
             QJsonObject t;
             QJsonArray rows;
+            // 截断时首尾各留一半:既看出发端也看到达目的端的跳
+            const int total = hops.size();
+            const int head = qMin(total, kMaxHopsPerTrace / 2);
+            const int tail = qMin(total - head, kMaxHopsPerTrace / 2);
+            const int omitted = total - head - tail;
             qint64 prev = -1;
-            const int shown = qMin(hops.size(), kMaxHopsPerTrace);
-            for (int i = 0; i < shown; ++i) {
+            for (int i = 0; i < head; ++i) {
+                rows.append(hop_json(*hops[i], prev));
+                prev = hops[i]->epoch_ms;
+            }
+            if (omitted > 0) prev = -1;  // 尾段首跳不给跨省略区的 delta
+            for (int i = total - tail; i < total; ++i) {
                 rows.append(hop_json(*hops[i], prev));
                 prev = hops[i]->epoch_ms;
             }
             t[QStringLiteral("hops")] = rows;
-            t[QStringLiteral("hop_count")] = hops.size();
-            t[QStringLiteral("hops_total")] = hops.size();
-            t[QStringLiteral("hops_truncated")] = hops.size() > shown;
+            t[QStringLiteral("hop_count")] = total;
+            t[QStringLiteral("hops_total")] = total;
+            t[QStringLiteral("hops_truncated")] = omitted > 0;
+            t[QStringLiteral("hops_omitted")] = omitted;
             t[QStringLiteral("end_to_end_ms")]
                 = hops.size() > 1
                       ? double(hops.last()->epoch_ms
                                - hops.first()->epoch_ms)
                       : 0.0;
-            t[QStringLiteral("complete_evidence")] = hops.size() > 1;
+            t[QStringLiteral("complete_evidence")]
+                = hops.size() > 1 && omitted == 0;
             if (hops.size() <= 1)
                 t[QStringLiteral("note")] = QStringLiteral(
                     "only one hop carrying this MSDU was captured; "
                     "end-to-end duration cannot be established from "
                     "this capture point");
+            else if (omitted > 0)
+                t[QStringLiteral("note")] = QStringLiteral(
+                    "hops truncated to first/last %1 with %2 omitted "
+                    "in the middle; evidence is incomplete")
+                    .arg(kMaxHopsPerTrace / 2).arg(omitted);
             return t;
         };
         QJsonObject path;
         path[QStringLiteral("matching_rule")] = QStringLiteral(
             "same MSDU fingerprint = SHA1(msdu_body) + orig src/dst TEI "
-            "+ MSDU seq; hops sorted by capture time; a gap over 30 s "
-            "between consecutive hops splits traces, so identical "
-            "periodic payloads do not merge into one trace. At most "
-            "64 hops are returned per trace (hops_total and "
-            "hops_truncated report the rest); end_to_end_ms spans "
-            "the full trace. Read hop TEIs and route_hops_left "
-            "together with the timestamps.");
+            "+ MSDU seq; hops sorted by capture time; traces split on "
+            "a gap over 30 s, a segment duration over 5 s, a source "
+            "TEI reappearing after a different hop, or route_hops_left "
+            "rising, so identical periodic payloads do not merge into "
+            "one trace. At most 64 hops are returned per trace (first "
+            "and last 32; hops_total/hops_truncated/hops_omitted "
+            "report the rest, complete_evidence=false when truncated); "
+            "end_to_end_ms spans the full trace. Read hop TEIs and "
+            "route_hops_left together with the timestamps.");
         const int index = args.value(QStringLiteral("index")).toInt(0);
         const bool has_src = args.contains(QStringLiteral("src_tei"));
         const bool has_dst = args.contains(QStringLiteral("dst_tei"));

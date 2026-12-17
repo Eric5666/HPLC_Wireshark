@@ -15,6 +15,9 @@
 #include <QFileInfo>
 #include <QMutexLocker>
 #include <utility>
+#ifdef __linux__
+#include <malloc.h>  // malloc_trim:大解析后把空闲堆页归还系统
+#endif
 
 bool protocol_variant_of(const QString& name, ProtocolVariant& out) {
     if (name == QLatin1String("GW_2022")) { out = ProtocolVariant::GW_2022; return true; }
@@ -117,6 +120,39 @@ struct TeiMacLearner {
 
 }  // namespace
 
+bool CaptureMemoryBudget::try_reserve(qint64 delta) {
+    if (delta <= 0) return true;
+    qint64 cur = reserved_bytes.load(std::memory_order_relaxed);
+    while (true) {
+        if (limit_bytes > 0 && cur + delta > limit_bytes) return false;
+        if (reserved_bytes.compare_exchange_weak(
+                cur, cur + delta, std::memory_order_relaxed))
+            return true;
+    }
+}
+
+void CaptureMemoryBudget::release(qint64 delta) {
+    if (delta > 0)
+        reserved_bytes.fetch_sub(delta, std::memory_order_relaxed);
+}
+
+namespace {
+/// @brief 大解析结束/失败后归还空闲堆页(glibc 默认不还,RSS 会
+///        停在峰值);仅 Linux,小解析不调用以免无谓开销
+void trim_heap_if_large(qint64 estimated_bytes) {
+#ifdef __linux__
+    if (estimated_bytes >= 16LL * 1024 * 1024) ::malloc_trim(0);
+#else
+    (void)estimated_bytes;
+#endif
+}
+}  // namespace
+
+ParsedCapture::~ParsedCapture() {
+    if (memory_budget) memory_budget->release(budget_reserved_bytes);
+    trim_heap_if_large(estimated_memory_bytes);
+}
+
 std::shared_ptr<const ParsedCapture> parse_capture_file(
     const QString& canonical_path, ProtocolVariant protocol,
     const QString& protocol_name, qint64 now_ms,
@@ -134,6 +170,7 @@ std::shared_ptr<const ParsedCapture> parse_capture_file(
     TeiMacLearner learner;
     int index_counter = 0;
     qint64 estimated_bytes = 0;
+    qint64 reserved_bytes = 0;  ///< 已向全局预算预留(成功转交抓包,失败归还)
     QString limit_error;   // 非空=已超限中止,后续帧不再解析
     quint32 last_ntb = 0;
     bool have_last_ntb = false;
@@ -199,7 +236,22 @@ std::shared_ptr<const ParsedCapture> parse_capture_file(
                 ? r.display_delta_us
                 : playback::next_delta_us(e.meta, last_ntb, have_last_ntb);
             e.search_text = make_search_text(e);
-            estimated_bytes += estimate_entry_bytes(e);
+            const qint64 entry_bytes = estimate_entry_bytes(e);
+            estimated_bytes += entry_bytes;
+            if (limits.global_budget
+                && !limits.global_budget->try_reserve(entry_bytes)) {
+                limit_error = QStringLiteral(
+                    "capture exceeds the shared parsed-memory budget: "
+                    "concurrent parses and resident captures already "
+                    "reserve the %1 byte total "
+                    "(max_total_capture_memory_bytes) at frame %2; "
+                    "close other captures, retry when parses finish, "
+                    "or raise max_total_capture_memory_bytes in the "
+                    "server config")
+                    .arg(limits.global_budget->limit_bytes).arg(e.index);
+                return;
+            }
+            reserved_bytes += entry_bytes;
             if (limits.max_memory_bytes > 0
                 && estimated_bytes > limits.max_memory_bytes) {
                 limit_error = QStringLiteral(
@@ -226,13 +278,24 @@ std::shared_ptr<const ParsedCapture> parse_capture_file(
 
     if (!limit_error.isEmpty()) {
         error = limit_error;
+        // 预留随 capture 析构归还(先转交再销毁,口径单一)
+        capture->estimated_memory_bytes = estimated_bytes;
+        capture->memory_budget = limits.global_budget;
+        capture->budget_reserved_bytes = reserved_bytes;
+        capture.reset();
+        trim_heap_if_large(estimated_bytes);
         return nullptr;
     }
     capture->estimated_memory_bytes = estimated_bytes;
+    capture->memory_budget = limits.global_budget;
+    capture->budget_reserved_bytes = reserved_bytes;
     if (!read_error.isEmpty() && capture->entries.isEmpty()) {
         error = read_error;
+        capture.reset();
+        trim_heap_if_large(estimated_bytes);
         return nullptr;
     }
+    trim_heap_if_large(estimated_bytes);  // 解析期临时分配归还系统
     capture->mac_tei = learner.mac_tei;
     if (!capture->entries.isEmpty()) {
         capture->first_epoch_ms = capture->entries.first().epoch_ms;

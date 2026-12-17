@@ -45,12 +45,18 @@ void on_signal(int) {
                               Qt::QueuedConnection);
 }
 
+/// @brief CTRL_CLOSE 完成事件:main 在 server.stop() join 完在途
+///        解析后置位,控制台回调等它再返回
+HANDLE g_stop_done_event = nullptr;
+
 /// @brief Windows 控制台事件:主程序停止时向本进程组发 CTRL_BREAK,
 ///        它对应 SIGBREAK 而非 SIGTERM/SIGINT,无此处理会被默认
 ///        动作直接终止、在途解析线程来不及 join。本回调在系统
-///        新建的线程上运行,只投递退出请求到事件循环并返回 TRUE
-///        阻止默认终止;CTRL_CLOSE 同理(系统留数秒宽限,退出路径
-///        须尽快)。注销/关机事件不拦截,交系统默认处理。
+///        新建的线程上运行,投递退出请求到事件循环并返回 TRUE
+///        阻止默认终止。CTRL_CLOSE 不同:回调一返回系统就终止
+///        进程(宽限约 5 秒),投递 quit 等不到 join,故在此阻塞
+///        等 main 置位完成事件(上限 4.5 秒,留余量给系统宽限)。
+///        注销/关机事件不拦截,交系统默认处理。
 BOOL WINAPI on_console_ctrl(DWORD event) {
     if (event != CTRL_C_EVENT && event != CTRL_BREAK_EVENT
         && event != CTRL_CLOSE_EVENT)
@@ -58,6 +64,8 @@ BOOL WINAPI on_console_ctrl(DWORD event) {
     QMetaObject::invokeMethod(QCoreApplication::instance(),
                               &QCoreApplication::quit,
                               Qt::QueuedConnection);
+    if (event == CTRL_CLOSE_EVENT && g_stop_done_event)
+        WaitForSingleObject(g_stop_done_event, 4500);
     return TRUE;
 }
 #endif
@@ -260,6 +268,7 @@ int main(int argc, char* argv[]) {
     std::signal(SIGTERM, on_signal);
     std::signal(SIGINT, on_signal);
     std::signal(SIGBREAK, on_signal);
+    g_stop_done_event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     if (!SetConsoleCtrlHandler(on_console_ctrl, TRUE))
         std::fprintf(stderr,
                      "warning: SetConsoleCtrlHandler failed (%lu); "
@@ -268,5 +277,9 @@ int main(int argc, char* argv[]) {
 #endif
     const int rc = app.exec();
     server.stop();   // 等在途解析线程结束后再析构
+#ifdef Q_OS_WIN
+    // 放行可能在等 CTRL_CLOSE 宽限的控制台回调
+    if (g_stop_done_event) SetEvent(g_stop_done_event);
+#endif
     return rc;
 }

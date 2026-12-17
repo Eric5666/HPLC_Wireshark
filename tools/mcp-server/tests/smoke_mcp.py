@@ -207,16 +207,27 @@ def main():
                 out.write(f.read())
 
     # Periodic same-content capture: 70 copies of the full NW frame
-    # 0.1 s apart (NTB +2.5M ticks each), then a 43.1 s jump and 5
-    # more. Same MSDU fingerprint throughout: path must split at the
-    # >30 s gap and cap returned hops at 64.
+    # 0.064 s apart (one segment under the 5 s duration cap), then a
+    # ~46 s jump and 5 more. Same MSDU fingerprint throughout: path
+    # must split at the >30 s gap and cap returned hops at 64
+    # (first/last 32, 6 omitted, complete_evidence false).
+    # Slow periodic: 10 copies 3.5 s apart; no gap exceeds 30 s, so
+    # only the 5 s segment-duration cap splits it (2 hops/segment).
     periodic = os.path.join(capture_dir, "periodic_nw.bin")
     with open(sample, "rb") as f:
         frame = bytearray(f.read())
     base_ntb = int.from_bytes(frame[3:7], "little")
     with open(periodic, "wb") as out:
-        for sec in [i * 0.1 for i in range(70)] + [50 + i * 0.1
-                                                   for i in range(5)]:
+        for sec in [i * 0.064 for i in range(70)] + [50 + i * 0.064
+                                                    for i in range(5)]:
+            ntb = (base_ntb + int(sec * 25000000)) & 0xFFFFFFFF
+            assert not any(b in (0x3C, 0x3D, 0x3E)
+                           for b in ntb.to_bytes(4, "little"))
+            frame[3:7] = ntb.to_bytes(4, "little")
+            out.write(frame)
+    slow_periodic = os.path.join(capture_dir, "slow_periodic_nw.bin")
+    with open(slow_periodic, "wb") as out:
+        for sec in [i * 3.5 for i in range(10)]:
             ntb = (base_ntb + int(sec * 25000000)) & 0xFFFFFFFF
             assert not any(b in (0x3C, 0x3D, 0x3E)
                            for b in ntb.to_bytes(4, "little"))
@@ -1040,11 +1051,18 @@ def main():
         _, result, ana = c.call("analyze_capture", {
             "sections": ["path"], "index": 1})
         trace = ana.get("path", {}).get("trace", {})
-        check("path hop cap 64 with hops_total/truncated",
+        hops = trace.get("hops", [])
+        check("path hop cap 64 first/last 32 omitted 6 incomplete",
               result.get("isError") is False
               and trace.get("hops_total") == 70
-              and len(trace.get("hops", [])) == 64
-              and trace.get("hops_truncated") is True,
+              and len(hops) == 64
+              and trace.get("hops_truncated") is True
+              and trace.get("hops_omitted") == 6
+              and trace.get("complete_evidence") is False
+              and hops[0].get("index") == 1
+              and hops[31].get("index") == 32
+              and hops[32].get("index") == 39
+              and hops[-1].get("index") == 70,
               str(trace)[:200])
         _, result, ana = c.call("analyze_capture", {
             "sections": ["path"], "index": 75})
@@ -1053,7 +1071,9 @@ def main():
               result.get("isError") is False
               and trace.get("hops_total") == 5
               and len(trace.get("hops", [])) == 5
-              and trace.get("hops_truncated") is False,
+              and trace.get("hops_truncated") is False
+              and trace.get("hops_omitted") == 0
+              and trace.get("complete_evidence") is True,
               str(trace)[:200])
         _, result, ana = c.call("analyze_capture", {"sections": ["path"]})
         traces = ana.get("path", {}).get("traces", [])
@@ -1062,6 +1082,43 @@ def main():
               and ana.get("path", {}).get("multi_hop_traces_total") == 2
               and all(len(t.get("hops", [])) <= 64 for t in traces),
               str(ana.get("path", {}))[:200])
+        # Slow periodic (3.5 s apart): duration cap splits into
+        # 2-hop segments despite no >30 s gap.
+        _, result, out = c.call("open_capture", {
+            "path": slow_periodic, "protocol": "NW_2026"})
+        _, result, ana = c.call("analyze_capture", {
+            "sections": ["path"], "index": 1})
+        trace = ana.get("path", {}).get("trace", {})
+        check("path 5s duration cap splits slow periodic trace",
+              result.get("isError") is False
+              and trace.get("hops_total") == 2
+              and abs(trace.get("end_to_end_ms", 0) - 3500) < 100,
+              str(trace)[:200])
+        _, result, ana = c.call("analyze_capture", {"sections": ["path"]})
+        check("path slow periodic segments counted",
+              result.get("isError") is False
+              and ana.get("path", {}).get("multi_hop_traces_total") == 5,
+              str(ana.get("path", {}))[:200])
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+        os.unlink(cfg_path)
+
+    # Shared memory budget: tiny global total rejects even though the
+    # per-capture budget is the default 1 GiB.
+    cfg16 = dict(base_config, port=19493,
+                 max_total_capture_memory_bytes=1024)
+    proc, cfg_path = start_server(binary, cfg16)
+    try:
+        c = Client(19493)
+        c.initialize()
+        c.call("login", {"username": "cap", "password": PASSWORD})
+        _, result, out = c.call("open_capture", {
+            "path": multi, "protocol": "NW_2026"})
+        check("max_total_capture_memory_bytes budget rejects open",
+              result.get("isError") is True
+              and "max_total_capture_memory_bytes" in json.dumps(out),
+              str(out)[:200])
     finally:
         proc.terminate()
         proc.wait(timeout=10)

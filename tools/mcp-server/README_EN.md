@@ -55,9 +55,12 @@ served by the tool itself (`/admin`); the main program opens that page.
   `max_capture_frames` per-capture frame limit (default 200000),
   `max_capture_memory_bytes` per-capture parsed-memory estimate
   budget (default 1 GiB; parsing aborts with an error when the
-  estimate crosses it, no partial result; concurrent parses each
-  carry their own budget, so total use scales with concurrency;
-  any of the three set <= 0 disables that cap),
+  estimate crosses it, no partial result),
+  `max_total_capture_memory_bytes` shared parsed-memory budget
+  (default 2 GiB total estimate across the 4 concurrent parses
+  and resident captures; reserved atomically during parsing,
+  released when a capture is dropped; any of the four set <= 0
+  disables that cap),
   `max_connections` simultaneous connections (default 128),
   `max_sessions` authenticated MCP sessions (default 256; login /
   header-login `initialize` returns 503 when full). Unauthenticated
@@ -115,7 +118,7 @@ text to external peers are refused.
 | `get_context_frames(index, before, after)` | Rows around a center frame (same row shape as query), clamped to file bounds |
 | `get_topology()` | Topology of this handle's capture: per-NID nodes (TEI/MAC/parent/role/online), pending joiners, anomaly aggregates |
 | `list_anomalies(offset, limit)` | Anomalous frames: red / rejected with reason / severity>=2 nodes, paged with total |
-| `analyze_capture(sections, bucket_seconds, limit, index, src_tei, dst_tei)` | One-shot analysis; sections selects statistics/conflicts/path (default all). statistics: success rates (overall/per type/per station/ACK rx), broadcast and beacon count with period mean/median/jitter/missing-period estimate, nodes per topology level, neighbor-count distribution, time buckets. conflicts: inferred suspect windows per time bucket from bad-frame rate, ACK failure rate and retransmission estimate, with evidence frame indices (inference, not direct collision measurement; retransmission = SOF re-send flag or same src TEI + MSDU seq + summary repeated within 10 s). path: matches the same MSDU across hops by fingerprint (body hash + orig src/dst TEI + seq) for per-hop times and end-to-end duration; query by frame index or orig TEI pair, default recent multi-hop traces; identical periodic payloads share a fingerprint, read hop TEIs and route_hops_left with timestamps |
+| `analyze_capture(sections, bucket_seconds, limit, index, src_tei, dst_tei)` | One-shot analysis; sections selects statistics/conflicts/path (default all). statistics: success rates (overall/per type/per station/ACK rx), broadcast and beacon count with period mean/median/jitter/missing-period estimate, nodes per topology level, neighbor-count distribution, time buckets. conflicts: inferred suspect windows per time bucket from bad-frame rate, ACK failure rate and retransmission estimate, with evidence frame indices (inference, not direct collision measurement; retransmission = SOF re-send flag or same src TEI + MSDU seq + summary repeated within 10 s). path: matches the same MSDU across hops by fingerprint (body hash + orig src/dst TEI + seq) for per-hop times and end-to-end duration; query by frame index or orig TEI pair, default recent multi-hop traces; identical periodic payloads share a fingerprint, so traces split on >30 s gaps, >5 s segment duration, a source TEI reappearing, or route_hops_left rising; at most 64 hops returned per trace (first/last 32, hops_omitted counts the middle, complete_evidence=false when truncated); read hop TEIs and route_hops_left with timestamps |
 | `search_protocol_docs(query, limit)` | Search your own protocol documents (md under configured `docs_dir`; none shipped, returns empty hits plus a note when unset/missing, no error); returns doc path, line, excerpt |
 
 ## Admin web page

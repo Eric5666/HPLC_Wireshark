@@ -39,8 +39,10 @@
   (默认 64 MiB,超限拒绝打开)、`max_capture_frames` 单抓包帧数
   上限(默认 200000)、`max_capture_memory_bytes` 单抓包解析后
   驻内存估算预算(默认 1 GiB,解析中估算超限即中止报错,不返回
-  部分结果;并发解析各自一份,总占用按并发数放大;三项任一设
-  <=0 为该项不限)、`max_connections` 同时连接数
+  部分结果)、`max_total_capture_memory_bytes` 全局共享解析
+  内存预算(默认 2 GiB,4 路并发解析与已驻留抓包合计估算上限,
+  解析中原子预留、超额拒绝,抓包释放归还;四项任一设 <=0 为
+  该项不限)、`max_connections` 同时连接数
   (默认 128)、`max_sessions` 已登录 MCP 会话数(默认 256,满时
   登录/`initialize` 请求头登录返回 503)。未登录会话不占已登录
   名额,另有单 IP 上限 `max_unauth_sessions_per_ip`(默认 16)与
@@ -85,7 +87,7 @@
 | `get_context_frames(index, before, after)` | 中心帧前后上下文行(同 query 行形,钳制文件边界) |
 | `get_topology()` | 本句柄抓包拓扑:按 NID 的节点(TEI/MAC/父/角色/在线状态)、待入网、异常汇总 |
 | `list_anomalies(offset, limit)` | 异常帧清单:标红/拒收(带原因)/severity>=2 节点,分页+总数 |
-| `analyze_capture(sections, bucket_seconds, limit, index, src_tei, dst_tei)` | 一站式分析,sections 可选 statistics/conflicts/path 缺省全出。statistics:成功率(总/帧型/站点/ACK 接收)、广播与信标数量及周期均值/中位/抖动/缺周期估计、各层级节点数、邻居数分布、时间桶。conflicts:按时间桶以坏帧率、ACK 失败率、重传估计推断冲突嫌疑窗并给证据帧号(推断,非实测;重传=SOF 重发标志或同源 TEI+MSDU 序号+摘要 10 秒内重复)。path:以 MSDU 指纹(body 哈希+原始源/目的 TEI+序号)跨跳匹配同一报文,给逐跳时刻与源到目的总耗时;可按帧号、原始源/目的 TEI 查,缺省出最近多跳;同内容周期报文同指纹,须结合跳 TEI 与剩余跳数判读 |
+| `analyze_capture(sections, bucket_seconds, limit, index, src_tei, dst_tei)` | 一站式分析,sections 可选 statistics/conflicts/path 缺省全出。statistics:成功率(总/帧型/站点/ACK 接收)、广播与信标数量及周期均值/中位/抖动/缺周期估计、各层级节点数、邻居数分布、时间桶。conflicts:按时间桶以坏帧率、ACK 失败率、重传估计推断冲突嫌疑窗并给证据帧号(推断,非实测;重传=SOF 重发标志或同源 TEI+MSDU 序号+摘要 10 秒内重复)。path:以 MSDU 指纹(body 哈希+原始源/目的 TEI+序号)跨跳匹配同一报文,给逐跳时刻与源到目的总耗时;可按帧号、原始源/目的 TEI 查,缺省出最近多跳;同内容周期报文同指纹,trace 按间隔超 30 秒、单段超 5 秒、源 TEI 非连续再现、剩余跳数回升拆段,单条至多返回 64 跳(首尾各 32,hops_omitted 计中间省略,截断时 complete_evidence 为假),须结合跳 TEI 与剩余跳数判读 |
 | `search_protocol_docs(query, limit)` | 检索用户自备协议文档(配置 `docs_dir` 下的 md;文档不随包,未配置/目录不存在时返回空命中加说明,不报错),返回文档路径/行号/摘录 |
 
 ## 管理网页
