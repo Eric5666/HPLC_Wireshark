@@ -10,6 +10,7 @@
 HEADERS += \
     $$PWD/bplcframe.h \
     $$PWD/mac_format.h \
+    $$PWD/packet_filter.h \
     $$PWD/i18n.h
 
 SOURCES += \

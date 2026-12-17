@@ -24,12 +24,17 @@ mingw32-make -j"$(nproc)"
 # 启动它(须与主程序同目录),不在主 .pro 里,须单独构建并复制。
 ( cd src/plugin/host && qmake bplc-plugin-host.pro && mingw32-make -j"$(nproc)" )
 cp -f src/plugin/host/release/bplc-plugin-host.exe release/
+# MCP 服务器小工具 hplc_mcp_server.exe:独立工程,主程序工具菜单拉起
+# (须与主程序同目录),不在主 .pro 里,须单独构建并复制。
+( cd tools/mcp-server && qmake mcp_server.pro && mingw32-make -j"$(nproc)" )
+cp -f tools/mcp-server/release/hplc_mcp_server.exe release/
 
 echo "== 1.5/3 符号分离:存档带符号 exe(供符号化),再 strip 发布版"
 rm -rf symbols_tmp
 bash scripts/symbol_split.sh release/BPLC_STA_Monitor.exe "$VER"
 # 宿主 exe 同样符号分离:带符号版累积进同一个符号包,发布版 strip
 bash scripts/symbol_split.sh release/bplc-plugin-host.exe "$VER"
+bash scripts/symbol_split.sh release/hplc_mcp_server.exe "$VER"
 rm -rf symbols_tmp
 
 echo "== 2/3 windeployqt 收集 Qt 运行时"
@@ -125,6 +130,9 @@ done
 echo "frame_wrap 分发件自检通过: 3 个"
 # 本软件使用说明书(中英文)md → pdf 附带
 mkdir -p release/docs
+# 协议文档不随包(用户定规):search_protocol_docs 仅检索用户自备 docs_dir
+# MCP 运行期配置(含密码哈希)永不入包
+rm -f release/mcp_server.json
 bash scripts/md2pdf.sh docs/USER_MANUAL_zh-CN.md "release/docs/BPLC_STA_Monitor使用说明书.pdf"
 bash scripts/md2pdf.sh docs/USER_MANUAL_en.md    "release/docs/BPLC_STA_Monitor_User_Manual_EN.pdf"
 

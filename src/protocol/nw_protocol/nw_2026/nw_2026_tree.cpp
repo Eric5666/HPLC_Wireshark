@@ -1,6 +1,8 @@
 /// @file nw_2026_tree.cpp
 /// @brief 南网 NW_2026 协议字段树构建器实现
 #include "nw_2026_tree.h"
+#include <QTreeWidget>   // 实现 TU 恒带 Widgets:完整类型(头文件无 Widgets 时仅前置声明)
+#include <QColor>
 #include "nw_2026_beacon_parser.h"
 #include "common/fieldtools.h"   // get_bits(QByteArray 重载)
 #include "i18n.h"

@@ -39,6 +39,7 @@ class QPushButton;
 class QDragEnterEvent;
 class QDropEvent;
 
+class McpLauncher;
 class PacketListModel;
 class ExportService;
 class CaptureController;
@@ -170,6 +171,7 @@ private:
     QMap<QString, QWidget*> m_plugin_panels;      ///< pid → 功能面板
     QStringList   m_plugin_search_dirs;           ///< 插件搜索目录(市场安装目录+命令行目录)
     TopoWindow*    m_topo_window = nullptr;       ///< 拓扑独立窗口(懒创建)
+    McpLauncher*   m_mcp_launcher = nullptr;      ///< MCP 小工具启动器(工具菜单)
     TopoController* m_topo_controller = nullptr;
     quint64        m_topo_request_id = 0;
     bool   m_topo_hist_active = false;            ///< TOPO 历史回放(冻结)模式

@@ -13,6 +13,8 @@
 #include "updatemirror.h"
 #include "exportservice.h"
 #include "capturecontroller.h"
+#include "mcp_launcher.h"
+#include "frame_wrap_launcher.h"
 #include "i18n.h"
 #include "topo_window.h"
 #include "plugin_panels.h"
@@ -36,6 +38,7 @@
 #include <QScrollBar>
 #include <QSplitter>
 #include <QStatusBar>
+#include <QMenu>
 #include <QMenuBar>
 #include <QSettings>
 #include <QFileDialog>
@@ -365,6 +368,11 @@ void MainWindow::build_ui() {
     auto* act_filt = menu_analyze->addAction(trl::L("应用显示过滤器"));
     act_filt->setShortcut(QKeySequence("Ctrl+F"));
     connect(act_filt, &QAction::triggered, this, &MainWindow::on_apply_filter);
+
+    // ---- 工具菜单:MCP 服务器小工具 + 报文封装工具 frame_wrap ----
+    m_mcp_launcher = new McpLauncher(this);
+    QMenu* menu_tools = m_mcp_launcher->setup_menu(menuBar(), this);
+    frame_wrap::add_to_menu(menu_tools, this);
 
     // ---- 帮助菜单:检查更新 / 关于 ----
     auto* menu_help = menuBar()->addMenu(trl::L("帮助(&H)"));

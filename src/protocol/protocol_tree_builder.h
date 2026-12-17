@@ -9,8 +9,16 @@
 
 #include "bplcframe.h"
 #include "common/protocolvariant.h"
+#include <QtGlobal>
+#ifdef QT_WIDGETS_LIB
 #include <QTreeWidget>
 #include <QColor>
+#else
+// 无界面工具(MCP 服务器)只借各协议 tree 头里的帧型枚举,不链接 Widgets:
+// 此处前置声明足够支撑本头全部函数声明(实现 TU 均带 Widgets 编译)。
+class QTreeWidgetItem;
+class QColor;
+#endif
 #include <QVector>
 #include <memory>
 

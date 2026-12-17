@@ -20,7 +20,7 @@ if [ ! -f 3rdparty/install/crashpad/bin/crashpad_handler ]; then
 fi
 
 echo "== 1/4 qmake + 构建(默认 crashpad 后端)"
-rm -rf build_linux build_linux_host
+rm -rf build_linux build_linux_host build_linux_mcp
 mkdir -p build_linux
 cd build_linux
 qmake ../BPLC_STA_Monitor.pro
@@ -33,6 +33,13 @@ cd build_linux_host
 qmake ../src/plugin/host/bplc-plugin-host.pro
 make -j"$(nproc)"
 cd ..
+# MCP 服务器小工具 hplc_mcp_server:独立工程,主程序工具菜单拉起
+# (须与主程序同目录),不在主 .pro 里,须单独构建。
+mkdir -p build_linux_mcp
+cd build_linux_mcp
+qmake ../tools/mcp-server/mcp_server.pro
+make -j"$(nproc)"
+cd ..
 
 echo "== 2/4 ldd 收集运行时库"
 rm -rf AppDir
@@ -41,6 +48,10 @@ cp build_linux/BPLC_STA_Monitor AppDir/usr/bin/
 # bplc-plugin-host 必须与主程序同目录(主程序按 exe 目录查找,见上)
 cp build_linux_host/bplc-plugin-host AppDir/usr/bin/
 chmod +x AppDir/usr/bin/bplc-plugin-host
+# hplc_mcp_server 必须与主程序同目录(主程序按 exe 目录查找)
+cp build_linux_mcp/hplc_mcp_server AppDir/usr/bin/
+chmod +x AppDir/usr/bin/hplc_mcp_server
+# 协议文档不随包(用户定规):search_protocol_docs 仅检索用户自备 docs_dir
 # crashpad_handler 必须与主程序同目录(后端按 exe 目录查找)
 cp 3rdparty/install/crashpad/bin/crashpad_handler AppDir/usr/bin/
 chmod +x AppDir/usr/bin/crashpad_handler
@@ -76,7 +87,7 @@ for f in frame_wrap.sh frame_wrap_gui.py README.md; do
 done
 echo "frame_wrap 分发件自检通过: 3 个"
 # ldd 收集所有 .so 依赖(含 Qt6):主程序、插件宿主、崩溃转储辅助进程
-for exe in BPLC_STA_Monitor bplc-plugin-host crashpad_handler; do
+for exe in BPLC_STA_Monitor bplc-plugin-host hplc_mcp_server crashpad_handler; do
     [ -f "AppDir/usr/bin/$exe" ] || continue
     ldd "AppDir/usr/bin/$exe" 2>/dev/null | grep -o '/[^ ]*\.so[^ ]*' | sort -u | while read -r lib; do
         cp -L "$lib" AppDir/usr/lib/ 2>/dev/null || true
@@ -189,17 +200,61 @@ BPLC/HPLC 协议 STA 报文监控上位机。
 
 ## 快速开始
 
+两种 Linux 包任选其一:
+
+压缩包(解压即用):
+
 \`\`\`bash
 tar -xzf BPLC_STA_Monitor_v${VER}_linux_${ARCH}.tar.gz
 cd usr/bin
 ./run.sh
 \`\`\`
 
+AppImage(单文件,下载后加可执行权限直接运行):
+
+\`\`\`bash
+chmod +x BPLC_STA_Monitor_v${VER}_linux_${ARCH}.AppImage
+./BPLC_STA_Monitor_v${VER}_linux_${ARCH}.AppImage
+\`\`\`
+
+没有 FUSE 的环境加 \`--appimage-extract-and-run\` 参数。AppImage 挂载点只读,
+配置改放用户配置目录 \`~/.config/ZbMonitor/BPLC_STA_Monitor/\`(遵循
+\`XDG_CONFIG_HOME\`),日志、崩溃库与市场插件改放用户数据目录
+\`~/.local/share/ZbMonitor/BPLC_STA_Monitor/\`。程序内置更新下载的是压缩包;
+使用 AppImage 的请到发布页手动下载新版镜像替换旧文件。
+
+## MCP 服务(接入 AI agent)
+
+随包独立小工具 \`hplc_mcp_server\` 把抓包解析能力做成 MCP 服务器供 AI agent
+调用,全部工具只读。用法:
+
+1. 主程序「工具」菜单启动 MCP 服务器(默认监听回环 127.0.0.1:9477)。
+   AppImage 方式下小工具在镜像内,由主程序同样拉起,无需单独下载。
+2. 启动后弹出 Agent 配置提示词,复制粘贴给 agent,即可自动添加并连接;
+   菜单「复制 Agent 配置提示词」可随时再打开。
+3. 首次连接密码与管理密码均为默认值,弹框明示,请尽快到管理网页修改;
+   配置只存密码哈希(\`mcp_server.json\`,压缩包在程序同目录,AppImage 在
+   用户配置目录)。
+4. 管理网页同端口 \`/admin\`:登录者列表(用户名/IP/状态)、剔除、改密码、
+   黑白名单(默认白名单关、黑名单空)。
+5. 也可独立启动(压缩包解压目录内):
+
+\`\`\`bash
+cd usr/bin
+LD_LIBRARY_PATH=../lib ./hplc_mcp_server --listen 127.0.0.1 --port 9477 \\
+    --password 'your-password' --allow-dir /path/to/captures
+\`\`\`
+
+安全口径:agent 须以用户名加统一连接密码登录后才可调用工具,每会话一个
+隔离句柄;打开抓包只允许配置的允许目录清单内文件;非回环监听强制 TLS。
+协议文档不随包;文档检索工具仅当用户自备文档目录并在配置指定时才有内容。
+
 ## 目录说明
 
 - \`usr/bin/BPLC_STA_Monitor\` — 主程序(请经 \`run.sh\` 启动,勿直接运行)
 - \`usr/bin/run.sh\` — 启动器(设置库路径与 Qt 插件路径)
 - \`usr/bin/bplc-plugin-host\` — 插件宿主进程(须与主程序同目录,勿删除)
+- \`usr/bin/hplc_mcp_server\` — MCP 服务器小工具(主程序工具菜单拉起,须与主程序同目录,勿删除)
 - \`usr/bin/crashpad_handler\` — 崩溃转储辅助进程(须与主程序同目录,勿删除)
 - 配置文件由程序首次启动时自动生成(带注释的完整模板); 包内不含任何配置文件
   (压缩包为程序同目录,AppImage 为用户配置目录)
@@ -246,6 +301,12 @@ HASH=$(awk 'NR==1{print $4}' "$SYMFILE")
 mkdir -p "$SYMDIR/$HASH"
 mv "$SYMFILE" "$SYMDIR/$HASH/BPLC_STA_Monitor.sym"
 # 宿主进程的符号一并归档(宿主崩溃时同样需要符号化定位)
+MCPSYMDIR="symbols_tmp/hplc_mcp_server"
+MCPSYMFILE=$(mktemp)
+3rdparty/install/symtools/dump_syms build_linux_mcp/hplc_mcp_server > "$MCPSYMFILE"
+MCPHASH=$(awk 'NR==1{print $4}' "$MCPSYMFILE")
+mkdir -p "$MCPSYMDIR/$MCPHASH"
+mv "$MCPSYMFILE" "$MCPSYMDIR/$MCPHASH/hplc_mcp_server.sym"
 HOSTSYMDIR="symbols_tmp/bplc-plugin-host"
 HOSTSYMFILE=$(mktemp)
 3rdparty/install/symtools/dump_syms build_linux_host/bplc-plugin-host > "$HOSTSYMFILE"

@@ -1,6 +1,8 @@
 /// @file protocol_tree_builder.cpp
 /// @brief 协议树公共渲染工具实现(加节点/位域节点/MSDU 字段树渲染)
 #include "protocol_tree_builder.h"
+#include <QTreeWidget>   // 实现 TU 恒带 Widgets:完整类型(头文件无 Widgets 时仅前置声明)
+#include <QColor>
 
 /// 拼接序第 b 块的块体 raw 起点:优先用序列号槽位表,否则按到达位置推算。
 static int block_raw_base(const MsduRawMap& m, int b) {

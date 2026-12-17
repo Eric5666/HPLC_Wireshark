@@ -1,6 +1,7 @@
 #ifndef BPLC_TOPO_WORKER_H
 #define BPLC_TOPO_WORKER_H
 
+#include "topo_input.h"
 #include "topo_state.h"
 #include <QObject>
 #include <QMap>
@@ -10,24 +11,6 @@
 #include <QThread>
 #include <functional>
 
-struct TopoFrameInput {
-    qint64 frame_index = 0;
-    qint64 epoch_ms = 0;
-    quint32 net_id = 0;
-    bool is_rf = false;
-    QVector<TopoEvent> events;
-    bool has_channel_info = false;
-    quint16 reporter_tei = 0;
-    TopoEvent channel_event;
-    quint16 frame_src_tei = 0;
-    quint16 frame_dst_tei = 0;
-    bool msdu_present = false;
-    quint16 msdu_src_tei = 0;
-    quint64 msdu_src_mac = 0;
-    int restart_count = -1;
-    TopoEventKind frame_kind = TopoEventKind::Other;
-};
-Q_DECLARE_METATYPE(TopoFrameInput)
 Q_DECLARE_METATYPE(TopoState)
 using TopoStateMap = QHash<quint32, TopoState>;
 Q_DECLARE_METATYPE(TopoStateMap)

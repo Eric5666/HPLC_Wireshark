@@ -154,7 +154,7 @@ jobs:
         shell: bash
         run: |
           cd release
-          ls BPLC_STA_Monitor.exe crashpad_handler.exe
+          ls BPLC_STA_Monitor.exe crashpad_handler.exe hplc_mcp_server.exe
           ls tools/frame_wrap/frame_wrap.bat tools/frame_wrap/frame_wrap_gui.py tools/frame_wrap/README.md
           rm -rf crashpad_db
           set +e
@@ -182,7 +182,7 @@ jobs:
           # per-user 静默安装(无需管理员;CI runner 用户即当前用户)
           ./"$SETUP" /S
           INST="$LOCALAPPDATA/Programs/BPLC_STA_Monitor"
-          ls "$INST/BPLC_STA_Monitor.exe" "$INST/uninstall.exe"
+          ls "$INST/BPLC_STA_Monitor.exe" "$INST/uninstall.exe" "$INST/hplc_mcp_server.exe"
           # 中文文档与英文文档都必须进包(File 通配漏非 ASCII 名是历史坑)
           ls "$INST/docs/BPLC_STA_Monitor使用说明书.pdf" "$INST/docs/BPLC_STA_Monitor_User_Manual_EN.pdf"
           # 静默卸载后目录应整体清空
@@ -310,10 +310,10 @@ jobs:
           # 解开检查内容(不依赖 FUSE),再离屏跑解开后的 AppRun
           rm -rf squashfs-root
           "$IMG" --appimage-extract > /dev/null
-          for f in io.github.aron566.BPLC_STA_Monitor.desktop BPLC_STA_Monitor.png AppRun usr/bin/BPLC_STA_Monitor usr/bin/bplc-plugin-host usr/bin/crashpad_handler usr/share/applications/io.github.aron566.BPLC_STA_Monitor.desktop usr/share/metainfo/io.github.aron566.BPLC_STA_Monitor.metainfo.xml usr/share/metainfo/io.github.aron566.BPLC_STA_Monitor.appdata.xml tools/frame_wrap/frame_wrap.sh; do
+          for f in io.github.aron566.BPLC_STA_Monitor.desktop BPLC_STA_Monitor.png AppRun usr/bin/BPLC_STA_Monitor usr/bin/bplc-plugin-host usr/bin/hplc_mcp_server usr/bin/crashpad_handler usr/share/applications/io.github.aron566.BPLC_STA_Monitor.desktop usr/share/metainfo/io.github.aron566.BPLC_STA_Monitor.metainfo.xml usr/share/metainfo/io.github.aron566.BPLC_STA_Monitor.appdata.xml tools/frame_wrap/frame_wrap.sh; do
             [ -e "squashfs-root/$f" ] || { echo "::error::AppImage 缺失 $f"; exit 1; }
           done
-          echo "AppImage 内容齐全(桌面文件/图标/AppRun/主程序/插件宿主/崩溃处理/报文封装工具)"
+          echo "AppImage 内容齐全(桌面文件/图标/AppRun/主程序/插件宿主/MCP工具/崩溃处理/报文封装工具)"
           # 系统库必须已剔除(glibc/GL/X11/dbus/glib 等走目标系统),Qt 主库必须还在
           for lib in libc.so.6 libstdc++.so.6 libGL.so.1 libX11.so.6 libdbus-1.so.3 libglib-2.0.so.0; do
             [ ! -e "squashfs-root/usr/lib/$lib" ] || { echo "::error::AppImage 不应含系统库 $lib"; exit 1; }
@@ -364,14 +364,14 @@ jobs:
         shell: bash
         run: |
           PKG=$(ls dist/BPLC_STA_Monitor_v*_linux_x86_64.tar.gz)
-          for f in tools/frame_wrap/frame_wrap.sh tools/frame_wrap/frame_wrap_gui.py tools/frame_wrap/README.md; do
+          for f in tools/frame_wrap/frame_wrap.sh tools/frame_wrap/frame_wrap_gui.py tools/frame_wrap/README.md usr/bin/hplc_mcp_server; do
             # 不用 grep -q:Actions 的 bash 默认带 -eo pipefail,grep -q 在长清单里
             # 很早匹配到就提前退出,tar 往已关闭的管道写会收 SIGPIPE、整步以 141
             # 误报失败(运行 71 实测)。去掉 -q 后 grep 会读完整个清单,tar 正常
             # 结束;文件缺失时 grep 仍返回 1,检查能力不变。
             tar -tzf "$PKG" | grep -x "\./$f" > /dev/null || { echo "::error::安装包缺失 $f"; exit 1; }
           done
-          echo "安装包包含 frame_wrap(3 个文件)"
+          echo "安装包包含 frame_wrap(3 个文件)+ MCP 工具"
 
       - name: 检查压缩包:系统库已剔除,只靠包内库与系统库能起 xcb 界面
         shell: bash
@@ -385,7 +385,7 @@ jobs:
           [ -f "$T/usr/lib/libQt6Core.so.6" ] || { echo "::error::压缩包缺 Qt 主库"; exit 1; }
           [ -f "$T/usr/lib/libgpg-error.so.0" ] || { echo "::error::压缩包缺 libgpg-error.so.0(精简系统上起不来)"; exit 1; }
           # 去掉 install-qt-action 设的 Qt 库路径,只用包内 usr/lib + 系统库解析
-          for f in usr/bin/BPLC_STA_Monitor usr/bin/bplc-plugin-host usr/bin/crashpad_handler \
+          for f in usr/bin/BPLC_STA_Monitor usr/bin/bplc-plugin-host usr/bin/hplc_mcp_server usr/bin/crashpad_handler \
                    usr/lib/qt6/plugins/platforms/libqxcb.so usr/lib/qt6/plugins/platforms/libqwayland.so; do
             if env -u LD_LIBRARY_PATH LD_LIBRARY_PATH="$T/usr/lib" ldd "$T/$f" | grep 'not found'; then
               echo "::error::压缩包内 $f 依赖未收全"; exit 1

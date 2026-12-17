@@ -1,0 +1,124 @@
+# HPLC_Wireshark MCP Server
+
+Standalone tool exposing HPLC_Wireshark capture analysis as an MCP server
+for agents. It ships with the main program (same directory) and can be
+launched from its Tools menu, or run standalone. The admin web page is
+served by the tool itself (`/admin`); the main program opens that page.
+
+## Shape and security rules
+
+- Transport: MCP Streamable HTTP (official), endpoint `POST /mcp`.
+  `initialize` issues `Mcp-Session-Id`; later requests must carry it.
+  `DELETE /mcp` ends the session; `GET /mcp` returns 405 in v1
+  (no server-initiated stream).
+- Login: call the `login` tool (username + shared connection password)
+  before any other tool. Each session is an isolated handle: opened
+  captures do not interfere across users, and concurrent calls are
+  independent. The same file+protocol parse result is shared via cache.
+- Black/whitelist: blacklist empty by default, whitelist off by default;
+  entries are usernames or IPs (exact match), checked at login.
+- External exposure: non-loopback listening requires TLS (PEM cert+key),
+  i.e. both the admin page and MCP must run over HTTPS; plain HTTP is
+  loopback-only unless `--insecure-allow-plain-external` (trusted-LAN
+  debugging only). Admin write requests additionally validate Host syntax
+  and Origin/Referer same-origin, on top of the custom request header and
+  SameSite=Strict cookie (CSRF defense in depth).
+- Parse concurrency: at most 4 uncached `open_capture` parses run at once;
+  excess calls fail with an error asking to retry. On SIGTERM/SIGINT the
+  process stops listening, drops connections, then waits for in-flight
+  parses to finish before exiting.
+- File scope: `open_capture` only reads files under `allowed_dirs`.
+- Login rate limit: repeated failures from one IP lock it out
+  (default 5 failures / 60 s).
+- All tools are read-only; frame references use 1-based index, matching
+  the GUI row numbers.
+
+## Tools
+
+| Tool | Description |
+|---|---|
+| `login(username, password)` | Log in, binding the user to this handle |
+| `logout()` | Log out and release this handle's capture |
+| `open_capture(path, protocol)` | Open and parse a capture; protocol is required: `GW_2022`/`GW_2026`/`NW_2021`/`NW_2026` (files carry no protocol id). Returns frame count, time range, distributions |
+| `capture_summary()` | Summary of this handle's capture: totals, accepted/rejected, red frames, distributions |
+| `query_frames(filter, offset, limit)` | Display-filter query (same syntax as the GUI: `\|` or, `&` and, frame-type keywords, `sta-<tei>`, MAC pattern, substring), paged frame rows |
+| `get_frame_tree(index)` | MSDU/beacon field trees (name/value/severity/rel_start/rel_len/children) plus MPDU scalars; FCH/MPDU bit-field tree not included yet |
+| `get_context_frames(index, before, after)` | Rows around a center frame (same row shape as query), clamped to file bounds |
+| `get_topology()` | Topology of this handle's capture: per-NID nodes (TEI/MAC/parent/role/online), pending joiners, anomaly aggregates |
+| `list_anomalies(offset, limit)` | Anomalous frames: red / rejected with reason / severity>=2 nodes, paged with total |
+| `analyze_capture(sections, bucket_seconds, limit, index, src_tei, dst_tei)` | One-shot analysis; sections selects statistics/conflicts/path (default all). statistics: success rates (overall/per type/per station/ACK rx), broadcast and beacon count with period mean/median/jitter/missing-period estimate, nodes per topology level, neighbor-count distribution, time buckets. conflicts: inferred suspect windows per time bucket from bad-frame rate, ACK failure rate and retransmission estimate, with evidence frame indices (inference, not direct collision measurement; retransmission = SOF re-send flag or same src TEI + MSDU seq + summary repeated within 10 s). path: matches the same MSDU across hops by fingerprint (body hash + orig src/dst TEI + seq) for per-hop times and end-to-end duration; query by frame index or orig TEI pair, default recent multi-hop traces; identical periodic payloads share a fingerprint, read hop TEIs and route_hops_left with timestamps |
+| `search_protocol_docs(query, limit)` | Search your own protocol documents (md under configured `docs_dir`; none shipped, returns empty hits plus a note when unset/missing, no error); returns doc path, line, excerpt |
+
+## Admin web page
+
+Same port, `/admin`, separate admin password (`admin_password_hash`;
+disabled with a log line when unset). Functions: session list (username,
+IP, connect/last-activity time, status, open capture, handle), kick,
+change connection password (new logins only), change admin password,
+blacklist (saving disconnects matching sessions), whitelist toggle and
+entries (enabling disconnects non-listed sessions). Defaults: whitelist
+off, blacklist empty. Changes are written back to the config file
+atomically (in-memory only with a page warning when no config path is
+known); hashes are never returned. The main program passes a one-time
+ticket (`--admin-ticket`, single use, 5 minutes) so the page opens
+already logged in. The page is bilingual (zh/en toggle, default from
+config `language`).
+
+## Main-program launching and packaging
+
+Main program Tools menu: start/stop the MCP server, open the admin page,
+copy the agent setup prompt. After a successful start a standardized
+prompt (endpoint/login/usage rules) pops up; paste it to your agent and
+it adds and connects to the service by itself. The menu entry reopens it
+anytime. First run generates the config (`mcp_server.json` in the
+writable config dir): both the connection and admin passwords default to
+`admin` on first run (stated in the dialog; change them on the admin
+page — after a change the new password applies, and deleting the hash
+resets back to the default `admin`), embedded directly in the setup
+prompt, hashes only in the file; loopback 9477 and the Documents
+directory allowed by default. An
+externally started server is not taken over (admin page only); quitting
+the main program stops a server it started. The Windows installer and
+the Linux tarball/AppImage ship `hplc_mcp_server` next to the main
+program. No protocol documents are shipped (neither md extracts nor
+pdf originals); `search_protocol_docs` works only when you point
+`docs_dir` in the config at your own document directory (md),
+empty by default; when unset the tool returns empty hits plus a
+note instead of an error.
+
+## Build
+
+```bash
+mkdir build-mcp && cd build-mcp
+qmake ../tools/mcp-server/mcp_server.pro CONFIG+=release
+make -j4
+```
+
+Links only Qt Core/Network/SerialPort, no Gui/Widgets (SerialPort only
+because the ReaderWorker header references its types).
+
+## Run
+
+```bash
+# Hash a password for the config file
+./hplc_mcp_server --hash-password 'your-password'
+# Start from config
+./hplc_mcp_server --config config.json
+# Or direct CLI start (local debugging)
+./hplc_mcp_server --listen 127.0.0.1 --port 9477 \
+    --password 'your-password' --allow-dir /path/to/captures
+```
+
+See `config.example.json` for fields. The plain `password` field is for
+local debugging only; use `password_hash` in real deployments.
+
+## Known limits
+
+- Parse results live in memory (shared weak-ref cache); memory grows
+  with frame count. No disk paging yet.
+- No server-initiated stream (GET 405); batch requests unsupported
+  (removed in MCP 2025-06-18).
+- Black/whitelist matching is exact (no CIDR); TLS keys are RSA only;
+  admin sessions idle out after 30 minutes.
+- Parser message language is process-global (config `language`: en/zh),
+  fixed at startup.

@@ -1,0 +1,97 @@
+# HPLC_Wireshark MCP 服务器
+
+独立小工具:把 HPLC_Wireshark 的抓包解析能力做成 MCP 服务器,供 agent 调用。
+可由主程序工具菜单拉起(随主程序打包,同目录),也可独立启动。
+管理网页由小工具自带(`/admin`),主程序打开的即该页。
+
+## 形态与安全口径
+
+- 传输:MCP Streamable HTTP(官方),端点 `POST /mcp`;`initialize` 发 `Mcp-Session-Id`,
+  后续请求须带此头;`DELETE /mcp` 终止会话;`GET /mcp` 本期无推送流,返回 405。
+- 登录:连接后须先调用 `login` 工具(用户名 + 统一连接密码),登录成功才可调用其余工具。
+  每个会话是一个隔离句柄:各自打开的抓包互不影响,多用户并发调用互不干扰;
+  同一文件+协议的解析结果跨句柄共享缓存。
+- 黑白名单:黑名单默认空,白名单默认关;条目为用户名或 IP(精确匹配),登录时检查。
+- 对外开放:非回环监听强制 TLS(证书+私钥 PEM),即管理页与 MCP 均须
+  HTTPS;明文仅限回环地址,除非显式 `--insecure-allow-plain-external`
+  (仅可信局域网调试)。管理写请求另校验 Host 语法与 Origin/Referer
+  同源,配合自定义请求头与 SameSite=Strict cookie 防 CSRF。
+- 并发解析:`open_capture` 未缓存解析最多 4 个并发,超出直接报错重试;
+  进程收到 SIGTERM/SIGINT 时先停监听、断连接,再等待在途解析结束才退出。
+- 文件范围:`open_capture` 只允许访问 `allowed_dirs` 目录清单内的文件。
+- 登录限流:同 IP 连续失败达阈值锁定一段时间(默认 5 次/60 秒)。
+- 工具全部只读;帧引用一律 1 起帧序号,与主界面行号一致。
+
+## 工具
+
+| 工具 | 说明 |
+|---|---|
+| `login(username, password)` | 登录,绑定用户到本句柄 |
+| `logout()` | 注销并释放本句柄打开的抓包 |
+| `open_capture(path, protocol)` | 打开并解析抓包;protocol 必填:`GW_2022`/`GW_2026`/`NW_2021`/`NW_2026`(抓包文件不带协议标识)。返回帧数、时间范围、分布 |
+| `capture_summary()` | 本句柄抓包摘要:总数、接受/拒收、标红帧、帧型/协议分布 |
+| `query_frames(filter, offset, limit)` | 显示过滤查询(与界面同语法:`\|` 或、`&` 与、帧型关键词、`sta-<TEI>`、MAC 模式、子串),分页返回帧行 |
+| `get_frame_tree(index)` | 单帧 MSDU/信标字段树(name/value/severity/rel_start/rel_len/children)+ MPDU 标量;FCH/MPDU 位域树暂不含 |
+| `get_context_frames(index, before, after)` | 中心帧前后上下文行(同 query 行形,钳制文件边界) |
+| `get_topology()` | 本句柄抓包拓扑:按 NID 的节点(TEI/MAC/父/角色/在线状态)、待入网、异常汇总 |
+| `list_anomalies(offset, limit)` | 异常帧清单:标红/拒收(带原因)/severity>=2 节点,分页+总数 |
+| `analyze_capture(sections, bucket_seconds, limit, index, src_tei, dst_tei)` | 一站式分析,sections 可选 statistics/conflicts/path 缺省全出。statistics:成功率(总/帧型/站点/ACK 接收)、广播与信标数量及周期均值/中位/抖动/缺周期估计、各层级节点数、邻居数分布、时间桶。conflicts:按时间桶以坏帧率、ACK 失败率、重传估计推断冲突嫌疑窗并给证据帧号(推断,非实测;重传=SOF 重发标志或同源 TEI+MSDU 序号+摘要 10 秒内重复)。path:以 MSDU 指纹(body 哈希+原始源/目的 TEI+序号)跨跳匹配同一报文,给逐跳时刻与源到目的总耗时;可按帧号、原始源/目的 TEI 查,缺省出最近多跳;同内容周期报文同指纹,须结合跳 TEI 与剩余跳数判读 |
+| `search_protocol_docs(query, limit)` | 检索用户自备协议文档(配置 `docs_dir` 下的 md;文档不随包,未配置/目录不存在时返回空命中加说明,不报错),返回文档路径/行号/摘录 |
+
+## 管理网页
+
+同端口 `/admin`,独立管理密码(`admin_password_hash`;未设则禁用并打日志)。
+功能:登录者列表(用户名/IP/连接与活动时间/状态/当前抓包/句柄)、剔除、
+改连接密码(只影响新登录)、改管理密码、黑名单(保存即断命中会话)、
+白名单开关与名单(启用即断名单外会话);默认白名单关、黑名单空。
+改动原子回写配置文件(无配置路径时仅内存,页面有警告);永不回传哈希。
+主程序拉起时生成一次性票据(`--admin-ticket`,单次、5 分钟),打开管理页免登录。
+页面中英双语可切换,默认跟随配置 `language`。
+
+## 主程序拉起与打包
+
+主程序「工具」菜单:启动/停止 MCP 服务器、打开管理页、复制 Agent 配置
+提示词。启动成功后弹出规范提示词(地址/登录/使用规则),复制粘贴给
+agent 即可自行添加并连接;菜单项可随时再打开。首次生成配置
+(可写配置目录 `mcp_server.json`):连接密码与管理密码首次均为默认
+`admin`(弹框明示,请到管理页修改;改后以新密码为准,删哈希重置回到
+默认 `admin`),接入提示词里直接嵌入;配置只存哈希;默认回环
+9477、允许目录为文档目录。外部已启动时只打开管理页不接管;
+主程序退出停掉自己拉起的进程。Windows 安装包与 Linux 压缩包/AppImage
+均随包 `hplc_mcp_server`(主程序同目录)。协议文档不随包
+(md 提取件与 pdf 原件都不带);`search_protocol_docs` 仅当用户在
+配置里把 `docs_dir` 指向自备文档目录(md)时才有内容,缺省为空;
+未配置时该工具返回空命中加说明,不报错。
+
+## 构建
+
+```bash
+mkdir build-mcp && cd build-mcp
+qmake ../tools/mcp-server/mcp_server.pro CONFIG+=release
+make -j4
+```
+
+只链接 Qt Core/Network/SerialPort,不链接 Gui/Widgets(SerialPort 仅因
+ReaderWorker 头文件引用其类型)。
+
+## 运行
+
+```bash
+# 生成密码哈希写入配置
+./hplc_mcp_server --hash-password 'your-password'
+# 按配置启动
+./hplc_mcp_server --config config.json
+# 或命令行直启(本地调试)
+./hplc_mcp_server --listen 127.0.0.1 --port 9477 \
+    --password 'your-password' --allow-dir /path/to/captures
+```
+
+配置字段见 `config.example.json`。`password` 明文字段仅供本地调试,
+正式部署用 `password_hash`。
+
+## 已知限制
+
+- 解析结果驻内存(共享缓存,弱引用回收),大抓包内存占用与帧数成正比;不落盘。
+- 无服务器推送流(GET 405);批请求不支持(MCP 2025-06-18 已移除)。
+- 黑白名单为精确匹配(无 CIDR);TLS 私钥仅 RSA;管理会话空闲 30 分钟失效。
+- 解析文案语言进程级(config `language`:en/zh),启动时定。
