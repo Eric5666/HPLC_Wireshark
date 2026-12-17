@@ -200,11 +200,54 @@ BPLC/HPLC 协议 STA 报文监控上位机。
 
 ## 快速开始
 
+两种 Linux 包任选其一:
+
+压缩包(解压即用):
+
 \`\`\`bash
 tar -xzf BPLC_STA_Monitor_v${VER}_linux_${ARCH}.tar.gz
 cd usr/bin
 ./run.sh
 \`\`\`
+
+AppImage(单文件,下载后加可执行权限直接运行):
+
+\`\`\`bash
+chmod +x BPLC_STA_Monitor_v${VER}_linux_${ARCH}.AppImage
+./BPLC_STA_Monitor_v${VER}_linux_${ARCH}.AppImage
+\`\`\`
+
+没有 FUSE 的环境加 \`--appimage-extract-and-run\` 参数。AppImage 挂载点只读,
+配置改放用户配置目录 \`~/.config/ZbMonitor/BPLC_STA_Monitor/\`(遵循
+\`XDG_CONFIG_HOME\`),日志、崩溃库与市场插件改放用户数据目录
+\`~/.local/share/ZbMonitor/BPLC_STA_Monitor/\`。程序内置更新下载的是压缩包;
+使用 AppImage 的请到发布页手动下载新版镜像替换旧文件。
+
+## MCP 服务(接入 AI agent)
+
+随包独立小工具 \`hplc_mcp_server\` 把抓包解析能力做成 MCP 服务器供 AI agent
+调用,全部工具只读。用法:
+
+1. 主程序「工具」菜单启动 MCP 服务器(默认监听回环 127.0.0.1:9477)。
+   AppImage 方式下小工具在镜像内,由主程序同样拉起,无需单独下载。
+2. 启动后弹出 Agent 配置提示词,复制粘贴给 agent,即可自动添加并连接;
+   菜单「复制 Agent 配置提示词」可随时再打开。
+3. 首次连接密码与管理密码均为默认值,弹框明示,请尽快到管理网页修改;
+   配置只存密码哈希(\`mcp_server.json\`,压缩包在程序同目录,AppImage 在
+   用户配置目录)。
+4. 管理网页同端口 \`/admin\`:登录者列表(用户名/IP/状态)、剔除、改密码、
+   黑白名单(默认白名单关、黑名单空)。
+5. 也可独立启动(压缩包解压目录内):
+
+\`\`\`bash
+cd usr/bin
+LD_LIBRARY_PATH=../lib ./hplc_mcp_server --listen 127.0.0.1 --port 9477 \\
+    --password 'your-password' --allow-dir /path/to/captures
+\`\`\`
+
+安全口径:agent 须以用户名加统一连接密码登录后才可调用工具,每会话一个
+隔离句柄;打开抓包只允许配置的允许目录清单内文件;非回环监听强制 TLS。
+协议文档不随包;文档检索工具仅当用户自备文档目录并在配置指定时才有内容。
 
 ## 目录说明
 

@@ -1804,6 +1804,12 @@ hplc &amp; beacon</div>
           <a class="dl-link" id="dlLinLink" href="https://github.com/aron566/HPLC_Wireshark/releases/download/v2.2.4/BPLC_STA_Monitor_v2.2.4_linux_x86_64.tar.gz" target="_blank" rel="noopener">下载 →</a>
         </div>
         <div class="dl-card">
+          <div class="dl-os">Linux · x86_64</div>
+          <div class="dl-name">AppImage（单文件）</div>
+          <div class="dl-file js-app-file" id="dlAppFile">BPLC_STA_Monitor_v2.2.4_linux_x86_64.AppImage</div>
+          <a class="dl-link" id="dlAppLink" href="https://github.com/aron566/HPLC_Wireshark/releases/download/v2.2.4/BPLC_STA_Monitor_v2.2.4_linux_x86_64.AppImage" target="_blank" rel="noopener">下载 →</a>
+        </div>
+        <div class="dl-card">
           <div class="dl-os">全部版本</div>
           <div class="dl-name">Releases 页面</div>
           <div class="dl-file">历史版本 · 符号包 · 更新日志</div>
@@ -1955,6 +1961,8 @@ hplc &amp; beacon</div>
     var elDlWinLink = document.getElementById('dlWinLink');
     var elDlLinFile = document.getElementById('dlLinFile');
     var elDlLinLink = document.getElementById('dlLinLink');
+    var elDlAppFile = document.getElementById('dlAppFile');
+    var elDlAppLink = document.getElementById('dlAppLink');
     var elSilentCopy = document.getElementById('silentInstallCopy');
     var elPackageCopy = document.getElementById('packageCopy');
     if (!badge || !elTag) return;
@@ -1965,12 +1973,13 @@ hplc &amp; beacon</div>
     function pickFiles(d){
       var tag = d.tag_name || d.name || '';
       var ver = stripV(tag);
-      var win = null, lin = null;
+      var win = null, lin = null, app = null;
       var assets = d.assets || [];
       for (var i = 0; i < assets.length; i++){
         var name = assets[i].name || '';
         if (!win && /^BPLC_STA_Monitor_Setup_.*\.exe$/.test(name)) win = assets[i];
         if (!lin && /^BPLC_STA_Monitor_v.*_linux_x86_64\.tar\.gz$/.test(name) && name.indexOf('symbols') < 0) lin = assets[i];
+        if (!app && /^BPLC_STA_Monitor_v.*_linux_x86_64\.AppImage$/.test(name)) app = assets[i];
       }
       var base = 'https://github.com/' + REPO + '/releases/download/' + tag + '/';
       return {
@@ -1984,6 +1993,10 @@ hplc &amp; beacon</div>
         lin: {
           file: lin ? lin.name : ('BPLC_STA_Monitor_v' + ver + '_linux_x86_64.tar.gz'),
           url: lin ? (lin.browser_download_url || base + lin.name) : (base + 'BPLC_STA_Monitor_v' + ver + '_linux_x86_64.tar.gz')
+        },
+        app: {
+          file: app ? app.name : ('BPLC_STA_Monitor_v' + ver + '_linux_x86_64.AppImage'),
+          url: app ? (app.browser_download_url || base + app.name) : (base + 'BPLC_STA_Monitor_v' + ver + '_linux_x86_64.AppImage')
         }
       };
     }
@@ -2001,6 +2014,10 @@ hplc &amp; beacon</div>
       lin: {
         file: elDlLinFile ? elDlLinFile.textContent.trim() : '',
         url: elDlLinLink ? elDlLinLink.getAttribute('href') : ''
+      },
+      app: {
+        file: elDlAppFile ? elDlAppFile.textContent.trim() : '',
+        url: elDlAppLink ? elDlAppLink.getAttribute('href') : ''
       }
     };
 
@@ -2022,6 +2039,7 @@ hplc &amp; beacon</div>
       var ver = info.ver || stripV(info.tag);
       var win = info.win || FALLBACK.win;
       var lin = info.lin || FALLBACK.lin;
+      var app = info.app || FALLBACK.app;
       elTag.textContent = info.tag;
       if (info.date && elDate && elDateWrap){
         elDate.textContent = info.date;
@@ -2037,12 +2055,14 @@ hplc &amp; beacon</div>
         if (elSilentCopy) elSilentCopy.setAttribute('data-copy', win.file + ' /S');
       }
       if (lin.file) setTextAll('.js-lin-file', lin.file);
+      if (app.file) setTextAll('.js-app-file', app.file);
       if (ver){
         setTextAll('.js-ver', ver);
         if (elPackageCopy) elPackageCopy.setAttribute('data-copy', 'bash scripts/package.sh ' + ver);
       }
       if (elDlWinLink && win.url) elDlWinLink.setAttribute('href', win.url);
       if (elDlLinLink && lin.url) elDlLinLink.setAttribute('href', lin.url);
+      if (elDlAppLink && app.url) elDlAppLink.setAttribute('href', app.url);
       /* 只有真正取到远端数据才点亮状态点；回落时保持灰点，不谎报"已获取" */
       badge.setAttribute('data-state', state === 'fallback' ? 'fallback' : 'live');
     }

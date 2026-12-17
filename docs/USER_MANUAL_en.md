@@ -19,6 +19,7 @@ BPLC STA Monitor is a Windows desktop application for monitoring BPLC/HRF (HPLC)
 - Drag-and-drop import of `.bin` or raw hex files.
 - Export CSV tables (locale-aware encoding, opens directly in Excel).
 - Generates a minidump crash dump (`*.dmp`) on crash, with optional Sentry upload.
+- MCP service for AI agents: a standalone read-only capture-parsing tool, see Chapter 13.
 
 ### 1.1 Southern Grid NW_2026 (SPLC) Frame Parsing Strategy
 
@@ -89,6 +90,7 @@ Requirements and notes:
 - System libraries (glibc, OpenGL, core X11/xcb, fontconfig/freetype, dbus/glib) are not bundled and come from the system; common desktop distributions already ship them.
 - Exception: `libgpg-error.so.0` stays bundled, so minimal systems can start directly.
 - The built-in updater downloads the tarball. AppImage users should download the new AppImage from the release page and replace the old file.
+- The MCP tool ships in both packages: `usr/bin/hplc_mcp_server` in the tarball, inside the image for AppImage, launched from the main program's Tools menu either way (see Chapter 13).
 
 ## 3. Quick Start
 
@@ -572,7 +574,76 @@ A frame whose PB blocks are not fully received (frame shorter than the declared 
 
 The Pause menu item and toolbar button are not fully synchronized in the current version. Prefer the toolbar `Pause/Resume` button when reliable pausing is required.
 
-## 13. Current Limitations
+## 13. MCP Service (AI Agent Access)
+
+The bundled standalone tool `hplc_mcp_server` (next to the main program; inside
+the image for AppImage) exposes capture parsing as an MCP server for AI agents.
+All tools are read-only, and conclusions trace back to specific frame indices
+and fields.
+
+### 13.1 Starting and Connecting
+
+1. Start the MCP server from the main program's Tools menu. It listens on
+   loopback `127.0.0.1:9477` by default, endpoint `POST /mcp`
+   (MCP Streamable HTTP).
+2. On start, a ready-made agent configuration prompt pops up; copy and paste
+   it to your agent and it adds and connects by itself. The Tools menu entry
+   reopens it anytime.
+3. The first-run connection and admin passwords are defaults, shown in the
+   dialog; change them promptly on the admin page. Only password hashes are
+   stored (`mcp_server.json`, next to the program for tarball/installer,
+   in the user config directory `~/.config/ZbMonitor/BPLC_STA_Monitor/`
+   for AppImage). The default allowed capture directory is Documents.
+4. It can also run standalone: `hplc_mcp_server --config <file>`, or directly
+   (`--listen/--port/--password/--allow-dir`; plaintext password is for local
+   debugging only). If an instance is already running externally, the main
+   program only opens the admin page and does not take over; exiting the main
+   program stops the process it launched.
+
+### 13.2 Login and Tools
+
+An agent must call `login` first (username + shared connection password);
+only then do other tools work. Each session is an isolated handle with its
+own open capture, and multiple users can call concurrently. Eleven tools:
+
+| Tool | Description |
+|---|---|
+| `login` / `logout` | Log in and bind the handle / log out and release the capture |
+| `open_capture` | Open and parse a capture (path + protocol required: GW_2022/GW_2026/NW_2021/NW_2026; capture files carry no protocol id) |
+| `capture_summary` | Totals, accepted/rejected, red frames, frame-type/protocol distribution |
+| `query_frames` | Display-filter query (same syntax as the UI), paged |
+| `get_frame_tree` | Single-frame MSDU/beacon field tree + MPDU scalars (FCH/MPDU bit-field tree not yet included) |
+| `get_context_frames` | Context rows around a center frame |
+| `get_topology` | Nodes per NID (TEI/MAC/parent/role/online), pending joins, anomaly summary |
+| `list_anomalies` | Anomalous frames: red / rejected with reason / severity>=2 nodes |
+| `analyze_capture` | One-stop analysis: success rates (overall/by type/by station/ACK receive), broadcast and beacon counts and periods, inferred conflict-suspect windows (inference, not measurement, with evidence frame indices), nodes per level and neighbor counts, source-to-destination hop timing |
+| `search_protocol_docs` | Search user-supplied protocol documents (see 13.4) |
+
+Frame references are 1-based indices, matching the main window row numbers.
+
+### 13.3 Admin Page and Security
+
+The tool serves its own admin page on the same port at `/admin`, with a
+separate admin password: session list (username/IP/connect and activity
+time/status/current capture), kick, change connection password (new logins
+only), change admin password, blacklist (saving disconnects matching
+sessions), whitelist toggle and list (enabling disconnects unlisted
+sessions); whitelist off and blacklist empty by default. Launching from the
+main program opens the admin page without login (one-time ticket).
+
+Security: `open_capture` only reads files under the configured allowed
+directories; non-loopback listening forces TLS (HTTPS for both MCP and the
+admin page), plaintext is loopback-only; login failures are rate-limited;
+all tools are read-only.
+
+### 13.4 Protocol Documents
+
+Protocol documents are not bundled (neither extracts nor originals).
+`search_protocol_docs` only has content when you supply your own document
+directory (md files) via the `docs_dir` config setting; unconfigured or
+missing, it returns empty hits plus a note, not an error.
+
+## 14. Current Limitations
 
 - The NW_2021 (Southern Grid) parser is implemented against the draft standard and has not yet been regression-tested with real field sample frames.
 - Detailed protocol trees focus on BEACON, SOF, ACK, and COORD. SEARCH and SWITCH can appear in the list but do not have equally complete payload decoders.
@@ -582,7 +653,7 @@ The Pause menu item and toolbar button are not fully synchronized in the current
 - The toolbar `Settings` button is not connected in the current source version.
 - Serial data-bit, stop-bit, and parity selections are not written into the effective capture configuration; the application operates as 8-N-1.
 
-## 14. Build and Packaging
+## 15. Build and Packaging
 
 Environment:
 
