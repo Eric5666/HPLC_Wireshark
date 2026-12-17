@@ -268,6 +268,16 @@ h1 .grad{
 .fd-legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:14px;font-size:11.5px;color:var(--txt-faint);font-family:var(--mono)}
 .fd-legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:middle}
 
+
+/* frame_wrap flow */
+.fw-flow{display:flex;align-items:stretch;gap:8px;flex-wrap:wrap;margin:16px 0}
+.fw-box{flex:1 1 150px;border:1px solid var(--line);border-radius:10px;padding:14px;background:rgba(8,13,18,.7)}
+.fw-box h4{font-size:13.5px;margin-bottom:6px;color:var(--txt)}
+.fw-box p{font-size:12.5px;color:var(--txt-dim);line-height:1.7}
+.fw-box code{font-family:var(--mono);font-size:11.5px;color:#a5f3fc;overflow-wrap:anywhere}
+.fw-arrow{display:grid;place-items:center;color:var(--cyan);font-size:18px;flex:0 0 auto}
+@media (max-width:760px){.fw-arrow{transform:rotate(90deg);width:100%}}
+
 /* ---------- steps ---------- */
 .tabs{display:flex;gap:6px;margin-bottom:22px;flex-wrap:wrap}
 .tab{
@@ -1112,6 +1122,88 @@ mingw32-make -j4
       </div>
     </div>
   </div>
+
+    <!-- frame_wrap 报文封装工具 -->
+    <div class="reveal" style="margin-top:56px" id="frame-wrap">
+      <span class="eyebrow">Frame Wrap</span>
+      <h2 class="sec-title" style="font-size:26px">报文封装工具 frame_wrap</h2>
+      <p class="sec-sub">
+        手头只有原始报文的十六进制、没有串口抓包文件时，用随包的
+        <code class="inline-code">frame_wrap</code> 把它封装成
+        <code class="inline-code">0x3C … 0x3E</code> 帧文本（时间值固定为 0），
+        输出与程序内 RawHex 导出逐字节同构，可直接用「文件回放（裸 hex 文本）」读回解析。
+        主程序「工具」菜单点「报文封装工具」即启动；也可双击
+        <code class="inline-code">tools/frame_wrap/frame_wrap.bat</code>（Windows）或运行
+        <code class="inline-code">./tools/frame_wrap/frame_wrap.sh</code>（Linux）。
+        依赖仅 Python 3 标准库 tkinter，Linux 缺失时装
+        <code class="inline-code">python3-tk</code>（Fedora 为
+        <code class="inline-code">python3-tkinter</code>）。
+      </p>
+
+      <div class="fw-flow" aria-label="frame_wrap 流程图">
+        <div class="fw-box">
+          <h4>① 原始报文 hex</h4>
+          <p><code>3C 9C 00 24</code><br>每行一帧，粘贴即可</p>
+        </div>
+        <div class="fw-arrow">→</div>
+        <div class="fw-box">
+          <h4>② frame_wrap 封装</h4>
+          <p>加采集头、转义哨兵字节<br><code>0x3C/0x3D/0x3E → 0x3D + (0xFF − b)</code></p>
+        </div>
+        <div class="fw-arrow">→</div>
+        <div class="fw-box">
+          <h4>③ 封装 txt</h4>
+          <p><code>0x3c 0x08 0x00 … 0x3e</code><br>每行一帧保存</p>
+        </div>
+        <div class="fw-arrow">→</div>
+        <div class="fw-box">
+          <h4>④ 回放读取</h4>
+          <p>主程序选「文件回放（裸 hex 文本）」或拖放导入，照常解析</p>
+        </div>
+      </div>
+
+      <div class="frame-diagram">
+        <div class="fd-title">封装格式 · 示例 MPDU = 3C 9C 00 24，isRF = 1，头字段全 0</div>
+        <div class="fd-row">
+          <div class="fd-cell am">0x3c<br>帧首</div>
+          <div class="fd-cell">08 00<br>dlen = MPDU + 4</div>
+          <div class="fd-cell dm">00 00 00 00<br>时间值 ts = 0</div>
+          <div class="fd-cell">00 00 00<br>phr_mcs / option / channel</div>
+          <div class="fd-cell gr">01<br>isRF</div>
+          <div class="fd-cell am">3d c3<br>3C 转义</div>
+          <div class="fd-cell">9c 00 24<br>MPDU 其余</div>
+          <div class="fd-cell am">0x3e<br>帧尾</div>
+        </div>
+        <div class="code-block">0x3c 0x08 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x01 0x3d 0xc3 0x9c 0x00 0x24 0x3e</div>
+      </div>
+
+      <div class="steps" style="margin-top:26px">
+        <div class="step"><div class="step-n">1</div><div class="step-body">
+          <h4>粘贴原始报文</h4>
+          <p>每行一帧、十六进制。容忍 <code class="inline-code">0x</code> 前缀、空格、逗号、分号、冒号、换行与连写（如 <code class="inline-code">3c9c0024</code>）；<code class="inline-code">#</code> 之后为注释。单个 hex 字符片段按 1 字节左补 0，多字符奇数位或含非 hex 字符的行报错。</p>
+        </div></div>
+        <div class="step"><div class="step-n">2</div><div class="step-body">
+          <h4>选 isRF</h4>
+          <p>单选 0（PLC 载波）/ 1（RF 无线）；时间值固定为 0，不可改。</p>
+        </div></div>
+        <div class="step"><div class="step-n">3</div><div class="step-body">
+          <h4>填头字段</h4>
+          <p><code class="inline-code">phr_mcs / option / channel</code> 十六进制，默认 0，不确定时保持默认即可。</p>
+        </div></div>
+        <div class="step"><div class="step-n">4</div><div class="step-body">
+          <h4>选输入模式</h4>
+          <p>「报文为 MPDU」自动加 6 字节头（dlen = MPDU + 4）；「报文已含完整 data」只把时间 4 字节置 0 并重算 dlen，头字段与 isRF 取自输入原字节。</p>
+        </div></div>
+        <div class="step"><div class="step-n">5</div><div class="step-body">
+          <h4>选存储位置</h4>
+          <p>填写路径或点「浏览…」选择输出 txt；不选路径则只预览不写文件。</p>
+        </div></div>
+        <div class="step"><div class="step-n">6</div><div class="step-body">
+          <h4>开始转换</h4>
+          <p>转换结果在下方预览，有存储路径时直接写入。部分行解析失败时确认后写出其余帧；全部失败或写失败不写文件并说明原因。注意回放端要求 MPDU 至少 16 字节，不足的帧会被静默丢弃，工具会警告并标出行号。</p>
+        </div></div>
+      </div>
+    </div>
 </section>
 
 <!-- ============ CONFIG ============ -->

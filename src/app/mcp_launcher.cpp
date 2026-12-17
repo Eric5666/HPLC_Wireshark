@@ -102,7 +102,7 @@ McpLauncher::~McpLauncher() {
     }
 }
 
-void McpLauncher::setup_menu(QMenuBar* menu_bar, QWidget* window) {
+QMenu* McpLauncher::setup_menu(QMenuBar* menu_bar, QWidget* window) {
     m_window = window;
     QMenu* menu = menu_bar->addMenu(trl::L("工具(&T)"));
     m_act_start = menu->addAction(trl::L("启动 MCP 服务器"));
@@ -118,6 +118,7 @@ void McpLauncher::setup_menu(QMenuBar* menu_bar, QWidget* window) {
             &McpLauncher::on_show_agent_prompt);
     connect(menu, &QMenu::aboutToShow, this, &McpLauncher::refresh_actions);
     refresh_actions();
+    return menu;
 }
 
 QString McpLauncher::tool_path() const {

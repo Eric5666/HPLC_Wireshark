@@ -20,6 +20,7 @@ HEADERS += \
     $$PWD/appconfig.h \
     $$PWD/updatemirror.h \
     $$PWD/mcp_launcher.h \
+    $$PWD/frame_wrap_launcher.h \
     $$PWD/net_size_cap.h \
     $$PWD/theme.h
 
@@ -32,6 +33,7 @@ SOURCES += \
     $$PWD/capturecontroller.cpp \
     $$PWD/updatemirror.cpp \
     $$PWD/mcp_launcher.cpp \
+    $$PWD/frame_wrap_launcher.cpp \
     $$PWD/theme.cpp
 
 # QDarkStyleSheet 深色主题资源(MIT,见 qdarkstyle/LICENSE.rst)
