@@ -2,14 +2,14 @@
   "updates": {
     "linux": {
       "changelog": "新增 MCP 服务接入 AI：独立小工具随包，工具菜单拉起、复制提示词给 agent 自动配置，十一个只读工具含一站式分析（成功率/广播周期/冲突推断/邻居与层级/源到目的耗时）<br/>南网应用层按 SPLC 表22/表24展开字段树，全部应用层字段树加大小标注；报文封装工具进工具菜单<br/>首次默认密码弹框明示请及时修改；协议文档不随包，检索需自备目录",
-      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.2.4/BPLC_STA_Monitor_v2.2.4_linux_x86_64.tar.gz",
-      "latest-version": "2.2.4",
+      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.3.0/BPLC_STA_Monitor_v2.3.0_linux_x86_64.tar.gz",
+      "latest-version": "2.3.0",
       "mandatory-update": false
     },
     "windows": {
       "changelog": "新增 MCP 服务接入 AI：独立小工具随包，工具菜单拉起、复制提示词给 agent 自动配置，十一个只读工具含一站式分析（成功率/广播周期/冲突推断/邻居与层级/源到目的耗时）<br/>南网应用层按 SPLC 表22/表24展开字段树，全部应用层字段树加大小标注；报文封装工具进工具菜单<br/>首次默认密码弹框明示请及时修改；协议文档不随包，检索需自备目录",
-      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.2.4/BPLC_STA_Monitor_Setup_v2.2.4.exe",
-      "latest-version": "2.2.4",
+      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.3.0/BPLC_STA_Monitor_Setup_v2.3.0.exe",
+      "latest-version": "2.3.0",
       "mandatory-update": false
     }
   }
