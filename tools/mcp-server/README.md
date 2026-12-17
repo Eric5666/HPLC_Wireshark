@@ -36,7 +36,7 @@
 | `get_topology()` | 本句柄抓包拓扑:按 NID 的节点(TEI/MAC/父/角色/在线状态)、待入网、异常汇总 |
 | `list_anomalies(offset, limit)` | 异常帧清单:标红/拒收(带原因)/severity>=2 节点,分页+总数 |
 | `analyze_capture(sections, bucket_seconds, limit, index, src_tei, dst_tei)` | 一站式分析,sections 可选 statistics/conflicts/path 缺省全出。statistics:成功率(总/帧型/站点/ACK 接收)、广播与信标数量及周期均值/中位/抖动/缺周期估计、各层级节点数、邻居数分布、时间桶。conflicts:按时间桶以坏帧率、ACK 失败率、重传估计推断冲突嫌疑窗并给证据帧号(推断,非实测;重传=SOF 重发标志或同源 TEI+MSDU 序号+摘要 10 秒内重复)。path:以 MSDU 指纹(body 哈希+原始源/目的 TEI+序号)跨跳匹配同一报文,给逐跳时刻与源到目的总耗时;可按帧号、原始源/目的 TEI 查,缺省出最近多跳;同内容周期报文同指纹,须结合跳 TEI 与剩余跳数判读 |
-| `search_protocol_docs(query, limit)` | 检索用户自备协议文档(配置 `docs_dir` 下的 md;文档不随包,未配置时报错说明需自备),返回文档路径/行号/摘录 |
+| `search_protocol_docs(query, limit)` | 检索用户自备协议文档(配置 `docs_dir` 下的 md;文档不随包,未配置/目录不存在时返回空命中加说明,不报错),返回文档路径/行号/摘录 |
 
 ## 管理网页
 
@@ -60,7 +60,8 @@ agent 即可自行添加并连接;菜单项可随时再打开。首次生成配�
 主程序退出停掉自己拉起的进程。Windows 安装包与 Linux 压缩包/AppImage
 均随包 `hplc_mcp_server`(主程序同目录)。协议文档不随包
 (md 提取件与 pdf 原件都不带);`search_protocol_docs` 仅当用户在
-配置里把 `docs_dir` 指向自备文档目录(md)时可用,缺省为空。
+配置里把 `docs_dir` 指向自备文档目录(md)时才有内容,缺省为空;
+未配置时该工具返回空命中加说明,不报错。
 
 ## 构建
 

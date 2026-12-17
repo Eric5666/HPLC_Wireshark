@@ -1129,8 +1129,9 @@ QJsonObject McpServer::tools_list_result() const {
             = prop(QStringLiteral("integer"), QStringLiteral("Max hits (default 20, max 100)"));
         add_tool(QStringLiteral("search_protocol_docs"),
                  QStringLiteral("Search user-provided protocol documents "
-                                "(md under configured docs_dir; not shipped, "
-                                "errors when docs_dir is unset); returns "
+                                "(md under configured docs_dir; none are "
+                                "shipped, so with docs_dir unset/missing it "
+                                "returns empty hits plus a note); returns "
                                 "document path, line number and excerpt per hit."),
                  schema(props, {QStringLiteral("query")}));
     }
@@ -2132,21 +2133,32 @@ QJsonObject McpServer::tool_search_protocol_docs(const QJsonObject& args,
     const int limit = qBound(1, args.value(QStringLiteral("limit")).toInt(20),
                              100);
     // 协议文档不随包(用户定规):仅当用户自行配置 docs_dir 指向自备
-    // 文档目录时可用;未配置/目录不存在明确报错,不做任何路径探测
+    // 文档目录时有内容;未配置/目录不存在不报错,返回空命中加说明,
+    // 不做任何路径探测
+    const auto empty_result = [&query](const QString& note) {
+        QJsonObject out;
+        out[QStringLiteral("query")] = query;
+        out[QStringLiteral("docs_dir")] = QString();
+        out[QStringLiteral("files_scanned")] = 0;
+        out[QStringLiteral("hits")] = QJsonArray();
+        out[QStringLiteral("truncated")] = false;
+        out[QStringLiteral("note")] = note;
+        return out;
+    };
     if (m_cfg.docs_dir.isEmpty()) {
-        error = QStringLiteral(
-            "search_protocol_docs unavailable: no protocol documents are "
-            "shipped; set docs_dir in the server config to a directory "
-            "of your own protocol documents (md files) to enable it");
-        return QJsonObject();
+        return empty_result(QStringLiteral(
+            "no protocol documents are bundled with this tool; "
+            "configure docs_dir in the server config to point at your "
+            "own directory of protocol documents (md files) to search "
+            "them"));
     }
     const QString docs_dir = QFileInfo(m_cfg.docs_dir).canonicalFilePath();
     if (docs_dir.isEmpty() || !QFileInfo(docs_dir).isDir()) {
-        error = QStringLiteral(
-            "configured docs_dir does not exist: %1; point it at a "
-            "directory of your own protocol documents (md files), "
-            "none are shipped").arg(m_cfg.docs_dir);
-        return QJsonObject();
+        return empty_result(QStringLiteral(
+            "configured docs_dir does not exist: %1; no protocol "
+            "documents are bundled, point docs_dir at your own "
+            "directory of protocol documents (md files)")
+                                .arg(m_cfg.docs_dir));
     }
     // 只搜 docs_dir 内的 md 文档(递归,符号链接不跟随出目录)
     QStringList files;

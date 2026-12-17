@@ -656,11 +656,13 @@ def main():
         c = Client(19483)
         c.initialize()
         c.call("login", {"username": "nodoc", "password": PASSWORD})
-        _, result, _ = c.call("search_protocol_docs", {"query": "TEI"})
-        text = json.dumps(result, ensure_ascii=False)
-        check("search_protocol_docs unconfigured docs_dir errors",
-              result.get("isError") is True and "docs_dir" in text
-              and "no protocol documents are shipped" in text, text[:300])
+        _, result, docs = c.call("search_protocol_docs", {"query": "TEI"})
+        check("search_protocol_docs unconfigured docs_dir empty+note",
+              result.get("isError") is False
+              and docs.get("hits") == []
+              and "docs_dir" in docs.get("note", "")
+              and "no protocol documents are bundled" in docs.get("note", ""),
+              json.dumps(result)[:300])
     finally:
         proc.terminate()
         proc.wait(timeout=10)
@@ -673,10 +675,11 @@ def main():
         c = Client(19484)
         c.initialize()
         c.call("login", {"username": "baddoc", "password": PASSWORD})
-        _, result, _ = c.call("search_protocol_docs", {"query": "TEI"})
-        check("search_protocol_docs missing docs_dir errors",
-              result.get("isError") is True
-              and "does not exist" in json.dumps(result),
+        _, result, docs = c.call("search_protocol_docs", {"query": "TEI"})
+        check("search_protocol_docs missing docs_dir empty+note",
+              result.get("isError") is False
+              and docs.get("hits") == []
+              and "does not exist" in docs.get("note", ""),
               json.dumps(result)[:300])
     finally:
         proc.terminate()
