@@ -47,7 +47,7 @@ struct I18nRegMcpLauncher {
         trl::register_en("把下面这段提示词复制后粘贴给你的 Agent(Claude/Codex/Copilot/Orca 等),它会自行添加并连接 MCP 服务。",
                          "Copy the prompt below and paste it to your agent (Claude/Codex/Copilot/Orca, etc.); it will add and connect to the MCP service by itself.");
         trl::register_en("复制提示词", "Copy Prompt");
-        trl::register_en("服务器IP", "server IP");
+        trl::register_en("服务器IP", "Server IP");
         trl::register_en("<填你设定的连接密码>",
                          "<fill in the connection password you set>");
         trl::register_en("   (地址里的占位符换成运行该服务的机器的实际 IP。)\n",
