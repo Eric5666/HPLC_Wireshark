@@ -16,6 +16,26 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <cstdio>
+#include <csignal>
+#ifndef Q_OS_WIN
+#include <QSocketNotifier>
+#include <unistd.h>
+#endif
+
+namespace {
+/// @brief 信号优雅退出:SIGTERM/SIGINT 经事件循环退出,
+///        使 McpServer 析构等待在途解析线程而非被默认动作直接杀死
+#ifndef Q_OS_WIN
+int g_signal_pipe[2] = {-1, -1};
+void on_signal(int) {
+    const char byte = 1;
+    const ssize_t ignored = ::write(g_signal_pipe[1], &byte, 1);
+    (void)ignored;
+}
+#else
+void on_signal(int) { QCoreApplication::quit(); }
+#endif
+}  // namespace
 
 int main(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
@@ -151,5 +171,20 @@ int main(int argc, char* argv[]) {
                  qPrintable(server.server_address()),
                  unsigned(server.server_port()),
                  qPrintable(cfg.allowed_dirs.join(QStringLiteral(", "))));
-    return app.exec();
+#ifndef Q_OS_WIN
+    if (::pipe(g_signal_pipe) == 0) {
+        auto* notifier = new QSocketNotifier(g_signal_pipe[0],
+                                             QSocketNotifier::Read, &app);
+        QObject::connect(notifier, &QSocketNotifier::activated, &app,
+                         [] { QCoreApplication::quit(); });
+        std::signal(SIGTERM, on_signal);
+        std::signal(SIGINT, on_signal);
+    }
+#else
+    std::signal(SIGTERM, on_signal);
+    std::signal(SIGINT, on_signal);
+#endif
+    const int rc = app.exec();
+    server.stop();   // 等在途解析线程结束后再析构
+    return rc;
 }

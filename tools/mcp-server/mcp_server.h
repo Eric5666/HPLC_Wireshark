@@ -14,9 +14,13 @@
 #include <QJsonValue>
 #include <QObject>
 #include <QPointer>
+#include <QSemaphore>
 #include <QTcpServer>
 #include <QTimer>
+#include <atomic>
 #include <memory>
+#include <thread>
+#include <vector>
 
 class QTcpSocket;
 class QSslSocket;
@@ -41,6 +45,8 @@ public:
 
     /// @brief 开始监听;失败返回 false 并填 error(明文对外等安全拒绝也在此)
     bool start(QString& error);
+    /// @brief 停止监听、断开连接并等待在途抓包解析线程结束(析构亦调用)
+    void stop();
     quint16 server_port() const;
     QString server_address() const;
 
@@ -134,6 +140,19 @@ private:
     qint64 m_admin_ticket_expiry_ms = 0;  ///< 一次性票据过期时刻(启动+5 分钟)
     CaptureCache m_cache;
     QTimer m_sweep_timer;
+    /// @brief 在途解析任务:线程对象由服务器持有,stop()/析构时 join,
+    ///        绝不 detach(防回调访问已释放的 this)
+    struct ParseTask {
+        std::thread thread;
+        std::atomic<bool> done{false};
+    };
+    std::vector<std::shared_ptr<ParseTask>> m_parse_tasks;
+    /// @brief 并发解析上限(超出直接 isError 拒绝,不排队无限堆积)
+    static constexpr int kMaxConcurrentParses = 4;
+    QSemaphore m_parse_slots{kMaxConcurrentParses};
+    bool m_shutting_down = false;
+    /// @brief 回收已结束的解析线程(join 后移除)
+    void prune_parse_tasks();
 };
 
 #endif  // BPLC_MCP_SERVER_H

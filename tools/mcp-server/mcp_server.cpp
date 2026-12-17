@@ -424,7 +424,43 @@ McpServer::McpServer(ServerConfig cfg, QObject* parent)
     m_sweep_timer.start(60 * 1000);
 }
 
-McpServer::~McpServer() = default;
+McpServer::~McpServer() { stop(); }
+
+void McpServer::prune_parse_tasks() {
+    for (auto it = m_parse_tasks.begin(); it != m_parse_tasks.end();) {
+        if ((*it)->done.load()) {
+            if ((*it)->thread.joinable()) (*it)->thread.join();
+            it = m_parse_tasks.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
+void McpServer::stop() {
+    if (m_shutting_down) {
+        // 析构路径二次进入:仍须确保线程全部 join
+        for (auto& task : m_parse_tasks)
+            if (task->thread.joinable()) task->thread.join();
+        m_parse_tasks.clear();
+        return;
+    }
+    m_shutting_down = true;
+    m_sweep_timer.stop();
+    if (m_tcp) m_tcp->close();
+    // 先断开全部连接(回调排队请求不再处理),再等待解析线程:
+    // 工作线程只做解析 + QueuedConnection 投递,join 不会死锁;
+    // 投递到本对象的事件在 QObject 析构时被移除,QPointer 再兜底。
+    for (auto it = m_conns.begin(); it != m_conns.end(); ++it) {
+        QTcpSocket* socket = it.key();
+        socket->disconnect(this);
+        socket->abort();
+    }
+    m_conns.clear();
+    for (auto& task : m_parse_tasks)
+        if (task->thread.joinable()) task->thread.join();
+    m_parse_tasks.clear();
+}
 
 bool McpServer::start(QString& error) {
     if (m_cfg.password_hash.isEmpty()) {
@@ -499,6 +535,7 @@ QString McpServer::server_address() const {
 
 void McpServer::on_new_connection() {
     while (QTcpSocket* socket = m_tcp->nextPendingConnection()) {
+        if (m_shutting_down) { socket->abort(); socket->deleteLater(); continue; }
         auto conn = std::make_shared<Connection>();
         conn->socket = socket;
         m_conns[socket] = conn;
@@ -540,11 +577,61 @@ void McpServer::on_ready_read(QTcpSocket* socket) {
             path = path.left(query_pos);
         }
         QHash<QString, QString> headers;
+        // 重复头计数:QHash 会折叠同名头,须在解析时数清(防请求走私)
+        QHash<QString, int> header_counts;
+        bool malformed_header = false;
         for (int i = 1; i < lines.size(); ++i) {
             const int colon = lines[i].indexOf(QLatin1Char(':'));
-            if (colon > 0)
-                headers[lines[i].left(colon).trimmed().toLower()]
-                    = lines[i].mid(colon + 1).trimmed();
+            if (colon <= 0) { malformed_header = true; break; }
+            const QString name = lines[i].left(colon).trimmed().toLower();
+            if (name.isEmpty() || name.contains(QLatin1Char(' '))
+                || name.contains(QLatin1Char('\t'))) {
+                malformed_header = true;
+                break;
+            }
+            ++header_counts[name];
+            headers[name] = lines[i].mid(colon + 1).trimmed();
+        }
+        auto reject400 = [&] {
+            send_response(socket, 400, QByteArray(), QString(), true);
+        };
+        // 请求边界严格校验:重复 Content-Length/Transfer-Encoding、
+        // 两者同现、未知 Transfer-Encoding 一律 400 断开
+        const bool has_cl = header_counts.contains(
+            QStringLiteral("content-length"));
+        const bool has_te = header_counts.contains(
+            QStringLiteral("transfer-encoding"));
+        if (malformed_header
+            || header_counts.value(QStringLiteral("content-length")) > 1
+            || header_counts.value(QStringLiteral("transfer-encoding")) > 1
+            || (has_cl && has_te)) {
+            reject400();
+            return;
+        }
+        bool chunked = false;
+        if (has_te) {
+            // 只接受恰好一个 chunked 编码(gzip 等未知值拒绝)
+            const QStringList codings = headers.value(
+                QStringLiteral("transfer-encoding")).toLower()
+                .split(QLatin1Char(','));
+            chunked = codings.size() == 1
+                && codings[0].trimmed() == QLatin1String("chunked");
+            if (!chunked) { reject400(); return; }
+        }
+        qint64 content_length = 0;
+        if (has_cl) {
+            const QString raw = headers.value(
+                QStringLiteral("content-length"));
+            bool ok = false;
+            content_length = raw.toLongLong(&ok);
+            // 非数字/负数/超上限:toInt 静默归零会错乱请求边界,必须拒绝
+            const bool all_digits = !raw.isEmpty()
+                && std::all_of(raw.begin(), raw.end(),
+                               [](QChar c) { return c.isDigit(); });
+            if (!ok || !all_digits || content_length > kMaxBodyBytes) {
+                reject400();
+                return;
+            }
         }
         if (headers.value(QStringLiteral("expect")).toLower()
                 == QLatin1String("100-continue"))
@@ -553,8 +640,7 @@ void McpServer::on_ready_read(QTcpSocket* socket) {
         const int body_start = header_end + 4;
         QByteArray body;
         int consumed = 0;
-        if (headers.value(QStringLiteral("transfer-encoding")).toLower()
-                .contains(QLatin1String("chunked"))) {
+        if (chunked) {
             int pos = body_start;
             bool complete = false;
             while (true) {
@@ -587,16 +673,9 @@ void McpServer::on_ready_read(QTcpSocket* socket) {
             }
             if (!complete) return;   // 等更多数据
         } else {
-            const int content_length
-                = headers.value(QStringLiteral("content-length")).toInt();
-            if (content_length < 0 || content_length > kMaxBodyBytes) {
-                send_response(socket, 413, QByteArray());
-                socket->disconnectFromHost();
-                return;
-            }
             if (conn.buffer.size() < body_start + content_length) return;
-            body = conn.buffer.mid(body_start, content_length);
-            consumed = body_start + content_length;
+            body = conn.buffer.mid(body_start, int(content_length));
+            consumed = body_start + int(content_length);
         }
         conn.buffer.remove(0, consumed);
         if (conn.busy) {
@@ -1090,19 +1169,40 @@ bool McpServer::call_tool(Connection& conn, const QJsonValue& id,
                          session_id);
             return true;
         }
-        // 解析放工作线程,完成前同连接请求排队(响应保序),其他连接不受影响
+        // 解析放工作线程,完成前同连接请求排队(响应保序),其他连接不受影响。
+        // 并发上限 4:超出直接拒绝,防大量连接耗尽 CPU/内存。
+        prune_parse_tasks();
+        if (m_shutting_down || !m_parse_slots.tryAcquire()) {
+            send_jsonrpc(socket, 200,
+                         tool_error(id, QStringLiteral(
+                             "too many concurrent open_capture parses "
+                             "(max %1); retry later")
+                             .arg(kMaxConcurrentParses)),
+                         session_id);
+            return true;
+        }
         conn.busy = true;
         const qint64 now_ms = QDateTime::currentMSecsSinceEpoch();
         QPointer<QTcpSocket> socket_guard(socket);
-        std::thread([this, socket_guard, id, session_id, canonical, protocol,
-                     protocol_name, now_ms] {
+        QPointer<McpServer> server_guard(this);
+        auto task = std::make_shared<ParseTask>();
+        m_parse_tasks.push_back(task);
+        task->thread = std::thread(
+            [this, server_guard, socket_guard, id, session_id, canonical,
+             protocol, protocol_name, now_ms, task] {
             QString parse_error;
             auto parsed = parse_capture_file(canonical, protocol,
                                              protocol_name, now_ms,
                                              parse_error);
-            QMetaObject::invokeMethod(this, [this, socket_guard, id,
-                                             session_id, parsed,
+            m_parse_slots.release();
+            task->done.store(true);
+            // 服务器可能已在 stop() 中等待 join:回调投递后由事件循环
+            // 处理;若对象已销毁,事件被移除且 QPointer 兜底判空。
+            if (!server_guard) return;
+            QMetaObject::invokeMethod(this, [this, server_guard, socket_guard,
+                                             id, session_id, parsed,
                                              parse_error] {
+                if (!server_guard || m_shutting_down) return;
                 QTcpSocket* sock = socket_guard.data();
                 auto sess_it = m_sessions.find(session_id);
                 if (sock && sess_it != m_sessions.end()) {
@@ -1135,7 +1235,7 @@ bool McpServer::call_tool(Connection& conn, const QJsonValue& id,
                     }
                 }
             }, Qt::QueuedConnection);
-        }).detach();
+        });
         return false;
     }
 
@@ -2107,6 +2207,56 @@ QJsonArray string_list_json(const QStringList& list) {
     for (const QString& v : list) arr.append(v);
     return arr;
 }
+
+/// @brief Host 头语法校验:主机名/IPv4/[IPv6] + 可选端口,无空白与控制符
+/// @details 不限定具体值,局域网 IP/主机名访问不受影响;只挡畸形与注入
+bool valid_host_header(const QString& host) {
+    if (host.isEmpty() || host.size() > 255) return false;
+    QString name = host;
+    const int colon = host.lastIndexOf(QLatin1Char(':'));
+    if (colon >= 0 && !host.endsWith(QLatin1Char(']'))) {
+        bool ok = false;
+        const int port = host.mid(colon + 1).toInt(&ok);
+        if (!ok || port < 1 || port > 65535) return false;
+        name = host.left(colon);
+    }
+    if (name.startsWith(QLatin1Char('[')) && name.endsWith(QLatin1Char(']')))
+        name = name.mid(1, name.size() - 2);
+    if (name.isEmpty()) return false;
+    for (const QChar c : name) {
+        if (!(c.isLetterOrNumber() || c == QLatin1Char('.')
+              || c == QLatin1Char('-') || c == QLatin1Char(':')
+              || c == QLatin1Char('_')))
+            return false;
+    }
+    return true;
+}
+
+/// @brief Origin/Referer 与 Host 同源校验(纵深防御,配合自定义头+SameSite)
+/// @details 头缺失视为通过(非浏览器客户端);存在则 scheme 须 http/https
+///          且 host:有效端口与 Host 一致
+bool origin_matches_host(const QString& origin, const QString& host) {
+    if (origin.isEmpty()) return true;
+    const QUrl url(origin);
+    if (!url.isValid() || url.host().isEmpty()
+        || (url.scheme() != QLatin1String("http")
+            && url.scheme() != QLatin1String("https")))
+        return false;
+    const int default_port = url.scheme() == QLatin1String("https") ? 443 : 80;
+    const int origin_port = url.port(default_port);
+    QString host_name = host;
+    int host_port = default_port;
+    const int colon = host.lastIndexOf(QLatin1Char(':'));
+    if (colon >= 0 && !host.endsWith(QLatin1Char(']'))) {
+        host_port = host.mid(colon + 1).toInt();
+        host_name = host.left(colon);
+    }
+    if (host_name.startsWith(QLatin1Char('['))
+        && host_name.endsWith(QLatin1Char(']')))
+        host_name = host_name.mid(1, host_name.size() - 2);
+    return url.host().compare(host_name, Qt::CaseInsensitive) == 0
+        && origin_port == host_port;
+}
 }  // namespace
 
 QString McpServer::make_admin_cookie_header(const QString& token) const {
@@ -2242,11 +2392,26 @@ void McpServer::handle_admin(Connection& conn, const QString& method,
     }
     const QString api = path.mid(11);   // login/logout/state/kick/...
 
-    // 变更类请求须带自定义头(跨站表单无法伪造,配合 SameSite=Strict)
-    if (method == QLatin1String("POST")
-        && headers.value(QStringLiteral("x-admin-request")).isEmpty()) {
-        send_error(403, QStringLiteral("missing X-Admin-Request header"));
-        return;
+    // 变更类请求须带自定义头(跨站表单无法伪造,配合 SameSite=Strict),
+    // 并校验 Host 语法与 Origin/Referer 同源(纵深防御:防未来 CORS/代理
+    // 入口可构造自定义头时防护失效)
+    if (method == QLatin1String("POST")) {
+        if (headers.value(QStringLiteral("x-admin-request")).isEmpty()) {
+            send_error(403, QStringLiteral("missing X-Admin-Request header"));
+            return;
+        }
+        const QString host = headers.value(QStringLiteral("host"));
+        if (!valid_host_header(host)
+            || !origin_matches_host(
+                   headers.value(QStringLiteral("origin")), host)
+            || !origin_matches_host(
+                   headers.value(QStringLiteral("referer")), host)) {
+            qWarning().noquote()
+                << QStringLiteral("[mcp] admin write rejected: "
+                                  "host/origin mismatch ip=%1").arg(peer_ip);
+            send_error(403, QStringLiteral("host/origin mismatch"));
+            return;
+        }
     }
     const QJsonObject req = QJsonDocument::fromJson(body).object();
 

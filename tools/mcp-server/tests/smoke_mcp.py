@@ -15,7 +15,9 @@ repository containing this script.
 """
 import json
 import os
+import socket
 import subprocess
+import threading
 import sys
 import tempfile
 import time
@@ -95,13 +97,16 @@ class Admin:
         self.base = f"http://127.0.0.1:{port}"
         self.cookie = None
 
-    def raw(self, method, path, body=None, header=True, cookie="keep"):
+    def raw(self, method, path, body=None, header=True, cookie="keep",
+            extra_headers=None):
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(self.base + path, data=data, method=method)
         if body is not None:
             req.add_header("Content-Type", "application/json")
         if header:
             req.add_header("X-Admin-Request", "1")
+        for k, v in (extra_headers or {}).items():
+            req.add_header(k, v)
         c = self.cookie if cookie == "keep" else cookie
         if c:
             req.add_header("Cookie", c)
@@ -144,6 +149,20 @@ def start_server(binary, config):
         except Exception:
             time.sleep(0.2)
     raise RuntimeError("server did not come up")
+
+
+def raw_http_status(port, request_bytes):
+    """Send raw bytes, return HTTP status code from the response line."""
+    with socket.create_connection(("127.0.0.1", port), timeout=10) as s:
+        s.sendall(request_bytes)
+        data = b""
+        while b"\r\n" not in data:
+            chunk = s.recv(4096)
+            if not chunk:
+                break
+            data += chunk
+    line = data.split(b"\r\n", 1)[0].decode("latin1")
+    return int(line.split()[1]) if len(line.split()) > 1 else 0
 
 
 def main():
@@ -451,6 +470,37 @@ def main():
         status, _, doc = alice.rpc("no/such-method")
         check("unknown method JSON-RPC error", "error" in doc)
 
+        # Malformed request-boundary headers -> 400 (smuggling guards)
+        body = b'{"jsonrpc":"2.0","id":1,"method":"ping"}'
+        base = b"POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:19477\r\n"
+        check("invalid Content-Length 400", raw_http_status(
+            19477, base + b"Content-Length: invalid\r\n\r\n" + body) == 400)
+        check("duplicate Content-Length 400", raw_http_status(
+            19477, base + b"Content-Length: %d\r\nContent-Length: %d\r\n\r\n"
+            % (len(body), len(body)) + body) == 400)
+        check("Transfer-Encoding + Content-Length 400", raw_http_status(
+            19477, base + b"Transfer-Encoding: chunked\r\n"
+            b"Content-Length: %d\r\n\r\n" % len(body) + body) == 400)
+        check("unknown Transfer-Encoding 400", raw_http_status(
+            19477, base + b"Transfer-Encoding: gzip\r\n\r\n" + body) == 400)
+        check("negative Content-Length 400", raw_http_status(
+            19477, base + b"Content-Length: -1\r\n\r\n") == 400)
+
+        # Admin write Origin/Host validation (CSRF defense in depth)
+        adm3 = Admin(19477)
+        status, _, _ = adm3.raw(
+            "POST", "/admin/api/login", {"password": "new-admin-pass"},
+            cookie=None,
+            extra_headers={"Origin": "http://evil.example:19477"})
+        check("admin cross-origin write rejected", status == 403,
+              f"status={status}")
+        status, _, _ = adm3.raw(
+            "POST", "/admin/api/login", {"password": "new-admin-pass"},
+            cookie=None,
+            extra_headers={"Origin": "http://127.0.0.1:19477"})
+        check("admin same-origin write accepted", status == 200,
+              f"status={status}")
+
         _, result, out = alice.call("logout")
         check("logout ok", out.get("logged_out") is True)
         _, result, _ = alice.call("capture_summary")
@@ -525,6 +575,34 @@ def main():
     finally:
         proc.terminate()
         proc.wait(timeout=10)
+        os.unlink(cfg_path)
+
+    # SIGTERM during a large open_capture parse: clean exit, no crash/hang
+    big = os.path.join(capture_dir, "big_nw.bin")
+    with open(multi, "rb") as f:
+        chunk = f.read()
+    with open(big, "wb") as f:
+        for _ in range(20000):   # 100k frames: parse takes a while
+            f.write(chunk)
+    cfg5 = dict(base_config, port=19482)
+    proc, cfg_path = start_server(binary, cfg5)
+    try:
+        c = Client(19482)
+        c.initialize()
+        c.call("login", {"username": "sig", "password": PASSWORD})
+        opener = threading.Thread(
+            target=lambda: c.call("open_capture",
+                                  {"path": big, "protocol": "NW_2026"}),
+            daemon=True)
+        opener.start()
+        time.sleep(0.3)
+        proc.terminate()
+        rc = proc.wait(timeout=60)
+        check("SIGTERM during parse exits cleanly", rc == 0, f"rc={rc}")
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=10)
         os.unlink(cfg_path)
 
     # Plain HTTP on external address must refuse to start

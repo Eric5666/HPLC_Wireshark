@@ -17,8 +17,16 @@ served by the tool itself (`/admin`); the main program opens that page.
   independent. The same file+protocol parse result is shared via cache.
 - Black/whitelist: blacklist empty by default, whitelist off by default;
   entries are usernames or IPs (exact match), checked at login.
-- External exposure: non-loopback listening requires TLS (PEM cert+key);
-  plain HTTP is loopback-only unless `--insecure-allow-plain-external`.
+- External exposure: non-loopback listening requires TLS (PEM cert+key),
+  i.e. both the admin page and MCP must run over HTTPS; plain HTTP is
+  loopback-only unless `--insecure-allow-plain-external` (trusted-LAN
+  debugging only). Admin write requests additionally validate Host syntax
+  and Origin/Referer same-origin, on top of the custom request header and
+  SameSite=Strict cookie (CSRF defense in depth).
+- Parse concurrency: at most 4 uncached `open_capture` parses run at once;
+  excess calls fail with an error asking to retry. On SIGTERM/SIGINT the
+  process stops listening, drops connections, then waits for in-flight
+  parses to finish before exiting.
 - File scope: `open_capture` only reads files under `allowed_dirs`.
 - Login rate limit: repeated failures from one IP lock it out
   (default 5 failures / 60 s).
