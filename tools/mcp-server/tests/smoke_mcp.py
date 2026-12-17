@@ -648,6 +648,41 @@ def main():
             proc.wait(timeout=10)
         os.unlink(cfg_path)
 
+    # No docs shipped: search_protocol_docs needs user-provided docs_dir
+    cfg6 = {k: v for k, v in base_config.items() if k != "docs_dir"}
+    cfg6["port"] = 19483
+    proc, cfg_path = start_server(binary, cfg6)
+    try:
+        c = Client(19483)
+        c.initialize()
+        c.call("login", {"username": "nodoc", "password": PASSWORD})
+        _, result, _ = c.call("search_protocol_docs", {"query": "TEI"})
+        text = json.dumps(result, ensure_ascii=False)
+        check("search_protocol_docs unconfigured docs_dir errors",
+              result.get("isError") is True and "docs_dir" in text
+              and "no protocol documents are shipped" in text, text[:300])
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+        os.unlink(cfg_path)
+
+    cfg7 = dict(base_config, port=19484,
+                docs_dir="/nonexistent/protocol-docs-xyz")
+    proc, cfg_path = start_server(binary, cfg7)
+    try:
+        c = Client(19484)
+        c.initialize()
+        c.call("login", {"username": "baddoc", "password": PASSWORD})
+        _, result, _ = c.call("search_protocol_docs", {"query": "TEI"})
+        check("search_protocol_docs missing docs_dir errors",
+              result.get("isError") is True
+              and "does not exist" in json.dumps(result),
+              json.dumps(result)[:300])
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+        os.unlink(cfg_path)
+
     # Plain HTTP on external address must refuse to start
     proc = subprocess.run(
         [binary, "--listen", "0.0.0.0", "--port", "19479",

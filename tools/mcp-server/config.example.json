@@ -16,5 +16,5 @@
   "whitelist": [],
   "whitelist_enabled": false,
   "admin_password_hash": "REPLACE_WITH_SHA256_HEX_FROM_--hash-password",
-  "docs_dir": "/path/to/protocol_doc"
+  "docs_dir": ""
 }

@@ -195,21 +195,9 @@ bool McpLauncher::ensure_config() {
         if (docs.isEmpty()) docs = QDir::homePath();
         cfg[QStringLiteral("allowed_dirs")] = QJsonArray{docs};
     }
-    if (!cfg.contains(QStringLiteral("docs_dir"))) {
-        // 打包布局:Windows exe 同目录 docs/protocol_doc;
-        // Linux usr/bin 旁 ../share/bplc_sta_monitor/protocol_doc
-        const QString exe_dir = QCoreApplication::applicationDirPath();
-        for (const QString& cand : {
-                 exe_dir + QStringLiteral("/docs/protocol_doc"),
-                 exe_dir + QStringLiteral(
-                     "/../share/bplc_sta_monitor/protocol_doc")}) {
-            const QString canon = QFileInfo(cand).canonicalFilePath();
-            if (!canon.isEmpty()) {
-                cfg[QStringLiteral("docs_dir")] = canon;
-                break;
-            }
-        }
-    }
+    if (!cfg.contains(QStringLiteral("docs_dir")))
+        // 协议文档不随包:docs_dir 缺省空,用户自备文档时自行填写
+        cfg[QStringLiteral("docs_dir")] = QString();
     if (!cfg.contains(QStringLiteral("language")))
         cfg[QStringLiteral("language")]
             = trl::enabled() ? QStringLiteral("en") : QStringLiteral("zh");

@@ -51,20 +51,7 @@ chmod +x AppDir/usr/bin/bplc-plugin-host
 # hplc_mcp_server 必须与主程序同目录(主程序按 exe 目录查找)
 cp build_linux_mcp/hplc_mcp_server AppDir/usr/bin/
 chmod +x AppDir/usr/bin/hplc_mcp_server
-# 协议文档提取件(md,约 2.7MB)随包供 MCP search_protocol_docs 检索;
-# 只发 md,不发 pdf/docx 原件。保持相对目录结构。
-mkdir -p AppDir/usr/share/bplc_sta_monitor/protocol_doc
-( cd docs/protocol_doc && find . -name '*.md' -print0 | while IFS= read -r -d '' f; do
-    mkdir -p "../../AppDir/usr/share/bplc_sta_monitor/protocol_doc/$(dirname "$f")"
-    cp "$f" "../../AppDir/usr/share/bplc_sta_monitor/protocol_doc/$f"
-  done )
-n_src=$(find docs/protocol_doc -name '*.md' | wc -l)
-n_pkg=$(find AppDir/usr/share/bplc_sta_monitor/protocol_doc -name '*.md' | wc -l)
-if [ "$n_src" -ne "$n_pkg" ]; then
-    echo "::error::协议文档提取件应为 $n_src 个, 实际 $n_pkg" >&2
-    exit 1
-fi
-echo "协议文档提取件随包: $n_pkg 个 md"
+# 协议文档不随包(用户定规):search_protocol_docs 仅检索用户自备 docs_dir
 # crashpad_handler 必须与主程序同目录(后端按 exe 目录查找)
 cp 3rdparty/install/crashpad/bin/crashpad_handler AppDir/usr/bin/
 chmod +x AppDir/usr/bin/crashpad_handler

@@ -47,7 +47,7 @@ served by the tool itself (`/admin`); the main program opens that page.
 | `get_topology()` | Topology of this handle's capture: per-NID nodes (TEI/MAC/parent/role/online), pending joiners, anomaly aggregates |
 | `list_anomalies(offset, limit)` | Anomalous frames: red / rejected with reason / severity>=2 nodes, paged with total |
 | `analyze_capture(sections, bucket_seconds, limit, index, src_tei, dst_tei)` | One-shot analysis; sections selects statistics/conflicts/path (default all). statistics: success rates (overall/per type/per station/ACK rx), broadcast and beacon count with period mean/median/jitter/missing-period estimate, nodes per topology level, neighbor-count distribution, time buckets. conflicts: inferred suspect windows per time bucket from bad-frame rate, ACK failure rate and retransmission estimate, with evidence frame indices (inference, not direct collision measurement; retransmission = SOF re-send flag or same src TEI + MSDU seq + summary repeated within 10 s). path: matches the same MSDU across hops by fingerprint (body hash + orig src/dst TEI + seq) for per-hop times and end-to-end duration; query by frame index or orig TEI pair, default recent multi-hop traces; identical periodic payloads share a fingerprint, read hop TEIs and route_hops_left with timestamps |
-| `search_protocol_docs(query, limit)` | Search shipped protocol document extracts (md); returns doc path, line, excerpt |
+| `search_protocol_docs(query, limit)` | Search your own protocol documents (md under configured `docs_dir`; none shipped, errors when unset); returns doc path, line, excerpt |
 
 ## Admin web page
 
@@ -80,8 +80,10 @@ directory allowed by default. An
 externally started server is not taken over (admin page only); quitting
 the main program stops a server it started. The Windows installer and
 the Linux tarball/AppImage ship `hplc_mcp_server` next to the main
-program plus the protocol document extracts (md only, about 2.7 MB;
-pdf/docx originals are not shipped).
+program. No protocol documents are shipped (neither md extracts nor
+pdf originals); `search_protocol_docs` works only when you point
+`docs_dir` in the config at your own document directory (md),
+empty by default.
 
 ## Build
 

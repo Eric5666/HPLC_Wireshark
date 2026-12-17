@@ -14,7 +14,7 @@ struct ServerConfig {
     quint16 port = 9477;                                   ///< 监听端口(0=系统分配)
     QString password_hash;        ///< 连接密码的 SHA-256 十六进制(小写);空=未设密码,拒绝启动
     QString admin_password_hash;  ///< 管理页密码 SHA-256 十六进制;空=管理页禁用
-    QString docs_dir;             ///< 协议文档提取件目录(search_protocol_docs);空=按 exe 相对位置探测
+    QString docs_dir;             ///< 用户自备协议文档目录(search_protocol_docs,md);空=未配置,工具报错(文档不随包)
     QString admin_ticket;         ///< 一次性管理票据(主程序拉起时传;不落盘,5 分钟有效)
     QString config_path;          ///< 本配置来源文件(管理页改动回写;空=仅内存)
     QString tls_cert_path;        ///< TLS 证书 PEM 路径(与 tls_key_path 同时给才启用 TLS)

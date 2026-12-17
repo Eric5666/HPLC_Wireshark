@@ -92,8 +92,8 @@ int main(int argc, char* argv[]) {
         QStringLiteral("ticket"));
     const QCommandLineOption opt_docs_dir(
         QStringLiteral("docs-dir"),
-        QStringLiteral("Protocol document extracts directory for "
-                       "search_protocol_docs."),
+        QStringLiteral("Directory of your own protocol documents (md) "
+                       "for search_protocol_docs; none are shipped."),
         QStringLiteral("dir"));
     const QCommandLineOption opt_language(
         QStringLiteral("language"),
