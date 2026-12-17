@@ -29,7 +29,9 @@ struct ServerConfig {
     int session_idle_timeout_sec = 1800;      ///< MCP 会话空闲超时(秒);<=0 不超时
     int login_max_failures = 5;               ///< 同 IP 登录失败锁定阈值
     int login_lockout_sec = 60;               ///< 登录失败锁定时长(秒)
-    qint64 max_capture_bytes = 512LL * 1024 * 1024;  ///< open_capture 单文件大小上限(字节)
+    qint64 max_capture_bytes = 64LL * 1024 * 1024;   ///< open_capture 单文件大小上限(字节);<=0 不限
+    int max_capture_frames = 200000;                 ///< open_capture 单抓包帧数上限;<=0 不限
+    qint64 max_capture_memory_bytes = 1024LL * 1024 * 1024;  ///< 单抓包解析后驻内存估算预算(字节);<=0 不限。并发解析各自一份,总占用按并发数放大
     int max_connections = 128;                ///< 同时连接数上限
     int max_sessions = 256;                   ///< 已登录 MCP 会话数上限(未登录不计)
     int unauth_session_idle_timeout_sec = 60; ///< 未登录会话空闲超时(秒);<=0 不超时

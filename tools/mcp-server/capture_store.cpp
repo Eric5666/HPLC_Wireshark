@@ -36,6 +36,41 @@ std::unique_ptr<IProtocolParser> make_parser(ProtocolVariant protocol) {
     return std::make_unique<GW_2026_Parser>();
 }
 
+/// @brief 字段树驻内存估算:节点本体 + 名称/值文本(UTF-16)+ 分配开销
+qint64 estimate_tree_bytes(const QVector<MsduFieldNode>& tree) {
+    qint64 total = 0;
+    for (const MsduFieldNode& node : tree) {
+        total += qint64(sizeof(MsduFieldNode)) + 64
+            + qint64(node.name.size() + node.value.size()) * 2
+            + estimate_tree_bytes(node.children);
+        if (total > (qint64(1) << 62)) return qint64(1) << 62;  // 防溢出
+    }
+    return total;
+}
+
+/// @brief 单帧条目驻内存估算(预算判定用,宁可高估不可低估):
+///        条目本体 + 原始字节三份 + 搜索文本 + MSDU/信标字段树 +
+///        拓扑事件向量。实测约 16 KB/帧量级(字段树为主)。
+qint64 estimate_entry_bytes(const PacketEntry& e) {
+    qint64 total = qint64(sizeof(PacketEntry)) + 1024
+        + e.raw_wire.size() + e.raw_bytes.size() + e.msdu_body.size()
+        + qint64(e.search_text.size() + e.reason.size()
+                 + e.msdu.summary.size() + e.beacon.summary.size()) * 2
+        + estimate_tree_bytes(e.msdu.tree)
+        + estimate_tree_bytes(e.beacon.tree);
+    const TopoEvent& ev = e.msdu.topo_event;
+    total += qint64(ev.nodes.size() + ev.routes.size()
+                    + ev.up_routes.size() + ev.neighbor_teis.size()
+                    + ev.leaves.size() + ev.comm_rates.size()
+                    + ev.rssi_entries.size() + ev.neighbor_rates.size()
+                    + ev.neighbor_snrs.size() + ev.node_link_types.size()
+                    + ev.child_teis.size()) * 32
+        + qint64(e.msdu.tei_mac_pairs.size() + e.msdu.orig_srcs.size()
+                 + e.msdu.orig_dsts.size()) * 32
+        + qint64(e.msdu.topo_extra_events.size()) * 1024;
+    return total;
+}
+
 /// @brief TEI→MAC 学习(复刻 PacketListModel::learn_tei_mac/update_tei_mac 口径)
 /// @details 学习点与主界面一致:信标 CCO MAC(TEI=1,信标载荷 CRC32 失败时阻断)、
 ///          信标条目学习对、管理帧学习对、MSDU 头源/目的 TEI+MAC 同现对。
@@ -84,7 +119,8 @@ struct TeiMacLearner {
 
 std::shared_ptr<const ParsedCapture> parse_capture_file(
     const QString& canonical_path, ProtocolVariant protocol,
-    const QString& protocol_name, qint64 now_ms, QString& error) {
+    const QString& protocol_name, qint64 now_ms,
+    const CaptureLimits& limits, QString& error) {
     auto capture = std::make_shared<ParsedCapture>();
     capture->path = canonical_path;
     const QFileInfo file_info(canonical_path);
@@ -97,6 +133,8 @@ std::shared_ptr<const ParsedCapture> parse_capture_file(
     MsduState msdu_state;
     TeiMacLearner learner;
     int index_counter = 0;
+    qint64 estimated_bytes = 0;
+    QString limit_error;   // 非空=已超限中止,后续帧不再解析
     quint32 last_ntb = 0;
     bool have_last_ntb = false;
     QString read_error;
@@ -105,6 +143,16 @@ std::shared_ptr<const ParsedCapture> parse_capture_file(
     // 同线程直连:文件回放同步切帧,frame_ready 按序即时回调
     QObject::connect(&reader, &ReaderWorker::frame_ready, &reader,
         [&](BplcFrame frame, quint64) {
+            if (!limit_error.isEmpty()) return;  // 已超限:只排空读帧
+            if (limits.max_frames > 0
+                && index_counter >= limits.max_frames) {
+                limit_error = QStringLiteral(
+                    "capture exceeds the frame limit: more than %1 "
+                    "frames (max_capture_frames); raise "
+                    "max_capture_frames in the server config to open "
+                    "larger captures").arg(limits.max_frames);
+                return;
+            }
             ParseResult r;
             if (!frame.error_reason.isEmpty() || !frame.accepted) {
                 // reader 已判定的成帧垃圾(DROP):不进解析器,合成拒收行
@@ -142,13 +190,28 @@ std::shared_ptr<const ParsedCapture> parse_capture_file(
             e.beacon = std::move(r.beacon);
             e.msdu_raw_base = r.msdu_raw_base;
             e.raw_bytes = std::move(r.payload_for_log);
-            e.dissect_fields = std::move(r.dissect_fields);
+            // dissect_fields 是插件解析器的通用字段树,本工具只跑内置
+            // 解析器(恒空)且无工具消费它:不驻内存,直接丢弃
+            r.dissect_fields.clear();
             e.index = ++index_counter;
             e.epoch_ms = e.meta.frame_time.isValid() ? e.meta.epoch_ms : now_ms;
             e.delta_us = (r.display_delta_us >= 0)
                 ? r.display_delta_us
                 : playback::next_delta_us(e.meta, last_ntb, have_last_ntb);
             e.search_text = make_search_text(e);
+            estimated_bytes += estimate_entry_bytes(e);
+            if (limits.max_memory_bytes > 0
+                && estimated_bytes > limits.max_memory_bytes) {
+                limit_error = QStringLiteral(
+                    "capture exceeds the parsed-memory budget: "
+                    "estimated %1 bytes at frame %2 over the %3 byte "
+                    "limit (max_capture_memory_bytes); raise "
+                    "max_capture_memory_bytes in the server config "
+                    "if the host has RAM to spare")
+                    .arg(estimated_bytes).arg(e.index)
+                    .arg(limits.max_memory_bytes);
+                return;
+            }
             learner.update(e);
             capture->entries.append(std::move(e));
         }, Qt::DirectConnection);
@@ -161,6 +224,11 @@ std::shared_ptr<const ParsedCapture> parse_capture_file(
     cfg.file_path = canonical_path;
     reader.start_reading(cfg);   // 同步读完整个文件后返回
 
+    if (!limit_error.isEmpty()) {
+        error = limit_error;
+        return nullptr;
+    }
+    capture->estimated_memory_bytes = estimated_bytes;
     if (!read_error.isEmpty() && capture->entries.isEmpty()) {
         error = read_error;
         return nullptr;

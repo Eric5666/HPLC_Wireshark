@@ -26,6 +26,7 @@ struct ParsedCapture {
     QVector<PacketEntry> entries;    ///< 全部帧条目(index 从 1 起,与主界面行号一致)
     /// @brief MAC→TEI 反向索引(NID → MAC48 → TEI),全文件学习后供过滤 MAC 模式展开
     QHash<quint32, QHash<quint64, quint16>> mac_tei;
+    qint64 estimated_memory_bytes = 0;  ///< 条目驻内存估算(字节,预算判定同口径)
     qint64 first_epoch_ms = 0;       ///< 首帧时刻(epoch ms;0=无帧)
     qint64 last_epoch_ms = 0;        ///< 末帧时刻(epoch ms)
 };
@@ -33,12 +34,20 @@ struct ParsedCapture {
 /// @brief 协议名 → 变体;未知返回 false
 bool protocol_variant_of(const QString& name, ProtocolVariant& out);
 
+/// @brief 单抓包解析容量上限(任一 <=0 表示该项不限)
+struct CaptureLimits {
+    int max_frames = 0;               ///< 帧数上限
+    qint64 max_memory_bytes = 0;      ///< 解析后驻内存估算预算(字节)
+};
+
 /// @brief 解析一个抓包文件(同步;调用方负责放工作线程)
 /// @param now_ms 无帧内绝对时间时的回退时刻(固定传入保证可复现)
+/// @param limits 帧数/内存预算上限:超限即中止解析并报错,不返回部分结果
 /// @return 成功返回共享对象;失败返回空并填 error
 std::shared_ptr<const ParsedCapture> parse_capture_file(
     const QString& canonical_path, ProtocolVariant protocol,
-    const QString& protocol_name, qint64 now_ms, QString& error);
+    const QString& protocol_name, qint64 now_ms,
+    const CaptureLimits& limits, QString& error);
 
 /// @brief 解析结果共享缓存:同路径+协议只解析一份,句柄以 shared_ptr 引用
 /// @details 弱引用缓存:最后一个句柄释放后条目内存随之回收,下次打开重解析。

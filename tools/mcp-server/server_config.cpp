@@ -232,6 +232,11 @@ bool load_server_config(const QString& path, ServerConfig& cfg, QString& error) 
         cfg.login_lockout_sec = o.value(QStringLiteral("login_lockout_sec")).toInt();
     if (o.contains(QStringLiteral("max_capture_bytes")))
         cfg.max_capture_bytes = o.value(QStringLiteral("max_capture_bytes")).toInteger();
+    if (o.contains(QStringLiteral("max_capture_frames")))
+        cfg.max_capture_frames = o.value(QStringLiteral("max_capture_frames")).toInt();
+    if (o.contains(QStringLiteral("max_capture_memory_bytes")))
+        cfg.max_capture_memory_bytes
+            = o.value(QStringLiteral("max_capture_memory_bytes")).toInteger();
     if (o.contains(QStringLiteral("max_connections")))
         cfg.max_connections = o.value(QStringLiteral("max_connections")).toInt();
     if (o.contains(QStringLiteral("max_sessions")))
@@ -278,6 +283,9 @@ bool save_server_config(const QString& path, const ServerConfig& cfg,
     o[QStringLiteral("login_max_failures")] = cfg.login_max_failures;
     o[QStringLiteral("login_lockout_sec")] = cfg.login_lockout_sec;
     o[QStringLiteral("max_capture_bytes")] = cfg.max_capture_bytes;
+    o[QStringLiteral("max_capture_frames")] = cfg.max_capture_frames;
+    o[QStringLiteral("max_capture_memory_bytes")]
+        = cfg.max_capture_memory_bytes;
     o[QStringLiteral("max_connections")] = cfg.max_connections;
     o[QStringLiteral("max_sessions")] = cfg.max_sessions;
     o[QStringLiteral("unauth_session_idle_timeout_sec")]

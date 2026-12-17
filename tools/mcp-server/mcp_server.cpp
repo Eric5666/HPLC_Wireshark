@@ -162,6 +162,8 @@ QJsonObject capture_stats_json(const ParsedCapture& capture) {
     obj[QStringLiteral("path")] = capture.path;
     obj[QStringLiteral("protocol")] = capture.protocol_name;
     obj[QStringLiteral("frame_count")] = capture.entries.size();
+    obj[QStringLiteral("estimated_memory_bytes")]
+        = double(capture.estimated_memory_bytes);
     obj[QStringLiteral("accepted")] = accepted;
     obj[QStringLiteral("rejected")] = capture.entries.size() - accepted;
     obj[QStringLiteral("red_frames")] = red;
@@ -206,7 +208,8 @@ bool first_severe_node(const QVector<MsduFieldNode>& tree, QString& name,
 void replay_topology(const ParsedCapture& capture,
                      QHash<quint32, TopoState>& states) {
     for (const PacketEntry& e : capture.entries) {
-        if (!e.accepted) continue;
+        // 与主程序 EntryBuilder::build 同口径:net_id!=0 即送拓扑,
+        // 拒收帧不跳过(其媒介/双模采样同样计入)
         const TopoFrameInput f = make_topo_frame_input(e);
         if (f.net_id == 0) continue;
         for (const TopoEvent& ev : f.events) {
@@ -1336,7 +1339,9 @@ QJsonObject McpServer::tools_list_result() const {
                      "estimate, with evidence frame indices (inference, "
                      "not direct collision measurement). path: source-to-"
                      "destination hop trace and end-to-end duration by "
-                     "MSDU fingerprint matching across hops."),
+                     "MSDU fingerprint matching across hops (gaps over "
+                     "30 s split traces; at most 64 hops returned per "
+                     "trace with hops_total/hops_truncated)."),
                  schema(props, {}));
     }
     QJsonObject result;
@@ -1451,6 +1456,8 @@ bool McpServer::call_tool(Connection& conn, const QJsonValue& id,
         conn.busy = true;
         // 捕获登录代次与用户名:解析期间 logout/换用户登录则完成判废,
         // 不把抓包挂到新登录态上
+        const CaptureLimits limits{m_cfg.max_capture_frames,
+                                   m_cfg.max_capture_memory_bytes};
         const quint64 generation = session->generation;
         const QString username = session->username;
         const qint64 now_ms = QDateTime::currentMSecsSinceEpoch();
@@ -1460,11 +1467,12 @@ bool McpServer::call_tool(Connection& conn, const QJsonValue& id,
         m_parse_tasks.push_back(task);
         task->thread = std::thread(
             [this, server_guard, socket_guard, id, session_id, canonical,
-             protocol, protocol_name, now_ms, task, generation, username] {
+             protocol, protocol_name, now_ms, task, generation, username,
+             limits] {
             QString parse_error;
             auto parsed = parse_capture_file(canonical, protocol,
                                              protocol_name, now_ms,
-                                             parse_error);
+                                             limits, parse_error);
             m_parse_slots.release();
             task->done.store(true);
             // 服务器可能已在 stop() 中等待 join:回调投递后由事件循环
@@ -2405,21 +2413,55 @@ QJsonObject McpServer::tool_analyze_capture(const McpSession& session,
 
     // ---------- path(源→目的耗时) ----------
     if (sections.contains(QStringLiteral("path"))) {
+        // 同指纹先按时刻排序,再以相邻间隔 >30 秒拆段:同内容周期
+        // 报文(抄表等)指纹相同,不拆会并成一条上万跳的假 trace。
+        // 单条 trace 返回跳数封顶 64,超出给 hops_total/hops_truncated,
+        // 防撑爆 agent 上下文;end_to_end_ms 按全段首末跳计。
+        constexpr qint64 kTraceGapSplitMs = 30000;
+        constexpr int kMaxHopsPerTrace = 64;
         QHash<QString, QVector<const PacketEntry*>> by_fp;
         for (const PacketEntry& e : entries) {
             const QString fp = msdu_fingerprint(e);
             if (!fp.isEmpty()) by_fp[fp].append(&e);
         }
-        auto trace_json = [](const QVector<const PacketEntry*>& hops) {
+        struct Trace {
+            QString fp;
+            QVector<const PacketEntry*> hops;
+        };
+        QVector<Trace> traces_all;
+        for (auto it = by_fp.constBegin(); it != by_fp.constEnd(); ++it) {
+            QVector<const PacketEntry*> hops = it.value();
+            std::sort(hops.begin(), hops.end(),
+                      [](const PacketEntry* a, const PacketEntry* b) {
+                          if (a->epoch_ms != b->epoch_ms)
+                              return a->epoch_ms < b->epoch_ms;
+                          return a->index < b->index;
+                      });
+            Trace cur{it.key(), {}};
+            for (const PacketEntry* e : hops) {
+                if (!cur.hops.isEmpty()
+                    && e->epoch_ms - cur.hops.last()->epoch_ms
+                           > kTraceGapSplitMs) {
+                    traces_all.append(cur);
+                    cur = Trace{it.key(), {}};
+                }
+                cur.hops.append(e);
+            }
+            if (!cur.hops.isEmpty()) traces_all.append(cur);
+        }
+        auto trace_json = [kMaxHopsPerTrace](const QVector<const PacketEntry*>& hops) {
             QJsonObject t;
             QJsonArray rows;
             qint64 prev = -1;
-            for (const PacketEntry* e : hops) {
-                rows.append(hop_json(*e, prev));
-                prev = e->epoch_ms;
+            const int shown = qMin(hops.size(), kMaxHopsPerTrace);
+            for (int i = 0; i < shown; ++i) {
+                rows.append(hop_json(*hops[i], prev));
+                prev = hops[i]->epoch_ms;
             }
             t[QStringLiteral("hops")] = rows;
             t[QStringLiteral("hop_count")] = hops.size();
+            t[QStringLiteral("hops_total")] = hops.size();
+            t[QStringLiteral("hops_truncated")] = hops.size() > shown;
             t[QStringLiteral("end_to_end_ms")]
                 = hops.size() > 1
                       ? double(hops.last()->epoch_ms
@@ -2436,9 +2478,13 @@ QJsonObject McpServer::tool_analyze_capture(const McpSession& session,
         QJsonObject path;
         path[QStringLiteral("matching_rule")] = QStringLiteral(
             "same MSDU fingerprint = SHA1(msdu_body) + orig src/dst TEI "
-            "+ MSDU seq; hops sorted by capture time. Identical periodic "
-            "payloads share a fingerprint, so read hop TEIs and "
-            "route_hops_left together with the timestamps.");
+            "+ MSDU seq; hops sorted by capture time; a gap over 30 s "
+            "between consecutive hops splits traces, so identical "
+            "periodic payloads do not merge into one trace. At most "
+            "64 hops are returned per trace (hops_total and "
+            "hops_truncated report the rest); end_to_end_ms spans "
+            "the full trace. Read hop TEIs and route_hops_left "
+            "together with the timestamps.");
         const int index = args.value(QStringLiteral("index")).toInt(0);
         const bool has_src = args.contains(QStringLiteral("src_tei"));
         const bool has_dst = args.contains(QStringLiteral("dst_tei"));
@@ -2475,34 +2521,41 @@ QJsonObject McpServer::tool_analyze_capture(const McpSession& session,
                     "frame %1 carries no complete MSDU to trace").arg(index);
                 return QJsonObject();
             }
+            // 返回该帧所在的那一段(同指纹拆段后),不是全指纹组
+            QVector<const PacketEntry*> segment;
+            for (const Trace& tr : traces_all) {
+                if (tr.fp != fp) continue;
+                for (const PacketEntry* hop : tr.hops)
+                    if (hop->index == index) segment = tr.hops;
+                if (!segment.isEmpty()) break;
+            }
             path[QStringLiteral("mode")] = QStringLiteral("by_index");
-            path[QStringLiteral("trace")] = trace_json(by_fp.value(fp));
+            path[QStringLiteral("trace")] = trace_json(segment);
         } else if (has_src || has_dst) {
-            // QHash 遍历序不稳定:先收集匹配项,按首跳时刻(再首帧号、
-            // 指纹)排序后截断,保证 limit 结果可复现
-            QVector<QPair<QString, QVector<const PacketEntry*>>> matched;
-            for (auto it = by_fp.constBegin(); it != by_fp.constEnd();
-                 ++it) {
-                const PacketEntry* first = it->first();
+            // 收集匹配段,按首跳时刻(再首帧号、指纹)排序后截断,
+            // 保证 limit 结果可复现
+            QVector<Trace> matched;
+            for (const Trace& tr : traces_all) {
+                const PacketEntry* first = tr.hops.first();
                 if (has_src && first->msdu.msdu_src_tei != src_tei)
                     continue;
                 if (has_dst && first->msdu.msdu_dst_tei != dst_tei)
                     continue;
-                matched.append({it.key(), *it});
+                matched.append(tr);
             }
             std::sort(matched.begin(), matched.end(),
-                      [](const auto& a, const auto& b) {
-                          const PacketEntry* fa = a.second.first();
-                          const PacketEntry* fb = b.second.first();
+                      [](const Trace& a, const Trace& b) {
+                          const PacketEntry* fa = a.hops.first();
+                          const PacketEntry* fb = b.hops.first();
                           if (fa->epoch_ms != fb->epoch_ms)
                               return fa->epoch_ms < fb->epoch_ms;
                           if (fa->index != fb->index)
                               return fa->index < fb->index;
-                          return a.first < b.first;
+                          return a.fp < b.fp;
                       });
             QJsonArray traces;
-            for (const auto& m : matched.mid(0, limit))
-                traces.append(trace_json(m.second));
+            for (const Trace& tr : matched.mid(0, limit))
+                traces.append(trace_json(tr.hops));
             path[QStringLiteral("mode")] = QStringLiteral("by_tei_pair");
             path[QStringLiteral("traces_total")] = matched.size();
             path[QStringLiteral("traces_truncated")]
@@ -2510,23 +2563,26 @@ QJsonObject McpServer::tool_analyze_capture(const McpSession& session,
             path[QStringLiteral("traces")] = traces;
         } else {
             // 缺省:最近的多跳 trace(按末跳时刻降序)
-            QVector<QVector<const PacketEntry*>> multi;
-            for (auto it = by_fp.constBegin(); it != by_fp.constEnd(); ++it)
-                if (it->size() > 1) multi.append(*it);
+            QVector<Trace> multi;
+            for (const Trace& tr : traces_all)
+                if (tr.hops.size() > 1) multi.append(tr);
             std::sort(multi.begin(), multi.end(),
-                      [](const QVector<const PacketEntry*>& a,
-                         const QVector<const PacketEntry*>& b) {
-                          if (a.last()->epoch_ms != b.last()->epoch_ms)
-                              return a.last()->epoch_ms
-                                  > b.last()->epoch_ms;
-                          return a.first()->index < b.first()->index;
+                      [](const Trace& a, const Trace& b) {
+                          if (a.hops.last()->epoch_ms
+                              != b.hops.last()->epoch_ms)
+                              return a.hops.last()->epoch_ms
+                                  > b.hops.last()->epoch_ms;
+                          return a.hops.first()->index
+                              < b.hops.first()->index;
                       });
             QJsonArray traces;
-            for (const auto& hops : multi.mid(0, limit))
-                traces.append(trace_json(hops));
+            for (const Trace& tr : multi.mid(0, limit))
+                traces.append(trace_json(tr.hops));
             path[QStringLiteral("mode")]
                 = QStringLiteral("recent_multi_hop");
             path[QStringLiteral("multi_hop_traces_total")] = multi.size();
+            path[QStringLiteral("traces_truncated")]
+                = multi.size() > traces.size();
             path[QStringLiteral("traces")] = traces;
         }
         out[QStringLiteral("path")] = path;

@@ -51,7 +51,13 @@ served by the tool itself (`/admin`); the main program opens that page.
   exiting.
 - File scope: `open_capture` only reads files under `allowed_dirs`.
 - Capacity caps (configurable): `max_capture_bytes` per-capture file
-  size limit (default 512 MiB, larger files are refused),
+  size limit (default 64 MiB, larger files are refused),
+  `max_capture_frames` per-capture frame limit (default 200000),
+  `max_capture_memory_bytes` per-capture parsed-memory estimate
+  budget (default 1 GiB; parsing aborts with an error when the
+  estimate crosses it, no partial result; concurrent parses each
+  carry their own budget, so total use scales with concurrency;
+  any of the three set <= 0 disables that cap),
   `max_connections` simultaneous connections (default 128),
   `max_sessions` authenticated MCP sessions (default 256; login /
   header-login `initialize` returns 503 when full). Unauthenticated
@@ -184,11 +190,13 @@ local debugging only; use `password_hash` in real deployments.
 ## Known limits
 
 - Parse results live in memory (shared weak-ref cache); memory grows
-  with frame count. No disk paging yet. Each entry's `dissect_fields`
-  field tree (plugin-dissected frames) stays resident with the entry
-  until the last referencing handle is released and the cache entry is
-  reclaimed; `max_capture_bytes` limits file size only, not parsed
-  memory, so large captures still need matching RAM headroom.
+  with frame count (measured on the order of 16 KB per frame, field
+  trees dominating). No disk paging yet; the file-size, frame-count
+  and memory-estimate caps above are the OOM guard, and large
+  captures need the caps raised plus matching RAM headroom. The
+  plugin `dissect_fields` tree is not kept resident (this tool runs
+  only the built-in parsers, where it is always empty and no tool
+  consumes it; it is dropped at parse time).
 - No server-initiated stream (GET 405); batch requests unsupported
   (removed in MCP 2025-06-18).
 - Black/whitelist matching is exact (no CIDR); TLS keys are RSA or EC;

@@ -206,6 +206,23 @@ def main():
             with open(os.path.join(sample_dir, name), "rb") as f:
                 out.write(f.read())
 
+    # Periodic same-content capture: 70 copies of the full NW frame
+    # 0.1 s apart (NTB +2.5M ticks each), then a 43.1 s jump and 5
+    # more. Same MSDU fingerprint throughout: path must split at the
+    # >30 s gap and cap returned hops at 64.
+    periodic = os.path.join(capture_dir, "periodic_nw.bin")
+    with open(sample, "rb") as f:
+        frame = bytearray(f.read())
+    base_ntb = int.from_bytes(frame[3:7], "little")
+    with open(periodic, "wb") as out:
+        for sec in [i * 0.1 for i in range(70)] + [50 + i * 0.1
+                                                   for i in range(5)]:
+            ntb = (base_ntb + int(sec * 25000000)) & 0xFFFFFFFF
+            assert not any(b in (0x3C, 0x3D, 0x3E)
+                           for b in ntb.to_bytes(4, "little"))
+            frame[3:7] = ntb.to_bytes(4, "little")
+            out.write(frame)
+
     base_config = {
         "listen_address": "127.0.0.1",
         "port": 19477,
@@ -965,6 +982,86 @@ def main():
         status, _ = c.initialize()
         check("allowed_hosts external IP Host not in list 403",
               status == 403 and not c.session, f"status={status}")
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+        os.unlink(cfg_path)
+
+    # Frame-count cap: multi has 5 frames, cap 2 rejects the open
+    cfg13 = dict(base_config, port=19490, max_capture_frames=2)
+    proc, cfg_path = start_server(binary, cfg13)
+    try:
+        c = Client(19490)
+        c.initialize()
+        c.call("login", {"username": "cap", "password": PASSWORD})
+        _, result, out = c.call("open_capture", {
+            "path": multi, "protocol": "NW_2026"})
+        check("max_capture_frames cap rejects open_capture",
+              result.get("isError") is True
+              and "max_capture_frames" in json.dumps(out),
+              str(out)[:200])
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+        os.unlink(cfg_path)
+
+    # Memory budget: a 1 KiB estimate budget rejects any real capture
+    cfg14 = dict(base_config, port=19491, max_capture_memory_bytes=1024)
+    proc, cfg_path = start_server(binary, cfg14)
+    try:
+        c = Client(19491)
+        c.initialize()
+        c.call("login", {"username": "cap", "password": PASSWORD})
+        _, result, out = c.call("open_capture", {
+            "path": multi, "protocol": "NW_2026"})
+        check("max_capture_memory_bytes budget rejects open_capture",
+              result.get("isError") is True
+              and "max_capture_memory_bytes" in json.dumps(out),
+              str(out)[:200])
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+        os.unlink(cfg_path)
+
+    # Periodic same-fingerprint path: gap split + per-trace hop cap
+    cfg15 = dict(base_config, port=19492)
+    proc, cfg_path = start_server(binary, cfg15)
+    try:
+        c = Client(19492)
+        c.initialize()
+        c.call("login", {"username": "path", "password": PASSWORD})
+        _, result, out = c.call("open_capture", {
+            "path": periodic, "protocol": "NW_2026"})
+        check("periodic capture opens 75 frames",
+              result.get("isError") is False
+              and out.get("frame_count") == 75
+              and out.get("estimated_memory_bytes", 0) > 0,
+              str(out)[:200])
+        _, result, ana = c.call("analyze_capture", {
+            "sections": ["path"], "index": 1})
+        trace = ana.get("path", {}).get("trace", {})
+        check("path hop cap 64 with hops_total/truncated",
+              result.get("isError") is False
+              and trace.get("hops_total") == 70
+              and len(trace.get("hops", [])) == 64
+              and trace.get("hops_truncated") is True,
+              str(trace)[:200])
+        _, result, ana = c.call("analyze_capture", {
+            "sections": ["path"], "index": 75})
+        trace = ana.get("path", {}).get("trace", {})
+        check("path gap over 30s splits periodic trace",
+              result.get("isError") is False
+              and trace.get("hops_total") == 5
+              and len(trace.get("hops", [])) == 5
+              and trace.get("hops_truncated") is False,
+              str(trace)[:200])
+        _, result, ana = c.call("analyze_capture", {"sections": ["path"]})
+        traces = ana.get("path", {}).get("traces", [])
+        check("path default traces bounded per trace",
+              result.get("isError") is False
+              and ana.get("path", {}).get("multi_hop_traces_total") == 2
+              and all(len(t.get("hops", [])) <= 64 for t in traces),
+              str(ana.get("path", {}))[:200])
     finally:
         proc.terminate()
         proc.wait(timeout=10)
