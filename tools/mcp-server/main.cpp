@@ -21,11 +21,14 @@
 #ifndef Q_OS_WIN
 #include <QSocketNotifier>
 #include <unistd.h>
+#else
+#include <qt_windows.h>
 #endif
 
 namespace {
-/// @brief 信号优雅退出:SIGTERM/SIGINT 经事件循环退出,
-///        使 McpServer 析构等待在途解析线程而非被默认动作直接杀死
+/// @brief 信号优雅退出:SIGTERM/SIGINT(Windows 另含控制台事件)经
+///        事件循环退出,使 McpServer 析构等待在途解析线程而非被
+///        默认动作直接杀死
 #ifndef Q_OS_WIN
 int g_signal_pipe[2] = {-1, -1};
 void on_signal(int) {
@@ -34,7 +37,29 @@ void on_signal(int) {
     (void)ignored;
 }
 #else
-void on_signal(int) { QCoreApplication::quit(); }
+void on_signal(int) {
+    // SIGBREAK/SIGTERM/SIGINT:投递到事件循环退出,不在信号上下文
+    // 直接做清理(清理在 exec 返回后由 server.stop() 完成)
+    QMetaObject::invokeMethod(QCoreApplication::instance(),
+                              &QCoreApplication::quit,
+                              Qt::QueuedConnection);
+}
+
+/// @brief Windows 控制台事件:主程序停止时向本进程组发 CTRL_BREAK,
+///        它对应 SIGBREAK 而非 SIGTERM/SIGINT,无此处理会被默认
+///        动作直接终止、在途解析线程来不及 join。本回调在系统
+///        新建的线程上运行,只投递退出请求到事件循环并返回 TRUE
+///        阻止默认终止;CTRL_CLOSE 同理(系统留数秒宽限,退出路径
+///        须尽快)。注销/关机事件不拦截,交系统默认处理。
+BOOL WINAPI on_console_ctrl(DWORD event) {
+    if (event != CTRL_C_EVENT && event != CTRL_BREAK_EVENT
+        && event != CTRL_CLOSE_EVENT)
+        return FALSE;
+    QMetaObject::invokeMethod(QCoreApplication::instance(),
+                              &QCoreApplication::quit,
+                              Qt::QueuedConnection);
+    return TRUE;
+}
 #endif
 
 /// @brief 从环境变量取一次性管理票据(避免票据出现在进程命令行中)
@@ -234,6 +259,12 @@ int main(int argc, char* argv[]) {
 #else
     std::signal(SIGTERM, on_signal);
     std::signal(SIGINT, on_signal);
+    std::signal(SIGBREAK, on_signal);
+    if (!SetConsoleCtrlHandler(on_console_ctrl, TRUE))
+        std::fprintf(stderr,
+                     "warning: SetConsoleCtrlHandler failed (%lu); "
+                     "console stop events may terminate abruptly\n",
+                     static_cast<unsigned long>(GetLastError()));
 #endif
     const int rc = app.exec();
     server.stop();   // 等在途解析线程结束后再析构

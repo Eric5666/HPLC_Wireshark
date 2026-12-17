@@ -411,21 +411,31 @@ void McpLauncher::stop_process() {
     if (!m_process || m_process->state() == QProcess::NotRunning) return;
 #ifdef Q_OS_WIN
     // 控制台子进程没有顶层窗口,terminate 的 WM_CLOSE 无效:
-    // 附到子进程的隐藏控制台,向其独立进程组发 CTRL_BREAK。
+    // 附到子进程的隐藏控制台,向其独立进程组发 CTRL_BREAK,
+    // 子进程的控制台事件处理投递退出到其事件循环并 join 在途
+    // 解析线程。一个进程同时只能附一个控制台:主程序自身挂着
+    // 控制台时 AttachConsole 必失败,须先 FreeConsole 脱离,
+    // 完事再附回父进程控制台(若原先有)。
     // 本进程先忽略控制台事件,免得被同一事件波及。
     bool sent = false;
     const DWORD pid = DWORD(m_process->processId());
-    if (pid != 0 && AttachConsole(pid)) {
-        SetConsoleCtrlHandler(nullptr, TRUE);
-        sent = GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, pid) != FALSE;
-        FreeConsole();
-        SetConsoleCtrlHandler(nullptr, FALSE);
+    if (pid != 0) {
+        const bool had_console = GetConsoleWindow() != nullptr;
+        if (had_console) FreeConsole();
+        if (AttachConsole(pid)) {
+            SetConsoleCtrlHandler(nullptr, TRUE);
+            sent = GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, pid) != FALSE;
+            FreeConsole();
+            SetConsoleCtrlHandler(nullptr, FALSE);
+        }
+        if (had_console) AttachConsole(ATTACH_PARENT_PROCESS);
     }
     if (!sent) m_process->terminate();
 #else
     m_process->terminate();
 #endif
-    if (!m_process->waitForFinished(3000)) {
+    // 优雅退出要等在途解析线程 join,给足时间再 kill 兜底
+    if (!m_process->waitForFinished(10000)) {
         m_process->kill();
         m_process->waitForFinished(3000);
     }
