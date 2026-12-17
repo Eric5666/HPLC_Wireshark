@@ -982,59 +982,71 @@ f.diag_custom = ProtoField.bytes ("nw_2026.diag.custom", T("诊断信息", "Diag
 
 
 -- 应用层报文 APP_BASE (通道控制信息 4B + 业务报文头 8B)
-f.app_port = ProtoField.uint8 ("nw_2026.app.port", T("报文端口号", "Port Number"), base.HEX, app_port_vals)
-f.app_packet_id = ProtoField.uint16 ("nw_2026.app.packet_id", T("报文标识符", "Packet ID"), base.HEX, app_packet_id_vals)
-f.app_rsv = ProtoField.uint8 ("nw_2026.app.rsv", T("保留", "Reserved"), base.HEX)
-f.app_packet_type = ProtoField.uint8 ("nw_2026.app.packet_type", T("帧类型域", "Packet Type"), base.DEC, app_packet_type_vals, 0x0F)
-f.app_ctrl_rsv0 = ProtoField.uint8 ("nw_2026.app.ctrl_rsv0", T("控制域保留", "Ctrl Reserved"), base.HEX, nil, 0xF0)
-f.app_ctrl_rsv1 = ProtoField.uint8 ("nw_2026.app.ctrl_rsv1", T("控制域保留", "Ctrl Reserved"), base.HEX, nil, 0x0F)
-f.app_ext_flag = ProtoField.bool ("nw_2026.app.ext_flag", T("业务扩展域标识位", "Extended Field Flag"), 8, nil, 0x10)
-f.app_respond_flag = ProtoField.bool ("nw_2026.app.respond_flag", T("响应标识位", "Response Flag"), 8, nil, 0x20)
-f.app_start_flag = ProtoField.bool ("nw_2026.app.start_flag", T("启动标志位", "Start Flag"), 8, nil, 0x40)
-f.app_trans_dir = ProtoField.bool ("nw_2026.app.trans_dir", T("传输方向位", "Transmission Direction"), 8, nil, 0x80)
-f.app_business_id = ProtoField.uint8 ("nw_2026.app.business_id", T("业务标识(BID)", "Business ID (BID)"), base.HEX)
-f.app_bid_desc = ProtoField.string ("nw_2026.app.bid_desc", T("业务标识释义", "Business ID Description"))
-f.app_version = ProtoField.uint8 ("nw_2026.app.version", T("应用版本号", "Application Version"), base.DEC)
-f.app_packet_sn = ProtoField.uint16 ("nw_2026.app.packet_sn", T("帧序号", "Packet SN"), base.DEC)
-f.app_packet_len = ProtoField.uint16 ("nw_2026.app.packet_len", T("帧长(字节)", "Packet Length (bytes)"), base.DEC)
+f.app_port = ProtoField.uint8 ("nw_2026.app.port", T("报文端口号 [8b]", "Port Number [8b]"), base.HEX, app_port_vals)
+f.app_packet_id = ProtoField.uint16 ("nw_2026.app.packet_id", T("报文标识符 [16b]", "Packet ID [16b]"), base.HEX, app_packet_id_vals)
+f.app_rsv = ProtoField.uint8 ("nw_2026.app.rsv", T("保留 [8b]", "Reserved [8b]"), base.HEX)
+f.app_packet_type = ProtoField.uint8 ("nw_2026.app.packet_type", T("帧类型域 [4b]", "Packet Type [4b]"), base.DEC, app_packet_type_vals, 0x0F)
+f.app_ctrl_rsv0 = ProtoField.uint8 ("nw_2026.app.ctrl_rsv0", T("控制域保留 [4b]", "Ctrl Reserved [4b]"), base.HEX, nil, 0xF0)
+-- 控制域布局按帧 FCH 标准版本号分派:
+--   2(SPLC,SPLC 第4部分 表17)⇒ SPLC 第5部分 表3:D7~D4 保留 [4b](ctrl_rsv0)+ D11~D8 任务优先级 [4b];
+--   1(BPLC,双模第2部分 表118)⇒ 双模第2部分 表274:D11~D4 保留 [8b];其他/未知按 BPLC 布局显示。
+f.app_task_prio = ProtoField.uint8 ("nw_2026.app.task_prio", T("任务优先级 [4b]", "Task Priority [4b]"), base.DEC, nil, 0x0F)
+f.app_ctrl_rsv8 = ProtoField.uint16("nw_2026.app.ctrl_rsv", T("控制域保留 [8b]", "Ctrl Reserved [8b]"), base.HEX, nil, 0x0FF0)
+f.app_ext_flag = ProtoField.bool ("nw_2026.app.ext_flag", T("业务扩展域标识位 [1b]", "Extended Field Flag [1b]"), 8, nil, 0x10)
+f.app_respond_flag = ProtoField.bool ("nw_2026.app.respond_flag", T("响应标识位 [1b]", "Response Flag [1b]"), 8, nil, 0x20)
+f.app_start_flag = ProtoField.bool ("nw_2026.app.start_flag", T("启动标志位 [1b]", "Start Flag [1b]"), 8, nil, 0x40)
+f.app_trans_dir = ProtoField.bool ("nw_2026.app.trans_dir", T("传输方向位 [1b]", "Transmission Direction [1b]"), 8, nil, 0x80)
+f.app_business_id = ProtoField.uint8 ("nw_2026.app.business_id", T("业务标识(BID) [8b]", "Business ID (BID) [8b]"), base.HEX)
+f.app_bid_desc = ProtoField.string ("nw_2026.app.bid_desc", T("业务标识释义 [8b]", "Business ID Description [8b]"))
+f.app_version = ProtoField.uint8 ("nw_2026.app.version", T("应用版本号 [8b]", "Application Version [8b]"), base.DEC)
+f.app_packet_sn = ProtoField.uint16 ("nw_2026.app.packet_sn", T("帧序号 [16b]", "Packet SN [16b]"), base.DEC)
+f.app_packet_len = ProtoField.uint16 ("nw_2026.app.packet_len", T("帧长 [16b] (字节)", "Packet Length [16b] (bytes)"), base.DEC)
 f.app_payload = ProtoField.bytes ("nw_2026.app.payload", T("应用层载荷(APP Data)", "Application Payload (APP Data)"), base.NONE)
 
 -- 应用层业务数据单元(透传家族,SPLC 第5部分 表12-16/22-26/90/91)+ 内嵌 645/698 帧校验
 -- 与 Qt nw_2026_msdu_parser.cpp parse_app/parse_app_transparent/parse_dl6xx 同口径
 f.app_sdu          = ProtoField.string("nw_2026.app.sdu",         T("业务数据单元", "Service Data Unit"))
-f.app_fwd_src      = ProtoField.string("nw_2026.app.fwd.src",     T("源地址", "Source Address"))
-f.app_fwd_dst      = ProtoField.string("nw_2026.app.fwd.dst",     T("目的地址", "Destination Address"))
-f.app_fwd_timeout  = ProtoField.string("nw_2026.app.fwd.tmo",     T("设备超时时间(×100ms)", "Device Timeout (x100ms)"))
+f.app_fwd_src      = ProtoField.string("nw_2026.app.fwd.src",     T("源地址 [48b]", "Source Address [48b]"))
+f.app_fwd_dst      = ProtoField.string("nw_2026.app.fwd.dst",     T("目的地址 [48b]", "Destination Address [48b]"))
+f.app_fwd_timeout  = ProtoField.string("nw_2026.app.fwd.tmo",     T("设备超时时间 [8b] (×100ms)", "Device Timeout [8b] (x100ms)"))
 f.app_fwd_rsv      = ProtoField.string("nw_2026.app.fwd.rsv",     T("保留", "Reserved"))
-f.app_fwd_len      = ProtoField.string("nw_2026.app.fwd.len",     T("转发数据长度", "Forward Data Length"))
-f.app_biz_code     = ProtoField.string("nw_2026.app.biz_code",    T("业务代码(表15)", "Business Code (Table 15)"))
-f.app_intv         = ProtoField.string("nw_2026.app.intv",        T("报文间间隔(×10ms)", "Message Interval (x10ms)"))
-f.app_cfg          = ProtoField.string("nw_2026.app.cfg",         T("配置字", "Config Word"))
-f.app_resp_state   = ProtoField.string("nw_2026.app.resp_state",  T("应答状态", "Response State"))
-f.app_list_len     = ProtoField.string("nw_2026.app.list_len",    T("报文列表对象长度", "Message List Length"))
-f.app_list         = ProtoField.string("nw_2026.app.list",        T("报文列表对象(表23)", "Message List Object (Table 23)"))
-f.app_msg_cnt      = ProtoField.string("nw_2026.app.msg_cnt",     T("报文条数", "Message Count"))
-f.app_msg_len      = ProtoField.string("nw_2026.app.msg_len",     T("报文长度", "Message Length"))
+f.app_fwd_len      = ProtoField.string("nw_2026.app.fwd.len",     T("转发数据长度 [16b]", "Forward Data Length [16b]"))
+f.app_biz_code     = ProtoField.string("nw_2026.app.biz_code",    T("业务代码(表15) [8b]", "Business Code (Table 15) [8b]"))
+f.app_intv         = ProtoField.string("nw_2026.app.intv",        T("报文间间隔 [8b] (×10ms)", "Message Interval [8b] (x10ms)"))
+f.app_cfg          = ProtoField.string("nw_2026.app.cfg",         T("配置字 [8b]", "Config Word [8b]"))
+f.app_cfg_unanswered = ProtoField.uint8("nw_2026.app.cfg.unanswered_retry", T("未应答重试标志 [D4] [1b]", "No-Reply Retry Flag [D4] [1b]"), base.DEC, nil, 0x10)
+f.app_cfg_deny_retry = ProtoField.uint8("nw_2026.app.cfg.deny_retry", T("否认重试标志 [D5] [1b]", "Denial Retry Flag [D5] [1b]"), base.DEC, nil, 0x20)
+f.app_cfg_max_retry = ProtoField.uint8("nw_2026.app.cfg.max_retry", T("最大重试次数 [D6-D7] [2b]", "Maximum Retry Count [D6-D7] [2b]"), base.DEC, nil, 0xC0)
+f.app_cfg_rsv0 = ProtoField.uint8("nw_2026.app.cfg.rsv0", T("RSV0 [D0-D3] [4b]", "RSV0 [D0-D3] [4b]"), base.HEX, nil, 0x0F)
+f.app_cfg_rsv1 = ProtoField.string("nw_2026.app.cfg.rsv1", T("RSV1", "RSV1"))
+f.app_resp_state   = ProtoField.string("nw_2026.app.resp_state",  T("应答状态 [8b]", "Response State [8b]"))
+f.app_resp_code = ProtoField.uint8("nw_2026.app.resp_state.code", T("应答状态码 [D7-D4] [4b]", "Response State Code [D7-D4] [4b]"), base.DEC, nil, 0xF0)
+f.app_resp_rsv0 = ProtoField.uint8("nw_2026.app.resp_state.rsv0", T("RSV0 [D0-D3] [4b]", "RSV0 [D0-D3] [4b]"), base.HEX, nil, 0x0F)
+f.app_resp_rsv1 = ProtoField.string("nw_2026.app.resp_state.rsv1", T("RSV1", "RSV1"))
+f.app_list_len     = ProtoField.string("nw_2026.app.list_len",    T("报文列表对象长度 [16b]", "Message List Length [16b]"))
+f.app_list         = ProtoField.string("nw_2026.app.list",        T("报文列表对象(SPLC 第5部分 表23)", "Message List Object (SPLC Part 5 Table 23)"))
+f.app_msg_cnt      = ProtoField.string("nw_2026.app.msg_cnt",     T("报文条数 [8b]", "Message Count [8b]"))
+f.app_msg_len      = ProtoField.string("nw_2026.app.msg_len",     T("报文长度 [16b]", "Message Length [16b]"))
 f.app_msg_data     = ProtoField.bytes ("nw_2026.app.msg_data",    T("报文内容", "Message Data"), base.NONE)
-f.app_reader_pt    = ProtoField.string("nw_2026.app.reader.pt",   T("协议类型", "Protocol Type"))
-f.app_reader_seq   = ProtoField.string("nw_2026.app.reader.seq",  T("序号", "Sequence"))
-f.app_reader_baud  = ProtoField.string("nw_2026.app.reader.baud", T("串口波特率", "UART Baud Rate"))
-f.app_reader_start = ProtoField.string("nw_2026.app.reader.start", T("启动标志", "Start Flag"))
+f.app_reader_pt    = ProtoField.string("nw_2026.app.reader.pt",   T("协议类型 [8b]", "Protocol Type [8b]"))
+f.app_reader_seq   = ProtoField.string("nw_2026.app.reader.seq",  T("序号 [8b]", "Sequence [8b]"))
+f.app_reader_baud  = ProtoField.string("nw_2026.app.reader.baud", T("串口波特率 [32b]", "UART Baud Rate [32b]"))
+f.app_reader_start = ProtoField.string("nw_2026.app.reader.start", T("启动标志 [1b]", "Start Flag [1b]"))
 f.app_mf           = ProtoField.string("nw_2026.app.mf",          T("电表帧", "Meter Frame"))
 f.app_mf_item      = ProtoField.string("nw_2026.app.mf.item",     T("电表帧字段", "Meter Frame Field"))
 f.app_ext          = ProtoField.string("nw_2026.app.ext",         T("业务扩展域", "Extended Domain"))
 f.app_trailing     = ProtoField.bytes ("nw_2026.app.trailing",    T("多余字节", "Trailing Bytes"), base.NONE)
 -- 停上电事件上报体(BPLC-2 §9.6.3 表340/341;与 C++ parse_power_on_off 同口径,体限定在帧长声明的业务报文域)
 f.app_pe          = ProtoField.string("nw_2026.app.pe",          T("停上电事件", "Power On/Off Event"))
-f.app_pe_type     = ProtoField.uint8 ("nw_2026.app.pe.type",     T("事件类型", "Event Type"), base.DEC,
+f.app_pe_type     = ProtoField.uint8 ("nw_2026.app.pe.type",     T("事件类型 [8b]", "Event Type [8b]"), base.DEC,
     {[0]=T("保留", "Reserved"), [1]=T("停电事件(位图)", "Power-Off Event (Bitmap)"), [2]=T("保留", "Reserved"),
      [3]=T("停电事件(地址)", "Power-Off Event (Address)"), [4]=T("上电事件(地址)", "Power-On Event (Address)")})
-f.app_pe_start    = ProtoField.uint16("nw_2026.app.pe.start_tei", T("起始 TEI", "Start TEI"), base.DEC)
-f.app_pe_tei      = ProtoField.string("nw_2026.app.pe.tei",      T("断电 TEI", "Power-Off TEI"))
-f.app_pe_cnt      = ProtoField.uint16("nw_2026.app.pe.meter_cnt", T("电表个数", "Meter Count"), base.DEC)
+f.app_pe_start    = ProtoField.uint16("nw_2026.app.pe.start_tei", T("起始 TEI [16b]", "Start TEI [16b]"), base.DEC)
+f.app_pe_tei      = ProtoField.string("nw_2026.app.pe.tei",      T("断电 TEI [1b]", "Power-Off TEI [1b]"))
+f.app_pe_cnt      = ProtoField.uint16("nw_2026.app.pe.meter_cnt", T("电表个数 [16b]", "Meter Count [16b]"), base.DEC)
 f.app_pe_meter    = ProtoField.string("nw_2026.app.pe.meter",    T("电表", "Meter"))
-f.app_pe_addr     = ProtoField.string("nw_2026.app.pe.addr",     T("电表地址", "Meter Address"))
-f.app_pe_state    = ProtoField.uint8 ("nw_2026.app.pe.state",    T("带电状态", "Power State"), base.DEC,
+f.app_pe_addr     = ProtoField.string("nw_2026.app.pe.addr",     T("电表地址 [48b]", "Meter Address [48b]"))
+f.app_pe_state    = ProtoField.uint8 ("nw_2026.app.pe.state",    T("带电状态 [8b]", "Power State [8b]"), base.DEC,
     {[0]=T("停电", "Power Off"), [1]=T("未停电", "Powered")})
 
 
@@ -2432,7 +2444,7 @@ function nw_mods.load(file, key, ver, need)
 end
 nw_mods.MF, nw_mods.MF_err = nw_mods.load("hplc_meter_frame.lua", "HPLC_METER_FRAME", 1,
     { "decode", "detect", "is645", "kind_name" })
-nw_mods.APP, nw_mods.APP_err = nw_mods.load("hplc_nw_app.lua", "HPLC_NW_APP", 2, { "new" })
+nw_mods.APP, nw_mods.APP_err = nw_mods.load("hplc_nw_app.lua", "HPLC_NW_APP", 3, { "new" })
 if nw_mods.APP then
     nw_mods.app = nw_mods.APP.new({ f = f, T = T, mac_to_str = mac_to_str, MF = nw_mods.MF, MF_err = nw_mods.MF_err,
                                      add_span = add_span, span_segs = span_segs })
@@ -2447,6 +2459,8 @@ end
 -- =========================================================================
 -- APP 应用层报文 (通道控制信息 4B + 业务报文头 8B + APP Data)
 -- =========================================================================
+-- 本帧 FCH 标准版本号(2=SPLC / 1=BPLC / nil=未知),nw.dissector 入口按帧设置,dissect_app 据此分派控制域
+local cur_std_ver = nil
 local function dissect_app(tvb, tree, pinfo, no_info)
     if tvb:len() < 12 then
         -- 通道控制信息 4B + 业务报文头 8B 不全:标红(与 C++ nw_app_sdu::short_header 同口径)
@@ -2454,6 +2468,7 @@ local function dissect_app(tvb, tree, pinfo, no_info)
         local why = string.format(T("非法:应用层报文仅 %d B,不足报文头 12 B(帧截断) [FAIL]",
             "Illegal: application packet only %d B, header needs 12 B (truncated) [FAIL]"), n)
         local it = (n > 0) and tree:add(f.app_payload, tvb(0, n)) or tree:add(f.app_payload, "")
+        if n > 0 then it:set_text(string.format(T("应用层载荷(APP Data) [%dB]", "Application Payload (APP Data) [%dB]"), n)) end
         it:append_text(" - " .. why)
         it:add_expert_info(PI_MALFORMED, PI_ERROR, why)
         if not no_info then
@@ -2470,8 +2485,15 @@ local function dissect_app(tvb, tree, pinfo, no_info)
     local packet_type = band(tvb(4, 1):uint(), 0x0F)
     local bid = tvb(6, 1):uint()
     tree:add(f.app_packet_type, tvb(4, 1))
-    hit.ctrl_rsv0 = tree:add(f.app_ctrl_rsv0, tvb(4, 1))
-    hit.ctrl_rsv1 = tree:add(f.app_ctrl_rsv1, tvb(5, 1))
+    -- 控制域 D11~D4 按本帧标准版本号分派(cur_std_ver,入口读 FCH byte12 bit4-7)
+    if cur_std_ver == 2 then
+        hit.ctrl_rsv0 = tree:add(f.app_ctrl_rsv0, tvb(4, 1))
+        tree:add(f.app_task_prio, tvb(5, 1))
+    elseif cur_std_ver == 1 then
+        hit.ctrl_rsv8 = add_le(tree, f.app_ctrl_rsv8, tvb, 4, 2)
+    else
+        hit.ctrl_rsv8 = add_le(tree, f.app_ctrl_rsv8, tvb, 4, 2)
+    end
     tree:add(f.app_ext_flag, tvb(5, 1))
     tree:add(f.app_respond_flag, tvb(5, 1))
     tree:add(f.app_start_flag, tvb(5, 1))
@@ -2490,7 +2512,17 @@ local function dissect_app(tvb, tree, pinfo, no_info)
     local len_item = add_le(tree, f.app_packet_len, tvb, 10, 2)
     -- 应用层载荷 (业务报文头之后, 含业务扩展域)
     if tvb:len() > 12 then
-        add_span(tree, f.app_payload, tvb, 12, nil)
+        -- 应用层载荷原文带字节数(C++「APP Data [NB]」同口径):按物理块分段,
+        -- 每段「应用层载荷(APP Data) [NB]: <本段 hex>」,续段另注「跨块续段」
+        local plen = tvb:len() - 12
+        for k, sg in ipairs(span_segs(tvb, 12, plen)) do
+            local it = tree:add(f.app_payload, tvb(sg[1], sg[2]))
+            local hx = {}
+            for i = 0, sg[2] - 1 do hx[#hx + 1] = string.format("%02X", tvb(sg[1] + i, 1):uint()) end
+            it:set_text(string.format(T("应用层载荷(APP Data) [%dB]: %s", "Application Payload (APP Data) [%dB]: %s"),
+                plen, table.concat(hx, " "))
+                .. (k > 1 and string.format(T(" (跨块续段 %dB)", " (continued across PB, %dB)"), sg[2]) or ""))
+        end
     end
     if nw_mods.app then
         nw_mods.app.check_header(hit, tvb, bid_name ~= nil)
@@ -3184,11 +3216,12 @@ nw.fields = {
     f.rf_route_tei, f.rf_route_type, f.rf_combo, f.rf_nbr_tei, f.rf_nbr_rate,
     f.rf_nbr_snr, f.rf_nbr_rssi, f.rf_grp_tei, f.rf_grp_size, f.rf_grp_bitmap,
     f.app_port, f.app_packet_id, f.app_rsv, f.app_packet_type,
-    f.app_ctrl_rsv0, f.app_ctrl_rsv1, f.app_ext_flag, f.app_respond_flag,
+    f.app_ctrl_rsv0, f.app_task_prio, f.app_ctrl_rsv8, f.app_ext_flag, f.app_respond_flag,
     f.app_start_flag, f.app_trans_dir, f.app_business_id, f.app_bid_desc,
     f.app_version, f.app_packet_sn, f.app_packet_len, f.app_payload,
     f.app_sdu, f.app_fwd_src, f.app_fwd_dst, f.app_fwd_timeout, f.app_fwd_rsv,
-    f.app_fwd_len, f.app_biz_code, f.app_intv, f.app_cfg, f.app_resp_state,
+    f.app_fwd_len, f.app_biz_code, f.app_intv, f.app_cfg, f.app_cfg_unanswered, f.app_cfg_deny_retry,
+    f.app_cfg_max_retry, f.app_cfg_rsv0, f.app_cfg_rsv1, f.app_resp_state, f.app_resp_code, f.app_resp_rsv0, f.app_resp_rsv1,
     f.app_list_len, f.app_list, f.app_msg_cnt, f.app_msg_len, f.app_msg_data,
     f.app_reader_pt, f.app_reader_seq, f.app_reader_baud, f.app_reader_start,
     f.app_mf, f.app_mf_item, f.app_ext, f.app_trailing,
@@ -3223,10 +3256,12 @@ function nw.dissector(tvb, pinfo, tree)
         pinfo.cols.protocol = "NW-HPLC"
     end
 
+    cur_std_ver = nil
     if tvb:len() < 16 then
         tree:add_expert_info(PI_MALFORMED, PI_WARN, T("帧长不足 16 字节(最小 MPDU 帧控制)", "Frame < 16 bytes (min FCH)"))
         return 0
     end
+    cur_std_ver = math.floor(band(tvb(12, 1):uint(), 0xF0) / 16)
 
     local dt = band(tvb(0, 1):uint(), 0x07)
     -- SNID 5bit(表16): 低 4b 在 FCH(0,4,4), 高位按帧型坐标合并(试行规约 §5.1.2.2.1):

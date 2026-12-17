@@ -277,10 +277,10 @@ do
     local ok, m = pcall(dofile, PLUGIN_DIR .. "/hplc_nw_app.lua")
     local msg
     if not ok then msg = "dofile 失败: " .. tostring(m)
-    elseif type(m) ~= "table" or m.API_VERSION ~= 2 or type(m.new) ~= "function" then
-        msg = "未返回 API_VERSION=2 且带 new 的模块表"
+    elseif type(m) ~= "table" or m.API_VERSION ~= 3 or type(m.new) ~= "function" then
+        msg = "未返回 API_VERSION=3 且带 new 的模块表"
     end
-    print(string.format("  %s %-20s %s", msg and "FAIL" or "PASS", "hplc_nw_app.lua", msg or "API_VERSION=2"))
+    print(string.format("  %s %-20s %s", msg and "FAIL" or "PASS", "hplc_nw_app.lua", msg or "API_VERSION=3"))
     if msg then fails = fails + 1 end
 end
 for _, p in ipairs(APP_PLUGINS) do
@@ -302,7 +302,7 @@ for _, p in ipairs(APP_PLUGINS) do
     local msg = err
     if G then
         local a, m = rawget(G, "HPLC_NW_APP"), rawget(G, "HPLC_METER_FRAME")
-        if type(a) ~= "table" or a.API_VERSION ~= 2 then msg = "复用了旧版 hplc_nw_app 缓存"
+        if type(a) ~= "table" or a.API_VERSION ~= 3 then msg = "复用了旧版 hplc_nw_app 缓存"
         elseif type(m) ~= "table" or type(m.decode) ~= "function" then msg = "复用了残缺 hplc_meter_frame 缓存"
         end
     end

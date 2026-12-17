@@ -21,6 +21,9 @@ local GOLDEN = arg[3]
 local PLUGIN = "packet-gw_2026.lua"
 local EN = os.getenv("HPLC_RF_LANG") == "en"
 local FALLBACK_NAME = EN and "(Raw Fallback)" or "(回退为原文)"
+-- 回退说明 / 载荷原文节点名带字节数标注「[NB]」(用户 2026-12-16),按前缀识别
+local function is_fallback(name) return name == FALLBACK_NAME or name:sub(1, #FALLBACK_NAME + 2) == FALLBACK_NAME .. " [" end
+local function is_payload(name) return name == "Payload" or name:sub(1, 9) == "Payload [" end
 
 -- =========================================================================
 -- Tvb / TvbRange stub(字节精确,记录 off/len)
@@ -283,8 +286,8 @@ local function ia_anomaly(nodes, nerr)
     for _, nd in ipairs(nodes) do
         local v = nd.value or ""
         if v:find("(异常", 1, true) or v:find("(invalid", 1, true) or nd.name == "(消息截断)"
-            or nd.name == "(Message truncated)" or nd.name == FALLBACK_NAME or v:sub(-5) == " FAIL"
-            or (nd.name == "Payload" and nd.kind ~= "gw_2026.app.payload") then
+            or nd.name == "(Message truncated)" or is_fallback(nd.name) or v:sub(-5) == " FAIL"
+            or (is_payload(nd.name) and nd.kind ~= "gw_2026.app.payload") then
             return true
         end
     end
@@ -336,14 +339,15 @@ for _, v in ipairs(vecs) do
                 or r.name == "gw_2026.app.payload") then
                 local name, value
                 if r.name == "gw_2026.app.payload" then
-                    name = "Payload"
+                    -- 可见文案「应用层载荷(Payload) [NB]: …」的大小标注随名记入(C++ golden「Payload [NB]」同口径)
+                    name = "Payload" .. ((r.text or ""):match("^[^:]-( %[%d+B%])") or "")
                     value = hex(frame, r.roff, r.rlen)
                 else
                     value = tostring(r.value)
                     local text = r.text or ""
                     if value ~= "" then name = text:sub(1, #text - #value - 2) else name = text end
                 end
-                if #nodes == 0 and name == FALLBACK_NAME then fallback = true end
+                if #nodes == 0 and is_fallback(name) then fallback = true end
                 local d = r.depth - base_depth
                 local lo, hi = 0, len
                 for dd = d - 1, 0, -1 do
@@ -399,7 +403,7 @@ for _, v in ipairs(vecs) do
             if len > 0 and npay ~= 1 then okh = false; whyh = whyh or ("app.payload " .. npay .. " 条") end
             local vcrc = nil
             for _, nd in ipairs(nodes) do
-                if nd.name == "CRC16校验 [MODBUS]" or nd.name == "CRC16 Check [MODBUS]" then vcrc = nd.value end
+                if nd.name == "CRC16校验 [16b] [MODBUS]" or nd.name == "CRC16 Check [16b] [MODBUS]" then vcrc = nd.value end
             end
             if vcrc ~= nil then
                 if hcrc ~= tonumber(vcrc:match("^0x(%x+)") or "", 16) or hcrc_ok ~= (vcrc:sub(-3) == " OK") then

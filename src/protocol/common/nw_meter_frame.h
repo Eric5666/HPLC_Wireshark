@@ -10,7 +10,7 @@
 ///               走声明路径逐字段校验,使 CS/HCS/FCS 错、长度不符、帧不完整等失败字段标红;
 ///               其他业务(forced = false)识别不出或识别结果有失败字段就不加节点,载荷保留原文 hex,不标红。
 ///               透传入口的完整口径见 decode。
-///          输出挂在一个「MeterFrame [N B]」分组下(值为识别出的规约名)。分组内任一字段 severity = 3
+///          输出挂在一个「MeterFrame [NB]」分组下(值为识别出的规约名)。分组内任一字段 severity = 3
 ///          ⇒ 整行标红(msdu_crc_state.h app_check_failed_scan)。
 ///          Lua 侧同口径:packet-nw_2021.lua / packet-nw_2026.lua 调 hplc_meter_frame.lua 的 M.decode。
 /// @note 头文件常驻 inline,无 .cpp。
@@ -43,11 +43,11 @@ struct Ctx {
 
 /// meter_frame_tree.h 要求的 Ops(节点助手,口径与 GW 解析器的 app_spec_* 一致)
 struct Ops {
+    /// 节点名按 app_field_size.h 规则加「[Nb]/[NB]」大小标注(var = 变长字节串,见 addv)
     static int add(QVector<MsduFieldNode>& out, const Ctx& c, const QString& name, const QString& value,
-                   int off, int len, int lim = -1) {
+                   int off, int len, int lim = -1, bool var = false) {
         const int e = (lim < 0 || lim > c.n) ? c.n : lim;
         MsduFieldNode f;
-        f.name = name;
         f.value = value;
         f.rel_start = -1;
         f.rel_len = 0;
@@ -56,8 +56,13 @@ struct Ops {
             f.rel_start = c.base + off;
             f.rel_len = l;
         }
+        f.name = app_field_size::annotate(name, value.isEmpty(), len, f.rel_len, var);
         out.append(f);
         return int(out.size()) - 1;
+    }
+    static int addv(QVector<MsduFieldNode>& out, const Ctx& c, const QString& name, const QString& value,
+                    int off, int len, int lim = -1) {
+        return add(out, c, name, value, off, len, lim, true);
     }
     static void err(QVector<MsduFieldNode>& out, int idx, const QString& why) {
         if (idx < 0 || idx >= out.size()) return;
@@ -72,7 +77,7 @@ struct Ops {
     static int tail(QVector<MsduFieldNode>& out, const Ctx& c, const QString& name, int off, int lim) {
         const int e = (lim < 0 || lim > c.n) ? c.n : lim;
         if (off < 0 || off >= e) return -1;
-        return add(out, c, name, hex(c, off, e - off), off, e - off, e);
+        return add(out, c, name, hex(c, off, e - off), off, e - off, e, true);
     }
     static QString rhex(const Ctx& c, int off, int len) {
         QString s;
@@ -97,7 +102,7 @@ inline bool has_error(const QVector<MsduFieldNode>& nodes) {
 inline void add_group(QVector<MsduFieldNode>& parent, const QVector<MsduFieldNode>& kids, const QString& value,
                       int off, int end, int rel_base) {
     MsduFieldNode g;
-    g.name = QStringLiteral("%1 [%2 B]").arg(group_prefix()).arg(end - off);
+    g.name = QStringLiteral("%1 [%2B]").arg(group_prefix()).arg(end - off);
     g.value = value;
     g.rel_start = rel_base + off;
     g.rel_len = end - off;
@@ -105,7 +110,7 @@ inline void add_group(QVector<MsduFieldNode>& parent, const QVector<MsduFieldNod
     parent.append(g);
 }
 
-/// [off, end) 识别电表帧并挂到 parent 的「MeterFrame [N B]」分组下;app = 应用层载荷,
+/// [off, end) 识别电表帧并挂到 parent 的「MeterFrame [NB]」分组下;app = 应用层载荷,
 /// rel_base = app[0] 在 MSDU 帧内的偏移。
 ///   forced = true(透传电表入口):自动识别出 645/698/DLMS/Modbus 后按该规约走声明路径(后续帧须同规约,
 ///            帧后多余字节、后续帧损坏均标红);识别不出而起始符为 0x68 ⇒ 按 645 结构选 645,否则选 698
@@ -140,7 +145,7 @@ inline bool decode(QVector<MsduFieldNode>& parent, const QByteArray& app, int of
     }
     if (want == MeterFrameKind::None || kids.isEmpty()) {
         kids.clear();
-        const int i = Ops::add(kids, c, trl::L("转发数据"), Ops::hex(c, off, end - off), off, end - off, end);
+        const int i = Ops::addv(kids, c, trl::L("转发数据"), Ops::hex(c, off, end - off), off, end - off, end);
         Ops::err(kids, i, trl::L("未识别为电表帧(645/698/DLMS/Modbus)"));
         add_group(parent, kids, trl::L("无法识别"), off, end, rel_base);
         return true;

@@ -145,7 +145,11 @@ class NW_2026_MsduParser {
 public:
     /// @brief 解析完整 MAC 帧(MAC 帧头起,含尾 CRC32)
     /// @param body  重组后的完整 MAC 帧(MSDU_BASE 起)
+    /// 一参数重载保留原有函数指针/API 类型,标准版本未知时沿用兼容布局。
     static MsduInfo parse(const QByteArray& body);
+    /// @param std_version 帧控制(FCH byte12 bit4-7)标准版本号:2=SPLC / 1=BPLC / -1=未知;
+    ///        决定应用层控制域 D11~D8 按 SPLC 表3 任务优先级还是 BPLC 表274 保留解(见 nw_app_sdu.h)
+    static MsduInfo parse(const QByteArray& body, int std_version);
 };
 
 #endif  // BPLC_NW_2026_MSDU_PARSER_H

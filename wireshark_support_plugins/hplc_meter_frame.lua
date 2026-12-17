@@ -45,6 +45,12 @@ local function bxor(a, b)
     return r
 end
 
+-- 变长字节串节点(数据域/APDU/信息域/校验结果等,C++ meter_frame_tree.h Ops::addv):名标「[NB]」实际覆盖字节数。
+-- 调用方节点助手 A 提供 addv 时用之(用户 2026-12-16 应用层字段大小标注);旧版助手无 addv 时退回 A.add。
+function M.addv(A, ...)
+    if A.addv then return A.addv(...) end
+    return A.add(...)
+end
 function M.fcs16_698(u8, off, len)
     local fcs = 0xFFFF
     for i = 0, len - 1 do
@@ -379,7 +385,7 @@ local function f645(A, T, u8, fr, c, p, e, ver)
         return e
     end
     local ok = true
-    if L > 0 then A.add(fr, c, T("数据域(+33H)", "Data Field (+33H)"), A.hex(c, p + 10, L), p + 10, L, e) end
+    if L > 0 then M.addv(A, fr, c, T("数据域(+33H)", "Data Field (+33H)"), A.hex(c, p + 10, L), p + 10, L, e) end
     local sum = M.cs645(u8, p, 10 + L)
     local cs = u8(p + 10 + L)
     local ics = A.add(fr, c, T("校验码 CS", "Checksum CS"), A.hexb(cs), p + 10 + L, 1, e)
@@ -390,7 +396,7 @@ local function f645(A, T, u8, fr, c, p, e, ver)
     local en = u8(p + 11 + L)
     local ie = A.add(fr, c, T("结束符", "End Byte"), A.hexb(en), p + 11 + L, 1, e)
     if en ~= 0x16 then A.err(fr, ie, A.req("0x16")); ok = false end
-    if ok then A.add(fr, c, T("校验结果", "Check Result"), T("校验正确", "Check Passed"), p, 12 + L, e) end
+    if ok then M.addv(A, fr, c, T("校验结果", "Check Result"), T("校验正确", "Check Passed"), p, 12 + L, e) end
     return p + 12 + L
 end
 
@@ -489,7 +495,7 @@ local function f698(A, T, u8, fr, c, p, last)
     end
     local fcs = last - 2
     if fcs > hcs + 2 then
-        A.add(fr, c, T("用户数据 APDU", "User Data APDU"), A.hex(c, hcs + 2, fcs - hcs - 2), hcs + 2, fcs - hcs - 2, e)
+        M.addv(A, fr, c, T("用户数据 APDU", "User Data APDU"), A.hex(c, hcs + 2, fcs - hcs - 2), hcs + 2, fcs - hcs - 2, e)
     end
     local frx = u8(fcs) + u8(fcs + 1) * 256
     local fcalc = M.fcs16_698(u8, p + 1, fcs - (p + 1))
@@ -499,7 +505,7 @@ local function f698(A, T, u8, fr, c, p, last)
         ok = false
     end
     A.add(fr, c, T("结束符", "End Byte"), A.hexb(0x16), last, 1, e)
-    if ok then A.add(fr, c, T("校验结果", "Check Result"), T("校验正确", "Check Passed"), p, e - p, e) end
+    if ok then M.addv(A, fr, c, T("校验结果", "Check Result"), T("校验正确", "Check Passed"), p, e - p, e) end
     return e
 end
 
@@ -562,7 +568,7 @@ local function modbus_regs(A, T, u8, fr, c, zh, en, off, len, e)
         A.add(fr, c, string.format(T(zh, en), math.floor(i / 2) + 1), A.hexnum(be16(u8, off + i), 4), off + i, 2, e)
         i = i + 2
     end
-    if i < len then A.add(fr, c, T("数据", "Data"), A.hex(c, off + i, len - i), off + i, len - i, e) end
+    if i < len then M.addv(A, fr, c, T("数据", "Data"), A.hex(c, off + i, len - i), off + i, len - i, e) end
 end
 local function fmodbus(A, T, u8, fr, c, q, flen)
     local e = q + flen
@@ -582,7 +588,7 @@ local function fmodbus(A, T, u8, fr, c, q, flen)
     local dlen = flen - 4
     local function lenbad(need)
         bad(ifc, A.fmt("帧长 %d 字节，按功能码应为 %d 字节", "Frame Is %d Bytes, Function Code Requires %d Bytes", flen, need))
-        if dlen > 0 then A.add(fr, c, T("数据", "Data"), A.hex(c, b, dlen), b, dlen, e) end
+        if dlen > 0 then M.addv(A, fr, c, T("数据", "Data"), A.hex(c, b, dlen), b, dlen, e) end
     end
     local function bytecount(bc_off, actual)
         local bc = u8(bc_off)
@@ -599,7 +605,7 @@ local function fmodbus(A, T, u8, fr, c, q, flen)
             A.add(fr, c, T("异常码", "Exception Code"), vm(A.hexb(ec), modbus_ex_name(T, ec)), b, 1, e)
         end
     elseif not M.modbus_fc_known(fc) then
-        if dlen > 0 then A.add(fr, c, T("数据", "Data"), A.hex(c, b, dlen), b, dlen, e) end
+        if dlen > 0 then M.addv(A, fr, c, T("数据", "Data"), A.hex(c, b, dlen), b, dlen, e) end
     elseif fc <= 0x04 then
         local reg = fc >= 0x03
         -- 短于结构最小长(响应 5B)走 lenbad,避免字节数节点压在 CRC 上(C++ 同)
@@ -611,7 +617,7 @@ local function fmodbus(A, T, u8, fr, c, q, flen)
         else
             bytecount(b, flen - 5)
             if reg then modbus_regs(A, T, u8, fr, c, "寄存器值 %d", "Register Value %d", b + 1, flen - 5, e)
-            elseif flen > 5 then A.add(fr, c, T("数据", "Data"), A.hex(c, b + 1, flen - 5), b + 1, flen - 5, e) end
+            elseif flen > 5 then M.addv(A, fr, c, T("数据", "Data"), A.hex(c, b + 1, flen - 5), b + 1, flen - 5, e) end
         end
     elseif fc == 0x05 or fc == 0x06 then
         if flen ~= 8 then lenbad(8)
@@ -642,7 +648,7 @@ local function fmodbus(A, T, u8, fr, c, q, flen)
                 bad(ib, A.fmt("数量 %d 需 %d 字节，字节数为 %d", "Quantity %d Needs %d Bytes, Byte Count Is %d", qty, need, u8(b + 4)))
             end
             if fc == 0x10 then modbus_regs(A, T, u8, fr, c, "寄存器值 %d", "Register Value %d", b + 5, actual, e)
-            elseif actual > 0 then A.add(fr, c, T("数据", "Data"), A.hex(c, b + 5, actual), b + 5, actual, e) end
+            elseif actual > 0 then M.addv(A, fr, c, T("数据", "Data"), A.hex(c, b + 5, actual), b + 5, actual, e) end
         end
     else
         if flen == 5 + u8(b) then
@@ -666,7 +672,7 @@ local function fmodbus(A, T, u8, fr, c, q, flen)
     if rx ~= calc then
         bad(ic, string.format(T("CRC 计算值 %s，帧中 %s", "CRC Calculated %s, Frame Has %s"), A.hexnum(calc, 4), A.hexnum(rx, 4)))
     end
-    if ok then A.add(fr, c, T("校验结果", "Check Result"), T("校验正确", "Check Passed"), q, flen, e) end
+    if ok then M.addv(A, fr, c, T("校验结果", "Check Result"), T("校验正确", "Check Passed"), q, flen, e) end
     return e
 end
 
@@ -703,12 +709,12 @@ local function dlms_apdu(A, T, u8, fr, c, p, e)
     local req = tag == 0xC0 or tag == 0xC1 or tag == 0xC3
     local rsp = tag == 0xC4 or tag == 0xC5 or tag == 0xC7
     if not req and not rsp then
-        if e - p > 1 then A.add(fr, c, T("APDU 数据", "APDU Data"), A.hex(c, p + 1, e - p - 1), p + 1, e - p - 1, e) end
+        if e - p > 1 then M.addv(A, fr, c, T("APDU 数据", "APDU Data"), A.hex(c, p + 1, e - p - 1), p + 1, e - p - 1, e) end
         return true
     end
     -- 请求/响应标签后缺类型字节或调用标识:截断标红(0 字节时节点无高亮),不再静默返回(C++ 同)
     local function apdu_short(at, need)
-        local i = A.add(fr, c, T("APDU 不完整", "APDU Incomplete"), A.hex(c, at, e - at), at, e - at, e)
+        local i = M.addv(A, fr, c, T("APDU 不完整", "APDU Incomplete"), A.hex(c, at, e - at), at, e - at, e)
         A.err(fr, i, A.fmt("帧不完整：需要 %d 字节，实际 %d 字节", "Incomplete Frame: Needs %d Bytes, Got %d", need, e - p))
         return false
     end
@@ -727,7 +733,7 @@ local function dlms_apdu(A, T, u8, fr, c, p, e)
         A.add(fr, c, (tag == 0xC3) and T("方法标识", "Method ID") or T("属性标识", "Attribute ID"), A.num(u8(p + 11)), p + 11, 1, e)
         r = p + 12
     end
-    if r < e then A.add(fr, c, T("其余数据", "Remaining Data"), A.hex(c, r, e - r), r, e - r, e) end
+    if r < e then M.addv(A, fr, c, T("其余数据", "Remaining Data"), A.hex(c, r, e - r), r, e - r, e) end
     return true
 end
 
@@ -796,7 +802,7 @@ local function fhdlc(A, T, u8, fr, c, q, close)
         p = p + 2
         local ie = close - 2
         if ie > p then
-            local g = A.add(fr, c, T("信息域", "Information Field"), A.hex(c, p, ie - p), p, ie - p, e)
+            local g = M.addv(A, fr, c, T("信息域", "Information Field"), A.hex(c, p, ie - p), p, ie - p, e)
             -- 只有 I 帧 / UI 帧的信息域承载 LLC + APDU;SNRM/UA 等 U 帧信息域为参数协商,只出 hex
             if ctl % 2 == 0 or ctl - math.floor(ctl / 16) % 2 * 16 == 0x03 then
                 local k = {}
@@ -819,7 +825,7 @@ local function fhdlc(A, T, u8, fr, c, q, close)
         ok = false
     end
     A.add(fr, c, T("结束标志", "Closing Flag"), A.hexb(0x7E), close, 1, e)
-    if ok then A.add(fr, c, T("校验结果", "Check Result"), T("校验正确", "Check Passed"), q, e - q, e) end
+    if ok then M.addv(A, fr, c, T("校验结果", "Check Result"), T("校验正确", "Check Passed"), q, e - q, e) end
     return e
 end
 
@@ -838,7 +844,7 @@ local function fwrapper(A, T, u8, fr, c, q, flen)
     if q + 8 + len ~= e then A.err(fr, il, A.dlen_why(len, math.max(0, e - q - 8))); ok = false end
     if not dlms_apdu(A, T, u8, fr, c, q + 8, e) then ok = false end
     -- wrapper 本身不带校验码(IEC 62056-47):与其余四种帧一致出「校验结果」,写明仅结构核对、无校验码(C++ 同)
-    if ok then A.add(fr, c, T("校验结果", "Check Result"), T("结构正确(wrapper 无校验码)", "Structure OK (Wrapper Has No Checksum)"), q, flen, e) end
+    if ok then M.addv(A, fr, c, T("校验结果", "Check Result"), T("结构正确(wrapper 无校验码)", "Structure OK (Wrapper Has No Checksum)"), q, flen, e) end
     return e
 end
 
@@ -876,7 +882,7 @@ function M.decode(A, T, kids, out, ip, c, want, off, e, ver645)
             break
         end
         local fr = {}
-        if k > 0 then A.add(fr, c, string.format(T("前导 FE×%d", "Preamble FE×%d"), k), A.hex(c, p, k), p, k, e) end
+        if k > 0 then M.addv(A, fr, c, string.format(T("前导 FE×%d", "Preamble FE×%d"), k), A.hex(c, p, k), p, k, e) end
         local fe = e
         if fk == M.DLT645 then fe = f645(A, T, u8, fr, c, q, e, ver645 or 0)
         elseif fk == M.DLT698 and bad_len then fe = f698_badlen(A, T, u8, fr, c, q, e)

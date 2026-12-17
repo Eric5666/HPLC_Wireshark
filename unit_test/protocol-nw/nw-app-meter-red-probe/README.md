@@ -4,7 +4,7 @@
 
 ## 覆盖
 
-- **公共模块**：内嵌帧的识别、校验和字段树都走 `src/protocol/common/nw_meter_frame.h`（底层是 `meter_frame.h` / `meter_frame_tree.h`，与 GW_2022 / GW_2026 同口径）。输出挂在「MeterFrame [N B]」分组下，分组值为识别出的规约名，失败字段 `severity = 3`。
+- **公共模块**：内嵌帧的识别、校验和字段树都走 `src/protocol/common/nw_meter_frame.h`（底层是 `meter_frame.h` / `meter_frame_tree.h`，与 GW_2022 / GW_2026 同口径）。输出挂在「MeterFrame [NB]」分组下，分组值为识别出的规约名，失败字段 `severity = 3`。
 - **标红判据**：`frame_crc_red()` 经 `app_check_failed_scan()` 判红，单一判据：自「Channel Control Info」起的应用层子树内任一字段 `severity >= 3` 即整行标红；告警(severity 2)不计。
 - **期望规约**：先自动识别（645/698 须完整校验通过）。识别不出且起始符为 `0x68` 时，第 1、8 字节都是 `0x68` 选 645，否则选 698，再逐字段校验。698 地址第 3 字节为 `0x68` 的合法帧须识别为 698（G1）。
 - **698 L bit14**：按千字节换算（公共模块口径）。换算后超出本载荷时判「长度域 L 与实际不符」并标红（G2）。

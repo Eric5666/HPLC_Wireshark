@@ -484,7 +484,7 @@ jobs:
           # 非透传入口不强制校验、声明长度作内容边界、帧长/转发/列表/报文长度为 0 而有数据标非法、头不足、
           # 透传入口坏帧不逃逸(非 68H 起始、698 不自洽、帧后垃圾、第二帧损坏)、扩展域按声明长度定位/候选不唯一/未定位、
           # 报文头固定取值(报文标识符/保留位/应用版本号/表9 组合)不符只告警;
-          # nw_2021/nw_2026 × 中/英各一遍(每遍 182 项,共 728)
+          # nw_2021/nw_2026 × 中/英各一遍(每遍 215 项,共 860;含 I 组配置字/应答状态、未知版本回退及截断回归)
           (cd unit_test/protocol-nw/nw-app-meter-red-probe && bash build.sh)
           BIN=unit_test/protocol-nw/nw-app-meter-red-probe/build/nw_app_meter_red_probe/release/nw_app_meter_red_probe
           [ -x "$BIN" ] || BIN=unit_test/protocol-nw/nw-app-meter-red-probe/build/nw_app_meter_red_probe/nw_app_meter_red_probe
@@ -494,7 +494,7 @@ jobs:
             exit 1
           fi
           "$BIN" | tee "$RUNNER_TEMP/nw-app-meter-red.out"
-          grep -qF "RESULT: ALL PASS (728 pass, 0 fail)" "$RUNNER_TEMP/nw-app-meter-red.out"
+          grep -qF "RESULT: ALL PASS (860 pass, 0 fail)" "$RUNNER_TEMP/nw-app-meter-red.out"
 
           # MSDU CRC32 三态门控 + 反转义宽松(方案 A,用户 2026-11)W1-W6:
           # 防止把 0x3D 反转义改回严格后无人察觉(门禁兜底)
@@ -672,12 +672,13 @@ jobs:
       # 取值同原分支,CRC16 OK/FAIL 各一例 × 0x00E7/0x00E8;field_vals 等只看可见项)
       # + 4(R9 单跳保留消息类型 2:bytes 字段只带 range、范围 = MSDU 7B、说明文字走 append_text;
       # 桩另对每帧检查 ProtoField.bytes 显式值须为等长原始串,违例即判失败,防越界读堆内存) = 608
-      # + 1(A17 msdu_len=2:APP_BASE 不足 4B 不越过 MSDU 读报文 ID,截断文案改 APP_BASE 不足;PR #35 复核意见四) = 609。
+      # + 1(A17 msdu_len=2:APP_BASE 不足 4B 不越过 MSDU 读报文 ID,截断文案改 APP_BASE 不足;PR #35 复核意见四) = 609
+      # + 4(A17 0x0020 可见截断节点「(消息截断) [NB]」3 + 应用层载荷「[NB]」1;用户 2026-12-16 字段大小标注) = 613。
       - name: Wireshark Lua gw2026 dissector field regression (gw2026-dissect-probe)
         run: |
           set -e
           bash unit_test/wireshark-lua/gw2026-dissect-probe/run.sh | tee "$RUNNER_TEMP/gw2026-dissect.out"
-          grep -qF "RESULT: ALL PASS (609/609 pass)" "$RUNNER_TEMP/gw2026-dissect.out"
+          grep -qF "RESULT: ALL PASS (613/613 pass)" "$RUNNER_TEMP/gw2026-dissect.out"
 
       # gw2026 应用层按规约解析(HDC2.0-4.3 §5.2-§5.12, packet-gw_2026.lua app_spec):喂
       # unit_test/protocol-gw/gw2026-app-payload-probe/vectors.txt(与 C++ 探针同一份,合法帧 + 非法帧),
@@ -718,28 +719,29 @@ jobs:
       # 南网应用层冒烟(test/lua-smoke,无头桩,英文界面):packet-nw_2026.lua / packet-nw_2021.lua 各一套,
       # 内嵌 645/698 校验(公共模块 hplc_meter_frame.lua)、表2 帧长/透传长度、并发抄读、抄控器、
       # H 组结构用例(与 nw-app-meter-red-probe 同源;公共模块 hplc_nw_app.lua)。桩对零长 TvbRange 入树抛错
-      # (与真实 Wireshark 一致);加载后检查每个 ProtoField 均已登记进 Proto.fields。每套 214 项(含 X 组跨物理块断言、P 组停上电事件)。
+      # (与真实 Wireshark 一致);加载后检查每个 ProtoField 均已登记进 Proto.fields。每套 251 项(含 X 组跨物理块断言、P 组停上电事件;
+      # 额外覆盖表22配置字 D4/D5/D6-D7/D0-D3、表24状态与保留位字段树)。
       - name: Wireshark Lua NW app-layer smoke (test/lua-smoke)
         run: |
           set -e
           lua5.4 test/lua-smoke/run.lua nw_2026 app_smoke.lua | tee "$RUNNER_TEMP/nw2026-app-smoke.out"
-          grep -qF "APP SMOKE RESULT: 214 passed, 0 failed" "$RUNNER_TEMP/nw2026-app-smoke.out"
+          grep -qF "APP SMOKE RESULT: 264 passed, 0 failed" "$RUNNER_TEMP/nw2026-app-smoke.out"
           lua5.4 test/lua-smoke/run.lua nw_2021 app_smoke_nw2021.lua | tee "$RUNNER_TEMP/nw2021-app-smoke.out"
-          grep -qF "APP SMOKE RESULT: 214 passed, 0 failed" "$RUNNER_TEMP/nw2021-app-smoke.out"
+          grep -qF "APP SMOKE RESULT: 268 passed, 0 failed" "$RUNNER_TEMP/nw2021-app-smoke.out"
 
       # 南网应用层真机 tshark 端到端(test/lua-tshark):用例直接取 test/lua-smoke 的 CASES(同源),
       # 构造载波 SOF + 标准 MAC 长帧头 + MSDU 的 pcap,真实 tshark 加载插件(公共模块同目录加载),
-      # 断言 -V 子串、Error 级专家信息与 Info 列;另跑中文界面回退,并跑两块帧跨物理块端到端(PDML 位置断言)。2026 共 219 项、2021 共 217 项;Build & Release 的 lua-tshark-gate 跑同一套。
+      # 断言 -V 子串、Error 级专家信息与 Info 列;另跑中文界面回退,并跑两块帧跨物理块端到端(PDML 位置断言)。2026 共 261 项、2021 共 259 项;Build & Release 的 lua-tshark-gate 跑同一套。
       - name: Wireshark Lua NW app-layer tshark end-to-end (test/lua-tshark)
         run: |
           tshark --version | head -1
           python3 test/lua-tshark/app_tshark_check.py \
             --lua2021 wireshark_support_plugins/packet-nw_2021.lua \
             --lua2026 wireshark_support_plugins/packet-nw_2026.lua | tee /tmp/tshark26.log
-          grep -qF "APP TSHARK RESULT: 219/219 passed" /tmp/tshark26.log
+          grep -qF "APP TSHARK RESULT: 261/261 passed" /tmp/tshark26.log
           python3 test/lua-tshark/app_tshark_check_nw2021.py \
             --lua2021 wireshark_support_plugins/packet-nw_2021.lua | tee /tmp/tshark21.log
-          grep -qF "APP TSHARK(2021) RESULT: 217/217 passed" /tmp/tshark21.log
+          grep -qF "APP TSHARK(2021) RESULT: 259/259 passed" /tmp/tshark21.log
 
   # ---------------------------------------------------------------------------
   # L6 libFuzzer 目标(unit_test/fuzz):帧解析入口 get_bits / PB 组装 / add_fields,

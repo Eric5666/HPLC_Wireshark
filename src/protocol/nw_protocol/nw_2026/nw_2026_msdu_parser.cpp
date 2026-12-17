@@ -913,6 +913,8 @@ static const FieldSpec kChannelCtrlInfoSpec[] = {
 static const int kChannelCtrlInfoSpecN = int(sizeof(kChannelCtrlInfoSpec)/sizeof(kChannelCtrlInfoSpec[0]));
 
 // 业务报文头(SPLC 第5部分 表2:控制域 2B + 业务标识 1B + 应用版本号 1B + 帧序号 2B + 帧长 2B)
+// 控制域 D11~D4 整段保留 [8b]:标准版本号 1(BPLC 聚合等本地解析帧,BPLC-2 表274)与未知版本沿用;
+// 标准版本号 2 用下方 kBusinessHeaderSpecSplc(SPLC 第5部分 表3)
 static const FieldSpec kBusinessHeaderSpec[] = {
     { "PacketType",    0, 0, 4,  Fmt::DEC },
     { "RSVBits1",      0, 4, 8,  Fmt::HEX4 },
@@ -926,6 +928,22 @@ static const FieldSpec kBusinessHeaderSpec[] = {
     { "PacketLen",     6, 0, 16, Fmt::DEC },
 };
 static const int kBusinessHeaderSpecN = int(sizeof(kBusinessHeaderSpec)/sizeof(kBusinessHeaderSpec[0]));
+// 业务报文头(标准版本号 = 2 / SPLC):控制域按 SPLC 第5部分 表3 —— D3~D0 帧类型域 / D7~D4 保留 /
+// D11~D8 任务优先级(6.3.1.2,0 最高)/ D12~D15 标志位;其他版本按其标准布局分派。
+static const FieldSpec kBusinessHeaderSpecSplc[] = {
+    { "PacketType",    0, 0, 4,  Fmt::DEC },
+    { "RSVBits1",      0, 4, 4,  Fmt::HEX4 },
+    { "TaskPriority",  1, 0, 4,  Fmt::DEC },
+    { "ExtBusinessFlag", 1, 4, 1, Fmt::DEC },
+    { "RespondFlag",     1, 5, 1, Fmt::DEC },
+    { "StartFlag",       1, 6, 1, Fmt::DEC },
+    { "TransDirectionFlag", 1, 7, 1, Fmt::DEC },
+    { "BusinessID",    2, 0, 8,  Fmt::HEX4 },
+    { "AppVersion",    3, 0, 8,  Fmt::DEC },
+    { "PacketSN",      4, 0, 16, Fmt::DEC },
+    { "PacketLen",     6, 0, 16, Fmt::DEC },
+};
+static const int kBusinessHeaderSpecSplcN = int(sizeof(kBusinessHeaderSpecSplc)/sizeof(kBusinessHeaderSpecSplc[0]));
 
 
 
@@ -935,7 +953,7 @@ static void append_payload_hex(MsduInfo& out, const QByteArray& app, int offset,
     int avail = app.size() - offset;
     if (max_len >= 0 && avail > max_len) avail = max_len;
     if (avail <= 0) return;
-    MsduFieldNode& n = group(out.tree, QStringLiteral("%1 [%2 B]").arg(label).arg(avail),
+    MsduFieldNode& n = group(out.tree, QStringLiteral("%1 [%2B]").arg(label).arg(avail),
         QString::fromLatin1(app.mid(offset, avail).toHex(' ').toUpper()));
     n.rel_start = rel_base + offset; n.rel_len = avail;
 }
@@ -1018,7 +1036,8 @@ static void parse_power_on_off(MsduInfo& out, const QByteArray& app, int rel_bas
             out.topo_extra_events.append(ev);
         }
     };
-    MsduFieldNode& pg = group(out.tree, QStringLiteral("Power On/Off Event"));
+    // 名后标注事件体字节数(南网分组口径「[NB]」)。
+    MsduFieldNode& pg = group(out.tree, QStringLiteral("Power On/Off Event [%1B]").arg(body.size()));
     pg.rel_start = rel_base + 12; pg.rel_len = body.size();
     if (ev_type == 1) {
         // 位图方式(表340):起始 TEI + 节点位图
@@ -1036,7 +1055,7 @@ static void parse_power_on_off(MsduInfo& out, const QByteArray& app, int rel_bas
                 const quint16 tei = (quint16)(start_tei + 8 * i + j);
                 if (!tei || tei > 4095) continue;   // TEI 0=广播/保留,12-bit 上限 4095
                 MsduFieldNode bn;
-                bn.name = trl::L("断电 TEI=%1").arg(tei);
+                bn.name = trl::L("断电 TEI=%1").arg(tei) + QStringLiteral(" [1b]");
                 bn.value = trl::L("在位图(第%1字节)").arg(i);
                 bn.rel_start = rel_base + 12 + 3 + i; bn.rel_len = 1;
                 pg.children.append(bn);
@@ -1065,7 +1084,7 @@ static void parse_power_on_off(MsduInfo& out, const QByteArray& app, int rel_bas
         if (off + 7 > body.size()) break;   // 尾部截断:只解完整的表项
         const quint64 meter_mac = get_bits(body, off, 0, 48);
         const quint8 power_state = (quint8)get_bits(body, off + 6, 0, 8);
-        MsduFieldNode& mg = group(pg.children, QStringLiteral("Meter[%1]").arg(i));
+        MsduFieldNode& mg = group(pg.children, QStringLiteral("Meter[%1] [7B]").arg(i));
         mg.rel_start = rel_base + 12 + off; mg.rel_len = 7;
         add_fields(mg.children, body, off, kPowerEventMeterSpec, kPowerEventMeterSpecN,
                    rel_base + 12);
@@ -1111,7 +1130,11 @@ static void parse_app(MsduInfo& out, const QByteArray& app, int rel_base, quint1
     MsduFieldNode& bh = group(out.tree, QStringLiteral("Business Header [8B]"));
     const int bh_idx = int(out.tree.size()) - 1;
     bh.rel_start = rel_base + 4; bh.rel_len = 8;
-    add_fields(bh.children, app, 4, kBusinessHeaderSpec, kBusinessHeaderSpecN, rel_base);
+    // 控制域按标准版本号分派:2(SPLC)⇒ 表3 任务优先级;1(BPLC)/未知 ⇒ D11~D4 保留 [8b](原有)
+    if (nw_app_sdu::ctrl_is_splc())
+        add_fields(bh.children, app, 4, kBusinessHeaderSpecSplc, kBusinessHeaderSpecSplcN, rel_base);
+    else
+        add_fields(bh.children, app, 4, kBusinessHeaderSpec, kBusinessHeaderSpecN, rel_base);
     // 帧类型域 + 控制域标志位 + 业务标识值解释(表4/5/6/7/8/9)
     translate_enum_i18n(bh.children, "PacketType", kPacketTypeZh, 16);
     translate_enum_i18n(bh.children, "ExtBusinessFlag", kExtBusinessFlagZh, 2);
@@ -1607,7 +1630,7 @@ static void parse_channel_bitmap(QVector<MsduFieldNode>& nodes, const QByteArray
             QString::number(get_bits(c, off + 1, 4, 4)));
         gr.rel_start = rel_base + off + 1; gr.rel_len = 1;
         const QByteArray bm = c.mid(off + 3, bm_len);
-        MsduFieldNode& bmn = group(g.children, QStringLiteral("Bitmap [%1 B]").arg(bm_len),
+        MsduFieldNode& bmn = group(g.children, QStringLiteral("Bitmap [%1B]").arg(bm_len),
             QString::fromLatin1(bm.toHex(' ').toUpper()));
         bmn.rel_start = rel_base + off + 3; bmn.rel_len = bm_len;
         // 位图逐位(仅 bit=1,与下方条目一一对应):值标注该 bit 所在的字节号(位图内
@@ -1724,7 +1747,7 @@ static void parse_rf_discover_list(MsduInfo& out, const QByteArray& msdu, int re
                                           &out.topo_event.neighbor_snrs); break;
             default: {
                 pa::warn("nw_2026:unknown_ie", QStringLiteral("IE type=%1 len=%2 (hex fallback)").arg(type7).arg(len));
-                MsduFieldNode& ct = group(g.children, QStringLiteral("Content [%1 B]").arg(len),
+                MsduFieldNode& ct = group(g.children, QStringLiteral("Content [%1B]").arg(len),
                     QString::fromLatin1(content.toHex(' ').toUpper()));
                 ct.rel_start = rel_base + content_start; ct.rel_len = len;
                 break;
@@ -1798,6 +1821,11 @@ static QString boot_reason_suffix(const QByteArray& mme) {
 }  // namespace
 
 MsduInfo NW_2026_MsduParser::parse(const QByteArray& body) {
+    return parse(body, -1);
+}
+
+MsduInfo NW_2026_MsduParser::parse(const QByteArray& body, int std_version) {
+    const nw_app_sdu::StdVersionScope ver_scope(std_version);   // 应用层控制域按标准版本号分派
     MsduInfo out;
     if (body.size() < 4) { pa::warn("nw_2026:content_short", QStringLiteral("body %1B<4B").arg(body.size())); return out; }
     const quint8* p = reinterpret_cast<const quint8*>(body.constData());
@@ -2562,7 +2590,7 @@ MsduInfo NW_2026_MsduParser::parse(const QByteArray& body) {
             translate_enum_i18n(out.tree, "ChipID", kChipIDZh, 9);
             // DiagInfo 变长诊断数据(mme byte 8 起 = 消息体 byte 2)
             if (mme.size() > 8) {
-                MsduFieldNode& d = group(out.tree, QStringLiteral("DiagInfo [%1 B]").arg(mme.size() - 8),
+                MsduFieldNode& d = group(out.tree, QStringLiteral("DiagInfo [%1B]").arg(mme.size() - 8),
                     QString::fromLatin1(mme.mid(8).toHex(' ').toUpper()));
                 d.rel_start = mme_rel_base + (8); d.rel_len = mme.size() - 8;
             }
@@ -2619,7 +2647,7 @@ MsduInfo NW_2026_MsduParser::parse(const QByteArray& body) {
             translate_enum_i18n(out.tree, "StreamNum", kStreamNumZh, 2);
             const int table_len = (int)get_bits(mme, 12, 0, 16);   // 比特加载表长度(表153,报文体 byte6)
             if (table_len > 0 && mme.size() >= 14 + table_len) {   // 表自报文体 byte8(mme 偏移 14) 起
-                MsduFieldNode& g = group(out.tree, QStringLiteral("BitLoadTable [%1 B]").arg(table_len),
+                MsduFieldNode& g = group(out.tree, QStringLiteral("BitLoadTable [%1B]").arg(table_len),
                     QString::fromLatin1(mme.mid(14, table_len).toHex(' ').toUpper()));
                 g.rel_start = mme_rel_base + 14; g.rel_len = table_len;
                 // 表154/155:每 3bit 一组,表156 释义;仅渲染前 32 组避免字段树过大
@@ -2651,7 +2679,7 @@ MsduInfo NW_2026_MsduParser::parse(const QByteArray& body) {
             const int bm_len  = (int)get_bits(mme, 12, 0, 16);        // 报文体 byte6
             const int bm_start = 14;                                   // 位图自报文体 byte8(mme 偏移 14)
             if (bm_len > 0 && mme.size() >= bm_start + bm_len) {
-                MsduFieldNode& bm = group(out.tree, QStringLiteral("NeighborBitmap [%1 B]").arg(bm_len),
+                MsduFieldNode& bm = group(out.tree, QStringLiteral("NeighborBitmap [%1B]").arg(bm_len),
                     QString::fromLatin1(mme.mid(bm_start, bm_len).toHex(' ').toUpper()));
                 bm.rel_start = mme_rel_base + bm_start; bm.rel_len = bm_len;
                 // 位图逐位展开(位序与表226 一致:byte k/8 的 bit k%8,LSB 在前):

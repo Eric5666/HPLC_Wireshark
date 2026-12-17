@@ -1113,11 +1113,11 @@ f.ce_gain = ProtoField.uint8 ("gw_2026.ce.gain", T("数据载荷增益", "Data P
 f.ce_table = ProtoField.bytes ("gw_2026.ce.table", T("SAT 表", "SAT Table"), base.NONE)
 
 -- 应用层报文 APP_BASE (msdu_type=48, 表 报文ID)
-f.app_port = ProtoField.uint8 ("gw_2026.app.port", T("端口号", "Port Number"), base.HEX, app_port_vals)
+f.app_port = ProtoField.uint8 ("gw_2026.app.port", T("端口号 [8b]", "Port Number [8b]"), base.HEX, app_port_vals)
 -- 报文ID 按 HDC2.0-4.3 表1 为 16bit 整值(含高4bit安全机制), 过滤器 gw_2026.app.packet_id == 0x2004 可直接用;
 -- 低 12bit 业务 ID 与高 4bit 安全机制另设子字段
-f.app_packet_id = ProtoField.uint16 ("gw_2026.app.packet_id", T("报文ID", "Packet ID"), base.HEX)
-f.app_business_id = ProtoField.uint16 ("gw_2026.app.business_id", T("业务报文ID(PacketID低12bit)", "Business Packet ID (PacketID Low 12 Bits)"), base.HEX, app_packet_id_vals)
+f.app_packet_id = ProtoField.uint16 ("gw_2026.app.packet_id", T("报文ID [16b]", "Packet ID [16b]"), base.HEX)
+f.app_business_id = ProtoField.uint16 ("gw_2026.app.business_id", T("业务报文ID(PacketID低12bit) [12b]", "Business Packet ID (PacketID Low 12 Bits) [12b]"), base.HEX, app_packet_id_vals)
 f.app_version = ProtoField.uint8 ("gw_2026.app.version", T("协议版本号 [6b]", "Protocol Version [6b]"), base.DEC, nil, 0x3F)
 -- 报文头长度 6bit 跨 byte0 bit6-7 + byte1 bit0-3:按 2 字节小端取值,掩码 0x0FC0(bit6-11)
 f.app_hdr_len = ProtoField.uint16("gw_2026.app.hdr_len", T("报文头长度 [6b]", "Header Length [6b]"), base.DEC, nil, 0x0FC0)
@@ -1134,8 +1134,8 @@ f.app_crc16 = ProtoField.uint16 ("gw_2026.app.crc16", T("CRC16校验 [MODBUS]", 
 f.app_crc16_calc = ProtoField.uint16 ("gw_2026.app.crc16_calc", T("CRC16 计算值", "CRC16 Calculated"), base.HEX)
 f.app_crc16_ok = ProtoField.bool ("gw_2026.app.crc16_ok", T("CRC16 校验通过", "CRC16 Check Passed"), 8, nil, 0x01)
 f.app_comp_flag = ProtoField.uint8 ("gw_2026.app.comp_flag", T("数据压缩标志 [3b](byte1 bit5-7)", "Data Compression Flag [3b] (byte1 bit5-7)"), base.DEC, app_comp_vals, 0xE0)
-f.app_security = ProtoField.uint8 ("gw_2026.app.security", T("安全机制(PacketID高4bit)", "Security Mechanism (PacketID High 4 Bits)"), base.HEX, app_security_vals)
-f.app_ctrl_word = ProtoField.uint8 ("gw_2026.app.ctrl_word", T("报文控制字", "Packet Control Word"), base.HEX)
+f.app_security = ProtoField.uint8 ("gw_2026.app.security", T("安全机制(PacketID高4bit) [4b]", "Security Mechanism (PacketID High 4 Bits) [4b]"), base.HEX, app_security_vals)
+f.app_ctrl_word = ProtoField.uint8 ("gw_2026.app.ctrl_word", T("报文控制字 [8b]", "Packet Control Word [8b]"), base.HEX)
 f.app_payload = ProtoField.bytes ("gw_2026.app.payload", T("应用层载荷(Payload)", "Application Payload"), base.NONE)
 -- 应用层按规约解析节点(HDC2.0-4.3 §5.2-§5.12,app_spec_decode):
 -- 字段节点用通用 string 字段 + set_text("名: 值"),纯分组节点用 app_spec_group(无对应字节)
@@ -1379,6 +1379,45 @@ local function add_span(tree, field, v, off, len)
     return last
 end
 
+-- 整段载荷原文 bytes 节点带字节数标注（与 C++ app_field_size::annotate_raw「Payload [NB]」同口径）：
+-- 分段同 add_span,每段文案「<label> [NB]: <本段 hex>」(N = 整段实际字节数,hex 小写空格分隔同 C++),
+-- 续段另注「跨块续段」;返回首段
+local function add_span_sized(tree, field, v, off, len, label)
+    if len == nil then len = ((type(v) == "table") and v.len() or v:len()) - off end
+    if len <= 0 then return nil end
+    local body = (type(v) == "table") and v.body or nil
+    local segs = {}
+    if not body or math.floor((off + len - 1) / body) == math.floor(off / body) then
+        segs[1] = { off, len }
+    else
+        for i = math.floor(off / body), math.floor((off + len - 1) / body) do
+            local seg_s = math.max(off, i * body)
+            local seg_e = math.min(off + len, (i + 1) * body)
+            segs[#segs + 1] = { seg_s, seg_e - seg_s }
+        end
+    end
+    local first
+    for k, sg in ipairs(segs) do
+        local it = tree:add(field, v(sg[1], sg[2]))
+        local hx = {}
+        for i = 0, sg[2] - 1 do hx[#hx + 1] = string.format("%02x", v(sg[1] + i, 1):uint()) end
+        local txt = string.format("%s [%dB]: %s", label, len, table.concat(hx, " "))
+        if k > 1 then txt = txt .. string.format(T(" (跨块续段 %dB)", " (continued across PB, %dB)"), sg[2]) end
+        it:set_text(txt)
+        first = first or it
+    end
+    return first
+end
+
+-- 可见「(消息截断)」节点带高亮时标实际字节数「(消息截断) [NB]: …」（说明节点按变长字节串口径，
+-- C++ 同名节点无字节映射故不标);值与过滤值不变
+local function trunc_sized(it, n, txt)
+    if it ~= nil and n > 0 then
+        it:set_text(T("(消息截断)", "(Message truncated)") .. string.format(" [%dB]: ", n) .. txt)
+    end
+    return it
+end
+
 
 -- 位图逐字节解析: bit 全局索引 = TEI (字节i的bit j → TEI = i*8+j)
 -- 每字节输出 "值 (TEI列表)", 如 "2 (TEI1)" / "0x83 (TEI0,TEI1,TEI7)"
@@ -1433,14 +1472,34 @@ function app_spec.u8(c, off)
     return c.B[off] or 0
 end
 function app_spec.fail(c, why) c.why = why; return false end
--- 追加节点,返回下标;范围截到 [off, min(off+len, lim))
-function app_spec.add(list, c, name, value, off, len, lim)
+-- 应用层字段节点名的比特位/字节数标注（与 C++ common/app_field_size.h annotate 逐字同口径）：
+-- 无字节映射 / 已带「[Nb]」「[NB]」⇒ 不变;变长字节串(var)、值为空的分组节点、声明长度 > 8 字节
+-- ⇒「[NB]」(N = 实际覆盖字节数);其余定长字段 ⇒「[Nb]」(N = 声明字节数 × 8)。
+-- 标注插在名中已有单位括号之前(「冻结时标 [BCD]」⇒「冻结时标 [48b] [BCD]」),否则追加在末尾。
+function app_spec.size_annot(name, value, len, l, var)
+    if l == nil or l <= 0 or name:find("%[%d+[bB]%]") then return name end
+    local sfx
+    if var or value == nil or value == "" or (len or 0) > 8 then sfx = string.format("[%dB]", l)
+    else sfx = string.format("[%db]", (len or 0) * 8) end
+    if name:sub(-1) == "]" then
+        local i = name:find(" [", 1, true)
+        if i then return name:sub(1, i - 1) .. " " .. sfx .. name:sub(i) end
+    end
+    return name .. " " .. sfx
+end
+-- 追加节点,返回下标;范围截到 [off, min(off+len, lim));节点名按 size_annot 加大小标注(var = 变长字节串)
+function app_spec.add(list, c, name, value, off, len, lim, var)
     local e = (lim == nil or lim > c.n) and c.n or lim
     local l = math.min(len or 0, e - (off or 0))
     local n = { name = name, value = value, kids = {} }
     if off ~= nil and off >= 0 and l > 0 then n.off = off; n.len = l end
+    n.name = app_spec.size_annot(name, value, len, n.len, var)
     list[#list + 1] = n
     return #list
+end
+-- 变长字节串节点(事件数据/转发数据/位图/ID 信息等):标注实际覆盖字节数「[NB]」(C++ app_spec_addv)
+function app_spec.addv(list, c, name, value, off, len, lim)
+    return app_spec.add(list, c, name, value, off, len, lim, true)
 end
 function app_spec.grp(list, name)
     list[#list + 1] = { name = name, value = "", kids = {} }
@@ -1504,7 +1563,7 @@ end
 function app_spec.tail(list, c, name, off, lim)
     local e = (lim == nil or lim > c.n) and c.n or lim
     if off < 0 or off >= e then return nil end
-    return app_spec.add(list, c, name, app_spec.hex(c, off, e - off), off, e - off, e)
+    return app_spec.add(list, c, name, app_spec.hex(c, off, e - off), off, e - off, e, true)
 end
 function app_spec.unparsed() return T("未解析数据", "Unparsed Data") end
 function app_spec.extra_name() return T("多余字节", "Extra Bytes") end
@@ -1618,7 +1677,7 @@ function app_spec.body(out, c, il, ip, proto, name, off, declared)
     if declared ~= avail then A.err(out, il, A.dlen_why(declared, avail)) end
     if declared > avail then A.tail(out, c, name, off); return end
     if declared > 0 then
-        local id = A.add(out, c, name, A.hex(c, off, declared), off, declared)
+        local id = A.addv(out, c, name, A.hex(c, off, declared), off, declared)
         if ip then
             local kids = {}
             A.fwd(kids, out, ip, c, proto, off, off + declared)
@@ -1768,11 +1827,11 @@ function app_spec.event(out, c)
                 local start = A.bits(c, 13, 0, 16)
                 A.add(g, c, T("发生事件站点起始TEI", "Event Start TEI"), A.num(start), 13, 2, lim)
                 if dlen > 3 then
-                    local ib = A.add(g, c, T("发生事件的节点位图", "Event Node Bitmap"), A.hex(c, 15, dlen - 3), 15, dlen - 3, lim)
+                    local ib = A.addv(g, c, T("发生事件的节点位图", "Event Node Bitmap"), A.hex(c, 15, dlen - 3), 15, dlen - 3, lim)
                     local bm = {}
                     for i = 0, (dlen - 3) * 8 - 1 do
                         if A.bits(c, 15 + math.floor(i / 8), i % 8, 1) == 1 then
-                            A.add(bm, c, string.format("TEI %d", start + i),
+                            A.add(bm, c, string.format("TEI %d [1b]", start + i),
                                 string.format(T("在位图(第%d字节)", "In Bitmap (Byte %d)"), math.floor(i / 8)), 15 + math.floor(i / 8), 1, lim)
                         end
                     end
@@ -1794,7 +1853,7 @@ function app_spec.event(out, c)
                 else
                     for i = 0, cnt - 1 do
                         local off = 15 + 7 * i
-                        local m = A.grp(g, string.format(T("电表[%d]", "Meter[%d]"), i + 1))
+                        local m = A.grp(g, string.format(T("电表[%d]", "Meter[%d]"), i + 1) .. " [7B]")
                         local mk = {}
                         A.add(mk, c, T("电表地址", "Meter Address"), A.mac(c, off), off, 6, lim)
                         A.add(mk, c, T("带电状态", "Power State"),
@@ -1823,7 +1882,8 @@ function app_spec.event(out, c)
                 A.tail(g, c, A.extra_name(), 21, lim)
             end
         end
-        local ig = A.grp(out, T("事件数据", "Event Data"))
+        -- 事件数据为纯分组(无字节映射),名后标注数据域实际字节数(C++ 同)。
+        local ig = A.grp(out, T("事件数据", "Event Data") .. string.format(" [%dB]", dlen))
         out[ig].kids = g
     end
     if dlen < avail then A.tail(out, c, A.extra_name(), lim) end
@@ -1980,7 +2040,7 @@ function app_spec.upg_status(out, c, tei_dir)
     if h == 0 then A.tail(out, c, A.unparsed(), 12); return true end
     local bm = math.floor((n + 7) / 8)
     if not A.count(out, c, ic, n, 12, bm, T("位图", "Bitmap")) then return true end
-    if bm > 0 then A.add(out, c, T("位图", "Bitmap"), A.hex(c, 12, bm), 12, bm) end
+    if bm > 0 then A.addv(out, c, T("位图", "Bitmap"), A.hex(c, 12, bm), 12, bm) end
     A.tail(out, c, A.extra_name(), 12 + bm)
     return true
 end
@@ -2082,7 +2142,7 @@ function app_spec.upg_info(out, c)
             v = A.hex(c, d, len)   -- 保留元素:原文
         end
         if len > 0 then
-            local iv = A.add(k, c, T("元素数据", "Element Data"), v, d, len)
+            local iv = A.addv(k, c, T("元素数据", "Element Data"), v, d, len)
             if bad_ver then A.err(k, iv, T("版本信息 BCD 编码非法", "Invalid BCD in Version Info")) end
         end
         out[g].kids = k
@@ -2135,7 +2195,7 @@ function app_spec.seq(out, c, off, feature, si, dlen, need_before, phase)
     local A = app_spec
     local sname = string.format(T("台区特征信息序列%d", "Feature Sequence %d"), si)
     if off + 4 > c.n then
-        local i = A.add(out, c, sname, A.hex(c, off, c.n - off), off, c.n - off)
+        local i = A.addv(out, c, sname, A.hex(c, off, c.n - off), off, c.n - off)
         A.err(out, i, A.fmt("台区特征信息序列%d不足 4 字节", "Feature Sequence %d Shorter than 4 Bytes", si))
         return -1
     end
@@ -2327,9 +2387,9 @@ function app_spec.query_id(out, c)
         local h = A.head_var(out, c, { 4, 5 })
         if h < 0 then return false end
         if h == 0 then
-            -- 报文头长度不在取值表(4/5,用户裁定不放宽)内 ⇒ 规则③:已能确定的字段(方向位/ID类型/报文序号,位置固定与头长无关)
+            -- 报文头长度不在取值表(4/5,按规约取值不放宽)内 ⇒ 规则③:已能确定的字段(方向位/ID类型/报文序号,位置固定与头长无关)
            -- 照常输出,其后自 byte4「未解析数据」(head_var 已出的 byte1 起未解析数据撤回)
-            if #out > 0 and out[#out].name == A.unparsed() then out[#out] = nil end
+            if #out > 0 and (out[#out].name:gsub(" %[%d+[bB]%]$", "")) == A.unparsed() then out[#out] = nil end
             hok = 0
         end
     end
@@ -2353,7 +2413,7 @@ function app_spec.query_id(out, c)
         return true
     end
     if idt == 1 and n == 24 then
-        local g = A.add(out, c, T("ID信息", "ID Info"), A.hex(c, 5, n), 5, n)
+        local g = A.addv(out, c, T("ID信息", "ID Info"), A.hex(c, 5, n), 5, n)
         local k = {}
         A.add(k, c, T("固定值(字节1-3)", "Fixed Value (Bytes 1-3)"), A.hex(c, 5, 3), 5, 3)
         A.add(k, c, T("固定值(字节4-6，中国电力科学研究院)", "Fixed Value (Bytes 4-6, CEPRI)"), A.hex(c, 8, 3), 8, 3)
@@ -2365,7 +2425,7 @@ function app_spec.query_id(out, c)
         A.add(k, c, T("校验码", "Check Code"), A.hex(c, 21, 8), 21, 8)
         out[g].kids = k
     elseif n > 0 then
-        A.add(out, c, T("ID信息", "ID Info"), A.hex(c, 5, n), 5, n)
+        A.addv(out, c, T("ID信息", "ID Info"), A.hex(c, 5, n), 5, n)
     end
     A.add(out, c, T("设备类型", "Device Type"), A.enum(A.u8(c, 5 + n), {
         [1] = T("抄控器", "Collector"), [2] = T("终端本地通信单元", "Terminal Local Communication Unit"),
@@ -2404,7 +2464,7 @@ function app_spec.temp_threshold(out, c)
     if h == 0 then A.tail(out, c, A.unparsed(), 2); return true end
     local name = T("报警门限值 [BCD XXX.X ℃]", "Alarm Threshold [BCD XXX.X ℃]")
     if c.n < 4 then
-        local i = A.add(out, c, name, A.hex(c, 2, c.n - 2), 2, c.n - 2)
+        local i = A.addv(out, c, name, A.hex(c, 2, c.n - 2), 2, c.n - 2)
         A.err(out, i, A.fmt("载荷长度 %d 字节，按规约应为 %d 字节", "Payload Is %d Bytes, Spec Requires %d Bytes", c.n, 4))
         return true
     end
@@ -2443,6 +2503,23 @@ function app_spec.ia_f(list, name, value, off, len)
     if off ~= nil then n.off = off; n.len = len end
     list[#list + 1] = n
     return n
+end
+-- 变长字节串原值节点(转发数据/数据内容/DATA/数据项N数据等):构造时即标「[NB]」(C++ 构造处 annotate var 同)
+function app_spec.ia_fv(list, name, value, off, len)
+    local n = app_spec.ia_f(list, name, value, off, len)
+    if off ~= nil then n.name = app_spec.size_annot(name, value, len, len, true) end
+    return n
+end
+-- 建完后统一补比特位/字节数标注(C++ app_field_size::annotate_tree 同口径):有范围(off ≥ 0、len > 0)的节点;
+-- 名以「(」开头的说明节点与载荷原文「Payload」「EventPacket Payload」按变长字节串标「[NB]」(C++ annotate_raw)
+function app_spec.size_tree(nodes)
+    for _, nd in ipairs(nodes) do
+        if nd.off ~= nil and nd.off >= 0 then
+            local raw = nd.name:sub(1, 1) == "(" or nd.name == "Payload" or nd.name == "EventPacket Payload"
+            nd.name = app_spec.size_annot(nd.name, nd.value, nd.len, nd.len, raw)
+        end
+        app_spec.size_tree(nd.kids)
+    end
 end
 function app_spec.ia_g(list, name)
     local n = { name = name, value = "", kids = {} }
@@ -2575,7 +2652,7 @@ function app_spec.ia_meter_b0(mg, c, off)
 end
 function app_spec.ia_compressed(out, c, comp)
     local A = app_spec
-    A.ia_f(out, T("电表响应数据(压缩)", "Meter Response Data (Compressed)"),
+    A.ia_fv(out, T("电表响应数据(压缩)", "Meter Response Data (Compressed)"),
         A.hex(c, 14, c.n - 14) .. " - " .. (comp == 1 and T("LZ4算法", "LZ4 Algorithm") or T("LZMA", "LZMA")), 14, c.n - 14)
 end
 
@@ -2595,7 +2672,7 @@ function app_spec.ia_0005(out, c)
     A.ia_f(out, lname, A.num(dlen), 2, 2)
     A.ia_f(out, T("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 4, 0, 16)), 4, 2)
     local avail = math.min(dlen, c.n - 6)
-    A.ia_f(out, T("转发数据", "Forward Data"), A.hex(c, 6, avail), 6, avail)
+    A.ia_fv(out, T("转发数据", "Forward Data"), A.hex(c, 6, avail), 6, avail)
     if dlen > avail then
         A.ia_trunc(out, 6 + dlen, c.n)
     elseif dlen < c.n - 6 then
@@ -2699,7 +2776,7 @@ function app_spec.ia_00e3(out, c)
     local dn = T("数据长度 [16b]", "Data Length [16b]")
     A.ia_f(out, dn, A.num(dlen), 21, 2)
     local avail = math.min(dlen, c.n - 23)
-    A.ia_f(out, T("数据内容", "Data Content"), A.hex(c, 23, avail), 23, avail)
+    A.ia_fv(out, T("数据内容", "Data Content"), A.hex(c, 23, avail), 23, avail)
     if dlen > avail then
         A.ia_trunc(out, 23 + dlen, c.n)
     elseif dlen < c.n - 23 then
@@ -2725,7 +2802,7 @@ function app_spec.ia_00e5(out, c)
         A.ia_f(ag, T("目的地址", "Destination Address"), A.mac(c, off), off, 6)
         A.ia_f(ag, T("长度L [16b]", "Length L [16b]"), A.num(L), off + 6, 2)
         if off + 8 + L <= c.n then
-            A.ia_f(ag, T("DATA", "DATA"), A.hex(c, off + 8, L), off + 8, L)
+            A.ia_fv(ag, T("DATA", "DATA"), A.hex(c, off + 8, L), off + 8, L)
         else
             A.ia_trunc(ag, off + 8 + L, c.n)
         end
@@ -2854,7 +2931,7 @@ function app_spec.ia_00e7(out, c)
                                 local il = A.u8(c, off)
                                 if off + 1 + il <= c.n then
                                     A.ia_f(tg, string.format(T("数据项%d长度", "Data Item %d Length"), 1), A.num(il), off, 1)
-                                    A.ia_f(tg, string.format(T("数据项%d数据", "Data Item %d Data"), 1), A.hex(c, off + 1, il), off + 1, il)
+                                    A.ia_fv(tg, string.format(T("数据项%d数据", "Data Item %d Data"), 1), A.hex(c, off + 1, il), off + 1, il)
                                     off = off + 1 + il
                                 else
                                     A.ia_trunc(tg, off + 1 + il, c.n)
@@ -2867,12 +2944,12 @@ function app_spec.ia_00e7(out, c)
                 local rem_trunc_meter = (tc == 0 and c.n - off < 8)
                 if not trunc and tc == 0 and off < c.n and not rem_trunc_meter then
                     local pg = A.ia_f(out, T("电表[*]响应", "Meter [*] Response"), "", off, c.n - off)
-                    A.ia_f(pg.kids, T("电表[*]数据", "Meter [*] Data"), A.hex(c, off, c.n - off), off, c.n - off)
+                    A.ia_fv(pg.kids, T("电表[*]数据", "Meter [*] Data"), A.hex(c, off, c.n - off), off, c.n - off)
                     off = c.n
                 end
                 if not trunc and off < c.n and not rem_trunc_meter then
                     local pg = A.ia_f(mg, T("任务[*]响应", "Task [*] Response"), "", off, c.n - off)
-                    A.ia_f(pg.kids, T("数据项[*]数据", "Data Item [*] Data"), A.hex(c, off, c.n - off), off, c.n - off)
+                    A.ia_fv(pg.kids, T("数据项[*]数据", "Data Item [*] Data"), A.hex(c, off, c.n - off), off, c.n - off)
                     off = c.n
                 end
                 if trunc then
@@ -2953,7 +3030,7 @@ function app_spec.ia_00e8(out, c)
                     local il = A.u8(c, off)
                     A.ia_f(mg, string.format(T("数据项%d长度", "Data Item %d Length"), t + 1), A.num(il), off, 1)
                     if off + 1 + il <= c.n then
-                        A.ia_f(mg, string.format(T("数据项%d数据", "Data Item %d Data"), t + 1), A.hex(c, off + 1, il), off + 1, il)
+                        A.ia_fv(mg, string.format(T("数据项%d数据", "Data Item %d Data"), t + 1), A.hex(c, off + 1, il), off + 1, il)
                         off = off + 1 + il
                     else
                         A.ia_trunc(mg, off + 1 + il, c.n)
@@ -3003,6 +3080,7 @@ function app_spec.decode_ia(B, n, bid)
     elseif bid == 0x00E8 then parsed = A.ia_00e8(out, c)
     end
     A.ia_rsv_number(out)
+    A.size_tree(out)   -- 比特位/字节数标注（与 C++ annotate_tree 同口径）
     return parsed, out
 end
 
@@ -5132,7 +5210,7 @@ function gw.dissector(tvb, pinfo, tree)
                               string.format("Application packet truncated: MSDU length %d bytes, less than APP_BASE 4 bytes", msdu_len))
                 local at = mac_tree:add(gw, T("应用层报文 (截断)", "Application Layer Packet (truncated)"))
                 if msdu_len > 0 and msdu_off + msdu_len <= mac_tvb:len() then
-                    at:add(f.app_truncated, mac_tvb(msdu_off, msdu_len), txt)
+                    trunc_sized(at:add(f.app_truncated, mac_tvb(msdu_off, msdu_len), txt), msdu_len, txt)
                 else
                     at:add(f.app_truncated, txt)
                 end
@@ -5175,7 +5253,7 @@ function gw.dissector(tvb, pinfo, tree)
                           string.format("Message truncated: expected at least %d bytes, got %d", expect_n, show_len))
                     -- 0 字节(0x0020 载荷 0 字节、0x0005 声明长度为负)无可高亮字节:只带值、不带范围
                     -- (块体视图不接受 0 长范围,同 ia_hidden 的 trunc 守卫)
-                    if show_len > 0 then app_tree:add(f.app_truncated, mac_tvb(msdu_off + 4, show_len), txt)
+                    if show_len > 0 then trunc_sized(app_tree:add(f.app_truncated, mac_tvb(msdu_off + 4, show_len), txt), show_len, txt)
                     else app_tree:add(f.app_truncated, txt) end
                 end
                 if app_payload_len < 2 then
@@ -5232,7 +5310,9 @@ function gw.dissector(tvb, pinfo, tree)
                         local it
                         if n > 0 then it = app_tree:add(f.app_spec_item, mac_tvb(pl, n), why)
                         else it = app_tree:add(f.app_spec_item, why) end
-                        it:set_text(T("(回退为原文)", "(Raw Fallback)") .. ": " .. why)
+                        -- 「(回退为原文) [NB]」N = 载荷实际字节数(0 字节无高亮不标;C++ annotate_raw 同口径)
+                        it:set_text(T("(回退为原文)", "(Raw Fallback)") .. (n > 0 and string.format(" [%dB]", n) or "")
+                            .. ": " .. why)
                     end
                 end
                 local skip_payload = false
@@ -5244,7 +5324,7 @@ function gw.dissector(tvb, pinfo, tree)
                     local parsed, nodes = app_spec.decode_ia(B, n, business_id)
                     if not parsed then
                         -- 未按格式解析:已出节点后补载荷原文(同 C++ parsed=false「Payload」),不再重复附加应用层载荷
-                        app_spec.ia_f(nodes, "Payload", app_spec.hex({ B = B, n = n }, 0, n), 0, n)
+                        app_spec.ia_fv(nodes, "Payload", app_spec.hex({ B = B, n = n }, 0, n), 0, n)
                         skip_payload = true
                     end
                     app_spec.render(app_tree, nodes, mac_tvb, pl)
@@ -5276,16 +5356,17 @@ function gw.dissector(tvb, pinfo, tree)
                         if business_id == 0x00E6 and dir_bit == 1 then
                             -- §5.17.2 上行为表16 确认报文(与 C++ try_uplink_confirm 同口径):
                             -- byte1 bit4 方向位,bit5 确认位,bit6-7 保留;头长期望 4(不足 4B 的截断帧不校验)
-                            app_tree:add(f.app_up_fmt, mac_tvb(pl + 1, 1), T("确认报文(表16)", "Confirm Message (Table 16)"))
+                            -- 说明节点不带字节映射(C++ try_uplink_confirm「上行报文格式」同口径,无大小标注)
+                            app_tree:add(f.app_up_fmt, T("确认报文(表16)", "Confirm Message (Table 16)"))
                             add_val(app_tree, f.app_dir_bit, mac_tvb, pl + 1, 1, b1)
                             add_val(app_tree, f.app_ack_bit, mac_tvb, pl + 1, 1, b1)
                             add_val(app_tree, f.app_byte1_rsv2, mac_tvb, pl + 1, 1, b1)
                             if app_payload_len < 4 then
                                 -- 与 C++ try_uplink_confirm 同口径:不足 4B 的上行确认帧补截断节点
                                 -- (期望至少 4 字节);已截断的短帧不校验头长,不设 expect、不内联异常标注
-                                app_tree:add(f.app_truncated, mac_tvb(pl, app_payload_len),
-                                    T(string.format("消息截断：期望至少 4 字节，实际 %d 字节", app_payload_len),
-                                      string.format("Message truncated: expected at least 4 bytes, got %d", app_payload_len)))
+                                local ttx = T(string.format("消息截断：期望至少 4 字节，实际 %d 字节", app_payload_len),
+                                      string.format("Message truncated: expected at least 4 bytes, got %d", app_payload_len))
+                                trunc_sized(app_tree:add(f.app_truncated, mac_tvb(pl, app_payload_len), ttx), app_payload_len, ttx)
                             else expect = 4 end
                         elseif business_id == 0x0020 then
                             -- HDC2.0-4.3 表16:byte1 bit4 方向位,bit5 确认位,bit6-7 保留
@@ -5300,12 +5381,13 @@ function gw.dissector(tvb, pinfo, tree)
                         end
                         -- 0x0020 最小固定长度 4(C++ 同口径):载荷不足时补截断节点
                         if business_id == 0x0020 and app_payload_len < 4 then
-                            app_tree:add(f.app_truncated, mac_tvb(pl, app_payload_len),
-                                T(string.format("消息截断：期望至少 %d 字节，实际 %d 字节", 4, app_payload_len),
-                                  string.format("Message truncated: expected at least %d bytes, got %d", 4, app_payload_len)))
+                            local ttx = T(string.format("消息截断：期望至少 %d 字节，实际 %d 字节", 4, app_payload_len),
+                                  string.format("Message truncated: expected at least %d bytes, got %d", 4, app_payload_len))
+                            trunc_sized(app_tree:add(f.app_truncated, mac_tvb(pl, app_payload_len), ttx), app_payload_len, ttx)
                         end
                     end
-                    add_span(app_tree, f.app_payload, mac_tvb, msdu_off + 4, app_payload_len)
+                    add_span_sized(app_tree, f.app_payload, mac_tvb, msdu_off + 4, app_payload_len,
+                        T("应用层载荷(Payload)", "Application Payload"))
                 end
                 -- info 列追加报文 ID 说明(业务 ID 已掩低 12bit)
                 local pid_name = app_packet_id_vals[business_id] or ""
@@ -5344,4 +5426,3 @@ end
 -- 注册:仅注册协议名(供 packet-gw_2022.lua 按 FC 标准版本号委托调用),
 -- 不注册 wtap_encap —— 入口分发在 packet-gw_2022.lua(版本 0=1.0 / 1=2.0)
 -- =========================================================================
-

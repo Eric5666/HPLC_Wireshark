@@ -50,7 +50,7 @@ def build_frame(app_bytes: bytes) -> bytes:
     f[6] = 0x20
     f[7] = 0x21            # TMI=2(高4b) + PB个数=1(低4b)
     f[8] = 0x64            # 帧长(12b)
-    f[12] = 0x01           # 标准版本号=0(高4b) + TMI_EXT=1(低4b)
+    f[12] = 0x11           # 标准版本号=1 BPLC(高4b) + TMI_EXT=1(低4b)
     f[13:16] = crc24_calc(bytes(f[0:13])).to_bytes(3, "little")
     b = 20
     f[b] = 0x02            # MAC 版本=1, 长帧头
