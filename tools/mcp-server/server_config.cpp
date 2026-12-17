@@ -4,6 +4,9 @@
 
 #include <QCryptographicHash>
 #include <QFile>
+#include <QHash>
+#include <QMutex>
+#include <QMutexLocker>
 #include <QHostAddress>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -115,7 +118,37 @@ bool is_hex_string(const QString& s) {
     }
     return true;
 }
+
+// 校验成功缓存:已存哈希串(含盐与迭代数) -> SHA-256(已验证明文)。
+// 只缓存成功结果,错密码永远走完整 PBKDF2(配合限流与异步校验)。
+// 摘要是密码等价物但仅存进程内存、不落盘不入日志;条数有界,
+// 满时整体清空(连接密码+管理密码常态仅两条)。
+constexpr int kPasswordCacheMaxEntries = 16;
+QMutex g_password_cache_mutex;
+QHash<QString, QByteArray> g_password_cache;
+
+void password_cache_store(const QString& stored, const QString& password) {
+    QMutexLocker lock(&g_password_cache_mutex);
+    if (g_password_cache.size() >= kPasswordCacheMaxEntries
+        && !g_password_cache.contains(stored))
+        g_password_cache.clear();
+    g_password_cache[stored] = sha256(password.toUtf8());
+}
 }  // namespace
+
+bool password_matches_cached(const QString& password, const QString& stored,
+                             bool& hit) {
+    const QString s = stored.trimmed();
+    QByteArray cached;
+    {
+        QMutexLocker lock(&g_password_cache_mutex);
+        auto it = g_password_cache.find(s);
+        hit = it != g_password_cache.end();
+        if (hit) cached = it.value();
+    }
+    if (!hit) return false;
+    return constant_time_equals(sha256(password.toUtf8()), cached);
+}
 
 bool ServerConfig::list_matches(const QStringList& list, const QString& username,
                                 const QString& ip) {
@@ -181,6 +214,8 @@ bool load_server_config(const QString& path, ServerConfig& cfg, QString& error) 
         cfg.allow_plain_external = o.value(QStringLiteral("allow_plain_external")).toBool();
     if (o.contains(QStringLiteral("allowed_dirs")))
         cfg.allowed_dirs = json_string_list(o, QStringLiteral("allowed_dirs"));
+    if (o.contains(QStringLiteral("allowed_hosts")))
+        cfg.allowed_hosts = json_string_list(o, QStringLiteral("allowed_hosts"));
     if (o.contains(QStringLiteral("blacklist")))
         cfg.blacklist = json_string_list(o, QStringLiteral("blacklist"));
     if (o.contains(QStringLiteral("whitelist_enabled")))
@@ -201,6 +236,12 @@ bool load_server_config(const QString& path, ServerConfig& cfg, QString& error) 
         cfg.max_connections = o.value(QStringLiteral("max_connections")).toInt();
     if (o.contains(QStringLiteral("max_sessions")))
         cfg.max_sessions = o.value(QStringLiteral("max_sessions")).toInt();
+    if (o.contains(QStringLiteral("unauth_session_idle_timeout_sec")))
+        cfg.unauth_session_idle_timeout_sec
+            = o.value(QStringLiteral("unauth_session_idle_timeout_sec")).toInt();
+    if (o.contains(QStringLiteral("max_unauth_sessions_per_ip")))
+        cfg.max_unauth_sessions_per_ip
+            = o.value(QStringLiteral("max_unauth_sessions_per_ip")).toInt();
     cfg.config_path = path;
     return true;
 }
@@ -228,6 +269,7 @@ bool save_server_config(const QString& path, const ServerConfig& cfg,
     o[QStringLiteral("tls_key_path")] = cfg.tls_key_path;
     o[QStringLiteral("allow_plain_external")] = cfg.allow_plain_external;
     o[QStringLiteral("allowed_dirs")] = str_list(cfg.allowed_dirs);
+    o[QStringLiteral("allowed_hosts")] = str_list(cfg.allowed_hosts);
     o[QStringLiteral("blacklist")] = str_list(cfg.blacklist);
     o[QStringLiteral("whitelist_enabled")] = cfg.whitelist_enabled;
     o[QStringLiteral("whitelist")] = str_list(cfg.whitelist);
@@ -238,6 +280,10 @@ bool save_server_config(const QString& path, const ServerConfig& cfg,
     o[QStringLiteral("max_capture_bytes")] = cfg.max_capture_bytes;
     o[QStringLiteral("max_connections")] = cfg.max_connections;
     o[QStringLiteral("max_sessions")] = cfg.max_sessions;
+    o[QStringLiteral("unauth_session_idle_timeout_sec")]
+        = cfg.unauth_session_idle_timeout_sec;
+    o[QStringLiteral("max_unauth_sessions_per_ip")]
+        = cfg.max_unauth_sessions_per_ip;
     // 明文密码与一次性票据永不落盘
     o.remove(QStringLiteral("password"));
     o.remove(QStringLiteral("admin_password"));
@@ -262,10 +308,13 @@ QString password_hash_of(const QString& password) {
     std::memcpy(salt.data(), salt_words, sizeof(salt_words));
     const QByteArray derived = pbkdf2_hmac_sha256(
         password.toUtf8(), salt, kPbkdf2Iterations, kPbkdf2HashBytes);
-    return QStringLiteral("pbkdf2-sha256$%1$%2$%3")
+    const QString stored = QStringLiteral("pbkdf2-sha256$%1$%2$%3")
         .arg(kPbkdf2Iterations)
         .arg(QString::fromLatin1(salt.toHex()),
              QString::fromLatin1(derived.toHex()));
+    // 新哈希的明文已知正确:预热缓存,改密后首次登录免跑 PBKDF2
+    password_cache_store(stored, password);
+    return stored;
 }
 
 bool password_hash_is_legacy(const QString& stored) {
@@ -276,10 +325,15 @@ bool password_hash_is_legacy(const QString& stored) {
 bool password_matches(const QString& password, const QString& stored) {
     const QString s = stored.trimmed();
     if (s.isEmpty()) return false;
+    bool cache_hit = false;
+    if (password_matches_cached(password, s, cache_hit)) return true;
+    if (cache_hit) return false;   // 缓存有该已存串的正确摘要,本次不符
     if (password_hash_is_legacy(s)) {
         // 旧格式:无盐 SHA-256 hex;已存串大小写不敏感
-        return constant_time_equals(sha256(password.toUtf8()).toHex(),
-                                    s.toLower().toLatin1());
+        const bool ok = constant_time_equals(sha256(password.toUtf8()).toHex(),
+                                             s.toLower().toLatin1());
+        if (ok) password_cache_store(s, password);
+        return ok;
     }
     const QStringList parts = s.split(QLatin1Char('$'));
     if (parts.size() != 4 || parts.at(0) != QLatin1String("pbkdf2-sha256"))
@@ -299,7 +353,9 @@ bool password_matches(const QString& password, const QString& stored) {
         return false;
     const QByteArray derived = pbkdf2_hmac_sha256(
         password.toUtf8(), salt, iterations, int(expected.size()));
-    return constant_time_equals(derived, expected);
+    const bool matches = constant_time_equals(derived, expected);
+    if (matches) password_cache_store(s, password);
+    return matches;
 }
 
 bool hash_equals(const QString& a, const QString& b) {

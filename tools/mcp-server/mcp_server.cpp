@@ -440,7 +440,13 @@ struct McpServer::Connection {
 McpServer::McpServer(ServerConfig cfg, QObject* parent)
     : QObject(parent), m_cfg(std::move(cfg)) {
     connect(&m_sweep_timer, &QTimer::timeout, this, &McpServer::sweep_sessions);
-    m_sweep_timer.start(10 * 1000);   // 连接空闲超时靠此扫除,间隔须远小于 120s
+    // 连接空闲超时靠此扫除,间隔须远小于 120s;未登录会话短超时
+    // 配置得更小时扫除间隔随之收紧(下限 1s)
+    int sweep_ms = 10 * 1000;
+    if (m_cfg.unauth_session_idle_timeout_sec > 0)
+        sweep_ms = qBound(1000, m_cfg.unauth_session_idle_timeout_sec * 500,
+                          sweep_ms);
+    m_sweep_timer.start(sweep_ms);
 }
 
 McpServer::~McpServer() { stop(); }
@@ -1004,55 +1010,80 @@ bool McpServer::dispatch_rpc(Connection& conn, const QJsonObject& req,
     const qint64 now_ms = QDateTime::currentMSecsSinceEpoch();
 
     if (method == QLatin1String("initialize")) {
-        if (m_cfg.max_sessions > 0
-            && m_sessions.size() >= m_cfg.max_sessions) {
-            send_jsonrpc(socket, 503,
-                         rpc_error(id, -32000,
-                                   QStringLiteral("too many sessions "
-                                                  "(max %1); retry later")
-                                       .arg(m_cfg.max_sessions)));
-            return true;
-        }
         auto session = std::make_shared<McpSession>();
         session->id = QUuid::createUuid().toString(QUuid::WithoutBraces);
         session->ip = socket->peerAddress().toString();
         session->created_ms = now_ms;
         session->last_active_ms = now_ms;
+        // 未登录会话不占已登录名额(max_sessions),另有单 IP 上限
+        // 与短空闲超时;带密码头者登录成功才占已登录名额(校验完成
+        // 时判定),失败不建会话。
+        const QString auth_header
+            = headers.value(QStringLiteral("authorization")).trimmed();
+        const bool has_password_header
+            = !headers.value(QStringLiteral("x-hplc-password")).isEmpty()
+            || auth_header.startsWith(QStringLiteral("Bearer "),
+                                      Qt::CaseInsensitive);
+        if (!has_password_header
+            && m_cfg.max_unauth_sessions_per_ip > 0
+            && unauthenticated_session_count(session->ip)
+                   >= m_cfg.max_unauth_sessions_per_ip) {
+            send_jsonrpc(socket, 503,
+                         rpc_error(id, -32000,
+                                   QStringLiteral("too many unauthenticated "
+                                                  "sessions from this "
+                                                  "address (max %1); log in "
+                                                  "or retry later")
+                                       .arg(m_cfg.max_unauth_sessions_per_ip)));
+            return true;
+        }
         // magpie 统一入口:请求头带密码则本句柄直接登录,免 login 工具;
-        // 校验失败 401 且不建会话。无头走原流程。
-        if (!try_header_auth(conn, *session, headers, id)) return true;
-        m_sessions[session->id] = session;
+        // 校验失败 401 且不建会话。无头走原流程。慢哈希校验异步,
+        // 完成回调里建会话并应答(连接已断则回调不执行)。
         const QString wanted
             = params.value(QStringLiteral("protocolVersion")).toString();
-        static const QStringList kSupported = {
-            QStringLiteral("2025-06-18"), QStringLiteral("2025-03-26"),
-            QStringLiteral("2024-11-05")};
-        QJsonObject server_info;
-        server_info[QStringLiteral("name")] = QString::fromLatin1(kServerName);
-        server_info[QStringLiteral("version")]
-            = QString::fromLatin1(kServerVersion);
-        QJsonObject tools_cap;
-        tools_cap[QStringLiteral("listChanged")] = false;
-        QJsonObject caps;
-        caps[QStringLiteral("tools")] = tools_cap;
-        QJsonObject result;
-        result[QStringLiteral("protocolVersion")]
-            = kSupported.contains(wanted) ? wanted
-                                          : QString::fromLatin1(kLatestProtocol);
-        result[QStringLiteral("capabilities")] = caps;
-        result[QStringLiteral("serverInfo")] = server_info;
-        result[QStringLiteral("instructions")] = session->logged_in
-            ? QStringLiteral(
-                  "Logged in via request headers as %1. Each session is an "
-                  "isolated handle. All tools are read-only; frame "
-                  "references use 1-based index.").arg(session->username)
-            : QStringLiteral(
-                  "Password login required: call the login tool with "
-                  "username and password before other tools (or reconnect "
-                  "with X-Hplc-Password: <password> and X-Hplc-User "
-                  "headers). Each session is an isolated handle. All tools "
-                  "are read-only; frame references use 1-based index.");
-        send_jsonrpc(socket, 200, rpc_result(id, result), session->id);
+        QPointer<QTcpSocket> socket_guard(socket);
+        try_header_auth_async(
+            conn, session, headers, id,
+            [this, socket_guard, session, id, wanted](Connection&, bool proceed) {
+                if (!proceed || !socket_guard) return;
+                m_sessions[session->id] = session;
+                static const QStringList kSupported = {
+                    QStringLiteral("2025-06-18"),
+                    QStringLiteral("2025-03-26"),
+                    QStringLiteral("2024-11-05")};
+                QJsonObject server_info;
+                server_info[QStringLiteral("name")]
+                    = QString::fromLatin1(kServerName);
+                server_info[QStringLiteral("version")]
+                    = QString::fromLatin1(kServerVersion);
+                QJsonObject tools_cap;
+                tools_cap[QStringLiteral("listChanged")] = false;
+                QJsonObject caps;
+                caps[QStringLiteral("tools")] = tools_cap;
+                QJsonObject result;
+                result[QStringLiteral("protocolVersion")]
+                    = kSupported.contains(wanted)
+                          ? wanted
+                          : QString::fromLatin1(kLatestProtocol);
+                result[QStringLiteral("capabilities")] = caps;
+                result[QStringLiteral("serverInfo")] = server_info;
+                result[QStringLiteral("instructions")] = session->logged_in
+                    ? QStringLiteral(
+                          "Logged in via request headers as %1. Each "
+                          "session is an isolated handle. All tools are "
+                          "read-only; frame references use 1-based index.")
+                          .arg(session->username)
+                    : QStringLiteral(
+                          "Password login required: call the login tool "
+                          "with username and password before other tools "
+                          "(or reconnect with X-Hplc-Password: <password> "
+                          "and X-Hplc-User headers). Each session is an "
+                          "isolated handle. All tools are read-only; frame "
+                          "references use 1-based index.");
+                send_jsonrpc(socket_guard.data(), 200,
+                             rpc_result(id, result), session->id);
+            });
         return true;
     }
 
@@ -1073,10 +1104,24 @@ bool McpServer::dispatch_rpc(Connection& conn, const QJsonObject& req,
     session->last_active_ms = now_ms;
     // 路由转发可能只在后续请求带头:未登录句柄带头即自动登录;
     // 已登录句柄忽略请求头,不切换用户。
-    if (!session->logged_in && !is_notification
-        && !try_header_auth(conn, *session, headers, id))
+    if (!session->logged_in && !is_notification) {
+        try_header_auth_async(
+            conn, session, headers, id,
+            [this, req, session](Connection& c, bool proceed) {
+                if (proceed) dispatch_rpc_session(c, req, session);
+            });
         return true;
+    }
+    return dispatch_rpc_session(conn, req, session);
+}
 
+bool McpServer::dispatch_rpc_session(Connection& conn, const QJsonObject& req,
+                                     std::shared_ptr<McpSession> session) {
+    QTcpSocket* socket = conn.socket;
+    const QJsonValue id = req.value(QStringLiteral("id"));
+    const bool is_notification = !req.contains(QStringLiteral("id"));
+    const QString method = req.value(QStringLiteral("method")).toString();
+    const QJsonObject params = req.value(QStringLiteral("params")).toObject();
     if (is_notification) {
         // notifications/initialized 等通知:确认收到即可
         send_response(socket, 202, QByteArray(), session->id);
@@ -1312,12 +1357,24 @@ bool McpServer::call_tool(Connection& conn, const QJsonValue& id,
     std::shared_ptr<McpSession> session = *session_it;
 
     if (name == QLatin1String("login")) {
-        QString error;
-        const QJsonObject out = tool_login(*session, args, error);
-        send_jsonrpc(socket, 200,
-                     error.isEmpty() ? tool_result(id, out)
-                                     : tool_error(id, error),
-                     session_id);
+        const QString username
+            = args.value(QStringLiteral("username")).toString();
+        const QString password
+            = args.value(QStringLiteral("password")).toString();
+        authenticate_async(
+            conn, session, username, password, QStringLiteral("tool"),
+            [this, id, session, session_id](Connection& c, bool ok,
+                                            const QString& error, int) {
+                // 校验期间会话被踢/扫除则不复活
+                const bool alive = m_sessions.value(session_id) == session;
+                send_jsonrpc(c.socket, 200,
+                             ok && alive
+                                 ? tool_result(id, tool_login_result(*session))
+                                 : tool_error(id, ok ? QStringLiteral(
+                                                           "session gone")
+                                                     : error),
+                             session_id);
+            });
         return true;
     }
     if (!session->logged_in) {
@@ -1493,58 +1550,173 @@ bool McpServer::call_tool(Connection& conn, const QJsonValue& id,
     return true;
 }
 
-bool McpServer::authenticate(McpSession& session, const QString& username,
-                             const QString& password, const QString& via,
-                             QString& error, int& http_status) {
-    http_status = 401;
+int McpServer::authenticated_session_count() const {
+    int n = 0;
+    for (const auto& s : m_sessions)
+        if (s->logged_in) ++n;
+    return n;
+}
+
+int McpServer::unauthenticated_session_count(const QString& ip) const {
+    int n = 0;
+    for (const auto& s : m_sessions)
+        if (!s->logged_in && s->ip == ip) ++n;
+    return n;
+}
+
+void McpServer::release_connection_queue(QTcpSocket* socket) {
+    auto conn_it = socket ? m_conns.find(socket) : m_conns.end();
+    if (conn_it == m_conns.end()) return;
+    Connection& c = **conn_it;
+    c.busy = false;
+    while (!c.queue.isEmpty() && !c.busy) {
+        const Connection::QueuedRequest next = c.queue.takeFirst();
+        handle_request(c, next.method, next.path, next.query, next.headers,
+                       next.body, next.http_version);
+        if (!m_conns.contains(socket)) break;
+    }
+}
+
+void McpServer::verify_password_async(
+    Connection& conn, const QString& password, const QString& stored,
+    bool compute_new_hash, const QString& new_password,
+    std::function<void(Connection&, bool, bool, const QString&)> done) {
+    bool cache_hit = false;
+    const bool cached_ok = password_matches_cached(password, stored, cache_hit);
+    if (cache_hit && !(cached_ok && compute_new_hash)) {
+        // 重复校验走缓存:一次 SHA-256 加定长比较,同步完成,
+        // 请求头自动登录的重复 initialize 不被慢哈希拖住
+        done(conn, cached_ok, false, QString());
+        return;
+    }
+    if (m_shutting_down || !m_auth_slots.tryAcquire()) {
+        done(conn, false, true, QString());
+        return;
+    }
+    prune_parse_tasks();
+    conn.busy = true;   // 等待期间同连接请求排队保序
+    QPointer<QTcpSocket> socket_guard(conn.socket);
+    QPointer<McpServer> server_guard(this);
+    auto task = std::make_shared<ParseTask>();
+    m_parse_tasks.push_back(task);   // 与解析线程同持有,stop() 统一 join
+    task->thread = std::thread(
+        [this, server_guard, socket_guard, password, stored, compute_new_hash,
+         new_password, cache_hit, cached_ok, done, task] {
+            // PBKDF2 在工作线程跑,事件循环不阻塞;缓存已判对时
+            // 只算新哈希(旧哈希升级/改密码)
+            const bool ok = cache_hit ? cached_ok
+                                      : password_matches(password, stored);
+            QString new_hash;
+            if (ok && compute_new_hash) new_hash = password_hash_of(new_password);
+            m_auth_slots.release();
+            task->done.store(true);
+            if (!server_guard) return;
+            QMetaObject::invokeMethod(
+                this, [this, server_guard, socket_guard, ok, new_hash, done] {
+                    if (!server_guard || m_shutting_down) return;
+                    QTcpSocket* sock = socket_guard.data();
+                    auto conn_it = sock ? m_conns.find(sock) : m_conns.end();
+                    if (conn_it == m_conns.end()) return;   // 连接已断,丢弃
+                    Connection& c = **conn_it;
+                    c.busy = false;
+                    done(c, ok, false, new_hash);
+                    // 回调可能已启动新的异步处理(busy 再次置位),
+                    // 仅在空闲时排空积压请求
+                    if (!c.busy) release_connection_queue(sock);
+                },
+                Qt::QueuedConnection);
+        });
+}
+
+void McpServer::authenticate_async(
+    Connection& conn, std::shared_ptr<McpSession> session,
+    const QString& username, const QString& password, const QString& via,
+    std::function<void(Connection&, bool, const QString&, int)> done) {
     QString clean_username;
     if (!sanitize_username(username, clean_username)) {
-        error = QStringLiteral("invalid username (required, at most 64 "
-                               "characters, no control characters)");
-        return false;
+        done(conn, false,
+             QStringLiteral("invalid username (required, at most 64 "
+                            "characters, no control characters)"),
+             401);
+        return;
     }
     const qint64 now_ms = QDateTime::currentMSecsSinceEpoch();
-    LoginFail& fail = m_login_fails[session.ip];
+    LoginFail& fail = m_login_fails[session->ip];
     if (login_fail_locked(fail, now_ms)) {
-        http_status = 429;
-        error = QStringLiteral("too many failed logins from this address; "
-                               "retry after %1 s")
-                    .arg((fail.locked_until_ms - now_ms + 999) / 1000);
-        return false;
+        done(conn, false,
+             QStringLiteral("too many failed logins from this address; "
+                            "retry after %1 s")
+                 .arg((fail.locked_until_ms - now_ms + 999) / 1000),
+             429);
+        return;
     }
     QString deny_reason;
     const bool allowed
-        = m_cfg.login_allowed(clean_username, session.ip, &deny_reason);
-    const bool password_ok = password_matches(password, m_cfg.password_hash);
-    if (!allowed || !password_ok) {
-        note_login_failure(fail, now_ms);
-        qWarning().noquote()
-            << QStringLiteral("[mcp] login failed user=%1 ip=%2 via=%3 reason=%4")
-                   .arg(clean_username, session.ip, via,
-                        allowed ? QStringLiteral("bad password") : deny_reason);
-        // 不区分密码错与名单拒绝,避免给探测者反馈
-        error = QStringLiteral("login failed");
-        return false;
-    }
-    m_login_fails.remove(session.ip);
-    if (password_hash_is_legacy(m_cfg.password_hash)) {
-        // 旧格式哈希登录成功即升级为带盐哈希并回写配置
-        m_cfg.password_hash = password_hash_of(password);
-        persist_config();
-    }
-    ++session.generation;   // 登录/换用户:在途异步完成据此判废
-    session.username = clean_username;
-    session.logged_in = true;
-    session.capture.reset();   // 换用户登录:旧句柄状态不带入
-    qInfo().noquote()
-        << QStringLiteral("[mcp] login ok user=%1 ip=%2 via=%3")
-               .arg(clean_username, session.ip, via);
-    return true;
+        = m_cfg.login_allowed(clean_username, session->ip, &deny_reason);
+    const QString stored = m_cfg.password_hash;
+    const bool legacy = password_hash_is_legacy(stored);
+    // 名单拒绝也照常校验密码(时序不泄露拒绝原因),结果在回调合并
+    verify_password_async(
+        conn, password, stored, legacy, password,
+        [this, session, clean_username, via, allowed, deny_reason, stored,
+         done](Connection& c, bool password_ok, bool busy,
+               const QString& upgraded_hash) {
+            if (busy) {
+                done(c, false,
+                     QStringLiteral("too many concurrent login attempts; "
+                                    "retry later"),
+                     429);
+                return;
+            }
+            const qint64 done_ms = QDateTime::currentMSecsSinceEpoch();
+            if (!allowed || !password_ok) {
+                note_login_failure(m_login_fails[session->ip], done_ms);
+                qWarning().noquote()
+                    << QStringLiteral("[mcp] login failed user=%1 ip=%2 "
+                                      "via=%3 reason=%4")
+                           .arg(clean_username, session->ip, via,
+                                allowed ? QStringLiteral("bad password")
+                                        : deny_reason);
+                // 不区分密码错与名单拒绝,避免给探测者反馈
+                done(c, false, QStringLiteral("login failed"), 401);
+                return;
+            }
+            if (m_cfg.password_hash != stored) {
+                // 校验期间连接密码已被管理页改掉:旧密码不再有效
+                done(c, false, QStringLiteral("login failed"), 401);
+                return;
+            }
+            // 已登录名额只在未登录转已登录时占用;换用户重登不增
+            if (!session->logged_in && m_cfg.max_sessions > 0
+                && authenticated_session_count() >= m_cfg.max_sessions) {
+                done(c, false,
+                     QStringLiteral("too many sessions (max %1); retry later")
+                         .arg(m_cfg.max_sessions),
+                     503);
+                return;
+            }
+            m_login_fails.remove(session->ip);
+            if (!upgraded_hash.isEmpty()) {
+                // 旧格式哈希登录成功即升级为带盐哈希并回写配置
+                // (新哈希已在工作线程算好)
+                m_cfg.password_hash = upgraded_hash;
+                persist_config();
+            }
+            ++session->generation;   // 登录/换用户:在途异步完成据此判废
+            session->username = clean_username;
+            session->logged_in = true;
+            session->capture.reset();   // 换用户登录:旧句柄状态不带入
+            qInfo().noquote()
+                << QStringLiteral("[mcp] login ok user=%1 ip=%2 via=%3")
+                       .arg(clean_username, session->ip, via);
+            done(c, true, QString(), 200);
+        });
 }
 
-bool McpServer::try_header_auth(Connection& conn, McpSession& session,
-                                const QHash<QString, QString>& headers,
-                                const QJsonValue& id) {
+void McpServer::try_header_auth_async(
+    Connection& conn, std::shared_ptr<McpSession> session,
+    const QHash<QString, QString>& headers, const QJsonValue& id,
+    std::function<void(Connection&, bool)> done) {
     QTcpSocket* socket = conn.socket;
     QString password;
     bool has_password = false;
@@ -1554,7 +1726,7 @@ bool McpServer::try_header_auth(Connection& conn, McpSession& session,
         const QString scheme = space > 0 ? auth.left(space) : QString();
         if (scheme.compare(QLatin1String("Bearer"), Qt::CaseInsensitive) == 0) {
             password = auth.mid(space + 1).trimmed();
-            has_password = true;
+            has_password = !password.isEmpty();
         }
         // 非 Bearer 的 Authorization 不归本服务管,忽略(走 login 工具)
     }
@@ -1570,21 +1742,26 @@ bool McpServer::try_header_auth(Connection& conn, McpSession& session,
                           QString(), false, QString(),
                           {{QStringLiteral("WWW-Authenticate"),
                             QStringLiteral("Bearer")}});
-            return false;
+            done(conn, false);
+            return;
         }
         password = header_password;
         has_password = true;
     }
-    if (!has_password) return true;   // 无头:原 login 工具流程
+    if (!has_password) {
+        done(conn, true);   // 无头:原 login 工具流程
+        return;
+    }
 
-    auto reject = [&](int status, const QString& message) {
-        send_response(socket, status,
+    auto reject = [this, id, done](Connection& c, int status,
+                                   const QString& message) {
+        send_response(c.socket, status,
                       QJsonDocument(rpc_error(id, -32001, message))
                           .toJson(QJsonDocument::Compact),
                       QString(), false, QString(),
                       {{QStringLiteral("WWW-Authenticate"),
                         QStringLiteral("Bearer")}});
-        return false;
+        done(c, false);
     };
     // 请求头密码只在 TLS 或回环对端接受:明文对外(即使显式放行监听)
     // 也不收头密码,防密码在链路上裸奔被统一入口放大。
@@ -1597,28 +1774,28 @@ bool McpServer::try_header_auth(Connection& conn, McpSession& session,
         const quint32 v4 = peer.toIPv4Address(&ok);
         peer_loopback = ok && QHostAddress(v4).isLoopback();
     }
-    if (!encrypted && !peer_loopback)
-        return reject(401, QStringLiteral(
-            "header password login requires TLS or a loopback connection"));
+    if (!encrypted && !peer_loopback) {
+        reject(conn, 401,
+               QStringLiteral("header password login requires TLS or a "
+                              "loopback connection"));
+        return;
+    }
     QString username = headers.value(QStringLiteral("x-hplc-user"));
     if (username.trimmed().isEmpty()) username = QStringLiteral("magpie");
-    // 用户名清洗(长度/控制字符/空)在 authenticate 内统一做
-    QString error;
-    int http_status = 401;
-    if (!authenticate(session, username, password, QStringLiteral("header"),
-                      error, http_status))
-        return reject(http_status, error);
-    return true;
+    // 用户名清洗(长度/控制字符/空)在 authenticate_async 内统一做
+    authenticate_async(
+        conn, session, username, password, QStringLiteral("header"),
+        [reject, done](Connection& c, bool ok, const QString& error,
+                       int http_status) {
+            if (!ok) {
+                reject(c, http_status, error);
+                return;
+            }
+            done(c, true);
+        });
 }
 
-QJsonObject McpServer::tool_login(McpSession& session, const QJsonObject& args,
-                                  QString& error) {
-    const QString username = args.value(QStringLiteral("username")).toString();
-    const QString password = args.value(QStringLiteral("password")).toString();
-    int http_status = 401;
-    if (!authenticate(session, username, password, QStringLiteral("tool"),
-                      error, http_status))
-        return QJsonObject();
+QJsonObject McpServer::tool_login_result(const McpSession& session) {
     QJsonObject out;
     out[QStringLiteral("logged_in")] = true;
     out[QStringLiteral("username")] = session.username;
@@ -2494,11 +2671,18 @@ void McpServer::sweep_sessions() {
                    > kConnectionIdleMs)
             socket->abort();
     }
-    if (m_cfg.session_idle_timeout_sec > 0) {
+    {
+        // 已登录走 session_idle_timeout_sec,未登录走更短的
+        // unauth_session_idle_timeout_sec(默认 60s):未登录会话
+        // 不占已登录名额,也不能无限滞留
         const qint64 idle_limit
             = qint64(m_cfg.session_idle_timeout_sec) * 1000;
+        const qint64 unauth_idle_limit
+            = qint64(m_cfg.unauth_session_idle_timeout_sec) * 1000;
         for (auto it = m_sessions.begin(); it != m_sessions.end();) {
-            if (now_ms - it.value()->last_active_ms > idle_limit)
+            const qint64 limit = it.value()->logged_in ? idle_limit
+                                                       : unauth_idle_limit;
+            if (limit > 0 && now_ms - it.value()->last_active_ms > limit)
                 it = m_sessions.erase(it);
             else
                 ++it;
@@ -2621,6 +2805,31 @@ bool is_loopback_hostname(const QString& hostname) {
         || hostname == QLatin1String("::1");
 }
 
+/// @brief allowed_hosts 条目是否命中 Host:条目为主机名/IP,可带
+///        :端口(IPv6 用 [::1] 或 [::1]:端口,裸 ::1 亦可)。
+///        主机名归一同 Host(小写、去尾点、IPv6 归一);条目带
+///        端口时 Host 端口(未写则按监听端口)须相等。
+bool allowed_host_matches(const QStringList& allowed, const HostParts& host,
+                          int listen_port) {
+    for (const QString& raw_entry : allowed) {
+        QString entry = raw_entry.trimmed();
+        if (entry.isEmpty()) continue;
+        // 裸 IPv6 条目(多个冒号且无括号)补括号走同一解析
+        if (!entry.startsWith(QLatin1Char('['))
+            && entry.count(QLatin1Char(':')) > 1)
+            entry = QLatin1Char('[') + entry + QLatin1Char(']');
+        HostParts want;
+        if (!parse_host_header(entry, want)) continue;
+        if (want.hostname != host.hostname) continue;
+        if (want.port >= 0) {
+            const int host_port = host.port >= 0 ? host.port : listen_port;
+            if (want.port != host_port) continue;
+        }
+        return true;
+    }
+    return false;
+}
+
 /// @brief Origin/Referer 解析:scheme 须 http/https,无 userinfo;
 ///        Origin 不带路径(Referer 允许)。主机名归一同 Host。
 bool parse_origin_header(const QString& raw, bool allow_path,
@@ -2688,7 +2897,9 @@ bool McpServer::host_origin_ok(const QHash<QString, QString>& headers,
         ? headers.value(QStringLiteral("referer")) : QString();
     if (host_raw.isEmpty()) {
         // HTTP/1.1 必须带 Host;HTTP/1.0(或无版本)放行缺失,
-        // 但 Origin/Referer 存在仍须校验
+        // 但 Origin/Referer 存在仍须校验。配置了 allowed_hosts
+        // 时缺 Host 一律拒绝(无从命中白名单)。
+        if (!m_cfg.allowed_hosts.isEmpty()) return false;
         if (!http_version.isEmpty()
             && http_version != QLatin1String("HTTP/1.0"))
             return false;
@@ -2697,6 +2908,11 @@ bool McpServer::host_origin_ok(const QHash<QString, QString>& headers,
     }
     HostParts host;
     if (!parse_host_header(host_raw, host)) return false;
+    // allowed_hosts 白名单:所有监听模式下 Host 必须命中
+    // (与回环规则叠加,回环监听时仍只认回环 Host)
+    if (!m_cfg.allowed_hosts.isEmpty()
+        && !allowed_host_matches(m_cfg.allowed_hosts, host, listen_port))
+        return false;
     if (loopback_listen
         && (!is_loopback_hostname(host.hostname)
             || (host.port >= 0 && host.port != listen_port)))
@@ -2864,28 +3080,59 @@ void McpServer::handle_admin(Connection& conn, const QString& method,
         }
         const QString password
             = req.value(QStringLiteral("password")).toString();
-        if (!password_matches(password, m_cfg.admin_password_hash)) {
-            note_login_failure(fail, now_ms);
-            qWarning().noquote()
-                << QStringLiteral("[mcp] admin login failed ip=%1").arg(peer_ip);
-            send_error(401, QStringLiteral("login failed"));
-            return;
-        }
-        m_admin_login_fails.remove(peer_ip);
-        if (password_hash_is_legacy(m_cfg.admin_password_hash)) {
-            // 旧格式哈希登录成功即升级为带盐哈希并回写配置
-            m_cfg.admin_password_hash = password_hash_of(password);
-            persist_config();
-        }
-        const QString token = random_token();
-        m_admin_sessions[token] = {now_ms, now_ms, peer_ip};
-        qInfo().noquote()
-            << QStringLiteral("[mcp] admin login ok ip=%1").arg(peer_ip);
-        QJsonObject obj;
-        obj[QStringLiteral("ok")] = true;
-        send_json(200, obj,
-                  {{QStringLiteral("Set-Cookie"),
-                    make_admin_cookie_header(token)}});
+        const QString stored = m_cfg.admin_password_hash;
+        // 慢哈希校验异步(缓存命中同步),旧哈希升级的新哈希同在
+        // 工作线程算,不阻塞事件循环
+        verify_password_async(
+            conn, password, stored, password_hash_is_legacy(stored), password,
+            [this, peer_ip, stored, close_after](
+                Connection& c, bool ok, bool busy,
+                const QString& upgraded_hash) {
+                auto reply_error = [&](int status, const QString& message) {
+                    QJsonObject obj;
+                    obj[QStringLiteral("error")] = message;
+                    send_response(
+                        c.socket, status,
+                        QJsonDocument(obj).toJson(QJsonDocument::Compact),
+                        QString(), close_after,
+                        QStringLiteral("application/json; charset=utf-8"));
+                };
+                if (busy) {
+                    reply_error(429, QStringLiteral(
+                        "too many concurrent login attempts; retry later"));
+                    return;
+                }
+                if (!ok || m_cfg.admin_password_hash != stored) {
+                    note_login_failure(m_admin_login_fails[peer_ip],
+                                       QDateTime::currentMSecsSinceEpoch());
+                    qWarning().noquote()
+                        << QStringLiteral("[mcp] admin login failed ip=%1")
+                               .arg(peer_ip);
+                    reply_error(401, QStringLiteral("login failed"));
+                    return;
+                }
+                m_admin_login_fails.remove(peer_ip);
+                if (!upgraded_hash.isEmpty()) {
+                    // 旧格式哈希登录成功即升级为带盐哈希并回写配置
+                    m_cfg.admin_password_hash = upgraded_hash;
+                    persist_config();
+                }
+                const qint64 done_ms = QDateTime::currentMSecsSinceEpoch();
+                const QString token = random_token();
+                m_admin_sessions[token] = {done_ms, done_ms, peer_ip};
+                qInfo().noquote()
+                    << QStringLiteral("[mcp] admin login ok ip=%1")
+                           .arg(peer_ip);
+                QJsonObject obj;
+                obj[QStringLiteral("ok")] = true;
+                send_response(
+                    c.socket, 200,
+                    QJsonDocument(obj).toJson(QJsonDocument::Compact),
+                    QString(), close_after,
+                    QStringLiteral("application/json; charset=utf-8"),
+                    {{QStringLiteral("Set-Cookie"),
+                      make_admin_cookie_header(token)}});
+            });
         return;
     }
 
@@ -2970,49 +3217,80 @@ void McpServer::handle_admin(Connection& conn, const QString& method,
         // 防管理 cookie 被盗后直接改密锁死正主
         const QString old_password
             = req.value(QStringLiteral("old_password")).toString();
-        const QString& stored = is_conn ? m_cfg.password_hash
-                                        : m_cfg.admin_password_hash;
-        if (!password_matches(old_password, stored)) {
-            qWarning().noquote()
-                << QStringLiteral("[mcp] admin change %1 password rejected: "
-                                  "old_password mismatch ip=%2")
-                       .arg(api, peer_ip);
-            send_error(403, QStringLiteral("old_password is incorrect"));
-            return;
-        }
         const QString new_password
             = req.value(QStringLiteral("new_password")).toString();
         if (new_password.size() < 6) {
             send_error(400, QStringLiteral("password must be at least 6 characters"));
             return;
         }
-        QJsonObject obj;
-        obj[QStringLiteral("ok")] = true;
-        if (is_conn) {
-            m_cfg.password_hash = password_hash_of(new_password);
-            // 连接密码变更:现存 MCP 会话全部断开,须以新密码重登
-            const int disconnected = m_sessions.size();
-            m_sessions.clear();
-            obj[QStringLiteral("sessions_disconnected")] = disconnected;
-        } else {
-            m_cfg.admin_password_hash = password_hash_of(new_password);
-            // 管理密码变更:其他管理 cookie 失效,当前会话保留
-            int invalidated = 0;
-            for (auto it = m_admin_sessions.begin();
-                 it != m_admin_sessions.end();) {
-                if (it.key() != token) {
-                    it = m_admin_sessions.erase(it);
-                    ++invalidated;
-                } else {
-                    ++it;
+        const QString stored = is_conn ? m_cfg.password_hash
+                                       : m_cfg.admin_password_hash;
+        // 验旧密码与算新哈希两次慢哈希都在工作线程,不阻塞事件循环
+        verify_password_async(
+            conn, old_password, stored, true, new_password,
+            [this, api, is_conn, peer_ip, stored, token, close_after](
+                Connection& c, bool ok, bool busy,
+                const QString& new_hash) {
+                auto reply = [&](int status, const QJsonObject& obj) {
+                    send_response(
+                        c.socket, status,
+                        QJsonDocument(obj).toJson(QJsonDocument::Compact),
+                        QString(), close_after,
+                        QStringLiteral("application/json; charset=utf-8"));
+                };
+                auto reply_error = [&](int status, const QString& message) {
+                    QJsonObject obj;
+                    obj[QStringLiteral("error")] = message;
+                    reply(status, obj);
+                };
+                if (busy) {
+                    reply_error(429, QStringLiteral(
+                        "too many concurrent login attempts; retry later"));
+                    return;
                 }
-            }
-            obj[QStringLiteral("admin_sessions_invalidated")] = invalidated;
-        }
-        obj[QStringLiteral("persisted")] = persist_config();
-        qInfo().noquote() << QStringLiteral("[mcp] admin changed %1 password")
-                                 .arg(api);
-        send_json(200, obj);
+                const QString& current = is_conn ? m_cfg.password_hash
+                                                 : m_cfg.admin_password_hash;
+                if (!ok || current != stored) {
+                    qWarning().noquote()
+                        << QStringLiteral("[mcp] admin change %1 password "
+                                          "rejected: old_password "
+                                          "mismatch ip=%2")
+                               .arg(api, peer_ip);
+                    reply_error(403,
+                                QStringLiteral("old_password is incorrect"));
+                    return;
+                }
+                QJsonObject obj;
+                obj[QStringLiteral("ok")] = true;
+                if (is_conn) {
+                    m_cfg.password_hash = new_hash;
+                    // 连接密码变更:现存 MCP 会话全部断开,须以新密码重登
+                    const int disconnected = m_sessions.size();
+                    m_sessions.clear();
+                    obj[QStringLiteral("sessions_disconnected")]
+                        = disconnected;
+                } else {
+                    m_cfg.admin_password_hash = new_hash;
+                    // 管理密码变更:其他管理 cookie 失效,当前会话保留
+                    int invalidated = 0;
+                    for (auto it = m_admin_sessions.begin();
+                         it != m_admin_sessions.end();) {
+                        if (it.key() != token) {
+                            it = m_admin_sessions.erase(it);
+                            ++invalidated;
+                        } else {
+                            ++it;
+                        }
+                    }
+                    obj[QStringLiteral("admin_sessions_invalidated")]
+                        = invalidated;
+                }
+                obj[QStringLiteral("persisted")] = persist_config();
+                qInfo().noquote()
+                    << QStringLiteral("[mcp] admin changed %1 password")
+                           .arg(api);
+                reply(200, obj);
+            });
         return;
     }
     if (api == QLatin1String("blacklist")) {

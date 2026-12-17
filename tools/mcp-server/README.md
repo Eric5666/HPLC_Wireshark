@@ -25,16 +25,26 @@
 - Host/Origin 校验(DNS rebinding 防护):`/mcp` 与 `/admin*` 一律校验,
   违例 403。回环监听只认回环 Host/Origin 且端口须合监听端口;非回环
   要求 Origin 与 Host 同主机同端口。管理写请求另校验 Referer 同口径,
-  配合自定义请求头与 SameSite=Strict cookie 防 CSRF。
+  配合自定义请求头与 SameSite=Strict cookie 防 CSRF。可选配置
+  `allowed_hosts`(主机名/IP 清单,可带 `:端口`):非空时所有监听
+  模式下 Host 必须命中清单(缺 Host 亦拒绝),与回环规则叠加;
+  明文对外监听(`allow_plain_external`)时强烈建议同时配置,
+  把可达的 Host 名收窄到自己的域名/IP。
 - 并发解析:`open_capture` 未缓存解析最多 4 个并发,超出直接报错重试;
-  进程收到 SIGTERM/SIGINT 时先停监听、断连接,再等待在途解析结束才退出。
+  进程收到 SIGTERM/SIGINT(Windows 另含控制台 CTRL_BREAK/CTRL_C/
+  CTRL_CLOSE,主程序停止即发 CTRL_BREAK)时先停监听、断连接,再等待
+  在途解析结束才退出。
 - 文件范围:`open_capture` 只允许访问 `allowed_dirs` 目录清单内的文件。
 - 容量上限(配置可调):`max_capture_bytes` 单抓包文件大小上限
   (默认 512 MiB,超限拒绝打开)、`max_connections` 同时连接数
-  (默认 128)、`max_sessions` MCP 会话数(默认 256,满时
-  `initialize` 返回 503)。
+  (默认 128)、`max_sessions` 已登录 MCP 会话数(默认 256,满时
+  登录/`initialize` 请求头登录返回 503)。未登录会话不占已登录
+  名额,另有单 IP 上限 `max_unauth_sessions_per_ip`(默认 16)与
+  短空闲超时 `unauth_session_idle_timeout_sec`(默认 60 秒)。
 - 密码存储:带盐 PBKDF2-HMAC-SHA256;旧版无盐 SHA-256 哈希仍可登录,
-  成功后自动升级并回写配置。
+  成功后自动升级并回写配置。慢哈希校验在工作线程跑,不阻塞事件
+  循环;校验成功结果进进程内缓存,同一密码重复校验(请求头自动
+  登录的重复 `initialize`)只做一次 SHA-256 加定长比较。
 - 登录限流:同 IP 连续失败达阈值锁定一段时间(默认 5 次/60 秒)。
 - 工具全部只读;帧引用一律 1 起帧序号,与主界面行号一致。
 

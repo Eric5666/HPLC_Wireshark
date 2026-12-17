@@ -37,18 +37,33 @@ served by the tool itself (`/admin`); the main program opens that page.
   listener requires Origin to match Host (same host and port). Admin
   write requests additionally check Referer the same way, on top of the
   custom request header and SameSite=Strict cookie (CSRF defense).
+  Optional `allowed_hosts` (hostnames/IPs, optional `:port`): when
+  non-empty, the Host header must match the list in every listen mode
+  (a missing Host is rejected too), on top of the loopback rule.
+  Strongly recommended together with plain external listening
+  (`allow_plain_external`) to narrow reachable Host names to your own
+  domain/IP.
 - Parse concurrency: at most 4 uncached `open_capture` parses run at once;
-  excess calls fail with an error asking to retry. On SIGTERM/SIGINT the
-  process stops listening, drops connections, then waits for in-flight
-  parses to finish before exiting.
+  excess calls fail with an error asking to retry. On SIGTERM/SIGINT
+  (on Windows also console CTRL_BREAK/CTRL_C/CTRL_CLOSE; the main
+  program's Stop sends CTRL_BREAK) the process stops listening, drops
+  connections, then waits for in-flight parses to finish before
+  exiting.
 - File scope: `open_capture` only reads files under `allowed_dirs`.
 - Capacity caps (configurable): `max_capture_bytes` per-capture file
   size limit (default 512 MiB, larger files are refused),
   `max_connections` simultaneous connections (default 128),
-  `max_sessions` MCP sessions (default 256; `initialize` returns 503
-  when full).
+  `max_sessions` authenticated MCP sessions (default 256; login /
+  header-login `initialize` returns 503 when full). Unauthenticated
+  sessions do not consume that cap; they have a per-IP cap
+  `max_unauth_sessions_per_ip` (default 16) and a short idle timeout
+  `unauth_session_idle_timeout_sec` (default 60 s).
 - Password storage: salted PBKDF2-HMAC-SHA256; legacy unsalted SHA-256
-  hashes still log in and are upgraded in place on success.
+  hashes still log in and are upgraded in place on success. Slow-hash
+  verification runs on worker threads, never blocking the event loop;
+  successful verifications are cached in-process, so repeat checks of
+  the same password (header auto-login `initialize`) cost one SHA-256
+  plus a constant-time compare.
 - Login rate limit: repeated failures from one IP lock it out
   (default 5 failures / 60 s).
 - All tools are read-only; frame references use 1-based index, matching

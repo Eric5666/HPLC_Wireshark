@@ -21,6 +21,7 @@ struct ServerConfig {
     QString tls_key_path;         ///< TLS 私钥 PEM 路径
     bool allow_plain_external = false;  ///< 显式放行非回环明文监听(不安全,仅内网调试)
     QStringList allowed_dirs;     ///< open_capture 允许访问的目录清单(绝对路径)
+    QStringList allowed_hosts;    ///< Host 头白名单(主机名/IP,可带 :端口;空=不额外限制)。非空时所有监听模式下 Host 必须命中;明文对外监听时强烈建议配置
     QStringList blacklist;        ///< 黑名单条目(用户名或 IP,精确匹配);默认空
     bool whitelist_enabled = false;     ///< 白名单开关;默认关
     QStringList whitelist;        ///< 白名单条目(用户名或 IP,精确匹配)
@@ -30,7 +31,9 @@ struct ServerConfig {
     int login_lockout_sec = 60;               ///< 登录失败锁定时长(秒)
     qint64 max_capture_bytes = 512LL * 1024 * 1024;  ///< open_capture 单文件大小上限(字节)
     int max_connections = 128;                ///< 同时连接数上限
-    int max_sessions = 256;                   ///< MCP 会话数上限
+    int max_sessions = 256;                   ///< 已登录 MCP 会话数上限(未登录不计)
+    int unauth_session_idle_timeout_sec = 60; ///< 未登录会话空闲超时(秒);<=0 不超时
+    int max_unauth_sessions_per_ip = 16;      ///< 单 IP 未登录会话数上限;<=0 不限
 
     bool tls_enabled() const {
         return !tls_cert_path.isEmpty() && !tls_key_path.isEmpty();
@@ -60,7 +63,19 @@ QString password_hash_of(const QString& password);
 
 /// @brief 校验明文密码与已存哈希串(新 pbkdf2-sha256 格式与旧 64 位
 ///        SHA-256 十六进制均可,定长比较;格式非法/为空返回 false)
+/// @details 校验成功的结果进进程内缓存(以已存哈希串为键,缓存
+///          SHA-256(明文) 摘要):同一密码重复校验只做一次 SHA-256
+///          加定长比较,不再跑 PBKDF2,使请求头自动登录的重复
+///          initialize 不被慢哈希拖住。缓存仅存内存、条数有界,
+///          改密码后键随已存串变化自动失效。线程安全,可在工作
+///          线程调用(事件循环外校验)。
 bool password_matches(const QString& password, const QString& stored);
+
+/// @brief 只查校验缓存:命中时 hit=true 并返回校验结果(定长比较
+///        缓存摘要);未命中 hit=false,调用方应走异步完整校验,
+///        避免在事件循环里跑 PBKDF2。线程安全。
+bool password_matches_cached(const QString& password, const QString& stored,
+                             bool& hit);
 
 /// @brief 已存哈希是否为旧格式(64 位 SHA-256 十六进制,大小写不敏感)
 bool password_hash_is_legacy(const QString& stored);

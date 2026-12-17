@@ -158,6 +158,9 @@ def start_server(binary, config, env=None):
         try:
             c = Client(port)
             status, _ = c.initialize()
+            if status == 403:
+                # Up, but the probe Host is not in allowed_hosts
+                return proc, cfg_path
             if status == 200:
                 # Drop the probe session so session counts/caps in
                 # the tests below see only sessions they created.
@@ -299,6 +302,17 @@ def main():
         status, _ = bad.initialize()
         check("header wrong password 401 no session",
               status == 401 and not bad.session, f"status={status}")
+        # Verified-password cache: repeat header login still works and
+        # a wrong password is still rejected after the cache is warm
+        mag3 = Client(19477, {"X-Hplc-Password": PASSWORD,
+                              "X-Hplc-User": "magpie-again"})
+        status, _ = mag3.initialize()
+        check("header auto-login repeat (cached verify)",
+              status == 200 and bool(mag3.session), f"status={status}")
+        bad2 = Client(19477, {"X-Hplc-Password": "wrong-again"})
+        status, _ = bad2.initialize()
+        check("header wrong password after cache warm 401",
+              status == 401 and not bad2.session, f"status={status}")
 
         _, result, out = alice.call("open_capture", {
             "path": multi, "protocol": "NW_2026"})
@@ -459,7 +473,8 @@ def main():
         users = sorted(s2.get("username") for s2 in state.get("sessions", [])
                        if s2.get("logged_in"))
         check("admin lists sessions with user/ip/capture",
-              status == 200 and users == ["alice", "bob", "magpie", "magpie-claude"]
+              status == 200 and users == ["alice", "bob", "magpie",
+                                          "magpie-again", "magpie-claude"]
               and all(s2.get("ip") and "capture_path" in s2
                       for s2 in state.get("sessions", [])),
               str(state)[:300])
@@ -848,17 +863,108 @@ def main():
         proc.wait(timeout=10)
         os.unlink(cfg_path)
 
-    # Session cap: max_sessions=2 admits two, third initialize 503
+    # Session cap counts authenticated sessions only: max_sessions=2
+    # admits two header logins, third header login 503, but an
+    # unauthenticated initialize still succeeds (separate sub-cap)
     cfg9 = dict(base_config, port=19486, max_sessions=2)
     proc, cfg_path = start_server(binary, cfg9)
     try:
         statuses = []
         for _ in range(3):
-            c = Client(19486)
+            c = Client(19486, {"X-Hplc-Password": PASSWORD})
             status, _ = c.initialize()
             statuses.append(status)
-        check("max_sessions small cap third initialize 503",
+        check("max_sessions cap third header login 503",
               statuses == [200, 200, 503], f"statuses={statuses}")
+        c = Client(19486)
+        status, _ = c.initialize()
+        check("unauthenticated initialize not blocked by auth cap",
+              status == 200 and bool(c.session), f"status={status}")
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+        os.unlink(cfg_path)
+
+    # Unauthenticated sessions: per-IP cap, short idle timeout, and
+    # they do not consume the authenticated cap
+    cfg10 = dict(base_config, port=19487, max_sessions=1,
+                 max_unauth_sessions_per_ip=2,
+                 unauth_session_idle_timeout_sec=2)
+    proc, cfg_path = start_server(binary, cfg10)
+    try:
+        a = Client(19487)
+        status_a, _ = a.initialize()
+        b = Client(19487)
+        status_b, _ = b.initialize()
+        c = Client(19487)
+        status_c, _ = c.initialize()
+        check("unauth per-IP cap third initialize 503",
+              [status_a, status_b, status_c] == [200, 200, 503],
+              f"statuses={[status_a, status_b, status_c]}")
+        _, result, _ = a.call("login", {"username": "a",
+                                        "password": PASSWORD})
+        check("unauth login within auth cap",
+              result.get("isError") is False)
+        d = Client(19487)
+        status_d, _ = d.initialize()
+        check("login frees unauth slot for new initialize",
+              status_d == 200 and bool(d.session), f"status={status_d}")
+        _, result, out = b.call("login", {"username": "b",
+                                          "password": PASSWORD})
+        check("second login blocked by authenticated cap",
+              result.get("isError") is True
+              and "too many sessions" in json.dumps(out), str(out)[:200])
+        time.sleep(3.5)
+        status, _, _ = b.rpc("ping")
+        check("unauth session swept after short idle timeout",
+              status == 404, f"status={status}")
+        status, _, _ = a.rpc("ping")
+        check("authenticated session survives unauth timeout",
+              status == 200, f"status={status}")
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+        os.unlink(cfg_path)
+
+    # allowed_hosts: Host must match the list in every listen mode
+    cfg11 = dict(base_config, port=19488, allowed_hosts=["127.0.0.1"])
+    proc, cfg_path = start_server(binary, cfg11)
+    try:
+        c = Client(19488)
+        status, _ = c.initialize()
+        check("allowed_hosts matching Host ok",
+              status == 200 and bool(c.session), f"status={status}")
+        c = Client(19488, {"Host": "localhost:19488"})
+        status, _ = c.initialize()
+        check("allowed_hosts loopback Host not in list 403",
+              status == 403 and not c.session, f"status={status}")
+        body = b'{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'
+        check("allowed_hosts missing Host HTTP/1.0 403", raw_http_status(
+            19488, b"POST /mcp HTTP/1.0\r\nContent-Length: %d\r\n\r\n"
+            % len(body) + body) == 403)
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+        os.unlink(cfg_path)
+
+    # Plain external with allowed_hosts (recommended pairing)
+    cfg12 = dict(base_config, port=19489, listen_address="0.0.0.0",
+                 allow_plain_external=True,
+                 allowed_hosts=["allowed.example"])
+    proc, cfg_path = start_server(binary, cfg12)
+    try:
+        c = Client(19489, {"Host": "allowed.example:19489"})
+        status, _ = c.initialize()
+        check("allowed_hosts external matching Host ok",
+              status == 200 and bool(c.session), f"status={status}")
+        c = Client(19489, {"Host": "other.example:19489"})
+        status, _ = c.initialize()
+        check("allowed_hosts external foreign Host 403",
+              status == 403 and not c.session, f"status={status}")
+        c = Client(19489)
+        status, _ = c.initialize()
+        check("allowed_hosts external IP Host not in list 403",
+              status == 403 and not c.session, f"status={status}")
     finally:
         proc.terminate()
         proc.wait(timeout=10)

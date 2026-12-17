@@ -18,6 +18,7 @@
 #include <QTcpServer>
 #include <QTimer>
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <thread>
 #include <vector>
@@ -87,19 +88,46 @@ private:
     bool dispatch_rpc(Connection& conn, const QJsonObject& req,
                       const QString& session_header,
                       const QHash<QString, QString>& headers);
+    /// @brief dispatch_rpc 的后半段(会话已定位、请求头自动登录已
+    ///        处理):通知/ping/tools 分发;异步校验完成后续跑亦走此路
+    bool dispatch_rpc_session(Connection& conn, const QJsonObject& req,
+                              std::shared_ptr<McpSession> session);
     /// @brief 共用登录校验(login 工具与请求头自动登录同一口径):
     ///        限流、黑白名单、常数时间哈希比对;成功绑定用户到句柄。
     ///        via 仅入审计日志(tool/header),密码永不入日志。
-    bool authenticate(McpSession& session, const QString& username,
-                      const QString& password, const QString& via,
-                      QString& error, int& http_status);
+    ///        PBKDF2 慢哈希不在事件循环跑:缓存命中同步完成,未命中
+    ///        在工作线程校验,完成回调在事件循环执行;等待期间同
+    ///        连接请求排队保序。done(conn,ok,error,http_status)。
+    void authenticate_async(
+        Connection& conn, std::shared_ptr<McpSession> session,
+        const QString& username, const QString& password,
+        const QString& via,
+        std::function<void(Connection&, bool, const QString&, int)> done);
     /// @brief 请求头自动登录(magpie 统一入口):Authorization Bearer 或
     ///        X-Hplc-Password 带连接密码、X-Hplc-User 带用户名(缺省
-    ///        magpie)。无密码头返回 true 不动作;有头但校验失败已应答
-    ///        401/429 并返回 false。仅 TLS 或回环对端接受请求头密码。
-    bool try_header_auth(Connection& conn, McpSession& session,
-                         const QHash<QString, QString>& headers,
-                         const QJsonValue& id);
+    ///        magpie)。无密码头同步回调 proceed=true;有头校验成功
+    ///        回调 proceed=true,失败已应答 401/429 并回调 false。
+    ///        仅 TLS 或回环对端接受请求头密码。
+    void try_header_auth_async(
+        Connection& conn, std::shared_ptr<McpSession> session,
+        const QHash<QString, QString>& headers, const QJsonValue& id,
+        std::function<void(Connection&, bool)> done);
+    /// @brief 异步密码校验/哈希:缓存命中同步回调;未命中在工作
+    ///        线程跑 PBKDF2(并发上限,超出回调 busy=true 由调用方
+    ///        应答 429),完成在事件循环回调。upgrade_hash 非空时
+    ///        校验成功顺带算新格式哈希(旧哈希升级/改密码新哈希,
+    ///        亦不在事件循环算),结果经 new_hash 回传。
+    ///        done(conn, ok, busy, new_hash);等待期间同连接请求排队。
+    void verify_password_async(
+        Connection& conn, const QString& password, const QString& stored,
+        bool compute_new_hash, const QString& new_password,
+        std::function<void(Connection&, bool, bool, const QString&)> done);
+    /// @brief 已登录会话数(max_sessions 只数已登录,未登录另有
+    ///        per-IP 上限与短空闲超时,不占已登录名额)
+    int authenticated_session_count() const;
+    int unauthenticated_session_count(const QString& ip) const;
+    /// @brief 异步应答完成后解除连接排队并继续处理积压请求
+    void release_connection_queue(QTcpSocket* socket);
     QJsonObject rpc_error(const QJsonValue& id, int code, const QString& message);
     QJsonObject rpc_result(const QJsonValue& id, const QJsonObject& result);
     /// @brief 工具结果封装:structuredContent + 文本内容(同内容 JSON 串)
@@ -114,8 +142,7 @@ private:
                    const QJsonObject& args);
 
     // ---- 工具实现(同步部分;open_capture 解析段在工作线程) ----
-    QJsonObject tool_login(McpSession& session, const QJsonObject& args,
-                           QString& error);
+    QJsonObject tool_login_result(const McpSession& session);
     QJsonObject tool_open_capture_done(McpSession& session,
                                        std::shared_ptr<const ParsedCapture> capture);
     QJsonObject tool_capture_summary(const McpSession& session, QString& error);
@@ -179,6 +206,11 @@ private:
     /// @brief 并发解析上限(超出直接 isError 拒绝,不排队无限堆积)
     static constexpr int kMaxConcurrentParses = 4;
     QSemaphore m_parse_slots{kMaxConcurrentParses};
+    /// @brief 并发慢哈希校验上限(超出应答 429,不在事件循环跑
+    ///        PBKDF2 也不无限起线程;线程对象同 m_parse_tasks 持有,
+    ///        stop()/析构统一 join)
+    static constexpr int kMaxConcurrentAuth = 4;
+    QSemaphore m_auth_slots{kMaxConcurrentAuth};
     bool m_shutting_down = false;
     /// @brief 回收已结束的解析线程(join 后移除)
     void prune_parse_tasks();

@@ -4,6 +4,7 @@
   "allowed_dirs": [
     "/path/to/captures"
   ],
+  "allowed_hosts": [],
   "blacklist": [],
   "docs_dir": "",
   "language": "en",
@@ -13,11 +14,13 @@
   "max_capture_bytes": 536870912,
   "max_connections": 128,
   "max_sessions": 256,
+  "max_unauth_sessions_per_ip": 16,
   "password_hash": "REPLACE_WITH_PBKDF2_HASH_FROM_--hash-password",
   "port": 9477,
   "session_idle_timeout_sec": 1800,
   "tls_cert_path": "",
   "tls_key_path": "",
+  "unauth_session_idle_timeout_sec": 60,
   "whitelist": [],
   "whitelist_enabled": false
 }
