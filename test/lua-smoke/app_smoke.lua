@@ -51,7 +51,7 @@ local function hex_bytes(hexstr)
     for i = 1, #hexstr, 2 do t[#t + 1] = tonumber(hexstr:sub(i, i + 1), 16) end
     return t
 end
-local function build_app(appbytes)
+local function build_app(appbytes, stdver)
     -- 载波 SOF 单站点 + 单 PB(136B, TMI=16) + 标准 MAC 长帧头(32B) + MSDU(18B: VLAN=0 走 APP)
     local pbsize = 136
     local n = #appbytes
@@ -63,6 +63,7 @@ local function build_app(appbytes)
     f[6] = 0x20
     f[8] = 0x64
     f[12] = 0x20
+    if stdver ~= nil then f[12] = stdver * 16 + (f[12] % 16) end
     le_put(f, 13, crc24(f, 0, 13), 3)
     local b = 20
     f[b] = 0x02                       -- version=1, 长头 32B
@@ -87,9 +88,11 @@ local function to_tvb(bytes)
     return new_tvb(table.concat(chars))
 end
 local fnw = created_protos[1]
-local function run_app(apphex)
+local function run_app(apphex, stdver, trunc_bytes)
     set_encap(47)
-    local tvb = to_tvb(build_app(hex_bytes(apphex)))
+    local appbytes = hex_bytes(apphex)
+    if trunc_bytes then while #appbytes > trunc_bytes do appbytes[#appbytes] = nil end end
+    local tvb = to_tvb(build_app(appbytes, stdver))
     local pinfo = { cols = { protocol = "", info = "", src = "", dst = "" } }
     local root = make_tree("root")
     fnw.dissector(tvb, pinfo, root)
@@ -97,41 +100,41 @@ local function run_app(apphex)
 end
 
 local CASES = {
-  { name = [[A1 645 全帧 CS OK]], hex = [[1101010001000001010020000000000000001122334455660500100068123456789012681104333334336816]], expect = {[[MeterFrame [16 B]: DL/T 645]], [[Detected as DL/T 645]], [[Command Frame from Master]], [[Check Result [16B]: Check Passed]], [[Application Payload (APP Data) [32 B]: 00 00 00 00 00 00 11 22]], [[Service Data Unit [32 B]]}, notexpect = {[[Frame Has]]}, info = {[[BID=0x00]]} },
-  { name = [[A2 645 CS FAIL]], hex = [[1101010001000001010020000000000000001122334455660500100068123456789012681104333334336916]], expect = {[[MeterFrame [16 B]: DL/T 645]], [[EXPERT:CS Calculated 0x68, Frame Has 0x69]]}, notexpect = {[[Detected as]]}, info = {[[Meter Frame FAIL]]} },
-  { name = [[A3 645 帧截断]], hex = [[110101000100000101001E0000000000000011223344556605000E006812345678901268112833333433]], expect = {[[MeterFrame [14 B]: DL/T 645]], [[EXPERT:Data Length Field Is 40, but 2 Bytes Remain]]}, notexpect = {[[Checksum CS]]}, info = {[[Meter Frame FAIL]]} },
+  { name = [[A1 645 全帧 CS OK]], hex = [[1101010001000001010020000000000000001122334455660500100068123456789012681104333334336816]], expect = {[[MeterFrame [16B]: DL/T 645]], [[Detected as DL/T 645]], [[Command Frame from Master]], [[Check Result [16B]: Check Passed]], [[Application Payload (APP Data) [32B]: 00 00 00 00 00 00 11 22]], [[Service Data Unit [32B]]}, notexpect = {[[Frame Has]]}, info = {[[BID=0x00]]} },
+  { name = [[A2 645 CS FAIL]], hex = [[1101010001000001010020000000000000001122334455660500100068123456789012681104333334336916]], expect = {[[MeterFrame [16B]: DL/T 645]], [[EXPERT:CS Calculated 0x68, Frame Has 0x69]]}, notexpect = {[[Detected as]]}, info = {[[Meter Frame FAIL]]} },
+  { name = [[A3 645 帧截断]], hex = [[110101000100000101001E0000000000000011223344556605000E006812345678901268112833333433]], expect = {[[MeterFrame [14B]: DL/T 645]], [[EXPERT:Data Length Field Is 40, but 2 Bytes Remain]]}, notexpect = {[[Checksum CS]]}, info = {[[Meter Frame FAIL]]} },
   { name = [[A4 645 FE 前导×2]], hex = [[11010100010000010100220000000000000011223344556605001200FEFE68123456789012681104333334336816]], expect = {[[Preamble FE×2 [2B]: fe fe]], [[Detected as DL/T 645]]}, notexpect = {}, info = {} },
   { name = [[A5 645 上行(表13)]], hex = [[110101000180000101002000123456789012000000000000000010006812345678901268910433333434E916]], expect = {[[Detected as DL/T 645]], [[Response Frame from Slave]]}, notexpect = {}, info = {[[↑]]} },
   { name = [[B1 698 HCS/FCS OK]], hex = [[110101000100000101002900000000000000112233445566050019006817004345AAAAAAAAAAAA005B4F0501000010020000D51D16]], expect = {[[Detected as DL/T 698.45]], [[Header Check HCS [16b]: 0x4f5b]], [[Frame Check FCS [16b]: 0x1dd5]], [[1 - Wildcard Address]]}, notexpect = {[[EXPERT:]]}, info = {} },
-  { name = [[B2 698 HCS FAIL]], hex = [[110101000100000101002900000000000000112233445566050019006817004345AAAAAAAAAAAA005C4F0501000010020000D51D16]], expect = {[[MeterFrame [25 B]: DL/T 698.45]], [[EXPERT:HCS Calculated 0x4f5b, Frame Has 0x4f5c]]}, notexpect = {[[Detected as]]}, info = {[[Meter Frame FAIL]]} },
-  { name = [[B3 698 FCS FAIL]], hex = [[110101000100000101002900000000000000112233445566050019006817004345AAAAAAAAAAAA005B4F0501000010020000D61D16]], expect = {[[MeterFrame [25 B]: DL/T 698.45]], [[EXPERT:FCS Calculated 0x1dd5, Frame Has 0x1dd6]]}, notexpect = {[[HCS Calculated]]}, info = {[[Meter Frame FAIL]]} },
-  { name = [[B4 698 帧截断]], hex = [[110101000100000101002500000000000000112233445566050015006817004345AAAAAAAAAAAA005B4F05010000100200]], expect = {[[MeterFrame [21 B]: DL/T 698.45]], [[EXPERT:Length Field L Does Not Match: L Gives a 25-Byte Frame, 21 Bytes Remain]]}, notexpect = {[[Frame Check FCS]]}, info = {[[Meter Frame FAIL]]} },
+  { name = [[B2 698 HCS FAIL]], hex = [[110101000100000101002900000000000000112233445566050019006817004345AAAAAAAAAAAA005C4F0501000010020000D51D16]], expect = {[[MeterFrame [25B]: DL/T 698.45]], [[EXPERT:HCS Calculated 0x4f5b, Frame Has 0x4f5c]]}, notexpect = {[[Detected as]]}, info = {[[Meter Frame FAIL]]} },
+  { name = [[B3 698 FCS FAIL]], hex = [[110101000100000101002900000000000000112233445566050019006817004345AAAAAAAAAAAA005B4F0501000010020000D61D16]], expect = {[[MeterFrame [25B]: DL/T 698.45]], [[EXPERT:FCS Calculated 0x1dd5, Frame Has 0x1dd6]]}, notexpect = {[[HCS Calculated]]}, info = {[[Meter Frame FAIL]]} },
+  { name = [[B4 698 帧截断]], hex = [[110101000100000101002500000000000000112233445566050015006817004345AAAAAAAAAAAA005B4F05010000100200]], expect = {[[MeterFrame [21B]: DL/T 698.45]], [[EXPERT:Length Field L Does Not Match: L Gives a 25-Byte Frame, 21 Bytes Remain]]}, notexpect = {[[Frame Check FCS]]}, info = {[[Meter Frame FAIL]]} },
   { name = [[B5 698 bit15 置位]], hex = [[110101000100000101002900000000000000112233445566050019006817804345AAAAAAAAAAAA005B4F0501000010020000D51D16]], expect = {[[EXPERT:Reserved Bit Must Be 0]]}, notexpect = {}, info = {[[Meter Frame FAIL]]} },
   { name = [[C1 帧长非法]], hex = [[1101010001000001010020000000000000001122334455660500100068123456789012681104]], expect = {[[Packet length (Table 2) exceeds actual payload]], [[Packet Length [16b] (bytes)]]}, notexpect = {}, info = {[[PacketLen FAIL]]} },
   { name = [[C2 转发长度非法]], hex = [[1101010001000001010020000000000000001122334455660500420068123456789012681104333334336816]], expect = {[[Declared length exceeds actual data]]}, notexpect = {}, info = {[[Len FAIL]]} },
-  { name = [[D1 并发抄读 2 条]], hex = [[110101000100020101003700000000000000112233445566000A0500250002100068123456789012681104333334336816100068123456789012681104333334336916]], expect = {[[Message List Object (Table 23) [37 B]], [[Message Count]], [[Message Length [12b]: 16]], [[EXPERT:CS Calculated 0x68, Frame Has 0x69]]}, notexpect = {}, info = {[[BID=0x02]], [[Meter Frame FAIL]]} },
+  { name = [[D1 并发抄读 2 条]], hex = [[110101000100020101003700000000000000112233445566000A0500250002100068123456789012681104333334336816100068123456789012681104333334336916]], expect = {[[Message List Object (SPLC Part 5 Table 23) [37B]], [[Message Count]], [[Message Length [12b]: 16]], [[EXPERT:CS Calculated 0x68, Frame Has 0x69]]}, notexpect = {}, info = {[[BID=0x02]], [[Meter Frame FAIL]]} },
   { name = [[E1 命令帧嗅探 645]], hex = [[11010100020005010100100068123456789012681104333334336816]], expect = {[[Detected as DL/T 645]]}, notexpect = {}, info = {} },
   { name = [[E2 命令帧嗅探 698]], hex = [[1101010002000501010019006817004345AAAAAAAAAAAA005B4F0501000010020000D51D16]], expect = {[[Detected as DL/T 698.45]]}, notexpect = {}, info = {} },
   { name = [[F1 透传至模块 BizCode]], hex = [[1301010001000101010020000000000000001122334455660000100068123456789012681104333334336816]], expect = {[[DL/T 645 passthrough]], [[Detected as DL/T 645]]}, notexpect = {}, info = {[[BID=0x01]]} },
   { name = [[F2 抄控器-CCO 表90]], hex = [[1101010004000001010014000007100068123456789012681104333334336816]], expect = {[[Detected as DL/T 645]], [[Message Length [16b]]}, notexpect = {}, info = {} },
   { name = [[F3 串口转发 表91]], hex = [[1101010004000101010025000000802500000300000019006817004345AAAAAAAAAAAA005B4F0501000010020000D51D16]], expect = {[[Detected as DL/T 698.45]], [[9600]]}, notexpect = {}, info = {} },
   { name = [[G1 698 地址第3字节为 68H 识别为 698]], hex = [[110101000100000101002900000000000000112233445566050019006817004345AAAA68AAAAAA00A4120501000010020000D51D16]], expect = {[[Detected as DL/T 698.45]], [[Header Check HCS [16b]: 0x12a4]], [[Frame Check FCS [16b]: 0x1dd5]]}, notexpect = {[[DL/T 645]], [[EXPERT:]]}, info = {} },
-  { name = [[G2 698 L bit14 千字节换算后超出载荷]], hex = [[110101000100000101002600000000000000112233445566050016006801404345AAAAAAAAAAAA00129A0501000010020000]], expect = {[[MeterFrame [22 B]: DL/T 698.45]], [[Length Field L [16b]: 1 KB]], [[EXPERT:Length Field L Does Not Match: L Gives a 1026-Byte Frame, 22 Bytes Remain]]}, notexpect = {}, info = {[[Meter Frame FAIL]]} },
+  { name = [[G2 698 L bit14 千字节换算后超出载荷]], hex = [[110101000100000101002600000000000000112233445566050016006801404345AAAAAAAAAAAA00129A0501000010020000]], expect = {[[MeterFrame [22B]: DL/T 698.45]], [[Length Field L [16b]: 1 KB]], [[EXPERT:Length Field L Does Not Match: L Gives a 1026-Byte Frame, 22 Bytes Remain]]}, notexpect = {}, info = {[[Meter Frame FAIL]]} },
   { name = [[H1 命令帧 68H 坏帧不嗅探不标红]], hex = [[11010100020005010100100068123456789012681104333334336916]], expect = {}, notexpect = {[[MeterFrame]], [[EXPERT:]]}, info = {} },
   { name = [[H2 透传至模块 BizCode=0x01 坏帧不标红]], hex = [[1301010001000101010020000000000000001122334455660001100068123456789012681104333334336916]], expect = {[[Precise Time Sync]]}, notexpect = {[[MeterFrame]], [[EXPERT:]]}, info = {} },
   { name = [[H3 抄控器协议端口非 0x11 不按透传]], hex = [[1301010004000001010014000007100068123456789012681104333334336916]], expect = {}, notexpect = {[[Protocol Type]], [[Service Data Unit]]}, info = {} },
-  { name = [[H4 转发长度小于可用 余字节不解析]], hex = [[110101000100000101002200000000000000112233445566050010006812345678901268110433333433681668AA]], expect = {[[Detected as DL/T 645]], [[Trailing Bytes [2 B]: 68 AA]]}, notexpect = {[[EXPERT:]]}, info = {} },
+  { name = [[H4 转发长度小于可用 余字节不解析]], hex = [[110101000100000101002200000000000000112233445566050010006812345678901268110433333433681668AA]], expect = {[[Detected as DL/T 645]], [[Trailing Bytes [2B]: 68 AA]]}, notexpect = {[[EXPERT:]]}, info = {} },
   { name = [[H5 转发长度为 0 其后有字节标非法]], hex = [[1101010001000001010020000000000000001122334455660500000068123456789012681104333334336916]], expect = {[[Trailing Bytes]], [[Illegal: declared length 0, 16 B follow]]}, notexpect = {[[MeterFrame]]}, info = {[[Len FAIL]]} },
-  { name = [[H6 并发抄读列表长度 0]], hex = [[110101000100020101001200000000000000112233445566000A05000000]], expect = {[[Message List Object (Table 23) [0 B]]}, notexpect = {[[EXPERT:]]}, info = {} },
+  { name = [[H6 并发抄读列表长度 0]], hex = [[110101000100020101001200000000000000112233445566000A05000000]], expect = {[[Message List Object (SPLC Part 5 Table 23) [0B]]}, notexpect = {[[EXPERT:]]}, info = {} },
   { name = [[H7 报文长度为 0 标非法]], hex = [[110101000100020101001500000000000000112233445566000A05000300010000]], expect = {[[Illegal: message length is 0]]}, notexpect = {}, info = {[[MsgLen FAIL]]} },
   { name = [[H8 透传扩展域长度字节为 0 标非法]], hex = [[110101000110000101002100000000000000112233445566050010006812345678901268110433333433681600]], expect = {[[Detected as DL/T 645]], [[Illegal: extension length byte 0 does not match remaining 0 B]]}, notexpect = {}, info = {[[ExtDomain FAIL]]} },
-  { name = [[H9 扩展域定位]], hex = [[110101000110000101002300000000000000112233445566050010006812345678901268110433333433681602AABB]], expect = {[[Detected as DL/T 645]], [[Extended Domain [3 B]: 02 AA BB]]}, notexpect = {[[Trailing Bytes]], [[EXPERT:]]}, info = {} },
+  { name = [[H9 扩展域定位]], hex = [[110101000110000101002300000000000000112233445566050010006812345678901268110433333433681602AABB]], expect = {[[Detected as DL/T 645]], [[Extended Domain [3B]: 02 AA BB]]}, notexpect = {[[Trailing Bytes]], [[EXPERT:]]}, info = {} },
   { name = [[H10 业务数据单元头不足]], hex = [[1101010001000001010008000000000000001122]], expect = {[[header needs 16 B]], [[Forward Data Length [16b]]}, notexpect = {}, info = {[[Len FAIL]]} },
   { name = [[H11 帧长为 0 而有载荷标非法]], hex = [[1101010001000001010000000000000000001122334455660500100068123456789012681104333334336816]], expect = {[[Illegal: packet length 0, 32 B payload follow]]}, notexpect = {[[MeterFrame]], [[Service Data Unit]]}, info = {[[PacketLen FAIL]]} },
   { name = [[H12 抄控器报文长度 0 其后有字节标非法]], hex = [[1101010004000001010014000007000068123456789012681104333334336816]], expect = {[[Illegal: declared length 0, 16 B follow]]}, notexpect = {[[MeterFrame]]}, info = {[[Len FAIL]]} },
   { name = [[H13 并发抄读列表长度 0 其后有字节标非法]], hex = [[110101000100020101002500000000000000112233445566000A0500000001100068123456789012681104333334336816]], expect = {[[Illegal: declared length 0]]}, notexpect = {[[MeterFrame]]}, info = {[[Len FAIL]]} },
-  { name = [[H14 强制入口非 68H 起始标红]], hex = [[11010100010000010100180000000000000011223344556605000800AABBCCDD11223344]], expect = {[[MeterFrame [8 B]: Not Recognized]], [[Not a Meter Frame]]}, notexpect = {}, info = {[[Meter Frame FAIL]]} },
-  { name = [[H15 强制入口 68H 但非 645 且 698 不自洽标红]], hex = [[110101000100000101001800000000000000112233445566050008006801020304050607]], expect = {[[MeterFrame [8 B]: Not Recognized]]}, notexpect = {}, info = {[[Meter Frame FAIL]]} },
+  { name = [[H14 强制入口非 68H 起始标红]], hex = [[11010100010000010100180000000000000011223344556605000800AABBCCDD11223344]], expect = {[[MeterFrame [8B]: Not Recognized]], [[Not a Meter Frame]]}, notexpect = {}, info = {[[Meter Frame FAIL]]} },
+  { name = [[H15 强制入口 68H 但非 645 且 698 不自洽标红]], hex = [[110101000100000101001800000000000000112233445566050008006801020304050607]], expect = {[[MeterFrame [8B]: Not Recognized]]}, notexpect = {}, info = {[[Meter Frame FAIL]]} },
   { name = [[H16 首帧合法其后垃圾标红]], hex = [[1101010001000001010022000000000000001122334455660500120068123456789012681104333334336816AABB]], expect = {[[Detected as DL/T 645]], [[EXPERT:]]}, notexpect = {}, info = {[[Meter Frame FAIL]]} },
   { name = [[H17 第二帧损坏标红]], hex = [[110101000100000101003000000000000000112233445566050020006812345678901268110433333433681668123456789012681104333334336916]], expect = {[[Detected as DL/T 645]], [[EXPERT:CS Calculated 0x68, Frame Has 0x69]]}, notexpect = {}, info = {[[Meter Frame FAIL]]} },
   { name = [[H18 两帧均合法不标红]], hex = [[110101000100000101003000000000000000112233445566050020006812345678901268110433333433681668123456789012681104333334336816]], expect = {[[Detected as DL/T 645]]}, notexpect = {[[EXPERT:]]}, info = {} },
@@ -143,16 +146,19 @@ local CASES = {
   { name = [[H24 报文条数大于实际标红]], hex = [[110101000100020101002500000000000000112233445566000A0500130002100068123456789012681104333334336816]], expect = {[[Illegal: message count 2 > actual 1]]}, notexpect = {}, info = {[[MsgCount FAIL]]} },
   { name = [[H25 列表内条目之外剩余字节标红]], hex = [[110101000100020101002700000000000000112233445566000A0500150001100068123456789012681104333334336816AABB]], expect = {[[2 B remain after the declared messages]]}, notexpect = {}, info = {[[ListRemainder FAIL]]} },
   { name = [[H26 条目长度高 4 位非 0 只告警]], hex = [[110101000100020101002500000000000000112233445566000A0500130001101068123456789012681104333334336816]], expect = {[[WARN:Mismatch: upper 4 reserved bits should be 0 (0x1)]]}, notexpect = {[[EXPERT:]]}, info = {} },
-  { name = [[H27 应用层报文不足 12 B 标红]], hex = [[1101010001000001]], expect = {[[header needs 12 B]], [[Application Payload (APP Data) [8 B]]}, notexpect = {}, info = {[[APP Header Short]]} },
+  { name = [[H27 应用层报文不足 12 B 标红]], hex = [[1101010001000001]], expect = {[[header needs 12 B]], [[Application Payload (APP Data) [8B]]}, notexpect = {}, info = {[[APP Header Short]]} },
   { name = [[H28 转发长度截断电表帧 字段值不读边界外字节]], hex = [[11010100010000010100200000000000000011223344556605000C0068123456789012681104333334336816]], expect = {[[Data Field (+33H) [2B]: 33 33]], [[Trailing Bytes]]}, notexpect = {[[Data Field (+33H) [2B]: 33 33 34]], [[Data Field (+33H) [4B]: ]]}, info = {} },
-  { name = [[P1 停上电位图]], hex = [[130101000380010101000400010500C0]], expect = {[[Power On/Off Event [4 B]], [[TEI=11 (bitmap byte 0)]], [[TEI=12 (bitmap byte 0)]]}, notexpect = {[[EXPERT:]]}, info = {} },
-  { name = [[P2 停上电地址]], hex = [[130101000380010101001100030200010203040506000A0B0C0D0E0F01]], expect = {[[01:02:03:04:05:06]], [[0a:0b:0c:0d:0e:0f]], [[Meter[0] [7 B]]}, notexpect = {[[EXPERT:]]}, info = {} },
+  { name = [[P1 停上电位图]], hex = [[130101000380010101000400010500C0]], expect = {[[Power On/Off Event [4B]], [[TEI=11 (bitmap byte 0)]], [[TEI=12 (bitmap byte 0)]]}, notexpect = {[[EXPERT:]]}, info = {} },
+  { name = [[P2 停上电地址]], hex = [[130101000380010101001100030200010203040506000A0B0C0D0E0F01]], expect = {[[01:02:03:04:05:06]], [[0a:0b:0c:0d:0e:0f]], [[Meter[0] [7B]]}, notexpect = {[[EXPERT:]]}, info = {} },
   { name = [[P3 停上电电表个数大于实际标红]], hex = [[130101000380010101000A0003030001020304050600]], expect = {[[Illegal: meter count 3 > actual 1]]}, notexpect = {}, info = {[[MeterCount FAIL]]} },
   { name = [[P4 停上电体限定在帧长内]], hex = [[130101000380010101000A00030100010203040506000A0B0C0D0E0F01]], expect = {[[01:02:03:04:05:06]]}, notexpect = {[[0a:0b:0c:0d:0e:0f]], [[EXPERT:]]}, info = {} },
-  { name = [[I1 表22配置字各位域及保留位告警]], hex = [[110101000100020101001200000000000000112233445566F50A05000000]], expect = {[[Config Word [8b]], [[0xF5]], [[No-Reply Retry Flag [D4]: 1 - Retry]], [[Denial Retry Flag [D5]: 1 - Retry]], [[Maximum Retry Count [D6-D7]: 3]], [[Config Word Reserved Bits [D0-D3]: 0x0005]], [[WARN:Mismatch: reserved bits should be 0]]}, notexpect = {[[EXPERT:]]}, info = {} },
-  { name = [[I2 表24应答状态及保留位]], hex = [[1101010001800201010011001122334455660000000000000000000000]], expect = {[[Response State [8b]], [[0x00]], [[Response State Code [D7-D4]: 0 - Normal Response]], [[Response State Reserved Bits [D0-D3]: 0x0000]]}, notexpect = {[[EXPERT:]], [[WARN:]]}, info = {} },
-  { name = [[I3 控制域任务优先级(SPLC 表3)]], hex = [[110101000103020101001200000000000000112233445566F00A05000000]], expect = {[[Task Priority [4b]], [[Ctrl Reserved [4b]], [[0xF0]], [[No-Reply Retry Flag [D4]: 1 - Retry]]}, notexpect = {[[EXPERT:]], [[WARN:]], [[Ctrl Reserved [8b]]}, info = {} },
-  { name = [[I4 表24应答状态低位保留非 0 告警]], hex = [[1101010001800201010011001122334455660000000000001100000000]], expect = {[[Response State Code [D7-D4]: 1]], [[Response State Reserved Bits [D0-D3]: 0x0001]], [[WARN:Mismatch: reserved bits should be 0]]}, notexpect = {[[EXPERT:]]}, info = {} },
+  { name = [[I1 表22配置字各位域及保留位告警]], hex = [[110101000100020101001200000000000000112233445566F50A05000000]], expect = {[[Config Word [8b]], [[0xF5]], [[No-Reply Retry Flag [D4] [1b]: 1 - Retry]], [[Denial Retry Flag [D5] [1b]: 1 - Retry]], [[Maximum Retry Count [D6-D7] [2b]: 3]], [[RSV0 [D0-D3] [4b]: 0x0005]], [[WARN:Mismatch: reserved bits should be 0]]}, notexpect = {[[EXPERT:]]}, info = {} },
+  { name = [[I2 表24应答状态及保留位]], hex = [[1101010001800201010011001122334455660000000000000000000000]], expect = {[[Response State [8b]], [[0x00]], [[Response State Code [D7-D4] [4b]: 0 - Normal Response]], [[RSV0 [D0-D3] [4b]: 0x0000]]}, notexpect = {[[EXPERT:]], [[WARN:]]}, info = {} },
+  { name = [[I3 控制域任务优先级(SPLC 第5部分 表3)]], hex = [[110101000103020101001200000000000000112233445566F00A05000000]], expect = {[[Task Priority [4b]], [[Ctrl Reserved [4b]], [[0xF0]], [[No-Reply Retry Flag [D4] [1b]: 1 - Retry]]}, notexpect = {[[EXPERT:]], [[WARN:]], [[Ctrl Reserved [8b]]}, info = {} },
+  { name = [[I4 表24应答状态低位保留非 0 告警]], hex = [[1101010001800201010011001122334455660000000000001100000000]], expect = {[[Response State Code [D7-D4] [4b]: 1]], [[RSV0 [D0-D3] [4b]: 0x0001]], [[WARN:Mismatch: reserved bits should be 0]]}, notexpect = {[[EXPERT:]]}, info = {} },
+  { name = [[I5 表24非零状态码且 RSV0 为 0 仍告警]], hex = [[1101010001800201010011001122334455660000000000001000000000]], expect = {[[Response State Code [D7-D4] [4b]: 1]], [[Nonzero response status; the spec only identifies 0 as a normal response]], [[RSV0 [D0-D3] [4b]: 0x0000]]}, notexpect = {[[WARN:Mismatch: reserved bits should be 0]]}, info = {} },
+  { name = [[I7 截断配置字头不展开位域]], hex = [[110101000100020101001200000000000000112233445566F50A05000000]], trunc_bytes = 29, expect = {[[header needs 18 B]]}, notexpect = {[[Config Word [8b]], [[No-Reply Retry Flag]]}, info = {} },
+  { name = [[I8 截断应答状态头不展开位域]], hex = [[1101010001800201010011001122334455660000000000000000000000]], trunc_bytes = 28, expect = {[[header needs 17 B]]}, notexpect = {[[Response State [8b]], [[Response State Code]]}, info = {} },
 }
 
 local pass, fail = 0, 0
@@ -165,7 +171,7 @@ local function check(cond, label)
     end
 end
 for _, c in ipairs(CASES) do
-    local ok, root, pinfo = pcall(run_app, c.hex)
+    local ok, root, pinfo = pcall(run_app, c.hex, c.stdver, c.trunc_bytes)
     if not ok then
         fail = fail + 1
         print("EXC   " .. c.name .. ": " .. tostring(root))
@@ -200,6 +206,7 @@ local function build_app_2pb(appbytes)
     f[6] = 0x20                       -- TMI 编号 16 → 136B
     f[8] = 0x64
     f[12] = 0x20
+    if stdver ~= nil then f[12] = stdver * 16 + (f[12] % 16) end
     le_put(f, 13, crc24(f, 0, 13), 3)
     local lg = {}                                   -- 逻辑块体(两块拼接)
     for i = 0, 2 * body - 1 do lg[i] = 0 end

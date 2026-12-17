@@ -3291,7 +3291,6 @@ Unparsed Data [22B] = 01 01 20 01 68 99 99 99 99 99 99 68 08 06 33 33 33 33 33 3
 ## bad:0x00A2 上行报文头长度6(方向位/ID类型/序号照出)
 Protocol Version [6b] = 1 @0+1
 Header Length [6b] = 6 (Spec Requires 4/5) @0+2 [ERR]
-Unparsed Data [29B] = 31 33 00 18 01 02 9c 01 c1 fb 03 12 34 56 78 01 02 03 04 05 e0 e1 e2 e3 e4 e5 e6 e7 03 @1+29
 Direction Bit [1b] = 1 - Uplink @1+1
 ID Type [3b] = 1 - Chip ID @1+1
 Message Sequence [16b] = 51 @2+2

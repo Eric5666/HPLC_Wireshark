@@ -912,10 +912,9 @@ f.app_packet_id = ProtoField.uint16 ("nw_2021.app.packet_id", T("报文标识符
 f.app_rsv = ProtoField.uint8 ("nw_2021.app.rsv", T("保留 [8b]", "Reserved [8b]"), base.HEX)
 f.app_packet_type = ProtoField.uint8 ("nw_2021.app.packet_type", T("帧类型域 [4b]", "Packet Type [4b]"), base.DEC, app_packet_type_vals, 0x0F)
 f.app_ctrl_rsv0 = ProtoField.uint8 ("nw_2021.app.ctrl_rsv0", T("控制域保留 [4b]", "Ctrl Reserved [4b]"), base.HEX, nil, 0xF0)
-f.app_ctrl_rsv1 = ProtoField.uint8 ("nw_2021.app.ctrl_rsv1", T("控制域保留 [4b]", "Ctrl Reserved [4b]"), base.HEX, nil, 0x0F)
--- 控制域按帧 FCH 标准版本号分派(用户 2026-12-16;与 C++ nw_app_sdu.h ctrl_is_splc 同口径):
+-- 控制域布局按帧 FCH 标准版本号分派:
 --   2(SPLC,SPLC 第4部分 表17)⇒ SPLC 第5部分 表3:D7~D4 保留 [4b](ctrl_rsv0)+ D11~D8 任务优先级 [4b];
---   1(BPLC,双模第2部分 表118)⇒ BPLC-2 表274:D11~D4 保留 [8b];其他/未知 ⇒ 原有两段 [4b] 展示
+--   1(BPLC,双模第2部分 表118)⇒ 双模第2部分 表274:D11~D4 保留 [8b];其他/未知按 BPLC 布局显示。
 f.app_task_prio = ProtoField.uint8 ("nw_2021.app.task_prio", T("任务优先级 [4b]", "Task Priority [4b]"), base.DEC, nil, 0x0F)
 f.app_ctrl_rsv8 = ProtoField.uint16("nw_2021.app.ctrl_rsv", T("控制域保留 [8b]", "Ctrl Reserved [8b]"), base.HEX, nil, 0x0FF0)
 f.app_ext_flag = ProtoField.bool ("nw_2021.app.ext_flag", T("业务扩展域标识位 [1b]", "Extended Field Flag [1b]"), 8, nil, 0x10)
@@ -940,15 +939,17 @@ f.app_fwd_len      = ProtoField.string("nw_2021.app.fwd.len",     T("转发数�
 f.app_biz_code     = ProtoField.string("nw_2021.app.biz_code",    T("业务代码(表15) [8b]", "Business Code (Table 15) [8b]"))
 f.app_intv         = ProtoField.string("nw_2021.app.intv",        T("报文间间隔 [8b] (×10ms)", "Message Interval [8b] (x10ms)"))
 f.app_cfg          = ProtoField.string("nw_2021.app.cfg",         T("配置字 [8b]", "Config Word [8b]"))
-f.app_cfg_unanswered = ProtoField.uint8("nw_2021.app.cfg.unanswered_retry", T("未应答重试标志 [D4]", "No-Reply Retry Flag [D4]"), base.DEC, nil, 0x10)
-f.app_cfg_deny_retry = ProtoField.uint8("nw_2021.app.cfg.deny_retry", T("否认重试标志 [D5]", "Denial Retry Flag [D5]"), base.DEC, nil, 0x20)
-f.app_cfg_max_retry = ProtoField.uint8("nw_2021.app.cfg.max_retry", T("最大重试次数 [D6-D7]", "Maximum Retry Count [D6-D7]"), base.DEC, nil, 0xC0)
-f.app_cfg_rsv = ProtoField.uint8("nw_2021.app.cfg.reserved", T("配置字保留位 [D0-D3]", "Config Word Reserved Bits [D0-D3]"), base.HEX, nil, 0x0F)
+f.app_cfg_unanswered = ProtoField.uint8("nw_2021.app.cfg.unanswered_retry", T("未应答重试标志 [D4] [1b]", "No-Reply Retry Flag [D4] [1b]"), base.DEC, nil, 0x10)
+f.app_cfg_deny_retry = ProtoField.uint8("nw_2021.app.cfg.deny_retry", T("否认重试标志 [D5] [1b]", "Denial Retry Flag [D5] [1b]"), base.DEC, nil, 0x20)
+f.app_cfg_max_retry = ProtoField.uint8("nw_2021.app.cfg.max_retry", T("最大重试次数 [D6-D7] [2b]", "Maximum Retry Count [D6-D7] [2b]"), base.DEC, nil, 0xC0)
+f.app_cfg_rsv0 = ProtoField.uint8("nw_2021.app.cfg.rsv0", T("RSV0 [D0-D3] [4b]", "RSV0 [D0-D3] [4b]"), base.HEX, nil, 0x0F)
+f.app_cfg_rsv1 = ProtoField.string("nw_2021.app.cfg.rsv1", T("RSV1", "RSV1"))
 f.app_resp_state   = ProtoField.string("nw_2021.app.resp_state",  T("应答状态 [8b]", "Response State [8b]"))
-f.app_resp_code = ProtoField.uint8("nw_2021.app.resp_state.code", T("应答状态码 [D7-D4]", "Response State Code [D7-D4]"), base.DEC, nil, 0xF0)
-f.app_resp_rsv = ProtoField.uint8("nw_2021.app.resp_state.reserved", T("应答状态保留位 [D0-D3]", "Response State Reserved Bits [D0-D3]"), base.HEX, nil, 0x0F)
+f.app_resp_code = ProtoField.uint8("nw_2021.app.resp_state.code", T("应答状态码 [D7-D4] [4b]", "Response State Code [D7-D4] [4b]"), base.DEC, nil, 0xF0)
+f.app_resp_rsv0 = ProtoField.uint8("nw_2021.app.resp_state.rsv0", T("RSV0 [D0-D3] [4b]", "RSV0 [D0-D3] [4b]"), base.HEX, nil, 0x0F)
+f.app_resp_rsv1 = ProtoField.string("nw_2021.app.resp_state.rsv1", T("RSV1", "RSV1"))
 f.app_list_len     = ProtoField.string("nw_2021.app.list_len",    T("报文列表对象长度 [16b]", "Message List Length [16b]"))
-f.app_list         = ProtoField.string("nw_2021.app.list",        T("报文列表对象(表23)", "Message List Object (Table 23)"))
+f.app_list         = ProtoField.string("nw_2021.app.list",        T("报文列表对象(SPLC 第5部分 表23)", "Message List Object (SPLC Part 5 Table 23)"))
 f.app_msg_cnt      = ProtoField.string("nw_2021.app.msg_cnt",     T("报文条数 [8b]", "Message Count [8b]"))
 f.app_msg_len      = ProtoField.string("nw_2021.app.msg_len",     T("报文长度 [16b]", "Message Length [16b]"))
 f.app_msg_data     = ProtoField.bytes ("nw_2021.app.msg_data",    T("报文内容", "Message Data"), base.NONE)
@@ -1073,12 +1074,12 @@ nw.fields = {
     f.zr_rsv, f.zr_ph1_cnt, f.zr_ph2_cnt, f.zr_ph3_cnt, f.zr_diff,
     f.diag_chip_id, f.diag_custom,
     f.app_port, f.app_packet_id, f.app_rsv, f.app_packet_type,
-    f.app_ctrl_rsv0, f.app_ctrl_rsv1, f.app_task_prio, f.app_ctrl_rsv8, f.app_ext_flag, f.app_respond_flag,
+    f.app_ctrl_rsv0, f.app_task_prio, f.app_ctrl_rsv8, f.app_ext_flag, f.app_respond_flag,
     f.app_start_flag, f.app_trans_dir, f.app_business_id, f.app_bid_desc,
     f.app_version, f.app_packet_sn, f.app_packet_len, f.app_payload,
     f.app_sdu, f.app_fwd_src, f.app_fwd_dst, f.app_fwd_timeout, f.app_fwd_rsv,
     f.app_fwd_len, f.app_biz_code, f.app_intv, f.app_cfg, f.app_cfg_unanswered, f.app_cfg_deny_retry,
-    f.app_cfg_max_retry, f.app_cfg_rsv, f.app_resp_state, f.app_resp_code, f.app_resp_rsv,
+    f.app_cfg_max_retry, f.app_cfg_rsv0, f.app_cfg_rsv1, f.app_resp_state, f.app_resp_code, f.app_resp_rsv0, f.app_resp_rsv1,
     f.app_list_len, f.app_list, f.app_msg_cnt, f.app_msg_len, f.app_msg_data,
     f.app_reader_pt, f.app_reader_seq, f.app_reader_baud, f.app_reader_start,
     f.app_mf, f.app_mf_item, f.app_ext, f.app_trailing,
@@ -2089,7 +2090,7 @@ function nw_mods.load(file, key, ver, need)
 end
 nw_mods.MF, nw_mods.MF_err = nw_mods.load("hplc_meter_frame.lua", "HPLC_METER_FRAME", 1,
     { "decode", "detect", "is645", "kind_name" })
-nw_mods.APP, nw_mods.APP_err = nw_mods.load("hplc_nw_app.lua", "HPLC_NW_APP", 2, { "new" })
+nw_mods.APP, nw_mods.APP_err = nw_mods.load("hplc_nw_app.lua", "HPLC_NW_APP", 3, { "new" })
 if nw_mods.APP then
     nw_mods.app = nw_mods.APP.new({ f = f, T = T, mac_to_str = mac_to_str, MF = nw_mods.MF, MF_err = nw_mods.MF_err,
                                      add_span = add_span, span_segs = span_segs })
@@ -2113,7 +2114,7 @@ local function dissect_app(tvb, tree, pinfo)
         local why = string.format(T("非法:应用层报文仅 %d B,不足报文头 12 B(帧截断) [FAIL]",
             "Illegal: application packet only %d B, header needs 12 B (truncated) [FAIL]"), n)
         local it = (n > 0) and tree:add(f.app_payload, tvb(0, n)) or tree:add(f.app_payload, "")
-        if n > 0 then it:set_text(string.format(T("应用层载荷(APP Data) [%d B]", "Application Payload (APP Data) [%d B]"), n)) end
+        if n > 0 then it:set_text(string.format(T("应用层载荷(APP Data) [%dB]", "Application Payload (APP Data) [%dB]"), n)) end
         it:append_text(" - " .. why)
         it:add_expert_info(PI_MALFORMED, PI_ERROR, why)
         pinfo.cols.info = tostring(pinfo.cols.info) .. " [" .. T("应用头不足", "APP Header Short") .. "]"
@@ -2135,8 +2136,7 @@ local function dissect_app(tvb, tree, pinfo)
     elseif cur_std_ver == 1 then
         hit.ctrl_rsv8 = add_le(tree, f.app_ctrl_rsv8, tvb, 4, 2)
     else
-        hit.ctrl_rsv0 = tree:add(f.app_ctrl_rsv0, tvb(4, 1))
-        hit.ctrl_rsv1 = tree:add(f.app_ctrl_rsv1, tvb(5, 1))
+        hit.ctrl_rsv8 = add_le(tree, f.app_ctrl_rsv8, tvb, 4, 2)
     end
     tree:add(f.app_ext_flag, tvb(5, 1))
     tree:add(f.app_respond_flag, tvb(5, 1))
@@ -2156,14 +2156,14 @@ local function dissect_app(tvb, tree, pinfo)
     local len_item = add_le(tree, f.app_packet_len, tvb, 10, 2)
     -- 应用层载荷 (业务报文头之后, 含业务扩展域)
     if tvb:len() > 12 then
-        -- 应用层载荷原文带字节数(用户 2026-12-16;C++「APP Data [N B]」同口径):按物理块分段,
-        -- 每段「应用层载荷(APP Data) [N B]: <本段 hex>」,续段另注「跨块续段」
+        -- 应用层载荷原文带字节数(C++「APP Data [NB]」同口径):按物理块分段,
+        -- 每段「应用层载荷(APP Data) [NB]: <本段 hex>」,续段另注「跨块续段」
         local plen = tvb:len() - 12
         for k, sg in ipairs(span_segs(tvb, 12, plen)) do
             local it = tree:add(f.app_payload, tvb(sg[1], sg[2]))
             local hx = {}
             for i = 0, sg[2] - 1 do hx[#hx + 1] = string.format("%02X", tvb(sg[1] + i, 1):uint()) end
-            it:set_text(string.format(T("应用层载荷(APP Data) [%d B]: %s", "Application Payload (APP Data) [%d B]: %s"),
+            it:set_text(string.format(T("应用层载荷(APP Data) [%dB]: %s", "Application Payload (APP Data) [%dB]: %s"),
                 plen, table.concat(hx, " "))
                 .. (k > 1 and string.format(T(" (跨块续段 %dB)", " (continued across PB, %dB)"), sg[2]) or ""))
         end

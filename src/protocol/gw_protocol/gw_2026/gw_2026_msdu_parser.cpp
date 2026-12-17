@@ -4,6 +4,7 @@
 ///          解析 = 公共头(MSDU_BASE/MSDU_BASE_S) + 类型分支(MMe / APP)。
 #include "gw_2026_msdu_parser.h"
 #include "common/fieldspec.h"
+#include "common/app_field_size.h"
 #include "crc.h"
 #include "bcd.h"
 #include "i18n.h"
@@ -1820,7 +1821,7 @@ static bool app_spec_event(QVector<MsduFieldNode>& out, AppSpecCtx& c) {
                 app_spec_tail(g, c, app_spec_extra_name(), 21, lim);
             }
         }
-        // 事件数据为纯分组(无字节映射),名后标注数据域实际字节数(用户 2026-12-16:应用层字段补大小标注)
+        // 事件数据为纯分组(无字节映射),名后标注数据域实际字节数。
         const int ig = app_spec_grp(out, trl::L("事件数据") + QStringLiteral(" [%1B]").arg(dlen));
         out[ig].children = g;
     }
@@ -2330,9 +2331,9 @@ static bool app_spec_query_id(QVector<MsduFieldNode>& out, AppSpecCtx& c) {
         const int h = app_spec_head_var(out, c, {4, 5}, hl);
         if (h < 0) return false;
         if (h == 0) {
-            // 报文头长度不在取值表(4/5,用户裁定不放宽)内 ⇒ 规则③:已能确定的字段(方向位/ID类型/报文序号,位置固定与头长无关)
+            // 报文头长度不在取值表(4/5,按规约取值不放宽)内 ⇒ 规则③:已能确定的字段(方向位/ID类型/报文序号,位置固定与头长无关)
            // 照常输出,其后自 byte4「未解析数据」(head_var 已出的 byte1 起未解析数据撤回)
-            if (!out.isEmpty() && out.last().name == app_spec_unparsed()) out.removeLast();
+            if (!out.isEmpty() && app_field_size::strip_size_suffix(out.last().name) == app_spec_unparsed()) out.removeLast();
             hlen = 0;
         }
     }
@@ -2516,7 +2517,7 @@ static void app_spec_fallback(QVector<MsduFieldNode>& out, const QString& why, c
     w.name = trl::L("(回退为原文)");
     w.value = why;
     if (!b.isEmpty()) { w.rel_start = app_base; w.rel_len = int(b.size()); }
-    app_field_size::annotate_raw(w);   // 「(回退为原文) [NB]」(用户 2026-12-16)
+    app_field_size::annotate_raw(w);   // 「(回退为原文) [NB]」
     out.append(w);
     if (b.isEmpty()) return;
     MsduFieldNode raw;
@@ -4518,12 +4519,12 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 // 数据项抄读汇聚(HDC2.0-4.3 表53-56)。下行(HDC2.0-4.3 表53/54):报文序号(2-3) + 冻结时标(4-9) +
                 // 抄读表个数(10) + 每表:MAC 6B + 数据项个数 1B + n×数据项标识 1B;
                 // 上行(HDC2.0-4.3 表55/56):同 0x00E7 读取上行结构(方向位+压缩标志+序号+时标+CRC16+长度+响应)。
-                // HDC2.0-4.3 表55 报文头长度标注 12 与字段布局 14 字节不一致——用户 12-05 裁定按实际
-                // 报文字段长度取 14(与同布局的表51 一致);上下行以方向位(1,4)区分,不依赖报文头长度。
+                // HDC2.0-4.3 表55 报文头长度标注 12 与字段布局 14 字节不一致;按字段布局取 14(与同布局的表51 一致)。
+                // 上下行以方向位(1,4)区分,不依赖报文头长度。
                 if (b.size() < 2) { parsed = false; break; }
                 const int e8_hlen = add_app_head_fields(root.children, b, app_base);
                 const bool dir_bit = get_bits(b, 1, 4, 1) != 0;
-                // 表53(下行)头长 4;表55(上行)按字段布局 byte0-13 共 14(用户裁定,不取文档标注 12);
+                // 表53(下行)头长 4;表55(上行)按字段布局 byte0-13 共 14(按字段布局计数);
                 // 按字段顺序解析(不依赖头长),此处仅记录异常
                 add_hdr_len_anomaly(root.children, e8_hlen, dir_bit ? 14 : 4);
                 add_dir_bit_node(root.children, b, app_base);
@@ -4715,7 +4716,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                 break;
         }
         // 0x0005/0x00E2/0x00E3/0x00E5/0x00E7/0x00E8(原内联标注分支,Lua decode_ia 同口径):建完后统一补
-        // 比特位/字节数标注(用户 2026-12-16);未按格式解析时补的「Payload」原文构造处标「[NB]」
+        // 比特位/字节数标注;未按格式解析时补的「Payload」原文构造处标「[NB]」
         if (!spec_id && !sec_fallback) {
             switch (business_id) {
             case 0x0005: case 0x00E2: case 0x00E3: case 0x00E5: case 0x00E7: case 0x00E8:

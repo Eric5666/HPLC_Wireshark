@@ -1,15 +1,15 @@
 /// @file app_field_size.h
 /// @brief 应用层字段树节点名的「比特位/字节数」标注(GW_2022 / GW_2026 / NW 应用层与内嵌电表帧共用)
-/// @details 用户 2026-12-16 要求:应用层字段树每个占字节的节点都带大小标注。规则(Lua 侧
-///          packet-gw_2022.lua / packet-gw_2026.lua / hplc_nw_app.lua 的 size_annot 逐字同口径):
+/// @details 应用层字段树的字节大小标注规则(Lua 侧
+///          packet-gw_2022.lua / packet-gw_2026.lua / hplc_nw_app.lua 的 size_annot 同口径):
 ///            1. 节点无字节映射(覆盖字节数 ≤ 0,如纯分组「电能表[1]」、「传输方向」)⇒ 不标;
-///            2. 节点名已带大小标注「[Nb]」「[NB]」「[N B]」(如「报文序号 [16b]」「RSV0 [7b]」)⇒ 不变;
+///            2. 节点名已带大小标注「[Nb]」「[NB]」(如「报文序号 [16b]」「RSV0 [7b]」)⇒ 不变;
 ///            3. 变长字节串(var = true:尾部 hex「未解析数据/多余字节」、转发数据、事件数据、APDU、信息域等,
 ///               由调用方经 *_addv / Ops::addv / 尾部助手声明)、值为空的分组节点(第N帧、识别为 X)、
 ///               声明长度超过 8 字节的字段 ⇒「[NB]」,N = 实际覆盖(高亮)字节数;
 ///            4. 其余定长字段 ⇒「[Nb]」,N = 声明字节数 × 8(电能表地址 6B ⇒ [48b],1 字节字段 ⇒ [8b])。
 ///          整段载荷原文「Payload」「EventPacket Payload」与有高亮的说明节点「(回退为原文)」按变长字节串标「[NB]」
-///          (annotate_raw,用户 2026-12-16「要补」)。
+///          (annotate_raw)。
 ///          标注插在节点名已有的单位括号之前(「冻结时标 [BCD]」⇒「冻结时标 [48b] [BCD]」),否则追加在末尾。
 ///          标注在翻译之后拼接(trl::L 的中文键不变),英文界面同样生效。
 /// @note 头文件常驻 inline,无 .cpp。
@@ -22,7 +22,19 @@
 
 namespace app_field_size {
 
-/// 节点名是否已带大小标注:「[<数字>b]」「[<数字>B]」「[<数字> B]」
+/// 节点名是否已带大小标注:「[<数字>b]」「[<数字>B]」
+inline QString strip_size_suffix(const QString& name) {
+    if (!name.endsWith(QLatin1Char(']'))) return name;
+    const int start = int(name.lastIndexOf(QLatin1String(" [")));
+    if (start < 0) return name;
+    const int digit_start = start + 2;
+    const int unit = int(name.size()) - 2;
+    if (unit <= digit_start || (name[unit] != QLatin1Char('b') && name[unit] != QLatin1Char('B'))) return name;
+    for (int i = digit_start; i < unit; ++i)
+        if (!name[i].isDigit() || name[i].unicode() >= 128) return name;
+    return name.left(start);
+}
+
 inline bool has_size(const QString& name) {
     const int n = int(name.size());
     for (int i = 0; i < n; ++i) {
@@ -31,7 +43,6 @@ inline bool has_size(const QString& name) {
         const int d0 = j;
         while (j < n && name[j].isDigit() && name[j].unicode() < 128) ++j;
         if (j == d0) continue;
-        if (j < n && name[j] == QLatin1Char(' ')) ++j;
         if (j + 1 < n && (name[j] == QLatin1Char('b') || name[j] == QLatin1Char('B'))
             && name[j + 1] == QLatin1Char(']'))
             return true;
@@ -54,7 +65,7 @@ inline QString annotate(const QString& name, bool value_empty, int len, int cove
 }
 
 /// 整段载荷原文 / 回退说明节点:「Payload」「EventPacket Payload」「(回退为原文)」等 ⇒「[NB]」,
-/// N = 实际覆盖(高亮)字节数;无高亮(0 字节载荷、无字节映射)不标(用户 2026-12-16「要补」)。
+/// N = 实际覆盖(高亮)字节数;无高亮(0 字节载荷、无字节映射)不标。
 inline void annotate_raw(MsduFieldNode& n) {
     if (n.rel_start >= 0) n.name = annotate(n.name, false, n.rel_len, n.rel_len, true);
 }

@@ -10,7 +10,7 @@
 ///               走声明路径逐字段校验,使 CS/HCS/FCS 错、长度不符、帧不完整等失败字段标红;
 ///               其他业务(forced = false)识别不出或识别结果有失败字段就不加节点,载荷保留原文 hex,不标红。
 ///               透传入口的完整口径见 decode。
-///          输出挂在一个「MeterFrame [N B]」分组下(值为识别出的规约名)。分组内任一字段 severity = 3
+///          输出挂在一个「MeterFrame [NB]」分组下(值为识别出的规约名)。分组内任一字段 severity = 3
 ///          ⇒ 整行标红(msdu_crc_state.h app_check_failed_scan)。
 ///          Lua 侧同口径:packet-nw_2021.lua / packet-nw_2026.lua 调 hplc_meter_frame.lua 的 M.decode。
 /// @note 头文件常驻 inline,无 .cpp。
@@ -102,7 +102,7 @@ inline bool has_error(const QVector<MsduFieldNode>& nodes) {
 inline void add_group(QVector<MsduFieldNode>& parent, const QVector<MsduFieldNode>& kids, const QString& value,
                       int off, int end, int rel_base) {
     MsduFieldNode g;
-    g.name = QStringLiteral("%1 [%2 B]").arg(group_prefix()).arg(end - off);
+    g.name = QStringLiteral("%1 [%2B]").arg(group_prefix()).arg(end - off);
     g.value = value;
     g.rel_start = rel_base + off;
     g.rel_len = end - off;
@@ -110,7 +110,7 @@ inline void add_group(QVector<MsduFieldNode>& parent, const QVector<MsduFieldNod
     parent.append(g);
 }
 
-/// [off, end) 识别电表帧并挂到 parent 的「MeterFrame [N B]」分组下;app = 应用层载荷,
+/// [off, end) 识别电表帧并挂到 parent 的「MeterFrame [NB]」分组下;app = 应用层载荷,
 /// rel_base = app[0] 在 MSDU 帧内的偏移。
 ///   forced = true(透传电表入口):自动识别出 645/698/DLMS/Modbus 后按该规约走声明路径(后续帧须同规约,
 ///            帧后多余字节、后续帧损坏均标红);识别不出而起始符为 0x68 ⇒ 按 645 结构选 645,否则选 698

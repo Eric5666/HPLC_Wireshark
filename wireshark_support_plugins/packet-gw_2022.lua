@@ -1068,7 +1068,7 @@ local function add_span(tree, field, v, off, len)
     return last
 end
 
--- 整段载荷原文 bytes 节点带字节数标注(用户 2026-12-16;C++ app_field_size::annotate_raw「Payload [NB]」同口径):
+-- 整段载荷原文 bytes 节点带字节数标注（与 C++ app_field_size::annotate_raw「Payload [NB]」同口径）：
 -- 分段同 add_span,每段文案「<label> [NB]: <本段 hex>」(N = 整段实际字节数,hex 小写空格分隔同 C++),
 -- 续段另注「跨块续段」;返回首段
 local function add_span_sized(tree, field, v, off, len, label)
@@ -1156,12 +1156,12 @@ function gw2022_app_spec.u8(c, off)
     return c.B[off] or 0
 end
 function gw2022_app_spec.fail(c, why) c.why = why; return false end
--- 应用层字段节点名的比特位/字节数标注(用户 2026-12-16;与 C++ common/app_field_size.h annotate 逐字同口径):
--- 无字节映射 / 已带「[Nb]」「[NB]」「[N B]」⇒ 不变;变长字节串(var)、值为空的分组节点、声明长度 > 8 字节
+-- 应用层字段节点名的比特位/字节数标注（与 C++ common/app_field_size.h annotate 逐字同口径）：
+-- 无字节映射 / 已带「[Nb]」「[NB]」⇒ 不变;变长字节串(var)、值为空的分组节点、声明长度 > 8 字节
 -- ⇒「[NB]」(N = 实际覆盖字节数);其余定长字段 ⇒「[Nb]」(N = 声明字节数 × 8)。
 -- 标注插在名中已有单位括号之前(「冻结时标 [BCD]」⇒「冻结时标 [48b] [BCD]」),否则追加在末尾。
 function gw2022_app_spec.size_annot(name, value, len, l, var)
-    if l == nil or l <= 0 or name:find("%[%d+ ?[bB]%]") then return name end
+    if l == nil or l <= 0 or name:find("%[%d+[bB]%]") then return name end
     local sfx
     if var or value == nil or value == "" or (len or 0) > 8 then sfx = string.format("[%dB]", l)
     else sfx = string.format("[%db]", (len or 0) * 8) end
@@ -1574,7 +1574,7 @@ function gw2022_app_spec.event(out, c)
                 A.tail(g, c, A.extra_name(), 21, lim)
             end
         end
-        -- 事件数据为纯分组(无字节映射),名后标注数据域实际字节数(C++ 同,用户 2026-12-16)
+        -- 事件数据为纯分组(无字节映射),名后标注数据域实际字节数(C++ 同)。
         local ig = A.grp(out, T("事件数据", "Event Data") .. string.format(" [%dB]", dlen))
         out[ig].kids = g
     end
@@ -2088,9 +2088,9 @@ function gw2022_app_spec.query_id(out, c)
         local h = A.head_var(out, c, { 4, 5 })
         if h < 0 then return false end
         if h == 0 then
-            -- 报文头长度不在取值表(4/5,用户裁定不放宽)内 ⇒ 规则③:已能确定的字段(方向位/ID类型/报文序号,位置固定与头长无关)
+            -- 报文头长度不在取值表(4/5,按规约取值不放宽)内 ⇒ 规则③:已能确定的字段(方向位/ID类型/报文序号,位置固定与头长无关)
            -- 照常输出,其后自 byte4「未解析数据」(head_var 已出的 byte1 起未解析数据撤回)
-            if #out > 0 and out[#out].name == A.unparsed() then out[#out] = nil end
+            if #out > 0 and (out[#out].name:gsub(" %[%d+[bB]%]$", "")) == A.unparsed() then out[#out] = nil end
             hok = 0
         end
     end
@@ -2768,7 +2768,7 @@ end
 function gw2022_app_spec.hdc20(B, n, bid)
     local parsed, out, why = gw2022_app_spec.hdc20_raw(B, n, bid)
     gw2022_app_spec.hdc20_rsv_number(out)
-    gw2022_app_spec.size_tree(out)   -- 比特位/字节数标注(用户 2026-12-16;C++ annotate_tree 同口径)
+    gw2022_app_spec.size_tree(out)   -- 比特位/字节数标注（与 C++ annotate_tree 同口径）
     return parsed, out, why
 end
 function gw2022_app_spec.hdc20_raw(B, n, bid)

@@ -4,6 +4,7 @@
 ///          解析 = 公共头(MSDU_BASE/MSDU_BASE_S) + 类型分支(MMe / APP)。
 #include "gw_2022_msdu_parser.h"
 #include "common/fieldspec.h"
+#include "common/app_field_size.h"
 #include "crc.h"
 #include "bcd.h"
 #include "i18n.h"
@@ -1530,7 +1531,7 @@ static bool gw2022_app_spec_event(QVector<MsduFieldNode>& out, Gw2022AppSpecCtx&
                 gw2022_app_spec_tail(g, c, gw2022_app_spec_extra_name(), 21, lim);
             }
         }
-        // 事件数据为纯分组(无字节映射),名后标注数据域实际字节数(用户 2026-12-16:应用层字段补大小标注)
+        // 事件数据为纯分组(无字节映射),名后标注数据域实际字节数。
         const int ig = gw2022_app_spec_grp(out, trl::L("事件数据") + QStringLiteral(" [%1B]").arg(dlen));
         out[ig].children = g;
     }
@@ -2044,9 +2045,9 @@ static bool gw2022_app_spec_query_id(QVector<MsduFieldNode>& out, Gw2022AppSpecC
         const int h = gw2022_app_spec_head_var(out, c, {4, 5}, hl);
         if (h < 0) return false;
         if (h == 0) {
-            // 报文头长度不在取值表(4/5,用户裁定不放宽)内 ⇒ 规则③:已能确定的字段(方向位/ID类型/报文序号,位置固定与头长无关)
+            // 报文头长度不在取值表(4/5,按规约取值不放宽)内 ⇒ 规则③:已能确定的字段(方向位/ID类型/报文序号,位置固定与头长无关)
            // 照常输出,其后自 byte4「未解析数据」(head_var 已出的 byte1 起未解析数据撤回)
-            if (!out.isEmpty() && out.last().name == gw2022_app_spec_unparsed()) out.removeLast();
+            if (!out.isEmpty() && app_field_size::strip_size_suffix(out.last().name) == gw2022_app_spec_unparsed()) out.removeLast();
             hlen = 0;
         }
     }
@@ -2197,7 +2198,7 @@ static void gw2022_app_spec_fallback(QVector<MsduFieldNode>& out, const QString&
     w.name = trl::L("(回退为原文)");
     w.value = why;
     if (!b.isEmpty()) { w.rel_start = app_base; w.rel_len = int(b.size()); }
-    app_field_size::annotate_raw(w);   // 「(回退为原文) [NB]」(用户 2026-12-16)
+    app_field_size::annotate_raw(w);   // 「(回退为原文) [NB]」
     out.append(w);
     if (b.isEmpty()) return;
     MsduFieldNode raw;
@@ -3191,7 +3192,7 @@ static bool gw2022_app_hdc20_parse(QVector<MsduFieldNode>& out, const QByteArray
         if (b.size() < 2) { parsed = false; break; }
         const int e8_hlen = gw2022_app_hdc20_head(out, b, app_base);
         const bool dir_bit = get_bits(b, 1, 4, 1) != 0;
-        // 表53(下行)头长 4;表55(上行)按字段布局 byte0-13 共 14(用户裁定,不取文档标注 12);
+        // 表53(下行)头长 4;表55(上行)按字段布局 byte0-13 共 14(按字段布局计数);
         // 按字段顺序解析(不依赖头长),此处仅记录异常
         gw2022_app_hdc20_hlen_anomaly(out, e8_hlen, dir_bit ? 14 : 4);
         gw2022_app_hdc20_dir_bit(out, b, app_base);
@@ -4604,7 +4605,7 @@ MsduInfo GW_2022_MsduParser::parse(const QByteArray& body) {
             } else {
                 const int from = root.children.size();
                 const bool hdc20_ok = gw2022_app_hdc20_parse(root.children, b, app_base, business_id);
-                // 建完后统一补比特位/字节数标注(用户 2026-12-16;Lua hdc20 size_tree 同口径);下方补的「Payload」原文构造处标「[NB]」
+                // 建完后统一补比特位/字节数标注(Lua hdc20 size_tree 同口径);下方补的「Payload」原文构造处标「[NB]」
                 app_field_size::annotate_tree(root.children, from);
                 if (!hdc20_ok) {
                     MsduFieldNode raw;

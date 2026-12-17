@@ -21,7 +21,7 @@ hplc_nw_app.lua —— 南网应用层业务报文域公共模块(packet-nw_2021
 API_VERSION 随对外接口变化递增;插件按版本号与所需函数校验(含 _G 缓存),不符按「模块未加载」处理。
 ]]
 
-local M = { API_VERSION = 2 }
+local M = { API_VERSION = 3 }
 
 local function band(a, b)
     local r, p = 0, 1
@@ -44,7 +44,7 @@ function M.new(ctx)
         local it = tree:add(field, tvb(segs[1][1], segs[1][2]), value)
         for i = 2, #segs do
             local tree_cont = it:add(field, tvb(segs[i][1], segs[i][2]), value)
-            tree_cont:set_text(string.format(T("跨块续段 [%d B]", "Continued Across PB [%d B]"), segs[i][2]))
+            tree_cont:set_text(string.format(T("跨块续段 [%dB]", "Continued Across PB [%dB]"), segs[i][2]))
         end
         return it
     end
@@ -70,13 +70,13 @@ function M.new(ctx)
         item:append_text(" (" .. T(zh, en) .. ")")
         item:add_expert_info(PI_PROTOCOL, PI_WARN, T(zh, en))
     end
-    -- 字节数标注(用户 2026-12-16;与 C++ nw_app_sdu.h 节点名「[N B]」同口径):文案「<名> [N B]」或「<名> [N B]: <值>」
+    -- 字节数标注(与 C++ nw_app_sdu.h 节点名「[NB]」同口径):文案「<名> [NB]」或「<名> [NB]: <值>」
     -- (只改显示文案,字段值/过滤值不变)
     local function sized(item, zh, en, n, value)
-        item:set_text(string.format("%s [%d B]", T(zh, en), n) .. (value and (": " .. value) or ""))
+        item:set_text(string.format("%s [%dB]", T(zh, en), n) .. (value and (": " .. value) or ""))
         return item
     end
-    -- 原文 bytes 节点(报文内容/多余字节):按物理块分段同 add_span,每段「<名> [N B]: <本段 hex>」
+    -- 原文 bytes 节点(报文内容/多余字节):按物理块分段同 add_span,每段「<名> [NB]: <本段 hex>」
     -- (N = 整段实际字节数,hex 大写空格分隔同 C++ MsgData/TrailingBytes),续段另注「跨块续段」;返回首段
     local function add_bytes_sized(tree, field, tvb, off, len, zh, en)
         local first
@@ -89,9 +89,9 @@ function M.new(ctx)
         return first
     end
     -- 保留字段:非 0 告警(与 C++ nw_app_sdu.h warn_reserved 同口径)
-    local function add_rsv(du, tvb, off, len, text)
-        local it = du:add(f.app_fwd_rsv, tvb(off, len), text)
-        it:set_text(string.format("%s [%db]: %s", T("保留", "Reserved"), len * 8, text))   -- 比特位标注(用户 2026-12-16)
+    local function add_rsv(du, tvb, off, len, text, field, name)
+        local it = du:add(field or f.app_fwd_rsv, tvb(off, len), text)
+        it:set_text(string.format("%s [%db]: %s", name or T("保留", "Reserved"), len * 8, text))
         local nz = false
         for i = 0, len - 1 do if u8t(tvb, off + i) ~= 0 then nz = true end end
         if nz then warn(it, "不符:保留位应为 0", "Mismatch: reserved bits should be 0") end
@@ -111,11 +111,11 @@ function M.new(ctx)
         if off < 0 or off >= c.n then return 0 end
         return c.tvb(off, 1):uint()
     end
-    -- 节点名的比特位/字节数标注(用户 2026-12-16;与 C++ common/app_field_size.h annotate 逐字同口径):
-    -- 无字节映射 / 已带「[Nb]」「[NB]」「[N B]」⇒ 不变;变长字节串(var)、值为空的分组节点、声明长度 > 8 字节
+    -- 节点名的比特位/字节数标注(与 C++ common/app_field_size.h annotate 逐字同口径):
+    -- 无字节映射 / 已带「[Nb]」「[NB]」⇒ 不变;变长字节串(var)、值为空的分组节点、声明长度 > 8 字节
     -- ⇒「[NB]」(N = 实际覆盖字节数);其余定长字段 ⇒「[Nb]」(N = 声明字节数 × 8);插在已有单位括号之前
     function A.size_annot(name, value, len, l, var)
-        if l == nil or l <= 0 or name:find("%[%d+ ?[bB]%]") then return name end
+        if l == nil or l <= 0 or name:find("%[%d+[bB]%]") then return name end
         local sfx
         if var or value == nil or value == "" or (len or 0) > 8 then sfx = string.format("[%dB]", l)
         else sfx = string.format("[%db]", (len or 0) * 8) end
@@ -198,7 +198,7 @@ function M.new(ctx)
     end
     local function add_group(tree, tvb, off, endp, value, kids, c, problems)
         local g = add_val_span(tree, f.app_mf, tvb, off, endp - off, value)
-        g:set_text(string.format("MeterFrame [%d B]: %s", endp - off, value))
+        g:set_text(string.format("MeterFrame [%dB]: %s", endp - off, value))
         render(g, kids, c, problems)
     end
 
@@ -297,49 +297,53 @@ function M.new(ctx)
             du:add(f.app_fwd_src, tvb(r, 6), mac_to_str(tvb, r))
             du:add(f.app_fwd_dst, tvb(r + 6, 6), mac_to_str(tvb, r + 6))
             if ptype == 1 and bid == 0x02 then
-                -- 配置字(表22)/应答状态(表24):保留原始字节父节点,并将有定义字段与低 4 位保留位独立展开。
+                -- 配置字(SPLC 第5部分 表22)/应答状态(SPLC 第5部分 表24):保留原始字节父节点,并将有定义字段与低 4 位保留位独立展开。
                 local b12 = u8t(tvb, r + 12)
                 if dir == 0 then
                     local cfg_item = du:add(f.app_cfg, tvb(r + 12, 1), string.format("0x%02X", b12))
                     local no_reply = math.floor(b12 / 0x10) % 2
                     local no_reply_item = cfg_item:add(f.app_cfg_unanswered, tvb(r + 12, 1))
                     no_reply_item:set_text(string.format("%s: %d - %s",
-                        T("未应答重试标志 [D4]", "No-Reply Retry Flag [D4]"), no_reply,
-                        no_reply == 0 and T("不重试", "Do Not Retry") or T("重试", "Retry")))
+                        T("未应答重试标志 [D4] [1b]", "No-Reply Retry Flag [D4] [1b]"), no_reply,
+                        no_reply == 0 and T("不重试", "No Retry") or T("重试", "Retry")))
                     local deny_retry = math.floor(b12 / 0x20) % 2
                     local deny_item = cfg_item:add(f.app_cfg_deny_retry, tvb(r + 12, 1))
                     deny_item:set_text(string.format("%s: %d - %s",
-                        T("否认重试标志 [D5]", "Denial Retry Flag [D5]"), deny_retry,
-                        deny_retry == 0 and T("不重试", "Do Not Retry") or T("重试", "Retry")))
+                        T("否认重试标志 [D5] [1b]", "Denial Retry Flag [D5] [1b]"), deny_retry,
+                        deny_retry == 0 and T("不重试", "No Retry") or T("重试", "Retry")))
                     local max_retry = math.floor(b12 / 0x40)
                     local max_item = cfg_item:add(f.app_cfg_max_retry, tvb(r + 12, 1))
                     max_item:set_text(string.format("%s: %d",
-                        T("最大重试次数 [D6-D7]", "Maximum Retry Count [D6-D7]"), max_retry))
+                        T("最大重试次数 [D6-D7] [2b]", "Maximum Retry Count [D6-D7] [2b]"), max_retry))
                     local reserved = band(b12, 0x0F)
-                    local reserved_item = cfg_item:add(f.app_cfg_rsv, tvb(r + 12, 1))
+                    local reserved_item = cfg_item:add(f.app_cfg_rsv0, tvb(r + 12, 1))
                     reserved_item:set_text(string.format("%s: 0x%04X",
-                        T("配置字保留位 [D0-D3]", "Config Word Reserved Bits [D0-D3]"), reserved))
+                        T("RSV0 [D0-D3] [4b]", "RSV0 [D0-D3] [4b]"), reserved))
                     if reserved ~= 0 then
                         warn(reserved_item, "不符:保留位应为 0", "Mismatch: reserved bits should be 0")
                     end
                     du:add(f.app_intv, tvb(r + 13, 1), string.format("%d", u8t(tvb, r + 13)))
                     du:add(f.app_fwd_timeout, tvb(r + 14, 1), string.format("%d", u8t(tvb, r + 14)))
-                    add_rsv(du, tvb, r + 15, 1, string.format("0x%02X", u8t(tvb, r + 15)))
+                    add_rsv(du, tvb, r + 15, 1, string.format("0x%02X", u8t(tvb, r + 15)), f.app_cfg_rsv1, "RSV1")
                 else
                     local response_item = du:add(f.app_resp_state, tvb(r + 12, 1), string.format("0x%02X", b12))
                     local state = math.floor(b12 / 0x10)
                     local state_item = response_item:add(f.app_resp_code, tvb(r + 12, 1))
                     state_item:set_text(string.format("%s: %d%s",
-                        T("应答状态码 [D7-D4]", "Response State Code [D7-D4]"), state,
+                        T("应答状态码 [D7-D4] [4b]", "Response State Code [D7-D4] [4b]"), state,
                         state == 0 and (" - " .. T("正常应答", "Normal Response")) or ""))
                     local reserved = band(b12, 0x0F)
-                    local reserved_item = response_item:add(f.app_resp_rsv, tvb(r + 12, 1))
+                    local reserved_item = response_item:add(f.app_resp_rsv0, tvb(r + 12, 1))
                     reserved_item:set_text(string.format("%s: 0x%04X",
-                        T("应答状态保留位 [D0-D3]", "Response State Reserved Bits [D0-D3]"), reserved))
+                        T("RSV0 [D0-D3] [4b]", "RSV0 [D0-D3] [4b]"), reserved))
                     if reserved ~= 0 then
                         warn(reserved_item, "不符:保留位应为 0", "Mismatch: reserved bits should be 0")
                     end
-                    add_rsv(du, tvb, r + 13, 2, hex_txt(tvb, r + 13, 2))
+                    if state ~= 0 then
+                        warn(state_item, "不符:应答状态码非 0；规约仅说明 0 为正常应答",
+                             "Nonzero response status; the spec only identifies 0 as a normal response")
+                    end
+                    add_rsv(du, tvb, r + 13, 2, hex_txt(tvb, r + 13, 2), f.app_resp_rsv1, "RSV1")
                 end
             elseif ptype == 1 and bid == 0x01 then
                 add_rsv(du, tvb, r + 12, 1, string.format("0x%02X", u8t(tvb, r + 12)))
@@ -381,7 +385,7 @@ function M.new(ctx)
             else
                 obj = du:add(f.app_list, "[0B]")   -- 零长:不带字节范围
             end
-            sized(obj, "报文列表对象(表23)", "Message List Object (Table 23)", c_len)
+            sized(obj, "报文列表对象(SPLC 第5部分 表23)", "Message List Object (SPLC Part 5 Table 23)", c_len)
             if c_len < 1 then add_trailing() return end
             local cnt = u8t(tvb, c_off)
             local cnt_item = obj:add(f.app_msg_cnt, tvb(c_off, 1), string.format("%d", cnt))
@@ -395,7 +399,7 @@ function M.new(ctx)
                 local d_avail = c_end - (p + 2)
                 local show = math.min(elen, math.max(d_avail, 0))
                 local ent = obj:add(f.app_msg_len, tvb(p, 2), string.format("%d", elen))
-                -- 表23:D15~D12 保留、D11~D0 报文长度 ⇒ 12b(表90/91 报文长度为 16b,见字段名;C++「MsgLen [12b]」同口径)
+                -- SPLC 第5部分 表23:D15~D12 保留、D11~D0 报文长度 ⇒ 12b(SPLC 第5部分 表90 与表91 报文长度为 16b,见字段名;C++「MsgLen [12b]」同口径)
                 ent:set_text(string.format("%s [12b]: %d", T("报文长度", "Message Length"), elen))
                 if elen > d_avail then
                     ent:append_text(len_err_text(elen, math.max(d_avail, 0)))
@@ -437,7 +441,7 @@ function M.new(ctx)
     end
 
     -- 通道控制信息与业务报文头固定取值核对(与 C++ nw_app_sdu.h check_header 同口径),不符只告警。
-    -- it = { port, pid, rsv, ctrl_rsv0/ctrl_rsv1/ctrl_rsv8(按标准版本号择一组), ver, bid }:插件添加的树节点;bid_defined = 表9 有释义
+    -- it = { port, pid, rsv, ctrl_rsv0/ctrl_rsv8(按标准版本号择一组), ver, bid }:插件添加的树节点;bid_defined = 表9 有释义
     function O.check_header(it, tvb, bid_defined)
         if tvb:len() < 12 then return end
         local port = u8t(tvb, 0)
@@ -449,16 +453,13 @@ function M.new(ctx)
             warn(it.pid, "不符:应用层报文标识符固定为 0x0101", "Mismatch: application packet ID is fixed at 0x0101")
         end
         if u8t(tvb, 3) ~= 0 then warn(it.rsv, "不符:保留位应为 0", "Mismatch: reserved bits should be 0") end
-        -- 控制域保留位(按标准版本号,见插件 cur_std_ver):ctrl_rsv8 = BPLC-2 表274 D11~D4 [8b];
-        -- ctrl_rsv0 = D7~D4;ctrl_rsv1 = D11~D8(仅未知版本的原有两段展示;SPLC 表3 D11~D8 为任务优先级,不传不核对)
+        -- 控制域保留位按标准版本号处理:ctrl_rsv8 = 双模第2部分 表274 D11~D4 [8b];
+        -- ctrl_rsv0 = SPLC 第5部分 表3 D7~D4;未知版本按双模第2部分 表274 的 BPLC 布局检查 D11~D4。
         if it.ctrl_rsv8 and (math.floor(u8t(tvb, 4) / 16) ~= 0 or u8t(tvb, 5) % 16 ~= 0) then
             warn(it.ctrl_rsv8, "不符:保留位应为 0", "Mismatch: reserved bits should be 0")
         end
         if it.ctrl_rsv0 and math.floor(u8t(tvb, 4) / 16) ~= 0 then
             warn(it.ctrl_rsv0, "不符:保留位应为 0", "Mismatch: reserved bits should be 0")
-        end
-        if it.ctrl_rsv1 and u8t(tvb, 5) % 16 ~= 0 then
-            warn(it.ctrl_rsv1, "不符:保留位应为 0", "Mismatch: reserved bits should be 0")
         end
         if u8t(tvb, 7) ~= 1 then
             warn(it.ver, "不符:本版本应用版本号固定为 1", "Mismatch: application version is fixed at 1")
@@ -600,7 +601,7 @@ function M.new(ctx)
         for i = 0, math.min(cnt, fit) - 1 do
             local p = off + 3 + 7 * i
             local m = add_val_span(g, f.app_pe_meter, tvb, p, 7, string.format("[%d]", i))
-            m:set_text(string.format("%s[%d] [7 B]", T("电表", "Meter"), i))   -- C++「Meter[i] [7 B]」同口径
+            m:set_text(string.format("%s[%d] [7B]", T("电表", "Meter"), i))   -- C++「Meter[i] [7B]」同口径
             m:add(f.app_pe_addr, tvb(p, 6), mac_to_str(tvb, p))
             m:add(f.app_pe_state, tvb(p + 6, 1), u8t(tvb, p + 6))
         end

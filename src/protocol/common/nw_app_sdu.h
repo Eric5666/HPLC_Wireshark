@@ -27,10 +27,10 @@
 
 namespace nw_app_sdu {
 
-/// 应用层控制域布局按帧的 FCH 标准版本号分派(用户 2026-12-16 裁定,按版本而非整体切换):
+/// 应用层控制域布局按帧的 FCH 标准版本号分派:
 ///   · 标准版本号 = 2(SPLC,SPLC 第4部分 表17)⇒ SPLC 第5部分 表3:D7~D4 保留 [4b] + D11~D8 任务优先级 [4b];
-///   · 标准版本号 = 1(BPLC,双模第2部分 表118 / SPLC 第4部分 表17)⇒ BPLC-2 表274:D11~D4 保留 [8b];
-///   · 其他/未知(0、3~15、未传入)⇒ 沿用原有展示(D11~D4 保留 [8b])。
+///   · 标准版本号 = 1(BPLC,双模第2部分 表118)⇒ 双模第2部分 表274:D11~D4 保留 [8b];
+///   · 其他/未知(0、3~15、未传入)⇒ 按 BPLC 布局展示 D11~D4 保留 [8b]。
 /// 由 NW_202x_MsduParser::parse(body, std_version) 在解析期间设置(线程内作用域),parse_app 读取。
 inline int& std_version_ctx() {
     thread_local int v = -1;
@@ -96,29 +96,29 @@ static const FieldSpec kParaDnSpec[] = {
     { "CfgWord",    12, 0, 8,  Fmt::HEX4 },
     { "Intv10ms",   13, 0, 8,  Fmt::DEC },
     { "DevTimeout", 14, 0, 8,  Fmt::DEC },
-    { "RSV0",       15, 0, 8,  Fmt::HEX4 },
+    { "RSV1",       15, 0, 8,  Fmt::HEX4 },
     { "ListLen",    16, 0, 16, Fmt::DEC },
 };
-// SPLC 第5部分 表24 并发抄读上行:应答状态 D7~D4 / D0~D3 保留(表24,9.3.2.4:0=正常应答)
+// SPLC 第5部分 表24 并发抄读上行:应答状态 D7~D4 / D0~D3 保留(9.3.2.4:0=正常应答)
 static const FieldSpec kParaUpSpec[] = {
     { "SrcAddr",   0, 0, 48, Fmt::MAC },
     { "DstAddr",   6, 0, 48, Fmt::MAC },
     { "RespState", 12, 0, 8,  Fmt::DEC },
-    { "RSV0",      13, 0, 16, Fmt::HEX4 },
+    { "RSV1",      13, 0, 16, Fmt::HEX4 },
     { "ListLen",   15, 0, 16, Fmt::DEC },
 };
-// 配置字子字段相对配置字字节起点;字段值按表22 9.3.1.4 展示。
+// 配置字子字段相对配置字字节起点;字段值按 SPLC 第5部分 表22 9.3.1.4 展示。
 static const FieldSpec kParaCfgWordBitsSpec[] = {
     { "NoReplyRetryFlag D4", 0, 4, 1, Fmt::DEC },
     { "DenyRetryFlag D5",    0, 5, 1, Fmt::DEC },
     { "MaxRetryCount D6-D7", 0, 6, 2, Fmt::DEC },
-    { "RSVCfgWord D0-D3",    0, 0, 4, Fmt::HEX4 },
+    { "RSV0 D0-D3",          0, 0, 4, Fmt::HEX4 },
 };
 static const int kParaCfgWordBitsSpecN = int(sizeof(kParaCfgWordBitsSpec)/sizeof(kParaCfgWordBitsSpec[0]));
-// 应答状态按表24保留为 4-bit 状态码;低 4-bit 保留独立展示。
+// 应答状态按 SPLC 第5部分 表24 展示为 4-bit 状态码;低 4-bit 保留独立展示。
 static const FieldSpec kParaRespStateBitsSpec[] = {
     { "RespStateCode D7-D4", 0, 4, 4, Fmt::DEC },
-    { "RSVRespState D0-D3",  0, 0, 4, Fmt::HEX4 },
+    { "RSV0 D0-D3",          0, 0, 4, Fmt::HEX4 },
 };
 static const int kParaRespStateBitsSpecN = int(sizeof(kParaRespStateBitsSpec)/sizeof(kParaRespStateBitsSpec[0]));
 // SPLC 第5部分 表90 抄控器-CCO 协议:协议类型+序号+报文长度
@@ -211,10 +211,10 @@ inline void warn_reserved(QVector<MsduFieldNode>& nodes) {
     }
 }
 
-/// 通道控制信息与业务报文头的固定取值核对(BPLC-2 §9.2 表272-表280;SPLC 第5部分 6.1-6.3 同口径),
+/// 通道控制信息与业务报文头的固定取值核对(双模第2部分 9.2 表272-表280;SPLC 第5部分 6.1-6.3 同口径),
 /// 不符只告警(severity 2),不标整行红:
 ///   报文端口号 ∈ {0x11, 0x13};报文标识符固定 0x0101;通道控制信息保留字节与控制域保留位为 0
-///   (标准版本号 1/未知:BPLC-2 表274 控制域保留为 D11~D4;标准版本号 2:SPLC 第5部分 表3 仅 D7~D4 保留,
+///   (标准版本号 1/未知:双模第2部分 表274 控制域保留为 D11~D4;标准版本号 2:SPLC 第5部分 表3 仅 D7~D4 保留,
 ///   D11~D8 为任务优先级,不核对);
 ///   应用版本号本版本固定为 1;端口号 + 帧类型 + 业务标识组合须在表9 有定义(厂家调试/厂测帧类型除外)。
 /// 传输方向位、启动标志位、响应标识位两种取值均合法,规约未规定与业务标识的强制对应,不作校验;
@@ -245,13 +245,13 @@ inline void parse_transparent(QVector<MsduFieldNode>& tree, const QByteArray& ap
                               int region_end, int rel_base, int pt, quint8 bid, quint8 dir) {
     const Layout L = layout(pt, bid, dir);
     const int du_len = region_end - region_off;
-    MsduFieldNode& du = group(tree, trl::L("业务数据单元 [%1 B]").arg(du_len));
+    MsduFieldNode& du = group(tree, trl::L("业务数据单元 [%1B]").arg(du_len));
     du.rel_start = rel_base + region_off;
     du.rel_len = du_len;
     add_fields(du.children, app.left(region_end), region_off, L.spec, L.n, rel_base);   // 读取不越过业务报文域
     warn_reserved(du.children);
-    // 并发抄读配置字(表22)/应答状态(表24):保留原始字节节点,并嵌套展示有定义的高位字段和独立低位保留字段。
-    if (pt == 1 && bid == 0x02 && du_len >= 13) {
+    // 并发抄读配置字(SPLC 第5部分 表22)/应答状态(SPLC 第5部分 表24):保留原始字节节点,并嵌套展示有定义的高位字段和独立低位保留字段。
+    if (pt == 1 && bid == 0x02 && du_len >= L.hdr) {
         const quint8 b = quint8(app[region_off + 12]);
         const char* fname = dir == 0 ? "CfgWord" : "RespState";
         for (auto& n : du.children) {
@@ -268,9 +268,14 @@ inline void parse_transparent(QVector<MsduFieldNode>& tree, const QByteArray& ap
                     bit.value += bit.value == QLatin1String("0")
                         ? QStringLiteral(" - %1").arg(trl::L("不重试"))
                         : QStringLiteral(" - %1").arg(trl::L("重试"));
-                } else if (bit.name.startsWith(QLatin1String("RespStateCode"))
-                           && bit.value == QLatin1String("0")) {
-                    bit.value += QStringLiteral(" - %1").arg(trl::L("正常应答"));
+                } else if (bit.name.startsWith(QLatin1String("RespStateCode"))) {
+                    if (bit.value == QLatin1String("0")) {
+                        bit.value += QStringLiteral(" - %1").arg(trl::L("正常应答"));
+                    } else {
+                        bit.value += QStringLiteral(" (%1)").arg(
+                            trl::L("不符:应答状态码非 0；规约仅说明 0 为正常应答"));
+                        if (bit.severity < 2) bit.severity = 2;
+                    }
                 }
             }
             break;
@@ -308,12 +313,12 @@ inline void parse_transparent(QVector<MsduFieldNode>& tree, const QByteArray& ap
     const int c_len = c_end - c_off;
     auto add_trailing = [&]() {
         if (c_end < region_end)
-            leaf(du.children, QStringLiteral("TrailingBytes [%1 B]").arg(region_end - c_end),
+            leaf(du.children, QStringLiteral("TrailingBytes [%1B]").arg(region_end - c_end),
                  hex(app, c_end, region_end - c_end), rel_base + c_end, region_end - c_end);
     };
     if (pt == 1 && bid == 0x02) {
         // 报文列表对象(SPLC 第5部分 表23):报文条数 + n×[16b(低 12 位 = 报文长度)+ 报文内容]
-        MsduFieldNode& obj = group(du.children, trl::L("报文列表对象 [%1 B]").arg(c_len));
+        MsduFieldNode& obj = group(du.children, trl::L("报文列表对象 [%1B]").arg(c_len));
         obj.rel_start = c_len > 0 ? rel_base + c_off : -1;
         obj.rel_len = c_len;
         if (c_len < 1) { add_trailing(); return; }
@@ -327,8 +332,8 @@ inline void parse_transparent(QVector<MsduFieldNode>& tree, const QByteArray& ap
             const int elen = eraw & 0x0FFF;
             const int d_avail = c_end - (p + 2);
             const int show = qMin(elen, qMax(d_avail, 0));
-            // 名后标注条目实际字节数(16b 长度 + 报文内容,用户 2026-12-16 应用层字段补大小标注)
-            MsduFieldNode& ent = group(obj.children, QStringLiteral("MeterMsg[%1] [%2 B]").arg(i).arg(2 + show));
+            // 名后标注条目实际字节数(16b 长度 + 报文内容)。
+            MsduFieldNode& ent = group(obj.children, QStringLiteral("MeterMsg[%1] [%2B]").arg(i).arg(2 + show));
             ent.rel_start = rel_base + p;
             ent.rel_len = 2 + show;
             const bool bad = elen > d_avail || elen == 0;
@@ -342,7 +347,7 @@ inline void parse_transparent(QVector<MsduFieldNode>& tree, const QByteArray& ap
                 warn(ent.children, "MsgLen", trl::L("不符:高 4 位保留应为 0(0x%1)")
                                                  .arg(eraw >> 12, 1, 16).toUpper());
             if (show > 0 && !nw_meter_frame::decode(ent.children, app, p + 2, p + 2 + show, rel_base, true))
-                leaf(ent.children, QStringLiteral("MsgData [%1 B]").arg(show), hex(app, p + 2, show),
+                leaf(ent.children, QStringLiteral("MsgData [%1B]").arg(show), hex(app, p + 2, show),
                      rel_base + p + 2, show);
             p += 2 + show;
         }
@@ -352,7 +357,7 @@ inline void parse_transparent(QVector<MsduFieldNode>& tree, const QByteArray& ap
             c.severity = 3;
         }
         if (p < c_end)     // 声明条数解析完后列表内仍有剩余字节
-            leaf(obj.children, QStringLiteral("ListRemainder [%1 B]").arg(c_end - p),
+            leaf(obj.children, QStringLiteral("ListRemainder [%1B]").arg(c_end - p),
                  trl::L("非法:报文条数之外仍有 %1 B [FAIL] %2").arg(c_end - p).arg(hex(app, p, c_end - p)),
                  rel_base + p, c_end - p, 3);
         add_trailing();
@@ -360,7 +365,7 @@ inline void parse_transparent(QVector<MsduFieldNode>& tree, const QByteArray& ap
     }
     if (c_len > 0 && !nw_meter_frame::decode(du.children, app, c_off, c_end, rel_base, forced))
         leaf(du.children,
-             QStringLiteral("%1 [%2 B]").arg(pt == 4 ? QStringLiteral("MsgData") : QStringLiteral("FwdData")).arg(c_len),
+             QStringLiteral("%1 [%2B]").arg(pt == 4 ? QStringLiteral("MsgData") : QStringLiteral("FwdData")).arg(c_len),
              hex(app, c_off, c_len), rel_base + c_off, c_len);
     add_trailing();
 }
@@ -397,7 +402,7 @@ inline int parse_region(QVector<MsduFieldNode>& tree, int bh_idx, const QByteArr
     if (ext_flag) {
         const int pkt_end = region_end;
         auto ext_ok = [&](int pos, int v) {
-            leaf(tree, QStringLiteral("Ext Domain [%1 B]").arg(v + 1), hex(app, pos, v + 1), rel_base + pos, v + 1);
+            leaf(tree, QStringLiteral("Ext Domain [%1B]").arg(v + 1), hex(app, pos, v + 1), rel_base + pos, v + 1);
             region_end = pos;
         };
         auto ext_fail = [&](const QString& why) {
@@ -440,8 +445,8 @@ inline int parse_region(QVector<MsduFieldNode>& tree, int bh_idx, const QByteArr
 /// 本文件及 nw_meter_frame.h 文案英文登记(NW 解析器 i18n 登记处调用)
 inline void register_i18n() {
     nw_meter_frame::register_i18n();
-    trl::register_en("业务数据单元 [%1 B]", "Service Data Unit [%1 B]");
-    trl::register_en("报文列表对象 [%1 B]", "Message List Object [%1 B]");
+    trl::register_en("业务数据单元 [%1B]", "Service Data Unit [%1B]");
+    trl::register_en("报文列表对象 [%1B]", "Message List Object [%1B]");
     trl::register_en("透传 645 报文", "DL/T 645 passthrough");
     trl::register_en("精准对时", "Precise Time Sync");
     trl::register_en("负荷曲线采集与存储", "Load Curve Collection & Storage");
@@ -466,9 +471,11 @@ inline void register_i18n() {
     trl::register_en("非法:应用层报文仅 %1 B,不足报文头 12 B(帧截断) [FAIL]",
                      "Illegal: application packet only %1 B, header needs 12 B (truncated) [FAIL]");
     trl::register_en("不符:保留位应为 0", "Mismatch: reserved bits should be 0");
-    trl::register_en("不重试", "Do Not Retry");
+    trl::register_en("不重试", "No Retry");
     trl::register_en("重试", "Retry");
     trl::register_en("正常应答", "Normal Response");
+    trl::register_en("不符:应答状态码非 0；规约仅说明 0 为正常应答",
+                     "Nonzero response status; the spec only identifies 0 as a normal response");
     trl::register_en("不符:高 4 位保留应为 0(0x%1)", "Mismatch: upper 4 reserved bits should be 0 (0x%1)");
     trl::register_en("%1 - 非法:报文条数 %1 大于实际 %2 [FAIL]", "%1 - Illegal: message count %1 > actual %2 [FAIL]");
     trl::register_en("非法:报文条数之外仍有 %1 B [FAIL] %2", "Illegal: %1 B remain after the declared messages [FAIL] %2");
