@@ -18,6 +18,7 @@
 #include "topo_input.h"              // make_topo_frame_input(帧 → 拓扑回放输入)
 
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -25,6 +26,10 @@
 #include <QMutexLocker>
 #include <QStandardPaths>
 #include <QUuid>
+#include <condition_variable>
+#include <deque>
+#include <mutex>
+#include <thread>
 #include <utility>
 #ifdef __linux__
 #include <malloc.h>  // malloc_trim:大解析后把空闲堆页归还系统
@@ -115,7 +120,19 @@ qint64 estimate_index_bytes(const FrameIndex& ix, int orig_tei_count) {
     return total;
 }
 
-/// @brief 条目 → 紧凑索引(标红判据在此算定,工具扫描不再碰字段树)
+/// @brief 字段树最高 severity(递归;空树为 0)
+quint8 tree_max_severity(const QVector<MsduFieldNode>& tree) {
+    quint8 best = 0;
+    for (const MsduFieldNode& node : tree) {
+        if (node.severity > best) best = node.severity;
+        const quint8 child = tree_max_severity(node.children);
+        if (child > best) best = child;
+    }
+    return best;
+}
+
+/// @brief 条目 → 紧凑索引(标红判据/最高 severity/MSDU 指纹哈希在此
+///        算定,analyze 与异常扫描只读索引,不再逐块解压字段树/body)
 FrameIndex make_frame_index(const PacketEntry& e) {
     FrameIndex ix;
     ix.epoch_ms = e.epoch_ms;
@@ -139,6 +156,16 @@ FrameIndex make_frame_index(const PacketEntry& e) {
     ix.bc_flag = e.mpdu.bc_flag;
     ix.re_send_flag = e.mpdu.re_send_flag;
     ix.msdu_summary_present = e.accepted && !e.msdu.summary.isEmpty();
+    ix.max_severity = qMax(tree_max_severity(e.msdu.tree),
+                           tree_max_severity(e.beacon.tree));
+    if (e.accepted && e.msdu.present && !e.msdu_body.isEmpty()) {
+        const QByteArray digest = QCryptographicHash::hash(
+            e.msdu_body, QCryptographicHash::Sha1);
+        quint64 h = 0;
+        for (int i = 0; i < 8; ++i)
+            h = (h << 8) | quint8(digest.at(i));
+        ix.msdu_fingerprint_hash = h ? h : 1;  // 0 保留为"无指纹"
+    }
     ix.summary = frame_summary_of(e);
     ix.search_text = e.search_text;
     return ix;
@@ -396,6 +423,161 @@ bool process_alive(qint64 pid) {
 #endif
 }
 
+/// @brief 溢出写线程流水线:解析线程攒满一块投递,写线程独占做
+///        encode_block 压缩+定位写,解析与压缩并行(打开耗时不再
+///        串行叠加压缩)。有界队列背压:队列满时投递阻塞,内存中
+///        至多 kQueueBlocks 块待写条目。首块时建文件(0600/
+///        delete-on-close),配额判定在写前;任一步失败置 error,
+///        后续投递立即失败,finish() 返回首个错误供 open 报错
+///        (不返回部分结果)。结果字段(spill_path/fd/handle/blocks/
+///        spill_bytes)只由写线程写,调用方 finish() join 后读取,
+///        无数据竞争。析构兜底 join:stop 路径经解析线程 join 本
+///        线程,不会 detach 泄漏。
+struct SpillWriter {
+    struct BlockInfo {
+        qint64 offset = 0;
+        qint64 length = 0;
+        int frame_count = 0;
+    };
+    static constexpr size_t kQueueBlocks = 4;  ///< 待写块队列上限(背压)
+
+    SpillWriter(QString dir, qint64 max_spill_bytes)
+        : dir_(std::move(dir)), max_spill_bytes_(max_spill_bytes) {}
+    ~SpillWriter() { finish(); }
+    SpillWriter(const SpillWriter&) = delete;
+    SpillWriter& operator=(const SpillWriter&) = delete;
+
+    /// @brief 投递一块(移动语义);队列满阻塞等待(背压)。
+    /// @param last_frame_index 块末帧序号(错误定位用)
+    /// @return 已入队 true;写线程已出错 false(错误见 finish())
+    bool submit(QVector<PacketEntry>&& block, int last_frame_index) {
+        {
+            std::unique_lock<std::mutex> lock(mutex_);
+            not_full_.wait(lock, [&] {
+                return queue_.size() < kQueueBlocks || failed_.load()
+                    || closed_;
+            });
+            if (failed_.load() || closed_) return false;
+            queue_.push_back(
+                Item{std::move(block), last_frame_index});
+            if (!started_) {
+                started_ = true;
+                thread_ = std::thread([this] { run(); });
+            }
+        }
+        not_empty_.notify_one();
+        return true;
+    }
+
+    /// @brief 关闭队列并 join 写线程(幂等);返回首个写错误(无则空)
+    QString finish() {
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            closed_ = true;
+        }
+        not_empty_.notify_all();
+        not_full_.notify_all();
+        if (thread_.joinable()) thread_.join();
+        return error_;
+    }
+
+    // 以下结果字段 finish() 后读取(写线程已 join)
+    QString spill_path;
+    int spill_fd = -1;
+    void* spill_handle = nullptr;
+    QVector<BlockInfo> blocks;
+    qint64 spill_bytes = 0;
+
+private:
+    struct Item {
+        QVector<PacketEntry> entries;
+        int last_frame_index = 0;
+    };
+
+    void run() {
+        while (true) {
+            Item item;
+            {
+                std::unique_lock<std::mutex> lock(mutex_);
+                not_empty_.wait(lock, [&] {
+                    return !queue_.empty() || closed_;
+                });
+                if (queue_.empty()) return;  // closed 且排空
+                item = std::move(queue_.front());
+                queue_.pop_front();
+            }
+            not_full_.notify_one();
+            if (failed_.load()) continue;  // 已出错:只排空队列
+            write_block(item);
+            if (failed_.load()) not_full_.notify_all();
+        }
+    }
+
+    void set_error(QString message) {
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (error_.isEmpty()) error_ = std::move(message);
+        }
+        failed_.store(true);
+    }
+
+    void write_block(const Item& item) {
+        const QByteArray blob = pser::encode_block(item.entries);
+        if (blob.isEmpty()) {
+            set_error(QStringLiteral("spill encode failed at frame %1")
+                         .arg(item.last_frame_index));
+            return;
+        }
+        if (max_spill_bytes_ > 0
+            && spill_bytes + blob.size() > max_spill_bytes_) {
+            set_error(QStringLiteral(
+                "capture exceeds the spill quota: spilled %1 bytes "
+                "plus next block %2 over the %3 byte limit "
+                "(max_spill_bytes) at frame %4; raise max_spill_bytes "
+                "in the server config or set spill_to_disk=false to "
+                "keep captures in memory")
+                .arg(spill_bytes).arg(blob.size())
+                .arg(max_spill_bytes_).arg(item.last_frame_index));
+            return;
+        }
+        if (spill_path.isEmpty()) {
+            if (dir_.isEmpty()) {
+                set_error(QStringLiteral(
+                    "spill_to_disk is enabled but no spill directory "
+                    "is configured (spill_dir)"));
+                return;
+            }
+            QString create_error;
+            if (!spill_create(dir_, spill_path, spill_fd, spill_handle,
+                              create_error)) {
+                set_error(create_error);
+                return;
+            }
+        }
+        if (!spill_write_at(spill_fd, spill_handle, spill_bytes, blob)) {
+            set_error(QStringLiteral(
+                "spill write failed at frame %1 (disk full?)")
+                .arg(item.last_frame_index));
+            return;
+        }
+        blocks.append(BlockInfo{spill_bytes, blob.size(),
+                                int(item.entries.size())});
+        spill_bytes += blob.size();
+    }
+
+    QString dir_;
+    qint64 max_spill_bytes_ = 0;
+    std::thread thread_;
+    std::mutex mutex_;
+    std::condition_variable not_empty_;
+    std::condition_variable not_full_;
+    std::deque<Item> queue_;
+    bool started_ = false;
+    bool closed_ = false;
+    QString error_;  ///< 首个写错误(set_error 锁内写,finish 后读)
+    std::atomic<bool> failed_{false};  ///< 已出错标志(投递/排空快速判定)
+};
+
 }  // namespace
 
 bool CaptureMemoryBudget::try_reserve(qint64 delta) {
@@ -619,59 +801,19 @@ std::shared_ptr<const ParsedCapture> parse_capture_file(
     QVector<PacketEntry> block_buf;  // 落盘待刷块(至多 256 帧)
     if (limits.spill_to_disk) block_buf.reserve(ParsedCapture::kSpillBlockFrames);
 
-    // 刷一块到溢出文件:首刷时建文件(0600/delete-on-close),配额
-    // 判定在写前,超限/写失败置 limit_error 中止解析(打开报错,
-    // 不返回部分结果;已写文件随 capture 析构删除)
+    // 落盘流水线:攒满一块投递写线程(压缩+写入并行于解析,有界
+    // 队列背压);写错误经 finish() 传播到 open 结果。关落盘不建线程。
+    std::unique_ptr<SpillWriter> writer;
+    if (limits.spill_to_disk)
+        writer = std::make_unique<SpillWriter>(limits.spill_dir,
+                                               limits.max_spill_bytes);
     auto flush_block = [&]() {
         if (block_buf.isEmpty() || !limit_error.isEmpty()) return;
-        const QByteArray blob = pser::encode_block(block_buf);
-        if (blob.isEmpty()) {
-            limit_error = QStringLiteral(
-                "spill encode failed at frame %1").arg(index_counter);
-            return;
-        }
-        if (limits.max_spill_bytes > 0
-            && capture->spill_bytes + blob.size() > limits.max_spill_bytes) {
-            limit_error = QStringLiteral(
-                "capture exceeds the spill quota: spilled %1 bytes "
-                "plus next block %2 over the %3 byte limit "
-                "(max_spill_bytes) at frame %4; raise max_spill_bytes "
-                "in the server config or set spill_to_disk=false to "
-                "keep captures in memory")
-                .arg(capture->spill_bytes).arg(blob.size())
-                .arg(limits.max_spill_bytes).arg(index_counter);
-            return;
-        }
-        if (capture->spill_path.isEmpty()) {
-            if (limits.spill_dir.isEmpty()) {
-                limit_error = QStringLiteral(
-                    "spill_to_disk is enabled but no spill directory "
-                    "is configured (spill_dir)");
-                return;
-            }
-            QString create_error;
-            if (!spill_create(limits.spill_dir, capture->spill_path,
-                              capture->spill_fd, capture->spill_handle,
-                              create_error)) {
-                limit_error = create_error;
-                return;
-            }
-            capture->spilled = true;
-        }
-        if (!spill_write_at(capture->spill_fd, capture->spill_handle,
-                            capture->spill_bytes, blob)) {
-            limit_error = QStringLiteral(
-                "spill write failed at frame %1 (disk full?)")
-                .arg(index_counter);
-            return;
-        }
-        ParsedCapture::SpillBlock block;
-        block.offset = capture->spill_bytes;
-        block.length = blob.size();
-        block.frame_count = int(block_buf.size());
-        capture->blocks.append(block);
-        capture->spill_bytes += blob.size();
-        block_buf.clear();
+        QVector<PacketEntry> block;
+        block.swap(block_buf);
+        block_buf.reserve(ParsedCapture::kSpillBlockFrames);
+        if (!writer->submit(std::move(block), index_counter))
+            limit_error = writer->finish();  // 写线程首个错误,中止解析
     };
 
     ReaderWorker reader;
@@ -789,6 +931,26 @@ std::shared_ptr<const ParsedCapture> parse_capture_file(
     cfg.file_path = canonical_path;
     reader.start_reading(cfg);   // 同步读完整个文件后返回
     if (limit_error.isEmpty()) flush_block();  // 末块(不足 256 帧)
+    if (writer) {
+        // join 写线程(排空队列)后才读结果字段并转交抓包;写错误
+        // 传播为 open 失败,已写文件随 capture 析构删除
+        const QString write_error = writer->finish();
+        if (limit_error.isEmpty() && !write_error.isEmpty())
+            limit_error = write_error;
+        capture->spill_path = writer->spill_path;
+        capture->spill_fd = writer->spill_fd;
+        capture->spill_handle = writer->spill_handle;
+        capture->spill_bytes = writer->spill_bytes;
+        capture->spilled = !writer->blocks.isEmpty();
+        for (const SpillWriter::BlockInfo& b : writer->blocks) {
+            ParsedCapture::SpillBlock block;
+            block.offset = b.offset;
+            block.length = b.length;
+            block.frame_count = b.frame_count;
+            capture->blocks.append(block);
+        }
+        writer.reset();
+    }
 
     if (!limit_error.isEmpty()) {
         error = limit_error;

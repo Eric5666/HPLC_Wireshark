@@ -318,17 +318,36 @@ QSet<int> retransmission_indices(const ParsedCapture& capture,
     return out;
 }
 
-/// @brief MSDU 指纹:body 哈希 + 原始源/目的 TEI + 序号(跨跳不变部分)。
-///        简头/无 MSDU 返回空。局限:同内容周期报文会同指纹,靠时间窗与
-///        跳数递减辅助判读,结果中明示。
-QString msdu_fingerprint(const PacketEntry& e) {
-    if (!e.accepted || !e.msdu.present || e.msdu_body.isEmpty())
-        return QString();
-    const QByteArray hash = QCryptographicHash::hash(
-        e.msdu_body, QCryptographicHash::Sha1).toHex().left(16);
-    return QStringLiteral("%1|%2|%3|%4")
-        .arg(QString::fromLatin1(hash)).arg(e.msdu.msdu_src_tei)
-        .arg(e.msdu.msdu_dst_tei).arg(e.msdu.msdu_seq);
+/// @brief MSDU 指纹分组键:body 哈希(索引预存)+ 原始源/目的 TEI +
+///        序号(跨跳不变部分),全读 FrameIndex,不解压溢出块。
+///        局限:同内容周期报文会同指纹,靠拆段条件辅助判读,结果中明示。
+struct FingerprintKey {
+    quint64 hash = 0;
+    qint32 src_tei = -1;
+    qint32 dst_tei = -1;
+    quint16 seq = 0;
+    bool operator==(const FingerprintKey& o) const {
+        return hash == o.hash && src_tei == o.src_tei
+            && dst_tei == o.dst_tei && seq == o.seq;
+    }
+    bool operator!=(const FingerprintKey& o) const { return !(*this == o); }
+    bool operator<(const FingerprintKey& o) const {
+        if (hash != o.hash) return hash < o.hash;
+        if (src_tei != o.src_tei) return src_tei < o.src_tei;
+        if (dst_tei != o.dst_tei) return dst_tei < o.dst_tei;
+        return seq < o.seq;
+    }
+};
+inline size_t qHash(const FingerprintKey& k, size_t seed = 0) {
+    quint64 h = k.hash + 0x9e3779b97f4a7c15ULL + seed;
+    h ^= (quint64(quint32(k.src_tei)) << 32 | quint32(k.dst_tei))
+        + 0x9e3779b97f4a7c15ULL + (h << 6) + (h >> 2);
+    h ^= quint64(k.seq) + 0x9e3779b97f4a7c15ULL + (h << 6) + (h >> 2);
+    return size_t(h);
+}
+FingerprintKey fingerprint_of(const FrameIndex& ix) {
+    return FingerprintKey{ix.msdu_fingerprint_hash, ix.msdu_src_tei,
+                          ix.msdu_dst_tei, ix.msdu_seq};
 }
 
 /// @brief 路径一跳的轻量记录(指纹分组时从条目摘出,余下字段查索引)
@@ -2072,49 +2091,51 @@ QJsonObject McpServer::tool_list_anomalies(const McpSession& session,
     const ParsedCapture& capture = *session.capture;
     QJsonArray rows;
     int total = 0;
-    // severity 扫描须看字段树:落盘时逐块顺序解码(for_each_entry),
-    // 标红/摘要/时刻读索引,不重算判据
-    const bool scanned = capture.for_each_entry(
-        [&](const PacketEntry& e) {
-            const FrameIndex& ix = capture.index[e.index - 1];
-            QString severe_name, severe_value;
-            int severe_level = 0;
-            const bool severe
-                = first_severe_node(e.msdu.tree, severe_name, severe_value,
-                                    severe_level)
-                  || first_severe_node(e.beacon.tree, severe_name,
-                                       severe_value, severe_level);
-            if (ix.accepted && !ix.red && !severe) return true;
-            if (total >= offset && rows.size() < limit) {
-                QJsonArray kinds;
-                if (!ix.accepted) kinds.append(QStringLiteral("rejected"));
-                if (ix.red) kinds.append(QStringLiteral("red"));
-                if (severe) kinds.append(QStringLiteral("severity"));
-                QJsonObject row;
-                row[QStringLiteral("index")] = e.index;
-                row[QStringLiteral("kind")] = kinds.first().toString();
-                row[QStringLiteral("kinds")] = kinds;
-                row[QStringLiteral("detail")]
-                    = !ix.accepted ? ix.summary
-                      : severe ? QStringLiteral("%1: %2 (severity %3)")
-                                     .arg(severe_name, severe_value)
-                                     .arg(severe_level)
-                               : ix.summary;
-                row[QStringLiteral("summary")] = ix.summary;
-                row[QStringLiteral("accepted")] = ix.accepted;
-                row[QStringLiteral("red")] = ix.red;
-                row[QStringLiteral("epoch_ms")] = double(ix.epoch_ms);
-                row[QStringLiteral("protocol")]
-                    = protocol_name_of(ix.protocol);
-                rows.append(row);
+    // 异常判定全读索引(max_severity 解析期预存),不解压溢出块;
+    // 仅返回页内需 severity 详情(首个节点名/值)的行按帧取条目,
+    // 至多 limit 帧走块 LRU 随机读
+    for (int i = 0; i < capture.index.size(); ++i) {
+        const FrameIndex& ix = capture.index[i];
+        const bool severe = ix.max_severity >= 2;
+        if (ix.accepted && !ix.red && !severe) continue;
+        if (total >= offset && rows.size() < limit) {
+            QString detail = ix.summary;
+            if (ix.accepted && severe) {
+                PacketEntry e;
+                QString severe_name, severe_value;
+                int severe_level = 0;
+                if (!capture.entry_at(i, e)
+                    || !(first_severe_node(e.msdu.tree, severe_name,
+                                           severe_value, severe_level)
+                         || first_severe_node(e.beacon.tree, severe_name,
+                                              severe_value,
+                                              severe_level))) {
+                    error = QStringLiteral(
+                        "anomaly scan could not read back spill storage");
+                    return QJsonObject();
+                }
+                detail = QStringLiteral("%1: %2 (severity %3)")
+                             .arg(severe_name, severe_value)
+                             .arg(severe_level);
             }
-            ++total;
-            return true;
-        });
-    if (!scanned) {
-        error = QStringLiteral(
-            "anomaly scan could not read back spill storage");
-        return QJsonObject();
+            QJsonArray kinds;
+            if (!ix.accepted) kinds.append(QStringLiteral("rejected"));
+            if (ix.red) kinds.append(QStringLiteral("red"));
+            if (severe) kinds.append(QStringLiteral("severity"));
+            QJsonObject row;
+            row[QStringLiteral("index")] = i + 1;
+            row[QStringLiteral("kind")] = kinds.first().toString();
+            row[QStringLiteral("kinds")] = kinds;
+            row[QStringLiteral("detail")] = detail;
+            row[QStringLiteral("summary")] = ix.summary;
+            row[QStringLiteral("accepted")] = ix.accepted;
+            row[QStringLiteral("red")] = ix.red;
+            row[QStringLiteral("epoch_ms")] = double(ix.epoch_ms);
+            row[QStringLiteral("protocol")]
+                = protocol_name_of(ix.protocol);
+            rows.append(row);
+        }
+        ++total;
     }
     QJsonObject out;
     out[QStringLiteral("total")] = total;
@@ -2430,25 +2451,17 @@ QJsonObject McpServer::tool_analyze_capture(const McpSession& session,
         constexpr qint64 kTraceGapSplitMs = 30000;
         constexpr qint64 kTraceMaxDurationMs = 5000;
         constexpr int kMaxHopsPerTrace = 64;
-        // 指纹须读 MSDU body:落盘时逐块顺序解码摘轻量跳记录,
-        // 不持有条目指针(块解码后即释放)
-        QHash<QString, QVector<HopRef>> by_fp;
-        const bool scanned = capture.for_each_entry(
-            [&](const PacketEntry& e) {
-                const QString fp = msdu_fingerprint(e);
-                if (!fp.isEmpty())
-                    by_fp[fp].append(HopRef{e.index, e.epoch_ms,
-                                            e.mpdu.src_tei,
-                                            e.msdu.route_hops_left});
-                return true;
-            });
-        if (!scanned) {
-            error = QStringLiteral(
-                "path analysis could not read back spill storage");
-            return QJsonObject();
+        // 指纹分组全读索引(哈希/TEI/序号解析期预存),不解压溢出块
+        QHash<FingerprintKey, QVector<HopRef>> by_fp;
+        for (int i = 0; i < capture.index.size(); ++i) {
+            const FrameIndex& ix = capture.index[i];
+            if (ix.msdu_fingerprint_hash == 0) continue;
+            by_fp[fingerprint_of(ix)].append(
+                HopRef{i + 1, ix.epoch_ms, ix.src_tei,
+                       ix.route_hops_left});
         }
         struct Trace {
-            QString fp;
+            FingerprintKey fp;
             QVector<HopRef> hops;
         };
         QVector<Trace> traces_all;
@@ -2569,15 +2582,9 @@ QJsonObject McpServer::tool_analyze_capture(const McpSession& session,
                             .arg(frame_total);
                 return QJsonObject();
             }
-            PacketEntry e;
-            if (!capture.entry_at(index - 1, e)) {
-                error = QStringLiteral(
-                    "frame %1 could not be read back from spill storage")
-                            .arg(index);
-                return QJsonObject();
-            }
-            const QString fp = msdu_fingerprint(e);
-            if (fp.isEmpty()) {
+            const FrameIndex& target_ix = capture.index[index - 1];
+            const FingerprintKey fp = fingerprint_of(target_ix);
+            if (fp.hash == 0) {
                 error = QStringLiteral(
                     "frame %1 carries no complete MSDU to trace").arg(index);
                 return QJsonObject();

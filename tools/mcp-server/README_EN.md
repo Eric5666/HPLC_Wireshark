@@ -53,8 +53,13 @@ served by the tool itself (`/admin`); the main program opens that page.
 - Spill-to-disk storage (on by default): with `spill_to_disk` true,
   parsing streams and memory keeps only a compact frame index
   (about 100 B per frame plus search text/summary); heavy data
-  (field trees, raw bytes) is compressed in blocks of 256 frames
-  into a temporary spill file, and tools scan the index or read
+  (field trees, raw bytes) is handed in blocks of 256 frames to a
+  dedicated writer thread (bounded queue with backpressure) that
+  compresses and writes the temporary spill file in parallel with
+  parsing; a write error fails the open. The index pre-stores each
+  frame's maximum severity and MSDU fingerprint hash, so analysis
+  and anomaly scans read only the index without decompressing
+  blocks; tools scan the index or read
   blocks on demand (32-block LRU decode cache). All eleven tools
   return the same output as the all-memory mode (`open_capture` /
   `capture_summary` additionally report `spill_bytes`, and

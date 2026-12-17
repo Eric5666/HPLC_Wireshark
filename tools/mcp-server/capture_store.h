@@ -7,8 +7,10 @@
 ///          (refcount),文件变更后不命中旧缓存。
 ///          落盘模式(spill_to_disk,默认开):解析流式进行,内存只留
 ///          紧凑帧索引(约 100 B/帧 + 搜索文本/摘要),重数据(字段树/
-///          原始字节/拓扑事件)每 256 帧一块经 pser::encode_block
-///          压缩后追加写入临时溢出文件,块偏移表驻内存;工具按索引
+///          原始字节/拓扑事件)每 256 帧一块投递独立写线程(有界
+///          队列背压),写线程经 pser::encode_block 压缩后追加写入
+///          临时溢出文件,与解析并行;写错误传播到 open 结果,解析
+///          结束 join 写线程。块偏移表驻内存;工具按索引
 ///          扫描或按块随机读(32 块 LRU 解码缓存)。溢出文件生命周期
 ///          绑定共享抓包对象,最后一个句柄释放时删除。
 ///          关落盘时为旧全内存路径(条目全驻内存)。
@@ -44,8 +46,9 @@ struct CaptureMemoryBudget {
 
 /// @brief 紧凑帧索引条目(落盘模式下唯一常驻的逐帧数据)
 /// @details 字段选取以覆盖工具的索引扫描为准:摘要/过滤/统计/冲突/
-///          重传/广播周期均可只读索引完成;字段树、异常 severity
-///          扫描、路径指纹走块读。summary 为帧行摘要口径(拒收行=
+///          重传/广播周期/异常 severity 判定/路径指纹分组均可只读
+///          索引完成,不解压溢出块;只有字段树与异常详情(首个
+///          severity 节点名/值,仅返回页内行)走块读。summary 为帧行摘要口径(拒收行=
 ///          拒收原因,其余=MSDU/信标摘要或帧型名);msdu_summary_present
 ///          标记 summary 是否即 MSDU 摘要(重传键须用 MSDU 摘要原文,
 ///          为假时 MSDU 摘要为空串)。
@@ -64,6 +67,7 @@ struct FrameIndex {
     quint8 protocol = 0;            ///< PacketEntry::protocol 原值
     quint8 ack_rx_res = 0;
     quint8 route_hops_left = 0xFF;
+    quint8 max_severity = 0;        ///< MSDU+信标字段树最高 severity(解析期算定)
     bool accepted = false;
     bool red = false;               ///< frame_crc_red 判据(解析期算定)
     bool is_rf = false;
@@ -71,6 +75,11 @@ struct FrameIndex {
     bool bc_flag = false;
     bool re_send_flag = false;
     bool msdu_summary_present = false;
+    /// @brief MSDU body 指纹哈希(SHA1 前 8 字节,解析期算定;0=无完整
+    ///        MSDU 不可追踪)。路径分组键=本哈希+原始源/目的 TEI+序号,
+    ///        与旧版逐帧读 body 算 SHA1 的分组口径一致(截断碰撞概率
+    ///        可忽略,且同组还须 TEI/序号全合)。
+    quint64 msdu_fingerprint_hash = 0;
     QString summary;                ///< 帧行摘要(拒收行=原因)
     QString search_text;            ///< 显示过滤子串匹配文本
 };
