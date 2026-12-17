@@ -641,35 +641,111 @@ void McpServer::on_ready_read(QTcpSocket* socket) {
         QByteArray body;
         int consumed = 0;
         if (chunked) {
+            // chunked 严格解析(RFC 9112 §7.1):chunk-size 为纯十六进制,
+            // 可带 chunk extension(分号后参数,忽略但须无控制字符);
+            // 每块数据后两字节必须恰为 CRLF;0 块后 trailer 逐行校验
+            // 并以空行结束,consumed 精确落在 trailer 之后(keep-alive
+            // 下一请求不错位)。任一畸形一律 400 断开,不静默跳过。
             int pos = body_start;
             bool complete = false;
+            auto has_control = [](const QByteArray& s) {
+                return std::any_of(s.begin(), s.end(), [](char ch) {
+                    const unsigned char c = static_cast<unsigned char>(ch);
+                    return (c < 0x20 && c != '\t') || c == 0x7f;
+                });
+            };
             while (true) {
                 const int line_end = conn.buffer.indexOf("\r\n", pos);
-                if (line_end < 0) break;
-                bool ok = false;
-                const int chunk_size = conn.buffer.mid(pos, line_end - pos)
-                                           .trimmed().toInt(&ok, 16);
-                if (!ok || chunk_size < 0) { socket->abort(); return; }
-                if (chunk_size == 0) {
-                    // 尾部 trailer 以空行结束
-                    const int tail_end = conn.buffer.indexOf("\r\n\r\n", pos);
-                    if (tail_end < 0) {
-                        if (conn.buffer.size() - pos > kMaxHeaderBytes)
-                            socket->abort();
-                        break;
+                if (line_end < 0) {
+                    if (conn.buffer.size() - pos > kMaxHeaderBytes) {
+                        reject400();
+                        return;
                     }
-                    consumed = tail_end + 4;
-                    complete = true;
                     break;
                 }
-                if (conn.buffer.size() < line_end + 2 + chunk_size + 2) break;
-                body += conn.buffer.mid(line_end + 2, chunk_size);
+                const QByteArray size_line =
+                    conn.buffer.mid(pos, line_end - pos);
+                const QList<QByteArray> parts = size_line.split(';');
+                const QByteArray size_text = parts.value(0).trimmed();
+                const bool all_hex = !size_text.isEmpty()
+                    && std::all_of(size_text.begin(), size_text.end(),
+                                   [](char ch) {
+                                       return (ch >= '0' && ch <= '9')
+                                           || (ch >= 'a' && ch <= 'f')
+                                           || (ch >= 'A' && ch <= 'F');
+                                   });
+                bool ext_ok = true;
+                for (int i = 1; i < parts.size(); ++i) {
+                    // chunk extension:name 或 name=value,不能为空
+                    if (parts[i].trimmed().isEmpty()
+                        || has_control(parts[i]))
+                        ext_ok = false;
+                }
+                bool ok = false;
+                const qint64 chunk_size =
+                    all_hex ? size_text.toLongLong(&ok, 16) : 0;
+                if (!all_hex || !ext_ok || !ok || chunk_size < 0) {
+                    reject400();
+                    return;
+                }
+                if (chunk_size == 0) {
+                    // trailer:逐行 name: value,以空行结束
+                    int tpos = line_end + 2;
+                    while (true) {
+                        const int tend = conn.buffer.indexOf("\r\n", tpos);
+                        if (tend < 0) {
+                            if (conn.buffer.size() - pos
+                                    > kMaxHeaderBytes) {
+                                reject400();
+                                return;
+                            }
+                            break;
+                        }
+                        if (tend == tpos) {   // 空行:trailer 结束
+                            consumed = tend + 2;
+                            complete = true;
+                            break;
+                        }
+                        const QByteArray tline =
+                            conn.buffer.mid(tpos, tend - tpos);
+                        const int colon = tline.indexOf(':');
+                        const QByteArray tname =
+                            colon > 0 ? tline.left(colon).trimmed()
+                                      : QByteArray();
+                        if (colon <= 0 || tname.isEmpty()
+                            || tname.contains(' ') || tname.contains('\t')
+                            || has_control(tline)) {
+                            reject400();
+                            return;
+                        }
+                        tpos = tend + 2;
+                        if (tpos - pos > kMaxHeaderBytes) {
+                            reject400();
+                            return;
+                        }
+                    }
+                    break;
+                }
+                if (chunk_size > kMaxBodyBytes) {
+                    send_response(socket, 413, QByteArray());
+                    socket->disconnectFromHost();
+                    return;
+                }
+                const int data_start = line_end + 2;
+                const int data_end = data_start + int(chunk_size);
+                if (conn.buffer.size() < data_end + 2) break;
+                if (conn.buffer[data_end] != '\r'
+                    || conn.buffer[data_end + 1] != '\n') {
+                    reject400();
+                    return;
+                }
+                body += conn.buffer.mid(data_start, int(chunk_size));
                 if (body.size() > kMaxBodyBytes) {
                     send_response(socket, 413, QByteArray());
                     socket->disconnectFromHost();
                     return;
                 }
-                pos = line_end + 2 + chunk_size + 2;
+                pos = data_end + 2;
             }
             if (!complete) return;   // 等更多数据
         } else {

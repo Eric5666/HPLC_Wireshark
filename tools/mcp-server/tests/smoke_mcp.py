@@ -15,6 +15,7 @@ repository containing this script.
 """
 import json
 import os
+import re
 import socket
 import subprocess
 import threading
@@ -485,6 +486,48 @@ def main():
             19477, base + b"Transfer-Encoding: gzip\r\n\r\n" + body) == 400)
         check("negative Content-Length 400", raw_http_status(
             19477, base + b"Content-Length: -1\r\n\r\n") == 400)
+
+        # Chunked strictness: extension ok, bad CRLF/size rejected,
+        # trailer consumed exactly so keep-alive next request parses
+        init_body = json.dumps(
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+             "params": {"protocolVersion": "2025-06-18",
+                        "capabilities": {},
+                        "clientInfo": {"name": "smoke", "version": "1"}}}
+        ).encode()
+        half = len(init_body) // 2
+        chunked_req = (
+            base + b"Transfer-Encoding: chunked\r\n\r\n"
+            + b"%x;foo=bar\r\n" % half + init_body[:half] + b"\r\n"
+            + b"%x\r\n" % (len(init_body) - half) + init_body[half:]
+            + b"\r\n0\r\nX-Trailer: done\r\n\r\n"
+            + b"GET /mcp HTTP/1.1\r\nHost: 127.0.0.1:19477\r\n\r\n")
+        with socket.create_connection(("127.0.0.1", 19477),
+                                      timeout=10) as s:
+            s.sendall(chunked_req)
+            data = b""
+            s.settimeout(5)
+            try:
+                while data.count(b"HTTP/1.1 ") < 2:
+                    part = s.recv(4096)
+                    if not part:
+                        break
+                    data += part
+            except socket.timeout:
+                pass
+        # second status line may glue onto first body (no trailing CRLF)
+        statuses = re.findall(rb"HTTP/1\.1 (\d{3})", data)
+        check("chunk extension + trailer + keep-alive next request",
+              statuses[:2] == [b"200", b"405"], f"statuses={statuses}")
+        check("bad CRLF after chunk data 400", raw_http_status(
+            19477, base + b"Transfer-Encoding: chunked\r\n\r\n"
+            b"4\r\ntestXX0\r\n\r\n") == 400)
+        check("invalid chunk size 400", raw_http_status(
+            19477, base + b"Transfer-Encoding: chunked\r\n\r\n"
+            b"zz\r\ntest\r\n0\r\n\r\n") == 400)
+        check("malformed trailer 400", raw_http_status(
+            19477, base + b"Transfer-Encoding: chunked\r\n\r\n"
+            b"0\r\nnot-a-header\r\n\r\n") == 400)
 
         # Admin write Origin/Host validation (CSRF defense in depth)
         adm3 = Admin(19477)
