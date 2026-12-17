@@ -75,7 +75,21 @@ private:
 
     /// @brief JSON-RPC 分发;返回 true 表示已同步应答,false 表示异步待应答
     bool dispatch_rpc(Connection& conn, const QJsonObject& req,
-                      const QString& session_header);
+                      const QString& session_header,
+                      const QHash<QString, QString>& headers);
+    /// @brief 共用登录校验(login 工具与请求头自动登录同一口径):
+    ///        限流、黑白名单、常数时间哈希比对;成功绑定用户到句柄。
+    ///        via 仅入审计日志(tool/header),密码永不入日志。
+    bool authenticate(McpSession& session, const QString& username,
+                      const QString& password, const QString& via,
+                      QString& error, int& http_status);
+    /// @brief 请求头自动登录(magpie 统一入口):Authorization Bearer 或
+    ///        X-Hplc-Password 带连接密码、X-Hplc-User 带用户名(缺省
+    ///        magpie)。无密码头返回 true 不动作;有头但校验失败已应答
+    ///        401/429 并返回 false。仅 TLS 或回环对端接受请求头密码。
+    bool try_header_auth(Connection& conn, McpSession& session,
+                         const QHash<QString, QString>& headers,
+                         const QJsonValue& id);
     QJsonObject rpc_error(const QJsonValue& id, int code, const QString& message);
     QJsonObject rpc_result(const QJsonValue& id, const QJsonObject& result);
     /// @brief 工具结果封装:structuredContent + 文本内容(同内容 JSON 串)

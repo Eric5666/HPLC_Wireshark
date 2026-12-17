@@ -42,10 +42,11 @@ def check(name, cond, detail=""):
 
 
 class Client:
-    def __init__(self, port):
+    def __init__(self, port, extra_headers=None):
         self.url = f"http://127.0.0.1:{port}/mcp"
         self.session = None
         self.next_id = 0
+        self.extra_headers = extra_headers or {}
 
     def raw(self, method, body=None, session="keep"):
         data = json.dumps(body).encode() if body is not None else None
@@ -55,6 +56,8 @@ class Client:
         sid = self.session if session == "keep" else session
         if sid:
             req.add_header("Mcp-Session-Id", sid)
+        for k, v in self.extra_headers.items():
+            req.add_header(k, v)
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:
                 payload = resp.read()
@@ -228,6 +231,35 @@ def main():
         check("login ok", result.get("isError") is False
               and out.get("username") == "alice", str(out))
 
+        # magpie unified entry: header auto-login, no login tool call
+        mag = Client(19477, {"Authorization": f"Bearer {PASSWORD}",
+                             "X-Hplc-User": "magpie-claude"})
+        status, doc = mag.initialize()
+        check("header auto-login initialize",
+              status == 200 and bool(mag.session)
+              and "magpie-claude" in doc.get("result", {}).get(
+                  "instructions", ""), f"status={status}")
+        _, result, out = mag.call("open_capture", {
+            "path": multi, "protocol": "NW_2026"})
+        check("header auto-login open without login call",
+              result.get("isError") is False
+              and out.get("frame_count") == 5, str(out))
+        _, result, out = mag.call("analyze_capture", {})
+        check("header auto-login analyze without login call",
+              result.get("isError") is False
+              and "statistics" in out, str(out)[:200])
+        mag2 = Client(19477, {"X-Hplc-Password": PASSWORD})
+        status, doc = mag2.initialize()
+        _, result, out = mag2.call("capture_summary")
+        check("X-Hplc-Password auto-login default user",
+              status == 200 and "magpie" in doc.get("result", {}).get(
+                  "instructions", ""), f"status={status}")
+        bad = Client(19477, {"Authorization": "Bearer wrong",
+                             "X-Hplc-User": "magpie-bad"})
+        status, _ = bad.initialize()
+        check("header wrong password 401 no session",
+              status == 401 and not bad.session, f"status={status}")
+
         _, result, out = alice.call("open_capture", {
             "path": multi, "protocol": "NW_2026"})
         frame_count = out.get("frame_count", 0)
@@ -387,7 +419,7 @@ def main():
         users = sorted(s2.get("username") for s2 in state.get("sessions", [])
                        if s2.get("logged_in"))
         check("admin lists sessions with user/ip/capture",
-              status == 200 and users == ["alice", "bob"]
+              status == 200 and users == ["alice", "bob", "magpie", "magpie-claude"]
               and all(s2.get("ip") and "capture_path" in s2
                       for s2 in state.get("sessions", [])),
               str(state)[:300])
@@ -566,6 +598,16 @@ def main():
                                             "password": PASSWORD})
             check(f"black/whitelist login {user} ok={expect_ok}",
                   (result.get("isError") is False) == expect_ok)
+        c = Client(19478, {"Authorization": f"Bearer {PASSWORD}",
+                           "X-Hplc-User": "mallory"})
+        status, _ = c.initialize()
+        check("blacklisted header login 401",
+              status == 401 and not c.session, f"status={status}")
+        c = Client(19478, {"Authorization": f"Bearer {PASSWORD}",
+                           "X-Hplc-User": "alice"})
+        status, _ = c.initialize()
+        check("whitelisted header login ok",
+              status == 200 and bool(c.session), f"status={status}")
     finally:
         proc.terminate()
         proc.wait(timeout=10)

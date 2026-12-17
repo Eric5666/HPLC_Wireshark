@@ -11,10 +11,20 @@ served by the tool itself (`/admin`); the main program opens that page.
   `initialize` issues `Mcp-Session-Id`; later requests must carry it.
   `DELETE /mcp` ends the session; `GET /mcp` returns 405 in v1
   (no server-initiated stream).
-- Login: call the `login` tool (username + shared connection password)
-  before any other tool. Each session is an isolated handle: opened
-  captures do not interfere across users, and concurrent calls are
-  independent. The same file+protocol parse result is shared via cache.
+- Login: two ways. (1) Call the `login` tool (username + shared
+  connection password) after connecting. (2) Header auto-login (magpie
+  unified entry, see below): `initialize` carries
+  `Authorization: Bearer <connection password>` (or
+  `X-Hplc-Password: <connection password>`) plus
+  `X-Hplc-User: <username>` (default `magpie`); the session starts
+  logged in, no `login` call needed. Both paths share the same checks:
+  rate limiting, black/whitelist, constant-time hash compare; a wrong
+  header password returns 401 and counts toward the rate limit. Header
+  passwords are accepted only over TLS or from a loopback peer, never
+  in plain text to external peers. Each session is an isolated handle:
+  opened captures do not interfere across users, and concurrent calls
+  are independent. The same file+protocol parse result is shared via
+  cache.
 - Black/whitelist: blacklist empty by default, whitelist off by default;
   entries are usernames or IPs (exact match), checked at login.
 - External exposure: non-loopback listening requires TLS (PEM cert+key),
@@ -32,6 +42,30 @@ served by the tool itself (`/admin`); the main program opens that page.
   (default 5 failures / 60 s).
 - All tools are read-only; frame references use 1-based index, matching
   the GUI row numbers.
+
+## magpie unified entry
+
+Distribute this service to every agent through magpie's Library/router:
+
+1. In magpie Library (Library -> MCP) add a URL server named
+   `hplc-wireshark`, URL `http://127.0.0.1:9477/mcp` (adjust to the
+   actual listen address).
+2. Add headers to the entry: `Authorization: Bearer <connection
+   password>` and `X-Hplc-User: <agent name>`. Use a distinct username
+   per agent (claude, codex, copilot) so the admin page, audit log and
+   black/whitelist can tell them apart. `X-Hplc-Password: <connection
+   password>` works instead of Authorization.
+3. Tick the agents that should get it; optionally turn on the MCP
+   router so each agent sees a single magpie entry (tool names get a
+   server prefix, some agents use on-demand tool lookup). After
+   restarting the agents they connect already logged in and can call
+   tools directly, no password prompt to paste.
+
+Notes: the connection password lives in magpie's config; update the
+Library headers when you change it. With the router on, anyone holding
+the magpie gateway key can call every Library server; keep the key
+private. Non-loopback deployments need TLS; header passwords in plain
+text to external peers are refused.
 
 ## Tools
 
