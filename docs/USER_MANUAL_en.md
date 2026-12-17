@@ -602,7 +602,7 @@ and fields.
 
 ### 13.2 Login and Tools
 
-An agent must call `login` first (username + shared connection password);
+An agent logs in first (the `login` tool, or header auto-login, see 13.5);
 only then do other tools work. Each session is an isolated handle with its
 own open capture, and multiple users can call concurrently. Eleven tools:
 
@@ -642,6 +642,33 @@ Protocol documents are not bundled (neither extracts nor originals).
 `search_protocol_docs` only has content when you supply your own document
 directory (md files) via the `docs_dir` config setting; unconfigured or
 missing, it returns empty hits plus a note, not an error.
+
+### 13.5 magpie Unified Entry (Auto-Login)
+
+If you manage several agents with magpie, add this service to magpie's
+Library for unified distribution; agents connect already logged in, with
+no password prompt to paste per agent:
+
+1. In magpie Library (Library -> MCP) add a URL server named
+   `hplc-wireshark`, URL `http://127.0.0.1:9477/mcp` (adjust to the
+   actual listen address).
+2. Add headers: `X-Hplc-Password: <connection password>` and
+   `X-Hplc-User: <agent name>` (distinct username per agent for the
+   admin page and audit log). Use `X-Hplc-Password` in the Library
+   entry, not `Authorization: Bearer`: distributed through magpie,
+   Authorization breaks the Codex handshake (send failure), while
+   `X-Hplc-Password` passes on Claude, Codex and Copilot;
+   `Authorization: Bearer` is for direct clients only.
+3. Tick the agents that should get it; optionally turn on the MCP
+   router (one magpie entry per agent). Restart the agents and call
+   tools directly.
+
+Header login shares the `login` tool's checks (rate limiting,
+black/whitelist); a wrong password returns 401. Header passwords are
+accepted only over TLS or from loopback, never plain text externally.
+After changing the connection password, update the magpie Library
+headers too. With the router on, anyone holding the magpie gateway key
+can call every Library server; keep the key private.
 
 ## 14. Current Limitations
 

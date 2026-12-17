@@ -130,7 +130,7 @@ done
 echo "frame_wrap 分发件自检通过: 3 个"
 # 本软件使用说明书(中英文)md → pdf 附带
 mkdir -p release/docs
-# 协议文档不随包(用户定规):search_protocol_docs 仅检索用户自备 docs_dir
+# 协议文档不随包:search_protocol_docs 仅检索用户自备 docs_dir
 # MCP 运行期配置(含密码哈希)永不入包
 rm -f release/mcp_server.json
 bash scripts/md2pdf.sh docs/USER_MANUAL_zh-CN.md "release/docs/BPLC_STA_Monitor使用说明书.pdf"

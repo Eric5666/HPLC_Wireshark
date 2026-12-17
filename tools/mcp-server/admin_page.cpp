@@ -76,11 +76,14 @@ label{font-size:13px}
       <div class="card">
         <h2 id="t-conn-password"></h2>
         <div class="note" id="t-conn-password-hint"></div>
+        <div class="row"><input type="password" id="old-conn-password" autocomplete="current-password"></div>
         <div class="row"><input type="password" id="new-conn-password" autocomplete="new-password">
         <button id="btn-conn-password"></button><span id="conn-password-msg"></span></div>
       </div>
       <div class="card">
         <h2 id="t-admin-password"></h2>
+        <div class="note" id="t-admin-password-hint"></div>
+        <div class="row"><input type="password" id="old-admin-password" autocomplete="current-password"></div>
         <div class="row"><input type="password" id="new-admin-password" autocomplete="new-password">
         <button id="btn-admin-password"></button><span id="admin-password-msg"></span></div>
       </div>
@@ -98,8 +101,10 @@ const I18N = {
     blacklist:"Blacklist", whitelist:"Whitelist", whitelistOn:"Whitelist enabled",
     listHint:"One entry per line: username or IP address. Saving the blacklist disconnects matching sessions immediately.",
     save:"Save", connPassword:"Connection password",
-    connPasswordHint:"Takes effect for new logins; existing handles are unaffected.",
-    adminPassword:"Admin password", change:"Change",
+    connPasswordHint:"Existing MCP sessions are disconnected and must log in again with the new password.",
+    adminPassword:"Admin password",
+    adminPasswordHint:"Other admin sessions are signed out; this session stays.",
+    oldPassword:"Current password", newPassword:"New password", change:"Change",
     persisted:"Changes are written back to the config file.",
     notPersisted:"Warning: no config file known; changes are in-memory only and lost on restart.",
     saved:"Saved", failed:"Failed", loginFailed:"Login failed",
@@ -112,8 +117,10 @@ const I18N = {
     blacklist:"黑名单", whitelist:"白名单", whitelistOn:"启用白名单",
     listHint:"每行一条:用户名或 IP 地址。保存黑名单会立即断开命中的会话。",
     save:"保存", connPassword:"连接密码",
-    connPasswordHint:"对新登录生效,已登录句柄不受影响。",
-    adminPassword:"管理密码", change:"修改",
+    connPasswordHint:"现存 MCP 会话将全部断开,须以新密码重新登录。",
+    adminPassword:"管理密码",
+    adminPasswordHint:"其他管理会话将失效,当前会话保留。",
+    oldPassword:"当前密码", newPassword:"新密码", change:"修改",
     persisted:"改动会回写配置文件。",
     notPersisted:"注意:未指定配置文件,改动仅在内存中,重启后丢失。",
     saved:"已保存", failed:"失败", loginFailed:"登录失败",
@@ -145,6 +152,7 @@ function esc(s) {
 }
 function applyLang() {
   document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+  document.title = t("title");
   $("t-title").textContent = t("title");
   $("btn-lang").textContent = lang === "zh" ? "EN" : "中文";
   $("btn-logout").textContent = t("logout");
@@ -160,8 +168,13 @@ function applyLang() {
   $("btn-whitelist").textContent = t("save");
   $("t-conn-password").textContent = t("connPassword");
   $("t-conn-password-hint").textContent = t("connPasswordHint");
+  $("old-conn-password").placeholder = t("oldPassword");
+  $("new-conn-password").placeholder = t("newPassword");
   $("btn-conn-password").textContent = t("change");
   $("t-admin-password").textContent = t("adminPassword");
+  $("t-admin-password-hint").textContent = t("adminPasswordHint");
+  $("old-admin-password").placeholder = t("oldPassword");
+  $("new-admin-password").placeholder = t("newPassword");
   $("btn-admin-password").textContent = t("change");
   render();
 }
@@ -226,6 +239,7 @@ async function saveList(path, body, msgId) {
     : t("failed") + ": " + (r.data.error || r.status);
   el.className = r.status === 200 ? "ok" : "warn";
   refresh();
+  return r;
 }
 $("btn-lang").onclick = () => { lang = lang === "zh" ? "en" : "zh"; applyLang(); };
 $("btn-login").onclick = async () => {
@@ -247,12 +261,24 @@ $("btn-whitelist").onclick = () =>
   saveList("/admin/api/whitelist",
            {enabled: $("whitelist-enabled").checked, entries: lines("whitelist")},
            "whitelist-msg");
-$("btn-conn-password").onclick = () =>
-  saveList("/admin/api/password",
-           {new_password: $("new-conn-password").value}, "conn-password-msg");
-$("btn-admin-password").onclick = () =>
-  saveList("/admin/api/admin-password",
-           {new_password: $("new-admin-password").value}, "admin-password-msg");
+$("btn-conn-password").onclick = async () => {
+  const r = await saveList("/admin/api/password",
+      {old_password: $("old-conn-password").value,
+       new_password: $("new-conn-password").value}, "conn-password-msg");
+  if (r.status === 200) {
+    $("old-conn-password").value = "";
+    $("new-conn-password").value = "";
+  }
+};
+$("btn-admin-password").onclick = async () => {
+  const r = await saveList("/admin/api/admin-password",
+      {old_password: $("old-admin-password").value,
+       new_password: $("new-admin-password").value}, "admin-password-msg");
+  if (r.status === 200) {
+    $("old-admin-password").value = "";
+    $("new-admin-password").value = "";
+  }
+};
 applyLang();
 refresh();
 setInterval(() => { if (state) refresh(); }, 5000);

@@ -15,16 +15,20 @@
 #include <QCommandLineParser>
 #include <QCoreApplication>
 #include <QDir>
+#include <QFile>
 #include <cstdio>
 #include <csignal>
 #ifndef Q_OS_WIN
 #include <QSocketNotifier>
 #include <unistd.h>
+#else
+#include <qt_windows.h>
 #endif
 
 namespace {
-/// @brief 信号优雅退出:SIGTERM/SIGINT 经事件循环退出,
-///        使 McpServer 析构等待在途解析线程而非被默认动作直接杀死
+/// @brief 信号优雅退出:SIGTERM/SIGINT(Windows 另含控制台事件)经
+///        事件循环退出,使 McpServer 析构等待在途解析线程而非被
+///        默认动作直接杀死
 #ifndef Q_OS_WIN
 int g_signal_pipe[2] = {-1, -1};
 void on_signal(int) {
@@ -33,8 +37,78 @@ void on_signal(int) {
     (void)ignored;
 }
 #else
-void on_signal(int) { QCoreApplication::quit(); }
+void on_signal(int) {
+    // SIGBREAK/SIGTERM/SIGINT:投递到事件循环退出,不在信号上下文
+    // 直接做清理(清理在 exec 返回后由 server.stop() 完成)
+    QMetaObject::invokeMethod(QCoreApplication::instance(),
+                              &QCoreApplication::quit,
+                              Qt::QueuedConnection);
+}
+
+/// @brief CTRL_CLOSE 完成事件:main 在 server.stop() join 完在途
+///        解析后置位,控制台回调等它再返回
+HANDLE g_stop_done_event = nullptr;
+
+/// @brief Windows 控制台事件:主程序停止时向本进程组发 CTRL_BREAK,
+///        它对应 SIGBREAK 而非 SIGTERM/SIGINT,无此处理会被默认
+///        动作直接终止、在途解析线程来不及 join。本回调在系统
+///        新建的线程上运行,投递退出请求到事件循环并返回 TRUE
+///        阻止默认终止。CTRL_CLOSE 不同:回调一返回系统就终止
+///        进程(宽限约 5 秒),投递 quit 等不到 join,故在此阻塞
+///        等 main 置位完成事件(上限 4.5 秒,留余量给系统宽限)。
+///        注销/关机事件不拦截,交系统默认处理。
+BOOL WINAPI on_console_ctrl(DWORD event) {
+    if (event != CTRL_C_EVENT && event != CTRL_BREAK_EVENT
+        && event != CTRL_CLOSE_EVENT)
+        return FALSE;
+    QMetaObject::invokeMethod(QCoreApplication::instance(),
+                              &QCoreApplication::quit,
+                              Qt::QueuedConnection);
+    if (event == CTRL_CLOSE_EVENT && g_stop_done_event)
+        WaitForSingleObject(g_stop_done_event, 4500);
+    return TRUE;
+}
 #endif
+
+/// @brief 从环境变量取一次性管理票据(避免票据出现在进程命令行中)
+/// @details 优先 HPLC_MCP_ADMIN_TICKET_FILE 指向的票据文件(预期权限
+///          0600,读后即删,无论读成与否都尝试删除);文件缺失/为空时
+///          再看 HPLC_MCP_ADMIN_TICKET。两者皆无返回空串。
+QString admin_ticket_from_environment() {
+    const QString ticket_file =
+        qEnvironmentVariable("HPLC_MCP_ADMIN_TICKET_FILE");
+    if (!ticket_file.isEmpty()) {
+        QString ticket;
+        QFile f(ticket_file);
+        if (f.open(QIODevice::ReadOnly)) {
+#ifndef Q_OS_WIN
+            const QFileDevice::Permissions perms = f.permissions();
+            if (perms & (QFileDevice::ReadGroup | QFileDevice::WriteGroup
+                         | QFileDevice::ExeGroup | QFileDevice::ReadOther
+                         | QFileDevice::WriteOther | QFileDevice::ExeOther)) {
+                std::fprintf(stderr,
+                             "warning: admin ticket file %s is accessible "
+                             "by group/other (expected 0600)\n",
+                             qPrintable(ticket_file));
+            }
+#endif
+            ticket = QString::fromUtf8(f.readAll()).trimmed();
+            f.close();
+        } else {
+            std::fprintf(stderr, "warning: cannot read admin ticket file "
+                                 "%s: %s\n",
+                         qPrintable(ticket_file),
+                         qPrintable(f.errorString()));
+        }
+        if (!QFile::remove(ticket_file)) {
+            std::fprintf(stderr,
+                         "warning: cannot delete admin ticket file %s\n",
+                         qPrintable(ticket_file));
+        }
+        if (!ticket.isEmpty()) return ticket;
+    }
+    return qEnvironmentVariable("HPLC_MCP_ADMIN_TICKET").trimmed();
+}
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -67,14 +141,16 @@ int main(int argc, char* argv[]) {
         QStringLiteral("password"));
     const QCommandLineOption opt_hash_password(
         QStringLiteral("hash-password"),
-        QStringLiteral("Print SHA-256 hash of the given password and exit."),
+        QStringLiteral("Print salted PBKDF2-HMAC-SHA256 hash "
+                       "(pbkdf2-sha256$iterations$salt$hash) of the given "
+                       "password and exit."),
         QStringLiteral("password"));
     const QCommandLineOption opt_tls_cert(
         QStringLiteral("tls-cert"),
         QStringLiteral("TLS certificate PEM path."), QStringLiteral("path"));
     const QCommandLineOption opt_tls_key(
         QStringLiteral("tls-key"),
-        QStringLiteral("TLS private key PEM path (RSA)."),
+        QStringLiteral("TLS private key PEM path (RSA or EC)."),
         QStringLiteral("path"));
     const QCommandLineOption opt_allow_dir(
         QStringLiteral("allow-dir"),
@@ -87,8 +163,12 @@ int main(int argc, char* argv[]) {
         QStringLiteral("password"));
     const QCommandLineOption opt_admin_ticket(
         QStringLiteral("admin-ticket"),
-        QStringLiteral("One-time admin ticket for /admin?ticket=... "
-                       "(single use, 5 minutes; used by the main program)."),
+        QStringLiteral("Deprecated: one-time admin ticket for "
+                       "/admin?ticket=... (single use, 5 minutes). "
+                       "Command-line values are visible in the process "
+                       "list; prefer the HPLC_MCP_ADMIN_TICKET_FILE "
+                       "environment variable (0600 file, deleted after "
+                       "reading) or HPLC_MCP_ADMIN_TICKET."),
         QStringLiteral("ticket"));
     const QCommandLineOption opt_docs_dir(
         QStringLiteral("docs-dir"),
@@ -139,6 +219,10 @@ int main(int argc, char* argv[]) {
         }
         cfg.port = quint16(port);
     }
+    // 一次性管理票据优先级:--admin-ticket(已弃用,下行覆盖)>
+    // HPLC_MCP_ADMIN_TICKET_FILE > HPLC_MCP_ADMIN_TICKET > 配置 admin_ticket
+    const QString env_ticket = admin_ticket_from_environment();
+    if (!env_ticket.isEmpty()) cfg.admin_ticket = env_ticket;
     if (parser.isSet(opt_password))
         cfg.password_hash = password_hash_of(parser.value(opt_password));
     if (parser.isSet(opt_tls_cert)) cfg.tls_cert_path = parser.value(opt_tls_cert);
@@ -183,8 +267,19 @@ int main(int argc, char* argv[]) {
 #else
     std::signal(SIGTERM, on_signal);
     std::signal(SIGINT, on_signal);
+    std::signal(SIGBREAK, on_signal);
+    g_stop_done_event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (!SetConsoleCtrlHandler(on_console_ctrl, TRUE))
+        std::fprintf(stderr,
+                     "warning: SetConsoleCtrlHandler failed (%lu); "
+                     "console stop events may terminate abruptly\n",
+                     static_cast<unsigned long>(GetLastError()));
 #endif
     const int rc = app.exec();
     server.stop();   // 等在途解析线程结束后再析构
+#ifdef Q_OS_WIN
+    // 放行可能在等 CTRL_CLOSE 宽限的控制台回调
+    if (g_stop_done_event) SetEvent(g_stop_done_event);
+#endif
     return rc;
 }

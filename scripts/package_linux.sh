@@ -51,7 +51,7 @@ chmod +x AppDir/usr/bin/bplc-plugin-host
 # hplc_mcp_server 必须与主程序同目录(主程序按 exe 目录查找)
 cp build_linux_mcp/hplc_mcp_server AppDir/usr/bin/
 chmod +x AppDir/usr/bin/hplc_mcp_server
-# 协议文档不随包(用户定规):search_protocol_docs 仅检索用户自备 docs_dir
+# 协议文档不随包:search_protocol_docs 仅检索用户自备 docs_dir
 # crashpad_handler 必须与主程序同目录(后端按 exe 目录查找)
 cp 3rdparty/install/crashpad/bin/crashpad_handler AppDir/usr/bin/
 chmod +x AppDir/usr/bin/crashpad_handler

@@ -929,8 +929,8 @@ footer{
       <p class="sec-sub">
         解析能力做成独立 MCP 小工具，随主程序打包、与主程序同目录。
         主程序「工具」菜单一键拉起，也可独立启动；启动后弹出规范提示词，
-        复制粘贴给 AI agent 即可自动配置连接。MCP 为新功能，随下一版本发布，
-        当前最新版 v2.2.4 尚不包含。
+        复制粘贴给 AI agent 即可自动配置连接；也可经 magpie 资源库统一
+        分发，请求头自动登录。
       </p>
     </div>
     <div class="grid g3">
@@ -974,6 +974,26 @@ footer{
            登录失败限流。提示词要求 agent 结论挂帧号与字段值证据。
            协议文档不随包，文档检索需自备文档目录并在配置中指定（可选）。</p>
         <span class="tagline">Security</span>
+      </div>
+    </div>
+    <div class="grid g2" style="margin-top:16px">
+      <div class="card reveal">
+        <div class="card-ico">⬡</div>
+        <h3>magpie 统一入口</h3>
+        <p>在 magpie 资源库添加 URL 型服务器并带请求头
+           （X-Hplc-Password 密码头 + X-Hplc-User 用户名头；资源库勿用 Authorization 头，实测 Codex 握手失败，该头仅留直连），勾选各 agent，
+           可选打开 MCP 路由；agent 连接即自动登录，直接调工具，
+           不用逐个粘贴密码提示词。请求头密码仅 TLS 或回环接受，
+           与 login 工具同一限流与黑白名单校验。</p>
+        <span class="tagline">magpie Library / Router</span>
+      </div>
+      <div class="card reveal">
+        <div class="card-ico">✓</div>
+        <h3>自动登录</h3>
+        <p>initialize 带密码头即绑定用户名句柄，管理页与审计日志按
+           agent 名称辨认；密码错返回 401 并计入限流。
+           无请求头时仍走 login 工具，原流程不变。</p>
+        <span class="tagline">Header Auto-Login</span>
       </div>
     </div>
     <div class="flow-note" style="margin-top:16px">
