@@ -886,7 +886,7 @@ footer{
 
         <div class="flow-note" style="margin-top:16px">
           <b>转义规则：</b>数据内的 <code class="inline-code">0x3C / 0x3E / 0x3D</code> 用
-          <code class="inline-code">0x3D + (0xFF ^ 原字节)</code> 转义。反转义已放宽：
+          <code class="inline-code">0x3D + (0xFF − 原字节)</code> 转义。反转义已放宽：
           <code class="inline-code">0x3D</code> 后接非 C1/C2/C3 字节时按普通数据保留（只记 warn 不丢弃），
           但 <code class="inline-code">0x3E</code> 定界仍严格——避免现场模块帧尾未转义的 ASCII 日志导致整帧丢失。
         </div>
