@@ -18,8 +18,7 @@ namespace {
 
 struct I18nRegFrameWrapLauncher {
     I18nRegFrameWrapLauncher() {
-        trl::register_en("报文封装工具(frame_wrap)...",
-                         "Frame Wrap Tool (frame_wrap)...");
+        trl::register_en("报文封装...", "Frame Wrap...");
         trl::register_en("报文封装工具", "Frame Wrap Tool");
         trl::register_en("未找到报文封装工具脚本,已试以下路径:\n%1\n请确认安装包完整(脚本应随包在 tools/frame_wrap 目录)。",
             "Frame wrap script not found. Tried:\n%1\nPlease check the installation is complete (the script ships in the tools/frame_wrap directory).");
@@ -85,7 +84,7 @@ namespace frame_wrap {
 
 void add_to_menu(QMenu* menu, QWidget* window) {
     menu->addSeparator();
-    QAction* act = menu->addAction(trl::L("报文封装工具(frame_wrap)..."));
+    QAction* act = menu->addAction(trl::L("报文封装..."));
     QObject::connect(act, &QAction::triggered, menu,
                      [window]() { launch(window); });
 }
