@@ -3147,7 +3147,14 @@ void McpServer::handle_admin(Connection& conn, const QString& method,
         // 防他人抢先用错票把正主的票据作废
         LoginFail& fail = m_admin_login_fails[peer_ip];
         if (login_fail_locked(fail, now_ms)) {
-            send_error(429, QStringLiteral("too many failed admin logins"));
+            // 锁定同样是浏览器直达场景:跳回登录页,不甩 JSON 错误
+            qWarning().noquote()
+                << QStringLiteral("[mcp] admin ticket rejected (locked) ip=%1")
+                       .arg(peer_ip);
+            send_response(socket, 302, QByteArray(), QString(), close_after,
+                          QString(),
+                          {{QStringLiteral("Location"),
+                            QStringLiteral("/admin")}});
             return;
         }
         const bool ok = !m_cfg.admin_ticket.isEmpty()
@@ -3205,7 +3212,14 @@ void McpServer::handle_admin(Connection& conn, const QString& method,
         const qint64 now_ms = QDateTime::currentMSecsSinceEpoch();
         LoginFail& fail = m_admin_login_fails[peer_ip];
         if (login_fail_locked(fail, now_ms)) {
-            send_error(429, QStringLiteral("too many failed admin logins"));
+            // 锁定同样是浏览器直达场景:跳回登录页,不甩 JSON 错误
+            qWarning().noquote()
+                << QStringLiteral("[mcp] admin ticket rejected (locked) ip=%1")
+                       .arg(peer_ip);
+            send_response(socket, 302, QByteArray(), QString(), close_after,
+                          QString(),
+                          {{QStringLiteral("Location"),
+                            QStringLiteral("/admin")}});
             return;
         }
         const QString password

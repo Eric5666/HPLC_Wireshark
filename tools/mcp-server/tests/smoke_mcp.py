@@ -744,7 +744,7 @@ def main():
 
     # One-time admin ticket via HPLC_MCP_ADMIN_TICKET_FILE
     # (main-program launch path; server deletes the file after reading)
-    cfg3 = dict(base_config, port=19480)
+    cfg3 = dict(base_config, port=19480, login_max_failures=2)
     ticket_fd, ticket_path = tempfile.mkstemp(prefix="mcp-smoke-ticket-")
     with os.fdopen(ticket_fd, "w") as f:
         f.write("ticket-abc-123")
@@ -785,6 +785,14 @@ def main():
         check("ticket cookie grants admin state", status == 200)
         status, headers = ticket_get("ticket-abc-123")
         check("admin ticket is single-use",
+              status == 302 and headers.get("Location") == "/admin"
+              and "hplc_admin=" not in headers.get("Set-Cookie", ""),
+              f"status={status} location={headers.get('Location')}")
+        # Second failure reaches the lockout threshold; while locked even
+        # the ticket path redirects to the login page, no 429 JSON
+        ticket_get("wrong-again")
+        status, headers = ticket_get("ticket-abc-123")
+        check("locked ticket attempt redirects to login",
               status == 302 and headers.get("Location") == "/admin"
               and "hplc_admin=" not in headers.get("Set-Cookie", ""),
               f"status={status} location={headers.get('Location')}")

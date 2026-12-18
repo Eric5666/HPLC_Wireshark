@@ -65,23 +65,27 @@ LangString SEC_MAIN_NAME ${LANG_ENGLISH} "Main Program"
 
 ; 停本产品全部进程:主程序退出后 MCP 小工具/插件宿主/崩溃转储进程仍持有
 ; Qt 库文件,只杀主程序升级覆盖/卸载删除会报文件占用。MCP 小工具可独立
-; 运行(主程序不在时也在),故无条件逐个 taskkill(未运行则报错忽略),
-; 只按本产品进程名杀,不碰其他程序。杀完等片刻让句柄释放再覆盖/删除。
+; 运行(主程序不在时也在),故无条件停。必须按路径过滤:只停可执行文件
+; 位于 $INSTDIR 下的本产品四个进程——crashpad_handler.exe 是通用进程名,
+; 按名全系统 taskkill 会误杀其他应用自带的同名进程,装在别处的另一份
+; 本产品也不应被停。$INSTDIR 经环境变量传给 PowerShell,避免路径含
+; 引号/空格时的转义问题。杀完等片刻让句柄释放再覆盖/删除。
 !macro KILL_PRODUCT_PROCESSES
-  nsExec::Exec 'taskkill /IM BPLC_STA_Monitor.exe /F'
-  nsExec::Exec 'taskkill /IM hplc_mcp_server.exe /F'
-  nsExec::Exec 'taskkill /IM bplc-plugin-host.exe /F'
-  nsExec::Exec 'taskkill /IM crashpad_handler.exe /F'
+  System::Call 'kernel32::SetEnvironmentVariable(t "HPLC_INSTDIR", t "$INSTDIR")'
+  nsExec::Exec `powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Process | Where-Object { $$_.Path -and $$_.Path.StartsWith($$env:HPLC_INSTDIR + '\', [System.StringComparison]::OrdinalIgnoreCase) -and @('BPLC_STA_Monitor','hplc_mcp_server','bplc-plugin-host','crashpad_handler') -contains $$_.ProcessName } | Stop-Process -Force -ErrorAction SilentlyContinue"`
   Sleep 800
 !macroend
 
 Function .onInit
   ; 默认跟随系统语言:中文系统用简体中文,其余(英/法/德/日…)用英文;不弹选择框
   !insertmacro SET_LANG_FROM_SYSTEM
-  !insertmacro KILL_PRODUCT_PROCESSES
+  ; 不在此杀进程:用户在向导里点取消时不应已把正在服务的 MCP 小工具停掉;
+  ; 杀进程挪到主 Section 真正覆盖文件之前
 FunctionEnd
 
 Section "$(SEC_MAIN_NAME)" SEC_MAIN
+  ; 已确认安装才停进程(取消向导不误停),且在删旧目录/覆盖文件之前
+  !insertmacro KILL_PRODUCT_PROCESSES
   SetOutPath "$INSTDIR"
   ; 升级时先清理旧版可能遗留的文件(.o/.obj 等编译产物与旧 DLL 一律不带入)
   ; 注意:绝不能删 "$INSTDIR\plugins" —— 那是插件包总目录,用户从市场安装的
