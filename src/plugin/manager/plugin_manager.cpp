@@ -950,10 +950,11 @@ bool PluginManager::parse_via_plugin(const QString& protocol_id,
         QDataStream ds(fr);
         ds.setVersion(plugin_ipc::kStreamVersion);
         quint8 t = 0; quint64 rseq = 0; bool ok = false;
-        ds >> t >> rseq >> ok;
-        if (ok) { ds >> r >> new_msdu; }
-        else { QString e; ds >> e; r.reject_reason = e; }
-        r.accept = ok;
+        // 统一布局 {seq, ok, r, msdu}:ok 只表示 host 正常应答,正常
+        // 拒帧 accept=false 也走完整 r(原因干净);异常/未就绪 ok=false
+        // 同样带 r+msdu。accept 以 r 内为准,不再用 ok 覆盖。
+        ds >> t >> rseq >> ok >> r >> new_msdu;
+        Q_UNUSED(ok);
         // 载荷来自插件进程:计数/深度/节点数超限或截断(status != Ok)= 协议错误,
         // 不接受半棵树,按下方同一路径停用插件
         corrupt = ds.status() != QDataStream::Ok;

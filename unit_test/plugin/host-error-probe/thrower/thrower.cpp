@@ -1,8 +1,9 @@
 /// @file thrower.cpp
-/// @brief A-10 探针用 native 插件:parse() 隔次抛 C++ 异常
-/// @details 奇数次调用抛 std::runtime_error("boom from thrower"),
-///          偶数次正常 accept。探针据此断言:异常被 host 接住并以
-///          accept=false + 异常文本回复,host 存活、后续请求照常应答。
+/// @brief A-10/M8 探针用 native 插件:parse() 三段循环
+/// @details 第 1 次抛 std::runtime_error("boom from thrower"),第 2 次
+///          正常拒帧 accept=false + 固定原因,第 3 次正常 accept,之后
+///          循环。探针据此断言:异常被 host 接住、正常拒帧原因干净
+///          且不误判协议错误停用、host 存活后续照常应答。
 #include <QObject>
 
 #include <stdexcept>
@@ -18,8 +19,16 @@ public:
     ParseResult parse(const BplcFrame& in, MsduState& msdu,
                       const ParseFilter& f) override {
         Q_UNUSED(msdu); Q_UNUSED(f);
-        if (++m_calls % 2 == 1)
+        const int call = ++m_calls % 3;
+        if (call == 1)
             throw std::runtime_error("boom from thrower");
+        if (call == 2) {
+            ParseResult r;
+            r.meta = in.meta;
+            r.accept = false;
+            r.reject_reason = QStringLiteral("thrower normal reject");
+            return r;
+        }
         ParseResult r;
         r.meta = in.meta;
         r.raw_wire = in.raw_wire;

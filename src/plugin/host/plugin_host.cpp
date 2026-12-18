@@ -292,13 +292,18 @@ void PluginHost::handle_parse_request(QDataStream& ds) {
     BplcFrame frame; MsduState msdu; ParseFilter filter;
     ds >> seq >> frame >> msdu >> filter;
 
-    QByteArray resp;
-    QDataStream o(&resp, QIODevice::WriteOnly);
-    o.setVersion(plugin_ipc::kStreamVersion);
-    o << seq;
+    // 统一布局 {seq, ok, r, msdu}:ok 只表示 host 正常应答(正常拒帧
+    // accept=false 也 ok=true,accept/reject_reason 在 r 内);异常/
+    // 未就绪 ok=false 且 r 带原因、msdu 回传输入状态。旧布局正常
+    // 路径写 {seq, accept, r, msdu}、异常路径写 {seq, false, QString},
+    // manager 按 ok=false 读 QString,正常拒帧被读成乱码并误判协议
+    // 错误停用插件。app 与 host 同仓同发,布局变更不升 wire version。
+    bool ok = true;
+    ParseResult r;
     if (!m_hello_done || !m_backend) {
-        o << false;  // ok=false
-        o << QStringLiteral("not ready");
+        ok = false;
+        r.accept = false;
+        r.reject_reason = QStringLiteral("not ready");
     } else {
         // A-10:native 插件 parse() 抛 C++ 异常时接住,以 accept=false +
         // 异常文本回复(manager 侧 reject_reason),host 存活、后续请求
@@ -307,19 +312,47 @@ void PluginHost::handle_parse_request(QDataStream& ds) {
         // 本层一处覆盖全部后端。
         try {
             QString err;
-            const ParseResult r = m_backend->parse(frame, msdu, filter, &err);
+            r = m_backend->parse(frame, msdu, filter, &err);
             // JS 等脚本后端可能置 err:accept=false 时 reject_reason 已填
-            o << r.accept << r << msdu;
             Q_UNUSED(err);
         } catch (const std::exception& e) {
             qWarning() << "PluginHost: parse threw:" << e.what();
-            o << false << QStringLiteral("plugin exception: %1")
-                              .arg(QString::fromUtf8(e.what()));
+            ok = false;
+            r = ParseResult();
+            r.accept = false;
+            r.reject_reason = QStringLiteral("plugin exception: %1")
+                                  .arg(QString::fromUtf8(e.what()));
         } catch (...) {
             qWarning() << "PluginHost: parse threw unknown exception";
-            o << false << QStringLiteral("plugin exception: unknown");
+            ok = false;
+            r = ParseResult();
+            r.accept = false;
+            r.reject_reason = QStringLiteral("plugin exception: unknown");
         }
     }
+    // 先序列化到临时缓冲,成功再拼 seq:序列化中途失败不发出半截
+    // 响应让 manager 误判损坏停用。
+    QByteArray body;
+    {
+        QDataStream bo(&body, QIODevice::WriteOnly);
+        bo.setVersion(plugin_ipc::kStreamVersion);
+        bo << ok << r << msdu;
+        if (bo.status() != QDataStream::Ok) {
+            qWarning() << "PluginHost: ParseResponse serialize failed";
+            body.clear();
+            QDataStream fo(&body, QIODevice::WriteOnly);
+            fo.setVersion(plugin_ipc::kStreamVersion);
+            ParseResult fr;
+            fr.accept = false;
+            fr.reject_reason = QStringLiteral("plugin response serialize failed");
+            fo << false << fr << MsduState();
+        }
+    }
+    QByteArray resp;
+    QDataStream o(&resp, QIODevice::WriteOnly);
+    o.setVersion(plugin_ipc::kStreamVersion);
+    o << seq;
+    resp.append(body);
     send_message(plugin_ipc::MsgType::ParseResponse, resp);
 }
 

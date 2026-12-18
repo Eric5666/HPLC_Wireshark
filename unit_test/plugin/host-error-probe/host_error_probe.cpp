@@ -13,7 +13,9 @@
 ///          - 第一次 parse 有回复(返回 true),accept=false,
 ///            reject_reason 含异常文本;
 ///          - 插件仍注册在册(host 没死、没被停用);
-///          - 第二次 parse 正常 accept=true;
+///          - 第二次 parse 正常拒帧:reject_reason 精确为固定文本、
+///            插件仍注册(M8 旧布局此处乱码并误判协议错误停用);
+///          - 第三次 parse 正常 accept=true;
 ///          - 总线近上限:插件回发恰好 1 MiB payload 被 host 装帧
 ///            核算本地拒绝(无信号、不断开),cap-4KiB 正常到达,
 ///            之后 parse 仍应答。
@@ -151,11 +153,22 @@ int main(int argc, char** argv) {
     check("plugin still registered after exception",
           pm.is_plugin_protocol(QStringLiteral("THROWER")));
 
-    // --- (3) 第二次 parse:照常应答并 accept ---
+    // --- (3) 第二次 parse:正常拒帧,原因干净,插件不被停用 ---
     ParseResult r2;
     const bool ok2 = parse_once(&r2);
     check("second parse answered", ok2);
-    check("second parse accept=true", r2.accept);
+    check("second parse accept=false (normal reject)", !r2.accept);
+    check("normal reject_reason exact and clean",
+          r2.reject_reason == QStringLiteral("thrower normal reject"));
+    spin_for(500);
+    check("plugin still registered after normal reject",
+          pm.is_plugin_protocol(QStringLiteral("THROWER")));
+
+    // --- (3b) 第三次 parse:照常应答并 accept ---
+    ParseResult r3;
+    const bool ok3 = parse_once(&r3);
+    check("third parse answered", ok3);
+    check("third parse accept=true", r3.accept);
 
     // --- (4) 总线恰好上限:host 本地拒绝,无信号、插件不断开 ---
     check("trigger exact-cap bus send",
