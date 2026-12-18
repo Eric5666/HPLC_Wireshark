@@ -82,7 +82,8 @@ LangString SEC_MAIN_NAME ${LANG_ENGLISH} "Main Program"
   System::Call 'kernel32::SetEnvironmentVariable(t "HPLC_INSTDIR", t "$INSTDIR") i .r0'
   FileOpen $0 "$PLUGINSDIR\kill_product_processes.ps1" w
   FileWrite $0 "$$dir = $$env:HPLC_INSTDIR$\r$\n"
-  FileWrite $0 "if ($$dir) { $$dir = $$dir.Replace('/', '\').TrimEnd('\') }$\r$\n"
+  FileWrite $0 "if (-not $$dir) { Write-Host 'KILL_PRODUCT_PROCESSES dir empty, skip'; exit 0 }$\r$\n"
+  FileWrite $0 "$$dir = $$dir.Replace('/', '\').TrimEnd('\')$\r$\n"
   FileWrite $0 "$$names = @('BPLC_STA_Monitor.exe','hplc_mcp_server.exe','bplc-plugin-host.exe','crashpad_handler.exe')$\r$\n"
   FileWrite $0 "$$procs = @(Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -and $$_.ExecutablePath.Replace('/', '\').StartsWith($$dir + '\', [System.StringComparison]::OrdinalIgnoreCase) -and $$names -contains $$_.Name })$\r$\n"
   FileWrite $0 "Write-Host ('KILL_PRODUCT_PROCESSES dir=' + $$dir + ' matched=' + $$procs.Count)$\r$\n"
