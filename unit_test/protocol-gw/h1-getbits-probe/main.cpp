@@ -18,7 +18,7 @@
 // 20B、AssocGatherInd 16B),截断不生成事件。
 // (m) 截断帧保留并标注(d17/d18):ChangeProxyReq 体不足 14B 与 LeaveInd
 // 固定头不足 16B / MAC 列表不足 16+6n 时仍记一条事件(只进事件表,不改
-// 拓扑),说明写截断原因、摘要加后缀、字段树末尾加"(消息截断)"节点。
+// 拓扑),说明写截断原因、摘要加后缀、字段树末尾加"(Message truncated)"节点(应用层字段名恒英文)。
 // (n) L3: add_fields 截断(d19):spec 表数据不足时已读字段保留,末尾追
 // 加"(字段截断)"标记节点(期望/实际字节数),不再静默丢弃剩余字段。
 // 另渲染一帧截断 OFDMA 帧的字段树,验证 gw_2026_tree.cpp 的 eFC 循环
@@ -787,7 +787,7 @@ int main(int argc, char* argv[]) {
                       info.present && info.topo_event.kind == TopoEventKind::ChangeProxyReq
                           && info.topo_event.desc == exp
                           && info.summary.contains(QStringLiteral(" (代理变更请求截断)"))
-                          && mme_last_child(info.tree) == QStringLiteral("(消息截断)")
+                          && mme_last_child(info.tree) == QStringLiteral("(Message truncated)")
                           && st.events.size() == 1 && st.nodes.isEmpty(),
                       QStringLiteral("kind=%1 desc=%2 summary=%3 tree_last=%4 ev=%5 nodes=%6")
                           .arg((int)info.topo_event.kind).arg(info.topo_event.desc)
@@ -860,7 +860,7 @@ int main(int argc, char* argv[]) {
                           && info.topo_event.desc == QStringLiteral("消息截断：期望至少 16 字节，实际 %1 字节").arg(blen)
                           && info.topo_event.leaves.isEmpty()
                           && info.summary.contains(QStringLiteral(" (离线指示截断)"))
-                          && mme_last_child(info.tree) == QStringLiteral("(消息截断)")
+                          && mme_last_child(info.tree) == QStringLiteral("(Message truncated)")
                           && st.events.size() == 1 && st.nodes.isEmpty(),
                       detail);
             } else if (blen < need) {
@@ -870,7 +870,7 @@ int main(int argc, char* argv[]) {
                           && info.topo_event.desc == QStringLiteral("离线指示: %1 个站点离线 (消息截断：声明 %2 个站点，期望 %3 字节，实际 %4 字节)").arg(k).arg(n).arg(need).arg(blen)
                           && info.topo_event.leaves.size() == k
                           && info.summary.contains(QStringLiteral(" (离线指示截断)"))
-                          && mme_last_child(info.tree) == QStringLiteral("(消息截断)")
+                          && mme_last_child(info.tree) == QStringLiteral("(Message truncated)")
                           && st.events.size() == 1 && st.nodes.isEmpty(),
                       detail);
             } else if (n == 0) {
