@@ -1,10 +1,12 @@
 // 名字集合搜索探针:f:/msg: 前缀、普通词取或、中文反查、归一化、
 // 新集合补算、热区与盘块一致、词表门禁(无数字索引/总数阈值)。
 #include "packet_filter.h"
+#include "i18n.h"
 #include "packetentry_serialize.h"
 #include <QCoreApplication>
 #include <cstdio>
 #include <QRegularExpression>
+#include <QElapsedTimer>
 
 static int g_fail = 0, g_total = 0;
 #define CHECK(cond, ...) do { ++g_total; \
@@ -54,8 +56,9 @@ int main(int argc, char** argv) {
     CHECK(match("f:calendar", beacon), "f: en hit");
     CHECK(!match("f:calendar", sof), "f: en miss");
     CHECK(match("f:万年历", beacon), "f: zh hits en node");
-    CHECK(match("万年历", beacon), "plain zh OR hit");
-    CHECK(match("calendar", beacon), "plain en OR hit");
+    CHECK(!match("万年历", beacon), "plain zh default off");
+    CHECK(match("f+:万年历", beacon), "f+: zh substr-or-name hit");
+    CHECK(!match("calendar", beacon), "plain en default off");
     CHECK(match("msg:association", sof), "msg: hit");
     CHECK(match("f:neighbor", beacon), "indexed name normalized hit");
     CHECK(match("f:aggregate mac frame", beacon), "aggregate index normalized");
@@ -88,7 +91,7 @@ int main(int argc, char** argv) {
         CHECK(reader.open_data(blob), "block v23 open");
         CHECK(reader.count() == 2, "block count");
         const auto pf = packet_filter::prepare_filter(
-            "万年历", QHash<quint32, QHash<quint64, quint16>>());
+            "f:万年历", QHash<quint32, QHash<quint64, quint16>>());
         QVector<quint16> o1, o2;
         const bool disk0 = packet_filter::prepared_match(
             pf, reader.frame_type(0), reader.src_tei(0), reader.dst_tei(0),
@@ -119,6 +122,21 @@ int main(int argc, char** argv) {
                name_index::set_count());
     }
 
+    // 性能:十万帧集合查表(目标毫秒级)
+    {
+        const auto pf = packet_filter::prepare_filter(
+            "f:calendar", QHash<quint32, QHash<quint64, quint16>>());
+        QVector<quint16> o1, o2;
+        QElapsedTimer t; t.start();
+        int hits = 0;
+        for (int i = 0; i < 100000; ++i) {
+            const PacketEntry& e = (i & 1) ? sof : beacon;
+            if (packet_filter::prepared_match(pf, e.mpdu.frame_type, 1, 0xFFF,
+                    -1, -1, o1, o2, e.search_text, e.name_set)) ++hits;
+        }
+        printf("bench 100k f: %lld ms hits=%d\n", t.elapsed(), hits);
+        CHECK(hits == 50000, "bench hits");
+    }
     printf("RESULT: %d/%d pass\n", g_total - g_fail, g_total);
     return g_fail ? 1 : 0;
 }

@@ -9,9 +9,6 @@
 
 namespace name_index {
 
-constexpr quint16 kUnindexed = 0xFFFF;  ///< 未索引(超限/未算)
-constexpr int kMaxNames = 4096;         ///< 词表硬上限
-constexpr int kMaxSets = 65534;         ///< 集合表硬上限(0xFFFF 保留)
 
 /// @brief 名字归一化:剥变体后缀,使同字段不同帧落同一 name_id
 /// @details 剥尾部 [N]/[Nb]/[NB]/[Nbit]/[N B] 等括号组(可多组)、
@@ -278,6 +275,22 @@ int set_count() {
     return r.set_offsets.size() - 1;
 }
 
-}  // namespace name_set
+bool set_matches_term(const QString& term_lower, quint16 set_id) {
+    if (set_id == kUnindexed || term_lower.isEmpty()) return false;
+    const QVector<quint16> ids = set_names(set_id);
+    const QVector<QString> names = all_names();
+    for (const quint16 id : ids)
+        if (id < names.size() && names[id].toLower().contains(term_lower))
+            return true;
+    const QHash<QString, QString> zh_en = trl::zh_en_snapshot();
+    for (auto it = zh_en.constBegin(); it != zh_en.constEnd(); ++it) {
+        if (!it.key().contains(term_lower)) continue;
+        const QString en = normalize_name(it.value());
+        for (const quint16 id : ids)
+            if (id < names.size() && names[id] == en) return true;
+    }
+    return false;
+}
 
-#endif  // BPLC_COMMON_NAME_SET_H
+}  // namespace name_index
+

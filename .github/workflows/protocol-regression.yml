@@ -153,6 +153,7 @@ jobs:
           (cd unit_test/filter/info-crc-probe && bash build.sh)
           (cd unit_test/filter/orig-src-probe && bash build.sh)
           (cd unit_test/filter/mac-filter-probe && bash build.sh)
+          (cd unit_test/filter/name-index-probe && bash build.sh)
 
           unit_test/protocol-common/pb-reorder-probe/build/pb_reorder_probe/pb_reorder_probe
           unit_test/protocol-common/pb-batch2-probe/build/pb_batch2_probe/pb_batch2_probe
@@ -161,6 +162,7 @@ jobs:
           unit_test/filter/orig-src-probe/build/orig_src_probe \
             "$GITHUB_WORKSPACE/unit_test/protocol-gw/gw2026-topo-merge-probe/gw2026_topo_merge.bin"
           unit_test/filter/mac-filter-probe/build/mac_filter_probe
+          unit_test/filter/name-index-probe/build/name_index_probe
 
       - name: NW DL/UL OFDMA + truncated PB CRC24 regression probes
         env:
