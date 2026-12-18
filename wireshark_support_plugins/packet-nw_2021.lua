@@ -886,15 +886,15 @@ f.sr_down_rate = ProtoField.uint8 ("nw_2021.sr.down_rate", TA("下行通信成�
 f.sr_up_rate = ProtoField.uint8 ("nw_2021.sr.up_rate", TA("上行通信成功率(%)", "Uplink Comm Rate (%)"), base.DEC)
 
 -- 过零NTB采集指示 MMeZeroCrossNTBCollectInd (0x0062)
-f.zc_quantity = ProtoField.uint8 ("nw_2021.zc.quantity", TA("采集数量", "Collect Quantity"), base.DEC)
-f.zc_seq = ProtoField.uint8 ("nw_2021.zc.seq", TA("采集序列号", "Collect Sequence Number"), base.DEC)
+f.zc_quantity = ProtoField.uint8 ("nw_2021.zc.quantity", TA("采集数量", "Collection Count"), base.DEC)
+f.zc_seq = ProtoField.uint8 ("nw_2021.zc.seq", TA("采集序列号", "Collection Sequence Number"), base.DEC)
 f.zc_rsv = ProtoField.uint16 ("nw_2021.zc.rsv", TA("保留", "Reserved"), base.HEX)
 
 -- 过零NTB上报 MMeZeroCrossNTBReport (0x0063)
 f.zr_tei = ProtoField.uint16 ("nw_2021.zr.tei", TA("TEI", "TEI"), base.DEC)
-f.zr_collect_mode = ProtoField.uint8 ("nw_2021.zr.collect_mode", TA("相位特征采集方式", "Collect Mode"), base.DEC, collect_mode_vals, 0x30)
-f.zr_seq = ProtoField.uint8 ("nw_2021.zr.seq", TA("采集序列号", "Collect Sequence Number"), base.DEC)
-f.zr_total_cnt = ProtoField.uint8 ("nw_2021.zr.total_cnt", TA("告知总数量", "Report Total Count"), base.DEC)
+f.zr_collect_mode = ProtoField.uint8 ("nw_2021.zr.collect_mode", TA("相位特征采集方式", "Collection Mode"), base.DEC, collect_mode_vals, 0x30)
+f.zr_seq = ProtoField.uint8 ("nw_2021.zr.seq", TA("采集序列号", "Collection Sequence Number"), base.DEC)
+f.zr_total_cnt = ProtoField.uint8 ("nw_2021.zr.total_cnt", TA("告知总数量", "Notified Total Count"), base.DEC)
 f.zr_base_ntb = ProtoField.uint32 ("nw_2021.zr.base_ntb", TA("基准NTB", "Base NTB"), base.DEC)
 f.zr_rsv = ProtoField.uint8 ("nw_2021.zr.rsv", TA("保留", "Reserved"), base.HEX)
 f.zr_ph1_cnt = ProtoField.uint8 ("nw_2021.zr.ph1_cnt", TA("相线1差值数量", "Line A Diff Count"), base.DEC)
@@ -954,7 +954,7 @@ f.app_list_len     = ProtoField.string("nw_2021.app.list_len",    TA("报文列�
 f.app_list         = ProtoField.string("nw_2021.app.list",        TA("报文列表对象(SPLC 第5部分 表23)", "Message List Object (SPLC Part 5 Table 23)"))
 f.app_msg_cnt      = ProtoField.string("nw_2021.app.msg_cnt",     TA("报文条数 [8b]", "Message Count [8b]"))
 f.app_msg_len      = ProtoField.string("nw_2021.app.msg_len",     TA("报文长度 [16b]", "Message Length [16b]"))
-f.app_msg_data     = ProtoField.bytes ("nw_2021.app.msg_data",    TA("报文内容", "Message Data"), base.NONE)
+f.app_msg_data     = ProtoField.bytes ("nw_2021.app.msg_data",    TA("报文内容", "Message Content"), base.NONE)
 f.app_reader_pt    = ProtoField.string("nw_2021.app.reader.pt",   TA("协议类型 [8b]", "Protocol Type [8b]"))
 f.app_reader_seq   = ProtoField.string("nw_2021.app.reader.seq",  TA("序号 [8b]", "Sequence [8b]"))
 f.app_reader_baud  = ProtoField.string("nw_2021.app.reader.baud", TA("串口波特率 [32b]", "UART Baud Rate [32b]"))
@@ -962,7 +962,7 @@ f.app_reader_start = ProtoField.string("nw_2021.app.reader.start", TA("启动标
 f.app_mf           = ProtoField.string("nw_2021.app.mf",          TA("电表帧", "Meter Frame"))
 f.app_mf_item      = ProtoField.string("nw_2021.app.mf.item",     TA("电表帧字段", "Meter Frame Field"))
 f.app_ext          = ProtoField.string("nw_2021.app.ext",         TA("业务扩展域", "Extended Domain"))
-f.app_trailing     = ProtoField.bytes ("nw_2021.app.trailing",    TA("多余字节", "Trailing Bytes"), base.NONE)
+f.app_trailing     = ProtoField.bytes ("nw_2021.app.trailing",    TA("多余字节", "Extra Bytes"), base.NONE)
 -- 停上电事件上报体(BPLC-2 §9.6.3 表340/341;与 C++ parse_power_on_off 同口径,体限定在帧长声明的业务报文域)
 f.app_pe          = ProtoField.string("nw_2021.app.pe",          TA("停上电事件", "Power On/Off Event"))
 f.app_pe_type     = ProtoField.uint8 ("nw_2021.app.pe.type",     TA("事件类型 [8b]", "Event Type [8b]"), base.DEC,
@@ -2305,7 +2305,7 @@ local function dissect_rf_channel_bitmap(tvb, tree, pos, elen)
             if band(bb, 2 ^ (k % 8)) ~= 0 then
                 local bn = bmt:add(nw, tvb(off + 3 + math.floor(k / 8), 1),
                                    string.format("Neighbor[%d] TEI=%d", k, start_tei + k))
-                bn:append_text(string.format(" %s", string.format(TA("在位图(第%d字节)", "in bitmap (byte %d)"), math.floor(k / 8))))
+                bn:append_text(string.format(" %s", string.format(T("在位图(第%d字节)", "in bitmap (byte %d)"), math.floor(k / 8))))
             end
         end
         -- 条目(按位图顺序): 接收率8b + [SNR] + [信号强度]

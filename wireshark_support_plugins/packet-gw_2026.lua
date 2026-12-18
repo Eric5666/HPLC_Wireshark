@@ -964,9 +964,9 @@ f.ncr_nbr_nid = ProtoField.uint24 ("gw_2026.ncr.nbr_nid", TA("邻居网络号", 
 -- 过零NTB采集指示 (表76-78)
 f.zc_tei = ProtoField.uint16 ("gw_2026.zc.tei", TA("TEI", "TEI"), base.DEC)
 f.zc_tei_rsv = ProtoField.uint8 ("gw_2026.zc.tei_rsv", TA("保留(4bit)", "Reserved (4bit)"), base.HEX)
-f.zc_collect_site = ProtoField.uint8 ("gw_2026.zc.collect_site", TA("采集站点", "Collect Site"), base.DEC, collect_site_vals)
-f.zc_collect_period = ProtoField.uint8 ("gw_2026.zc.collect_period", TA("采集周期", "Collect Period"), base.DEC, collect_period_vals)
-f.zc_collect_cnt = ProtoField.uint8 ("gw_2026.zc.collect_cnt", TA("采集数量", "Collect Count"), base.DEC)
+f.zc_collect_site = ProtoField.uint8 ("gw_2026.zc.collect_site", TA("采集站点", "Collection Site"), base.DEC, collect_site_vals)
+f.zc_collect_period = ProtoField.uint8 ("gw_2026.zc.collect_period", TA("采集周期", "Collection Period"), base.DEC, collect_period_vals)
+f.zc_collect_cnt = ProtoField.uint8 ("gw_2026.zc.collect_cnt", TA("采集数量", "Collection Count"), base.DEC)
 
 -- 过零NTB上报 (表79-80)
 f.zr_tei = ProtoField.uint16 ("gw_2026.zr.tei", TA("TEI", "TEI"), base.DEC)
@@ -975,7 +975,7 @@ f.zr_edge = ProtoField.uint8("gw_2026.zr.edge", TA("沿信息", "Edge"), base.DE
     [0] = T("保留", "Reserved"), [1] = T("上升沿", "Rising edge"),
     [2] = T("下降沿", "Falling edge"), [3] = T("保留", "Reserved"),
 })
-f.zr_total_cnt = ProtoField.uint8 ("gw_2026.zr.total_cnt", TA("告知总数量", "Report Total Count"), base.DEC)
+f.zr_total_cnt = ProtoField.uint8 ("gw_2026.zr.total_cnt", TA("告知总数量", "Notified Total Count"), base.DEC)
 f.zr_ph1_cnt = ProtoField.uint8 ("gw_2026.zr.ph1_cnt", TA("相线1差值告知数量", "Line 1 Diff Report Count"), base.DEC)
 f.zr_ph2_cnt = ProtoField.uint8 ("gw_2026.zr.ph2_cnt", TA("相线2差值告知数量", "Line 2 Diff Report Count"), base.DEC)
 f.zr_ph3_cnt = ProtoField.uint8 ("gw_2026.zr.ph3_cnt", TA("相线3差值告知数量", "Line 3 Diff Report Count"), base.DEC)
@@ -1129,7 +1129,7 @@ f.app_ack_bit = ProtoField.uint8 ("gw_2026.app.ack_bit", TA("确认位 [1b](byte
 f.app_byte1_rsv4 = ProtoField.uint8 ("gw_2026.app.byte1_rsv4", "RSV0 [4b]", base.DEC, nil, 0xF0)
 f.app_byte1_rsv3 = ProtoField.uint8 ("gw_2026.app.byte1_rsv3", "RSV0 [3b]", base.DEC, nil, 0xE0)
 f.app_byte1_rsv2 = ProtoField.uint8 ("gw_2026.app.byte1_rsv2", "RSV0 [2b]", base.DEC, nil, 0xC0)
-f.app_up_fmt = ProtoField.string ("gw_2026.app.up_fmt", TA("上行报文格式", "Uplink Message Format"))
+f.app_up_fmt = ProtoField.string ("gw_2026.app.up_fmt", TA("上行报文格式", "Uplink Format"))
 -- 应用层截断节点:与 C++ add_truncated_node 同口径(仅上行确认短帧补,见应用层入口)
 f.app_truncated = ProtoField.string ("gw_2026.app.truncated", TA("(消息截断)", "(Message truncated)"), base.ASCII)
 f.app_crc16 = ProtoField.uint16 ("gw_2026.app.crc16", TA("CRC16校验 [MODBUS]", "CRC16 Check [MODBUS]"), base.HEX)

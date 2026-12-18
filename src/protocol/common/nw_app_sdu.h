@@ -124,7 +124,7 @@ static const int kParaRespStateBitsSpecN = int(sizeof(kParaRespStateBitsSpec)/si
 // SPLC 第5部分 表90 抄控器-CCO 协议:协议类型+序号+报文长度
 static const FieldSpec kReader90Spec[] = {
     { "ProtoType", 0, 0, 8,  Fmt::HEX4 },
-    { "Seq",       1, 0, 8,  Fmt::DEC },
+    { "Sequence",       1, 0, 8,  Fmt::DEC },
     { "MsgLen",    2, 0, 16, Fmt::DEC },
 };
 // SPLC 第5部分 表91 数据透传串口转发:协议类型+启动标志+波特率+序号+保留(3B)+报文长度
@@ -133,7 +133,7 @@ static const FieldSpec kReader91Spec[] = {
     { "StartFlag", 1, 0, 1,  Fmt::DEC },
     { "RSV0",      1, 1, 7,  Fmt::HEX4 },
     { "Baud",      2, 0, 32, Fmt::DEC },
-    { "Seq",       6, 0, 8,  Fmt::DEC },
+    { "Sequence",       6, 0, 8,  Fmt::DEC },
     { "RSV1",      7, 0, 24, Fmt::HEX4 },
     { "MsgLen",    10, 0, 16, Fmt::DEC },
 };

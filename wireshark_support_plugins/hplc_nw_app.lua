@@ -375,7 +375,7 @@ function M.new(ctx)
         local c_len = c_end - c_off
         local function add_trailing()
             if c_end < region_end then
-                add_bytes_sized(du, f.app_trailing, tvb, c_end, region_end - c_end, "多余字节", "Trailing Bytes")
+                add_bytes_sized(du, f.app_trailing, tvb, c_end, region_end - c_end, "多余字节", "Extra Bytes")
             end
         end
         if ptype == 1 and bid == 0x02 then
@@ -415,7 +415,7 @@ function M.new(ctx)
                     warn(ent, "不符:高 4 位保留应为 0(0x" .. h .. ")", "Mismatch: upper 4 reserved bits should be 0 (0x" .. h .. ")")
                 end
                 if show > 0 and not O.meter(ent, tvb, p + 2, p + 2 + show, problems, true) then
-                    add_bytes_sized(ent, f.app_msg_data, tvb, p + 2, show, "报文内容", "Message Data")
+                    add_bytes_sized(ent, f.app_msg_data, tvb, p + 2, show, "报文内容", "Message Content")
                 end
                 p = p + 2 + show
             end
@@ -426,7 +426,7 @@ function M.new(ctx)
             end
             if p < c_end then   -- 声明条数解析完后列表内仍有剩余字节
                 local rest = c_end - p
-                local it = add_bytes_sized(obj, f.app_trailing, tvb, p, rest, "多余字节", "Trailing Bytes")
+                local it = add_bytes_sized(obj, f.app_trailing, tvb, p, rest, "多余字节", "Extra Bytes")
                 fail(it, string.format(" - 非法:报文条数之外仍有 %d B [FAIL]", rest),
                      string.format(" - Illegal: %d B remain after the declared messages [FAIL]", rest),
                      "报文条数之外仍有剩余字节", "Bytes remain after the declared messages", problems,
@@ -436,7 +436,7 @@ function M.new(ctx)
             return
         end
         if c_len > 0 and not O.meter(du, tvb, c_off, c_end, problems, forced) then
-            add_bytes_sized(du, f.app_msg_data, tvb, c_off, c_len, "报文内容", "Message Data")
+            add_bytes_sized(du, f.app_msg_data, tvb, c_off, c_len, "报文内容", "Message Content")
         end
         add_trailing()
     end
