@@ -69,8 +69,9 @@ LangString SEC_MAIN_NAME ${LANG_ENGLISH} "Main Program"
 ; 位于 $INSTDIR 下的本产品四个进程——crashpad_handler.exe 是通用进程名,
 ; 按名全系统 taskkill 会误杀其他应用自带的同名进程,装在别处的另一份
 ; 本产品也不应被停。实现:把 PowerShell 脚本写到 $PLUGINSDIR 再 -File
-; 执行,$INSTDIR 经环境变量传入,不走 -Command 命令行——CI 实测旧写法
-; (-Command 内嵌引号 + $$ 转义)静默失效,进程没停且无任何日志。
+; 执行,$INSTDIR 经环境变量传入。旧写法用 Get-Process 的 Path:32 位
+; 安装器拉起的 32 位 PowerShell 读不到 64 位进程的 Path(为 null 被过滤),
+; CI 实测一个进程都没停。改 WMI 跨位数取 ExecutablePath,路径斜杠归一化。
 ; 脚本用 Get-CimInstance 按 ExecutablePath 前缀 + 进程名双重过滤,并把
 ; 目录与命中数打到安装日志(nsExec::ExecToLog),失效时能从日志定位
 ; (环境变量没传到时 dir 为空,一眼可见)。杀完等片刻让句柄释放再
@@ -83,7 +84,7 @@ LangString SEC_MAIN_NAME ${LANG_ENGLISH} "Main Program"
   FileWrite $0 "$$dir = $$env:HPLC_INSTDIR$\r$\n"
   FileWrite $0 "if ($$dir) { $$dir = $$dir.Replace('/', '\').TrimEnd('\') }$\r$\n"
   FileWrite $0 "$$names = @('BPLC_STA_Monitor.exe','hplc_mcp_server.exe','bplc-plugin-host.exe','crashpad_handler.exe')$\r$\n"
-  FileWrite $0 "$$procs = @(Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$dir + '\', [System.StringComparison]::OrdinalIgnoreCase) -and $$names -contains $$_.Name })$\r$\n"
+  FileWrite $0 "$$procs = @(Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -and $$_.ExecutablePath.Replace('/', '\').StartsWith($$dir + '\', [System.StringComparison]::OrdinalIgnoreCase) -and $$names -contains $$_.Name })$\r$\n"
   FileWrite $0 "Write-Host ('KILL_PRODUCT_PROCESSES dir=' + $$dir + ' matched=' + $$procs.Count)$\r$\n"
   FileWrite $0 "$$procs | ForEach-Object { Write-Host ('  stop ' + $$_.Name + ' pid=' + $$_.ProcessId + ' path=' + $$_.ExecutablePath); Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }$\r$\n"
   FileClose $0
