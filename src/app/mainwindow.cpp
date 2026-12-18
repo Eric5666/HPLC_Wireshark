@@ -369,10 +369,11 @@ void MainWindow::build_ui() {
     act_filt->setShortcut(QKeySequence("Ctrl+F"));
     connect(act_filt, &QAction::triggered, this, &MainWindow::on_apply_filter);
 
-    // ---- 工具菜单:MCP 服务器小工具 + 报文封装工具 frame_wrap ----
-    m_mcp_launcher = new McpLauncher(this);
-    QMenu* menu_tools = m_mcp_launcher->setup_menu(menuBar(), this);
+    // ---- 工具菜单:报文封装;MCP 相关项单独一个 MCP 菜单 ----
+    auto* menu_tools = menuBar()->addMenu(trl::L("工具(&T)"));
     frame_wrap::add_to_menu(menu_tools, this);
+    m_mcp_launcher = new McpLauncher(this);
+    m_mcp_launcher->setup_menu(menuBar(), this);
 
     // ---- 帮助菜单:检查更新 / 关于 ----
     auto* menu_help = menuBar()->addMenu(trl::L("帮助(&H)"));
@@ -991,6 +992,7 @@ namespace {
 // 中→英注册(文件级,仅新增条目;菜单/状态等通用条目见 src/common/i18n.cpp 内置词典)
 struct I18nRegMainWindow {
     I18nRegMainWindow() {
+        trl::register_en("工具(&T)", "Tools(&T)");
         trl::register_en("导出", "Export");
         trl::register_en("设置", "Settings");
         trl::register_en("应用", "Apply");

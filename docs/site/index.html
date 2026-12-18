@@ -928,7 +928,7 @@ footer{
       <h2 class="sec-title">MCP 服务接入 AI</h2>
       <p class="sec-sub">
         解析能力做成独立 MCP 小工具，随主程序打包、与主程序同目录。
-        主程序「工具」菜单一键拉起，也可独立启动；启动后弹出规范提示词，
+        主程序「MCP」菜单一键拉起，也可独立启动；启动后弹出规范提示词，
         复制粘贴给 AI agent 即可自动配置连接；也可经 magpie 资源库统一
         分发，请求头自动登录。
       </p>
@@ -997,7 +997,7 @@ footer{
       </div>
     </div>
     <div class="flow-note" style="margin-top:16px">
-      <b>上手三步：</b>① 主程序「工具」菜单启动 MCP 服务器；
+      <b>上手三步：</b>① 主程序「MCP」菜单启动 MCP 服务器；
       ② 复制弹出的提示词发给 agent，agent 自动添加服务并登录；
       ③ 告诉 agent 抓包路径与协议（GW_2022 / GW_2026 / NW_2021 / NW_2026），即可提问分析。
     </div>
@@ -1152,7 +1152,7 @@ mingw32-make -j4
         <code class="inline-code">frame_wrap</code> 把它封装成
         <code class="inline-code">0x3C … 0x3E</code> 帧文本（时间值固定为 0），
         输出与程序内 RawHex 导出逐字节同构，可直接用「文件回放（裸 hex 文本）」读回解析。
-        主程序「工具」菜单点「报文封装工具」即启动；也可双击
+        主程序「工具」菜单点「报文封装」即启动；也可双击
         <code class="inline-code">tools/frame_wrap/frame_wrap.bat</code>（Windows）或运行
         <code class="inline-code">./tools/frame_wrap/frame_wrap.sh</code>（Linux）。
         依赖仅 Python 3 标准库 tkinter，Linux 缺失时装

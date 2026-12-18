@@ -40,7 +40,7 @@ BPLC/HRF(HPLC) 协议 STA 报文监控上位机(Windows,Qt 6 / C++17)。
 
 | 工具 | 用途 | 用法 |
 |---|---|---|
-| **MCP 服务器** | 抓包解析供 AI agent 调用(只读,随包同发) | 主程序工具菜单启动,或见 [`tools/mcp-server/README.md`](tools/mcp-server/README.md) |
+| **MCP 服务器** | 抓包解析供 AI agent 调用(只读,随包同发) | 主程序 MCP 菜单启动,或见 [`tools/mcp-server/README.md`](tools/mcp-server/README.md) |
 | **报文封装 GUI** | 原始报文 → `0x3C/0x3E` 封装 txt（时间值固定 0，可选 isRF） | Windows 双击 `tools/frame_wrap/frame_wrap.bat`<br>Linux `./tools/frame_wrap/frame_wrap.sh` |
 | `tools/check_i18n.py` | i18n 配对与裸中文自查（`trl::L` + `register_en`） | `py -3 tools/check_i18n.py --strict` |
 | `tools/check_title_case.py` | 英文 Title Case 合规 | `py -3 tools/check_title_case.py --strict` |
@@ -97,7 +97,7 @@ BPLC/HRF(HPLC) 协议 STA 报文监控上位机(Windows,Qt 6 / C++17)。
 - **行颜色分系**:管理消息(MMe)暖色、应用数据(APP)冷色、COORD 紫色;
   红色仅保留异常报文(ACK 校验失败 / APP NACK)
 - **MCP 服务接入 AI**:独立小工具 `hplc_mcp_server` 随包同发(主程序同目录,
-  AppImage 在镜像内),主程序工具菜单一键拉起,复制提示词给 agent 自动配置;
+  AppImage 在镜像内),主程序 MCP 菜单一键拉起,复制提示词给 agent 自动配置;
   十一个只读工具(登录/打开抓包/摘要/查帧/字段树/上下文/拓扑/异常/
   一站式分析/文档检索),多用户句柄隔离,自带管理网页(剔除/改密码/
   黑白名单)。详见 [tools/mcp-server/README.md](tools/mcp-server/README.md)

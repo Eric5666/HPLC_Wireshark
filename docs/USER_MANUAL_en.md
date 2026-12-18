@@ -90,7 +90,7 @@ Requirements and notes:
 - System libraries (glibc, OpenGL, core X11/xcb, fontconfig/freetype, dbus/glib) are not bundled and come from the system; common desktop distributions already ship them.
 - Exception: `libgpg-error.so.0` stays bundled, so minimal systems can start directly.
 - The built-in updater downloads the tarball. AppImage users should download the new AppImage from the release page and replace the old file.
-- The MCP tool ships in both packages: `usr/bin/hplc_mcp_server` in the tarball, inside the image for AppImage, launched from the main program's Tools menu either way (see Chapter 13).
+- The MCP tool ships in both packages: `usr/bin/hplc_mcp_server` in the tarball, inside the image for AppImage, launched from the main program's MCP menu either way (see Chapter 13).
 
 ## 3. Quick Start
 
@@ -583,11 +583,11 @@ and fields.
 
 ### 13.1 Starting and Connecting
 
-1. Start the MCP server from the main program's Tools menu. It listens on
+1. Start the MCP server from the main program's MCP menu. It listens on
    loopback `127.0.0.1:9477` by default, endpoint `POST /mcp`
    (MCP Streamable HTTP).
 2. On start, a ready-made agent configuration prompt pops up; copy and paste
-   it to your agent and it adds and connects by itself. The Tools menu entry
+   it to your agent and it adds and connects by itself. The MCP menu entry
    reopens it anytime.
 3. The first-run connection and admin passwords are defaults, shown in the
    dialog; change them promptly on the admin page. Only password hashes are

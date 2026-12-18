@@ -2,7 +2,7 @@
 
 Standalone tool exposing HPLC_Wireshark capture analysis as an MCP server
 for agents. It ships with the main program (same directory) and can be
-launched from its Tools menu, or run standalone. The admin web page is
+launched from its MCP menu, or run standalone. The admin web page is
 served by the tool itself (`/admin`); the main program opens that page.
 
 ## Shape and security rules
@@ -169,7 +169,7 @@ bilingual (zh/en toggle, default from config `language`).
 
 ## Main-program launching and packaging
 
-Main program Tools menu: start/stop the MCP server, open the admin page,
+Main program MCP menu: start/stop the MCP server, open the admin page,
 copy the agent setup prompt. After a successful start a standardized
 prompt (endpoint/login/usage rules) pops up; paste it to your agent and
 it adds and connects to the service by itself. The menu entry reopens it

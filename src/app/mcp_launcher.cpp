@@ -47,7 +47,7 @@ namespace {
 
 struct I18nRegMcpLauncher {
     I18nRegMcpLauncher() {
-        trl::register_en("工具(&T)", "Tools(&T)");
+        trl::register_en("MCP(&M)", "MCP(&M)");
         trl::register_en("启动 MCP 服务器", "Start MCP Server");
         trl::register_en("停止 MCP 服务器", "Stop MCP Server");
         trl::register_en("打开 MCP 管理页", "Open MCP Admin Page");
@@ -126,7 +126,7 @@ McpLauncher::~McpLauncher() {
 
 QMenu* McpLauncher::setup_menu(QMenuBar* menu_bar, QWidget* window) {
     m_window = window;
-    QMenu* menu = menu_bar->addMenu(trl::L("工具(&T)"));
+    QMenu* menu = menu_bar->addMenu(trl::L("MCP(&M)"));
     m_act_start = menu->addAction(trl::L("启动 MCP 服务器"));
     connect(m_act_start, &QAction::triggered, this, &McpLauncher::on_start);
     m_act_stop = menu->addAction(trl::L("停止 MCP 服务器"));

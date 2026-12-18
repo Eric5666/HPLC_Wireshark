@@ -92,7 +92,7 @@ chmod +x BPLC_STA_Monitor_v<版本>_linux_x86_64.AppImage
 - glibc、OpenGL、X11/xcb 核心库、fontconfig/freetype、dbus/glib 等系统库不随包，由系统提供，常见桌面发行版均已自带。
 - 例外：`libgpg-error.so.0` 留在包内，精简系统也能直接启动。
 - 程序内置更新下载的是压缩包；使用 AppImage 的，请到发布页手动下载新版 AppImage 替换。
-- MCP 小工具随两种包同发：压缩包在 `usr/bin/hplc_mcp_server`，AppImage 在镜像内，均由主程序工具菜单拉起（见第 13 章）。
+- MCP 小工具随两种包同发：压缩包在 `usr/bin/hplc_mcp_server`，AppImage 在镜像内，均由主程序 MCP 菜单拉起（见第 13 章）。
 
 ## 3. 快速开始
 
@@ -590,7 +590,7 @@ PB 块未收全（帧长不足以容纳声明的 PB）不会 DROP：帧照常显
 
 ### 13.1 启动与接入
 
-1. 主程序「工具」菜单启动 MCP 服务器，默认监听回环 `127.0.0.1:9477`，
+1. 主程序「MCP」菜单启动 MCP 服务器，默认监听回环 `127.0.0.1:9477`，
    端点为 MCP Streamable HTTP 的 `POST /mcp`。
 2. 启动成功后弹出 Agent 配置提示词，复制粘贴给 agent 即可自行添加并连接；
    菜单「复制 Agent 配置提示词」可随时再打开。

@@ -24,8 +24,8 @@ public:
     explicit McpLauncher(QObject* parent = nullptr);
     ~McpLauncher() override;
 
-    /// @brief 在菜单栏建「工具」菜单:启动/停止 MCP 服务器、打开管理页。
-    ///        返回菜单指针,供其他工具入口(如报文封装)继续添加
+    /// @brief 在菜单栏建独立「MCP」菜单:启动/停止 MCP 服务器、打开管理页、
+    ///        复制提示词。返回菜单指针
     QMenu* setup_menu(QMenuBar* menu_bar, QWidget* window);
 
 private:

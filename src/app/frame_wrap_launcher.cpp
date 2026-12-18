@@ -83,7 +83,6 @@ bool python_usable(const QString& exe) {
 namespace frame_wrap {
 
 void add_to_menu(QMenu* menu, QWidget* window) {
-    menu->addSeparator();
     QAction* act = menu->addAction(trl::L("报文封装..."));
     QObject::connect(act, &QAction::triggered, menu,
                      [window]() { launch(window); });
