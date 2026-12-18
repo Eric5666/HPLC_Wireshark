@@ -5,5 +5,4 @@ TARGET    = golden
 TEMPLATE  = app
 INCLUDEPATH += $$PWD/../../../src/common
 SOURCES += main.cpp
-
-SOURCES += ../../../src/common/name_index.cpp ../../../src/common/i18n.cpp
+SOURCES += ../../../src/common/i18n.cpp

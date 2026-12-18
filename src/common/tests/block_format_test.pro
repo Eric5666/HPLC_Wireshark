@@ -8,5 +8,4 @@ INCLUDEPATH += $$PWD/..
 
 SOURCES += \
     block_format_test.cpp \
-    ../i18n.cpp \
-    ../name_index.cpp
+    ../i18n.cpp

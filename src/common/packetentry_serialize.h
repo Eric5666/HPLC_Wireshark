@@ -694,17 +694,22 @@ inline QByteArray encode_block(const QVector<PacketEntry>& entries) {
     QVector<QVector<QString>> local_sets;
     QHash<QString, quint32> local_name_idx;
     QVector<QString> local_names;
+    QVector<quint16> global_set(entries.size(), name_index::kUnindexed);
     for (int i = 0; i < entries.size(); ++i) {
         quint16 gs = entries[i].name_set;
         if (gs == name_index::kUnindexed)
             gs = name_index::set_id_for_entry(entries[i]);
+        global_set[i] = gs;
+    }
+    // 名字表快照在全部补算之后只取一次:新名字在 set_id_for_entry 时
+    // 才入表,提前快照会漏掉本块新名字;逐集合重复快照是锁内整表复制
+    const QVector<QString> global_names = name_index::all_names();
+    for (int i = 0; i < entries.size(); ++i) {
+        const quint16 gs = global_set[i];
         if (gs == name_index::kUnindexed) continue;
         auto it = local_set_id.constFind(gs);
         if (it == local_set_id.constEnd()) {
             QVector<QString> names;
-            // 名字表快照须在补算之后取:新名字在 set_id_for_entry 时才入表,
-            // 提前快照会漏掉本块新名字(SOF/ACK 等帧型名曾因此丢失)
-            const QVector<QString> global_names = name_index::all_names();
             for (const quint16 nid : name_index::set_names(gs)) {
                 if (nid >= global_names.size()) continue;
                 const QString& nm = global_names[nid];

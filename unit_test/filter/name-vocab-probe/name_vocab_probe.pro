@@ -30,7 +30,6 @@ INCLUDEPATH += $$PWD \
 SOURCES += main.cpp
 SOURCES += \
     $$ROOT/src/common/i18n.cpp \
-    $$ROOT/src/common/name_index.cpp \
     $$ROOT/src/io/serialreader.cpp \
     $$ROOT/src/topo/topo_state.cpp \
     $$ROOT/src/topo/topo_input.cpp

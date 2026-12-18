@@ -52,7 +52,6 @@ HEADERS += \
 # 公共层:i18n(解析器文案注册)+ 文件回放切帧 + 拓扑回放(纯 QtCore)
 SOURCES += \
     $$ROOT/src/common/i18n.cpp \
-    $$ROOT/src/common/name_index.cpp \
     $$ROOT/src/io/serialreader.cpp \
     $$ROOT/src/topo/topo_state.cpp \
     $$ROOT/src/topo/topo_input.cpp

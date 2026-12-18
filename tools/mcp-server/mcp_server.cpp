@@ -1856,10 +1856,17 @@ QJsonObject McpServer::tool_query_frames(const McpSession& session,
             = orig != capture.orig_teis.constEnd() ? orig->first : no_teis;
         const QVector<quint16>& o_dst
             = orig != capture.orig_teis.constEnd() ? orig->second : no_teis;
+        // 未索引帧:解码条目遍历树回退(与 UI 同口径)
+        PacketEntry decoded;
+        const PacketEntry* entry_ptr = nullptr;
+        if (ix.name_set == name_index::kUnindexed
+            && packet_filter::has_name_cond(prepared)
+            && capture.entry_at(i, decoded))
+            entry_ptr = &decoded;
         if (!packet_filter::prepared_match(
                 prepared, ix.frame_type, ix.src_tei, ix.dst_tei,
                 ix.msdu_src_tei, ix.msdu_dst_tei, o_src, o_dst,
-                ix.search_text, ix.name_set))
+                ix.search_text, ix.name_set, entry_ptr))
             continue;
         if (matched >= offset && rows.size() < limit)
             rows.append(frame_row_json(ix, i + 1));

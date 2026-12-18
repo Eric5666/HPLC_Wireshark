@@ -30,6 +30,7 @@ struct PacketFilterCond {
     // term 直接判定并回填(mutable 缓存,过滤线程内使用)
     QVector<char> name_hit;
     mutable QVector<char> set_hit;
+    name_index::NameScope scope = name_index::NameScope::Any;
 };
 
 /// @brief 预处理后的过滤表达式:'|' 分组、组内 '&' 合取
@@ -153,11 +154,16 @@ inline PacketPreparedFilter prepare_filter(
                 cond.kind = t.startsWith(QLatin1String("f+:"))
                                 ? PacketFilterKind::SubstrOrName
                                 : PacketFilterKind::Name;
+                cond.scope = t.startsWith(QLatin1String("msg:"))
+                                 ? name_index::NameScope::Msg
+                                 : (t.startsWith(QLatin1String("f+:"))
+                                        ? name_index::NameScope::Any
+                                        : name_index::NameScope::Field);
                 cond.term = t.mid(t.indexOf(QLatin1Char(':')) + 1);
                 if (cond.term.isEmpty()) {
                     cond.kind = PacketFilterKind::Never;
                 } else {
-                    cond.name_hit = name_index::match_name_ids(cond.term);
+                    cond.name_hit = name_index::match_name_ids(cond.term, cond.scope);
                     cond.set_hit = name_index::hit_table(cond.name_hit);
                 }
             } else {
@@ -202,7 +208,8 @@ inline bool prepared_match(const PacketPreparedFilter& pf, quint8 frame_type,
                     const QVector<quint16>& orig_src_teis,
                     const QVector<quint16>& orig_dst_teis,
                     const QString& haystack,
-                    quint16 name_set_id = name_index::kUnindexed) {
+                    quint16 name_set_id = name_index::kUnindexed,
+                    const PacketEntry* entry = nullptr) {
     if (pf.empty) return true;
     // sta- 条件纯 TEI 比对,不扫 search_text:命中集 = hop 源/目的
     // TEI ∪ (msdu 帧级 TEI>0 时取其值,否则取 orig 两列 TEI),与
@@ -223,11 +230,16 @@ inline bool prepared_match(const PacketPreparedFilter& pf, quint8 frame_type,
         bool all = true;
         for (const PacketFilterCond& c : conds) {
             auto name_hit = [&]() {
-                if (name_set_id == name_index::kUnindexed) return false;
+                if (name_set_id == name_index::kUnindexed) {
+                    // 未索引回退遍历树(调用方传条目;盘块先解码)
+                    return entry && name_index::entry_matches_term(
+                                        c.term, c.scope, *entry);
+                }
                 if (name_set_id < c.set_hit.size())
                     return c.set_hit[name_set_id] != 0;
                 // 懒三态:预处理后新集合/新名字,按词直接判定并回填表
-                const bool v = name_index::set_matches_term(c.term, name_set_id);
+                const bool v = name_index::set_matches_term(c.term, c.scope,
+                                                            name_set_id);
                 if (name_set_id >= c.set_hit.size())
                     c.set_hit.resize(name_set_id + 1, 0);
                 c.set_hit[name_set_id] = v ? 1 : 0;
@@ -251,6 +263,16 @@ inline bool prepared_match(const PacketPreparedFilter& pf, quint8 frame_type,
     return false;
 }
 
+/// @brief 表达式是否含名字条件(盘块未索引行据此决定是否解码回退)
+inline bool has_name_cond(const PacketPreparedFilter& pf) {
+    for (const auto& conds : pf.groups)
+        for (const PacketFilterCond& c : conds)
+            if (c.kind == PacketFilterKind::Name
+                || c.kind == PacketFilterKind::SubstrOrName)
+                return true;
+    return false;
+}
+
 // 条目 orig 两列抽 TEI(去重保序,tei==0 不入集,与索引写入口径一致)
 inline void entry_orig_teis(const PacketEntry& e,
                             QVector<quint16>& out_src,
@@ -266,3 +288,4 @@ inline void entry_orig_teis(const PacketEntry& e,
 }  // namespace packet_filter
 
 #endif  // BPLC_COMMON_PACKET_FILTER_H
+

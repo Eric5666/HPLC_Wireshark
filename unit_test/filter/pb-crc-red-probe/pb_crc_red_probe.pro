@@ -33,7 +33,6 @@ SOURCES += pb_crc_red_probe.cpp \
            $$R/src/protocol/protocol_tree_builder.cpp \
            $$R/src/protocol/protocolfactory.cpp \
            $$R/src/ui/packetlistmodel.cpp \
-           $$R/src/common/name_index.cpp \
            $$R/src/common/i18n.cpp \
            $$R/3rdparty/qslog/QsLog.cpp $$R/3rdparty/qslog/QsLogDest.cpp $$R/3rdparty/qslog/QsLogDestConsole.cpp \
            $$R/3rdparty/qslog/QsLogDestFile.cpp $$R/3rdparty/qslog/QsLogDestFunctor.cpp

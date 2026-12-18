@@ -1,11 +1,9 @@
-ACK
 APP
 APP Data
 Application Version
 AssocResult
 AssociationFlag
 AvgSNR
-BEACON
 Beacon Load
 Beacon Mgmt Info
 Beacon Type
@@ -30,7 +28,6 @@ Business ID (BID)
 CCOBeaconNum
 CCOMACAddr
 CCO_MACAddr
-COORD
 CSMA (4B)
 CSMA Slot Len
 CSMA Slot Line
@@ -193,7 +190,6 @@ RoutePeriod
 RouteType
 SNIDHigh
 SNIDLow
-SOF
 STA
 STA Version Info
 STAAssocRandomData
@@ -240,3 +236,21 @@ Version
 VersionDataDay
 VersionDataMonth
 VersionDataYear
+msg:ACK
+msg:BEACON
+msg:COORD
+msg:MMeAssocCnf
+msg:MMeAssocReq
+msg:MMeChangeProxyBitMapCnf
+msg:MMeChangeProxyReq
+msg:MMeDiscoverNodeList
+msg:MMeHeartBeatCheck
+msg:MMeSuccessRateReport
+msg:SOF
+msg:代理变更确认位图版
+msg:代理变更请求
+msg:关联确认
+msg:关联请求
+msg:发现列表
+msg:心跳检测
+msg:通信成功率上报

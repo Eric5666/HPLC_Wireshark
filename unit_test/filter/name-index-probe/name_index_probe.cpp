@@ -47,11 +47,15 @@ int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
     // 中文反查注册(模拟解析器 register_en)
     trl::register_en("万年历条目(可选)", "Perpetual Calendar Item (optional)");
+    // 带参数模板值:归一化须剥 %1B,与树上 [8B] 实参名同名
+    trl::register_en("业务数据单元", "Business Data Unit [%1B]");
 
     PacketEntry beacon = mk(0, 1,
         {"Perpetual Calendar Item (optional) [8B]", "Neighbor[3] [12b]",
          "Aggregate MAC Frame[1]"}, "Beacon");
-    PacketEntry sof = mk(1, 5, {"MMe: Association Request", "Seq [16b]"},
+    PacketEntry sof = mk(1, 5, {"MMe: Association Request", "Seq [16b]",
+                                "AssocResult [1B]",
+                                "Business Data Unit [8B]"},
                          "Association Request");
 
     CHECK(match("f:calendar", beacon), "f: en hit");
@@ -61,6 +65,14 @@ int main(int argc, char** argv) {
     CHECK(match("f+:万年历", beacon), "f+: zh substr-or-name hit");
     CHECK(!match("calendar", beacon), "plain en default off");
     CHECK(match("msg:association", sof), "msg: hit");
+    CHECK(match("msg:beacon", beacon), "msg: frame type hit");
+    CHECK(match("msg:sof", sof), "msg: sof hit");
+    CHECK(!match("msg:assocresult", sof), "msg: field name miss");
+    CHECK(match("f:assocresult", sof), "f: field name hit");
+    CHECK(!match("f:association request", sof)
+              || match("f:mme", sof), "f: mme root field present");
+    CHECK(match("f:业务数据单元", sof), "f: zh hits parameterized en name");
+    CHECK(match("f:邻居", beacon), "f: zh alias neighbor hit");
     CHECK(match("f:neighbor", beacon), "indexed name normalized hit");
     CHECK(match("f:aggregate mac frame", beacon), "aggregate index normalized");
     CHECK(!match("f:[3]", beacon), "bracket index not searchable");
@@ -82,6 +94,48 @@ int main(int argc, char** argv) {
             pf, 1, 9, 0xFFF, -1, -1, o1, o2, fresh.search_text,
             fresh.name_set);
         CHECK(hit, "new set during filter");
+    }
+
+    // 懒路径与预处理一致:prepare 后新帧带别名命中名,补算须命中
+    {
+        const auto pf = packet_filter::prepare_filter(
+            "f:邻居", QHash<quint32, QHash<quint64, quint16>>());
+        PacketEntry fresh = mk(0, 3, {"NeighborNetNum [1B]"}, "Beacon");
+        QVector<quint16> o1, o2;
+        CHECK(packet_filter::prepared_match(
+                  pf, 0, 3, 0xFFF, -1, -1, o1, o2, fresh.search_text,
+                  fresh.name_set),
+              "lazy alias consistent with preprocess");
+        const auto pf2 = packet_filter::prepare_filter(
+            "f:万年历", QHash<quint32, QHash<quint64, quint16>>());
+        PacketEntry fresh2 = mk(0, 4, {"CalendarYear [2B]"}, "Beacon");
+        CHECK(packet_filter::prepared_match(
+                  pf2, 0, 4, 0xFFF, -1, -1, o1, o2, fresh2.search_text,
+                  fresh2.name_set),
+              "lazy calendar alias consistent");
+    }
+
+    // 未索引回退遍历树:热区传条目命中,不传条目不误报
+    {
+        PacketEntry un = beacon;
+        un.name_set = name_index::kUnindexed;
+        const auto pf = packet_filter::prepare_filter(
+            "f:万年历", QHash<quint32, QHash<quint64, quint16>>());
+        QVector<quint16> o1, o2;
+        CHECK(packet_filter::prepared_match(
+                  pf, 0, 1, 0xFFF, -1, -1, o1, o2, un.search_text,
+                  un.name_set, &un),
+              "unindexed hot fallback tree walk hit");
+        CHECK(!packet_filter::prepared_match(
+                  pf, 0, 1, 0xFFF, -1, -1, o1, o2, un.search_text,
+                  un.name_set),
+              "unindexed no entry no false hit");
+        const auto pfmsg = packet_filter::prepare_filter(
+            "msg:beacon", QHash<quint32, QHash<quint64, quint16>>());
+        CHECK(packet_filter::prepared_match(
+                  pfmsg, 0, 1, 0xFFF, -1, -1, o1, o2, un.search_text,
+                  un.name_set, &un),
+              "unindexed msg fallback hit");
     }
 
     // 热区与盘块一致:encode -> BlockReader 索引 name_set 过滤
@@ -130,7 +184,7 @@ int main(int argc, char** argv) {
             if (reader.name_set(i) != name_index::kUnindexed)
                 all_unindexed = false;
         CHECK(all_unindexed, "v22 index name_set unindexed");
-        // 索引层 f: 未索引不命中(不误报),解码补算后命中 ItemHead
+        // 索引层 f: 未索引不传条目不误报;解码回退(run_filter 同路)命中
         const auto pf = packet_filter::prepare_filter(
             "f:itemhead", QHash<quint32, QHash<quint64, quint16>>());
         QVector<quint16> o1, o2;
@@ -141,6 +195,19 @@ int main(int argc, char** argv) {
                   reader.orig_dst_teis(0), reader.search_text(0),
                   reader.name_set(0)),
               "v22 index f: unindexed no false hit");
+        {
+            PacketEntry dec;
+            CHECK(reader.entry_at(0, dec), "v22 decode for fallback");
+            dec.name_set = name_index::kUnindexed;  // 模拟索引未索引
+            QVector<quint16> oo1, oo2;
+            CHECK(packet_filter::prepared_match(
+                      pf, reader.frame_type(0), reader.src_tei(0),
+                      reader.dst_tei(0), reader.msdu_src_tei(0),
+                      reader.msdu_dst_tei(0), reader.orig_src_teis(0),
+                      reader.orig_dst_teis(0), reader.search_text(0),
+                      name_index::kUnindexed, &dec),
+                  "v22 disk decode fallback f: hit");
+        }
         PacketEntry out;
         CHECK(reader.entry_at(0, out), "v22 entry_at decodes");
         CHECK(out.name_set != name_index::kUnindexed,
@@ -206,6 +273,18 @@ int main(int argc, char** argv) {
         printf("bench 1M hit-table only: %lld ms hits=%d\n",
                t.elapsed(), hits);
         CHECK(hits == 500000, "bench 1M hit-table hits");
+    }
+    // 解析吞吐:set_id_for_entry 交替三型帧(信标/SOF/ACK 轮转,
+    // 单项缓存必失效的形态),十万帧耗时
+    {
+        PacketEntry ack = mk(2, 7, {"RxStatus [2b]", "Seq [16b]"}, "ACK");
+        const PacketEntry* rot[3] = {&beacon, &sof, &ack};
+        QElapsedTimer t; t.start();
+        quint32 acc = 0;
+        for (int i = 0; i < 100000; ++i)
+            acc += name_index::set_id_for_entry(*rot[i % 3]);
+        printf("bench parse set_id 100k rotating: %lld ms acc=%u\n",
+               t.elapsed(), acc);
     }
     printf("RESULT: %d/%d pass\n", g_total - g_fail, g_total);
     return g_fail ? 1 : 0;

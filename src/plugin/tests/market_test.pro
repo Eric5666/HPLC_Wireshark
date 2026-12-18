@@ -11,7 +11,6 @@ SOURCES += market_test.cpp \
     ../market/plugin_market.cpp \
     ../../app/updatemirror.cpp \
     ../../common/i18n.cpp \
-    ../../common/name_index.cpp \
     $$PWD/../../../3rdparty/miniz/miniz.c \
     $$PWD/../../../3rdparty/miniz/miniz_tdef.c \
     $$PWD/../../../3rdparty/miniz/miniz_tinfl.c \

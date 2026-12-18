@@ -14,8 +14,6 @@ HEADERS += \
     $$PWD/name_index.h \
     $$PWD/i18n.h
 
-SOURCES += \
-    $$PWD/i18n.cpp \
-    $$PWD/name_index.cpp
+SOURCES += $$PWD/i18n.cpp
 
 INCLUDEPATH += $$PWD
