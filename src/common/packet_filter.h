@@ -19,13 +19,17 @@
 #include <cstdint>
 
 /// @brief 过滤条件词(表达式预处理产物)
+enum class PacketFilterKind { Substr, Type, Tei, Name, SubstrOrName, Never };
+
 struct PacketFilterCond {
-    QString term;          ///< 子串条件(已 trim+小写;tei<0 且 type_byte==-1 时用)
-    int     type_byte = -1;///< >=0 帧型关键词的帧型字节;-1 子串;-2 永假(空词/TEI 溢出)
-    int     tei = -1;      ///< >=0:sta-<数字> 的 TEI 等值谓词(比 src/dst TEI,不走子串)
-    bool    name_only = false;  ///< f:/msg: 前缀:只看名字集合命中,不走子串
-    QVector<char> name_hit;     ///< 命中 name_id 位集(预处理扫词表;空=无名字命中)
-    QVector<char> set_hit;      ///< hit[set_id] 表(预处理算定;新集合补算走 name_hit)
+    PacketFilterKind kind = PacketFilterKind::Substr;
+    QString term;          ///< 子串/名字条件词(已 trim+小写)
+    int     type_byte = -1;///< Type:帧型字节
+    int     tei = -1;      ///< Tei:sta-<数字> 等值谓词
+    // Name/SubstrOrName 懒命中三态:set_hit 已算定表;表外新集合按
+    // term 直接判定并回填(mutable 缓存,过滤线程内使用)
+    QVector<char> name_hit;
+    mutable QVector<char> set_hit;
 };
 
 /// @brief 预处理后的过滤表达式:'|' 分组、组内 '&' 合取
@@ -125,8 +129,9 @@ inline PacketPreparedFilter prepare_filter(
             const QString t = c.trimmed().toLower();
             PacketFilterCond cond;
             if (t.isEmpty()) {
-                cond.type_byte = -2;          // 空条件永假(与旧语义一致)
+                cond.kind = PacketFilterKind::Never;  // 空条件永假
             } else if (const int tb = type_byte_of(t); tb >= 0) {
+                cond.kind = PacketFilterKind::Type;
                 cond.type_byte = tb;
             } else if (t.startsWith(QLatin1String("sta-")) && t.size() > 4
                        && std::all_of(t.begin() + 4, t.end(), [](QChar ch) {
@@ -137,15 +142,20 @@ inline PacketPreparedFilter prepare_filter(
                 // UINT16_MAX(或数字溢出 qlonglong)即超出取值域,永假
                 bool ok = false;
                 const qlonglong v = t.mid(4).toLongLong(&ok);
-                if (ok && v <= UINT16_MAX) cond.tei = int(v);
-                else                       cond.type_byte = -2;
+                if (ok && v <= UINT16_MAX) {
+                    cond.kind = PacketFilterKind::Tei;
+                    cond.tei = int(v);
+                } else cond.kind = PacketFilterKind::Never;
             } else if (t.startsWith(QLatin1String("f:"))
-                       || t.startsWith(QLatin1String("msg:"))) {
-                // 名字条件:只看 hit[set_id](字段/消息名存在性)
-                cond.name_only = true;
+                       || t.startsWith(QLatin1String("msg:"))
+                       || t.startsWith(QLatin1String("f+:"))) {
+                // f:/msg: 只看名字集合;f+: 子串或名字(普通词默认不走名字)
+                cond.kind = t.startsWith(QLatin1String("f+:"))
+                                ? PacketFilterKind::SubstrOrName
+                                : PacketFilterKind::Name;
                 cond.term = t.mid(t.indexOf(QLatin1Char(':')) + 1);
                 if (cond.term.isEmpty()) {
-                    cond.type_byte = -2;
+                    cond.kind = PacketFilterKind::Never;
                 } else {
                     cond.name_hit = name_index::match_name_ids(cond.term);
                     cond.set_hit = name_index::hit_table(cond.name_hit);
@@ -164,6 +174,7 @@ inline PacketPreparedFilter prepare_filter(
                         for (const int tei : teis) {
                             QVector<PacketFilterCond> copy = p;
                             PacketFilterCond sc;
+                            sc.kind = PacketFilterKind::Tei;
                             sc.tei = tei;
                             copy.append(sc);
                             next.append(copy);
@@ -172,12 +183,8 @@ inline PacketPreparedFilter prepare_filter(
                     partials = next;
                     continue;
                 }
-                cond.type_byte = -1;
+                cond.kind = PacketFilterKind::Substr;  // 普通词默认不走名字
                 cond.term = t;
-                // 普通词同条件内取或:子串或名字命中(词表零命中时
-                // set_hit 全零,开销等于现状)
-                cond.name_hit = name_index::match_name_ids(t);
-                cond.set_hit = name_index::hit_table(cond.name_hit);
             }
             for (auto& p : partials) p.append(cond);
         }
@@ -219,15 +226,24 @@ inline bool prepared_match(const PacketPreparedFilter& pf, quint8 frame_type,
                 if (name_set_id == name_index::kUnindexed) return false;
                 if (name_set_id < c.set_hit.size())
                     return c.set_hit[name_set_id] != 0;
-                // 预处理后新出现的集合:补算这一个,不重算已有
-                return name_index::set_hits(c.name_hit, name_set_id);
+                // 懒三态:预处理后新集合/新名字,按词直接判定并回填表
+                const bool v = name_index::set_matches_term(c.term, name_set_id);
+                if (name_set_id >= c.set_hit.size())
+                    c.set_hit.resize(name_set_id + 1, 0);
+                c.set_hit[name_set_id] = v ? 1 : 0;
+                return v;
             };
-            const bool hit = (c.tei >= 0) ? has_tei(c.tei)
-                           : (c.type_byte >= 0) ? (frame_type == c.type_byte)
-                           : c.name_only ? name_hit()
-                           : (c.type_byte == -1)
-                                 ? (haystack.contains(c.term) || name_hit())
-                                 : false;
+            bool hit = false;
+            switch (c.kind) {
+            case PacketFilterKind::Tei:  hit = has_tei(c.tei); break;
+            case PacketFilterKind::Type: hit = (frame_type == c.type_byte); break;
+            case PacketFilterKind::Name: hit = name_hit(); break;
+            case PacketFilterKind::SubstrOrName:
+                hit = haystack.contains(c.term) || name_hit(); break;
+            case PacketFilterKind::Substr:
+                hit = haystack.contains(c.term); break;
+            case PacketFilterKind::Never: hit = false; break;
+            }
             if (!hit) { all = false; break; }
         }
         if (all) return true;

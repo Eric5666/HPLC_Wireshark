@@ -263,7 +263,7 @@ MsduInfo NW_2026_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
     out.summary = trl::L("信标 BPCS CRC32:%1")
                       .arg(bpcs_ok ? trl::L("成功") : trl::L("失败"));
 
-    auto& root = group(out.tree, QStringLiteral("Beacon Load [%1B]").arg(gb.size()));
+    auto& root = group(out.tree, QStringLiteral("Beacon Load [%1B]").arg(gb.size()), QString(), "Beacon Load");
 
     if (!bpcs_ok) {
         // BPCS(表51 帧载荷校验序列)校验失败:载荷内容不可信(误码/厂家自定义/透传)。

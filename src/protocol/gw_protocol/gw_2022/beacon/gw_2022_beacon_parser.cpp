@@ -249,7 +249,7 @@ MsduInfo GW_2022_BeaconParser::parse_beacon(const QByteArray& payload, bool is_r
     out.summary = trl::L("信标载荷 CRC32:%1")
                       .arg(crc_ok ? trl::L("成功") : trl::L("失败"));
 
-    auto& root = group(out.tree, QStringLiteral("Beacon Load [%1B]").arg(gb.size()));
+    auto& root = group(out.tree, QStringLiteral("Beacon Load [%1B]").arg(gb.size()), QString(), "Beacon Load");
 
     // 精简信标标志(字节0 bit4):标准信标管理区在字节20 起;精简信标
     // (51243 表56)无字节12 信道编号与 13-19 保留,管理区在字节12 起
