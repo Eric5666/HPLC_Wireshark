@@ -185,6 +185,18 @@ jobs:
           ls "$INST/BPLC_STA_Monitor.exe" "$INST/uninstall.exe" "$INST/hplc_mcp_server.exe"
           # 中文文档与英文文档都必须进包(File 通配漏非 ASCII 名是历史坑)
           ls "$INST/docs/BPLC_STA_Monitor使用说明书.pdf" "$INST/docs/BPLC_STA_Monitor_User_Manual_EN.pdf"
+          # 升级占用场景:MCP 小工具独立运行持有 Qt 库时静默重装,
+          # 安装器须先停本产品全部进程再覆盖,重装后小工具进程应已退出
+          "$INST/hplc_mcp_server.exe" --port 19499 --password ci-smoke &
+          sleep 3
+          tasklist /FI "IMAGENAME eq hplc_mcp_server.exe" /NH | grep -qi hplc_mcp_server
+          ./"$SETUP" /S
+          sleep 2
+          if tasklist /FI "IMAGENAME eq hplc_mcp_server.exe" /NH | grep -qi hplc_mcp_server; then
+            echo "::error::重装后 hplc_mcp_server.exe 仍在运行(安装器未停进程)"
+            exit 1
+          fi
+          ls "$INST/BPLC_STA_Monitor.exe" "$INST/hplc_mcp_server.exe"
           # 静默卸载后目录应整体清空
           "$INST/uninstall.exe" /S
           sleep 5

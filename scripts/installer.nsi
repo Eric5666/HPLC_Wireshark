@@ -63,20 +63,22 @@ LangString SEC_MAIN_NAME ${LANG_ENGLISH} "Main Program"
 ; 说明: 主语言 ID==4 覆盖全部中文 locale(zh-CN 0x0804/zh-SG 0x1004/zh-TW 0x0404/
 ; zh-HK 0x0c04/zh-MO 0x1404),即繁体用户也会看到简体 —— 这是本安装器的既定口径
 
-; 卸载运行中的程序(先尝试优雅退出;失败强制结束)
+; 停本产品全部进程:主程序退出后 MCP 小工具/插件宿主/崩溃转储进程仍持有
+; Qt 库文件,只杀主程序升级覆盖/卸载删除会报文件占用。MCP 小工具可独立
+; 运行(主程序不在时也在),故无条件逐个 taskkill(未运行则报错忽略),
+; 只按本产品进程名杀,不碰其他程序。杀完等片刻让句柄释放再覆盖/删除。
+!macro KILL_PRODUCT_PROCESSES
+  nsExec::Exec 'taskkill /IM BPLC_STA_Monitor.exe /F'
+  nsExec::Exec 'taskkill /IM hplc_mcp_server.exe /F'
+  nsExec::Exec 'taskkill /IM bplc-plugin-host.exe /F'
+  nsExec::Exec 'taskkill /IM crashpad_handler.exe /F'
+  Sleep 800
+!macroend
+
 Function .onInit
   ; 默认跟随系统语言:中文系统用简体中文,其余(英/法/德/日…)用英文;不弹选择框
   !insertmacro SET_LANG_FROM_SYSTEM
-  nsExec::ExecToStack 'tasklist /FI "IMAGENAME eq BPLC_STA_Monitor.exe" /NH'
-  Pop $0
-  Pop $1
-  ; tasklist 无匹配时会输出本地化提示行("没有运行的任务…" / "INFO: No tasks…"),
-  ; 不能用非空判断,必须用 StrStr 找进程名本身
-  ${StrStr} $2 "$1" "BPLC_STA_Monitor.exe"
-  ${If} $2 != ""
-    nsExec::Exec 'taskkill /IM BPLC_STA_Monitor.exe /F'
-    Sleep 500
-  ${EndIf}
+  !insertmacro KILL_PRODUCT_PROCESSES
 FunctionEnd
 
 Section "$(SEC_MAIN_NAME)" SEC_MAIN
@@ -144,8 +146,7 @@ Function un.onInit
 FunctionEnd
 
 Section "un.Uninstall"
-  nsExec::Exec 'taskkill /IM BPLC_STA_Monitor.exe /F'
-  Sleep 300
+  !insertmacro KILL_PRODUCT_PROCESSES
   Delete "$DESKTOP\BPLC STA Monitor.lnk"
   RMDir /r "$SMPROGRAMS\BPLC STA Monitor"
   Delete "$INSTDIR\uninstall.exe"
