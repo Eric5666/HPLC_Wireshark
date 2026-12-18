@@ -147,7 +147,7 @@ inline bool decode(QVector<MsduFieldNode>& parent, const QByteArray& app, int of
         kids.clear();
         const int i = Ops::addv(kids, c, trl::L_en("转发数据"), Ops::hex(c, off, end - off), off, end - off, end);
         Ops::err(kids, i, trl::L("未识别为电表帧(645/698/DLMS/Modbus)"));
-        add_group(parent, kids, trl::L("无法识别"), off, end, rel_base);
+        add_group(parent, kids, trl::L_en("无法识别"), off, end, rel_base);
         return true;
     }
     add_group(parent, kids, meter_frame::kind_name(want), off, end, rel_base);

@@ -26,7 +26,7 @@ void register_en(const char* zh, const char* en);
 QString L(const char* zh);
 
 /// @brief 字段名专用:恒返回英文(与链路层英文 FieldSpec 名一致,不随界面语言)
-/// @details 应用层字段树节点名统一英文,中文原文留在调用处作注释/对照;
+/// @details 全部字段树节点名统一英文,中文原文留在调用处作注释/对照;
 ///          值、枚举含义、错误说明仍走 L() 双语。未命中注册表回退中文(便于漏翻发现)。
 QString L_en(const char* zh);
 inline QString L(const QString& zh) { return L(zh.toUtf8().constData()); }

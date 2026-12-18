@@ -52,28 +52,29 @@ static const FieldSpec kMsduMacSpec[] = {
 };
 
 // ================= MMe 公共头(MMe_BASE):MMType(0,0,16) RSV(2,0,16) =================
-static QString mme_type_name(quint16 t) {
+static QString mme_type_name(quint16 t, bool en = false) {  // en:字段树分组名恒英文;缺省摘要/值双语
+    const auto pick = [en](const char* zh) { return en ? trl::L_en(zh) : trl::L(zh); };
     switch (static_cast<GW_2026_MMeType>(t)) {
-        case GW_2026_MMeType::MME_ASSOC_REQ: return trl::L("关联请求");
-        case GW_2026_MMeType::MME_ASSOC_CNF: return trl::L("关联确认");
-        case GW_2026_MMeType::MME_ASSOC_GATHER_IND: return trl::L("关联汇总指示");
-        case GW_2026_MMeType::MME_CHANGE_PROXY_REQ: return trl::L("代理变更请求");
-        case GW_2026_MMeType::MME_CHANGE_PROXY_CNF: return trl::L("代理变更确认");
-        case GW_2026_MMeType::MME_CHANGE_PROXY_BITMAP_CNF: return trl::L("代理变更确认位图版");
-        case GW_2026_MMeType::MME_LEAVE_IND: return trl::L("离线指示");
-        case GW_2026_MMeType::MME_HEARTBEAT_CHECK: return trl::L("心跳检测");
-        case GW_2026_MMeType::MME_RESERVED_08: return trl::L("保留(0x08)");  // 表40:保留
-        case GW_2026_MMeType::MME_SUCCESS_RATE_REPORT: return trl::L("通信成功率上报");
-        case GW_2026_MMeType::MME_NETWORK_CONFLICT_REPORT: return trl::L("网络冲突上报");
-        case GW_2026_MMeType::MME_ZERO_CROSS_NTB_COLLECT_IND: return trl::L("过零NTB采集指示");
-        case GW_2026_MMeType::MME_ZERO_CROSS_NTB_REPORT: return trl::L("过零NTB上报");
-        case GW_2026_MMeType::MME_CHANNEL_ASSESS_REQ: return trl::L("信道评估请求");
-        case GW_2026_MMeType::MME_CHANNEL_ASSESS_REJECT: return trl::L("信道评估拒绝");
-        case GW_2026_MMeType::MME_GROUP_REQ: return trl::L("分组请求");
-        case GW_2026_MMeType::MME_GROUP_CNF: return trl::L("分组确认");
-        case GW_2026_MMeType::MME_CHANNEL_ASSESS_PARAM_UPDATE: return trl::L("信道评估参数更新");
-        case GW_2026_MMeType::MME_DIAGNOSE: return trl::L("网络诊断");
-        case GW_2026_MMeType::MME_RF_CHANNEL_CONFLICT_REPORT: return trl::L("无线信道冲突上报");
+        case GW_2026_MMeType::MME_ASSOC_REQ: return pick("关联请求");
+        case GW_2026_MMeType::MME_ASSOC_CNF: return pick("关联确认");
+        case GW_2026_MMeType::MME_ASSOC_GATHER_IND: return pick("关联汇总指示");
+        case GW_2026_MMeType::MME_CHANGE_PROXY_REQ: return pick("代理变更请求");
+        case GW_2026_MMeType::MME_CHANGE_PROXY_CNF: return pick("代理变更确认");
+        case GW_2026_MMeType::MME_CHANGE_PROXY_BITMAP_CNF: return pick("代理变更确认位图版");
+        case GW_2026_MMeType::MME_LEAVE_IND: return pick("离线指示");
+        case GW_2026_MMeType::MME_HEARTBEAT_CHECK: return pick("心跳检测");
+        case GW_2026_MMeType::MME_RESERVED_08: return pick("保留(0x08)");  // 表40:保留
+        case GW_2026_MMeType::MME_SUCCESS_RATE_REPORT: return pick("通信成功率上报");
+        case GW_2026_MMeType::MME_NETWORK_CONFLICT_REPORT: return pick("网络冲突上报");
+        case GW_2026_MMeType::MME_ZERO_CROSS_NTB_COLLECT_IND: return pick("过零NTB采集指示");
+        case GW_2026_MMeType::MME_ZERO_CROSS_NTB_REPORT: return pick("过零NTB上报");
+        case GW_2026_MMeType::MME_CHANNEL_ASSESS_REQ: return pick("信道评估请求");
+        case GW_2026_MMeType::MME_CHANNEL_ASSESS_REJECT: return pick("信道评估拒绝");
+        case GW_2026_MMeType::MME_GROUP_REQ: return pick("分组请求");
+        case GW_2026_MMeType::MME_GROUP_CNF: return pick("分组确认");
+        case GW_2026_MMeType::MME_CHANNEL_ASSESS_PARAM_UPDATE: return pick("信道评估参数更新");
+        case GW_2026_MMeType::MME_DIAGNOSE: return pick("网络诊断");
+        case GW_2026_MMeType::MME_RF_CHANNEL_CONFLICT_REPORT: return pick("无线信道冲突上报");
         default:   return QStringLiteral("Unknown(0x%1)").arg(t, 4, 16, QChar('0'));
     }
 }
@@ -1226,7 +1227,7 @@ static void parse_rfdl(MsduInfo& out, const QByteArray& rfdl, int rel_base, bool
                     // P1:位图置位数 nk 是发端声明,截断/恶意帧下可虚大于剩余内容,
                     // rfdl_neighbour_bits 无边界检查,必须先做位预算守卫
                     if (bitpos + entry_bits > total_bits) { pa::warn("gw_2026:entry_overflow", QStringLiteral("entry %1bit @%2 exceeds %3").arg(entry_bits).arg(bitpos).arg(total_bits)); break; }
-                    auto& e = group(kg.children, trl::L("Neighbor[%1] (位图 byte %2 bit %3)")
+                    auto& e = group(kg.children, trl::L_en("Neighbor[%1] (位图 byte %2 bit %3)")
                         .arg(i).arg(bm_pos[i].first).arg(bm_pos[i].second));
                     const quint16 ntei = (quint16)(start_tei
                         + bm_pos[i].first * 8 + bm_pos[i].second);
@@ -1304,7 +1305,7 @@ static void parse_channel_eval(MsduInfo& out, const QByteArray& c, int rel_base)
         QStringLiteral("%1 (%2/group)").arg(grp_size)
             .arg((grp_size >= 0 && grp_size <= 3) ? kGrpSizePerGroup[grp_size] : 0));  // 0/1/2/3 → 4/6/8/12 个一组
     s2.rel_start = rel_base + off; s2.rel_len = 1;
-    MsduFieldNode& s3 = group(sc.children, trl::L("载荷调制参数 [5b]"), QString::number(tmi));
+    MsduFieldNode& s3 = group(sc.children, trl::L_en("载荷调制参数 [5b]"), QString::number(tmi));
     s3.rel_start = rel_base + off + 1; s3.rel_len = 1;
     MsduFieldNode& s4 = group(sc.children, QStringLiteral("Data Payload Gain [4b]"), QString::number(gain));
     s4.rel_start = rel_base + off + 1; s4.rel_len = 1;
@@ -2651,7 +2652,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
         quint16 mm_type = (quint16)get_bits(msdu_body, 0, 0, 16);
         out.mme_type = mm_type;
         out.summary = mme_type_name(mm_type);
-        auto& root = group(out.tree, QStringLiteral("MMe: %1").arg(out.summary));
+        auto& root = group(out.tree, QStringLiteral("MMe: %1").arg(mme_type_name(mm_type, true)));
 
         // MMe_BASE 头 4B = [MMType 2B(小端)][RSV 2B];真实帧如 08 00 00 00。
         // MMType 字段行(数值 + 类型名,高亮指向 MMe_BASE 前 2 字节)

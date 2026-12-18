@@ -34,7 +34,7 @@ end
 
 function M.new(ctx)
     local f, T, MF = ctx.f, ctx.T, ctx.MF
-    local function TA(zh, en) return en end  -- 应用层字段名恒英文,中文留作注释
+    local function TA(zh, en) return en end  -- 字段树节点名恒英文,中文留作注释
     local mac_to_str = ctx.mac_to_str
     -- 字节型字段跨物理块时按块分段添加(值与高亮都不含块间 PB 头/CRC);缺省退化为普通添加
     local add_span = ctx.add_span or function(tree, field, tvb, off, len) return tree:add(field, tvb(off, len)) end

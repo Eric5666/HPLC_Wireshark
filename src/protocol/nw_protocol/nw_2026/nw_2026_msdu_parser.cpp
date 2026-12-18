@@ -1649,7 +1649,7 @@ static void parse_channel_bitmap(QVector<MsduFieldNode>& nodes, const QByteArray
         for (int k = 0; k < bm_len * 8 && bitpos + entry_bits <= c.size() * 8; ++k) {
             if (!((bm[k >> 3] >> (k & 7)) & 1)) continue;
             const int used = render_ch_entry(g.children, c, bitpos,
-                trl::L("Neighbor[%1] TEI=%2 (位图 byte %3 bit %4)")
+                trl::L_en("Neighbor[%1] TEI=%2 (位图 byte %3 bit %4)")
                     .arg(entry_idx).arg(start_tei + k).arg(k >> 3).arg(k & 7),
                 rel_base, 0, start_tei + k, snr_bits, rssi_bits, rcv_bits, rssi_out, rates_out, snrs_out);
             if (used <= 0) break;
@@ -1677,13 +1677,13 @@ static QString singlehop_msdu_type_name(quint8 t) {
 }
 
 // 信息单元类型(表215):0 站点属性信息 / 1 站点路由信息 / 2 邻居节点信道信息非位图版 / 3 邻居节点信道信息位图版
-static QString rf_info_unit_type_name(quint8 t) {
+static QString rf_info_unit_type_name(quint8 t) {  // 仅作字段树分组名,恒英文
     switch (t) {
-        case 0: return trl::L("站点属性信息");
-        case 1: return trl::L("站点路由信息");
-        case 2: return trl::L("邻居节点信道信息非位图版");
-        case 3: return trl::L("邻居节点信道信息位图版");
-        default: return trl::L("保留");
+        case 0: return trl::L_en("站点属性信息");
+        case 1: return trl::L_en("站点路由信息");
+        case 2: return trl::L_en("邻居节点信道信息非位图版");
+        case 3: return trl::L_en("邻居节点信道信息位图版");
+        default: return trl::L_en("保留");
     }
 }
 

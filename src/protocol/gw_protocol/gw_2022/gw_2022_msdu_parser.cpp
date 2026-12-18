@@ -49,29 +49,30 @@ static const FieldSpec kMsduMacSpec[] = {
 };
 
 // ================= MMe 公共头(MMe_BASE):MMType(0,0,8) RSV(2,0,8) =================
-static QString mme_type_name(quint8 t) {
+static QString mme_type_name(quint8 t, bool en = false) {  // en:字段树分组名恒英文;缺省摘要/值双语
+    const auto pick = [en](const char* zh) { return en ? trl::L_en(zh) : trl::L(zh); };
     switch (static_cast<GW_2022_MMeType>(t)) {
-        case GW_2022_MMeType::MME_ASSOC_REQ: return trl::L("关联请求");
-        case GW_2022_MMeType::MME_ASSOC_CNF: return trl::L("关联确认");
-        case GW_2022_MMeType::MME_ASSOC_GATHER_IND: return trl::L("关联汇总指示");
-        case GW_2022_MMeType::MME_CHANGE_PROXY_REQ: return trl::L("代理变更请求");
-        case GW_2022_MMeType::MME_CHANGE_PROXY_CNF: return trl::L("代理变更确认");
-        case GW_2022_MMeType::MME_CHANGE_PROXY_BITMAP_CNF: return trl::L("代理变更确认位图版");
-        case GW_2022_MMeType::MME_LEAVE_IND: return trl::L("离线指示");
-        case GW_2022_MMeType::MME_HEARTBEAT_CHECK: return trl::L("心跳检测");
-        case GW_2022_MMeType::MME_DISCOVER_NODE_LIST: return trl::L("发现列表");
-        case GW_2022_MMeType::MME_SUCCESS_RATE_REPORT: return trl::L("通信成功率上报");
-        case GW_2022_MMeType::MME_NETWORK_CONFLICT_REPORT: return trl::L("网络冲突上报");
-        case GW_2022_MMeType::MME_ZERO_CROSS_NTB_COLLECT_IND: return trl::L("过零NTB采集指示");
-        case GW_2022_MMeType::MME_ZERO_CROSS_NTB_REPORT: return trl::L("过零NTB上报");
-        case GW_2022_MMeType::MME_DIAGNOSE: return trl::L("网络诊断");
-        case GW_2022_MMeType::MME_ROUTE_REQUEST: return trl::L("路由请求");
-        case GW_2022_MMeType::MME_ROUTE_REPLY: return trl::L("路由应答");
-        case GW_2022_MMeType::MME_ROUTE_ERROR: return trl::L("路由错误");
-        case GW_2022_MMeType::MME_ROUTE_ACK: return trl::L("路由确认");
-        case GW_2022_MMeType::MME_LINK_CONFIRM_REQUEST: return trl::L("链路确认请求");
-        case GW_2022_MMeType::MME_LINK_CONFIRM_RESPONSE: return trl::L("链路确认响应");
-        case GW_2022_MMeType::MME_RF_CHANNEL_CONFLICT_REPORT: return trl::L("无线信道冲突上报");
+        case GW_2022_MMeType::MME_ASSOC_REQ: return pick("关联请求");
+        case GW_2022_MMeType::MME_ASSOC_CNF: return pick("关联确认");
+        case GW_2022_MMeType::MME_ASSOC_GATHER_IND: return pick("关联汇总指示");
+        case GW_2022_MMeType::MME_CHANGE_PROXY_REQ: return pick("代理变更请求");
+        case GW_2022_MMeType::MME_CHANGE_PROXY_CNF: return pick("代理变更确认");
+        case GW_2022_MMeType::MME_CHANGE_PROXY_BITMAP_CNF: return pick("代理变更确认位图版");
+        case GW_2022_MMeType::MME_LEAVE_IND: return pick("离线指示");
+        case GW_2022_MMeType::MME_HEARTBEAT_CHECK: return pick("心跳检测");
+        case GW_2022_MMeType::MME_DISCOVER_NODE_LIST: return pick("发现列表");
+        case GW_2022_MMeType::MME_SUCCESS_RATE_REPORT: return pick("通信成功率上报");
+        case GW_2022_MMeType::MME_NETWORK_CONFLICT_REPORT: return pick("网络冲突上报");
+        case GW_2022_MMeType::MME_ZERO_CROSS_NTB_COLLECT_IND: return pick("过零NTB采集指示");
+        case GW_2022_MMeType::MME_ZERO_CROSS_NTB_REPORT: return pick("过零NTB上报");
+        case GW_2022_MMeType::MME_DIAGNOSE: return pick("网络诊断");
+        case GW_2022_MMeType::MME_ROUTE_REQUEST: return pick("路由请求");
+        case GW_2022_MMeType::MME_ROUTE_REPLY: return pick("路由应答");
+        case GW_2022_MMeType::MME_ROUTE_ERROR: return pick("路由错误");
+        case GW_2022_MMeType::MME_ROUTE_ACK: return pick("路由确认");
+        case GW_2022_MMeType::MME_LINK_CONFIRM_REQUEST: return pick("链路确认请求");
+        case GW_2022_MMeType::MME_LINK_CONFIRM_RESPONSE: return pick("链路确认响应");
+        case GW_2022_MMeType::MME_RF_CHANNEL_CONFLICT_REPORT: return pick("无线信道冲突上报");
         default:   return QStringLiteral("Unknown(0x%1)").arg(t, 2, 16, QChar('0'));
     }
 }
@@ -1041,7 +1042,7 @@ static void parse_rfdl(MsduInfo& out, const QByteArray& rfdl, int rel_base) {
                 for (int i = 0; i < nk; ++i) {
                     // P1 同款越界防护(与 gw_2026 对齐):位图置位数 nk 是发端声明,截断帧可虚大
                     if (bitpos + entry_bits > total_bits) { pa::warn("gw_2022:entry_overflow", QStringLiteral("entry %1bit @%2 exceeds %3").arg(entry_bits).arg(bitpos).arg(total_bits)); break; }
-                    auto& e = group(kg.children, trl::L("Neighbor[%1] (位图 byte %2 bit %3)")
+                    auto& e = group(kg.children, trl::L_en("Neighbor[%1] (位图 byte %2 bit %3)")
                         .arg(i).arg(bm_pos[i].first).arg(bm_pos[i].second));
                     const quint16 ntei = (quint16)(start_tei + bm_pos[i].first * 8 + bm_pos[i].second);
                     bitpos = rfdl_neighbour_bits(e, content, bitpos, cb, content_abs, /*has_tei=*/false,
@@ -3499,7 +3500,7 @@ MsduInfo GW_2022_MsduParser::parse(const QByteArray& body) {
         quint8 mm_type = (quint8)get_bits(msdu_body, 0, 0, 8);
         out.mme_type = mm_type;
         out.summary = mme_type_name(mm_type);
-        auto& root = group(out.tree, QStringLiteral("MMe: %1").arg(out.summary));
+        auto& root = group(out.tree, QStringLiteral("MMe: %1").arg(mme_type_name(mm_type, true)));
 
         // MMe_BASE 头 4B = [MMType 2B(小端)][RSV 2B];真实帧如 08 00 00 00。
         // MMType 字段行(数值 + 类型名,高亮指向 MMe_BASE 前 2 字节)

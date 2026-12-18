@@ -33,7 +33,7 @@
 
 local M = { API_VERSION = 1 }
 
--- 应用层字段名恒英文;中文第一参留作注释,值/含义仍走调用方 T 双语
+-- 字段树节点名恒英文;中文第一参留作注释,值/含义仍走调用方 T 双语
 local function TA(zh, en) return en end
 
 M.NONE, M.DLT645, M.DLT698, M.MODBUS, M.DLMS, M.DLMS_WRAPPER = 0, 1, 2, 3, 4, 5

@@ -376,7 +376,7 @@ MsduInfo GW_2026_BeaconParser::parse_beacon(const QByteArray& payload, bool is_r
         ln.rel_len   = len_bytes;
 
         auto& grp = group(mgmt.children,
-                          trl::L("Item[%1] %2 (内容 %3B)")
+                          trl::L_en("Item[%1] %2 (内容 %3B)")
                               .arg(n).arg(beacon_item_head_name(head)).arg(item_len));
         grp.children.append(hd);
         grp.children.append(ln);

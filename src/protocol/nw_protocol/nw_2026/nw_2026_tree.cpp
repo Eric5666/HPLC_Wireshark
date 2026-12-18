@@ -542,8 +542,8 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                 for (int si = 0; si < e.mpdu.sof_stations.size(); ++si) {
                     const auto& st = e.mpdu.sof_stations[si];
                     auto* snode = tree_add_item(sof,
-                        dl_sack ? trl::L("DL-OFDMA SACK 物理块")
-                                : trl::L("站点 %1 PB 分组 (TEI=%2, %3 块 × %4 B)")
+                        dl_sack ? trl::L_en("DL-OFDMA SACK 物理块")
+                                : trl::L_en("站点 %1 PB 分组 (TEI=%2, %3 块 × %4 B)")
                                       .arg(si).arg(st.tei).arg(st.pb_num).arg(st.pb_size),
                         QString(), st.block_base, st.pb_size);
                     for (int bi = 0; bi < st.pb_crc_oks.size(); ++bi) {
@@ -553,7 +553,7 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                     }
                     // 截断提示:实收块数 < 声明块数时标注(与均一 PB 循环的截断节点同口径)
                     if (st.pb_crc_oks.size() < st.pb_num)
-                        tree_add_item(snode, trl::L("PB 块不完整"),
+                        tree_add_item(snode, trl::L_en("PB 块不完整"),
                             trl::L("声明 %1 块 / 实收 %2 块").arg(st.pb_num).arg(st.pb_crc_oks.size()));
                     if (dl_sack && st.msdu.size() >= 3) {
                         const quint8 msgid = st.msdu[0] & 0x0F;
@@ -726,7 +726,7 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
             }
             // 截断提示节点:声明块数 > 实收块数时在 PB 区末尾标注(不标红,仅提示)
             if (pb_received < pb_num)
-                tree_add_item(sof, trl::L("PB 块不完整"),
+                tree_add_item(sof, trl::L_en("PB 块不完整"),
                     trl::L("声明 %1 块 / 实收 %2 块").arg(pb_num).arg(pb_received));
             }   // 非训练帧 PB 渲染(训练帧走上方说明节点)
         }
@@ -753,11 +753,11 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
             // 聚合:级联体流长度(级联记录流有效长度,非单个 MSDU 长度语义);
             // 非聚合保持 Length;两类长度节点同组节点口径挂高亮区间(rel 0..len)
             if (cascade_only) {
-                auto* len_item = tree_add_item(msdu, trl::L("级联体流长度"),
+                auto* len_item = tree_add_item(msdu, trl::L_en("级联体流长度"),
                     QStringLiteral("%1 B").arg(e.msdu.total_len));
                 tree_apply_msdu_range(len_item, rm, 0, e.msdu.total_len, e.msdu_body);
                 if (e.msdu.cascade_break_len >= 0)
-                    tree_add_item(msdu, trl::L("级联断开"),
+                    tree_add_item(msdu, trl::L_en("级联断开"),
                         trl::L("声明长度 %1 越界/非法,级联流提前终止").arg(e.msdu.cascade_break_len));
             } else {
                 auto* len_item = tree_add_item(msdu, "Length",
