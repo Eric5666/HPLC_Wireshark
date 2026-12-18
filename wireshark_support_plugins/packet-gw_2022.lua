@@ -197,10 +197,10 @@ local function T(zh, en)
     if hplc_english then return en end
     return zh
 end
--- 字段树节点名恒英文(链路层与应用层一致);中文第一参留作注释,值/含义仍走 T 双语
+-- 字段树节点名恒英文(链路层与应用层一致);中文第一参留作注释,值/含义/协议描述仍走 T 双语
 local function TA(zh, en) return en end
 
-local gw = Proto("gw_2022", TA("国网GW_2022 双模通信数据链路层协议", "GW_2022 Dual-Mode Data Link Layer Protocol"))
+local gw = Proto("gw_2022", T("国网GW_2022 双模通信数据链路层协议", "GW_2022 Dual-Mode Data Link Layer Protocol"))
 
 -- =========================================================================
 -- TEI ↔ MAC 映射表 (按 NID 分组)

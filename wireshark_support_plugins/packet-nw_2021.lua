@@ -203,10 +203,10 @@ local function T(zh, en)
     if nw_english then return en end
     return zh
 end
--- 字段树节点名恒英文(链路层与应用层一致);中文第一参留作注释,值/含义仍走 T 双语
+-- 字段树节点名恒英文(链路层与应用层一致);中文第一参留作注释,值/含义/协议描述仍走 T 双语
 local function TA(zh, en) return en end
 
-local nw = Proto("nw_2021", TA("南网NW_2021 双模通信数据链路层协议", "NW_2021 Dual-Mode Data Link Layer Protocol"))
+local nw = Proto("nw_2021", T("南网NW_2021 双模通信数据链路层协议", "NW_2021 Dual-Mode Data Link Layer Protocol"))
 
 -- =========================================================================
 -- TEI ↔ MAC 映射表 (按 SNID 分组)
