@@ -7,9 +7,22 @@
 #include "playbackwriter.h"
 #include "fieldtools.h"
 #include "i18n.h"
+#include "protocol_tree_builder.h"
+#include "zip_stream.h"
 
+#include <QCheckBox>
+#include <QComboBox>
 #include <QDateTime>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QFile>
+#include <QFileInfo>
+#include <QFormLayout>
+#include <QHBoxLayout>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QTreeWidget>
+#include <QVBoxLayout>
 #include <QFileDialog>
 #include <QFutureWatcher>
 #include <QStringConverter>
@@ -50,8 +63,10 @@ static quint64 csv_lookup_mac(const TeiMacMap& macs, quint32 nid, quint16 tei) {
     return (jt == it->constEnd()) ? 0 : jt.value();
 }
 
+}  // namespace
+
 /// CSV 单元格转义(含逗号/引号/换行时双引号包裹,内部引号翻倍)
-static QString csv_escape(const QString& s) {
+QString csv_escape_cell(const QString& s) {
     if (!s.contains(',') && !s.contains('"') && !s.contains('\n') && !s.contains('\r'))
         return s;
     QString t = s;
@@ -59,6 +74,7 @@ static QString csv_escape(const QString& s) {
     return QLatin1Char('"') + t + QLatin1Char('"');
 }
 
+namespace {
 /// 复现 PacketListModel::data() 的列渲染,生成一行 CSV 单元格(与表格列一致)
 static QStringList csv_row(const PacketEntry& e, const TeiMacMap& macs) {
     QStringList c;
@@ -186,11 +202,125 @@ struct ExportResult {
     bool   io_ok = false;  ///< 文件打开与写入均无错误
 };
 
+/// @brief 完整字段树 → 缩进文本(CSV 可选列;与界面协议树同构建器,含 MPDU 头)
+/// @details 离屏 QTreeWidgetItem 在导出工作线程构建(不挂控件);构建器按协议
+///          缓存复用。插件帧渲染 dissect_fields;拒收帧同界面口径。
+class TreeTextRenderer {
+public:
+    QString render(const PacketEntry& e) {
+        QTreeWidgetItem root;
+        if (!e.accepted) {
+            root.setText(0, QStringLiteral("Dropped Frame"));
+            root.setText(1, e.reason);
+            tree_add_item(&root, "Reason", e.reason);
+            if (!e.raw_bytes.isEmpty())
+                tree_add_item(&root,
+                              QStringLiteral("Frame (raw) [%1B]").arg(e.raw_bytes.size()),
+                              QString::fromLatin1(e.raw_bytes.toHex(' ').toUpper()),
+                              0, int(e.raw_bytes.size()));
+        } else {
+            root.setText(0, QStringLiteral("Frame"));
+            root.setText(1, QStringLiteral("%1 frame (%2 B)")
+                                .arg(e.meta.is_rf ? "HRF" : "HPLC")
+                                .arg(e.raw_bytes.size()));
+            auto* phys = tree_add_item(&root, "Physical", "");
+            tree_add_item(phys, "Media", e.meta.is_rf ? "HRF (Wireless)" : "HPLC (PLC)");
+            tree_add_item(phys, "Timestamp",
+                          QString::number(e.meta.timestamp) + " (NTB tick, 40ns)");
+            tree_add_item(phys, "Channel/Band", QString::number(e.meta.channel));
+            if (e.meta.is_rf) {
+                tree_add_item(phys, "PHR MCS", QString::number(e.meta.phr_mcs));
+                tree_add_item(phys, "Option", QString::number(e.meta.option));
+            }
+            tree_add_item(phys, "FrameTime",
+                          e.meta.frame_time.toString("yyyy-MM-dd HH:mm:ss.zzz"));
+            if (!e.dissect_fields.isEmpty()) {
+                render_dissect(&root, e.dissect_fields);
+            } else if (e.protocol & kProtocolPluginBit) {
+                tree_add_item(&root, "Protocol",
+                              trl::L("(插件字段树需重新解剖：该帧已换页，点击本行重新获取)"));
+            } else if (IProtocolTreeBuilder* b = builder_for(e.protocol)) {
+                b->build(&root, e);
+            }
+        }
+        QString out;
+        append_item(&root, 0, out);
+        // Excel 单格上限 32767 字符:留余量截断并标注,不静默丢
+        constexpr int kMaxCell = 30000;
+        if (out.size() > kMaxCell)
+            out = out.left(kMaxCell) + QStringLiteral("\n... [truncated]");
+        return out;
+    }
+
+private:
+    std::map<quint8, std::unique_ptr<IProtocolTreeBuilder>> m_builders;
+    IProtocolTreeBuilder* builder_for(quint8 protocol) {
+        auto it = m_builders.find(protocol);
+        if (it == m_builders.end()) {
+            ProtocolVariant v = ProtocolVariant::GW_2022;
+            if (protocol == kProtocolNw2021) v = ProtocolVariant::NW_2021;
+            else if (protocol == kProtocolGw2026) v = ProtocolVariant::GW_2026;
+            else if (protocol == kProtocolNw2026) v = ProtocolVariant::NW_2026;
+            it = m_builders.emplace(protocol, make_tree_builder(v)).first;
+        }
+        return it->second.get();
+    }
+    static void render_dissect(QTreeWidgetItem* parent,
+                               const QVector<DissectField>& fields) {
+        for (const DissectField& f : fields) {
+            auto* it = new QTreeWidgetItem(parent);
+            it->setText(0, f.name);
+            it->setText(1, f.value);
+            if (!f.children.isEmpty()) render_dissect(it, f.children);
+        }
+    }
+    static void append_item(const QTreeWidgetItem* it, int depth, QString& out) {
+        if (!out.isEmpty()) out += QLatin1Char('\n');
+        out += QString(depth * 2, QLatin1Char(' '));
+        out += it->text(0);
+        if (!it->text(1).isEmpty()) {
+            out += QStringLiteral(": ");
+            out += it->text(1);
+        }
+        for (int i = 0; i < it->childCount(); ++i)
+            append_item(it->child(i), depth + 1, out);
+    }
+};
+
+}  // namespace
+
+QString field_tree_text(const PacketEntry& e) {
+    thread_local TreeTextRenderer renderer;  // 构建器缓存按线程,导出/探针共用
+    return renderer.render(e);
+}
+
+namespace {
+struct ExportOptions {
+    ExportFormat fmt = ExportFormat::Bin;
+    bool compress_zip = false;   ///< 打包为 .zip(内层同名条目)
+    bool csv_tree = false;       ///< CSV 附完整字段树列
+};
+
 /// @brief 工作线程导出:遍历快照盘块 + 热区,流式写文件(不阻塞 GUI)
 ExportResult run_export(const PacketListModel::ExportSnapshot& snap,
-                        const QString& path, ExportFormat fmt) {
+                        const QString& path, const ExportOptions& opt) {
     ExportResult r;
-    QFile out(path);
+    const ExportFormat fmt = opt.fmt;
+    // 压缩导出:推式写 ZIP 条目设备(内部线程压缩);否则直写文件
+    std::unique_ptr<QIODevice> dev;
+    ZipEntryWriterDevice* zip_dev = nullptr;
+    if (opt.compress_zip) {
+        const QString entry = QFileInfo(path).completeBaseName()
+            + (fmt == ExportFormat::Text ? QStringLiteral(".txt")
+               : fmt == ExportFormat::Csv ? QStringLiteral(".csv")
+                                          : QStringLiteral(".bin"));
+        auto* z = new ZipEntryWriterDevice(path, entry);
+        zip_dev = z;
+        dev.reset(z);
+    } else {
+        dev.reset(new QFile(path));
+    }
+    QIODevice& out = *dev;
     if (!out.open(QIODevice::WriteOnly)) return r;
     if (fmt == ExportFormat::Text) {
         playback::RawHexWriter w(&out);
@@ -203,20 +333,28 @@ ExportResult run_export(const PacketListModel::ExportSnapshot& snap,
         // 本地编码存储(Windows 中文系统=GBK/ANSI 代码页),Excel 直接打开不乱码
         ts.setEncoding(QStringConverter::System);
         ts << QStringLiteral("#,Time,Delta,Orig Src,Source,Destination,Orig Dst,Dir,"
-                             "Protocol,Frame Type,MSDU Type,MSDU Seq,Length,Info\n");
+                             "Protocol,Frame Type,MSDU Type,MSDU Seq,Length,Info");
+        if (opt.csv_tree) ts << QStringLiteral(",Field Tree");
+        ts << '\n';
+        TreeTextRenderer tree_renderer;
         const auto emit_row = [&](const PacketEntry& e) {
-            const QStringList cells = csv_row(e, snap.tei_mac);
+            QStringList cells = csv_row(e, snap.tei_mac);
+            if (opt.csv_tree) cells << tree_renderer.render(e);
             for (int i = 0; i < cells.size(); ++i) {
                 if (i) ts << ',';
-                ts << csv_escape(cells[i]);
+                ts << csv_escape_cell(cells[i]);
             }
             ts << '\n';
         };
         r.frames = for_each_snapshot_entry(snap, emit_row);
         ts.flush();
     }
-    out.close();
-    r.io_ok = out.error() == QFile::NoError;
+    if (zip_dev) {
+        r.io_ok = zip_dev->finish();
+    } else {
+        out.close();
+        r.io_ok = static_cast<QFile&>(out).error() == QFile::NoError;
+    }
     return r;
 }
 }  // namespace
@@ -229,34 +367,85 @@ void ExportService::export_model(QWidget* dialog_parent, PacketListModel* model)
         emit status_changed(trl::L("无可导出的帧"));
         return;
     }
-    // 三种导出格式:①回放 bin(0x3C 封装帧流+BCD 时间标签)
-    // ②裸数据 hex 文本(每行一帧,无 0x3C/0x3E/0x3D 封装):
-    //   [ts 4B LE][phr_mcs][option][channel][isRF][MPDU];回放(RawHex)
-    //   按 ts 还原捕获时刻,缺失时回退本地时间
-    // ③CSV 表格(每行内容,便于 Excel 排查;仅导出,不支持导入)
-    QString selected;
-    const QString filter = trl::L("回放文件 (*.bin)") + QStringLiteral(";;") +
-                           trl::L("裸 hex 文本 (*.txt)") + QStringLiteral(";;") +
-                           trl::L("CSV 表格 (*.csv)");
-    QString f = QFileDialog::getSaveFileName(
-        dialog_parent, trl::L("导出为文件"),
-        "BPLC_" + QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss") +
-            (selected.contains(QStringLiteral(".txt")) ? ".txt"
-             : selected.contains(QStringLiteral(".csv")) ? ".csv" : ".bin"),
-        filter, &selected);
+    // 三种导出格式:①回放 bin ②裸 hex 文本 ③CSV 表格(仅导出,不支持导入);
+    // 可选 ZIP 压缩打包(减小传递体积,导入端透明解压),CSV 可选附完整字段树列。
+    QDialog dlg(dialog_parent);
+    dlg.setWindowTitle(trl::L("导出为文件"));
+    auto* form = new QFormLayout(&dlg);
+    auto* cmb_fmt = new QComboBox(&dlg);
+    cmb_fmt->addItem(trl::L("回放文件 (*.bin)"), int(ExportFormat::Bin));
+    cmb_fmt->addItem(trl::L("裸 hex 文本 (*.txt)"), int(ExportFormat::Text));
+    cmb_fmt->addItem(trl::L("CSV 表格 (*.csv)"), int(ExportFormat::Csv));
+    form->addRow(trl::L("导出格式"), cmb_fmt);
+    auto* chk_zip = new QCheckBox(trl::L("压缩为 ZIP 文件"), &dlg);
+    form->addRow(QString(), chk_zip);
+    auto* chk_tree = new QCheckBox(trl::L("附完整字段树列"), &dlg);
+    chk_tree->setEnabled(false);
+    form->addRow(QString(), chk_tree);
+    auto* edt_path = new QLineEdit(&dlg);
+    auto* btn_browse = new QPushButton(trl::L("浏览..."), &dlg);
+    auto* path_row = new QHBoxLayout;
+    path_row->addWidget(edt_path);
+    path_row->addWidget(btn_browse);
+    form->addRow(trl::L("文件路径"), path_row);
+    auto* buttons = new QDialogButtonBox(
+        QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+    form->addRow(buttons);
+    const auto ext_of = [&]() {
+        const auto fmt = ExportFormat(cmb_fmt->currentData().toInt());
+        QString ext = fmt == ExportFormat::Text ? QStringLiteral(".txt")
+                    : fmt == ExportFormat::Csv  ? QStringLiteral(".csv")
+                                                : QStringLiteral(".bin");
+        if (chk_zip->isChecked()) ext += QStringLiteral(".zip");
+        return ext;
+    };
+    const auto refresh_path = [&]() {
+        QString base = edt_path->text();
+        for (const QString& e : {QStringLiteral(".bin.zip"), QStringLiteral(".txt.zip"),
+                                 QStringLiteral(".csv.zip"), QStringLiteral(".zip"),
+                                 QStringLiteral(".bin"), QStringLiteral(".txt"),
+                                 QStringLiteral(".csv")}) {
+            if (base.endsWith(e, Qt::CaseInsensitive)) {
+                base.chop(e.size());
+                break;
+            }
+        }
+        if (base.isEmpty())
+            base = QStringLiteral("BPLC_")
+                 + QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss");
+        edt_path->setText(base + ext_of());
+        chk_tree->setEnabled(
+            ExportFormat(cmb_fmt->currentData().toInt()) == ExportFormat::Csv);
+    };
+    QObject::connect(cmb_fmt, &QComboBox::currentIndexChanged, &dlg,
+                     [&refresh_path](int) { refresh_path(); });
+    QObject::connect(chk_zip, &QCheckBox::toggled, &dlg,
+                     [&refresh_path](bool) { refresh_path(); });
+    QObject::connect(btn_browse, &QPushButton::clicked, &dlg, [&]() {
+        const QString filter =
+            chk_zip->isChecked()
+                ? trl::L("ZIP 压缩文件 (*.zip)")
+                : (cmb_fmt->currentIndex() == 1 ? trl::L("裸 hex 文本 (*.txt)")
+                   : cmb_fmt->currentIndex() == 2 ? trl::L("CSV 表格 (*.csv)")
+                                                  : trl::L("回放文件 (*.bin)"));
+        const QString picked = QFileDialog::getSaveFileName(
+            &dlg, trl::L("导出为文件"), edt_path->text(), filter);
+        if (!picked.isEmpty()) {
+            edt_path->setText(picked);
+            refresh_path();
+        }
+    });
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    refresh_path();
+    if (dlg.exec() != QDialog::Accepted) return;
+    ExportOptions opt;
+    opt.fmt = ExportFormat(cmb_fmt->currentData().toInt());
+    opt.compress_zip = chk_zip->isChecked();
+    opt.csv_tree = chk_tree->isChecked() && opt.fmt == ExportFormat::Csv;
+    QString f = edt_path->text().trimmed();
     if (f.isEmpty()) return;
-    ExportFormat fmt = ExportFormat::Bin;
-    if (selected.contains(QStringLiteral(".txt"))) {
-        fmt = ExportFormat::Text;
-        if (!f.endsWith(QStringLiteral(".txt"), Qt::CaseInsensitive))
-            f += QStringLiteral(".txt");
-    } else if (selected.contains(QStringLiteral(".csv"))) {
-        fmt = ExportFormat::Csv;
-        if (!f.endsWith(QStringLiteral(".csv"), Qt::CaseInsensitive))
-            f += QStringLiteral(".csv");
-    } else if (!f.endsWith(QStringLiteral(".bin"), Qt::CaseInsensitive)) {
-        f += QStringLiteral(".bin");
-    }
+    if (!f.endsWith(ext_of(), Qt::CaseInsensitive)) f += ext_of();
     // 导出快照 + 工作线程流式导出(不阻塞界面)
     const PacketListModel::ExportSnapshot snap = model->make_export_snapshot();
     const qint64 total = model->total_count();
@@ -282,8 +471,8 @@ void ExportService::export_model(QWidget* dialog_parent, PacketListModel* model)
             emit status_changed(trl::L("已导出 %1 帧 → %2").arg(total).arg(f));
         }
     });
-    watcher->setFuture(QtConcurrent::run([snap, f, fmt]() {
-        return run_export(snap, f, fmt);
+    watcher->setFuture(QtConcurrent::run([snap, f, opt]() {
+        return run_export(snap, f, opt);
     }));
 }
 
@@ -295,6 +484,12 @@ struct I18nRegExportService {
         trl::register_en("裸 hex 文本 (*.txt)", "Raw hex text (*.txt)");
         trl::register_en("回放文件 (*.bin)", "Replay files (*.bin)");
         trl::register_en("CSV 表格 (*.csv)", "CSV table (*.csv)");
+        trl::register_en("导出格式", "Export format");
+        trl::register_en("压缩为 ZIP 文件", "Compress as ZIP file");
+        trl::register_en("附完整字段树列", "Include full field tree column");
+        trl::register_en("文件路径", "File path");
+        trl::register_en("浏览...", "Browse...");
+        trl::register_en("ZIP 压缩文件 (*.zip)", "ZIP archive (*.zip)");
         trl::register_en("正在导出 %1 帧...", "Exporting %1 frames...");
         trl::register_en("无可导出的帧", "No frames to export");
         trl::register_en("没有可写入的帧数据", "No frame data to write");

@@ -11,6 +11,12 @@
 
 class QWidget;
 class PacketListModel;
+struct PacketEntry;
+
+/// @brief CSV 单元格转义(含逗号/引号/换行时双引号包裹,内部引号翻倍)
+QString csv_escape_cell(const QString& s);
+/// @brief 完整字段树缩进文本(与界面协议树同构建器,含 MPDU 头;超长截断标注)
+QString field_tree_text(const PacketEntry& e);
 
 class ExportService : public QObject {
     Q_OBJECT
