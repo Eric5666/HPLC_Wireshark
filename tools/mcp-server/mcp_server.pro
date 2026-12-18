@@ -41,7 +41,8 @@ SOURCES += \
     server_config.cpp \
     capture_store.cpp \
     mcp_server.cpp \
-    admin_page.cpp
+    admin_page.cpp \
+    builtin_parser_stub.cpp
 
 HEADERS += \
     server_config.h \
