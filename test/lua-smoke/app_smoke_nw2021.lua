@@ -124,12 +124,12 @@ local CASES = {
   { name = [[H1 命令帧 68H 坏帧不嗅探不标红]], hex = [[11010100020005010100100068123456789012681104333334336916]], expect = {}, notexpect = {[[MeterFrame]], [[EXPERT:]]}, info = {} },
   { name = [[H2 透传至模块 BizCode=0x01 坏帧不标红]], hex = [[1301010001000101010020000000000000001122334455660001100068123456789012681104333334336916]], expect = {[[Precise Time Sync]]}, notexpect = {[[MeterFrame]], [[EXPERT:]]}, info = {} },
   { name = [[H3 抄控器协议端口非 0x11 不按透传]], hex = [[1301010004000001010014000007100068123456789012681104333334336916]], expect = {}, notexpect = {[[Protocol Type]], [[Service Data Unit]]}, info = {} },
-  { name = [[H4 转发长度小于可用 余字节不解析]], hex = [[110101000100000101002200000000000000112233445566050010006812345678901268110433333433681668AA]], expect = {[[Detected as DL/T 645]], [[Trailing Bytes [2B]: 68 AA]]}, notexpect = {[[EXPERT:]]}, info = {} },
-  { name = [[H5 转发长度为 0 其后有字节标非法]], hex = [[1101010001000001010020000000000000001122334455660500000068123456789012681104333334336916]], expect = {[[Trailing Bytes]], [[Illegal: declared length 0, 16 B follow]]}, notexpect = {[[MeterFrame]]}, info = {[[Len FAIL]]} },
+  { name = [[H4 转发长度小于可用 余字节不解析]], hex = [[110101000100000101002200000000000000112233445566050010006812345678901268110433333433681668AA]], expect = {[[Detected as DL/T 645]], [[Extra Bytes [2B]: 68 AA]]}, notexpect = {[[EXPERT:]]}, info = {} },
+  { name = [[H5 转发长度为 0 其后有字节标非法]], hex = [[1101010001000001010020000000000000001122334455660500000068123456789012681104333334336916]], expect = {[[Extra Bytes]], [[Illegal: declared length 0, 16 B follow]]}, notexpect = {[[MeterFrame]]}, info = {[[Len FAIL]]} },
   { name = [[H6 并发抄读列表长度 0]], hex = [[110101000100020101001200000000000000112233445566000A05000000]], expect = {[[Message List Object (SPLC Part 5 Table 23) [0B]]}, notexpect = {[[EXPERT:]]}, info = {} },
   { name = [[H7 报文长度为 0 标非法]], hex = [[110101000100020101001500000000000000112233445566000A05000300010000]], expect = {[[Illegal: message length is 0]]}, notexpect = {}, info = {[[MsgLen FAIL]]} },
   { name = [[H8 透传扩展域长度字节为 0 标非法]], hex = [[110101000110000101002100000000000000112233445566050010006812345678901268110433333433681600]], expect = {[[Detected as DL/T 645]], [[Illegal: extension length byte 0 does not match remaining 0 B]]}, notexpect = {}, info = {[[ExtDomain FAIL]]} },
-  { name = [[H9 扩展域定位]], hex = [[110101000110000101002300000000000000112233445566050010006812345678901268110433333433681602AABB]], expect = {[[Detected as DL/T 645]], [[Extended Domain [3B]: 02 AA BB]]}, notexpect = {[[Trailing Bytes]], [[EXPERT:]]}, info = {} },
+  { name = [[H9 扩展域定位]], hex = [[110101000110000101002300000000000000112233445566050010006812345678901268110433333433681602AABB]], expect = {[[Detected as DL/T 645]], [[Extended Domain [3B]: 02 AA BB]]}, notexpect = {[[Extra Bytes]], [[EXPERT:]]}, info = {} },
   { name = [[H10 业务数据单元头不足]], hex = [[1101010001000001010008000000000000001122]], expect = {[[header needs 16 B]], [[Forward Data Length [16b]]}, notexpect = {}, info = {[[Len FAIL]]} },
   { name = [[H11 帧长为 0 而有载荷标非法]], hex = [[1101010001000001010000000000000000001122334455660500100068123456789012681104333334336816]], expect = {[[Illegal: packet length 0, 32 B payload follow]]}, notexpect = {[[MeterFrame]], [[Service Data Unit]]}, info = {[[PacketLen FAIL]]} },
   { name = [[H12 抄控器报文长度 0 其后有字节标非法]], hex = [[1101010004000001010014000007000068123456789012681104333334336816]], expect = {[[Illegal: declared length 0, 16 B follow]]}, notexpect = {[[MeterFrame]]}, info = {[[Len FAIL]]} },
@@ -139,7 +139,7 @@ local CASES = {
   { name = [[H16 首帧合法其后垃圾标红]], hex = [[1101010001000001010022000000000000001122334455660500120068123456789012681104333334336816AABB]], expect = {[[Detected as DL/T 645]], [[EXPERT:]]}, notexpect = {}, info = {[[Meter Frame FAIL]]} },
   { name = [[H17 第二帧损坏标红]], hex = [[110101000100000101003000000000000000112233445566050020006812345678901268110433333433681668123456789012681104333334336916]], expect = {[[Detected as DL/T 645]], [[EXPERT:CS Calculated 0x68, Frame Has 0x69]]}, notexpect = {}, info = {[[Meter Frame FAIL]]} },
   { name = [[H18 两帧均合法不标红]], hex = [[110101000100000101003000000000000000112233445566050020006812345678901268110433333433681668123456789012681104333334336816]], expect = {[[Detected as DL/T 645]]}, notexpect = {[[EXPERT:]]}, info = {} },
-  { name = [[H19 透传长扩展域按声明长度精确定位]], hex = [[110101000110000101002700000000000000112233445566050010006812345678901268110433333433681606112233024455]], expect = {[[06 11 22 33 02 44 55]]}, notexpect = {[[EXPERT:]], [[Trailing Bytes]]}, info = {} },
+  { name = [[H19 透传长扩展域按声明长度精确定位]], hex = [[110101000110000101002700000000000000112233445566050010006812345678901268110433333433681606112233024455]], expect = {[[06 11 22 33 02 44 55]]}, notexpect = {[[EXPERT:]], [[Extra Bytes]]}, info = {} },
   { name = [[H20 非透传扩展域候选不唯一不切分不标红]], hex = [[110101000210050101000900112206112233024455]], expect = {[[Position ambiguous (2 candidates)]]}, notexpect = {[[MeterFrame]]}, info = {} },
   { name = [[H21 非透传扩展域未定位标红]], hex = [[11010100021005010100040011223344]], expect = {[[no matching length byte at tail]]}, notexpect = {}, info = {[[ExtDomain FAIL]]} },
   { name = [[H22 报文头固定值不符只告警不标红]], hex = [[1102010151000002010020000000000000001122334455660500100068123456789012681104333334336816]], expect = {[[WARN:Mismatch: application packet ID is fixed at 0x0101]], [[WARN:Mismatch: application version is fixed at 1]], [[WARN:Mismatch: reserved bits should be 0]]}, notexpect = {[[EXPERT:]]}, info = {} },
@@ -148,7 +148,7 @@ local CASES = {
   { name = [[H25 列表内条目之外剩余字节标红]], hex = [[110101000100020101002700000000000000112233445566000A0500150001100068123456789012681104333334336816AABB]], expect = {[[2 B remain after the declared messages]]}, notexpect = {}, info = {[[ListRemainder FAIL]]} },
   { name = [[H26 条目长度高 4 位非 0 只告警]], hex = [[110101000100020101002500000000000000112233445566000A0500130001101068123456789012681104333334336816]], expect = {[[WARN:Mismatch: upper 4 reserved bits should be 0 (0x1)]]}, notexpect = {[[EXPERT:]]}, info = {} },
   { name = [[H27 应用层报文不足 12 B 标红]], hex = [[1101010001000001]], expect = {[[header needs 12 B]], [[Application Payload (APP Data) [8B]]}, notexpect = {}, info = {[[APP Header Short]]} },
-  { name = [[H28 转发长度截断电表帧 字段值不读边界外字节]], hex = [[11010100010000010100200000000000000011223344556605000C0068123456789012681104333334336816]], expect = {[[Data Field (+33H) [2B]: 33 33]], [[Trailing Bytes]]}, notexpect = {[[Data Field (+33H) [2B]: 33 33 34]], [[Data Field (+33H) [4B]: ]]}, info = {} },
+  { name = [[H28 转发长度截断电表帧 字段值不读边界外字节]], hex = [[11010100010000010100200000000000000011223344556605000C0068123456789012681104333334336816]], expect = {[[Data Field (+33H) [2B]: 33 33]], [[Extra Bytes]]}, notexpect = {[[Data Field (+33H) [2B]: 33 33 34]], [[Data Field (+33H) [4B]: ]]}, info = {} },
   { name = [[P1 停上电位图]], hex = [[130101000380010101000400010500C0]], expect = {[[Power On/Off Event [4B]], [[TEI=11 (bitmap byte 0)]], [[TEI=12 (bitmap byte 0)]]}, notexpect = {[[EXPERT:]]}, info = {} },
   { name = [[P2 停上电地址]], hex = [[130101000380010101001100030200010203040506000A0B0C0D0E0F01]], expect = {[[01:02:03:04:05:06]], [[0a:0b:0c:0d:0e:0f]], [[Meter[0] [7B]]}, notexpect = {[[EXPERT:]]}, info = {} },
   { name = [[P3 停上电电表个数大于实际标红]], hex = [[130101000380010101000A0003030001020304050600]], expect = {[[Illegal: meter count 3 > actual 1]]}, notexpect = {}, info = {[[MeterCount FAIL]]} },
@@ -264,7 +264,7 @@ local x1_du = "000000000000112233445566" .. "0001" .. string.format("%02X%02X", 
 local x1 = "13010100010001010100" .. string.format("%02X%02X", #x1_du / 2, 0) .. x1_du
 do
     local root = run_2pb(x1)
-    local md = items_named(root, "Message Data")
+    local md = items_named(root, "Message Content")
     local hex, bad = covered(md)
     check(#md >= 2, "X1 报文内容跨块按块分段(" .. #md .. " 段)")
     check(hex == x1_msg, "X1 报文内容各段字节拼接 == 逻辑字节")
@@ -282,7 +282,7 @@ local x2 = "11010100010000010100" .. string.format("%02X%02X", x2_len % 256, mat
     .. "000000000000112233445566" .. "0500" .. string.format("%02X%02X", #x2_645 / 2, 0) .. x2_645 .. x2_tail
 do
     local root = run_2pb(x2)
-    local tb = items_named(root, "Trailing Bytes")
+    local tb = items_named(root, "Extra Bytes")
     local hex, bad = covered(tb)
     check(#tb >= 1 and hex == x2_tail, "X2 多余字节各段字节拼接 == 逻辑字节")
     check(not bad, "X2 多余字节不覆盖块间 PB 头/块尾")

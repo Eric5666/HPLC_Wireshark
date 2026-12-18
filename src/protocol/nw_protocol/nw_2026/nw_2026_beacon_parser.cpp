@@ -45,22 +45,23 @@ static QString role_name(quint8 r) {
 }
 
 // 信标条目头名称(表59:信标条目头取值,试行版编号;旧报批稿为表31)
-static QString beacon_item_head_name(quint8 h) {
+static QString beacon_item_head_name(quint8 h, bool en = false) {  // en:字段树分组名恒英文;缺省值双语
+    const auto pick = [en](const char* zh) { return en ? trl::L_en(zh) : trl::L(zh); };
     switch (static_cast<NW_2026_BeaconItemType>(h)) {
-        case NW_2026_BeaconItemType::STA_CAPABILITY:  return trl::L("站点能力条目");
-        case NW_2026_BeaconItemType::TIME_SLOT_ALLOC: return trl::L("时隙分配条目");
-        case NW_2026_BeaconItemType::ROUTE_PARAM:     return trl::L("路由参数条目");
-        case NW_2026_BeaconItemType::BAND_CHANGE:     return trl::L("频段变更条目");
-        case NW_2026_BeaconItemType::BAND_PROBE:      return trl::L("频段探测条目");
-        case NW_2026_BeaconItemType::CALENDAR_SYNC:   return trl::L("万年历同步条目");
-        case NW_2026_BeaconItemType::ROUTE_PARAM_RF:  return trl::L("无线路由参数条目");
-        case NW_2026_BeaconItemType::RF_CHANNEL_CHANGE: return trl::L("无线信道变更条目");
-        case NW_2026_BeaconItemType::SIMPLE_STA_SLOT: return trl::L("精简信标站点信息及时隙条目");
-        case NW_2026_BeaconItemType::BEACON_MECH_SWITCH: return trl::L("信标机制切换条目");
-        case NW_2026_BeaconItemType::PROXY_ROLE:      return trl::L("代理角色条目");
+        case NW_2026_BeaconItemType::STA_CAPABILITY:  return pick("站点能力条目");
+        case NW_2026_BeaconItemType::TIME_SLOT_ALLOC: return pick("时隙分配条目");
+        case NW_2026_BeaconItemType::ROUTE_PARAM:     return pick("路由参数条目");
+        case NW_2026_BeaconItemType::BAND_CHANGE:     return pick("频段变更条目");
+        case NW_2026_BeaconItemType::BAND_PROBE:      return pick("频段探测条目");
+        case NW_2026_BeaconItemType::CALENDAR_SYNC:   return pick("万年历同步条目");
+        case NW_2026_BeaconItemType::ROUTE_PARAM_RF:  return pick("无线路由参数条目");
+        case NW_2026_BeaconItemType::RF_CHANNEL_CHANGE: return pick("无线信道变更条目");
+        case NW_2026_BeaconItemType::SIMPLE_STA_SLOT: return pick("精简信标站点信息及时隙条目");
+        case NW_2026_BeaconItemType::BEACON_MECH_SWITCH: return pick("信标机制切换条目");
+        case NW_2026_BeaconItemType::PROXY_ROLE:      return pick("代理角色条目");
         default:
-            return (h >= 0x80 && h <= 0xEF) ? trl::L("厂家自定义条目")
-                                            : trl::L("保留条目");
+            return (h >= 0x80 && h <= 0xEF) ? pick("厂家自定义条目")
+                                            : pick("保留条目");
     }
 }
 
@@ -371,7 +372,7 @@ MsduInfo NW_2026_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
                 pos += item_len;
 
                 auto& grp = group(mg.children,
-                    trl::L("Item[%1] %2 (%3B)").arg(n).arg(beacon_item_head_name(head)).arg(item_len));
+                    trl::L_en("Item[%1] %2 (%3B)").arg(n).arg(beacon_item_head_name(head, true)).arg(item_len));
                 MsduFieldNode hd;
                 hd.name      = QStringLiteral("ItemHead [8b]");
                 hd.value     = QStringLiteral("0x%1 - %2").arg(head, 2, 16, QChar('0'))
@@ -690,7 +691,7 @@ struct I18nReg {
         trl::register_en("未使能网络评估", "Network estimation disabled");
         trl::register_en("允许站点发起关联请求", "Association request allowed");
         trl::register_en("不允许站点发起关联请求", "Association request not allowed");
-        trl::register_en("精简信标帧", "Reduced beacon frame");
+        trl::register_en("精简信标帧", "Lite Beacon Frame");
         trl::register_en("标准信标帧", "Standard beacon frame");
         trl::register_en("支持BPLC", "Supports BPLC");
         trl::register_en("支持BPLC和SPLC", "Supports BPLC and SPLC");
@@ -698,7 +699,7 @@ struct I18nReg {
         trl::register_en("多通道通信模块", "Multi-channel module");
         trl::register_en("BPLC版本", "BPLC version");
         trl::register_en("SPLC版本", "SPLC version");
-        trl::register_en("集中信标机制", "Centralized beacon mechanism");
+        trl::register_en("集中信标机制", "Central Beacon Mechanism");
         trl::register_en("分散信标机制", "Distributed beacon mechanism");
         trl::register_en("不允许发送发现信标", "Discovery beacon TX disabled");
         trl::register_en("允许发送发现信标", "Discovery beacon TX enabled");
@@ -708,12 +709,12 @@ struct I18nReg {
         trl::register_en("频段变更条目", "Band Change Item");
         trl::register_en("频段探测条目", "Band Probe Item");
         trl::register_en("万年历同步条目", "Calendar Sync Item");
-        trl::register_en("集中信标机制", "Central beacon mechanism");
+        trl::register_en("集中信标机制", "Central Beacon Mechanism");
         trl::register_en("分散信标机制", "Distributed beacon mechanism");
         trl::register_en(" 周期", " cycle(s)");
         trl::register_en("无线路由参数条目", "RF Route Parameter Item");
         trl::register_en("无线信道变更条目", "RF Channel Change Item");
-        trl::register_en("精简信标站点信息及时隙条目", "Reduced STA Info & Slot Item");
+        trl::register_en("精简信标站点信息及时隙条目", "Reduced Beacon STA Info & Slot Item");
         trl::register_en("信标机制切换条目", "Beacon Mechanism Switch Item");
         trl::register_en("代理角色条目", "Proxy Role Item");
         trl::register_en("厂家自定义条目", "Vendor-defined Item");

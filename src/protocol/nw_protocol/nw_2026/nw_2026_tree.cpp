@@ -14,7 +14,7 @@ struct I18nReg {
     I18nReg() {
         trl::register_en("保留", "Reserved");
         trl::register_en("通过", "Pass");
-        trl::register_en("失败", "Fail");
+        trl::register_en("失败", "FAIL");
         trl::register_en("DL-OFDMA SACK 物理块", "DL-OFDMA SACK PB");
         trl::register_en("站点 %1 PB 分组 (TEI=%2, %3 块 × %4 B)",
                          "Station %1 PB Group (TEI=%2, %3 Block(s) x %4 B)");
@@ -48,7 +48,6 @@ struct I18nReg {
         trl::register_en(" (序列号)", " (sequence number)");
         trl::register_en(" (搜索 TEI)", " (search TEI)");
         trl::register_en(" (同步 TEI)", " (sync TEI)");
-        trl::register_en(" (目的地址)", " (destination address)");
         trl::register_en(" (SNID 高位)", " (SNID high bits)");
         trl::register_en(" (时间戳, NTB)", " (timestamp, NTB)");
         trl::register_en(" (流数)", " (stream count)");
@@ -59,9 +58,9 @@ struct I18nReg {
         trl::register_en("BPLC版本", "BPLC version");
         trl::register_en("SPLC版本", "SPLC version");
         trl::register_en("未知相线", "Unknown Phase");
-        trl::register_en("A相线", "Phase A");
-        trl::register_en("B相线", "Phase B");
-        trl::register_en("C相线", "Phase C");
+        trl::register_en("A相线", "Line A");
+        trl::register_en("B相线", "Line B");
+        trl::register_en("C相线", "Line C");
         trl::register_en("选择确认帧", "Selective ACK Frame");
         trl::register_en("网络搜索帧(抄控器)", "Network Search Frame (Meter Reader)");
         trl::register_en("同步帧(抄控器)", "Sync Frame (Meter Reader)");
@@ -542,8 +541,8 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                 for (int si = 0; si < e.mpdu.sof_stations.size(); ++si) {
                     const auto& st = e.mpdu.sof_stations[si];
                     auto* snode = tree_add_item(sof,
-                        dl_sack ? trl::L("DL-OFDMA SACK 物理块")
-                                : trl::L("站点 %1 PB 分组 (TEI=%2, %3 块 × %4 B)")
+                        dl_sack ? trl::L_en("DL-OFDMA SACK 物理块")
+                                : trl::L_en("站点 %1 PB 分组 (TEI=%2, %3 块 × %4 B)")
                                       .arg(si).arg(st.tei).arg(st.pb_num).arg(st.pb_size),
                         QString(), st.block_base, st.pb_size);
                     for (int bi = 0; bi < st.pb_crc_oks.size(); ++bi) {
@@ -553,7 +552,7 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                     }
                     // 截断提示:实收块数 < 声明块数时标注(与均一 PB 循环的截断节点同口径)
                     if (st.pb_crc_oks.size() < st.pb_num)
-                        tree_add_item(snode, trl::L("PB 块不完整"),
+                        tree_add_item(snode, trl::L_en("PB 块不完整"),
                             trl::L("声明 %1 块 / 实收 %2 块").arg(st.pb_num).arg(st.pb_crc_oks.size()));
                     if (dl_sack && st.msdu.size() >= 3) {
                         const quint8 msgid = st.msdu[0] & 0x0F;
@@ -726,7 +725,7 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
             }
             // 截断提示节点:声明块数 > 实收块数时在 PB 区末尾标注(不标红,仅提示)
             if (pb_received < pb_num)
-                tree_add_item(sof, trl::L("PB 块不完整"),
+                tree_add_item(sof, trl::L_en("PB 块不完整"),
                     trl::L("声明 %1 块 / 实收 %2 块").arg(pb_num).arg(pb_received));
             }   // 非训练帧 PB 渲染(训练帧走上方说明节点)
         }
@@ -753,11 +752,11 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
             // 聚合:级联体流长度(级联记录流有效长度,非单个 MSDU 长度语义);
             // 非聚合保持 Length;两类长度节点同组节点口径挂高亮区间(rel 0..len)
             if (cascade_only) {
-                auto* len_item = tree_add_item(msdu, trl::L("级联体流长度"),
+                auto* len_item = tree_add_item(msdu, trl::L_en("级联体流长度"),
                     QStringLiteral("%1 B").arg(e.msdu.total_len));
                 tree_apply_msdu_range(len_item, rm, 0, e.msdu.total_len, e.msdu_body);
                 if (e.msdu.cascade_break_len >= 0)
-                    tree_add_item(msdu, trl::L("级联断开"),
+                    tree_add_item(msdu, trl::L_en("级联断开"),
                         trl::L("声明长度 %1 越界/非法,级联流提前终止").arg(e.msdu.cascade_break_len));
             } else {
                 auto* len_item = tree_add_item(msdu, "Length",
@@ -802,9 +801,8 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
         }
         switch (static_cast<NW_2026_AckExtType>(et)) {
         case NW_2026_AckExtType::Search:
-            tree_add_bit_field(ack, "DstAddr", QStringLiteral("0x%1")
-                .arg(e.mpdu.ack_dst_addr, 12, 16, QChar('0'))
-                + trl::L(" (目的地址)"), 1, 0, 48);
+            tree_add_bit_field(ack, "Destination Address (MAC)", QStringLiteral("0x%1")
+                .arg(e.mpdu.ack_dst_addr, 12, 16, QChar('0')), 1, 0, 48);
             tree_add_bit_field(ack, "SearchTEI",
                 QString::number(e.mpdu.ack_search_tei) + trl::L(" (搜索 TEI)"), 7, 0, 12);
             // 保留(表C-2:(8,4,4)、字节9-10)与序号(字节11):解析器未存,按原始字节呈现

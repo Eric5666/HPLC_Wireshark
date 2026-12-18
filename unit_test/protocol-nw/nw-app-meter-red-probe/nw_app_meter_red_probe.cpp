@@ -145,10 +145,10 @@ static const StructCase kStructCases[] = {
       true, false, "TrailingBytes" },
     { "H6 并发抄读列表长度 0",
       "110101000100020101001200000000000000112233445566000A05000000",
-      false, false, "ListLen" },
+      false, false, "Message List Length" },
     { "H7 报文长度为 0 标非法",
       "110101000100020101001500000000000000112233445566000A05000300010000",
-      true, false, "MsgLen" },
+      true, false, "Message Length" },
     { "H8 透传扩展域长度字节为 0 标非法",
       "110101000110000101002100000000000000112233445566050010006812345678901268110433333433681600",
       true, true, "Ext Domain" },
@@ -157,16 +157,16 @@ static const StructCase kStructCases[] = {
       false, true, "Ext Domain" },
     { "H10 业务数据单元头不足",
       "1101010001000001010008000000000000001122",
-      true, false, "FwdLen" },
+      true, false, "Forward Data Length" },
     { "H11 帧长为 0 而有载荷标非法",
       "1101010001000001010000000000000000001122334455660500100068123456789012681104333334336816",
-      true, false, "PacketLen" },
+      true, false, "Packet Length" },
     { "H12 抄控器报文长度 0 其后有字节标非法",
       "1101010004000001010014000007000068123456789012681104333334336816",
-      true, false, "MsgLen" },
+      true, false, "Message Length" },
     { "H13 并发抄读列表长度 0 其后有字节标非法",
       "110101000100020101002500000000000000112233445566000A0500000001100068123456789012681104333334336816",
-      true, false, "ListLen" },
+      true, false, "Message List Length" },
     { "H14 强制入口非 68H 起始标红",
       "11010100010000010100180000000000000011223344556605000800AABBCCDD11223344",
       true, true, "MeterFrame" },
@@ -193,10 +193,10 @@ static const StructCase kStructCases[] = {
       true, false, "Ext Domain" },
     { "H22 报文头固定值不符只告警不标红",
       "1102010151000002010020000000000000001122334455660500100068123456789012681104333334336816",
-      false, true, "PacketID" },
+      false, true, "Packet ID" },
     { "H23 表9 未定义组合只告警",
       "1301010001000001010020000000000000001122334455660500100068123456789012681104333334336916",
-      false, false, "BusinessID" },
+      false, false, "Business ID (BID)" },
     { "H24 报文条数大于实际标红",
       "110101000100020101002500000000000000112233445566000A0500130002100068123456789012681104333334336816",
       true, true, "MsgCount" },
@@ -205,7 +205,7 @@ static const StructCase kStructCases[] = {
       true, true, "ListRemainder" },
     { "H26 条目长度高 4 位非 0 只告警",
       "110101000100020101002500000000000000112233445566000A0500130001101068123456789012681104333334336816",
-      false, true, "MsgLen" },
+      false, true, "Message Length" },
     { "H27 应用层报文不足 12 B 标红",
       "1101010001000001",
       true, false, "Channel Control Info + Business Header" },
@@ -273,8 +273,8 @@ static void run_all(const char* tag, bool en) {
             const MsduFieldNode* n = find_node(m.tree, QString::fromUtf8(c.node));
             check(n != nullptr, p + "存在节点 " + QString::fromUtf8(c.node));
             // 报文头固定取值核对:不符只告警(severity 2),不标整行红
-            if (n && !c.red && (std::strcmp(c.node, "PacketID") == 0 || std::strcmp(c.node, "BusinessID") == 0
-                                || std::strcmp(c.node, "MsgLen") == 0))
+            if (n && !c.red && (std::strcmp(c.node, "Packet ID") == 0 || std::strcmp(c.node, "Business ID (BID)") == 0
+                                || std::strcmp(c.node, "Message Length") == 0))
                 check(n->severity == 2, p + QString::fromUtf8(c.node) + " 告警(severity 2)");
         }
         check(row_red(m) == c.red, p + (c.red ? "整行标红" : "整行不标红"));
@@ -296,9 +296,9 @@ static void show(const char* title, const MsduInfo& m) {
     std::printf("---- %s\n", title);
     for (const MsduFieldNode& n : m.tree)
         if (strip_size_suffix(n.name) == QLatin1String("Business Header")
-            || find_node(n.children, QStringLiteral("CfgWord"))
-            || find_node(n.children, QStringLiteral("RespState"))
-            || find_node(n.children, QStringLiteral("SrcAddr")))
+            || find_node(n.children, QStringLiteral("Config Word"))
+            || find_node(n.children, QStringLiteral("Response State"))
+            || find_node(n.children, QStringLiteral("Source Address")))
             dump(QVector<MsduFieldNode>{n}, 1);
 }
 template <typename Parser>
@@ -308,12 +308,12 @@ static void run_ctrl(const char* tag, bool en) {
     {   // I1 配置字 D4/D5/D6-D7 与低 4 位保留字段分别展示
         const MsduInfo m = Parser::parse(make_body(QByteArray::fromHex(kI1)), 2);
         show("I1 v2", m);
-        const MsduFieldNode* n = find_node(m.tree, QStringLiteral("CfgWord [8b]"));
-        const MsduFieldNode* unack = find_node(m.tree, QStringLiteral("NoReplyRetryFlag D4 [1b]"));
-        const MsduFieldNode* deny = find_node(m.tree, QStringLiteral("DenyRetryFlag D5 [1b]"));
-        const MsduFieldNode* max_retry = find_node(m.tree, QStringLiteral("MaxRetryCount D6-D7 [2b]"));
+        const MsduFieldNode* n = find_node(m.tree, QStringLiteral("Config Word [8b]"));
+        const MsduFieldNode* unack = find_node(m.tree, QStringLiteral("No-Reply Retry Flag D4 [1b]"));
+        const MsduFieldNode* deny = find_node(m.tree, QStringLiteral("Denial Retry Flag D5 [1b]"));
+        const MsduFieldNode* max_retry = find_node(m.tree, QStringLiteral("Maximum Retry Count D6-D7 [2b]"));
         const MsduFieldNode* reserved = find_node(m.tree, QStringLiteral("RSV0 D0-D3 [4b]"));
-        check(n && n->value == QStringLiteral("0xF5") && n->severity == 0, p + "I1 CfgWord 父节点保留原始字节且不告警");
+        check(n && n->value == QStringLiteral("0xF5") && n->severity == 0, p + "I1 Config Word 父节点保留原始字节且不告警");
         check(unack && unack->value == (en ? QStringLiteral("1 - Retry") : QStringLiteral("1 - 重试")), p + "I1 D4 未应答重试标志=1");
         check(deny && deny->value == (en ? QStringLiteral("1 - Retry") : QStringLiteral("1 - 重试")), p + "I1 D5 否认重试标志=1");
         check(max_retry && max_retry->value == QStringLiteral("3"), p + "I1 D6-D7 最大重试次数=3");
@@ -325,19 +325,19 @@ static void run_ctrl(const char* tag, bool en) {
     {   // I2 应答状态 D7-D4 与 D0-D3 独立展示;SPLC 第5部分 表24明确状态 0=正常应答
         const MsduInfo m = Parser::parse(make_body(QByteArray::fromHex(kI2)), 2);
         show("I2 v2", m);
-        const MsduFieldNode* n = find_node(m.tree, QStringLiteral("RespState [8b]"));
-        const MsduFieldNode* code = find_node(m.tree, QStringLiteral("RespStateCode D7-D4 [4b]"));
+        const MsduFieldNode* n = find_node(m.tree, QStringLiteral("Response State [8b]"));
+        const MsduFieldNode* code = find_node(m.tree, QStringLiteral("Response State Code D7-D4 [4b]"));
         const MsduFieldNode* reserved = find_node(m.tree, QStringLiteral("RSV0 D0-D3 [4b]"));
-        check(n && n->value == QStringLiteral("0x00"), p + "I2 RespState 父节点保留原始字节");
+        check(n && n->value == QStringLiteral("0x00"), p + "I2 Response State 父节点保留原始字节");
         check(code && code->value == (en ? QStringLiteral("0 - Normal Response") : QStringLiteral("0 - 正常应答")), p + "I2 D7-D4 状态0标注正常应答");
         check(reserved && reserved->value == QStringLiteral("0x0000") && reserved->severity == 0,
               p + "I2 D0-D3 保留字段=0 无告警");
-        check(n && n->severity == 0, p + "I2 RespState 保留位为 0 无告警");
+        check(n && n->severity == 0, p + "I2 Response State 保留位为 0 无告警");
     }
     {   // I4 状态码和低位 RSV0 均非 0,分别显示警告且不把未定义码解释为特定状态
         const MsduInfo m = Parser::parse(make_body(QByteArray::fromHex(kI4)), 2);
         show("I4 v2", m);
-        const MsduFieldNode* code = find_node(m.tree, QStringLiteral("RespStateCode D7-D4 [4b]"));
+        const MsduFieldNode* code = find_node(m.tree, QStringLiteral("Response State Code D7-D4 [4b]"));
         const MsduFieldNode* reserved = find_node(m.tree, QStringLiteral("RSV0 D0-D3 [4b]"));
         const QString code_warning = en
             ? QStringLiteral("1 (Nonzero response status; the spec only identifies 0 as a normal response)")
@@ -352,7 +352,7 @@ static void run_ctrl(const char* tag, bool en) {
     }
     {   // I5 非零状态码且 RSV0=0,只报告规约中有依据的状态码异常
         const MsduInfo m = Parser::parse(make_body(QByteArray::fromHex(kI5)), 2);
-        const MsduFieldNode* code = find_node(m.tree, QStringLiteral("RespStateCode D7-D4 [4b]"));
+        const MsduFieldNode* code = find_node(m.tree, QStringLiteral("Response State Code D7-D4 [4b]"));
         const MsduFieldNode* reserved = find_node(m.tree, QStringLiteral("RSV0 D0-D3 [4b]"));
         check(code && code->severity == 2, p + "I5 非零状态码有 severity 2 告警");
         check(reserved && reserved->value == QStringLiteral("0x0000") && reserved->severity == 0,
@@ -363,27 +363,27 @@ static void run_ctrl(const char* tag, bool en) {
         const QByteArray resp_short = QByteArray::fromHex(kI4).left(28); // 业务数据单元 16B,SPLC 第5部分 表24 头长 17B
         const MsduInfo cm = Parser::parse(make_body(cfg_short), 2);
         const MsduInfo rm = Parser::parse(make_body(resp_short), 2);
-        check(find_node(cm.tree, QStringLiteral("NoReplyRetryFlag D4 [1b]")) == nullptr,
+        check(find_node(cm.tree, QStringLiteral("No-Reply Retry Flag D4 [1b]")) == nullptr,
               p + "I6 截断配置字不展开 D4");
-        check(find_node(rm.tree, QStringLiteral("RespStateCode D7-D4 [4b]")) == nullptr,
+        check(find_node(rm.tree, QStringLiteral("Response State Code D7-D4 [4b]")) == nullptr,
               p + "I6 截断应答状态不展开状态码");
     }
     for (int ver : { 2, 1, 0, -1 }) {   // I3 控制域按标准版本号分派
         const MsduInfo m = Parser::parse(make_body(QByteArray::fromHex(kI3)), ver);
         show(ver == 2 ? "I3 v2" : ver == 1 ? "I3 v1" : ver == 0 ? "I3 v0" : "I3 unknown", m);
         const QString q = p + QStringLiteral("I3 标准版本号 %1: ").arg(ver);
-        const MsduFieldNode* tp = find_node(m.tree, QStringLiteral("TaskPriority"));
+        const MsduFieldNode* tp = find_node(m.tree, QStringLiteral("Task Priority"));
         const MsduFieldNode* r4 = find_node(m.tree, QStringLiteral("RSVBits1 [4b]"));
         const MsduFieldNode* r8 = find_node(m.tree, QStringLiteral("RSVBits1 [8b]"));
-        const MsduFieldNode* cw = find_node(m.tree, QStringLiteral("CfgWord [8b]"));
+        const MsduFieldNode* cw = find_node(m.tree, QStringLiteral("Config Word [8b]"));
         const MsduFieldNode* cr = find_node(m.tree, QStringLiteral("RSV0 D0-D3 [4b]"));
         check(cw && cw->value == QStringLiteral("0xF0") && cw->severity == 0 && cr && cr->value == QStringLiteral("0x0000"),
-              q + "CfgWord 父字段与 D0-D3 保留字段均无告警");
+              q + "Config Word 父字段与 D0-D3 保留字段均无告警");
         if (ver == 2) {
-            check(tp && tp->name == QStringLiteral("TaskPriority [4b]") && tp->value == QStringLiteral("3"), q + "TaskPriority [4b] = 3");
+            check(tp && tp->name == QStringLiteral("Task Priority [4b]") && tp->value == QStringLiteral("3"), q + "Task Priority [4b] = 3");
             check(r4 && !r8 && r4->severity == 0, q + "RSVBits1 [4b](D7~D4)无告警");
         } else {
-            check(!tp && r8 && !r4, q + "RSVBits1 [8b](D11~D4),无 TaskPriority");
+            check(!tp && r8 && !r4, q + "RSVBits1 [8b](D11~D4),无 Task Priority");
             check(r8 && r8->severity == 2, q + "RSVBits1 [8b] 非 0 告警(severity 2)");
         }
         check(!row_red(m), q + "整行不标红");

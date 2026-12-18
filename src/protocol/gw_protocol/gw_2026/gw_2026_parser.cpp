@@ -315,6 +315,7 @@ GW_2026_Parser::Result GW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
                     : (get_bits(r.msdu_body, 4, 5, 1) != 0);  // 标准帧 表3 (4,5,1)
                 int off = r.msdu.total_len;    // 首子帧总长(头+数据+CRC)
                 int cnt = 0;
+                QStringList sub_sums;  // 后续子帧摘要(与首子帧同口径双语)
                 bool more = agg0;
                 while (more && r.msdu.present && off > 0
                        && off <= r.msdu_body.size() - 4) {
@@ -328,6 +329,7 @@ GW_2026_Parser::Result GW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
                                             && !msdu_span_clean)
                                                ? msdu_crc_strip_learning(sub) : sub;
                     merge_msdu_learn(r.msdu, gated);
+                    sub_sums << (sub.summary.isEmpty() ? trl::L("未识别") : sub.summary);
                     // 子帧树挂组展示(坐标平移到整条 msdu_body 坐标系)
                     MsduFieldNode grp;
                     grp.name = QStringLiteral("Aggregate MAC Frame[%1]").arg(cnt);
@@ -349,29 +351,9 @@ GW_2026_Parser::Result GW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
                 }
                 // 聚合摘要(南网同款模式): 逐子帧类型列表,全同型压缩,混合列前 4 项
                 if (cnt > 0) {
-                    // 子帧摘要 = 树内首个 "MMe: "/"APP" 组名(递归;子帧树首节点是
-                    // MAC 头字段 Version 等,直接取首节点会显示错内容)
-                    struct SubSummary {
-                        static QString get(const QVector<MsduFieldNode>& nodes) {
-                            for (const auto& n : nodes) {
-                                if (n.name.startsWith(QLatin1String("MMe: ")))
-                                    return n.name.mid(5);
-                                if (n.name.startsWith(QLatin1String("APP")))
-                                    return n.name;
-                                const QString s = get(n.children);
-                                if (!s.isEmpty()) return s;
-                            }
-                            return QString();
-                        }
-                    };
                     QStringList sums;
                     if (!r.msdu.summary.isEmpty()) sums << r.msdu.summary;
-                    for (int i = 0; i < cnt; ++i) {
-                        const MsduFieldNode& g =
-                            r.msdu.tree.at(r.msdu.tree.size() - cnt + i);
-                        const QString s = SubSummary::get(g.children);
-                        sums << (s.isEmpty() ? trl::L("未识别") : s);
-                    }
+                    sums += sub_sums;
                     bool all_same = true;
                     for (const auto& s : sums)
                         if (s != sums.first()) { all_same = false; break; }

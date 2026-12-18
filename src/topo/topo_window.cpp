@@ -172,14 +172,15 @@ QString format_time(qint64 epoch_ms) {
 
 QString event_kind_name(TopoEventKind k) {
     switch (k) {
-        case TopoEventKind::DiscoverList:   return trl::L("发现列表");
-        case TopoEventKind::AssocReq:       return trl::L("关联请求");
-        case TopoEventKind::AssocCnf:       return trl::L("关联确认");
-        case TopoEventKind::AssocGatherInd: return trl::L("关联汇总指示");
-        case TopoEventKind::AssocInd:       return trl::L("关联指示");
-        case TopoEventKind::ChangeProxyReq: return trl::L("代理变更请求");
+        // 可读英文标签,不走共用词典键(parser 侧同键英文为 MMe 标识符)
+        case TopoEventKind::DiscoverList:   return trl::enabled() ? QStringLiteral("Discover list") : QStringLiteral("发现列表");
+        case TopoEventKind::AssocReq:       return trl::enabled() ? QStringLiteral("Assoc request") : QStringLiteral("关联请求");
+        case TopoEventKind::AssocCnf:       return trl::enabled() ? QStringLiteral("Assoc confirm") : QStringLiteral("关联确认");
+        case TopoEventKind::AssocGatherInd: return trl::enabled() ? QStringLiteral("Assoc gather indication") : QStringLiteral("关联汇总指示");
+        case TopoEventKind::AssocInd:       return trl::enabled() ? QStringLiteral("Assoc indication") : QStringLiteral("关联指示");
+        case TopoEventKind::ChangeProxyReq: return trl::enabled() ? QStringLiteral("Proxy change request") : QStringLiteral("代理变更请求");
         case TopoEventKind::ChangeProxyCnf: return trl::L("代理变更");
-        case TopoEventKind::LeaveInd:       return trl::L("离线指示");
+        case TopoEventKind::LeaveInd:       return trl::enabled() ? QStringLiteral("Leave indication") : QStringLiteral("离线指示");
         case TopoEventKind::CcoRestart:     return trl::L("CCO重启");
         case TopoEventKind::StaRestart:     return trl::L("STA重启");
         case TopoEventKind::ChannelInfo:    return trl::L("信道观测");
@@ -262,14 +263,10 @@ struct I18nRegTopoWindow {
         // 在网节点数汇总(用户 2026-11-06 定稿口径:主数仅 Online 的 STA,不含 CCO)
         trl::register_en("在网节点：%1（入网中 %2 / 离线 %3）", "Online Nodes: %1 (Joining %2 / Offline %3)");
         trl::register_en("在网节点：—", "Online Nodes: —");
-        trl::register_en("发现列表", "Discover list");
-        trl::register_en("关联请求", "Assoc request");
-        trl::register_en("关联确认", "Assoc confirm");
-        trl::register_en("关联汇总指示", "Assoc gather indication");
-        trl::register_en("关联指示", "Assoc indication");
-        trl::register_en("代理变更请求", "Proxy change request");
+        // 事件类型名(发现列表/关联请求等)与 parser 共用中文键,而 parser 侧
+        // 英文是 MMe 标识符;拓扑窗口要可读英文,故 event_kind_name 不走词典,
+        // 此处不注册,避免同键冲突覆盖。
         trl::register_en("代理变更", "Proxy change");
-        trl::register_en("离线指示", "Leave indication");
         trl::register_en("其他", "Other");
         trl::register_en("(无拓扑数据)", "(No topology data)");
         trl::register_en("入网中(关联请求)", "Joining (assoc request)");

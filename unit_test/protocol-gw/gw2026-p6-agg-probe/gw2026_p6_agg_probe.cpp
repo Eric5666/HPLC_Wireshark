@@ -11,6 +11,7 @@
 #include "bplcframe.h"
 #include "iprotocolparser.h"
 #include "gw_protocol/gw_2026/gw_2026_parser.h"
+#include "i18n.h"
 
 static int fails = 0;
 static void check(const char* name, bool ok) {
@@ -54,6 +55,7 @@ int main(int argc, char** argv) {
     fr.meta.from_raw = true;
     fr.data = body;   // [isRF 1B][MPDU]
     fr.meta.is_rf = (len > 0 && body[0] != 0);
+    trl::set_enabled(false);  // 中文界面:同类型聚合摘要应压缩为 ×N(子帧摘要同口径双语)
     GW_2026_Parser parser;
     MsduState msdu_state;
     ParseFilter filt;
@@ -69,6 +71,9 @@ int main(int argc, char** argv) {
     check("P6 frame accepted", r.accept);
     check("P6 summary is aggregate (聚合帧)", r.msdu.summary.contains(QStringLiteral("聚合帧")));
     check("P6 summary counts 2 frames", r.msdu.summary.contains(QStringLiteral("2 帧")));
+    check("P6 zh same-type aggregate compressed with x2",
+          r.msdu.summary.contains(QStringLiteral("×2"))
+              && !r.msdu.summary.contains(QStringLiteral("Association")));
     check("P6 tree has Aggregate MAC Frame[0]",
           tree_has_name(r.msdu.tree, "Aggregate MAC Frame[0]"));
     // 后续子帧成组显示,且组起点=首子帧总长(旧实现只显示首帧,后续子帧整段丢失)

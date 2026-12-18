@@ -215,6 +215,8 @@ local function T(zh, en)
     if hplc_english then return en end
     return zh
 end
+-- 字段树节点名恒英文(链路层与应用层一致);中文第一参留作注释,值/含义/协议描述仍走 T 双语
+local function TA(zh, en) return en end
 
 local gw = Proto("gw_2026", T("国网GW_2026 双模通信数据链路层协议(HDC 2.0)", "GW_2026 Dual-Mode Data Link Layer Protocol (HDC 2.0)"))
 
@@ -359,7 +361,7 @@ local app_dir_vals = {
     [0] = T("下行", "Downlink"), [1] = T("上行", "Uplink"),
 }
 local app_ack_vals = {
-    [0] = T("否认", "Nak"), [1] = T("确认", "Ack"),
+    [0] = T("否认", "NACK"), [1] = T("确认", "ACK"),
 }
 -- 数据压缩标志(表51/表55 byte1 bit5-7):0 不启用/1 LZ4/2 LZMA/其他保留
 local app_comp_vals = {
@@ -392,8 +394,8 @@ local rf_beacon_flag_vals = {
     [7] = T("保留", "Reserved"),
 }
 local device_type_vals = {
-    [1] = T("抄控器", "Central Controller"), [2] = T("融合终端本地通信单元", "Concentrator Comm Module"), [3] = T("电表通信单元", "Meter Comm Module"),
-    [4] = T("中继器", "Repeater"), [5] = T("II型采集器", "TypeII Data Collector"), [6] = T("I型采集器", "TypeI Data Collector"),
+    [1] = T("抄控器", "Collector"), [2] = T("融合终端本地通信单元", "Concentrator Comm Module"), [3] = T("电表通信单元", "Meter Comm Module"),
+    [4] = T("中继器", "Repeater"), [5] = T("II型采集器", "Type II Data Collector"), [6] = T("I型采集器", "Type I Data Collector"),
     [7] = T("三相电表通信单元", "3 Phase Meter Comm Module"),
 }
 local mac_addr_type_vals = {
@@ -419,8 +421,8 @@ local carrier_band_vals = {
     [6] = T("6.103~11.963MHz", "6.103~11.963 MHz"), [7] = T("保留", "Reserved"),
 }
 local route_type_vals = {
-    [0] = T("错误", "Error"), [1] = T("同级路由", "Same-level route"), [2] = T("上级路由", "Upper-level route"),
-    [3] = T("代理主路径路由", "Proxy main path route"), [4] = T("上上级路由", "Upper-upper-level route"),
+    [0] = T("错误", "Error"), [1] = T("同级路由", "Same-Level Route"), [2] = T("上级路由", "Upper-Level Route"),
+    [3] = T("代理主路径路由", "Proxy Main Path Route"), [4] = T("上上级路由", "Upper-Upper-Level Route"),
 }
 local mgmt_type_vals = {
     [0x0000] = T("关联请求 AssocReq", "AssocReq"),
@@ -491,544 +493,544 @@ local leave_reason_vals = {
 local f = {}
 
 -- MPDU 帧控制 (4-2 表4)
-f.fc_dt = ProtoField.uint8 ("gw_2026.fc.dt", T("定界符类型", "Delimiter Type"), base.DEC, dt_vals, 0x07)
-f.fc_net_type = ProtoField.uint8 ("gw_2026.fc.net_type", T("网络类型", "Network Type"),   base.DEC, network_type_vals, 0xF8)
-f.fc_nid = ProtoField.uint16 ("gw_2026.fc.nid", T("网络标识(NID,16bit)", "Network ID (NID, 16bit)"), base.HEX)
-f.fc_nid_rsv = ProtoField.uint8 ("gw_2026.fc.nid_rsv", T("保留(byte3)", "Reserved (byte3)"), base.HEX)
-f.fc_vf = ProtoField.bytes ("gw_2026.fc.vf", T("可变区域", "Variant Field"), base.NONE)
-f.fc_std_ver = ProtoField.uint8 ("gw_2026.fc.std_ver", T("标准版本号", "Standard Version"), base.DEC, std_ver_vals, 0xF0)
-f.fc_fccs = ProtoField.uint24 ("gw_2026.fc.fccs", T("帧控制校验序列(FCCS,CRC24)", "Frame Control Check Sequence (FCCS, CRC24)"), base.HEX)
-f.fc_fccs_calc = ProtoField.uint24 ("gw_2026.fc.fccs_calc", T("FCCS 计算值", "FCCS Calculated"), base.HEX)
-f.fc_fccs_ok = ProtoField.bool ("gw_2026.fc.fccs_ok", T("FCCS 校验通过", "FCCS Check Passed"), 8, nil, 0x01)
+f.fc_dt = ProtoField.uint8 ("gw_2026.fc.dt", TA("定界符类型", "Delimiter Type"), base.DEC, dt_vals, 0x07)
+f.fc_net_type = ProtoField.uint8 ("gw_2026.fc.net_type", TA("网络类型", "Network Type"),   base.DEC, network_type_vals, 0xF8)
+f.fc_nid = ProtoField.uint16 ("gw_2026.fc.nid", TA("网络标识(NID,16bit)", "Network ID (NID, 16bit)"), base.HEX)
+f.fc_nid_rsv = ProtoField.uint8 ("gw_2026.fc.nid_rsv", TA("保留(byte3)", "Reserved (byte3)"), base.HEX)
+f.fc_vf = ProtoField.bytes ("gw_2026.fc.vf", TA("可变区域", "Variant Field"), base.NONE)
+f.fc_std_ver = ProtoField.uint8 ("gw_2026.fc.std_ver", TA("标准版本号", "Standard Version"), base.DEC, std_ver_vals, 0xF0)
+f.fc_fccs = ProtoField.uint24 ("gw_2026.fc.fccs", TA("帧控制校验序列(FCCS,CRC24)", "Frame Control Check Sequence (FCCS, CRC24)"), base.HEX)
+f.fc_fccs_calc = ProtoField.uint24 ("gw_2026.fc.fccs_calc", TA("FCCS 计算值", "FCCS Calculated"), base.HEX)
+f.fc_fccs_ok = ProtoField.bool ("gw_2026.fc.fccs_ok", TA("FCCS 校验通过", "FCCS Check Passed"), 8, nil, 0x01)
 
 -- 物理块头 (表20)
-f.pb_seq = ProtoField.uint8 ("gw_2026.pb.seq", T("序列号", "Sequence Number"), base.DEC, nil, 0x3F)
-f.pb_sof = ProtoField.bool ("gw_2026.pb.sof", T("帧起始标志", "Start of Frame Flag"), 8, nil, 0x40)
-f.pb_eof = ProtoField.bool ("gw_2026.pb.eof", T("帧结束标志", "End of Frame Flag"), 8, nil, 0x80)
-f.pb_pbcs = ProtoField.uint24 ("gw_2026.pb.pbcs", T("物理块检查序列(PBCS,CRC24)", "PB Check Sequence (PBCS, CRC24)"), base.HEX)
-f.pb_size = ProtoField.uint16 ("gw_2026.pb.size", T("物理块大小(字节)", "PB Size (bytes)"), base.DEC)
-f.pb_crc_ok = ProtoField.bool ("gw_2026.pb.crc_ok", T("CRC24校验通过", "CRC24 Check Passed"), 8, nil, 0x01)
-f.pb_crc_calc = ProtoField.uint24 ("gw_2026.pb.crc_calc", T("CRC24计算值", "CRC24 Calculated"), base.HEX)
-f.pb_body = ProtoField.bytes ("gw_2026.pb.body", T("物理块体(PB Body)", "PB Body"), base.NONE)
-f.pb_padding = ProtoField.bytes ("gw_2026.pb.padding", T("填充(Padding)", "Padding"), base.NONE)
+f.pb_seq = ProtoField.uint8 ("gw_2026.pb.seq", TA("序列号", "Sequence Number"), base.DEC, nil, 0x3F)
+f.pb_sof = ProtoField.bool ("gw_2026.pb.sof", TA("帧起始标志", "Start of Frame Flag"), 8, nil, 0x40)
+f.pb_eof = ProtoField.bool ("gw_2026.pb.eof", TA("帧结束标志", "End of Frame Flag"), 8, nil, 0x80)
+f.pb_pbcs = ProtoField.uint24 ("gw_2026.pb.pbcs", TA("物理块检查序列(PBCS,CRC24)", "PB Check Sequence (PBCS, CRC24)"), base.HEX)
+f.pb_size = ProtoField.uint16 ("gw_2026.pb.size", TA("物理块大小(字节)", "PB Size (bytes)"), base.DEC)
+f.pb_crc_ok = ProtoField.bool ("gw_2026.pb.crc_ok", TA("CRC24校验通过", "CRC24 Check Passed"), 8, nil, 0x01)
+f.pb_crc_calc = ProtoField.uint24 ("gw_2026.pb.crc_calc", TA("CRC24计算值", "CRC24 Calculated"), base.HEX)
+f.pb_body = ProtoField.bytes ("gw_2026.pb.body", TA("物理块体(PB Body)", "PB Body"), base.NONE)
+f.pb_padding = ProtoField.bytes ("gw_2026.pb.padding", TA("填充(Padding)", "Padding"), base.NONE)
 
 -- 信标帧可变区域 (表5 载波)
-f.beacon_bts = ProtoField.uint32 ("gw_2026.beacon.bts", T("信标时间戳(BTS,原始NTB)", "Beacon Timestamp (BTS, raw NTB)"), base.DEC)
-f.beacon_bts_sec = ProtoField.double ("gw_2026.beacon.bts_sec", T("信标时间戳(秒)", "Beacon Timestamp (seconds)"), base.DEC)
-f.beacon_src_tei = ProtoField.uint16 ("gw_2026.beacon.src_tei", T("源TEI", "Source TEI"), base.DEC)
-f.beacon_div_mode = ProtoField.uint8 ("gw_2026.beacon.div_mode", T("分集拷贝基本模式", "Diversity Copy Basic Mode"), base.DEC, nil, 0xF0)
-f.beacon_symbol_cnt = ProtoField.uint16 ("gw_2026.beacon.symbol_cnt", T("符号数", "Symbol Count"), base.DEC)
-f.beacon_phase = ProtoField.uint8 ("gw_2026.beacon.phase", T("相线", "Line"), base.DEC, phase_vals_unknown, 0x06)
+f.beacon_bts = ProtoField.uint32 ("gw_2026.beacon.bts", TA("信标时间戳(BTS,原始NTB)", "Beacon Timestamp (BTS, raw NTB)"), base.DEC)
+f.beacon_bts_sec = ProtoField.double ("gw_2026.beacon.bts_sec", TA("信标时间戳(秒)", "Beacon Timestamp (seconds)"), base.DEC)
+f.beacon_src_tei = ProtoField.uint16 ("gw_2026.beacon.src_tei", TA("源TEI", "Source TEI"), base.DEC)
+f.beacon_div_mode = ProtoField.uint8 ("gw_2026.beacon.div_mode", TA("分集拷贝基本模式", "Diversity Copy Basic Mode"), base.DEC, nil, 0xF0)
+f.beacon_symbol_cnt = ProtoField.uint16 ("gw_2026.beacon.symbol_cnt", TA("符号数", "Symbol Count"), base.DEC)
+f.beacon_phase = ProtoField.uint8 ("gw_2026.beacon.phase", TA("相线", "Line"), base.DEC, phase_vals_unknown, 0x06)
 
 -- 信标帧载荷 (表21/表37)
-f.beacon_type = ProtoField.uint8 ("gw_2026.beacon.type", T("信标类型", "Beacon Type"), base.DEC, beacon_type_vals, 0x07)
-f.beacon_net_cplt = ProtoField.bool ("gw_2026.beacon.net_cplt", T("组网标志位", "Networking Flag"), 8, nil, 0x08)
-f.beacon_simple = ProtoField.bool ("gw_2026.beacon.simple", T("精简信标标志", "Lite Beacon Flag"), 8, nil, 0x10)
-f.beacon_start_assoc = ProtoField.bool ("gw_2026.beacon.start_assoc", T("开始关联标志", "Start Association Flag"), 8, nil, 0x40)
-f.beacon_use_flag = ProtoField.bool ("gw_2026.beacon.use_flag", T("信标使用标志", "Beacon Use Flag"), 8, nil, 0x80)
-f.beacon_net_seq = ProtoField.uint8 ("gw_2026.beacon.net_seq", T("组网序列号", "Networking Sequence Number"), base.DEC)
-f.beacon_cco_mac = ProtoField.ether ("gw_2026.beacon.cco_mac", T("CCO MAC地址", "CCO MAC Address"))
-f.beacon_bpc = ProtoField.uint32 ("gw_2026.beacon.bpc", T("信标周期计数(BPC)", "Beacon Period Count (BPC)"), base.DEC)
-f.beacon_rf_ch = ProtoField.uint8 ("gw_2026.beacon.rf_ch", T("本网络无线信道编号", "RF Channel Number"), base.DEC)
+f.beacon_type = ProtoField.uint8 ("gw_2026.beacon.type", TA("信标类型", "Beacon Type"), base.DEC, beacon_type_vals, 0x07)
+f.beacon_net_cplt = ProtoField.bool ("gw_2026.beacon.net_cplt", TA("组网标志位", "Networking Flag"), 8, nil, 0x08)
+f.beacon_simple = ProtoField.bool ("gw_2026.beacon.simple", TA("精简信标标志", "Lite Beacon Flag"), 8, nil, 0x10)
+f.beacon_start_assoc = ProtoField.bool ("gw_2026.beacon.start_assoc", TA("开始关联标志", "Start Association Flag"), 8, nil, 0x40)
+f.beacon_use_flag = ProtoField.bool ("gw_2026.beacon.use_flag", TA("信标使用标志", "Beacon Use Flag"), 8, nil, 0x80)
+f.beacon_net_seq = ProtoField.uint8 ("gw_2026.beacon.net_seq", TA("组网序列号", "Networking Sequence Number"), base.DEC)
+f.beacon_cco_mac = ProtoField.ether ("gw_2026.beacon.cco_mac", TA("CCO MAC地址", "CCO MAC Address"))
+f.beacon_bpc = ProtoField.uint32 ("gw_2026.beacon.bpc", TA("信标周期计数(BPC)", "Beacon Period Count (BPC)"), base.DEC)
+f.beacon_rf_ch = ProtoField.uint8 ("gw_2026.beacon.rf_ch", TA("本网络无线信道编号", "RF Channel Number"), base.DEC)
 -- HDC 2.0 表21 byte13 新增
-f.beacon_rf_option = ProtoField.uint8 ("gw_2026.beacon.rf_option", T("option", "Option"), base.DEC, nil, 0x03)
-f.beacon_mech_state = ProtoField.uint8 ("gw_2026.beacon.mech_state", T("信标机制状态", "Beacon Mechanism State"), base.DEC, {
+f.beacon_rf_option = ProtoField.uint8 ("gw_2026.beacon.rf_option", TA("option", "Option"), base.DEC, nil, 0x03)
+f.beacon_mech_state = ProtoField.uint8 ("gw_2026.beacon.mech_state", TA("信标机制状态", "Beacon Mechanism State"), base.DEC, {
     [0] = T("固定信标", "Fixed beacon"), [1] = T("竞争信标", "Contention beacon"),
 }, 0x04)
-f.beacon_disc_en = ProtoField.uint8 ("gw_2026.beacon.disc_en", T("发现信标发送使能", "Discover Beacon Enable"), base.DEC, {
+f.beacon_disc_en = ProtoField.uint8 ("gw_2026.beacon.disc_en", TA("发现信标发送使能", "Discover Beacon Enable"), base.DEC, {
     [0] = T("未使能", "Disabled"), [1] = T("使能", "Enabled"),
 }, 0x08)
-f.beacon_rsv13 = ProtoField.uint8 ("gw_2026.beacon.rsv13", T("保留(byte13 bit5-7)", "Reserved (byte13 bit5-7)"), base.HEX, nil, 0xE0)
-f.beacon_disc_tf_en = ProtoField.bool("gw_2026.beacon.disc_tf_en", T("发现列表TF使能", "Discovery List TF Enable"), 8, nil, 0x10)
-f.beacon_rsv14 = ProtoField.uint8("gw_2026.beacon.rsv14", T("保留(byte14)", "Reserved (byte14)"), base.HEX)
-f.beacon_stat_seq = ProtoField.uint8("gw_2026.beacon.stat_seq", T("统计序号", "Statistics Sequence"), base.DEC)
-f.beacon_spread_en = ProtoField.bool("gw_2026.beacon.spread_en", T("扩频使能", "Spreading Enable"), 8, nil, 0x01)
-f.beacon_multi_rsv = ProtoField.uint8("gw_2026.beacon.multi_rsv", T("保留", "Reserved"), base.HEX, nil, 0x0E)
-f.beacon_net_count = ProtoField.uint8("gw_2026.beacon.net_count", T("台区网络数", "Network Count"), base.DEC, nil, 0xF0)
-f.beacon_net_id = ProtoField.uint16("gw_2026.beacon.net_id", T("网络标识", "Network ID"), base.HEX)
-f.beacon_net_cco = ProtoField.ether("gw_2026.beacon.net_cco", T("CCO MAC地址", "CCO MAC Address"))
-f.beacon_net_band = ProtoField.uint8("gw_2026.beacon.net_band", T("工作频段", "Operating Band"), base.DEC)
-f.beacon_net_alt_band = ProtoField.uint8("gw_2026.beacon.net_alt_band", T("备选频段", "Alternate Band"), base.DEC)
+f.beacon_rsv13 = ProtoField.uint8 ("gw_2026.beacon.rsv13", TA("保留(byte13 bit5-7)", "Reserved (byte13 bit5-7)"), base.HEX, nil, 0xE0)
+f.beacon_disc_tf_en = ProtoField.bool("gw_2026.beacon.disc_tf_en", TA("发现列表TF使能", "Discovery List TF Enable"), 8, nil, 0x10)
+f.beacon_rsv14 = ProtoField.uint8("gw_2026.beacon.rsv14", TA("保留(byte14)", "Reserved (byte14)"), base.HEX)
+f.beacon_stat_seq = ProtoField.uint8("gw_2026.beacon.stat_seq", TA("统计序号", "Statistics Sequence"), base.DEC)
+f.beacon_spread_en = ProtoField.bool("gw_2026.beacon.spread_en", TA("扩频使能", "Spreading Enable"), 8, nil, 0x01)
+f.beacon_multi_rsv = ProtoField.uint8("gw_2026.beacon.multi_rsv", TA("保留", "Reserved"), base.HEX, nil, 0x0E)
+f.beacon_net_count = ProtoField.uint8("gw_2026.beacon.net_count", TA("台区网络数", "Network Count"), base.DEC, nil, 0xF0)
+f.beacon_net_id = ProtoField.uint16("gw_2026.beacon.net_id", TA("网络标识", "Network ID"), base.HEX)
+f.beacon_net_cco = ProtoField.ether("gw_2026.beacon.net_cco", TA("CCO MAC地址", "CCO MAC Address"))
+f.beacon_net_band = ProtoField.uint8("gw_2026.beacon.net_band", TA("工作频段", "Operating Band"), base.DEC)
+f.beacon_net_alt_band = ProtoField.uint8("gw_2026.beacon.net_alt_band", TA("备选频段", "Alternate Band"), base.DEC)
 -- HDC 2.0 信标新条目(万年历表32/切换表33/代理角色表34)
-f.beacon_cal_sec = ProtoField.uint32 ("gw_2026.beacon.cal_sec", T("万年历时钟(自 2000-01-01 秒数)", "Calendar Seconds (since 2000-01-01)"), base.DEC)
-f.beacon_cal_ntb = ProtoField.uint32 ("gw_2026.beacon.cal_ntb", T("对应 NTB", "Corresponding NTB"), base.DEC)
-f.beacon_sw_target = ProtoField.uint8 ("gw_2026.beacon.sw_target", T("切换目标机制 ID", "Target Mechanism ID"), base.DEC)
-f.beacon_sw_ntb = ProtoField.uint32 ("gw_2026.beacon.sw_ntb", T("切换 NTB 时刻", "Switch NTB"), base.DEC)
-f.beacon_proxy_cnt = ProtoField.uint8 ("gw_2026.beacon.proxy_cnt", T("网络内代理站点总数", "Proxy STA Count"), base.DEC)
-f.beacon_proxy_tei = ProtoField.uint16 ("gw_2026.beacon.proxy_tei", T("代理节点 TEI", "Proxy Node TEI"), base.DEC)
-f.beacon_entry_cnt = ProtoField.uint8 ("gw_2026.beacon.entry_cnt", T("信标条目数", "Beacon Item Count"), base.DEC)
-f.beacon_bpcs = ProtoField.uint32 ("gw_2026.beacon.bpcs", T("帧载荷校验序列(BPCS,CRC32)", "Beacon Payload Check Sequence (BPCS, CRC32)"), base.HEX)
-f.beacon_bpcs_calc = ProtoField.uint32 ("gw_2026.beacon.bpcs_calc", T("BPCS 计算值", "BPCS Calculated"), base.HEX)
-f.beacon_bpcs_ok = ProtoField.bool ("gw_2026.beacon.bpcs_ok", T("BPCS 校验通过", "BPCS Check Passed"), 8, nil, 0x01)
+f.beacon_cal_sec = ProtoField.uint32 ("gw_2026.beacon.cal_sec", TA("万年历时钟(自 2000-01-01 秒数)", "Calendar Seconds (since 2000-01-01)"), base.DEC)
+f.beacon_cal_ntb = ProtoField.uint32 ("gw_2026.beacon.cal_ntb", TA("对应 NTB", "Corresponding NTB"), base.DEC)
+f.beacon_sw_target = ProtoField.uint8 ("gw_2026.beacon.sw_target", TA("切换目标机制 ID", "Target Mechanism ID"), base.DEC)
+f.beacon_sw_ntb = ProtoField.uint32 ("gw_2026.beacon.sw_ntb", TA("切换 NTB 时刻", "Switch NTB"), base.DEC)
+f.beacon_proxy_cnt = ProtoField.uint8 ("gw_2026.beacon.proxy_cnt", TA("网络内代理站点总数", "Proxy STA Count"), base.DEC)
+f.beacon_proxy_tei = ProtoField.uint16 ("gw_2026.beacon.proxy_tei", TA("代理节点 TEI", "Proxy Node TEI"), base.DEC)
+f.beacon_entry_cnt = ProtoField.uint8 ("gw_2026.beacon.entry_cnt", TA("信标条目数", "Beacon Item Count"), base.DEC)
+f.beacon_bpcs = ProtoField.uint32 ("gw_2026.beacon.bpcs", TA("帧载荷校验序列(BPCS,CRC32)", "Beacon Payload Check Sequence (BPCS, CRC32)"), base.HEX)
+f.beacon_bpcs_calc = ProtoField.uint32 ("gw_2026.beacon.bpcs_calc", TA("BPCS 计算值", "BPCS Calculated"), base.HEX)
+f.beacon_bpcs_ok = ProtoField.bool ("gw_2026.beacon.bpcs_ok", TA("BPCS 校验通过", "BPCS Check Passed"), 8, nil, 0x01)
 
 -- 信标管理信息条目 (表22 格式, 条目表23-38)
-f.beacon_ent_type = ProtoField.uint8 ("gw_2026.beacon.ent.type", T("信标条目头", "Beacon Item Head"), base.HEX, beacon_entry_type_vals)
-f.beacon_ent_len = ProtoField.uint16 ("gw_2026.beacon.ent.len", T("信标条目长度", "Beacon Item Length"), base.DEC)
-f.beacon_ent_data = ProtoField.bytes ("gw_2026.beacon.ent.data", T("信标条目内容", "Beacon Item Content"), base.NONE)
+f.beacon_ent_type = ProtoField.uint8 ("gw_2026.beacon.ent.type", TA("信标条目头", "Beacon Item Head"), base.HEX, beacon_entry_type_vals)
+f.beacon_ent_len = ProtoField.uint16 ("gw_2026.beacon.ent.len", TA("信标条目长度", "Beacon Item Length"), base.DEC)
+f.beacon_ent_data = ProtoField.bytes ("gw_2026.beacon.ent.data", TA("信标条目内容", "Beacon Item Content"), base.NONE)
 
 -- 站点能力条目 (表24, 旧表47)
-f.ent_tei = ProtoField.uint16 ("gw_2026.beacon.cap.tei", T("TEI", "TEI"), base.DEC)
-f.ent_proxy_tei = ProtoField.uint16 ("gw_2026.beacon.cap.proxy_tei", T("代理站点TEI", "Proxy TEI"), base.DEC)
-f.ent_path_rate = ProtoField.uint8 ("gw_2026.beacon.cap.path_rate", T("路径最低通信成功率(%)", "Path Min Comm Rate (%)"), base.DEC)
-f.ent_sta_mac = ProtoField.ether ("gw_2026.beacon.cap.sta_mac", T("发送信标站点MAC", "Beacon TX STA MAC"), base.NONE)
-f.ent_role = ProtoField.uint8 ("gw_2026.beacon.cap.role", T("角色", "Role"), base.DEC, role_vals, 0x0F)
-f.ent_level = ProtoField.uint8 ("gw_2026.beacon.cap.level", T("层级数", "Level"), base.DEC, nil, 0xF0)
-f.ent_proxy_qual = ProtoField.uint8 ("gw_2026.beacon.cap.proxy_qual", T("代理站点信道质量(dB)", "Proxy Channel Quality (dB)"), base.DEC)
-f.ent_phase = ProtoField.uint8 ("gw_2026.beacon.cap.phase", T("相线", "Line"), base.DEC, phase_vals_all_lines, 0x03)
-f.ent_rf_hop = ProtoField.uint8 ("gw_2026.beacon.cap.rf_hop", T("链路上RF跳数", "RF Hops on Path"), base.DEC, nil, 0x3C)
+f.ent_tei = ProtoField.uint16 ("gw_2026.beacon.cap.tei", TA("TEI", "TEI"), base.DEC)
+f.ent_proxy_tei = ProtoField.uint16 ("gw_2026.beacon.cap.proxy_tei", TA("代理站点TEI", "Proxy TEI"), base.DEC)
+f.ent_path_rate = ProtoField.uint8 ("gw_2026.beacon.cap.path_rate", TA("路径最低通信成功率(%)", "Path Min Comm Rate (%)"), base.DEC)
+f.ent_sta_mac = ProtoField.ether ("gw_2026.beacon.cap.sta_mac", TA("发送信标站点MAC", "Beacon TX STA MAC"), base.NONE)
+f.ent_role = ProtoField.uint8 ("gw_2026.beacon.cap.role", TA("角色", "Role"), base.DEC, role_vals, 0x0F)
+f.ent_level = ProtoField.uint8 ("gw_2026.beacon.cap.level", TA("层级数", "Level"), base.DEC, nil, 0xF0)
+f.ent_proxy_qual = ProtoField.uint8 ("gw_2026.beacon.cap.proxy_qual", TA("代理站点信道质量(dB)", "Proxy Channel Quality (dB)"), base.DEC)
+f.ent_phase = ProtoField.uint8 ("gw_2026.beacon.cap.phase", TA("相线", "Line"), base.DEC, phase_vals_all_lines, 0x03)
+f.ent_rf_hop = ProtoField.uint8 ("gw_2026.beacon.cap.rf_hop", TA("链路上RF跳数", "RF Hops on Path"), base.DEC, nil, 0x3C)
 
 -- 路由参数条目 (表25, 旧表48)
-f.ent_route_period = ProtoField.uint16 ("gw_2026.beacon.rp.route_period", T("路由周期(秒)", "Route Period (s)"), base.DEC)
-f.ent_route_remain = ProtoField.uint16 ("gw_2026.beacon.rp.route_remain", T("路由评估剩余时间(秒)", "Route Estimate Remaining (s)"), base.DEC)
-f.ent_disc_list_period = ProtoField.uint8 ("gw_2026.beacon.rp.disc_list_period", T("发现列表周期(秒)", "Discovery List Period (s)"), base.DEC)
-f.ent_rate_age_cnt = ProtoField.uint8 ("gw_2026.beacon.rp.rate_age_cnt", T("接收率老化周期个数", "Rcv Rate Age Period Count"), base.DEC)
+f.ent_route_period = ProtoField.uint16 ("gw_2026.beacon.rp.route_period", TA("路由周期(秒)", "Route Period (s)"), base.DEC)
+f.ent_route_remain = ProtoField.uint16 ("gw_2026.beacon.rp.route_remain", TA("路由评估剩余时间(秒)", "Route Estimate Remaining (s)"), base.DEC)
+f.ent_disc_list_period = ProtoField.uint8 ("gw_2026.beacon.rp.disc_list_period", TA("发现列表周期(秒)", "Discovery List Period (s)"), base.DEC)
+f.ent_rate_age_cnt = ProtoField.uint8 ("gw_2026.beacon.rp.rate_age_cnt", TA("接收率老化周期个数", "Rcv Rate Age Period Count"), base.DEC)
 
 -- 频段变更条目 (表26, 旧表49)
-f.ent_target_band = ProtoField.uint8 ("gw_2026.beacon.bc.target_band", T("目标频段", "Target Band"), base.HEX)
-f.ent_band_remain = ProtoField.uint32 ("gw_2026.beacon.bc.band_remain", T("频段切换剩余时间(ms)", "Band Switch Remaining (ms)"), base.DEC)
+f.ent_target_band = ProtoField.uint8 ("gw_2026.beacon.bc.target_band", TA("目标频段", "Target Band"), base.HEX)
+f.ent_band_remain = ProtoField.uint32 ("gw_2026.beacon.bc.band_remain", TA("频段切换剩余时间(ms)", "Band Switch Remaining (ms)"), base.DEC)
 
 -- 时隙分配条目 (表27, 旧表50)
-f.ent_nc_beacon_cnt = ProtoField.uint8 ("gw_2026.beacon.slot.nc_beacon_cnt", T("非中央信标时隙总数", "Non-CCO Beacon Slot Count"), base.DEC)
-f.ent_c_beacon_cnt = ProtoField.uint8 ("gw_2026.beacon.slot.c_beacon_cnt", T("中央信标时隙总数", "CCO Beacon Slot Count"), base.DEC, nil, 0x0F)
-f.ent_csma_phase_cnt = ProtoField.uint8 ("gw_2026.beacon.slot.csma_phase_cnt", T("CSMA时隙支持相线个数", "CSMA Slot Line Count"), base.DEC, nil, 0x30)
-f.ent_proxy_beacon_cnt = ProtoField.uint8 ("gw_2026.beacon.slot.proxy_beacon_cnt", T("代理信标时隙总数", "Proxy Beacon Slot Count"), base.DEC)
-f.ent_beacon_slot_len = ProtoField.uint8 ("gw_2026.beacon.slot.beacon_slot_len", T("信标时隙长度(ms)", "Beacon Slot Length (ms)"), base.DEC)
-f.ent_csma_slice_len = ProtoField.uint8 ("gw_2026.beacon.slot.csma_slice_len", T("CSMA时隙分片长度(10ms)", "CSMA Slot Slice Length (10ms)"), base.DEC)
-f.ent_bcsma_phase_cnt = ProtoField.uint8 ("gw_2026.beacon.slot.bcsma_phase_cnt", T("绑定CSMA时隙相线个数", "Binding CSMA Slot Line Count"), base.DEC, nil, 0xC0)
-f.ent_bcsma_lid = ProtoField.uint8 ("gw_2026.beacon.slot.bcsma_lid", T("绑定CSMA时隙链路标识符", "Binding CSMA Slot LID"), base.DEC)
-f.ent_bp_start_ntb = ProtoField.uint32 ("gw_2026.beacon.slot.bp_start_ntb", T("信标周期起始网络基准时", "Beacon Period Start NTB"), base.DEC)
-f.ent_bp_len = ProtoField.uint32 ("gw_2026.beacon.slot.bp_len", T("信标周期长度(ms)", "Beacon Period Length (ms)"), base.DEC)
-f.ent_rf_beacon_len = ProtoField.uint16 ("gw_2026.beacon.slot.rf_beacon_len", T("RF信标时隙长度(ms)", "RF Beacon Slot Length (ms)"), base.DEC)
+f.ent_nc_beacon_cnt = ProtoField.uint8 ("gw_2026.beacon.slot.nc_beacon_cnt", TA("非中央信标时隙总数", "Non-CCO Beacon Slot Count"), base.DEC)
+f.ent_c_beacon_cnt = ProtoField.uint8 ("gw_2026.beacon.slot.c_beacon_cnt", TA("中央信标时隙总数", "CCO Beacon Slot Count"), base.DEC, nil, 0x0F)
+f.ent_csma_phase_cnt = ProtoField.uint8 ("gw_2026.beacon.slot.csma_phase_cnt", TA("CSMA时隙支持相线个数", "CSMA Slot Line Count"), base.DEC, nil, 0x30)
+f.ent_proxy_beacon_cnt = ProtoField.uint8 ("gw_2026.beacon.slot.proxy_beacon_cnt", TA("代理信标时隙总数", "Proxy Beacon Slot Count"), base.DEC)
+f.ent_beacon_slot_len = ProtoField.uint8 ("gw_2026.beacon.slot.beacon_slot_len", TA("信标时隙长度(ms)", "Beacon Slot Length (ms)"), base.DEC)
+f.ent_csma_slice_len = ProtoField.uint8 ("gw_2026.beacon.slot.csma_slice_len", TA("CSMA时隙分片长度(10ms)", "CSMA Slot Slice Length (10ms)"), base.DEC)
+f.ent_bcsma_phase_cnt = ProtoField.uint8 ("gw_2026.beacon.slot.bcsma_phase_cnt", TA("绑定CSMA时隙相线个数", "Binding CSMA Slot Line Count"), base.DEC, nil, 0xC0)
+f.ent_bcsma_lid = ProtoField.uint8 ("gw_2026.beacon.slot.bcsma_lid", TA("绑定CSMA时隙链路标识符", "Binding CSMA Slot LID"), base.DEC)
+f.ent_bp_start_ntb = ProtoField.uint32 ("gw_2026.beacon.slot.bp_start_ntb", TA("信标周期起始网络基准时", "Beacon Period Start NTB"), base.DEC)
+f.ent_bp_len = ProtoField.uint32 ("gw_2026.beacon.slot.bp_len", TA("信标周期长度(ms)", "Beacon Period Length (ms)"), base.DEC)
+f.ent_rf_beacon_len = ProtoField.uint16 ("gw_2026.beacon.slot.rf_beacon_len", TA("RF信标时隙长度(ms)", "RF Beacon Slot Length (ms)"), base.DEC)
 
 -- 非中央信标信息 (表28, 旧表51)
-f.ent_ncb_tei = ProtoField.uint16 ("gw_2026.beacon.ncb.tei", T("TEI", "TEI"), base.DEC)
-f.ent_ncb_type = ProtoField.uint8 ("gw_2026.beacon.ncb.type", T("信标类型", "Beacon Type"), base.DEC, {[0]=T("发现信标", "Discovery Beacon"),[1]=T("代理信标", "Proxy Beacon")}, 0x10)
-f.ent_ncb_rf_flag = ProtoField.uint8 ("gw_2026.beacon.ncb.rf_flag", T("无线信标标志", "RF Beacon Flag"), base.DEC, rf_beacon_flag_vals, 0xE0)
+f.ent_ncb_tei = ProtoField.uint16 ("gw_2026.beacon.ncb.tei", TA("TEI", "TEI"), base.DEC)
+f.ent_ncb_type = ProtoField.uint8 ("gw_2026.beacon.ncb.type", TA("信标类型", "Beacon Type"), base.DEC, {[0]=T("发现信标", "Discovery Beacon"),[1]=T("代理信标", "Proxy Beacon")}, 0x10)
+f.ent_ncb_rf_flag = ProtoField.uint8 ("gw_2026.beacon.ncb.rf_flag", TA("无线信标标志", "RF Beacon Flag"), base.DEC, rf_beacon_flag_vals, 0xE0)
 
 -- CSMA时隙信息 (表29)
-f.ent_csma_len = ProtoField.uint16 ("gw_2026.beacon.csma.len", T("CSMA时隙长度(ms)", "CSMA Slot Length (ms)"), base.DEC)
-f.ent_csma_phase = ProtoField.uint8 ("gw_2026.beacon.csma.phase", T("CSMA时隙相线", "CSMA Slot Line"), base.DEC, phase_vals_all_lines, 0x03)
+f.ent_csma_len = ProtoField.uint16 ("gw_2026.beacon.csma.len", TA("CSMA时隙长度(ms)", "CSMA Slot Length (ms)"), base.DEC)
+f.ent_csma_phase = ProtoField.uint8 ("gw_2026.beacon.csma.phase", TA("CSMA时隙相线", "CSMA Slot Line"), base.DEC, phase_vals_all_lines, 0x03)
 
 -- 绑定CSMA时隙信息 (表30)
-f.ent_bcsma_len = ProtoField.uint16 ("gw_2026.beacon.bcsma.len", T("绑定CSMA时隙长度(ms)", "Binding CSMA Slot Length (ms)"), base.DEC)
-f.ent_bcsma_phase = ProtoField.uint8 ("gw_2026.beacon.bcsma.phase", T("绑定CSMA时隙相线", "Binding CSMA Slot Line"), base.DEC, phase_vals_all_lines, 0x03)
+f.ent_bcsma_len = ProtoField.uint16 ("gw_2026.beacon.bcsma.len", TA("绑定CSMA时隙长度(ms)", "Binding CSMA Slot Length (ms)"), base.DEC)
+f.ent_bcsma_phase = ProtoField.uint8 ("gw_2026.beacon.bcsma.phase", TA("绑定CSMA时隙相线", "Binding CSMA Slot Line"), base.DEC, phase_vals_all_lines, 0x03)
 
 -- 无线路由参数条目 (已合并至表25, 旧表54)
-f.ent_rf_dl_period = ProtoField.uint8 ("gw_2026.beacon.rfp.dl_period", T("无线发现列表周期(秒)", "RF Discovery List Period (s)"), base.DEC)
-f.ent_rf_age_cnt = ProtoField.uint8 ("gw_2026.beacon.rfp.age_cnt", T("无线接收率老化周期个数", "RF Rate Age Period Count"), base.DEC)
+f.ent_rf_dl_period = ProtoField.uint8 ("gw_2026.beacon.rfp.dl_period", TA("无线发现列表周期(秒)", "RF Discovery List Period (s)"), base.DEC)
+f.ent_rf_age_cnt = ProtoField.uint8 ("gw_2026.beacon.rfp.age_cnt", TA("无线接收率老化周期个数", "RF Rate Age Period Count"), base.DEC)
 
 -- 无线信道变更条目 (表31)
-f.ent_target_option = ProtoField.uint8("gw_2026.beacon.rcc.target_option", T("目标无线Option模式", "Target RF Option"), base.DEC, nil, 0x03)
-f.ent_target_rsv = ProtoField.uint8("gw_2026.beacon.rcc.rsv", T("保留", "Reserved"), base.HEX, nil, 0xFC)
-f.ent_target_ch = ProtoField.uint8 ("gw_2026.beacon.rcc.target_ch", T("目标信道", "Target Channel"), base.DEC)
-f.ent_ch_remain = ProtoField.uint32 ("gw_2026.beacon.rcc.ch_remain", T("信道切换剩余时间(ms)", "Channel Switch Remaining (ms)"), base.DEC)
+f.ent_target_option = ProtoField.uint8("gw_2026.beacon.rcc.target_option", TA("目标无线Option模式", "Target RF Option"), base.DEC, nil, 0x03)
+f.ent_target_rsv = ProtoField.uint8("gw_2026.beacon.rcc.rsv", TA("保留", "Reserved"), base.HEX, nil, 0xFC)
+f.ent_target_ch = ProtoField.uint8 ("gw_2026.beacon.rcc.target_ch", TA("目标信道", "Target Channel"), base.DEC)
+f.ent_ch_remain = ProtoField.uint32 ("gw_2026.beacon.rcc.ch_remain", TA("信道切换剩余时间(ms)", "Channel Switch Remaining (ms)"), base.DEC)
 
 -- 精简信标站点信息及时隙条目 (表38)
-f.ent_sb_csma_start = ProtoField.uint32 ("gw_2026.beacon.sb.csma_start", T("CSMA时隙开始时间(NTB)", "CSMA Slot Start Time (NTB)"), base.DEC)
-f.ent_sb_csma_len = ProtoField.uint16 ("gw_2026.beacon.sb.csma_len", T("CSMA时隙长度(ms)", "CSMA Slot Length (ms)"), base.DEC)
+f.ent_sb_csma_start = ProtoField.uint32 ("gw_2026.beacon.sb.csma_start", TA("CSMA时隙开始时间(NTB)", "CSMA Slot Start Time (NTB)"), base.DEC)
+f.ent_sb_csma_len = ProtoField.uint16 ("gw_2026.beacon.sb.csma_len", TA("CSMA时隙长度(ms)", "CSMA Slot Length (ms)"), base.DEC)
 
 -- SOF 帧可变区域 (表7 载波 / 表18 无线)
-f.sof_src_tei = ProtoField.uint16 ("gw_2026.sof.src_tei", T("源TEI", "Source TEI"), base.DEC)
-f.sof_dst_tei = ProtoField.uint16 ("gw_2026.sof.dst_tei", T("目的TEI", "Destination TEI"), base.DEC)
-f.sof_lid = ProtoField.uint8 ("gw_2026.sof.lid", T("链路标识符(LID)", "Link Identifier (LID)"), base.DEC)
-f.sof_frame_len = ProtoField.uint16 ("gw_2026.sof.frame_len", T("帧长", "Frame Length"), base.DEC)
-f.sof_pb_count = ProtoField.uint8 ("gw_2026.sof.pb_count", T("物理块个数", "PB Count"), base.DEC, nil, 0xF0)
-f.sof_symbol_cnt = ProtoField.uint16 ("gw_2026.sof.symbol_cnt", T("符号数", "Symbol Count"), base.DEC)
-f.sof_bcast = ProtoField.bool ("gw_2026.sof.bcast", T("广播标志", "Broadcast Flag"), 8, nil, 0x02)
-f.sof_retrans = ProtoField.bool ("gw_2026.sof.retrans", T("重传标志", "Retransmit Flag"), 8, nil, 0x04)
-f.sof_encrypt = ProtoField.bool ("gw_2026.sof.encrypt", T("加密标志(预留)", "Encryption Flag (reserved)"), 8, nil, 0x08)
-f.sof_plc_bcast = ProtoField.bool("gw_2026.sof.plc_bcast", T("广播标志", "Broadcast Flag"), 8, nil, 0x04)
-f.sof_plc_retrans = ProtoField.bool("gw_2026.sof.plc_retrans", T("重传标志", "Retransmit Flag"), 8, nil, 0x08)
-f.sof_plc_encrypt = ProtoField.bool("gw_2026.sof.plc_encrypt", T("加密标志(预留)", "Encryption Flag (reserved)"), 8, nil, 0x80)
-f.sof_div_mode = ProtoField.uint8 ("gw_2026.sof.div_mode", T("分集拷贝基本模式", "Diversity Copy Basic Mode"), base.DEC, nil, 0xF0)
-f.sof_div_ext = ProtoField.uint8 ("gw_2026.sof.div_ext", T("分集拷贝扩展模式", "Diversity Copy Extended Mode"), base.DEC, nil, 0x0F)
-f.sof_pb_size = ProtoField.uint8 ("gw_2026.sof.pb_size", T("载荷PB块大小(无线)", "Payload PB Size (RF)"), base.DEC, nil, 0xF0)
-f.sof_mcs = ProtoField.uint8 ("gw_2026.sof.mcs", T("MCS(无线)", "MCS (RF)"), base.DEC, mcs_vals, 0xF0)
-f.sof_rsv = ProtoField.uint16 ("gw_2026.sof.rsv", T("保留", "Reserved"), base.HEX)
-f.sof_rsv4 = ProtoField.uint8 ("gw_2026.sof.rsv4", T("保留", "Reserved"), base.HEX, nil, 0x0F)
+f.sof_src_tei = ProtoField.uint16 ("gw_2026.sof.src_tei", TA("源TEI", "Source TEI"), base.DEC)
+f.sof_dst_tei = ProtoField.uint16 ("gw_2026.sof.dst_tei", TA("目的TEI", "Destination TEI"), base.DEC)
+f.sof_lid = ProtoField.uint8 ("gw_2026.sof.lid", TA("链路标识符(LID)", "Link Identifier (LID)"), base.DEC)
+f.sof_frame_len = ProtoField.uint16 ("gw_2026.sof.frame_len", TA("帧长", "Frame Length"), base.DEC)
+f.sof_pb_count = ProtoField.uint8 ("gw_2026.sof.pb_count", TA("物理块个数", "PB Count"), base.DEC, nil, 0xF0)
+f.sof_symbol_cnt = ProtoField.uint16 ("gw_2026.sof.symbol_cnt", TA("符号数", "Symbol Count"), base.DEC)
+f.sof_bcast = ProtoField.bool ("gw_2026.sof.bcast", TA("广播标志", "Broadcast Flag"), 8, nil, 0x02)
+f.sof_retrans = ProtoField.bool ("gw_2026.sof.retrans", TA("重传标志", "Retransmit Flag"), 8, nil, 0x04)
+f.sof_encrypt = ProtoField.bool ("gw_2026.sof.encrypt", TA("加密标志(预留)", "Encryption Flag (reserved)"), 8, nil, 0x08)
+f.sof_plc_bcast = ProtoField.bool("gw_2026.sof.plc_bcast", TA("广播标志", "Broadcast Flag"), 8, nil, 0x04)
+f.sof_plc_retrans = ProtoField.bool("gw_2026.sof.plc_retrans", TA("重传标志", "Retransmit Flag"), 8, nil, 0x08)
+f.sof_plc_encrypt = ProtoField.bool("gw_2026.sof.plc_encrypt", TA("加密标志(预留)", "Encryption Flag (reserved)"), 8, nil, 0x80)
+f.sof_div_mode = ProtoField.uint8 ("gw_2026.sof.div_mode", TA("分集拷贝基本模式", "Diversity Copy Basic Mode"), base.DEC, nil, 0xF0)
+f.sof_div_ext = ProtoField.uint8 ("gw_2026.sof.div_ext", TA("分集拷贝扩展模式", "Diversity Copy Extended Mode"), base.DEC, nil, 0x0F)
+f.sof_pb_size = ProtoField.uint8 ("gw_2026.sof.pb_size", TA("载荷PB块大小(无线)", "Payload PB Size (RF)"), base.DEC, nil, 0xF0)
+f.sof_mcs = ProtoField.uint8 ("gw_2026.sof.mcs", TA("MCS(无线)", "MCS (RF)"), base.DEC, mcs_vals, 0xF0)
+f.sof_rsv = ProtoField.uint16 ("gw_2026.sof.rsv", TA("保留", "Reserved"), base.HEX)
+f.sof_rsv4 = ProtoField.uint8 ("gw_2026.sof.rsv4", TA("保留", "Reserved"), base.HEX, nil, 0x0F)
 -- HDC 2.0 SOF 可变区域(表7 数据帧)
-f.sof_frame_type = ProtoField.uint8 ("gw_2026.sof.frame_type", T("帧类型", "Frame Type"), base.DEC, {
+f.sof_frame_type = ProtoField.uint8 ("gw_2026.sof.frame_type", TA("帧类型", "Frame Type"), base.DEC, {
     [0] = T("数据帧", "Data"), [1] = T("信道探测帧", "Channel Probe"),
     [2] = T("OFDMA下行帧", "OFDMA Downlink"), [3] = T("TDA下行帧", "TDA Downlink"),
 }, 0x07)
-f.sof_tf_sym_pos = ProtoField.uint8 ("gw_2026.sof.tf_sym_pos", T("TF符号位置", "TF Symbol Position"), base.DEC, {
+f.sof_tf_sym_pos = ProtoField.uint8 ("gw_2026.sof.tf_sym_pos", TA("TF符号位置", "TF Symbol Position"), base.DEC, {
     [0] = T("不携带TF", "No TF"), [1] = T("数据载荷之前", "Before payload"), [2] = T("数据载荷之后", "After payload"),
 }, 0x18)
-f.sof_tf_sym_num = ProtoField.uint8 ("gw_2026.sof.tf_sym_num", T("TF符号数", "TF Symbol Count"), base.DEC, nil, 0xE0)
+f.sof_tf_sym_num = ProtoField.uint8 ("gw_2026.sof.tf_sym_num", TA("TF符号数", "TF Symbol Count"), base.DEC, nil, 0xE0)
 -- SOF 子类型专属字段(表9/10/12, 与 Qt 解析器同坐标;仅展示)
-f.sof_subc_group = ProtoField.uint8 ("gw_2026.sof.subc_group", T("子载波分组(表9:0=4个/1=6个一组)", "Subcarrier Group (4/6 per group)"), base.DEC, nil, 0x18)
-f.sof_train_band = ProtoField.uint8 ("gw_2026.sof.train_band", T("训练序列频段标识(表9)", "Training Seq Band"), base.DEC, nil, nil)  -- (9,6,3) 跨字节, 不设掩码, 直接传值
-f.sof_train_sym = ProtoField.uint8 ("gw_2026.sof.train_sym", T("信道探测训练序列符号数(表9,(v+1)*2)", "Training Seq Symbols"), base.DEC, nil, 0xFE)
-f.sof_ext_dst = ProtoField.uint16 ("gw_2026.sof.ext_dst", T("扩展目的TEI(表9)", "Extended Dst TEI"), base.DEC)
-f.sof_sta_num = ProtoField.uint8 ("gw_2026.sof.sta_num", T("站点数(表10/12:1=2站/2=3站/3=4站)", "Station Count"), base.DEC, nil, 0x18)
-f.sof_pay_sym = ProtoField.uint16 ("gw_2026.sof.pay_sym", T("数据载荷符号数(表10/12)", "Payload Symbol Count"), base.DEC)
-f.sof_efc_sym = ProtoField.uint8 ("gw_2026.sof.efc_sym", T("扩展帧控制符号数(表10/12:0:2/1:4/2:8/3:12/4:16)", "eFC Symbol Count"), base.DEC, nil, 0x07)
-f.sof_st0_div = ProtoField.uint8 ("gw_2026.sof.st0_div", T("站点0分集拷贝模式", "Sta0 DivCopy Mode"), base.DEC, nil, 0xF8)
-f.sof_st0_ru = ProtoField.uint8 ("gw_2026.sof.st0_ru", T("站点0RU(表10)", "Sta0 RU"), base.DEC, nil, 0x0F)
-f.sof_st0_band = ProtoField.uint8 ("gw_2026.sof.st0_band", T("站点0TF和数据载荷频段标识(表12)", "Sta0 TF&Payload Band"), base.DEC, nil, 0x07)
-f.sof_st0_tf = ProtoField.uint8 ("gw_2026.sof.st0_tf", T("站点0TF标识(表12:0=携带)", "Sta0 TF Flag"), base.DEC, nil, 0x08)
-f.sof_rsv_b12 = ProtoField.uint8 ("gw_2026.sof.rsv_b12", T("保留(表10/12 byte12 bit4-7)", "Reserved"), base.HEX, nil, 0xF0)
+f.sof_subc_group = ProtoField.uint8 ("gw_2026.sof.subc_group", TA("子载波分组(表9:0=4个/1=6个一组)", "Subcarrier Group (4/6 per group)"), base.DEC, nil, 0x18)
+f.sof_train_band = ProtoField.uint8 ("gw_2026.sof.train_band", TA("训练序列频段标识(表9)", "Training Seq Band"), base.DEC, nil, nil)  -- (9,6,3) 跨字节, 不设掩码, 直接传值
+f.sof_train_sym = ProtoField.uint8 ("gw_2026.sof.train_sym", TA("信道探测训练序列符号数(表9,(v+1)*2)", "Training Seq Symbols"), base.DEC, nil, 0xFE)
+f.sof_ext_dst = ProtoField.uint16 ("gw_2026.sof.ext_dst", TA("扩展目的TEI(表9)", "Extended Dst TEI"), base.DEC)
+f.sof_sta_num = ProtoField.uint8 ("gw_2026.sof.sta_num", TA("站点数(表10/12:1=2站/2=3站/3=4站)", "Station Count"), base.DEC, nil, 0x18)
+f.sof_pay_sym = ProtoField.uint16 ("gw_2026.sof.pay_sym", TA("数据载荷符号数(表10/12)", "Payload Symbol Count"), base.DEC)
+f.sof_efc_sym = ProtoField.uint8 ("gw_2026.sof.efc_sym", TA("扩展帧控制符号数(表10/12:0:2/1:4/2:8/3:12/4:16)", "eFC Symbol Count"), base.DEC, nil, 0x07)
+f.sof_st0_div = ProtoField.uint8 ("gw_2026.sof.st0_div", TA("站点0分集拷贝模式", "Sta0 DivCopy Mode"), base.DEC, nil, 0xF8)
+f.sof_st0_ru = ProtoField.uint8 ("gw_2026.sof.st0_ru", TA("站点0RU(表10)", "Sta0 RU"), base.DEC, nil, 0x0F)
+f.sof_st0_band = ProtoField.uint8 ("gw_2026.sof.st0_band", TA("站点0TF和数据载荷频段标识(表12)", "Sta0 TF&Payload Band"), base.DEC, nil, 0x07)
+f.sof_st0_tf = ProtoField.uint8 ("gw_2026.sof.st0_tf", TA("站点0TF标识(表12:0=携带)", "Sta0 TF Flag"), base.DEC, nil, 0x08)
+f.sof_rsv_b12 = ProtoField.uint8 ("gw_2026.sof.rsv_b12", TA("保留(表10/12 byte12 bit4-7)", "Reserved"), base.HEX, nil, 0xF0)
 -- eFC 站点字段(表11 OFDMA 每站 3B / 表13 TDA 每站 4B;与 Qt 解析器同坐标)
-f.efc1_st_tei = ProtoField.uint16 ("gw_2026.efc1.st_tei", T("站点目的TEI(表11)", "Station DstTEI"), base.DEC)
-f.efc1_st_ru = ProtoField.uint8 ("gw_2026.efc1.st_ru", T("站点RU(表11)", "Station RU"), base.DEC, nil, 0xF0)
-f.efc1_st_div = ProtoField.uint8 ("gw_2026.efc1.st_div", T("站点分集拷贝模式(表11)", "Station DivCopy"), base.DEC)
-f.efc1_st_rsv = ProtoField.uint8 ("gw_2026.efc1.st_rsv", T("保留(表11)", "Reserved"), base.HEX)
-f.efd_st_tei = ProtoField.uint16 ("gw_2026.efd.st_tei", T("站点目的TEI(表13)", "Station DstTEI"), base.DEC)
-f.efd_st_sym = ProtoField.uint16 ("gw_2026.efd.st_sym", T("站点数据载荷符号数(表13)", "Station Payload Symbols"), base.DEC)
-f.efd_st_band = ProtoField.uint8 ("gw_2026.efd.st_band", T("站点TF与数据载荷频段(表13)", "Station Band"), base.DEC)
-f.efd_st_div = ProtoField.uint8 ("gw_2026.efd.st_div", T("站点分集拷贝模式(表13)", "Station DivCopy"), base.DEC)
-f.efd_st_rsv = ProtoField.uint8 ("gw_2026.efd.st_rsv", T("保留(表13)", "Reserved"), base.HEX)
+f.efc1_st_tei = ProtoField.uint16 ("gw_2026.efc1.st_tei", TA("站点目的TEI(表11)", "Station DstTEI"), base.DEC)
+f.efc1_st_ru = ProtoField.uint8 ("gw_2026.efc1.st_ru", TA("站点RU(表11)", "Station RU"), base.DEC, nil, 0xF0)
+f.efc1_st_div = ProtoField.uint8 ("gw_2026.efc1.st_div", TA("站点分集拷贝模式(表11)", "Station DivCopy"), base.DEC)
+f.efc1_st_rsv = ProtoField.uint8 ("gw_2026.efc1.st_rsv", TA("保留(表11)", "Reserved"), base.HEX)
+f.efd_st_tei = ProtoField.uint16 ("gw_2026.efd.st_tei", TA("站点目的TEI(表13)", "Station DstTEI"), base.DEC)
+f.efd_st_sym = ProtoField.uint16 ("gw_2026.efd.st_sym", TA("站点数据载荷符号数(表13)", "Station Payload Symbols"), base.DEC)
+f.efd_st_band = ProtoField.uint8 ("gw_2026.efd.st_band", TA("站点TF与数据载荷频段(表13)", "Station Band"), base.DEC)
+f.efd_st_div = ProtoField.uint8 ("gw_2026.efd.st_div", TA("站点分集拷贝模式(表13)", "Station DivCopy"), base.DEC)
+f.efd_st_rsv = ProtoField.uint8 ("gw_2026.efd.st_rsv", TA("保留(表13)", "Reserved"), base.HEX)
 -- 选择确认 表15(反馈 SNR 版)
-f.sack15_pbn = ProtoField.uint8 ("gw_2026.sack15.pbn", T("接收物理块个数(表15 4,2-3)", "RxPBNum (v+1)"), base.DEC, nil, 0x0C)
-f.sack15_status = ProtoField.uint8 ("gw_2026.sack15.status", T("接收状态(表15 4,4-7)", "RxStatus"), base.DEC, nil, 0xF0)
-f.sack15_src = ProtoField.uint16 ("gw_2026.sack15.src", T("源TEI(表15 5,0,12)", "SrcTEI"), base.DEC)
-f.sack15_dst = ProtoField.uint16 ("gw_2026.sack15.dst", T("目的TEI(表15 6,4,12)", "DstTEI"), base.DEC)
-f.sack15_bru = ProtoField.uint8 ("gw_2026.sack15.bru", T("BRU SNR(表15 档位)", "BRU SNR (level)"), base.DEC)
-f.sof_fl = ProtoField.uint16 ("gw_2026.sof.fl", T("帧长(FL,×10µs)", "Frame Length (FL, ×10µs)"), base.DEC)
-f.sof_fl_rsv = ProtoField.uint8 ("gw_2026.sof.fl_rsv", T("保留(byte9 bit6-7)", "Reserved (byte9 bit6-7)"), base.HEX, nil, 0xC0)
-f.sof_fch_sym_num = ProtoField.uint8 ("gw_2026.sof.fch_sym_num", T("FC符号数", "FC Symbol Count"), base.DEC, {
+f.sack15_pbn = ProtoField.uint8 ("gw_2026.sack15.pbn", TA("接收物理块个数(表15 4,2-3)", "RxPBNum (v+1)"), base.DEC, nil, 0x0C)
+f.sack15_status = ProtoField.uint8 ("gw_2026.sack15.status", TA("接收状态(表15 4,4-7)", "RxStatus"), base.DEC, nil, 0xF0)
+f.sack15_src = ProtoField.uint16 ("gw_2026.sack15.src", TA("源TEI(表15 5,0,12)", "SrcTEI"), base.DEC)
+f.sack15_dst = ProtoField.uint16 ("gw_2026.sack15.dst", TA("目的TEI(表15 6,4,12)", "DstTEI"), base.DEC)
+f.sack15_bru = ProtoField.uint8 ("gw_2026.sack15.bru", TA("BRU SNR(表15 档位)", "BRU SNR (level)"), base.DEC)
+f.sof_fl = ProtoField.uint16 ("gw_2026.sof.fl", TA("帧长(FL,×10µs)", "Frame Length (FL, ×10µs)"), base.DEC)
+f.sof_fl_rsv = ProtoField.uint8 ("gw_2026.sof.fl_rsv", TA("保留(byte9 bit6-7)", "Reserved (byte9 bit6-7)"), base.HEX, nil, 0xC0)
+f.sof_fch_sym_num = ProtoField.uint8 ("gw_2026.sof.fch_sym_num", TA("FC符号数", "FC Symbol Count"), base.DEC, {
     [0] = T("标准FC", "Standard FC"), [1] = T("长FC", "Long FC"), [2] = T("短FC", "Short FC"),
     [3] = T("保留", "Reserved"),
 }, nil)
-f.sof_mod_mode = ProtoField.uint8 ("gw_2026.sof.mod_mode", T("数据载荷调制方式", "Payload Modulation Mode"), base.DEC, {
+f.sof_mod_mode = ProtoField.uint8 ("gw_2026.sof.mod_mode", TA("数据载荷调制方式", "Payload Modulation Mode"), base.DEC, {
     [0] = T("静态加载模式", "Static loading"), [1] = T("动态功率加载模式", "Dynamic power loading"),
     [2] = T("动态比特加载模式", "Dynamic bit loading"),
 }, 0x03)
-f.sof_mod_param = ProtoField.uint8 ("gw_2026.sof.mod_param", T("数据载荷调制参数", "Payload Modulation Parameter"), base.DEC, nil, 0x7C)
-f.sof_pb_code = ProtoField.uint8 ("gw_2026.sof.pb_code", T("PB物理块个数(2b编码)", "PB Count (2bit code)"), base.DEC, nil, nil)
-f.sof_band = ProtoField.uint8 ("gw_2026.sof.band", T("TF与数据载荷频段标识", "TF & Payload Band"), base.DEC, carrier_band_vals, 0x70)
-f.sof_gain = ProtoField.uint8 ("gw_2026.sof.gain", T("数据载荷增益", "Payload Gain"), base.DEC, nil, nil)
-f.sof_load_table_id = ProtoField.uint8 ("gw_2026.sof.load_table_id", T("动态加载表ID标识", "Dynamic Load Table ID"), base.DEC, nil, 0x80)
-f.beacon_mcs = ProtoField.uint8 ("gw_2026.beacon.mcs", T("MCS(无线)", "MCS (RF)"), base.DEC, mcs_vals, 0xF0)
-f.beacon_pbcode = ProtoField.uint8 ("gw_2026.beacon.pbcode", T("载荷PB大小(无线)", "Payload PB Size (RF)"), base.DEC, nil, 0x0F)
-f.beacon_rsv1 = ProtoField.uint8 ("gw_2026.beacon.rsv1", T("保留", "Reserved"), base.HEX, nil, 0xF0)
-f.beacon_rsv_b11 = ProtoField.uint8 ("gw_2026.beacon.rsv_b11", T("保留", "Reserved"), base.HEX)
-f.beacon_vf_rsv2 = ProtoField.uint8 ("gw_2026.beacon.vf.rsv2", T("保留", "Reserved"), base.HEX, nil, 0x0F)
+f.sof_mod_param = ProtoField.uint8 ("gw_2026.sof.mod_param", TA("数据载荷调制参数", "Payload Modulation Parameter"), base.DEC, nil, 0x7C)
+f.sof_pb_code = ProtoField.uint8 ("gw_2026.sof.pb_code", TA("PB物理块个数(2b编码)", "PB Count (2bit code)"), base.DEC, nil, nil)
+f.sof_band = ProtoField.uint8 ("gw_2026.sof.band", TA("TF与数据载荷频段标识", "TF & Payload Band"), base.DEC, carrier_band_vals, 0x70)
+f.sof_gain = ProtoField.uint8 ("gw_2026.sof.gain", TA("数据载荷增益", "Payload Gain"), base.DEC, nil, nil)
+f.sof_load_table_id = ProtoField.uint8 ("gw_2026.sof.load_table_id", TA("动态加载表ID标识", "Dynamic Load Table ID"), base.DEC, nil, 0x80)
+f.beacon_mcs = ProtoField.uint8 ("gw_2026.beacon.mcs", TA("MCS(无线)", "MCS (RF)"), base.DEC, mcs_vals, 0xF0)
+f.beacon_pbcode = ProtoField.uint8 ("gw_2026.beacon.pbcode", TA("载荷PB大小(无线)", "Payload PB Size (RF)"), base.DEC, nil, 0x0F)
+f.beacon_rsv1 = ProtoField.uint8 ("gw_2026.beacon.rsv1", TA("保留", "Reserved"), base.HEX, nil, 0xF0)
+f.beacon_rsv_b11 = ProtoField.uint8 ("gw_2026.beacon.rsv_b11", TA("保留", "Reserved"), base.HEX)
+f.beacon_vf_rsv2 = ProtoField.uint8 ("gw_2026.beacon.vf.rsv2", TA("保留", "Reserved"), base.HEX, nil, 0x0F)
 
 -- SACK 帧可变区域 (表14 选择确认 / 表15 反馈SNR)
-f.sack_src_tei = ProtoField.uint16 ("gw_2026.sack.src_tei", T("源TEI", "Source TEI"), base.DEC)
-f.sack_dst_tei = ProtoField.uint16 ("gw_2026.sack.dst_tei", T("目的TEI", "Destination TEI"), base.DEC)
-f.sack_chan_qual = ProtoField.uint8 ("gw_2026.sack.chan_qual", T("信道质量(SNR,dB)", "Channel Quality (SNR, dB)"), base.DEC)
-f.sack_site_load = ProtoField.uint8 ("gw_2026.sack.site_load", T("站点负载(缓存报文数)", "STA Load (buffered packets)"), base.DEC)
-f.sack_ext_type = ProtoField.uint8 ("gw_2026.sack.ext_type", T("扩展帧类型", "Extended Frame Type"), base.DEC, nil, 0x0F)
+f.sack_src_tei = ProtoField.uint16 ("gw_2026.sack.src_tei", TA("源TEI", "Source TEI"), base.DEC)
+f.sack_dst_tei = ProtoField.uint16 ("gw_2026.sack.dst_tei", TA("目的TEI", "Destination TEI"), base.DEC)
+f.sack_chan_qual = ProtoField.uint8 ("gw_2026.sack.chan_qual", TA("信道质量(SNR,dB)", "Channel Quality (SNR, dB)"), base.DEC)
+f.sack_site_load = ProtoField.uint8 ("gw_2026.sack.site_load", TA("站点负载(缓存报文数)", "STA Load (buffered packets)"), base.DEC)
+f.sack_ext_type = ProtoField.uint8 ("gw_2026.sack.ext_type", TA("扩展帧类型", "Extended Frame Type"), base.DEC, nil, 0x0F)
 -- HDC 2.0 SACK 可变区域(表14):68bit 连续位流
-f.sack_bru = ProtoField.uint8 ("gw_2026.sack.bru", T("BRU SNR 反馈标志", "BRU SNR Feedback Flag"), base.DEC, nil, nil)
-f.sack_satid = ProtoField.uint8 ("gw_2026.sack.satid", T("SAT ID 反馈标志", "SAT ID Feedback Flag"), base.DEC, nil, nil)
-f.sack_rx_pb_num = ProtoField.uint8 ("gw_2026.sack.rx_pb_num", T("已接收物理块个数", "Received PB Count"), base.DEC, nil, nil)
-f.sack_rx_status = ProtoField.uint8 ("gw_2026.sack.rx_status", T("接收状态位图", "Receive Status Bitmap"), base.HEX, nil, nil)
-f.sack_remain_sta = ProtoField.uint8 ("gw_2026.sack.remain_sta", T("剩余等待站点个数", "Remaining Waiting STA Count"), base.DEC, nil, nil)
-f.sack_rsv0 = ProtoField.uint8 ("gw_2026.sack.rsv0", T("保留0(byte8 bit2-7)", "Reserved0 (byte8 bit2-7)"), base.HEX, nil, 0xFC)
-f.sack_rf_rsv = ProtoField.uint8 ("gw_2026.sack.rf_rsv", T("RF SACK 保留(字节4 位0-1)", "RF SACK Reserved (byte4 bits0-1)"), base.HEX, nil, 0x03)
-f.sack_rf_rsv8 = ProtoField.uint8 ("gw_2026.sack.rf_rsv8", T("RF SACK 保留(byte8)", "RF SACK Reserved (byte8)"), base.HEX, nil, nil)
-f.sack_rsv1 = ProtoField.uint8 ("gw_2026.sack.rsv1", T("保留1(byte11)", "Reserved1 (byte11)"), base.HEX, nil, nil)
+f.sack_bru = ProtoField.uint8 ("gw_2026.sack.bru", TA("BRU SNR 反馈标志", "BRU SNR Feedback Flag"), base.DEC, nil, nil)
+f.sack_satid = ProtoField.uint8 ("gw_2026.sack.satid", TA("SAT ID 反馈标志", "SAT ID Feedback Flag"), base.DEC, nil, nil)
+f.sack_rx_pb_num = ProtoField.uint8 ("gw_2026.sack.rx_pb_num", TA("已接收物理块个数", "Received PB Count"), base.DEC, nil, nil)
+f.sack_rx_status = ProtoField.uint8 ("gw_2026.sack.rx_status", TA("接收状态位图", "Receive Status Bitmap"), base.HEX, nil, nil)
+f.sack_remain_sta = ProtoField.uint8 ("gw_2026.sack.remain_sta", TA("剩余等待站点个数", "Remaining Waiting STA Count"), base.DEC, nil, nil)
+f.sack_rsv0 = ProtoField.uint8 ("gw_2026.sack.rsv0", TA("保留0(byte8 bit2-7)", "Reserved0 (byte8 bit2-7)"), base.HEX, nil, 0xFC)
+f.sack_rf_rsv = ProtoField.uint8 ("gw_2026.sack.rf_rsv", TA("RF SACK 保留(字节4 位0-1)", "RF SACK Reserved (byte4 bits0-1)"), base.HEX, nil, 0x03)
+f.sack_rf_rsv8 = ProtoField.uint8 ("gw_2026.sack.rf_rsv8", TA("RF SACK 保留(byte8)", "RF SACK Reserved (byte8)"), base.HEX, nil, nil)
+f.sack_rsv1 = ProtoField.uint8 ("gw_2026.sack.rsv1", TA("保留1(byte11)", "Reserved1 (byte11)"), base.HEX, nil, nil)
 
 -- 网间协调帧可变区域 (表16, 起始于 FC 字节4)
-f.coord_duration = ProtoField.uint16 ("gw_2026.coord.duration", T("持续时间(1ms)", "Duration (1ms)"), base.DEC)
-f.coord_bw_offset = ProtoField.uint16 ("gw_2026.coord.bw_offset", T("带宽开始偏移(1ms)", "Bandwidth Start Offset (1ms)"), base.DEC)
-f.coord_nbr_nid = ProtoField.uint16 ("gw_2026.coord.nbr_nid", T("接收到的邻居网络号", "Received Neighbor Network ID"), base.HEX)
-f.coord_rf_ch = ProtoField.uint8 ("gw_2026.coord.rf_ch", T("本网络无线信道编号", "RF Channel Number"), base.DEC)
+f.coord_duration = ProtoField.uint16 ("gw_2026.coord.duration", TA("持续时间(1ms)", "Duration (1ms)"), base.DEC)
+f.coord_bw_offset = ProtoField.uint16 ("gw_2026.coord.bw_offset", TA("带宽开始偏移(1ms)", "Bandwidth Start Offset (1ms)"), base.DEC)
+f.coord_nbr_nid = ProtoField.uint16 ("gw_2026.coord.nbr_nid", TA("接收到的邻居网络号", "Received Neighbor Network ID"), base.HEX)
+f.coord_rf_ch = ProtoField.uint8 ("gw_2026.coord.rf_ch", TA("本网络无线信道编号", "RF Channel Number"), base.DEC)
 
 -- 标准 MAC 帧头 (表3)
-f.mac_version = ProtoField.uint8 ("gw_2026.mac.version", T("版本", "Version"), base.DEC, nil, 0x0F)
-f.mac_ostei = ProtoField.uint16 ("gw_2026.mac.ostei", T("原始源TEI", "Original Source TEI"), base.DEC)
-f.mac_odtei = ProtoField.uint16 ("gw_2026.mac.odtei", T("原始目的TEI", "Original Destination TEI"), base.DEC)
-f.mac_send_type = ProtoField.uint8 ("gw_2026.mac.send_type", T("发送类型", "Send Type"), base.DEC, send_type_vals, 0xF0)
-f.mac_retry_limit = ProtoField.uint8 ("gw_2026.mac.retry_limit", T("发送次数限值", "Retry Limit"), base.DEC, nil, 0x1F)
-f.mac_rsv0 = ProtoField.uint8 ("gw_2026.mac.rsv0", T("保留", "Reserved"), base.HEX, nil, 0xE0)
-f.mac_msdu_seq = ProtoField.uint16 ("gw_2026.mac.msdu_seq", T("MSDU序列号", "MSDU Sequence Number"), base.DEC)
-f.mac_msdu_type = ProtoField.uint8 ("gw_2026.mac.msdu_type", T("MSDU类型", "MSDU Type"), base.DEC, msdu_type_vals)
-f.mac_msdu_len = ProtoField.uint16 ("gw_2026.mac.msdu_len", T("MSDU长度", "MSDU Length"), base.DEC)
-f.mac_restart_cnt = ProtoField.uint8 ("gw_2026.mac.restart_cnt", T("重启次数", "Restart Count"), base.DEC, nil, 0x78)
-f.mac_proxy_main = ProtoField.bool ("gw_2026.mac.proxy_main", T("代理主路径标识", "Proxy Main Path Flag"), 8, nil, 0x80)
-f.mac_route_total = ProtoField.uint8 ("gw_2026.mac.route_total", T("路由总跳数", "Total Hops"), base.DEC, nil, 0x0F)
-f.mac_route_left = ProtoField.uint8 ("gw_2026.mac.route_left", T("路由剩余跳数", "Remaining Hops"), base.DEC, nil, 0xF0)
-f.mac_bcast_dir = ProtoField.uint8 ("gw_2026.mac.bcast_dir", T("广播方向", "Broadcast Direction"), base.DEC, broadcast_dir_vals, 0x03)
-f.mac_path_repair = ProtoField.bool ("gw_2026.mac.path_repair", T("路径修复标志", "Path Repair Flag"), 8, nil, 0x04)
-f.mac_addr_flag = ProtoField.bool ("gw_2026.mac.addr_flag", T("MAC地址标志", "MAC Address Flag"), 8, nil, 0x08)
-f.mac_rsv1 = ProtoField.uint8 ("gw_2026.mac.rsv1", T("保留", "Reserved"), base.HEX, nil, 0xF0)
-f.mac_rsv2 = ProtoField.uint8 ("gw_2026.mac.rsv2", T("保留", "Reserved"), base.HEX)
-f.mac_net_seq = ProtoField.uint8 ("gw_2026.mac.net_seq", T("组网序列号", "Networking Sequence Number"), base.DEC)
-f.mac_rsv3 = ProtoField.uint8 ("gw_2026.mac.rsv3", T("保留", "Reserved"), base.HEX)
-f.mac_rsv4 = ProtoField.uint8 ("gw_2026.mac.rsv4", T("保留", "Reserved"), base.HEX)
+f.mac_version = ProtoField.uint8 ("gw_2026.mac.version", TA("版本", "Version"), base.DEC, nil, 0x0F)
+f.mac_ostei = ProtoField.uint16 ("gw_2026.mac.ostei", TA("原始源TEI", "Original Source TEI"), base.DEC)
+f.mac_odtei = ProtoField.uint16 ("gw_2026.mac.odtei", TA("原始目的TEI", "Original Destination TEI"), base.DEC)
+f.mac_send_type = ProtoField.uint8 ("gw_2026.mac.send_type", TA("发送类型", "Send Type"), base.DEC, send_type_vals, 0xF0)
+f.mac_retry_limit = ProtoField.uint8 ("gw_2026.mac.retry_limit", TA("发送次数限值", "Retry Limit"), base.DEC, nil, 0x1F)
+f.mac_rsv0 = ProtoField.uint8 ("gw_2026.mac.rsv0", TA("保留", "Reserved"), base.HEX, nil, 0xE0)
+f.mac_msdu_seq = ProtoField.uint16 ("gw_2026.mac.msdu_seq", TA("MSDU序列号", "MSDU Sequence Number"), base.DEC)
+f.mac_msdu_type = ProtoField.uint8 ("gw_2026.mac.msdu_type", TA("MSDU类型", "MSDU Type"), base.DEC, msdu_type_vals)
+f.mac_msdu_len = ProtoField.uint16 ("gw_2026.mac.msdu_len", TA("MSDU长度", "MSDU Length"), base.DEC)
+f.mac_restart_cnt = ProtoField.uint8 ("gw_2026.mac.restart_cnt", TA("重启次数", "Restart Count"), base.DEC, nil, 0x78)
+f.mac_proxy_main = ProtoField.bool ("gw_2026.mac.proxy_main", TA("代理主路径标识", "Proxy Main Path Flag"), 8, nil, 0x80)
+f.mac_route_total = ProtoField.uint8 ("gw_2026.mac.route_total", TA("路由总跳数", "Total Hops"), base.DEC, nil, 0x0F)
+f.mac_route_left = ProtoField.uint8 ("gw_2026.mac.route_left", TA("路由剩余跳数", "Remaining Hops"), base.DEC, nil, 0xF0)
+f.mac_bcast_dir = ProtoField.uint8 ("gw_2026.mac.bcast_dir", TA("广播方向", "Broadcast Direction"), base.DEC, broadcast_dir_vals, 0x03)
+f.mac_path_repair = ProtoField.bool ("gw_2026.mac.path_repair", TA("路径修复标志", "Path Repair Flag"), 8, nil, 0x04)
+f.mac_addr_flag = ProtoField.bool ("gw_2026.mac.addr_flag", TA("MAC地址标志", "MAC Address Flag"), 8, nil, 0x08)
+f.mac_rsv1 = ProtoField.uint8 ("gw_2026.mac.rsv1", TA("保留", "Reserved"), base.HEX, nil, 0xF0)
+f.mac_rsv2 = ProtoField.uint8 ("gw_2026.mac.rsv2", TA("保留", "Reserved"), base.HEX)
+f.mac_net_seq = ProtoField.uint8 ("gw_2026.mac.net_seq", TA("组网序列号", "Networking Sequence Number"), base.DEC)
+f.mac_rsv3 = ProtoField.uint8 ("gw_2026.mac.rsv3", TA("保留", "Reserved"), base.HEX)
+f.mac_rsv4 = ProtoField.uint8 ("gw_2026.mac.rsv4", TA("保留", "Reserved"), base.HEX)
 -- HDC 2.0 MAC 帧头新增(表3)
-f.mac_aggregate = ProtoField.bool ("gw_2026.mac.aggregate", T("聚合MAC帧标识", "Aggregate MAC Frame Flag"), 8, nil, 0x20)
-f.mac_send_seq = ProtoField.uint16 ("gw_2026.mac.send_seq", T("发送帧序号", "Send Frame Sequence"), base.DEC)
-f.mac_link_id = ProtoField.uint8 ("gw_2026.mac.link_id", T("链路标识符", "Link Identifier"), base.DEC)
-f.mac_osmac = ProtoField.ether ("gw_2026.mac.osmac", T("原始源MAC地址", "Original Source MAC"))
-f.mac_odmac = ProtoField.ether ("gw_2026.mac.odmac", T("原始目的MAC地址", "Original Destination MAC"))
-f.mac_icv = ProtoField.uint32 ("gw_2026.mac.icv", T("完整性校验值(ICV,CRC32)", "Integrity Check Value (ICV, CRC32)"), base.HEX)
-f.mac_icv_calc = ProtoField.uint32 ("gw_2026.mac.icv_calc", T("ICV 计算值", "ICV Calculated"), base.HEX)
-f.mac_icv_ok = ProtoField.bool ("gw_2026.mac.icv_ok", T("ICV 校验通过", "ICV Check Passed"), 8, nil, 0x01)
+f.mac_aggregate = ProtoField.bool ("gw_2026.mac.aggregate", TA("聚合MAC帧标识", "Aggregate MAC Frame Flag"), 8, nil, 0x20)
+f.mac_send_seq = ProtoField.uint16 ("gw_2026.mac.send_seq", TA("发送帧序号", "Send Frame Sequence"), base.DEC)
+f.mac_link_id = ProtoField.uint8 ("gw_2026.mac.link_id", TA("链路标识符", "Link Identifier"), base.DEC)
+f.mac_osmac = ProtoField.ether ("gw_2026.mac.osmac", TA("原始源MAC地址", "Original Source MAC"))
+f.mac_odmac = ProtoField.ether ("gw_2026.mac.odmac", TA("原始目的MAC地址", "Original Destination MAC"))
+f.mac_icv = ProtoField.uint32 ("gw_2026.mac.icv", TA("完整性校验值(ICV,CRC32)", "Integrity Check Value (ICV, CRC32)"), base.HEX)
+f.mac_icv_calc = ProtoField.uint32 ("gw_2026.mac.icv_calc", TA("ICV 计算值", "ICV Calculated"), base.HEX)
+f.mac_icv_ok = ProtoField.bool ("gw_2026.mac.icv_ok", TA("ICV 校验通过", "ICV Check Passed"), 8, nil, 0x01)
 
 
 -- 媒介头 (串口混合采集 USER4/USER5 格式: [phr_mcs][option][channel][isRF], 之后纯 MPDU)
-f.media_phr_mcs = ProtoField.uint8 ("gw_2026.media.phr_mcs", T("PHR MCS", "PHR MCS"), base.HEX)
-f.media_option = ProtoField.uint8 ("gw_2026.media.option", T("option", "option"), base.HEX)
-f.media_channel = ProtoField.uint8 ("gw_2026.media.channel", T("信道", "Channel"), base.DEC)
-f.media_is_rf = ProtoField.uint8 ("gw_2026.media.is_rf", T("媒介(0=载波,非0=无线)", "Media (0=PLC, non-0=RF)"), base.DEC, {[0]=T("载波 HPLC", "PLC"), [1]=T("无线 RF", "RF")})
+f.media_phr_mcs = ProtoField.uint8 ("gw_2026.media.phr_mcs", TA("PHR MCS", "PHR MCS"), base.HEX)
+f.media_option = ProtoField.uint8 ("gw_2026.media.option", TA("option", "option"), base.HEX)
+f.media_channel = ProtoField.uint8 ("gw_2026.media.channel", TA("信道", "Channel"), base.DEC)
+f.media_is_rf = ProtoField.uint8 ("gw_2026.media.is_rf", TA("媒介(0=载波,非0=无线)", "Media (0=PLC, non-0=RF)"), base.DEC, {[0]=T("载波 HPLC", "PLC"), [1]=T("无线 RF", "RF")})
 
 -- 原始目标地址列 (自定义列引用, 显示 ODTEI + MAC 映射)
 f.col_orig_dst = ProtoField.string ("gw_2026.col_orig_dst", "Original Destination Address")
 f.col_orig_src = ProtoField.string ("gw_2026.col_orig_src", "Original Source Address")
 
 -- 通用保留字段 (各帧共用)
-f.rsvd = ProtoField.uint8 ("gw_2026.rsvd", T("保留", "Reserved"), base.HEX)
+f.rsvd = ProtoField.uint8 ("gw_2026.rsvd", TA("保留", "Reserved"), base.HEX)
 -- 信标帧可变区域保留位 (字节11 bit3-7)
-f.beacon_vf_rsv = ProtoField.uint8 ("gw_2026.beacon.vf.rsv", T("保留", "Reserved"), base.HEX, nil, 0xF8)
+f.beacon_vf_rsv = ProtoField.uint8 ("gw_2026.beacon.vf.rsv", TA("保留", "Reserved"), base.HEX, nil, 0xF8)
 -- SACK 帧保留 (字节8 bit2-7 和 字节11)
 -- 协调帧保留 (字节12 bit0-3)
-f.coord_rsv = ProtoField.uint8 ("gw_2026.coord.rsv", T("保留", "Reserved"), base.HEX, nil, 0x0C)
-f.coord_option = ProtoField.uint8("gw_2026.coord.option", T("本网络无线Option模式", "RF Option"), base.DEC, nil, 0x03)
-f.coord_rsv10 = ProtoField.uint8("gw_2026.coord.rsv10", T("保留(byte10)", "Reserved (byte10)"), base.HEX)
+f.coord_rsv = ProtoField.uint8 ("gw_2026.coord.rsv", TA("保留", "Reserved"), base.HEX, nil, 0x0C)
+f.coord_option = ProtoField.uint8("gw_2026.coord.option", TA("本网络无线Option模式", "RF Option"), base.DEC, nil, 0x03)
+f.coord_rsv10 = ProtoField.uint8("gw_2026.coord.rsv10", TA("保留(byte10)", "Reserved (byte10)"), base.HEX)
 
 -- 单跳 MAC 帧头 (表2)
-f.sh_version = ProtoField.uint8 ("gw_2026.sh.version", T("版本", "Version"), base.DEC, nil, 0x0F)
-f.sh_msgtype = ProtoField.uint8 ("gw_2026.sh.msg_type", T("消息类型", "Message Type"), base.DEC, msg_type_vals)
-f.sh_msdulen = ProtoField.uint16 ("gw_2026.sh.msdu_len", T("MSDU长度", "MSDU Length"), base.DEC)
-f.sh_aggregate = ProtoField.bool ("gw_2026.sh.aggregate", T("聚合MAC帧标识", "Aggregate MAC Frame Flag"), 8, nil, 0x80)
-f.sh_msdu_crc = ProtoField.uint32 ("gw_2026.sh.msdu_crc", T("MSDU校验(CRC32)", "MSDU CRC32"), base.HEX)
-f.sh_msdu_crc_ok = ProtoField.bool ("gw_2026.sh.msdu_crc_ok", T("MSDU CRC32 校验通过", "MSDU CRC32 OK"), 8, nil, 0xFF)
-f.sh_rsv1 = ProtoField.uint8 ("gw_2026.sh.rsv1", T("保留(byte3 bit3-6)", "Reserved (byte3 bit3-6)"), base.HEX, nil, 0x78)
+f.sh_version = ProtoField.uint8 ("gw_2026.sh.version", TA("版本", "Version"), base.DEC, nil, 0x0F)
+f.sh_msgtype = ProtoField.uint8 ("gw_2026.sh.msg_type", TA("消息类型", "Message Type"), base.DEC, msg_type_vals)
+f.sh_msdulen = ProtoField.uint16 ("gw_2026.sh.msdu_len", TA("MSDU长度", "MSDU Length"), base.DEC)
+f.sh_aggregate = ProtoField.bool ("gw_2026.sh.aggregate", TA("聚合MAC帧标识", "Aggregate MAC Frame Flag"), 8, nil, 0x80)
+f.sh_msdu_crc = ProtoField.uint32 ("gw_2026.sh.msdu_crc", TA("MSDU校验(CRC32)", "MSDU CRC32"), base.HEX)
+f.sh_msdu_crc_ok = ProtoField.bool ("gw_2026.sh.msdu_crc_ok", TA("MSDU CRC32 校验通过", "MSDU CRC32 OK"), 8, nil, 0xFF)
+f.sh_rsv1 = ProtoField.uint8 ("gw_2026.sh.rsv1", TA("保留(byte3 bit3-6)", "Reserved (byte3 bit3-6)"), base.HEX, nil, 0x78)
 
 -- 管理消息头 (表39)
-f.mgmt_mmtype = ProtoField.uint16 ("gw_2026.mgmt.mmtype", T("管理消息类型(MMTYPE)", "Management Message Type (MMTYPE)"), base.HEX, mgmt_type_vals)
-f.mgmt_resv = ProtoField.uint16 ("gw_2026.mgmt.reserved", T("保留", "Reserved"), base.HEX)
+f.mgmt_mmtype = ProtoField.uint16 ("gw_2026.mgmt.mmtype", TA("管理消息类型(MMTYPE)", "Management Message Type (MMTYPE)"), base.HEX, mgmt_type_vals)
+f.mgmt_resv = ProtoField.uint16 ("gw_2026.mgmt.reserved", TA("保留", "Reserved"), base.HEX)
 
 -- 关联请求 (表41-43)
-f.ar_sta_mac = ProtoField.ether ("gw_2026.assoc_req.sta_mac", T("站点MAC地址", "STA MAC Address"))
-f.ar_proxy_tei = ProtoField.uint16 ("gw_2026.assoc_req.proxy_tei", T("候选代理TEI", "Candidate Proxy TEI"), base.DEC)
-f.ar_link_type = ProtoField.uint8 ("gw_2026.assoc_req.link_type", T("链路类型", "Link Type"), base.DEC, link_type_vals, 0x10)
-f.ar_phase = ProtoField.uint8 ("gw_2026.assoc_req.phase", T("相线", "Line"), base.DEC, phase_vals_unknown, 0x03)
-f.ar_phase_alt1 = ProtoField.uint8 ("gw_2026.assoc_req.phase_alt1", T("备选相位1", "Alternative Line 1"), base.DEC, phase_vals_unknown, 0x0C)
-f.ar_phase_alt2 = ProtoField.uint8 ("gw_2026.assoc_req.phase_alt2", T("备选相位2", "Alternative Line 2"), base.DEC, phase_vals_unknown, 0x30)
-f.ar_dev_type = ProtoField.uint8 ("gw_2026.assoc_req.dev_type", T("设备类型", "Device Type"), base.DEC, device_type_vals)
-f.ar_mac_type = ProtoField.uint8 ("gw_2026.assoc_req.mac_type", T("MAC地址类型", "MAC Address Type"), base.DEC, mac_addr_type_vals)
-f.ar_module = ProtoField.uint8 ("gw_2026.assoc_req.module", T("模块类型", "Module Type"), base.DEC, module_type_vals, 0x03)
-f.ar_assoc_rand = ProtoField.uint32 ("gw_2026.assoc_req.assoc_rand", T("站点关联随机数", "Association Random Number"), base.HEX)
-f.ar_vendor = ProtoField.bytes ("gw_2026.assoc_req.vendor", T("厂家自定义信息", "Vendor Custom Info"), base.NONE)
-f.ar_boot_reason = ProtoField.uint8 ("gw_2026.assoc_req.boot_reason", T("系统启动原因", "Boot Reason"), base.DEC, boot_reason_vals)
-f.ar_boot_ver = ProtoField.uint8 ("gw_2026.assoc_req.boot_ver", T("BOOT版本号", "BOOT Version"), base.DEC)
-f.ar_soft_ver = ProtoField.uint16 ("gw_2026.assoc_req.soft_ver", T("软件版本号(BCD)", "Software Version (BCD)"), base.HEX)
-f.ar_ver_year = ProtoField.uint16 ("gw_2026.assoc_req.ver_year", T("版本年份", "Version Year"), base.DEC)
-f.ar_ver_month = ProtoField.uint8 ("gw_2026.assoc_req.ver_month", T("版本月份", "Version Month"), base.DEC)
-f.ar_ver_day = ProtoField.uint8 ("gw_2026.assoc_req.ver_day", T("版本日期", "Version Day"), base.DEC)
-f.ar_vendor_code = ProtoField.string ("gw_2026.assoc_req.vendor_code", T("厂商代码(ASCII)", "Vendor Code (ASCII)"))
-f.ar_chip_code = ProtoField.uint16 ("gw_2026.assoc_req.chip_code", T("芯片代码", "Chip Code"), base.DEC)
-f.ar_hard_rst = ProtoField.uint16 ("gw_2026.assoc_req.hard_rst", T("硬复位累积次数", "Hard Reset Count"), base.DEC)
-f.ar_soft_rst = ProtoField.uint16 ("gw_2026.assoc_req.soft_rst", T("软复位累积次数", "Soft Reset Count"), base.DEC)
-f.ar_proxy_type = ProtoField.uint8 ("gw_2026.assoc_req.proxy_type", T("代理类型", "Proxy Type"), base.DEC, proxy_type_vals)
-f.ar_e2e_seq = ProtoField.uint32 ("gw_2026.assoc_req.e2e_seq", T("端到端序列号", "End-to-End Sequence Number"), base.DEC)
-f.ar_mgmt_id = ProtoField.bytes ("gw_2026.assoc_req.mgmt_id", T("管理ID信息(24B)", "Management ID Info (24B)"), base.NONE)
+f.ar_sta_mac = ProtoField.ether ("gw_2026.assoc_req.sta_mac", TA("站点MAC地址", "STA MAC Address"))
+f.ar_proxy_tei = ProtoField.uint16 ("gw_2026.assoc_req.proxy_tei", TA("候选代理TEI", "Candidate Proxy TEI"), base.DEC)
+f.ar_link_type = ProtoField.uint8 ("gw_2026.assoc_req.link_type", TA("链路类型", "Link Type"), base.DEC, link_type_vals, 0x10)
+f.ar_phase = ProtoField.uint8 ("gw_2026.assoc_req.phase", TA("相线", "Line"), base.DEC, phase_vals_unknown, 0x03)
+f.ar_phase_alt1 = ProtoField.uint8 ("gw_2026.assoc_req.phase_alt1", TA("备选相位1", "Alternative Line 1"), base.DEC, phase_vals_unknown, 0x0C)
+f.ar_phase_alt2 = ProtoField.uint8 ("gw_2026.assoc_req.phase_alt2", TA("备选相位2", "Alternative Line 2"), base.DEC, phase_vals_unknown, 0x30)
+f.ar_dev_type = ProtoField.uint8 ("gw_2026.assoc_req.dev_type", TA("设备类型", "Device Type"), base.DEC, device_type_vals)
+f.ar_mac_type = ProtoField.uint8 ("gw_2026.assoc_req.mac_type", TA("MAC地址类型", "MAC Address Type"), base.DEC, mac_addr_type_vals)
+f.ar_module = ProtoField.uint8 ("gw_2026.assoc_req.module", TA("模块类型", "Module Type"), base.DEC, module_type_vals, 0x03)
+f.ar_assoc_rand = ProtoField.uint32 ("gw_2026.assoc_req.assoc_rand", TA("站点关联随机数", "Association Random Number"), base.HEX)
+f.ar_vendor = ProtoField.bytes ("gw_2026.assoc_req.vendor", TA("厂家自定义信息", "Vendor Custom Info"), base.NONE)
+f.ar_boot_reason = ProtoField.uint8 ("gw_2026.assoc_req.boot_reason", TA("系统启动原因", "Boot Reason"), base.DEC, boot_reason_vals)
+f.ar_boot_ver = ProtoField.uint8 ("gw_2026.assoc_req.boot_ver", TA("BOOT版本号", "BOOT Version"), base.DEC)
+f.ar_soft_ver = ProtoField.uint16 ("gw_2026.assoc_req.soft_ver", TA("软件版本号(BCD)", "Software Version (BCD)"), base.HEX)
+f.ar_ver_year = ProtoField.uint16 ("gw_2026.assoc_req.ver_year", TA("版本年份", "Version Year"), base.DEC)
+f.ar_ver_month = ProtoField.uint8 ("gw_2026.assoc_req.ver_month", TA("版本月份", "Version Month"), base.DEC)
+f.ar_ver_day = ProtoField.uint8 ("gw_2026.assoc_req.ver_day", TA("版本日期", "Version Day"), base.DEC)
+f.ar_vendor_code = ProtoField.string ("gw_2026.assoc_req.vendor_code", TA("厂商代码(ASCII)", "Vendor Code (ASCII)"))
+f.ar_chip_code = ProtoField.uint16 ("gw_2026.assoc_req.chip_code", TA("芯片代码", "Chip Code"), base.DEC)
+f.ar_hard_rst = ProtoField.uint16 ("gw_2026.assoc_req.hard_rst", TA("硬复位累积次数", "Hard Reset Count"), base.DEC)
+f.ar_soft_rst = ProtoField.uint16 ("gw_2026.assoc_req.soft_rst", TA("软复位累积次数", "Soft Reset Count"), base.DEC)
+f.ar_proxy_type = ProtoField.uint8 ("gw_2026.assoc_req.proxy_type", TA("代理类型", "Proxy Type"), base.DEC, proxy_type_vals)
+f.ar_e2e_seq = ProtoField.uint32 ("gw_2026.assoc_req.e2e_seq", TA("端到端序列号", "End-to-End Sequence Number"), base.DEC)
+f.ar_mgmt_id = ProtoField.bytes ("gw_2026.assoc_req.mgmt_id", TA("管理ID信息(24B)", "Management ID Info (24B)"), base.NONE)
 
 -- 关联确认 (表44-47)
-f.ac_sta_mac = ProtoField.ether ("gw_2026.assoc_cnf.sta_mac", T("站点MAC地址", "STA MAC Address"))
-f.ac_cco_mac = ProtoField.ether ("gw_2026.assoc_cnf.cco_mac", T("CCO MAC地址", "CCO MAC Address"))
-f.ac_result = ProtoField.uint8 ("gw_2026.assoc_cnf.result", T("结果", "Result"), base.HEX, assoc_result_vals)
-f.ac_sta_level = ProtoField.uint8 ("gw_2026.assoc_cnf.sta_level", T("站点层级", "STA Level"), base.DEC)
-f.ac_sta_tei = ProtoField.uint16 ("gw_2026.assoc_cnf.sta_tei", T("站点TEI", "STA TEI"), base.DEC)
-f.ac_link_type = ProtoField.uint8 ("gw_2026.assoc_cnf.link_type", T("链路类型", "Link Type"), base.DEC, link_type_vals, 0x10)
-f.ac_carrier_band = ProtoField.uint8 ("gw_2026.assoc_cnf.carrier_band", T("载波频段(3bit)", "Carrier Band (3bit)"), base.DEC, carrier_band_vals, 0xE0)
-f.ac_proxy_tei = ProtoField.uint16 ("gw_2026.assoc_cnf.proxy_tei", T("代理TEI", "Proxy TEI"), base.DEC)
-f.ac_total_pkgs = ProtoField.uint8 ("gw_2026.assoc_cnf.total_pkgs", T("总分包数", "Total Packages"), base.DEC)
-f.ac_pkg_idx = ProtoField.uint8 ("gw_2026.assoc_cnf.pkg_idx", T("分包序号", "Package Index"), base.DEC)
-f.ac_assoc_rand = ProtoField.uint32 ("gw_2026.assoc_cnf.assoc_rand", T("站点关联随机数", "Association Random Number"), base.HEX)
-f.ac_reassoc_time = ProtoField.uint32 ("gw_2026.assoc_cnf.reassoc_time", T("重新关联时间(ms)", "Re-association Time (ms)"), base.DEC)
-f.ac_e2e_seq = ProtoField.uint32 ("gw_2026.assoc_cnf.e2e_seq", T("端到端序列号", "End-to-End Sequence Number"), base.DEC)
-f.ac_path_seq = ProtoField.uint32 ("gw_2026.assoc_cnf.path_seq", T("路径序号", "Path Sequence Number"), base.DEC)
-f.ac_direct_sta = ProtoField.uint16 ("gw_2026.assoc_cnf.direct_sta", T("直连站点数", "Direct STA Count"), base.DEC)
-f.ac_direct_proxy = ProtoField.uint16 ("gw_2026.assoc_cnf.direct_proxy", T("直连代理数", "Direct Proxy Count"), base.DEC)
-f.ac_route_size = ProtoField.uint16 ("gw_2026.assoc_cnf.route_size", T("路由表大小", "Route Table Size"), base.DEC)
-f.ac_route_sta_tei = ProtoField.uint16 ("gw_2026.assoc_cnf.route.sta_tei", T("直连发现站点TEI", "Direct STA TEI"), base.DEC)
-f.ac_sta_link = ProtoField.uint8 ("gw_2026.assoc_cnf.route.sta_link", T("直连站点链路类型", "Direct STA Link Type"), base.DEC, link_type_vals, 0x10)
-f.ac_pco_tei = ProtoField.uint16 ("gw_2026.assoc_cnf.route.pco_tei", T("直连代理站点TEI", "Direct PCO TEI"), base.DEC)
-f.ac_pco_link = ProtoField.uint8 ("gw_2026.assoc_cnf.route.pco_link", T("直连代理链路类型", "Direct PCO Link Type"), base.DEC, link_type_vals, 0x10)
-f.ac_pco_child_cnt = ProtoField.uint16 ("gw_2026.assoc_cnf.route.pco_child_cnt", T("该代理下子站点数", "PCO Child STA Count"), base.DEC)
-f.ac_pco_child_tei = ProtoField.uint16 ("gw_2026.assoc_cnf.route.pco_child_tei", T("子站点TEI", "Child STA TEI"), base.DEC)
-f.ac_route_rsv2 = ProtoField.uint8 ("gw_2026.assoc_cnf.route.rsv", T("保留(byte1 bit5-7)", "Reserved (byte1 bit5-7)"), base.HEX, nil, 0xE0)
-f.ac_pco_child_rsv = ProtoField.uint8 ("gw_2026.assoc_cnf.route.pco_child_rsv", T("保留(byte1 bit4-7)", "Reserved (byte1 bit4-7)"), base.HEX, nil, 0xF0)
-f.ac_route_truncated = ProtoField.string ("gw_2026.assoc_cnf.route.truncated", T("路由子表截断", "Route Subtable Truncated"), base.ASCII)
+f.ac_sta_mac = ProtoField.ether ("gw_2026.assoc_cnf.sta_mac", TA("站点MAC地址", "STA MAC Address"))
+f.ac_cco_mac = ProtoField.ether ("gw_2026.assoc_cnf.cco_mac", TA("CCO MAC地址", "CCO MAC Address"))
+f.ac_result = ProtoField.uint8 ("gw_2026.assoc_cnf.result", TA("结果", "Result"), base.HEX, assoc_result_vals)
+f.ac_sta_level = ProtoField.uint8 ("gw_2026.assoc_cnf.sta_level", TA("站点层级", "STA Level"), base.DEC)
+f.ac_sta_tei = ProtoField.uint16 ("gw_2026.assoc_cnf.sta_tei", TA("站点TEI", "STA TEI"), base.DEC)
+f.ac_link_type = ProtoField.uint8 ("gw_2026.assoc_cnf.link_type", TA("链路类型", "Link Type"), base.DEC, link_type_vals, 0x10)
+f.ac_carrier_band = ProtoField.uint8 ("gw_2026.assoc_cnf.carrier_band", TA("载波频段(3bit)", "Carrier Band (3bit)"), base.DEC, carrier_band_vals, 0xE0)
+f.ac_proxy_tei = ProtoField.uint16 ("gw_2026.assoc_cnf.proxy_tei", TA("代理TEI", "Proxy TEI"), base.DEC)
+f.ac_total_pkgs = ProtoField.uint8 ("gw_2026.assoc_cnf.total_pkgs", TA("总分包数", "Total Packages"), base.DEC)
+f.ac_pkg_idx = ProtoField.uint8 ("gw_2026.assoc_cnf.pkg_idx", TA("分包序号", "Package Index"), base.DEC)
+f.ac_assoc_rand = ProtoField.uint32 ("gw_2026.assoc_cnf.assoc_rand", TA("站点关联随机数", "Association Random Number"), base.HEX)
+f.ac_reassoc_time = ProtoField.uint32 ("gw_2026.assoc_cnf.reassoc_time", TA("重新关联时间(ms)", "Re-association Time (ms)"), base.DEC)
+f.ac_e2e_seq = ProtoField.uint32 ("gw_2026.assoc_cnf.e2e_seq", TA("端到端序列号", "End-to-End Sequence Number"), base.DEC)
+f.ac_path_seq = ProtoField.uint32 ("gw_2026.assoc_cnf.path_seq", TA("路径序号", "Path Sequence Number"), base.DEC)
+f.ac_direct_sta = ProtoField.uint16 ("gw_2026.assoc_cnf.direct_sta", TA("直连站点数", "Direct STA Count"), base.DEC)
+f.ac_direct_proxy = ProtoField.uint16 ("gw_2026.assoc_cnf.direct_proxy", TA("直连代理数", "Direct Proxy Count"), base.DEC)
+f.ac_route_size = ProtoField.uint16 ("gw_2026.assoc_cnf.route_size", TA("路由表大小", "Route Table Size"), base.DEC)
+f.ac_route_sta_tei = ProtoField.uint16 ("gw_2026.assoc_cnf.route.sta_tei", TA("直连发现站点TEI", "Direct STA TEI"), base.DEC)
+f.ac_sta_link = ProtoField.uint8 ("gw_2026.assoc_cnf.route.sta_link", TA("直连站点链路类型", "Direct STA Link Type"), base.DEC, link_type_vals, 0x10)
+f.ac_pco_tei = ProtoField.uint16 ("gw_2026.assoc_cnf.route.pco_tei", TA("直连代理站点TEI", "Direct PCO TEI"), base.DEC)
+f.ac_pco_link = ProtoField.uint8 ("gw_2026.assoc_cnf.route.pco_link", TA("直连代理链路类型", "Direct PCO Link Type"), base.DEC, link_type_vals, 0x10)
+f.ac_pco_child_cnt = ProtoField.uint16 ("gw_2026.assoc_cnf.route.pco_child_cnt", TA("该代理下子站点数", "PCO Child STA Count"), base.DEC)
+f.ac_pco_child_tei = ProtoField.uint16 ("gw_2026.assoc_cnf.route.pco_child_tei", TA("子站点TEI", "Child STA TEI"), base.DEC)
+f.ac_route_rsv2 = ProtoField.uint8 ("gw_2026.assoc_cnf.route.rsv", TA("保留(byte1 bit5-7)", "Reserved (byte1 bit5-7)"), base.HEX, nil, 0xE0)
+f.ac_pco_child_rsv = ProtoField.uint8 ("gw_2026.assoc_cnf.route.pco_child_rsv", TA("保留(byte1 bit4-7)", "Reserved (byte1 bit4-7)"), base.HEX, nil, 0xF0)
+f.ac_route_truncated = ProtoField.string ("gw_2026.assoc_cnf.route.truncated", TA("路由子表截断", "Route Subtable Truncated"), base.ASCII)
 
 -- 关联汇总指示 (表48-49)
-f.ag_result = ProtoField.uint8 ("gw_2026.assoc_gather.result", T("结果", "Result"), base.DEC, gather_result_vals)
-f.ag_sta_level = ProtoField.uint8 ("gw_2026.assoc_gather.sta_level", T("站点层级", "STA Level"), base.DEC)
-f.ag_cco_mac = ProtoField.ether ("gw_2026.assoc_gather.cco_mac", T("CCO MAC地址", "CCO MAC Address"))
-f.ag_proxy_tei = ProtoField.uint16 ("gw_2026.assoc_gather.proxy_tei", T("代理TEI", "Proxy TEI"), base.DEC)
-f.ag_carrier_band = ProtoField.uint8 ("gw_2026.assoc_gather.carrier_band", T("载波频段(3bit)", "Carrier Band (3bit)"), base.DEC, carrier_band_vals, 0x70)
-f.ag_gather_cnt = ProtoField.uint8 ("gw_2026.assoc_gather.gather_cnt", T("汇总站点数", "Gathered STA Count"), base.DEC)
-f.ag_sta_mac = ProtoField.ether ("gw_2026.assoc_gather.sta_mac", T("站点MAC地址", "STA MAC Address"))
-f.ag_sta_tei = ProtoField.uint16 ("gw_2026.assoc_gather.sta_tei", T("站点TEI", "STA TEI"), base.DEC)
+f.ag_result = ProtoField.uint8 ("gw_2026.assoc_gather.result", TA("结果", "Result"), base.DEC, gather_result_vals)
+f.ag_sta_level = ProtoField.uint8 ("gw_2026.assoc_gather.sta_level", TA("站点层级", "STA Level"), base.DEC)
+f.ag_cco_mac = ProtoField.ether ("gw_2026.assoc_gather.cco_mac", TA("CCO MAC地址", "CCO MAC Address"))
+f.ag_proxy_tei = ProtoField.uint16 ("gw_2026.assoc_gather.proxy_tei", TA("代理TEI", "Proxy TEI"), base.DEC)
+f.ag_carrier_band = ProtoField.uint8 ("gw_2026.assoc_gather.carrier_band", TA("载波频段(3bit)", "Carrier Band (3bit)"), base.DEC, carrier_band_vals, 0x70)
+f.ag_gather_cnt = ProtoField.uint8 ("gw_2026.assoc_gather.gather_cnt", TA("汇总站点数", "Gathered STA Count"), base.DEC)
+f.ag_sta_mac = ProtoField.ether ("gw_2026.assoc_gather.sta_mac", TA("站点MAC地址", "STA MAC Address"))
+f.ag_sta_tei = ProtoField.uint16 ("gw_2026.assoc_gather.sta_tei", TA("站点TEI", "STA TEI"), base.DEC)
 
 -- 代理变更请求 (表50)
-f.cpr_sta_tei = ProtoField.uint16 ("gw_2026.cproxy_req.sta_tei", T("站点TEI", "STA TEI"), base.DEC)
-f.cpr_new_proxy = ProtoField.uint16 ("gw_2026.cproxy_req.new_proxy", T("新代理TEI", "New Proxy TEI"), base.DEC)
-f.cpr_link_type = ProtoField.uint8 ("gw_2026.cproxy_req.link_type", T("链路类型", "Link Type"), base.DEC, link_type_vals, 0x10)
-f.cpr_old_proxy = ProtoField.uint16 ("gw_2026.cproxy_req.old_proxy", T("旧代理TEI", "Old Proxy TEI"), base.DEC)
-f.cpr_proxy_type = ProtoField.uint8 ("gw_2026.cproxy_req.proxy_type", T("代理类型", "Proxy Type"), base.DEC, proxy_type_vals)
-f.cpr_reason = ProtoField.uint8 ("gw_2026.cproxy_req.reason", T("原因", "Reason"), base.DEC, cproxy_reason_vals)
-f.cpr_e2e_seq = ProtoField.uint32 ("gw_2026.cproxy_req.e2e_seq", T("端到端序列号", "End-to-End Sequence Number"), base.DEC)
-f.cpr_phase = ProtoField.uint8 ("gw_2026.cproxy_req.phase", T("站点相线", "STA Line"), base.DEC, phase_vals_unknown, 0x03)
-f.cpr_phase_alt1 = ProtoField.uint8 ("gw_2026.cproxy_req.phase_alt1", T("备选相位1", "Alternative Line 1"), base.DEC, phase_vals_unknown, 0x0C)
-f.cpr_phase_alt2 = ProtoField.uint8 ("gw_2026.cproxy_req.phase_alt2", T("备选相位2", "Alternative Line 2"), base.DEC, phase_vals_unknown, 0x30)
+f.cpr_sta_tei = ProtoField.uint16 ("gw_2026.cproxy_req.sta_tei", TA("站点TEI", "STA TEI"), base.DEC)
+f.cpr_new_proxy = ProtoField.uint16 ("gw_2026.cproxy_req.new_proxy", TA("新代理TEI", "New Proxy TEI"), base.DEC)
+f.cpr_link_type = ProtoField.uint8 ("gw_2026.cproxy_req.link_type", TA("链路类型", "Link Type"), base.DEC, link_type_vals, 0x10)
+f.cpr_old_proxy = ProtoField.uint16 ("gw_2026.cproxy_req.old_proxy", TA("旧代理TEI", "Old Proxy TEI"), base.DEC)
+f.cpr_proxy_type = ProtoField.uint8 ("gw_2026.cproxy_req.proxy_type", TA("代理类型", "Proxy Type"), base.DEC, proxy_type_vals)
+f.cpr_reason = ProtoField.uint8 ("gw_2026.cproxy_req.reason", TA("原因", "Reason"), base.DEC, cproxy_reason_vals)
+f.cpr_e2e_seq = ProtoField.uint32 ("gw_2026.cproxy_req.e2e_seq", TA("端到端序列号", "End-to-End Sequence Number"), base.DEC)
+f.cpr_phase = ProtoField.uint8 ("gw_2026.cproxy_req.phase", TA("站点相线", "STA Line"), base.DEC, phase_vals_unknown, 0x03)
+f.cpr_phase_alt1 = ProtoField.uint8 ("gw_2026.cproxy_req.phase_alt1", TA("备选相位1", "Alternative Line 1"), base.DEC, phase_vals_unknown, 0x0C)
+f.cpr_phase_alt2 = ProtoField.uint8 ("gw_2026.cproxy_req.phase_alt2", TA("备选相位2", "Alternative Line 2"), base.DEC, phase_vals_unknown, 0x30)
 
 -- 代理变更确认 (表51-52)
-f.cpc_result = ProtoField.uint8 ("gw_2026.cproxy_cnf.result", T("结果", "Result"), base.DEC, cproxy_result_vals)
+f.cpc_result = ProtoField.uint8 ("gw_2026.cproxy_cnf.result", TA("结果", "Result"), base.DEC, cproxy_result_vals)
 -- L-7: 保留位渲染(按复核清单, 对齐 C++ 口径显示原始值)
-f.cpr_sta_tei_rsv = ProtoField.uint8 ("gw_2026.cproxy_req.sta_tei_rsv", T("保留(TEI高位)", "Reserved (TEI high)"), base.HEX, nil, 0xF0)
-f.cpr_link_rsv = ProtoField.uint8 ("gw_2026.cproxy_req.link_rsv", T("保留(链路)", "Reserved (link)"), base.HEX, nil, 0xE0)
-f.cpr_old_tei_rsv = ProtoField.uint8 ("gw_2026.cproxy_req.old_tei_rsv", T("保留(旧代理TEI高位)", "Reserved (old proxy TEI high)"), base.HEX, nil, 0xF0)
-f.cpr_phase_rsv = ProtoField.uint8 ("gw_2026.cproxy_req.phase_rsv", T("保留(相线)", "Reserved (line)"), base.HEX, nil, 0xC0)
-f.cpr_rsv = ProtoField.bytes ("gw_2026.cproxy_req.rsv", T("保留", "Reserved"), base.NONE)
-f.ar_link_rsv = ProtoField.uint8 ("gw_2026.assoc_req.link_rsv", T("保留(候选代理链路)", "Reserved (candidate link)"), base.HEX, nil, 0xE0)
-f.ar_phase_rsv = ProtoField.uint8 ("gw_2026.assoc_req.phase_rsv", T("保留(相线)", "Reserved (line)"), base.HEX, nil, 0xC0)
-f.ar_module_rsv = ProtoField.uint8 ("gw_2026.assoc_req.module_rsv", T("保留(模块类型)", "Reserved (module)"), base.HEX, nil, 0xFC)
-f.ar_rsv = ProtoField.bytes ("gw_2026.assoc_req.rsv", T("保留", "Reserved"), base.NONE)
-f.ac_rsv = ProtoField.bytes ("gw_2026.assoc_cnf.rsv", T("保留(36-39)", "Reserved (36-39)"), base.NONE)
-f.ac_route_rsv = ProtoField.bytes ("gw_2026.assoc_cnf.route_rsv", T("保留(路由表6-7)", "Reserved (route 6-7)"), base.NONE)
-f.cpc_byte3_rsv = ProtoField.uint8 ("gw_2026.cproxy_cnf.byte3_rsv", T("保留(byte3)", "Reserved (byte3)"), base.HEX)
-f.cpc_sta_link_rsv = ProtoField.uint8 ("gw_2026.cproxy_cnf.sta_link_rsv", T("保留(链路)", "Reserved (link)"), base.HEX, nil, 0xE0)
-f.cpc_proxy_link_rsv = ProtoField.uint8 ("gw_2026.cproxy_cnf.proxy_link_rsv", T("保留(代理TEI高位)", "Reserved (proxy TEI high)"), base.HEX, nil, 0xF0)
-f.cpc_rsv = ProtoField.bytes ("gw_2026.cproxy_cnf.rsv", T("保留(18-19)", "Reserved (18-19)"), base.NONE)
-f.ncb_tei_rsv = ProtoField.uint8 ("gw_2026.beacon.ncb.tei_rsv", T("保留(TEI高位)", "Reserved (TEI high)"), base.HEX, nil, 0xF0)
-f.csma_slot_rsv = ProtoField.uint8 ("gw_2026.beacon.csma.slot_rsv", T("保留(时隙相线高位)", "Reserved (slot high)"), base.HEX, nil, 0xFC)
-f.cpc_total_pkgs = ProtoField.uint8 ("gw_2026.cproxy_cnf.total_pkgs", T("总分包数", "Total Packages"), base.DEC)
-f.cpc_pkg_idx = ProtoField.uint8 ("gw_2026.cproxy_cnf.pkg_idx", T("分包序号", "Package Index"), base.DEC)
-f.cpc_sta_tei = ProtoField.uint16 ("gw_2026.cproxy_cnf.sta_tei", T("站点TEI", "STA TEI"), base.DEC)
-f.cpc_link_type = ProtoField.uint8 ("gw_2026.cproxy_cnf.link_type", T("链路类型", "Link Type"), base.DEC, link_type_vals, 0x10)
-f.cpc_proxy_tei = ProtoField.uint16 ("gw_2026.cproxy_cnf.proxy_tei", T("代理TEI", "Proxy TEI"), base.DEC)
-f.cpc_e2e_seq = ProtoField.uint32 ("gw_2026.cproxy_cnf.e2e_seq", T("端到端序列号", "End-to-End Sequence Number"), base.DEC)
-f.cpc_path_seq = ProtoField.uint32 ("gw_2026.cproxy_cnf.path_seq", T("路径序号", "Path Sequence Number"), base.DEC)
-f.cpc_child_cnt = ProtoField.uint16 ("gw_2026.cproxy_cnf.child_cnt", T("子站点数", "Child STA Count"), base.DEC)
-f.cpc_child_tei = ProtoField.uint16 ("gw_2026.cproxy_cnf.child_tei", T("子站点TEI", "Child STA TEI"), base.DEC)
+f.cpr_sta_tei_rsv = ProtoField.uint8 ("gw_2026.cproxy_req.sta_tei_rsv", TA("保留(TEI高位)", "Reserved (TEI high)"), base.HEX, nil, 0xF0)
+f.cpr_link_rsv = ProtoField.uint8 ("gw_2026.cproxy_req.link_rsv", TA("保留(链路)", "Reserved (link)"), base.HEX, nil, 0xE0)
+f.cpr_old_tei_rsv = ProtoField.uint8 ("gw_2026.cproxy_req.old_tei_rsv", TA("保留(旧代理TEI高位)", "Reserved (old proxy TEI high)"), base.HEX, nil, 0xF0)
+f.cpr_phase_rsv = ProtoField.uint8 ("gw_2026.cproxy_req.phase_rsv", TA("保留(相线)", "Reserved (line)"), base.HEX, nil, 0xC0)
+f.cpr_rsv = ProtoField.bytes ("gw_2026.cproxy_req.rsv", TA("保留", "Reserved"), base.NONE)
+f.ar_link_rsv = ProtoField.uint8 ("gw_2026.assoc_req.link_rsv", TA("保留(候选代理链路)", "Reserved (candidate link)"), base.HEX, nil, 0xE0)
+f.ar_phase_rsv = ProtoField.uint8 ("gw_2026.assoc_req.phase_rsv", TA("保留(相线)", "Reserved (line)"), base.HEX, nil, 0xC0)
+f.ar_module_rsv = ProtoField.uint8 ("gw_2026.assoc_req.module_rsv", TA("保留(模块类型)", "Reserved (module)"), base.HEX, nil, 0xFC)
+f.ar_rsv = ProtoField.bytes ("gw_2026.assoc_req.rsv", TA("保留", "Reserved"), base.NONE)
+f.ac_rsv = ProtoField.bytes ("gw_2026.assoc_cnf.rsv", TA("保留(36-39)", "Reserved (36-39)"), base.NONE)
+f.ac_route_rsv = ProtoField.bytes ("gw_2026.assoc_cnf.route_rsv", TA("保留(路由表6-7)", "Reserved (route 6-7)"), base.NONE)
+f.cpc_byte3_rsv = ProtoField.uint8 ("gw_2026.cproxy_cnf.byte3_rsv", TA("保留(byte3)", "Reserved (byte3)"), base.HEX)
+f.cpc_sta_link_rsv = ProtoField.uint8 ("gw_2026.cproxy_cnf.sta_link_rsv", TA("保留(链路)", "Reserved (link)"), base.HEX, nil, 0xE0)
+f.cpc_proxy_link_rsv = ProtoField.uint8 ("gw_2026.cproxy_cnf.proxy_link_rsv", TA("保留(代理TEI高位)", "Reserved (proxy TEI high)"), base.HEX, nil, 0xF0)
+f.cpc_rsv = ProtoField.bytes ("gw_2026.cproxy_cnf.rsv", TA("保留(18-19)", "Reserved (18-19)"), base.NONE)
+f.ncb_tei_rsv = ProtoField.uint8 ("gw_2026.beacon.ncb.tei_rsv", TA("保留(TEI高位)", "Reserved (TEI high)"), base.HEX, nil, 0xF0)
+f.csma_slot_rsv = ProtoField.uint8 ("gw_2026.beacon.csma.slot_rsv", TA("保留(时隙相线高位)", "Reserved (slot high)"), base.HEX, nil, 0xFC)
+f.cpc_total_pkgs = ProtoField.uint8 ("gw_2026.cproxy_cnf.total_pkgs", TA("总分包数", "Total Packages"), base.DEC)
+f.cpc_pkg_idx = ProtoField.uint8 ("gw_2026.cproxy_cnf.pkg_idx", TA("分包序号", "Package Index"), base.DEC)
+f.cpc_sta_tei = ProtoField.uint16 ("gw_2026.cproxy_cnf.sta_tei", TA("站点TEI", "STA TEI"), base.DEC)
+f.cpc_link_type = ProtoField.uint8 ("gw_2026.cproxy_cnf.link_type", TA("链路类型", "Link Type"), base.DEC, link_type_vals, 0x10)
+f.cpc_proxy_tei = ProtoField.uint16 ("gw_2026.cproxy_cnf.proxy_tei", TA("代理TEI", "Proxy TEI"), base.DEC)
+f.cpc_e2e_seq = ProtoField.uint32 ("gw_2026.cproxy_cnf.e2e_seq", TA("端到端序列号", "End-to-End Sequence Number"), base.DEC)
+f.cpc_path_seq = ProtoField.uint32 ("gw_2026.cproxy_cnf.path_seq", TA("路径序号", "Path Sequence Number"), base.DEC)
+f.cpc_child_cnt = ProtoField.uint16 ("gw_2026.cproxy_cnf.child_cnt", TA("子站点数", "Child STA Count"), base.DEC)
+f.cpc_child_tei = ProtoField.uint16 ("gw_2026.cproxy_cnf.child_tei", TA("子站点TEI", "Child STA TEI"), base.DEC)
 
 -- 代理变更确认位图版 (表53)
-f.cpb_result = ProtoField.uint8 ("gw_2026.cproxy_bmp.result", T("结果", "Result"), base.DEC)
-f.cpb_bitmap_size = ProtoField.uint16 ("gw_2026.cproxy_bmp.bitmap_size", T("位图大小(字节)", "Bitmap Size (bytes)"), base.DEC)
-f.cpb_sta_tei = ProtoField.uint16 ("gw_2026.cproxy_bmp.sta_tei", T("站点TEI", "STA TEI"), base.DEC)
-f.cpb_link_type = ProtoField.uint8 ("gw_2026.cproxy_bmp.link_type", T("链路类型", "Link Type"), base.DEC, link_type_vals, 0x10)
-f.cpb_proxy_tei = ProtoField.uint16 ("gw_2026.cproxy_bmp.proxy_tei", T("代理TEI", "Proxy TEI"), base.DEC)
-f.cpb_e2e_seq = ProtoField.uint32 ("gw_2026.cproxy_bmp.e2e_seq", T("端到端序列号", "End-to-End Sequence Number"), base.DEC)
-f.cpb_path_seq = ProtoField.uint32 ("gw_2026.cproxy_bmp.path_seq", T("路径序号", "Path Sequence Number"), base.DEC)
-f.cpb_child_bmp = ProtoField.bytes ("gw_2026.cproxy_bmp.child_bmp", T("子站点位图", "Child STA Bitmap"), base.NONE)
+f.cpb_result = ProtoField.uint8 ("gw_2026.cproxy_bmp.result", TA("结果", "Result"), base.DEC)
+f.cpb_bitmap_size = ProtoField.uint16 ("gw_2026.cproxy_bmp.bitmap_size", TA("位图大小(字节)", "Bitmap Size (bytes)"), base.DEC)
+f.cpb_sta_tei = ProtoField.uint16 ("gw_2026.cproxy_bmp.sta_tei", TA("站点TEI", "STA TEI"), base.DEC)
+f.cpb_link_type = ProtoField.uint8 ("gw_2026.cproxy_bmp.link_type", TA("链路类型", "Link Type"), base.DEC, link_type_vals, 0x10)
+f.cpb_proxy_tei = ProtoField.uint16 ("gw_2026.cproxy_bmp.proxy_tei", TA("代理TEI", "Proxy TEI"), base.DEC)
+f.cpb_e2e_seq = ProtoField.uint32 ("gw_2026.cproxy_bmp.e2e_seq", TA("端到端序列号", "End-to-End Sequence Number"), base.DEC)
+f.cpb_path_seq = ProtoField.uint32 ("gw_2026.cproxy_bmp.path_seq", TA("路径序号", "Path Sequence Number"), base.DEC)
+f.cpb_child_bmp = ProtoField.bytes ("gw_2026.cproxy_bmp.child_bmp", TA("子站点位图", "Child STA Bitmap"), base.NONE)
 
 -- 离线指示 (表54-55)
-f.li_reason = ProtoField.uint16 ("gw_2026.leave.reason", T("原因", "Reason"), base.DEC, leave_reason_vals)
-f.li_sta_cnt = ProtoField.uint16 ("gw_2026.leave.sta_cnt", T("站点总数", "STA Count"), base.DEC)
-f.li_delay = ProtoField.uint16 ("gw_2026.leave.delay", T("延迟时间(秒)", "Delay Time (s)"), base.DEC)
-f.li_sta_mac = ProtoField.ether ("gw_2026.leave.sta_mac", T("站点MAC地址", "STA MAC Address"))
+f.li_reason = ProtoField.uint16 ("gw_2026.leave.reason", TA("原因", "Reason"), base.DEC, leave_reason_vals)
+f.li_sta_cnt = ProtoField.uint16 ("gw_2026.leave.sta_cnt", TA("站点总数", "STA Count"), base.DEC)
+f.li_delay = ProtoField.uint16 ("gw_2026.leave.delay", TA("延迟时间(秒)", "Delay Time (s)"), base.DEC)
+f.li_sta_mac = ProtoField.ether ("gw_2026.leave.sta_mac", TA("站点MAC地址", "STA MAC Address"))
 
 -- 心跳检测 (表56)
-f.hb_ostei = ProtoField.uint16 ("gw_2026.hb.ostei", T("原始源TEI", "Original Source TEI"), base.DEC)
-f.hb_max_disc_tei = ProtoField.uint16 ("gw_2026.hb.max_disc_tei", T("发现站点数最大的站点TEI", "Max Discovery STA TEI"), base.DEC)
-f.hb_max_disc_cnt = ProtoField.uint16 ("gw_2026.hb.max_disc_cnt", T("最大的发现站点数", "Max Discovery STA Count"), base.DEC)
-f.hb_bitmap_size = ProtoField.uint16 ("gw_2026.hb.bitmap_size", T("位图大小(字节)", "Bitmap Size (bytes)"), base.DEC)
-f.hb_disc_bmp = ProtoField.bytes ("gw_2026.hb.disc_bmp", T("发现站点位图", "Discovery STA Bitmap"), base.NONE)
+f.hb_ostei = ProtoField.uint16 ("gw_2026.hb.ostei", TA("原始源TEI", "Original Source TEI"), base.DEC)
+f.hb_max_disc_tei = ProtoField.uint16 ("gw_2026.hb.max_disc_tei", TA("发现站点数最大的站点TEI", "Max Discovery STA TEI"), base.DEC)
+f.hb_max_disc_cnt = ProtoField.uint16 ("gw_2026.hb.max_disc_cnt", TA("最大的发现站点数", "Max Discovery STA Count"), base.DEC)
+f.hb_bitmap_size = ProtoField.uint16 ("gw_2026.hb.bitmap_size", TA("位图大小(字节)", "Bitmap Size (bytes)"), base.DEC)
+f.hb_disc_bmp = ProtoField.bytes ("gw_2026.hb.disc_bmp", TA("发现站点位图", "Discovery STA Bitmap"), base.NONE)
 
 -- 发现列表 (表57, 无线 表85)
-f.dl_tei = ProtoField.uint16 ("gw_2026.dl.tei", T("TEI", "TEI"), base.DEC)
-f.dl_proxy_tei = ProtoField.uint16 ("gw_2026.dl.proxy_tei", T("代理TEI", "Proxy TEI"), base.DEC)
-f.dl_role = ProtoField.uint8 ("gw_2026.dl.role", T("角色", "Role"), base.DEC, role_vals, 0x0F)
-f.dl_level = ProtoField.uint8 ("gw_2026.dl.level", T("层级", "Level"), base.DEC, nil, 0xF0)
-f.dl_mac = ProtoField.ether ("gw_2026.dl.mac", T("MAC地址", "MAC Address"))
-f.dl_cco_mac = ProtoField.ether ("gw_2026.dl.cco_mac", T("CCO MAC地址", "CCO MAC Address"))
-f.dl_phase = ProtoField.uint8 ("gw_2026.dl.phase", T("相线", "Line"), base.DEC, nil, 0x3F)
-f.dl_proxy_qual = ProtoField.uint8 ("gw_2026.dl.proxy_qual", T("代理站点信道质量(dB)", "Proxy Channel Quality (dB)"), base.DEC)
-f.dl_proxy_rate = ProtoField.uint8 ("gw_2026.dl.proxy_rate", T("代理站点通信成功率(%)", "Proxy Comm Rate (%)"), base.DEC)
-f.dl_proxy_dl_rate = ProtoField.uint8 ("gw_2026.dl.proxy_dl_rate", T("代理站点下行通信成功率(%)", "Proxy Downlink Comm Rate (%)"), base.DEC)
-f.dl_sta_cnt = ProtoField.uint16 ("gw_2026.dl.sta_cnt", T("站点总数", "STA Count"), base.DEC)
-f.dl_send_cnt = ProtoField.uint8 ("gw_2026.dl.send_cnt", T("发送发现列表报文个数", "Discovery List TX Count"), base.DEC)
-f.dl_up_route_cnt = ProtoField.uint8 ("gw_2026.dl.up_route_cnt", T("上行路由条目总数", "Uplink Route Entry Count"), base.DEC)
-f.dl_route_remain = ProtoField.uint16 ("gw_2026.dl.route_remain", T("路由周期到期剩余时间(秒)", "Route Period Remaining (s)"), base.DEC)
-f.dl_bitmap_size = ProtoField.uint16 ("gw_2026.dl.bitmap_size", T("位图大小(字节)", "Bitmap Size (bytes)"), base.DEC)
-f.dl_min_rate = ProtoField.uint8 ("gw_2026.dl.min_rate", T("最小通信成功率(%)", "Min Comm Rate (%)"), base.DEC)
-f.dl_next_hop_tei = ProtoField.uint16 ("gw_2026.dl.next_hop_tei", T("下一跳站点TEI", "Next Hop STA TEI"), base.DEC)
-f.dl_route_type = ProtoField.uint8 ("gw_2026.dl.route_type", T("路由类型", "Route Type"), base.DEC, route_type_vals, 0xF0)
-f.dl_disc_bmp = ProtoField.bytes ("gw_2026.dl.disc_bmp", T("发现站点列表位图", "Discovery STA List Bitmap"), base.NONE)
-f.dl_rcv_cnt = ProtoField.uint8 ("gw_2026.dl.rcv_cnt", T("接收发现列表数", "Received Discovery List Count"), base.DEC)
-f.dl_rcv_item = ProtoField.string ("gw_2026.dl.rcv_item", T("接收发现列表数(按TEI)", "Received Discovery List Count (by TEI)"))
+f.dl_tei = ProtoField.uint16 ("gw_2026.dl.tei", TA("TEI", "TEI"), base.DEC)
+f.dl_proxy_tei = ProtoField.uint16 ("gw_2026.dl.proxy_tei", TA("代理TEI", "Proxy TEI"), base.DEC)
+f.dl_role = ProtoField.uint8 ("gw_2026.dl.role", TA("角色", "Role"), base.DEC, role_vals, 0x0F)
+f.dl_level = ProtoField.uint8 ("gw_2026.dl.level", TA("层级", "Level"), base.DEC, nil, 0xF0)
+f.dl_mac = ProtoField.ether ("gw_2026.dl.mac", TA("MAC地址", "MAC Address"))
+f.dl_cco_mac = ProtoField.ether ("gw_2026.dl.cco_mac", TA("CCO MAC地址", "CCO MAC Address"))
+f.dl_phase = ProtoField.uint8 ("gw_2026.dl.phase", TA("相线", "Line"), base.DEC, nil, 0x3F)
+f.dl_proxy_qual = ProtoField.uint8 ("gw_2026.dl.proxy_qual", TA("代理站点信道质量(dB)", "Proxy Channel Quality (dB)"), base.DEC)
+f.dl_proxy_rate = ProtoField.uint8 ("gw_2026.dl.proxy_rate", TA("代理站点通信成功率(%)", "Proxy Comm Rate (%)"), base.DEC)
+f.dl_proxy_dl_rate = ProtoField.uint8 ("gw_2026.dl.proxy_dl_rate", TA("代理站点下行通信成功率(%)", "Proxy Downlink Comm Rate (%)"), base.DEC)
+f.dl_sta_cnt = ProtoField.uint16 ("gw_2026.dl.sta_cnt", TA("站点总数", "STA Count"), base.DEC)
+f.dl_send_cnt = ProtoField.uint8 ("gw_2026.dl.send_cnt", TA("发送发现列表报文个数", "Discovery List TX Count"), base.DEC)
+f.dl_up_route_cnt = ProtoField.uint8 ("gw_2026.dl.up_route_cnt", TA("上行路由条目总数", "Uplink Route Entry Count"), base.DEC)
+f.dl_route_remain = ProtoField.uint16 ("gw_2026.dl.route_remain", TA("路由周期到期剩余时间(秒)", "Route Period Remaining (s)"), base.DEC)
+f.dl_bitmap_size = ProtoField.uint16 ("gw_2026.dl.bitmap_size", TA("位图大小(字节)", "Bitmap Size (bytes)"), base.DEC)
+f.dl_min_rate = ProtoField.uint8 ("gw_2026.dl.min_rate", TA("最小通信成功率(%)", "Min Comm Rate (%)"), base.DEC)
+f.dl_next_hop_tei = ProtoField.uint16 ("gw_2026.dl.next_hop_tei", TA("下一跳站点TEI", "Next Hop STA TEI"), base.DEC)
+f.dl_route_type = ProtoField.uint8 ("gw_2026.dl.route_type", TA("路由类型", "Route Type"), base.DEC, route_type_vals, 0xF0)
+f.dl_disc_bmp = ProtoField.bytes ("gw_2026.dl.disc_bmp", TA("发现站点列表位图", "Discovery STA List Bitmap"), base.NONE)
+f.dl_rcv_cnt = ProtoField.uint8 ("gw_2026.dl.rcv_cnt", TA("接收发现列表数", "Received Discovery List Count"), base.DEC)
+f.dl_rcv_item = ProtoField.string ("gw_2026.dl.rcv_item", TA("接收发现列表数(按TEI)", "Received Discovery List Count (by TEI)"))
 
 -- 通信成功率上报 (表72-73)
-f.sr_tei = ProtoField.uint16 ("gw_2026.sr.tei", T("TEI", "TEI"), base.DEC)
-f.sr_sta_cnt = ProtoField.uint16 ("gw_2026.sr.sta_cnt", T("站点总数", "STA Count"), base.DEC)
-f.sr_sta_tei = ProtoField.uint16 ("gw_2026.sr.sta_tei", T("站点TEI", "STA TEI"), base.DEC)
-f.sr_down_rate = ProtoField.uint8 ("gw_2026.sr.down_rate", T("下行通信成功率(%)", "Downlink Comm Rate (%)"), base.DEC)
-f.sr_up_rate = ProtoField.uint8 ("gw_2026.sr.up_rate", T("上行通信成功率(%)", "Uplink Comm Rate (%)"), base.DEC)
+f.sr_tei = ProtoField.uint16 ("gw_2026.sr.tei", TA("TEI", "TEI"), base.DEC)
+f.sr_sta_cnt = ProtoField.uint16 ("gw_2026.sr.sta_cnt", TA("站点总数", "STA Count"), base.DEC)
+f.sr_sta_tei = ProtoField.uint16 ("gw_2026.sr.sta_tei", TA("站点TEI", "STA TEI"), base.DEC)
+f.sr_down_rate = ProtoField.uint8 ("gw_2026.sr.down_rate", TA("下行通信成功率(%)", "Downlink Comm Rate (%)"), base.DEC)
+f.sr_up_rate = ProtoField.uint8 ("gw_2026.sr.up_rate", TA("上行通信成功率(%)", "Uplink Comm Rate (%)"), base.DEC)
 
 -- 网络冲突上报 (表74-75)
-f.ncr_cco_mac = ProtoField.ether ("gw_2026.ncr.cco_mac", T("CCO MAC地址", "CCO MAC Address"))
-f.ncr_nbr_cnt = ProtoField.uint8 ("gw_2026.ncr.nbr_cnt", T("邻居网络个数", "Neighbor Network Count"), base.DEC)
-f.ncr_nid_width = ProtoField.uint8 ("gw_2026.ncr.nid_width", T("网络号字节宽度", "Network ID Byte Width"), base.DEC)
-f.ncr_nbr_nid = ProtoField.uint24 ("gw_2026.ncr.nbr_nid", T("邻居网络号", "Neighbor Network ID"), base.HEX)
+f.ncr_cco_mac = ProtoField.ether ("gw_2026.ncr.cco_mac", TA("CCO MAC地址", "CCO MAC Address"))
+f.ncr_nbr_cnt = ProtoField.uint8 ("gw_2026.ncr.nbr_cnt", TA("邻居网络个数", "Neighbor Network Count"), base.DEC)
+f.ncr_nid_width = ProtoField.uint8 ("gw_2026.ncr.nid_width", TA("网络号字节宽度", "Network ID Byte Width"), base.DEC)
+f.ncr_nbr_nid = ProtoField.uint24 ("gw_2026.ncr.nbr_nid", TA("邻居网络号", "Neighbor Network ID"), base.HEX)
 
 -- 过零NTB采集指示 (表76-78)
-f.zc_tei = ProtoField.uint16 ("gw_2026.zc.tei", T("TEI", "TEI"), base.DEC)
-f.zc_tei_rsv = ProtoField.uint8 ("gw_2026.zc.tei_rsv", T("保留(4bit)", "Reserved (4bit)"), base.HEX)
-f.zc_collect_site = ProtoField.uint8 ("gw_2026.zc.collect_site", T("采集站点", "Collect Site"), base.DEC, collect_site_vals)
-f.zc_collect_period = ProtoField.uint8 ("gw_2026.zc.collect_period", T("采集周期", "Collect Period"), base.DEC, collect_period_vals)
-f.zc_collect_cnt = ProtoField.uint8 ("gw_2026.zc.collect_cnt", T("采集数量", "Collect Count"), base.DEC)
+f.zc_tei = ProtoField.uint16 ("gw_2026.zc.tei", TA("TEI", "TEI"), base.DEC)
+f.zc_tei_rsv = ProtoField.uint8 ("gw_2026.zc.tei_rsv", TA("保留(4bit)", "Reserved (4bit)"), base.HEX)
+f.zc_collect_site = ProtoField.uint8 ("gw_2026.zc.collect_site", TA("采集站点", "Collection Site"), base.DEC, collect_site_vals)
+f.zc_collect_period = ProtoField.uint8 ("gw_2026.zc.collect_period", TA("采集周期", "Collection Period"), base.DEC, collect_period_vals)
+f.zc_collect_cnt = ProtoField.uint8 ("gw_2026.zc.collect_cnt", TA("采集数量", "Collection Count"), base.DEC)
 
 -- 过零NTB上报 (表79-80)
-f.zr_tei = ProtoField.uint16 ("gw_2026.zr.tei", T("TEI", "TEI"), base.DEC)
-f.zr_tei_rsv = ProtoField.uint8 ("gw_2026.zr.tei_rsv", T("保留(2bit)", "Reserved (2bit)"), base.HEX)
-f.zr_edge = ProtoField.uint8("gw_2026.zr.edge", T("沿信息", "Edge"), base.DEC, {
+f.zr_tei = ProtoField.uint16 ("gw_2026.zr.tei", TA("TEI", "TEI"), base.DEC)
+f.zr_tei_rsv = ProtoField.uint8 ("gw_2026.zr.tei_rsv", TA("保留(2bit)", "Reserved (2bit)"), base.HEX)
+f.zr_edge = ProtoField.uint8("gw_2026.zr.edge", TA("沿信息", "Edge"), base.DEC, {
     [0] = T("保留", "Reserved"), [1] = T("上升沿", "Rising edge"),
     [2] = T("下降沿", "Falling edge"), [3] = T("保留", "Reserved"),
 })
-f.zr_total_cnt = ProtoField.uint8 ("gw_2026.zr.total_cnt", T("告知总数量", "Report Total Count"), base.DEC)
-f.zr_ph1_cnt = ProtoField.uint8 ("gw_2026.zr.ph1_cnt", T("相线1差值告知数量", "Line 1 Diff Report Count"), base.DEC)
-f.zr_ph2_cnt = ProtoField.uint8 ("gw_2026.zr.ph2_cnt", T("相线2差值告知数量", "Line 2 Diff Report Count"), base.DEC)
-f.zr_ph3_cnt = ProtoField.uint8 ("gw_2026.zr.ph3_cnt", T("相线3差值告知数量", "Line 3 Diff Report Count"), base.DEC)
-f.zr_base_ntb = ProtoField.uint32 ("gw_2026.zr.base_ntb", T("基准NTB", "Base NTB"), base.DEC)
-f.zr_ph1_diff = ProtoField.uint16 ("gw_2026.zr.ph1_diff", T("相线1过零NTB差值", "Line 1 Zero-Cross NTB Diff"), base.DEC)
-f.zr_ph2_diff = ProtoField.uint16 ("gw_2026.zr.ph2_diff", T("相线2过零NTB差值", "Line 2 Zero-Cross NTB Diff"), base.DEC)
-f.zr_ph3_diff = ProtoField.uint16 ("gw_2026.zr.ph3_diff", T("相线3过零NTB差值", "Line 3 Zero-Cross NTB Diff"), base.DEC)
+f.zr_total_cnt = ProtoField.uint8 ("gw_2026.zr.total_cnt", TA("告知总数量", "Notified Total Count"), base.DEC)
+f.zr_ph1_cnt = ProtoField.uint8 ("gw_2026.zr.ph1_cnt", TA("相线1差值告知数量", "Line 1 Diff Report Count"), base.DEC)
+f.zr_ph2_cnt = ProtoField.uint8 ("gw_2026.zr.ph2_cnt", TA("相线2差值告知数量", "Line 2 Diff Report Count"), base.DEC)
+f.zr_ph3_cnt = ProtoField.uint8 ("gw_2026.zr.ph3_cnt", TA("相线3差值告知数量", "Line 3 Diff Report Count"), base.DEC)
+f.zr_base_ntb = ProtoField.uint32 ("gw_2026.zr.base_ntb", TA("基准NTB", "Base NTB"), base.DEC)
+f.zr_ph1_diff = ProtoField.uint16 ("gw_2026.zr.ph1_diff", TA("相线1过零NTB差值", "Line 1 Zero-Cross NTB Diff"), base.DEC)
+f.zr_ph2_diff = ProtoField.uint16 ("gw_2026.zr.ph2_diff", TA("相线2过零NTB差值", "Line 2 Zero-Cross NTB Diff"), base.DEC)
+f.zr_ph3_diff = ProtoField.uint16 ("gw_2026.zr.ph3_diff", TA("相线3过零NTB差值", "Line 3 Zero-Cross NTB Diff"), base.DEC)
 
 -- 网络诊断 (表81-82)
-f.diag_vendor_id = ProtoField.uint16 ("gw_2026.diag.vendor_id", T("芯片厂商ID", "Chip Vendor ID"), base.HEX, chip_vendor_vals)
-f.diag_custom = ProtoField.bytes ("gw_2026.diag.custom", T("厂家自定义", "Vendor Custom"), base.NONE)
+f.diag_vendor_id = ProtoField.uint16 ("gw_2026.diag.vendor_id", TA("芯片厂商ID", "Chip Vendor ID"), base.HEX, chip_vendor_vals)
+f.diag_custom = ProtoField.bytes ("gw_2026.diag.custom", TA("厂家自定义", "Vendor Custom"), base.NONE)
 
 -- 路由请求 (1.0 旧路由族,0x0050 保留)
-f.rreq_version = ProtoField.uint8 ("gw_2026.rreq.version", T("版本", "Version"), base.DEC)
-f.rreq_seq = ProtoField.uint32 ("gw_2026.rreq.seq", T("路由请求序列号", "Route Request Sequence Number"), base.HEX)
-f.rreq_path_pref = ProtoField.bool ("gw_2026.rreq.path_pref", T("路径优选标志", "Path Preference Flag"), 8, nil, 0x10)
-f.rreq_payload_type = ProtoField.uint8 ("gw_2026.rreq.payload_type", T("负载数据类型", "Payload Data Type"), base.DEC, payload_type_vals, 0x0F)
-f.rreq_payload_len = ProtoField.uint8 ("gw_2026.rreq.payload_len", T("负载数据长度", "Payload Data Length"), base.DEC)
+f.rreq_version = ProtoField.uint8 ("gw_2026.rreq.version", TA("版本", "Version"), base.DEC)
+f.rreq_seq = ProtoField.uint32 ("gw_2026.rreq.seq", TA("路由请求序列号", "Route Request Sequence Number"), base.HEX)
+f.rreq_path_pref = ProtoField.bool ("gw_2026.rreq.path_pref", TA("路径优选标志", "Path Preference Flag"), 8, nil, 0x10)
+f.rreq_payload_type = ProtoField.uint8 ("gw_2026.rreq.payload_type", TA("负载数据类型", "Payload Data Type"), base.DEC, payload_type_vals, 0x0F)
+f.rreq_payload_len = ProtoField.uint8 ("gw_2026.rreq.payload_len", TA("负载数据长度", "Payload Data Length"), base.DEC)
 
 -- 路由回复 (1.0 旧路由族,0x0051 保留)
-f.rrep_version = ProtoField.uint8 ("gw_2026.rrep.version", T("版本", "Version"), base.DEC)
-f.rrep_seq = ProtoField.uint32 ("gw_2026.rrep.seq", T("路由请求序列号", "Route Request Sequence Number"), base.HEX)
-f.rrep_payload_type = ProtoField.uint8 ("gw_2026.rrep.payload_type", T("负载数据类型", "Payload Data Type"), base.DEC, payload_type_vals, 0x0F)
-f.rrep_payload_len = ProtoField.uint8 ("gw_2026.rrep.payload_len", T("负载数据长度", "Payload Data Length"), base.DEC)
+f.rrep_version = ProtoField.uint8 ("gw_2026.rrep.version", TA("版本", "Version"), base.DEC)
+f.rrep_seq = ProtoField.uint32 ("gw_2026.rrep.seq", TA("路由请求序列号", "Route Request Sequence Number"), base.HEX)
+f.rrep_payload_type = ProtoField.uint8 ("gw_2026.rrep.payload_type", TA("负载数据类型", "Payload Data Type"), base.DEC, payload_type_vals, 0x0F)
+f.rrep_payload_len = ProtoField.uint8 ("gw_2026.rrep.payload_len", TA("负载数据长度", "Payload Data Length"), base.DEC)
 
 -- 路由错误 (1.0 旧路由族,0x0052 保留)
-f.rerr_version = ProtoField.uint8 ("gw_2026.rerr.version", T("版本", "Version"), base.DEC)
-f.rerr_seq = ProtoField.uint32 ("gw_2026.rerr.seq", T("路由请求序列号", "Route Request Sequence Number"), base.HEX)
-f.rerr_unreach_cnt = ProtoField.uint8 ("gw_2026.rerr.unreach_cnt", T("不可达站点数量", "Unreachable STA Count"), base.DEC)
-f.rerr_unreach_tei = ProtoField.uint16 ("gw_2026.rerr.unreach_tei", T("不可达站点TEI", "Unreachable STA TEI"), base.DEC)
+f.rerr_version = ProtoField.uint8 ("gw_2026.rerr.version", TA("版本", "Version"), base.DEC)
+f.rerr_seq = ProtoField.uint32 ("gw_2026.rerr.seq", TA("路由请求序列号", "Route Request Sequence Number"), base.HEX)
+f.rerr_unreach_cnt = ProtoField.uint8 ("gw_2026.rerr.unreach_cnt", TA("不可达站点数量", "Unreachable STA Count"), base.DEC)
+f.rerr_unreach_tei = ProtoField.uint16 ("gw_2026.rerr.unreach_tei", TA("不可达站点TEI", "Unreachable STA TEI"), base.DEC)
 
 -- 路由应答 (1.0 旧路由族,0x0053 保留)
-f.rack_version = ProtoField.uint8 ("gw_2026.rack.version", T("版本", "Version"), base.DEC)
-f.rack_seq = ProtoField.uint32 ("gw_2026.rack.seq", T("路由请求序列号", "Route Request Sequence Number"), base.HEX)
+f.rack_version = ProtoField.uint8 ("gw_2026.rack.version", TA("版本", "Version"), base.DEC)
+f.rack_seq = ProtoField.uint32 ("gw_2026.rack.seq", TA("路由请求序列号", "Route Request Sequence Number"), base.HEX)
 
 -- 链路确认请求 (1.0 旧路由族,0x0054 保留)
-f.lcreq_version = ProtoField.uint8 ("gw_2026.lcreq.version", T("版本", "Version"), base.DEC)
-f.lcreq_seq = ProtoField.uint32 ("gw_2026.lcreq.seq", T("路由请求序列号", "Route Request Sequence Number"), base.HEX)
-f.lcreq_sta_cnt = ProtoField.uint8 ("gw_2026.lcreq.sta_cnt", T("确认站点数量", "Confirm STA Count"), base.DEC)
-f.lcreq_sta_tei = ProtoField.uint16 ("gw_2026.lcreq.sta_tei", T("确认站点TEI", "Confirm STA TEI"), base.DEC)
+f.lcreq_version = ProtoField.uint8 ("gw_2026.lcreq.version", TA("版本", "Version"), base.DEC)
+f.lcreq_seq = ProtoField.uint32 ("gw_2026.lcreq.seq", TA("路由请求序列号", "Route Request Sequence Number"), base.HEX)
+f.lcreq_sta_cnt = ProtoField.uint8 ("gw_2026.lcreq.sta_cnt", TA("确认站点数量", "Confirm STA Count"), base.DEC)
+f.lcreq_sta_tei = ProtoField.uint16 ("gw_2026.lcreq.sta_tei", TA("确认站点TEI", "Confirm STA TEI"), base.DEC)
 
 -- 链路确认回应 (1.0 旧路由族,0x0055 保留)
-f.lcrsp_version = ProtoField.uint8 ("gw_2026.lcrsp.version", T("版本", "Version"), base.DEC)
-f.lcrsp_level = ProtoField.uint8 ("gw_2026.lcrsp.level", T("层级", "Level"), base.DEC)
-f.lcrsp_chan_qual = ProtoField.uint8 ("gw_2026.lcrsp.chan_qual", T("信道质量", "Channel Quality"), base.DEC)
-f.lcrsp_path_pref = ProtoField.bool ("gw_2026.lcrsp.path_pref", T("路径优选标志", "Path Preference Flag"), 8, nil, 0x01)
-f.lcrsp_seq = ProtoField.uint32 ("gw_2026.lcrsp.seq", T("路由请求序列号", "Route Request Sequence Number"), base.HEX)
+f.lcrsp_version = ProtoField.uint8 ("gw_2026.lcrsp.version", TA("版本", "Version"), base.DEC)
+f.lcrsp_level = ProtoField.uint8 ("gw_2026.lcrsp.level", TA("层级", "Level"), base.DEC)
+f.lcrsp_chan_qual = ProtoField.uint8 ("gw_2026.lcrsp.chan_qual", TA("信道质量", "Channel Quality"), base.DEC)
+f.lcrsp_path_pref = ProtoField.bool ("gw_2026.lcrsp.path_pref", TA("路径优选标志", "Path Preference Flag"), 8, nil, 0x01)
+f.lcrsp_seq = ProtoField.uint32 ("gw_2026.lcrsp.seq", TA("路由请求序列号", "Route Request Sequence Number"), base.HEX)
 
 -- 无线信道冲突上报 (表83-84)
-f.rfccr_cco_mac = ProtoField.ether ("gw_2026.rfccr.cco_mac", T("CCO MAC地址", "CCO MAC Address"))
+f.rfccr_cco_mac = ProtoField.ether ("gw_2026.rfccr.cco_mac", TA("CCO MAC地址", "CCO MAC Address"))
 -- HDC 2.0 新增 MMe 报文体字段(表98-106)
-f.mme_bl_src_tei = ProtoField.uint16 ("gw_2026.mme.bl.src_tei", T("源 TEI", "Source TEI"), base.DEC)
-f.mme_bl_dst_tei = ProtoField.uint16 ("gw_2026.mme.bl.dst_tei", T("目的 TEI", "Destination TEI"), base.DEC)
-f.mme_bl_param = ProtoField.uint8 ("gw_2026.mme.bl.param", T("子载波分组大小/拒绝原因", "Subcarrier Group Size / Reject Reason"), base.DEC)
-f.mme_bl_subc_group = ProtoField.uint8 ("gw_2026.mme.bl.subc_group", T("子载波分组大小", "Subcarrier Group Size"), base.DEC, nil, 0x03)
+f.mme_bl_src_tei = ProtoField.uint16 ("gw_2026.mme.bl.src_tei", TA("源 TEI", "Source TEI"), base.DEC)
+f.mme_bl_dst_tei = ProtoField.uint16 ("gw_2026.mme.bl.dst_tei", TA("目的 TEI", "Destination TEI"), base.DEC)
+f.mme_bl_param = ProtoField.uint8 ("gw_2026.mme.bl.param", TA("子载波分组大小/拒绝原因", "Subcarrier Group Size / Reject Reason"), base.DEC)
+f.mme_bl_subc_group = ProtoField.uint8 ("gw_2026.mme.bl.subc_group", TA("子载波分组大小", "Subcarrier Group Size"), base.DEC, nil, 0x03)
 -- 表98 训练序列频段标识(3bit,8 档 0-7;7 为保留)
 local train_band_vals = {
     [0] = T("1.953~11.96 MHz", "1.953~11.96 MHz"),
@@ -1040,111 +1042,111 @@ local train_band_vals = {
     [6] = T("6.08~11.962 MHz", "6.08~11.962 MHz"),
     [7] = T("保留", "Reserved"),
 }
-f.mme_bl_train_band = ProtoField.uint8 ("gw_2026.mme.bl.train_band", T("训练序列频段标识", "Training Sequence Frequency Band"), base.DEC, train_band_vals, 0x1C)
-f.mme_bl_rsv = ProtoField.uint8 ("gw_2026.mme.bl.rsv", T("保留", "Reserved"), base.HEX, nil, 0xE0)
-f.mme_grp_rsv = ProtoField.bytes ("gw_2026.mme.grp.rsv", T("保留(64bit)", "Reserved (64bit)"), base.NONE)
-f.mme_grp_num = ProtoField.uint8 ("gw_2026.mme.grp.num", T("邻居个数(含本站)", "Neighbour Count (incl. self)"), base.DEC)
-f.mme_grp_tei = ProtoField.uint16 ("gw_2026.mme.grp.tei", T("邻居 TEI", "Neighbour TEI"), base.DEC)
-f.mme_grp_type = ProtoField.uint8 ("gw_2026.mme.grp.type", T("类型", "Type"), base.DEC, {
+f.mme_bl_train_band = ProtoField.uint8 ("gw_2026.mme.bl.train_band", TA("训练序列频段标识", "Training Sequence Frequency Band"), base.DEC, train_band_vals, 0x1C)
+f.mme_bl_rsv = ProtoField.uint8 ("gw_2026.mme.bl.rsv", TA("保留", "Reserved"), base.HEX, nil, 0xE0)
+f.mme_grp_rsv = ProtoField.bytes ("gw_2026.mme.grp.rsv", TA("保留(64bit)", "Reserved (64bit)"), base.NONE)
+f.mme_grp_num = ProtoField.uint8 ("gw_2026.mme.grp.num", TA("邻居个数(含本站)", "Neighbour Count (incl. self)"), base.DEC)
+f.mme_grp_tei = ProtoField.uint16 ("gw_2026.mme.grp.tei", TA("邻居 TEI", "Neighbour TEI"), base.DEC)
+f.mme_grp_type = ProtoField.uint8 ("gw_2026.mme.grp.type", TA("类型", "Type"), base.DEC, {
     [0] = T("组成员", "Group member"), [1] = T("候选组代理", "Candidate group proxy"),
 }, nil)
-f.mme_grp_qplc = ProtoField.uint8 ("gw_2026.mme.grp.qplc", T("载波信道质量", "PLC Channel Quality"), base.DEC)
-f.mme_grp_qrf = ProtoField.uint8 ("gw_2026.mme.grp.qrf", T("无线信道质量", "RF Channel Quality"), base.DEC)
-f.mme_gc_proxy_tei = ProtoField.uint32 ("gw_2026.mme.gc.proxy_tei", T("组代理 TEI(24bit)", "Group Proxy TEI (24bit)"), base.DEC)
-f.mme_gc_rsv = ProtoField.bytes ("gw_2026.mme.gc.rsv", T("保留(40bit)", "Reserved (40bit)"), base.NONE)
-f.mme_gc_num = ProtoField.uint8 ("gw_2026.mme.gc.num", T("组员个数", "Member Count"), base.DEC)
-f.mme_gc_tei = ProtoField.uint16 ("gw_2026.mme.gc.tei", T("组员 TEI", "Member TEI"), base.DEC)
-f.rfccr_nbr_cnt = ProtoField.uint8 ("gw_2026.rfccr.nbr_cnt", T("邻居网络个数", "Neighbor Network Count"), base.DEC)
-f.rfccr_nbr_ch = ProtoField.uint8 ("gw_2026.rfccr.nbr_ch", T("冲突信道号", "Conflict Channel Number"), base.DEC)
-f.rfccr_nbr_opt = ProtoField.uint8 ("gw_2026.rfccr.nbr_opt", T("Option模式", "Option Mode"), base.DEC)
+f.mme_grp_qplc = ProtoField.uint8 ("gw_2026.mme.grp.qplc", TA("载波信道质量", "PLC Channel Quality"), base.DEC)
+f.mme_grp_qrf = ProtoField.uint8 ("gw_2026.mme.grp.qrf", TA("无线信道质量", "RF Channel Quality"), base.DEC)
+f.mme_gc_proxy_tei = ProtoField.uint32 ("gw_2026.mme.gc.proxy_tei", TA("组代理 TEI(24bit)", "Group Proxy TEI (24bit)"), base.DEC)
+f.mme_gc_rsv = ProtoField.bytes ("gw_2026.mme.gc.rsv", TA("保留(40bit)", "Reserved (40bit)"), base.NONE)
+f.mme_gc_num = ProtoField.uint8 ("gw_2026.mme.gc.num", TA("组员个数", "Member Count"), base.DEC)
+f.mme_gc_tei = ProtoField.uint16 ("gw_2026.mme.gc.tei", TA("组员 TEI", "Member TEI"), base.DEC)
+f.rfccr_nbr_cnt = ProtoField.uint8 ("gw_2026.rfccr.nbr_cnt", TA("邻居网络个数", "Neighbor Network Count"), base.DEC)
+f.rfccr_nbr_ch = ProtoField.uint8 ("gw_2026.rfccr.nbr_ch", TA("冲突信道号", "Conflict Channel Number"), base.DEC)
+f.rfccr_nbr_opt = ProtoField.uint8 ("gw_2026.rfccr.nbr_opt", TA("Option模式", "Option Mode"), base.DEC)
 
 -- 无线发现列表 (表85-97)
-f.rfdl_sta_mac = ProtoField.ether ("gw_2026.rfdl.sta_mac", T("站点MAC地址", "STA MAC Address"))
-f.rfdl_seq = ProtoField.uint8 ("gw_2026.rfdl.seq", T("统计序号", "Statistics Sequence Number"), base.DEC)
-f.rfdl_ie_type = ProtoField.uint8 ("gw_2026.rfdl.ie.type", T("信息单元类型", "Information Element Type"), base.DEC, ie_type_vals, 0x7F)
-f.rfdl_ie_ltype = ProtoField.uint8 ("gw_2026.rfdl.ie.ltype", T("长度类型", "Length Type"), base.DEC, len_type_vals, 0x80)
-f.rfdl_ie_len = ProtoField.uint16 ("gw_2026.rfdl.ie.len", T("信息单元长度", "Information Element Length"), base.DEC)
-f.rfdl_ie_data = ProtoField.bytes ("gw_2026.rfdl.ie.data", T("信息单元内容", "Information Element Content"), base.NONE)
+f.rfdl_sta_mac = ProtoField.ether ("gw_2026.rfdl.sta_mac", TA("站点MAC地址", "STA MAC Address"))
+f.rfdl_seq = ProtoField.uint8 ("gw_2026.rfdl.seq", TA("统计序号", "Statistics Sequence Number"), base.DEC)
+f.rfdl_ie_type = ProtoField.uint8 ("gw_2026.rfdl.ie.type", TA("信息单元类型", "Information Element Type"), base.DEC, ie_type_vals, 0x7F)
+f.rfdl_ie_ltype = ProtoField.uint8 ("gw_2026.rfdl.ie.ltype", TA("长度类型", "Length Type"), base.DEC, len_type_vals, 0x80)
+f.rfdl_ie_len = ProtoField.uint16 ("gw_2026.rfdl.ie.len", TA("信息单元长度", "Information Element Length"), base.DEC)
+f.rfdl_ie_data = ProtoField.bytes ("gw_2026.rfdl.ie.data", TA("信息单元内容", "Information Element Content"), base.NONE)
 -- HDC 2.0 RFDL IE 内容逐字段(表86 站点属性 / 表87 站点路由 / 表88 非位图 / 表96 位图)
-f.rfdl_attr_cco_mac = ProtoField.ether ("gw_2026.rfdl.attr.cco_mac", T("CCO MAC 地址", "CCO MAC Address"))
-f.rfdl_attr_proxy_tei = ProtoField.uint16 ("gw_2026.rfdl.attr.proxy_tei", T("代理 TEI", "Proxy TEI"), base.DEC)
-f.rfdl_attr_role = ProtoField.uint8 ("gw_2026.rfdl.attr.role", T("角色", "Role"), base.DEC, role_vals, 0xF0)
-f.rfdl_attr_level = ProtoField.uint8 ("gw_2026.rfdl.attr.level", T("层级", "Level"), base.DEC, nil, 0x0F)
-f.rfdl_attr_rfhop = ProtoField.uint8 ("gw_2026.rfdl.attr.rf_hop", T("链路 RF 跳数", "RF Hop Count"), base.DEC, nil, 0xF0)
-f.rfdl_attr_up_rate = ProtoField.uint8 ("gw_2026.rfdl.attr.up_rate", T("代理上行接收率(%)", "Proxy Up Rate (%)"), base.DEC)
-f.rfdl_attr_down_rate = ProtoField.uint8 ("gw_2026.rfdl.attr.down_rate", T("代理下行接收率(%)", "Proxy Down Rate (%)"), base.DEC)
-f.rfdl_attr_min_rate = ProtoField.uint8 ("gw_2026.rfdl.attr.min_rate", T("链路最小接收率(%)", "Min Link Rate (%)"), base.DEC)
-f.rfdl_attr_period = ProtoField.uint8 ("gw_2026.rfdl.attr.period", T("无线发现列表周期(s)", "RFDL Period (s)"), base.DEC)
-f.rfdl_attr_aging = ProtoField.uint8 ("gw_2026.rfdl.attr.aging", T("接收率老化周期个数", "Rate Aging Cycles"), base.DEC)
+f.rfdl_attr_cco_mac = ProtoField.ether ("gw_2026.rfdl.attr.cco_mac", TA("CCO MAC 地址", "CCO MAC Address"))
+f.rfdl_attr_proxy_tei = ProtoField.uint16 ("gw_2026.rfdl.attr.proxy_tei", TA("代理 TEI", "Proxy TEI"), base.DEC)
+f.rfdl_attr_role = ProtoField.uint8 ("gw_2026.rfdl.attr.role", TA("角色", "Role"), base.DEC, role_vals, 0xF0)
+f.rfdl_attr_level = ProtoField.uint8 ("gw_2026.rfdl.attr.level", TA("层级", "Level"), base.DEC, nil, 0x0F)
+f.rfdl_attr_rfhop = ProtoField.uint8 ("gw_2026.rfdl.attr.rf_hop", TA("链路 RF 跳数", "RF Hop Count"), base.DEC, nil, 0xF0)
+f.rfdl_attr_up_rate = ProtoField.uint8 ("gw_2026.rfdl.attr.up_rate", TA("代理上行接收率(%)", "Proxy Up Rate (%)"), base.DEC)
+f.rfdl_attr_down_rate = ProtoField.uint8 ("gw_2026.rfdl.attr.down_rate", TA("代理下行接收率(%)", "Proxy Down Rate (%)"), base.DEC)
+f.rfdl_attr_min_rate = ProtoField.uint8 ("gw_2026.rfdl.attr.min_rate", TA("链路最小接收率(%)", "Min Link Rate (%)"), base.DEC)
+f.rfdl_attr_period = ProtoField.uint8 ("gw_2026.rfdl.attr.period", TA("无线发现列表周期(s)", "RFDL Period (s)"), base.DEC)
+f.rfdl_attr_aging = ProtoField.uint8 ("gw_2026.rfdl.attr.aging", TA("接收率老化周期个数", "Rate Aging Cycles"), base.DEC)
 -- 表58 载波发现列表站点属性(23B)
-f.rfdl_attr_tei = ProtoField.uint16 ("gw_2026.rfdl.attr.tei", T("发送站点 TEI", "STA TEI"), base.DEC)
-f.rfdl_attr_carrier_role = ProtoField.uint8 ("gw_2026.rfdl.attr.carrier_role", T("角色", "Role"), base.DEC, role_vals, 0x0F)
-f.rfdl_attr_carrier_level = ProtoField.uint8 ("gw_2026.rfdl.attr.carrier_level", T("层级", "Level"), base.DEC, nil, 0xF0)
-f.rfdl_attr_phase = ProtoField.uint8 ("gw_2026.rfdl.attr.phase", T("相线", "Phase"), base.DEC, nil, 0x3F)
-f.rfdl_attr_ch_quality = ProtoField.uint8 ("gw_2026.rfdl.attr.ch_quality", T("代理站点信道质量(dB)", "Proxy Channel Quality (dB)"), base.DEC)
-f.rfdl_attr_comm_rate = ProtoField.uint8 ("gw_2026.rfdl.attr.comm_rate", T("代理站点通信成功率(%)", "Proxy Comm Rate (%)"), base.DEC)
-f.rfdl_attr_down_comm_rate = ProtoField.uint8 ("gw_2026.rfdl.attr.down_comm_rate", T("代理站点下行通信成功率(%)", "Proxy Down Comm Rate (%)"), base.DEC)
-f.rfdl_attr_remain_time = ProtoField.uint16 ("gw_2026.rfdl.attr.remain_time", T("路由周期到期剩余时间(s)", "Route Remain Time (s)"), base.DEC)
-f.rfdl_attr_min_comm_rate = ProtoField.uint8 ("gw_2026.rfdl.attr.min_comm_rate", T("最小通信成功率(%)", "Min Comm Rate (%)"), base.DEC)
-f.rfdl_attr_discover_period = ProtoField.uint8 ("gw_2026.rfdl.attr.discover_period", T("发现列表周期(s)", "Discover Period (s)"), base.DEC)
-f.rfdl_attr_brusnr = ProtoField.uint32 ("gw_2026.rfdl.attr.brusnr", T("代理BRUSNR信息", "Proxy BRU SNR"), base.DEC)
-f.rfdl_route_tei = ProtoField.uint16 ("gw_2026.rfdl.route.tei", T("下一跳 TEI", "Next-hop TEI"), base.DEC)
-f.rfdl_route_type = ProtoField.uint8 ("gw_2026.rfdl.route.type", T("路由类型", "Route Type"), base.DEC, route_type_vals, 0xF0)
-f.rfdl_combo = ProtoField.uint8 ("gw_2026.rfdl.combo", T("信道信息组合类型", "Channel Info Combo Type"), base.DEC, nil, 0x0F)
-f.rfdl_nbr_tei = ProtoField.uint16 ("gw_2026.rfdl.nbr.tei", T("邻居 TEI", "Neighbor TEI"), base.DEC)
-f.rfdl_nbr_rate = ProtoField.uint16 ("gw_2026.rfdl.nbr.rate", T("接收率", "Receive Rate"), base.DEC)
-f.rfdl_nbr_snr = ProtoField.uint16 ("gw_2026.rfdl.nbr.snr", T("平均信噪比", "Average SNR"), base.DEC)
-f.rfdl_nbr_rssi = ProtoField.uint16 ("gw_2026.rfdl.nbr.rssi", T("信号强度", "Signal Strength"), base.DEC)
-f.rfdl_nbr_brusnr = ProtoField.uint32 ("gw_2026.rfdl.nbr.brusnr", T("BRU SNR(32bit,8×4bit)", "BRU SNR (32bit, 8×4bit)"), base.HEX)
-f.rfdl_grp_tei = ProtoField.uint16 ("gw_2026.rfdl.grp.tei", T("位图起始 TEI", "Bitmap Start TEI"), base.DEC)
-f.rfdl_grp_size = ProtoField.uint8 ("gw_2026.rfdl.grp.size", T("位图大小(B)", "Bitmap Size (bytes)"), base.DEC)
-f.rfdl_grp_bitmap = ProtoField.bytes ("gw_2026.rfdl.grp.bitmap", T("位图", "Bitmap"), base.NONE)
+f.rfdl_attr_tei = ProtoField.uint16 ("gw_2026.rfdl.attr.tei", TA("发送站点 TEI", "STA TEI"), base.DEC)
+f.rfdl_attr_carrier_role = ProtoField.uint8 ("gw_2026.rfdl.attr.carrier_role", TA("角色", "Role"), base.DEC, role_vals, 0x0F)
+f.rfdl_attr_carrier_level = ProtoField.uint8 ("gw_2026.rfdl.attr.carrier_level", TA("层级", "Level"), base.DEC, nil, 0xF0)
+f.rfdl_attr_phase = ProtoField.uint8 ("gw_2026.rfdl.attr.phase", TA("相线", "Phase"), base.DEC, nil, 0x3F)
+f.rfdl_attr_ch_quality = ProtoField.uint8 ("gw_2026.rfdl.attr.ch_quality", TA("代理站点信道质量(dB)", "Proxy Channel Quality (dB)"), base.DEC)
+f.rfdl_attr_comm_rate = ProtoField.uint8 ("gw_2026.rfdl.attr.comm_rate", TA("代理站点通信成功率(%)", "Proxy Comm Rate (%)"), base.DEC)
+f.rfdl_attr_down_comm_rate = ProtoField.uint8 ("gw_2026.rfdl.attr.down_comm_rate", TA("代理站点下行通信成功率(%)", "Proxy Down Comm Rate (%)"), base.DEC)
+f.rfdl_attr_remain_time = ProtoField.uint16 ("gw_2026.rfdl.attr.remain_time", TA("路由周期到期剩余时间(s)", "Route Remain Time (s)"), base.DEC)
+f.rfdl_attr_min_comm_rate = ProtoField.uint8 ("gw_2026.rfdl.attr.min_comm_rate", TA("最小通信成功率(%)", "Min Comm Rate (%)"), base.DEC)
+f.rfdl_attr_discover_period = ProtoField.uint8 ("gw_2026.rfdl.attr.discover_period", TA("发现列表周期(s)", "Discover Period (s)"), base.DEC)
+f.rfdl_attr_brusnr = ProtoField.uint32 ("gw_2026.rfdl.attr.brusnr", TA("代理BRUSNR信息", "Proxy BRU SNR"), base.DEC)
+f.rfdl_route_tei = ProtoField.uint16 ("gw_2026.rfdl.route.tei", TA("下一跳 TEI", "Next-hop TEI"), base.DEC)
+f.rfdl_route_type = ProtoField.uint8 ("gw_2026.rfdl.route.type", TA("路由类型", "Route Type"), base.DEC, route_type_vals, 0xF0)
+f.rfdl_combo = ProtoField.uint8 ("gw_2026.rfdl.combo", TA("信道信息组合类型", "Channel Info Combo Type"), base.DEC, nil, 0x0F)
+f.rfdl_nbr_tei = ProtoField.uint16 ("gw_2026.rfdl.nbr.tei", TA("邻居 TEI", "Neighbor TEI"), base.DEC)
+f.rfdl_nbr_rate = ProtoField.uint16 ("gw_2026.rfdl.nbr.rate", TA("接收率", "Receive Rate"), base.DEC)
+f.rfdl_nbr_snr = ProtoField.uint16 ("gw_2026.rfdl.nbr.snr", TA("平均信噪比", "Average SNR"), base.DEC)
+f.rfdl_nbr_rssi = ProtoField.uint16 ("gw_2026.rfdl.nbr.rssi", TA("信号强度", "Signal Strength"), base.DEC)
+f.rfdl_nbr_brusnr = ProtoField.uint32 ("gw_2026.rfdl.nbr.brusnr", TA("BRU SNR(32bit,8×4bit)", "BRU SNR (32bit, 8×4bit)"), base.HEX)
+f.rfdl_grp_tei = ProtoField.uint16 ("gw_2026.rfdl.grp.tei", TA("位图起始 TEI", "Bitmap Start TEI"), base.DEC)
+f.rfdl_grp_size = ProtoField.uint8 ("gw_2026.rfdl.grp.size", TA("位图大小(B)", "Bitmap Size (bytes)"), base.DEC)
+f.rfdl_grp_bitmap = ProtoField.bytes ("gw_2026.rfdl.grp.bitmap", TA("位图", "Bitmap"), base.NONE)
 -- HDC 2.0 信道评估参数更新报文(表100-102, 管理消息0x0015)
-f.ce_bru_valid = ProtoField.uint8 ("gw_2026.ce.bru_valid", T("BRUSNR 有效标志", "BRUSNR Valid Flag"), base.DEC, nil, 0x01)
-f.ce_sat_len = ProtoField.uint8 ("gw_2026.ce.sat_len", T("SAT 配置长度", "SAT Config Length"), base.DEC, nil, 0xFE)
-f.ce_bru_snr = ProtoField.uint32 ("gw_2026.ce.bru_snr", T("BRU SNR 信息表(32bit)", "BRU SNR Table (32bit)"), base.HEX)
-f.ce_sat_id = ProtoField.uint8 ("gw_2026.ce.sat_id", T("SAT ID", "SAT ID"), base.DEC, nil, 0x01)
-f.ce_sat_mode = ProtoField.uint8 ("gw_2026.ce.sat_mode", T("SAT 模式", "SAT Mode"), base.DEC, {
+f.ce_bru_valid = ProtoField.uint8 ("gw_2026.ce.bru_valid", TA("BRUSNR 有效标志", "BRUSNR Valid Flag"), base.DEC, nil, 0x01)
+f.ce_sat_len = ProtoField.uint8 ("gw_2026.ce.sat_len", TA("SAT 配置长度", "SAT Config Length"), base.DEC, nil, 0xFE)
+f.ce_bru_snr = ProtoField.uint32 ("gw_2026.ce.bru_snr", TA("BRU SNR 信息表(32bit)", "BRU SNR Table (32bit)"), base.HEX)
+f.ce_sat_id = ProtoField.uint8 ("gw_2026.ce.sat_id", TA("SAT ID", "SAT ID"), base.DEC, nil, 0x01)
+f.ce_sat_mode = ProtoField.uint8 ("gw_2026.ce.sat_mode", TA("SAT 模式", "SAT Mode"), base.DEC, {
     [0] = T("子载波选择表", "Subcarrier Select Table"), [1] = T("比特加载表", "Bit Loading Table"),
 }, 0x02)
-f.ce_grp_size = ProtoField.uint8 ("gw_2026.ce.grp_size", T("单子载波组大小", "Subcarrier Group Size"), base.DEC, nil, 0x0C)
-f.ce_tmi = ProtoField.uint8 ("gw_2026.ce.tmi", T("载荷调制参数", "Payload Mod Param"), base.DEC)
-f.ce_gain = ProtoField.uint8 ("gw_2026.ce.gain", T("数据载荷增益", "Data Payload Gain"), base.DEC, nil, 0xF0)
-f.ce_table = ProtoField.bytes ("gw_2026.ce.table", T("SAT 表", "SAT Table"), base.NONE)
+f.ce_grp_size = ProtoField.uint8 ("gw_2026.ce.grp_size", TA("单子载波组大小", "Subcarrier Group Size"), base.DEC, nil, 0x0C)
+f.ce_tmi = ProtoField.uint8 ("gw_2026.ce.tmi", TA("载荷调制参数", "Payload Mod Param"), base.DEC)
+f.ce_gain = ProtoField.uint8 ("gw_2026.ce.gain", TA("数据载荷增益", "Data Payload Gain"), base.DEC, nil, 0xF0)
+f.ce_table = ProtoField.bytes ("gw_2026.ce.table", TA("SAT 表", "SAT Table"), base.NONE)
 
 -- 应用层报文 APP_BASE (msdu_type=48, 表 报文ID)
-f.app_port = ProtoField.uint8 ("gw_2026.app.port", T("端口号 [8b]", "Port Number [8b]"), base.HEX, app_port_vals)
+f.app_port = ProtoField.uint8 ("gw_2026.app.port", TA("端口号 [8b]", "Port Number [8b]"), base.HEX, app_port_vals)
 -- 报文ID 按 HDC2.0-4.3 表1 为 16bit 整值(含高4bit安全机制), 过滤器 gw_2026.app.packet_id == 0x2004 可直接用;
 -- 低 12bit 业务 ID 与高 4bit 安全机制另设子字段
-f.app_packet_id = ProtoField.uint16 ("gw_2026.app.packet_id", T("报文ID [16b]", "Packet ID [16b]"), base.HEX)
-f.app_business_id = ProtoField.uint16 ("gw_2026.app.business_id", T("业务报文ID(PacketID低12bit) [12b]", "Business Packet ID (PacketID Low 12 Bits) [12b]"), base.HEX, app_packet_id_vals)
-f.app_version = ProtoField.uint8 ("gw_2026.app.version", T("协议版本号 [6b]", "Protocol Version [6b]"), base.DEC, nil, 0x3F)
+f.app_packet_id = ProtoField.uint16 ("gw_2026.app.packet_id", TA("报文ID [16b]", "Packet ID [16b]"), base.HEX)
+f.app_business_id = ProtoField.uint16 ("gw_2026.app.business_id", TA("业务报文ID(PacketID低12bit) [12b]", "Business Packet ID (PacketID Low 12 Bits) [12b]"), base.HEX, app_packet_id_vals)
+f.app_version = ProtoField.uint8 ("gw_2026.app.version", TA("协议版本号 [6b]", "Protocol Version [6b]"), base.DEC, nil, 0x3F)
 -- 报文头长度 6bit 跨 byte0 bit6-7 + byte1 bit0-3:按 2 字节小端取值,掩码 0x0FC0(bit6-11)
-f.app_hdr_len = ProtoField.uint16("gw_2026.app.hdr_len", T("报文头长度 [6b]", "Header Length [6b]"), base.DEC, nil, 0x0FC0)
+f.app_hdr_len = ProtoField.uint16("gw_2026.app.hdr_len", TA("报文头长度 [6b]", "Header Length [6b]"), base.DEC, nil, 0x0FC0)
 -- 应用层报文头 byte1 高 4 位(HDC2.0-4.3 各报文格式表):保留/方向位/确认位/数据压缩标志按表区分
-f.app_dir_bit = ProtoField.uint8 ("gw_2026.app.dir_bit", T("方向位 [1b](byte1 bit4)", "Direction Bit [1b] (byte1 bit4)"), base.DEC, app_dir_vals, 0x10)
-f.app_ack_bit = ProtoField.uint8 ("gw_2026.app.ack_bit", T("确认位 [1b](byte1 bit5)", "Ack Bit [1b] (byte1 bit5)"), base.DEC, app_ack_vals, 0x20)
+f.app_dir_bit = ProtoField.uint8 ("gw_2026.app.dir_bit", TA("方向位 [1b](byte1 bit4)", "Direction Bit [1b] (byte1 bit4)"), base.DEC, app_dir_vals, 0x10)
+f.app_ack_bit = ProtoField.uint8 ("gw_2026.app.ack_bit", TA("确认位 [1b](byte1 bit5)", "Ack Bit [1b] (byte1 bit5)"), base.DEC, app_ack_vals, 0x20)
 f.app_byte1_rsv4 = ProtoField.uint8 ("gw_2026.app.byte1_rsv4", "RSV0 [4b]", base.DEC, nil, 0xF0)
 f.app_byte1_rsv3 = ProtoField.uint8 ("gw_2026.app.byte1_rsv3", "RSV0 [3b]", base.DEC, nil, 0xE0)
 f.app_byte1_rsv2 = ProtoField.uint8 ("gw_2026.app.byte1_rsv2", "RSV0 [2b]", base.DEC, nil, 0xC0)
-f.app_up_fmt = ProtoField.string ("gw_2026.app.up_fmt", T("上行报文格式", "Uplink Message Format"))
+f.app_up_fmt = ProtoField.string ("gw_2026.app.up_fmt", TA("上行报文格式", "Uplink Format"))
 -- 应用层截断节点:与 C++ add_truncated_node 同口径(仅上行确认短帧补,见应用层入口)
-f.app_truncated = ProtoField.string ("gw_2026.app.truncated", T("(消息截断)", "(Message truncated)"), base.ASCII)
-f.app_crc16 = ProtoField.uint16 ("gw_2026.app.crc16", T("CRC16校验 [MODBUS]", "CRC16 Check [MODBUS]"), base.HEX)
-f.app_crc16_calc = ProtoField.uint16 ("gw_2026.app.crc16_calc", T("CRC16 计算值", "CRC16 Calculated"), base.HEX)
-f.app_crc16_ok = ProtoField.bool ("gw_2026.app.crc16_ok", T("CRC16 校验通过", "CRC16 Check Passed"), 8, nil, 0x01)
-f.app_comp_flag = ProtoField.uint8 ("gw_2026.app.comp_flag", T("数据压缩标志 [3b](byte1 bit5-7)", "Data Compression Flag [3b] (byte1 bit5-7)"), base.DEC, app_comp_vals, 0xE0)
-f.app_security = ProtoField.uint8 ("gw_2026.app.security", T("安全机制(PacketID高4bit) [4b]", "Security Mechanism (PacketID High 4 Bits) [4b]"), base.HEX, app_security_vals)
-f.app_ctrl_word = ProtoField.uint8 ("gw_2026.app.ctrl_word", T("报文控制字 [8b]", "Packet Control Word [8b]"), base.HEX)
-f.app_payload = ProtoField.bytes ("gw_2026.app.payload", T("应用层载荷(Payload)", "Application Payload"), base.NONE)
+f.app_truncated = ProtoField.string ("gw_2026.app.truncated", TA("(消息截断)", "(Message truncated)"), base.ASCII)
+f.app_crc16 = ProtoField.uint16 ("gw_2026.app.crc16", TA("CRC16校验 [MODBUS]", "CRC16 Check [MODBUS]"), base.HEX)
+f.app_crc16_calc = ProtoField.uint16 ("gw_2026.app.crc16_calc", TA("CRC16 计算值", "CRC16 Calculated"), base.HEX)
+f.app_crc16_ok = ProtoField.bool ("gw_2026.app.crc16_ok", TA("CRC16 校验通过", "CRC16 Check Passed"), 8, nil, 0x01)
+f.app_comp_flag = ProtoField.uint8 ("gw_2026.app.comp_flag", TA("数据压缩标志 [3b](byte1 bit5-7)", "Data Compression Flag [3b] (byte1 bit5-7)"), base.DEC, app_comp_vals, 0xE0)
+f.app_security = ProtoField.uint8 ("gw_2026.app.security", TA("安全机制(PacketID高4bit) [4b]", "Security Mechanism (PacketID High 4 Bits) [4b]"), base.HEX, app_security_vals)
+f.app_ctrl_word = ProtoField.uint8 ("gw_2026.app.ctrl_word", TA("报文控制字 [8b]", "Packet Control Word [8b]"), base.HEX)
+f.app_payload = ProtoField.bytes ("gw_2026.app.payload", TA("应用层载荷(Payload)", "Application Payload"), base.NONE)
 -- 应用层按规约解析节点(HDC2.0-4.3 §5.2-§5.12,app_spec_decode):
 -- 字段节点用通用 string 字段 + set_text("名: 值"),纯分组节点用 app_spec_group(无对应字节)
-f.app_spec_item = ProtoField.string ("gw_2026.app.spec_item", T("应用层字段", "Application Field"))
-f.app_spec_group = ProtoField.string ("gw_2026.app.spec_group", T("应用层字段组", "Application Field Group"))
+f.app_spec_item = ProtoField.string ("gw_2026.app.spec_item", TA("应用层字段", "Application Field"))
+f.app_spec_group = ProtoField.string ("gw_2026.app.spec_group", TA("应用层字段组", "Application Field Group"))
 
 
 -- 位图逐字节解析节点 (string, 承载 "值 (TEI列表)" 文本)
-f.bmp_byte = ProtoField.string ("gw_2026.bmp.byte", T("位图字节", "Bitmap Byte"))
+f.bmp_byte = ProtoField.string ("gw_2026.bmp.byte", TA("位图字节", "Bitmap Byte"))
 
 gw.fields = {
     f.ent_target_option, f.ent_target_rsv,
@@ -1413,7 +1415,7 @@ end
 -- C++ 同名节点无字节映射故不标);值与过滤值不变
 local function trunc_sized(it, n, txt)
     if it ~= nil and n > 0 then
-        it:set_text(T("(消息截断)", "(Message truncated)") .. string.format(" [%dB]: ", n) .. txt)
+        it:set_text(TA("(消息截断)", "(Message truncated)") .. string.format(" [%dB]: ", n) .. txt)
     end
     return it
 end
@@ -1565,8 +1567,8 @@ function app_spec.tail(list, c, name, off, lim)
     if off < 0 or off >= e then return nil end
     return app_spec.add(list, c, name, app_spec.hex(c, off, e - off), off, e - off, e, true)
 end
-function app_spec.unparsed() return T("未解析数据", "Unparsed Data") end
-function app_spec.extra_name() return T("多余字节", "Extra Bytes") end
+function app_spec.unparsed() return TA("未解析数据", "Unparsed Data") end
+function app_spec.extra_name() return TA("多余字节", "Extra Bytes") end
 function app_spec.extra(list, c, expect)
     local i = app_spec.tail(list, c, app_spec.extra_name(), expect)
     if i then
@@ -1583,9 +1585,9 @@ end
 function app_spec.ver_hlen(out, c)
     local A = app_spec
     local ver, hlen = A.bits(c, 0, 0, 6), A.bits(c, 0, 6, 6)
-    local iv = A.add(out, c, T("协议版本号 [6b]", "Protocol Version [6b]"), A.num(ver), 0, 1)
+    local iv = A.add(out, c, TA("协议版本号 [6b]", "Protocol Version [6b]"), A.num(ver), 0, 1)
     if ver ~= 1 then A.err(out, iv, A.req("1")) end
-    local ih = A.add(out, c, T("报文头长度 [6b]", "Header Length [6b]"), A.num(hlen), 0, 2)
+    local ih = A.add(out, c, TA("报文头长度 [6b]", "Header Length [6b]"), A.num(hlen), 0, 2)
     return hlen, ih
 end
 -- 返回 -1 整体回退 / 0 报文头长度与表不符(已标红)/ 1 正常
@@ -1619,7 +1621,7 @@ function app_spec.head_var(out, c, vars)
 end
 function app_spec.dir_bad(out, c, value, why, off)
     local A = app_spec
-    local i = A.add(out, c, T("传输方向", "Transfer Direction"), value, -1, 0)
+    local i = A.add(out, c, TA("传输方向", "Transfer Direction"), value, -1, 0)
     A.err(out, i, why)
     A.tail(out, c, A.unparsed(), off)
     return true
@@ -1661,7 +1663,7 @@ function app_spec.fwd(kids, out, ip, c, proto, off, e)
     local MF = A.mf
     if not MF then
         if not declared then return end
-        local i = A.add(kids, c, T("转发帧解析", "Forwarded Frame Decoding"), "", off, e - off, e)
+        local i = A.add(kids, c, TA("转发帧解析", "Forwarded Frame Decoding"), "", off, e - off, e)
         A.err(kids, i, string.format(T("公共模块 hplc_meter_frame.lua 未加载，仅显示原始数据（%s）",
             "Shared Module hplc_meter_frame.lua Not Loaded, Showing Raw Data Only (%s)"), tostring(A.mf_err)))
         return
@@ -1707,39 +1709,39 @@ function app_spec.meter_read(out, c, bid, tei_dir)
     local dlen, proto = A.bits(c, 2, 4, 12), A.bits(c, 2, 0, 4)
     local retry = { [0] = T("不重试", "No Retry"), [1] = T("重试", "Retry") }
     if dir == 0 then
-        local a = A.add(out, c, T("未应答重试标志 [1b]", "No-Response Retry Flag [1b]"), A.enum(A.bits(c, 1, 4, 1), retry), 1, 1)
-        local d = A.add(out, c, T("否认重试标志 [1b]", "Deny Retry Flag [1b]"), A.enum(A.bits(c, 1, 5, 1), retry), 1, 1)
-        local m = A.add(out, c, T("最大重试次数 [2b]", "Max Retry Count [2b]"), A.num(A.bits(c, 1, 6, 2)), 1, 1)
+        local a = A.add(out, c, TA("未应答重试标志 [1b]", "No-Response Retry Flag [1b]"), A.enum(A.bits(c, 1, 4, 1), retry), 1, 1)
+        local d = A.add(out, c, TA("否认重试标志 [1b]", "Deny Retry Flag [1b]"), A.enum(A.bits(c, 1, 5, 1), retry), 1, 1)
+        local m = A.add(out, c, TA("最大重试次数 [2b]", "Max Retry Count [2b]"), A.num(A.bits(c, 1, 6, 2)), 1, 1)
         if not concurrent then
             if A.bits(c, 1, 4, 1) ~= 0 then A.err(out, a, A.req("0")) end
             if A.bits(c, 1, 5, 1) ~= 0 then A.err(out, d, A.req("0")) end
             if A.bits(c, 1, 6, 2) ~= 0 then A.err(out, m, A.req("0")) end
         end
     else
-        local i = A.add(out, c, T("应答状态 [4b]", "Response Status [4b]"), A.num(A.bits(c, 1, 4, 4)), 1, 1)
+        local i = A.add(out, c, TA("应答状态 [4b]", "Response Status [4b]"), A.num(A.bits(c, 1, 4, 4)), 1, 1)
         if A.bits(c, 1, 4, 4) ~= 0 then A.err(out, i, A.req("0")) end
     end
-    local ip = A.add(out, c, T("转发数据的规约类型 [4b]", "Forward Data Protocol Type [4b]"), A.proto(proto), 2, 1)
-    local il = A.add(out, c, T("转发数据长度 [12b]", "Forward Data Length [12b]"), A.num(dlen), 2, 2)
-    A.add(out, c, T("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 4, 0, 16)), 4, 2)
+    local ip = A.add(out, c, TA("转发数据的规约类型 [4b]", "Forward Data Protocol Type [4b]"), A.proto(proto), 2, 1)
+    local il = A.add(out, c, TA("转发数据长度 [12b]", "Forward Data Length [12b]"), A.num(dlen), 2, 2)
+    A.add(out, c, TA("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 4, 0, 16)), 4, 2)
     if dir == 0 then
-        A.add(out, c, T("设备超时时间", "Device Timeout"),
+        A.add(out, c, TA("设备超时时间", "Device Timeout"),
             A.num(A.u8(c, 6)) .. T(" (STA 单位 100ms，采集器单位 200ms)", " (STA unit 100ms, collector unit 200ms)"), 6, 1)
         if concurrent then
-            A.add(out, c, T("报文间间隔 [10ms]", "Inter-Message Interval [10ms]"), A.num(A.u8(c, 7)), 7, 1)
+            A.add(out, c, TA("报文间间隔 [10ms]", "Inter-Message Interval [10ms]"), A.num(A.u8(c, 7)), 7, 1)
         else
-            A.add(out, c, T("方向位 [1b]", "Direction Bit [1b]"), A.enum(0, { [0] = T("下行", "Downlink") }), 7, 1)
+            A.add(out, c, TA("方向位 [1b]", "Direction Bit [1b]"), A.enum(0, { [0] = T("下行", "Downlink") }), 7, 1)
             A.rsv(out, c, 7, 1, 7)
         end
     elseif concurrent then
-        A.add(out, c, T("报文应答状态 [16b]", "Message Response Status [16b]"), A.hexnum(A.bits(c, 6, 0, 16), 4), 6, 2)
+        A.add(out, c, TA("报文应答状态 [16b]", "Message Response Status [16b]"), A.hexnum(A.bits(c, 6, 0, 16), 4), 6, 2)
     else
         A.rsv(out, c, 6, 0, 8)
-        A.add(out, c, T("方向位 [1b]", "Direction Bit [1b]"), A.enum(1, { [1] = T("上行", "Uplink") }), 7, 1)
+        A.add(out, c, TA("方向位 [1b]", "Direction Bit [1b]"), A.enum(1, { [1] = T("上行", "Uplink") }), 7, 1)
         A.rsv(out, c, 7, 1, 7)
     end
     if h == 0 then A.tail(out, c, A.unparsed(), 8); return true end
-    A.body(out, c, il, ip, proto, T("转发数据", "Forward Data"), 8, dlen)
+    A.body(out, c, il, ip, proto, TA("转发数据", "Forward Data"), 8, dlen)
     return true
 end
 
@@ -1751,9 +1753,9 @@ function app_spec.time_sync(out, c)
     local dlen = A.bits(c, 2, 4, 12)
     A.rsv(out, c, 1, 4, 4)
     A.rsv(out, c, 2, 0, 4)
-    local il = A.add(out, c, T("数据长度 [12b]", "Data Length [12b]"), A.num(dlen), 2, 2)
+    local il = A.add(out, c, TA("数据长度 [12b]", "Data Length [12b]"), A.num(dlen), 2, 2)
     if h == 0 then A.tail(out, c, A.unparsed(), 4); return true end
-    A.body(out, c, il, nil, 0, T("数据(DATA)", "Data (DATA)"), 4, dlen)
+    A.body(out, c, il, nil, 0, TA("数据(DATA)", "Data (DATA)"), 4, dlen)
     return true
 end
 
@@ -1764,10 +1766,10 @@ function app_spec.comm_test(out, c)
     if h < 0 then return false end
     local dlen, proto = A.bits(c, 2, 4, 12), A.bits(c, 2, 0, 4)
     A.rsv(out, c, 1, 4, 4)
-    local ip = A.add(out, c, T("转发数据的规约类型 [4b]", "Forward Data Protocol Type [4b]"), A.proto(proto), 2, 1)
-    local il = A.add(out, c, T("转发数据长度 [12b]", "Forward Data Length [12b]"), A.num(dlen), 2, 2)
+    local ip = A.add(out, c, TA("转发数据的规约类型 [4b]", "Forward Data Protocol Type [4b]"), A.proto(proto), 2, 1)
+    local il = A.add(out, c, TA("转发数据长度 [12b]", "Forward Data Length [12b]"), A.num(dlen), 2, 2)
     if h == 0 then A.tail(out, c, A.unparsed(), 4); return true end
-    A.body(out, c, il, ip, proto, T("转发数据", "Forward Data"), 4, dlen)
+    A.body(out, c, il, ip, proto, TA("转发数据", "Forward Data"), 4, dlen)
     return true
 end
 
@@ -1777,9 +1779,9 @@ function app_spec.event(out, c)
     local h = A.head(out, c, 12)
     if h < 0 then return false end
     local dir, func, dlen = A.bits(c, 1, 4, 1), A.bits(c, 1, 6, 6), A.bits(c, 2, 4, 12)
-    A.add(out, c, T("方向位 [1b]", "Direction Bit [1b]"),
+    A.add(out, c, TA("方向位 [1b]", "Direction Bit [1b]"),
         A.enum(dir, { [0] = T("下行", "Downlink"), [1] = T("上行", "Uplink") }), 1, 1)
-    A.add(out, c, T("启动位 [1b]", "Start Bit [1b]"),
+    A.add(out, c, TA("启动位 [1b]", "Start Bit [1b]"),
         A.enum(A.bits(c, 1, 5, 1), { [0] = T("来自从动站", "From Responder"), [1] = T("来自启动站", "From Initiator") }), 1, 1)
     local fv
     if dir == 0 then
@@ -1792,29 +1794,29 @@ function app_spec.event(out, c)
             [2] = T("STA 主动上报事件给 CCO(模块触发)", "STA Reports Event to CCO (Module Triggered)"),
             [3] = T("STA 主动上报事件给 CCO(采集器触发)", "STA Reports Event to CCO (Collector Triggered)") })
     end
-    local ifn = A.add(out, c, T("功能码 [6b]", "Function Code [6b]"), fv, 1, 2)
+    local ifn = A.add(out, c, TA("功能码 [6b]", "Function Code [6b]"), fv, 1, 2)
     local func_ok = func >= 1 and func <= ((dir == 1) and 3 or 4)
     if not func_ok then A.err(out, ifn, A.req((dir == 1) and "1-3" or "1-4")) end
-    local il = A.add(out, c, T("转发数据长度 [12b]", "Forward Data Length [12b]"), A.num(dlen), 2, 2)
-    A.add(out, c, T("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 4, 0, 16)), 4, 2)
-    A.add(out, c, T("电能表地址", "Meter MAC Address"), A.mac(c, 6), 6, 6)
+    local il = A.add(out, c, TA("转发数据长度 [12b]", "Forward Data Length [12b]"), A.num(dlen), 2, 2)
+    A.add(out, c, TA("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 4, 0, 16)), 4, 2)
+    A.add(out, c, TA("电能表地址", "Meter MAC Address"), A.mac(c, 6), 6, 6)
     if h == 0 then A.tail(out, c, A.unparsed(), 12); return true end
     local avail = c.n - 12
     if dlen ~= avail then A.err(out, il, A.dlen_why(dlen, avail)) end
-    if dlen > avail then A.tail(out, c, T("数据(DATA)", "Data (DATA)"), 12); return true end
+    if dlen > avail then A.tail(out, c, TA("数据(DATA)", "Data (DATA)"), 12); return true end
     local lim = 12 + dlen
     local typ = (dlen >= 1) and A.u8(c, 12) or 0
     if dlen == 0 then
         -- 无数据域
     elseif not func_ok then
-        A.tail(out, c, T("数据(DATA)", "Data (DATA)"), 12, lim)
+        A.tail(out, c, TA("数据(DATA)", "Data (DATA)"), 12, lim)
     elseif dir == 1 and func == 1 then
-        A.tail(out, c, T("电能表事件数据", "Meter Event Data"), 12, lim)
+        A.tail(out, c, TA("电能表事件数据", "Meter Event Data"), 12, lim)
     elseif dir == 0 or typ < 1 or typ > 5 then
-        A.tail(out, c, T("数据(DATA)", "Data (DATA)"), 12, lim)
+        A.tail(out, c, TA("数据(DATA)", "Data (DATA)"), 12, lim)
     else
         local g = {}
-        local it = A.add(g, c, T("STA上报事件类型", "STA Event Type"), A.enum(typ, {
+        local it = A.add(g, c, TA("STA上报事件类型", "STA Event Type"), A.enum(typ, {
             [1] = T("停电事件(位图)", "Power-Off Event (Bitmap)"), [2] = T("上电事件(位图)", "Power-On Event (Bitmap)"),
             [3] = T("停电事件(地址)", "Power-Off Event (Address)"), [4] = T("上电事件(地址)", "Power-On Event (Address)"),
             [5] = T("温度越限事件", "Over-Temperature Event") }), 12, 1, lim)
@@ -1825,9 +1827,9 @@ function app_spec.event(out, c)
                 A.tail(g, c, A.unparsed(), 13, lim)
             else
                 local start = A.bits(c, 13, 0, 16)
-                A.add(g, c, T("发生事件站点起始TEI", "Event Start TEI"), A.num(start), 13, 2, lim)
+                A.add(g, c, TA("发生事件站点起始TEI", "Event Start TEI"), A.num(start), 13, 2, lim)
                 if dlen > 3 then
-                    local ib = A.addv(g, c, T("发生事件的节点位图", "Event Node Bitmap"), A.hex(c, 15, dlen - 3), 15, dlen - 3, lim)
+                    local ib = A.addv(g, c, TA("发生事件的节点位图", "Event Node Bitmap"), A.hex(c, 15, dlen - 3), 15, dlen - 3, lim)
                     local bm = {}
                     for i = 0, (dlen - 3) * 8 - 1 do
                         if A.bits(c, 15 + math.floor(i / 8), i % 8, 1) == 1 then
@@ -1845,7 +1847,7 @@ function app_spec.event(out, c)
                 A.tail(g, c, A.unparsed(), 13, lim)
             else
                 local cnt = A.bits(c, 13, 0, 16)
-                local ic = A.add(g, c, T("发生事件的电表个数", "Event Meter Count"), A.num(cnt), 13, 2, lim)
+                local ic = A.add(g, c, TA("发生事件的电表个数", "Event Meter Count"), A.num(cnt), 13, 2, lim)
                 if dlen ~= 3 + 7 * cnt then
                     A.err(g, ic, A.fmt("电表个数 %d 与数据长度 %d 不符(HDC2.0-4.3 表13 应为 3+7×个数)",
                         "Meter Count %d Does Not Match Data Length %d (HDC2.0-4.3 Table 13: 3+7×Count)", cnt, dlen))
@@ -1853,10 +1855,10 @@ function app_spec.event(out, c)
                 else
                     for i = 0, cnt - 1 do
                         local off = 15 + 7 * i
-                        local m = A.grp(g, string.format(T("电表[%d]", "Meter[%d]"), i + 1) .. " [7B]")
+                        local m = A.grp(g, string.format(TA("电表[%d]", "Meter[%d]"), i + 1) .. " [7B]")
                         local mk = {}
-                        A.add(mk, c, T("电表地址", "Meter Address"), A.mac(c, off), off, 6, lim)
-                        A.add(mk, c, T("带电状态", "Power State"),
+                        A.add(mk, c, TA("电表地址", "Meter Address"), A.mac(c, off), off, 6, lim)
+                        A.add(mk, c, TA("带电状态", "Power State"),
                             A.enum(A.u8(c, off + 6), { [0] = T("停电", "Power Off"), [1] = T("未停电", "Powered") }), off + 6, 1, lim)
                         g[m].kids = mk
                     end
@@ -1870,20 +1872,20 @@ function app_spec.event(out, c)
             if dlen < 9 then
                 A.tail(g, c, A.unparsed(), 13, lim)
             else
-                A.add(g, c, T("发生事件站点地址", "Event Station Address"), A.mac(c, 13), 13, 6, lim)
+                A.add(g, c, TA("发生事件站点地址", "Event Station Address"), A.mac(c, 13), 13, 6, lim)
                 local t = A.bcd16(c, 19)
                 if t < 0 then
-                    local iT = A.add(g, c, T("上报温度", "Reported Temperature"), A.hex(c, 19, 2), 19, 2, lim)
+                    local iT = A.add(g, c, TA("上报温度", "Reported Temperature"), A.hex(c, 19, 2), 19, 2, lim)
                     A.err(g, iT, T("上报温度 BCD 编码非法", "Invalid BCD in Reported Temperature"))
                 else
-                    A.add(g, c, T("上报温度", "Reported Temperature"),
+                    A.add(g, c, TA("上报温度", "Reported Temperature"),
                         string.format("%d.%d ℃", math.floor(t / 10), t % 10), 19, 2, lim)
                 end
                 A.tail(g, c, A.extra_name(), 21, lim)
             end
         end
         -- 事件数据为纯分组(无字节映射),名后标注数据域实际字节数(C++ 同)。
-        local ig = A.grp(out, T("事件数据", "Event Data") .. string.format(" [%dB]", dlen))
+        local ig = A.grp(out, TA("事件数据", "Event Data") .. string.format(" [%dB]", dlen))
         out[ig].kids = g
     end
     if dlen < avail then A.tail(out, c, A.extra_name(), lim) end
@@ -1897,42 +1899,42 @@ function app_spec.reg_query(out, c)
     if h <= 0 then return h == 0 end
     local up = (hlen == 36)
     if not up then
-        A.add(out, c, T("强制应答标志 [1b]", "Forced Response Flag [1b]"), A.enum(A.bits(c, 1, 4, 1),
+        A.add(out, c, TA("强制应答标志 [1b]", "Forced Response Flag [1b]"), A.enum(A.bits(c, 1, 4, 1),
             { [0] = T("STA 正在搜表不应答，搜表完成应答", "No Reply While STA Searching Meters, Reply When Done"),
               [1] = T("强制应答", "Forced Response") }), 1, 1)
     else
-        A.add(out, c, T("状态字段 [1b]", "Status Field [1b]"), A.enum(A.bits(c, 1, 4, 1),
+        A.add(out, c, TA("状态字段 [1b]", "Status Field [1b]"), A.enum(A.bits(c, 1, 4, 1),
             { [0] = T("STA 搜表完成", "STA Meter Search Done"), [1] = T("STA 正在搜表", "STA Searching Meters") }), 1, 1)
     end
-    local ipar = A.add(out, c, T("从节点注册参数 [3b]", "Slave Registration Parameter [3b]"), A.num(A.bits(c, 1, 5, 3)), 1, 1)
+    local ipar = A.add(out, c, TA("从节点注册参数 [3b]", "Slave Registration Parameter [3b]"), A.num(A.bits(c, 1, 5, 3)), 1, 1)
     if A.bits(c, 1, 5, 3) ~= 0 then A.err(out, ipar, A.req("0")) end
     if not up then
         A.rsv(out, c, 2, 0, 16)
-        A.add(out, c, T("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 4, 0, 32)), 4, 4)
-        A.add(out, c, T("源MAC地址", "Source MAC Address"), A.mac(c, 8), 8, 6)
-        A.add(out, c, T("目的MAC地址", "Destination MAC Address"), A.mac(c, 14), 14, 6)
+        A.add(out, c, TA("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 4, 0, 32)), 4, 4)
+        A.add(out, c, TA("源MAC地址", "Source MAC Address"), A.mac(c, 8), 8, 6)
+        A.add(out, c, TA("目的MAC地址", "Destination MAC Address"), A.mac(c, 14), 14, 6)
         A.extra(out, c, 20)
         return true
     end
     local cnt = A.u8(c, 2)
-    local ic = A.add(out, c, T("电能表数量", "Meter Count"), A.num(cnt), 2, 1)
-    A.add(out, c, T("产品类型", "Product Type"), A.enum(A.u8(c, 3), { [0] = T("电能表", "Electricity Meter"),
+    local ic = A.add(out, c, TA("电能表数量", "Meter Count"), A.num(cnt), 2, 1)
+    A.add(out, c, TA("产品类型", "Product Type"), A.enum(A.u8(c, 3), { [0] = T("电能表", "Electricity Meter"),
         [1] = T("I型采集器", "Type I Data Collector"), [2] = T("II型采集器", "Type II Data Collector") }), 3, 1)
-    A.add(out, c, T("设备地址", "Device Address"), A.mac(c, 4), 4, 6)
-    A.add(out, c, T("设备ID", "Device ID"), A.mac(c, 10), 10, 6)
-    A.add(out, c, T("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 16, 0, 32)), 16, 4)
+    A.add(out, c, TA("设备地址", "Device Address"), A.mac(c, 4), 4, 6)
+    A.add(out, c, TA("设备ID", "Device ID"), A.mac(c, 10), 10, 6)
+    A.add(out, c, TA("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 16, 0, 32)), 16, 4)
     A.rsv(out, c, 20, 0, 32)
-    A.add(out, c, T("源MAC地址", "Source MAC Address"), A.mac(c, 24), 24, 6)
-    A.add(out, c, T("目的MAC地址", "Destination MAC Address"), A.mac(c, 30), 30, 6)
-    if not A.count(out, c, ic, cnt, 36, 8 * cnt, T("电能表列表", "Meter List")) then return true end
+    A.add(out, c, TA("源MAC地址", "Source MAC Address"), A.mac(c, 24), 24, 6)
+    A.add(out, c, TA("目的MAC地址", "Destination MAC Address"), A.mac(c, 30), 30, 6)
+    if not A.count(out, c, ic, cnt, 36, 8 * cnt, TA("电能表列表", "Meter List")) then return true end
     for i = 0, cnt - 1 do
         local off = 36 + 8 * i
-        local m = A.grp(out, string.format(T("电能表[%d]", "Meter[%d]"), i + 1))
+        local m = A.grp(out, string.format(TA("电能表[%d]", "Meter[%d]"), i + 1))
         local mk = {}
-        A.add(mk, c, T("电能表地址", "Meter MAC Address"), A.mac(c, off), off, 6)
+        A.add(mk, c, TA("电能表地址", "Meter MAC Address"), A.mac(c, off), off, 6)
         -- 规约类型按表3 取值名称显示(与 C++ 同口径);模块类型 HDC2.0 无取值表,保持原值
-        A.add(mk, c, T("规约类型", "Protocol Type"), A.proto(A.u8(c, off + 6)), off + 6, 1)
-        A.add(mk, c, T("模块类型 [4b]", "Module Type [4b]"), A.num(A.bits(c, off + 7, 0, 4)), off + 7, 1)
+        A.add(mk, c, TA("规约类型", "Protocol Type"), A.proto(A.u8(c, off + 6)), off + 6, 1)
+        A.add(mk, c, TA("模块类型 [4b]", "Module Type [4b]"), A.num(A.bits(c, off + 7, 0, 4)), off + 7, 1)
         A.rsv(mk, c, off + 7, 4, 4)
         out[m].kids = mk
     end
@@ -1946,23 +1948,23 @@ function app_spec.reg_start_stop(out, c, start)
     local h = A.head(out, c, 8)
     if h < 0 then return false end
     if start then
-        local f = A.add(out, c, T("强制应答标志 [1b]", "Forced Response Flag [1b]"), A.enum(A.bits(c, 1, 4, 1),
+        local f = A.add(out, c, TA("强制应答标志 [1b]", "Forced Response Flag [1b]"), A.enum(A.bits(c, 1, 4, 1),
             { [0] = T("非强制应答", "Not Forced"), [1] = T("强制应答", "Forced Response") }), 1, 1)
         if A.bits(c, 1, 4, 1) ~= 0 then A.err(out, f, A.req("0")) end
-        local p = A.add(out, c, T("从节点注册参数 [3b]", "Slave Registration Parameter [3b]"), A.num(A.bits(c, 1, 5, 3)), 1, 1)
+        local p = A.add(out, c, TA("从节点注册参数 [3b]", "Slave Registration Parameter [3b]"), A.num(A.bits(c, 1, 5, 3)), 1, 1)
         if A.bits(c, 1, 5, 3) ~= 1 then A.err(out, p, A.req("1")) end
     else
         A.rsv(out, c, 1, 4, 4)
     end
     A.rsv(out, c, 2, 0, 16)
-    A.add(out, c, T("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 4, 0, 32)), 4, 4)
+    A.add(out, c, TA("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 4, 0, 32)), 4, 4)
     if h == 0 then A.tail(out, c, A.unparsed(), 8) else A.extra(out, c, 8) end
     return true
 end
 
 -- 0x0030-0x0036 升级(表17-26)
 function app_spec.upg_id(out, c, off)
-    return app_spec.add(out, c, T("升级ID", "Upgrade ID"), app_spec.hexnum(app_spec.bits(c, off, 0, 32), 8), off, 4)
+    return app_spec.add(out, c, TA("升级ID", "Upgrade ID"), app_spec.hexnum(app_spec.bits(c, off, 0, 32), 8), off, 4)
 end
 function app_spec.upg_start(out, c)
     local A = app_spec
@@ -1972,7 +1974,7 @@ function app_spec.upg_start(out, c)
         A.rsv(out, c, 1, 4, 4)
         A.rsv(out, c, 2, 0, 8)
         local rc = A.u8(c, 3)
-        A.add(out, c, T("开始升级结果码", "Start Upgrade Result Code"),
+        A.add(out, c, TA("开始升级结果码", "Start Upgrade Result Code"),
             string.format("%d - %s", rc, (rc == 0) and T("处理成功", "Succeeded") or T("处理失败", "Failed")), 3, 1)
         A.upg_id(out, c, 4)
         A.extra(out, c, 8)
@@ -1983,11 +1985,11 @@ function app_spec.upg_start(out, c)
     A.rsv(out, c, 2, 0, 16)
     local iid = A.upg_id(out, c, 4)
     if A.bits(c, 4, 0, 32) == 0 then A.err(out, iid, A.req(T("非 0", "Non-Zero"))) end
-    A.add(out, c, T("升级时间窗 [分钟]", "Upgrade Time Window [Min]"), A.num(A.bits(c, 8, 0, 16)), 8, 2)
-    local ib = A.add(out, c, T("升级块大小 [字节]", "Upgrade Block Size [Bytes]"), A.num(blk), 10, 2)
+    A.add(out, c, TA("升级时间窗 [分钟]", "Upgrade Time Window [Min]"), A.num(A.bits(c, 8, 0, 16)), 8, 2)
+    local ib = A.add(out, c, TA("升级块大小 [字节]", "Upgrade Block Size [Bytes]"), A.num(blk), 10, 2)
     if blk ~= 100 and blk ~= 200 and blk ~= 300 and blk ~= 400 then A.err(out, ib, A.req("100/200/300/400")) end
-    A.add(out, c, T("升级文件大小 [字节]", "Upgrade File Size [Bytes]"), A.num(A.bits(c, 12, 0, 32)), 12, 4)
-    A.add(out, c, T("文件CRC校验", "File CRC"), A.hexnum(A.bits(c, 16, 0, 32), 8), 16, 4)
+    A.add(out, c, TA("升级文件大小 [字节]", "Upgrade File Size [Bytes]"), A.num(A.bits(c, 12, 0, 32)), 12, 4)
+    A.add(out, c, TA("文件CRC校验", "File CRC"), A.hexnum(A.bits(c, 16, 0, 32), 8), 16, 4)
     A.extra(out, c, 20)
     return true
 end
@@ -2007,11 +2009,11 @@ function app_spec.upg_data(out, c)
     if h < 0 then return false end
     local sz = A.bits(c, 2, 0, 16)
     A.rsv(out, c, 1, 4, 4)
-    local il = A.add(out, c, T("数据块大小 [字节]", "Data Block Size [Bytes]"), A.num(sz), 2, 2)
+    local il = A.add(out, c, TA("数据块大小 [字节]", "Data Block Size [Bytes]"), A.num(sz), 2, 2)
     A.upg_id(out, c, 4)
-    A.add(out, c, T("数据块编号", "Data Block Number"), A.num(A.bits(c, 8, 0, 32)), 8, 4)
+    A.add(out, c, TA("数据块编号", "Data Block Number"), A.num(A.bits(c, 8, 0, 32)), 8, 4)
     if h == 0 then A.tail(out, c, A.unparsed(), 12); return true end
-    A.body(out, c, il, nil, 0, T("数据块", "Data Block"), 12, sz)
+    A.body(out, c, il, nil, 0, TA("数据块", "Data Block"), 12, sz)
     return true
 end
 -- 表20 下行 / 表24 上行(查询站点升级状态上行;表24 题名原文误作「开始升级上行报文数据字段说明」,按图29 上下文更正,
@@ -2024,23 +2026,23 @@ function app_spec.upg_status(out, c, tei_dir)
     local n = A.bits(c, 2, 0, 16)
     if tei_dir == 0 then
         A.rsv(out, c, 1, 4, 4)
-        A.add(out, c, T("连续查询的块数", "Queried Block Count"), (n == 0xFFFF)
+        A.add(out, c, TA("连续查询的块数", "Queried Block Count"), (n == 0xFFFF)
             and string.format("%d - %s", n, T("查询所有的块状态", "Query All Blocks")) or A.num(n), 2, 2)
-        A.add(out, c, T("起始块号", "Start Block Number"), A.num(A.bits(c, 4, 0, 32)), 4, 4)
+        A.add(out, c, TA("起始块号", "Start Block Number"), A.num(A.bits(c, 4, 0, 32)), 4, 4)
         A.upg_id(out, c, 8)
         if h == 0 then A.tail(out, c, A.unparsed(), 12) else A.extra(out, c, 12) end
         return true
     end
-    A.add(out, c, T("升级状态 [4b]", "Upgrade State [4b]"), A.enum(A.bits(c, 1, 4, 4), {
+    A.add(out, c, TA("升级状态 [4b]", "Upgrade State [4b]"), A.enum(A.bits(c, 1, 4, 4), {
         [0] = T("空闲态", "Idle"), [1] = T("接收进行态", "Receiving"), [2] = T("接收完成态", "Receive Complete"),
         [3] = T("升级进行态", "Upgrading"), [4] = T("试运行态", "Trial Run") }), 1, 1)
-    local ic = A.add(out, c, T("有效块数", "Valid Block Count"), A.num(n), 2, 2)
-    A.add(out, c, T("起始块号", "Start Block Number"), A.num(A.bits(c, 4, 0, 32)), 4, 4)
+    local ic = A.add(out, c, TA("有效块数", "Valid Block Count"), A.num(n), 2, 2)
+    A.add(out, c, TA("起始块号", "Start Block Number"), A.num(A.bits(c, 4, 0, 32)), 4, 4)
     A.upg_id(out, c, 8)
     if h == 0 then A.tail(out, c, A.unparsed(), 12); return true end
     local bm = math.floor((n + 7) / 8)
-    if not A.count(out, c, ic, n, 12, bm, T("位图", "Bitmap")) then return true end
-    if bm > 0 then A.addv(out, c, T("位图", "Bitmap"), A.hex(c, 12, bm), 12, bm) end
+    if not A.count(out, c, ic, n, 12, bm, TA("位图", "Bitmap")) then return true end
+    if bm > 0 then A.addv(out, c, TA("位图", "Bitmap"), A.hex(c, 12, bm), 12, bm) end
     A.tail(out, c, A.extra_name(), 12 + bm)
     return true
 end
@@ -2049,10 +2051,10 @@ function app_spec.upg_exec(out, c)
     local h = A.head(out, c, 12)
     if h < 0 then return false end
     A.rsv(out, c, 1, 4, 4)
-    A.add(out, c, T("等待复位时间 [秒]", "Reset Delay [s]"), A.num(A.bits(c, 2, 0, 16)), 2, 2)
+    A.add(out, c, TA("等待复位时间 [秒]", "Reset Delay [s]"), A.num(A.bits(c, 2, 0, 16)), 2, 2)
     A.upg_id(out, c, 4)
     local trial = A.bits(c, 8, 0, 32)
-    A.add(out, c, T("试运行时间 [秒]", "Trial Run Time [s]"), (trial == 0)
+    A.add(out, c, TA("试运行时间 [秒]", "Trial Run Time [s]"), (trial == 0)
         and ("0 - " .. T("不需要试运行", "No Trial Run")) or A.num(trial), 8, 4)
     if h == 0 then A.tail(out, c, A.unparsed(), 12) else A.extra(out, c, 12) end
     return true
@@ -2069,13 +2071,13 @@ function app_spec.upg_info(out, c)
     local n = A.u8(c, 3)
     if hlen == 4 then
         A.rsv(out, c, 1, 4, 12)
-        local ic = A.add(out, c, T("信息列表元素个数", "Info List Element Count"), A.num(n), 3, 1)
-        if not A.count(out, c, ic, n, 4, n, T("信息列表", "Info List")) then return true end
+        local ic = A.add(out, c, TA("信息列表元素个数", "Info List Element Count"), A.num(n), 3, 1)
+        if not A.count(out, c, ic, n, 4, n, TA("信息列表", "Info List")) then return true end
         if n > 0 then
-            local g = A.grp(out, T("信息列表", "Info List"))
+            local g = A.grp(out, TA("信息列表", "Info List"))
             local k = {}
             for i = 0, n - 1 do
-                A.add(k, c, string.format(T("元素ID[%d]", "Element ID[%d]"), i + 1), A.info_id(A.u8(c, 4 + i)), 4 + i, 1)
+                A.add(k, c, string.format(TA("元素ID[%d]", "Element ID[%d]"), i + 1), A.info_id(A.u8(c, 4 + i)), 4 + i, 1)
             end
             out[g].kids = k
         end
@@ -2084,7 +2086,7 @@ function app_spec.upg_info(out, c)
     end
     A.rsv(out, c, 1, 4, 4)
     A.rsv(out, c, 2, 0, 8)
-    local ic = A.add(out, c, T("信息数据列表元素个数", "Info Data List Element Count"), A.num(n), 3, 1)
+    local ic = A.add(out, c, TA("信息数据列表元素个数", "Info Data List Element Count"), A.num(n), 3, 1)
     A.upg_id(out, c, 4)
     local oob = function(i, need)
         return A.fmt("信息元素[%d]越界：需要 %d 字节，实际 %d 字节", "Info Element[%d] Out of Range: Needs %d Bytes, Got %d", i, need, c.n)
@@ -2097,10 +2099,10 @@ function app_spec.upg_info(out, c)
             return true
         end
         local id, len = A.u8(c, off), A.u8(c, off + 1)
-        local g = A.grp(out, string.format(T("信息元素[%d]", "Info Element[%d]"), i))
+        local g = A.grp(out, string.format(TA("信息元素[%d]", "Info Element[%d]"), i))
         local k = {}
-        A.add(k, c, T("元素ID", "Element ID"), A.info_id(id), off, 1)
-        local il = A.add(k, c, T("元素数据长度", "Element Data Length"), A.num(len), off + 1, 1)
+        A.add(k, c, TA("元素ID", "Element ID"), A.info_id(id), off, 1)
+        local il = A.add(k, c, TA("元素数据长度", "Element Data Length"), A.num(len), off + 1, 1)
         local d = off + 2
         if d + len > c.n then
             A.err(k, il, oob(i, d + len))
@@ -2142,7 +2144,7 @@ function app_spec.upg_info(out, c)
             v = A.hex(c, d, len)   -- 保留元素:原文
         end
         if len > 0 then
-            local iv = A.addv(k, c, T("元素数据", "Element Data"), v, d, len)
+            local iv = A.addv(k, c, TA("元素数据", "Element Data"), v, d, len)
             if bad_ver then A.err(k, iv, T("版本信息 BCD 编码非法", "Invalid BCD in Version Info")) end
         end
         out[g].kids = k
@@ -2161,9 +2163,9 @@ function app_spec.ctrl_cco(out, c)
     local A = app_spec
     if c.n < 3 then return A.short(c, 3) end
     local len = A.bits(c, 1, 0, 16)
-    A.add(out, c, T("协议类型", "Protocol Type"), A.enum(A.u8(c, 0), { [0] = T("Q/GDW 10376.2—2019 协议", "Q/GDW 10376.2—2019 Protocol") }), 0, 1)
-    local il = A.add(out, c, T("报文长度", "Message Length"), A.num(len), 1, 2)
-    A.body(out, c, il, nil, 0, T("报文内容", "Message Content"), 3, len)
+    A.add(out, c, TA("协议类型", "Protocol Type"), A.enum(A.u8(c, 0), { [0] = T("Q/GDW 10376.2—2019 协议", "Q/GDW 10376.2—2019 Protocol") }), 0, 1)
+    local il = A.add(out, c, TA("报文长度", "Message Length"), A.num(len), 1, 2)
+    A.body(out, c, il, nil, 0, TA("报文内容", "Message Content"), 3, len)
     return true
 end
 -- 0x0041 抄控器数据透传串口转发(表40,报文头 12B;协议类型仅 0 = 透明传输,报文内容自动识别)
@@ -2171,16 +2173,16 @@ function app_spec.ctrl_serial(out, c)
     local A = app_spec
     if c.n < 12 then return A.short(c, 12) end
     local len = A.bits(c, 10, 0, 16)
-    local ip = A.add(out, c, T("协议类型", "Protocol Type"), A.enum(A.u8(c, 0), { [0] = T("透明传输", "Transparent Transmission") }), 0, 1)
-    A.add(out, c, T("启动标志 [1b]", "Start Flag [1b]"), A.enum(A.bits(c, 1, 0, 1),
+    local ip = A.add(out, c, TA("协议类型", "Protocol Type"), A.enum(A.u8(c, 0), { [0] = T("透明传输", "Transparent Transmission") }), 0, 1)
+    A.add(out, c, TA("启动标志 [1b]", "Start Flag [1b]"), A.enum(A.bits(c, 1, 0, 1),
         { [0] = T("无需转发到串口", "No Serial Forwarding"), [1] = T("需要转发到串口", "Forward to Serial Port") }), 1, 1)
     A.rsv(out, c, 1, 1, 7)
     local baud = A.bits(c, 2, 0, 32)
-    A.add(out, c, T("串口波特率", "Serial Baud Rate"), (baud == 0) and ("0 - " .. T("默认波特率", "Default Baud Rate")) or A.num(baud), 2, 4)
+    A.add(out, c, TA("串口波特率", "Serial Baud Rate"), (baud == 0) and ("0 - " .. T("默认波特率", "Default Baud Rate")) or A.num(baud), 2, 4)
     A.rsv(out, c, 6, 0, 32)
-    local il = A.add(out, c, T("报文长度", "Message Length"), A.num(len), 10, 2)
+    local il = A.add(out, c, TA("报文长度", "Message Length"), A.num(len), 10, 2)
     -- 报文内容自动识别 645/698/DLMS/Modbus(proto = -1;用户 2026-12-13 20:02 裁定)
-    A.body(out, c, il, ip, -1, T("报文内容", "Message Content"), 12, len)
+    A.body(out, c, il, ip, -1, TA("报文内容", "Message Content"), 12, len)
     return true
 end
 
@@ -2193,7 +2195,7 @@ end
 -- 其出线组标「非有效相线」,特征值 BCD 非法不标红(Ron 2026-12-14 裁定);0 ⇒ 三条出线都有效
 function app_spec.seq(out, c, off, feature, si, dlen, need_before, phase)
     local A = app_spec
-    local sname = string.format(T("台区特征信息序列%d", "Feature Sequence %d"), si)
+    local sname = string.format(TA("台区特征信息序列%d", "Feature Sequence %d"), si)
     if off + 4 > c.n then
         local i = A.addv(out, c, sname, A.hex(c, off, c.n - off), off, c.n - off)
         A.err(out, i, A.fmt("台区特征信息序列%d不足 4 字节", "Feature Sequence %d Shorter than 4 Bytes", si))
@@ -2203,9 +2205,9 @@ function app_spec.seq(out, c, off, feature, si, dlen, need_before, phase)
     local g = A.grp(out, sname)
     local k = {}
     A.rsv(k, c, off, 0, 8)
-    A.add(k, c, T("第一出线报告数量", "Line 1 Report Count"), A.num(A.u8(c, off + 1)), off + 1, 1)
-    A.add(k, c, T("第二出线报告数量", "Line 2 Report Count"), A.num(A.u8(c, off + 2)), off + 2, 1)
-    A.add(k, c, T("第三出线报告数量", "Line 3 Report Count"), A.num(A.u8(c, off + 3)), off + 3, 1)
+    A.add(k, c, TA("第一出线报告数量", "Line 1 Report Count"), A.num(A.u8(c, off + 1)), off + 1, 1)
+    A.add(k, c, TA("第二出线报告数量", "Line 2 Report Count"), A.num(A.u8(c, off + 2)), off + 2, 1)
+    A.add(k, c, TA("第三出线报告数量", "Line 3 Report Count"), A.num(A.u8(c, off + 3)), off + 3, 1)
     if off + 4 + 2 * cnt > c.n then
         A.err(out, g, A.notify_why(dlen, need_before + 4 + 2 * cnt))
         A.tail(k, c, A.unparsed(), off + 4)
@@ -2217,8 +2219,8 @@ function app_spec.seq(out, c, off, feature, si, dlen, need_before, phase)
         local lc = A.u8(c, off + 1 + line)
         if lc > 0 then
             local dirty = phase ~= 0 and phase ~= line + 1
-            local ln = string.format(T("第%d出线", "Line %d"), line + 1)
-            if dirty then ln = ln .. " (" .. T("非有效相线", "Not the Valid Phase Line") .. ")" end
+            local ln = string.format(TA("第%d出线", "Line %d"), line + 1)
+            if dirty then ln = ln .. " (" .. TA("非有效相线", "Not the Valid Phase Line") .. ")" end
             local lg = A.grp(k, ln)
             local lk = {}
             for i = 1, lc do
@@ -2253,19 +2255,19 @@ function app_spec.area(out, c)
     if h < 0 then return false end
     local feature, ctype = A.u8(c, 10), A.u8(c, 11)
     local dlen = c.n - 12
-    A.add(out, c, T("方向位 [1b]", "Direction Bit [1b]"),
+    A.add(out, c, TA("方向位 [1b]", "Direction Bit [1b]"),
         A.enum(A.bits(c, 1, 4, 1), { [0] = T("下行", "Downlink"), [1] = T("上行", "Uplink") }), 1, 1)
-    A.add(out, c, T("启动位 [1b]", "Start Bit [1b]"),
+    A.add(out, c, TA("启动位 [1b]", "Start Bit [1b]"),
         A.enum(A.bits(c, 1, 5, 1), { [0] = T("来自从动站", "From Responder"), [1] = T("来自启动站", "From Initiator") }), 1, 1)
     local phase = A.bits(c, 1, 6, 2)
-    A.add(out, c, T("采集相位 [2b]", "Collection Phase [2b]"), A.enum(phase, {
+    A.add(out, c, TA("采集相位 [2b]", "Collection Phase [2b]"), A.enum(phase, {
         [0] = T("默认相位", "Default Phase"), [1] = T("CCO 第一出线相位", "CCO Line 1 Phase"),
         [2] = T("CCO 第二出线相位", "CCO Line 2 Phase"), [3] = T("CCO 第三出线相位", "CCO Line 3 Phase") }), 1, 1)
-    A.add(out, c, T("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 2, 0, 16)), 2, 2)
-    A.add(out, c, T("MAC地址", "MAC Address"), A.mac(c, 4), 4, 6)
-    A.add(out, c, T("特征类型", "Feature Type"), A.enum(feature, { [1] = T("工频电压特征", "Mains Voltage Feature"),
+    A.add(out, c, TA("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 2, 0, 16)), 2, 2)
+    A.add(out, c, TA("MAC地址", "MAC Address"), A.mac(c, 4), 4, 6)
+    A.add(out, c, TA("特征类型", "Feature Type"), A.enum(feature, { [1] = T("工频电压特征", "Mains Voltage Feature"),
         [2] = T("工频频率特征", "Mains Frequency Feature"), [3] = T("工频周期特征", "Mains Period Feature") }), 10, 1)
-    local ict = A.add(out, c, T("采集类型", "Collection Type"), A.enum(ctype, {
+    local ict = A.add(out, c, TA("采集类型", "Collection Type"), A.enum(ctype, {
         [1] = T("台区特征采集启动", "Start Feature Collection"), [2] = T("台区特征信息收集", "Collect Feature Info"),
         [3] = T("台区特征信息告知", "Feature Info Notification"), [4] = T("台区判别结果查询", "Area Identification Query"),
         [5] = T("台区判别结果信息", "Area Identification Result") }), 11, 1)
@@ -2281,22 +2283,22 @@ function app_spec.area(out, c)
                     "Area Identification Result Data Is %d Bytes, HDC2.0-4.3 Table 35 Requires 10 Bytes", dlen))
             end
         end
-        if dlen < need then A.tail(out, c, T("数据(DATA)", "Data (DATA)"), 12); return true end
-        local g = A.grp(out, T("数据(DATA)", "Data (DATA)"))
+        if dlen < need then A.tail(out, c, TA("数据(DATA)", "Data (DATA)"), 12); return true end
+        local g = A.grp(out, TA("数据(DATA)", "Data (DATA)"))
         local k = {}
         if ctype == 1 then
-            A.add(k, c, T("起始NTB", "Start NTB"), A.num(A.bits(c, 12, 0, 32)), 12, 4)
-            A.add(k, c, T("采集周期 [秒]", "Collection Period [s]"), A.num(A.u8(c, 16)), 16, 1)
-            A.add(k, c, T("采集数量", "Collection Count"), A.num(A.u8(c, 17)), 17, 1)
-            A.add(k, c, T("采集序列号", "Collection Sequence Number"), A.num(A.u8(c, 18)), 18, 1)
+            A.add(k, c, TA("起始NTB", "Start NTB"), A.num(A.bits(c, 12, 0, 32)), 12, 4)
+            A.add(k, c, TA("采集周期 [秒]", "Collection Period [s]"), A.num(A.u8(c, 16)), 16, 1)
+            A.add(k, c, TA("采集数量", "Collection Count"), A.num(A.u8(c, 17)), 17, 1)
+            A.add(k, c, TA("采集序列号", "Collection Sequence Number"), A.num(A.u8(c, 18)), 18, 1)
             A.rsv(k, c, 19, 0, 8)
         else
             A.add(k, c, "TEI", A.num(A.bits(c, 12, 0, 16)), 12, 2)
-            A.add(k, c, T("台区判别过程结束标志", "Identification Finished Flag"), A.enum(A.u8(c, 14),
+            A.add(k, c, TA("台区判别过程结束标志", "Identification Finished Flag"), A.enum(A.u8(c, 14),
                 { [0] = T("识别进行中", "In Progress"), [1] = T("识别过程结束", "Finished") }), 14, 1)
-            A.add(k, c, T("台区识别结果", "Area Identification Result"), A.enum(A.u8(c, 15), {
+            A.add(k, c, TA("台区识别结果", "Area Identification Result"), A.enum(A.u8(c, 15), {
                 [0] = T("识别结果未知", "Unknown"), [1] = T("是本台区", "Same Area"), [2] = T("不是本台区", "Different Area") }), 15, 1)
-            A.add(k, c, T("正确隶属CCO地址", "Correct CCO Address"), A.mac(c, 16), 16, 6)
+            A.add(k, c, TA("正确隶属CCO地址", "Correct CCO Address"), A.mac(c, 16), 16, 6)
         end
         out[g].kids = k
         A.tail(out, c, A.extra_name(), 12 + need)
@@ -2313,23 +2315,23 @@ function app_spec.area(out, c)
         if dlen < 8 then
             A.err(out, ict, A.fmt("台区特征信息告知数据长度 %d 字节，不足 HDC2.0-4.3 表31 固定部分 8 字节",
                 "Feature Notification Data Is %d Bytes, Shorter than the Fixed Part of HDC2.0-4.3 Table 31 (8 Bytes)", dlen))
-            A.tail(out, c, T("数据(DATA)", "Data (DATA)"), 12)
+            A.tail(out, c, TA("数据(DATA)", "Data (DATA)"), 12)
             return true
         end
         local mode = A.bits(c, 12, 12, 2)
-        local g = A.grp(out, T("数据(DATA)", "Data (DATA)"))
+        local g = A.grp(out, TA("数据(DATA)", "Data (DATA)"))
         local k = {}
         A.add(k, c, "TEI [12b]", A.num(A.bits(c, 12, 0, 12)), 12, 2)
-        A.add(k, c, T("采集方式 [2b]", "Collection Mode [2b]"), A.enum(mode, { [1] = T("下降沿采集", "Falling Edge"),
+        A.add(k, c, TA("采集方式 [2b]", "Collection Mode [2b]"), A.enum(mode, { [1] = T("下降沿采集", "Falling Edge"),
             [2] = T("上升沿采集", "Rising Edge"), [3] = T("双沿采集", "Both Edges") }), 13, 1)
         A.rsv(k, c, 13, 6, 2)
-        A.add(k, c, T("采集序列号", "Collection Sequence Number"), A.num(A.u8(c, 14)), 14, 1)
+        A.add(k, c, TA("采集序列号", "Collection Sequence Number"), A.num(A.u8(c, 14)), 14, 1)
         -- 表31(HDC1.0-4.3 表57)「告知总数量 = 台区特征信息序列包含的数据个数」,按 Ron 2026-12-14 裁定:
         -- 采集相位 0 ⇒ 三条出线都有效,应等于该序列三条出线报告数量之和;1/2/3 ⇒ 仅该出线有效,应等于该出线报告数量。
         -- 双沿采集序列1、序列2 各自与告知总数量比对(不相加);不符 ⇒ 告知总数量标红写明采集相位与应有值;
         -- 序列头不足 4 字节(报告数量未知)不比对(与 C++ 同口径)
         local tot = A.u8(c, 15)
-        local itot = A.add(k, c, T("告知总数量", "Notified Total Count"), A.num(tot), 15, 1)
+        local itot = A.add(k, c, TA("告知总数量", "Notified Total Count"), A.num(tot), 15, 1)
         local function check_tot(so, si)
             if so + 4 > c.n then return end
             local want
@@ -2347,17 +2349,17 @@ function app_spec.area(out, c)
             end
         end
         check_tot(20, 1)
-        A.add(k, c, T("起始采集NTB1", "Start Collection NTB1"), A.num(A.bits(c, 16, 0, 32)), 16, 4)
+        A.add(k, c, TA("起始采集NTB1", "Start Collection NTB1"), A.num(A.bits(c, 16, 0, 32)), 16, 4)
         local p = A.seq(k, c, 20, feature, 1, dlen, 8, phase)
         if p >= 0 and feature == 3 and mode == 3 then
             if p + 4 > c.n then
                 -- 起始采集NTB2 不足 4 字节或完全缺失(序列1 恰好结束于载荷末尾):一律出该节点并标红
                 -- (缺失时 0 字节、无高亮,同 A.seq 对恰好缺失序列头的口径),序列2 随之缺失
-                local i = A.add(k, c, T("起始采集NTB2", "Start Collection NTB2"), A.hex(c, p, c.n - p), p, c.n - p)
+                local i = A.add(k, c, TA("起始采集NTB2", "Start Collection NTB2"), A.hex(c, p, c.n - p), p, c.n - p)
                 A.err(k, i, A.notify_why(dlen, p + 4 - 12))
                 p = -1
             else
-                A.add(k, c, T("起始采集NTB2", "Start Collection NTB2"), A.num(A.bits(c, p, 0, 32)), p, 4)
+                A.add(k, c, TA("起始采集NTB2", "Start Collection NTB2"), A.num(A.bits(c, p, 0, 32)), p, 4)
                 check_tot(p + 4, 2)
                 p = A.seq(k, c, p + 4, feature, 2, dlen, p + 4 - 12, phase)
             end
@@ -2369,7 +2371,7 @@ function app_spec.area(out, c)
         end
         return true
     end
-    A.tail(out, c, T("数据(DATA)", "Data (DATA)"), 12)
+    A.tail(out, c, TA("数据(DATA)", "Data (DATA)"), 12)
     return true
 end
 
@@ -2393,41 +2395,41 @@ function app_spec.query_id(out, c)
             hok = 0
         end
     end
-    A.add(out, c, T("方向位 [1b]", "Direction Bit [1b]"), A.enum(dir, { [0] = T("下行", "Downlink"), [1] = T("上行", "Uplink") }), 1, 1)
-    A.add(out, c, T("ID类型 [3b]", "ID Type [3b]"), A.enum(idt, {
+    A.add(out, c, TA("方向位 [1b]", "Direction Bit [1b]"), A.enum(dir, { [0] = T("下行", "Downlink"), [1] = T("上行", "Uplink") }), 1, 1)
+    A.add(out, c, TA("ID类型 [3b]", "ID Type [3b]"), A.enum(idt, {
         [0] = T("模块ID(同历史扩展协议兼容)", "Module ID (Legacy Extension Compatible)"),
         [1] = T("芯片ID", "Chip ID"), [2] = T("模块ID", "Module ID") }), 1, 1)
-    A.add(out, c, T("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 2, 0, 16)), 2, 2)
+    A.add(out, c, TA("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 2, 0, 16)), 2, 2)
     if dir == 0 or hok == 0 then
         if hok == 0 then A.tail(out, c, A.unparsed(), 4) else A.extra(out, c, 4) end
         return true
     end
     local n = A.u8(c, 4)
-    local inn = A.add(out, c, T("ID长度N", "ID Length N"), A.num(n), 4, 1)
+    local inn = A.add(out, c, TA("ID长度N", "ID Length N"), A.num(n), 4, 1)
     local want = (idt == 1) and 24 or (((idt == 0) or (idt == 2)) and 11 or -1)
     if want >= 0 and n ~= want then A.err(out, inn, A.req(A.num(want))) end
     local avail = c.n - 5
     if n + 1 > avail then
         A.err(out, inn, A.dlen_why(n, math.max(0, avail - 1)))
-        A.tail(out, c, T("ID信息", "ID Info"), 5)
+        A.tail(out, c, TA("ID信息", "ID Info"), 5)
         return true
     end
     if idt == 1 and n == 24 then
-        local g = A.addv(out, c, T("ID信息", "ID Info"), A.hex(c, 5, n), 5, n)
+        local g = A.addv(out, c, TA("ID信息", "ID Info"), A.hex(c, 5, n), 5, n)
         local k = {}
-        A.add(k, c, T("固定值(字节1-3)", "Fixed Value (Bytes 1-3)"), A.hex(c, 5, 3), 5, 3)
-        A.add(k, c, T("固定值(字节4-6，中国电力科学研究院)", "Fixed Value (Bytes 4-6, CEPRI)"), A.hex(c, 8, 3), 8, 3)
-        A.add(k, c, T("设备类型", "Device Type"), A.enum(A.u8(c, 11), { [1] = T("窄带载波通信单元", "Narrowband PLC Unit"),
+        A.add(k, c, TA("固定值(字节1-3)", "Fixed Value (Bytes 1-3)"), A.hex(c, 5, 3), 5, 3)
+        A.add(k, c, TA("固定值(字节4-6，中国电力科学研究院)", "Fixed Value (Bytes 4-6, CEPRI)"), A.hex(c, 8, 3), 8, 3)
+        A.add(k, c, TA("设备类型", "Device Type"), A.enum(A.u8(c, 11), { [1] = T("窄带载波通信单元", "Narrowband PLC Unit"),
             [2] = T("高速载波通信单元", "High-Speed PLC Unit"), [3] = T("双模通信单元", "Dual-Mode Communication Unit") }), 11, 1)
-        A.add(k, c, T("厂商代码", "Vendor Code"), A.hex(c, 12, 2), 12, 2)
-        A.add(k, c, T("芯片型号", "Chip Model"), A.hex(c, 14, 2), 14, 2)
-        A.add(k, c, T("设备序列号", "Device Serial Number"), A.hex(c, 16, 5), 16, 5)
-        A.add(k, c, T("校验码", "Check Code"), A.hex(c, 21, 8), 21, 8)
+        A.add(k, c, TA("厂商代码", "Vendor Code"), A.hex(c, 12, 2), 12, 2)
+        A.add(k, c, TA("芯片型号", "Chip Model"), A.hex(c, 14, 2), 14, 2)
+        A.add(k, c, TA("设备序列号", "Device Serial Number"), A.hex(c, 16, 5), 16, 5)
+        A.add(k, c, TA("校验码", "Check Code"), A.hex(c, 21, 8), 21, 8)
         out[g].kids = k
     elseif n > 0 then
-        A.addv(out, c, T("ID信息", "ID Info"), A.hex(c, 5, n), 5, n)
+        A.addv(out, c, TA("ID信息", "ID Info"), A.hex(c, 5, n), 5, n)
     end
-    A.add(out, c, T("设备类型", "Device Type"), A.enum(A.u8(c, 5 + n), {
+    A.add(out, c, TA("设备类型", "Device Type"), A.enum(A.u8(c, 5 + n), {
         [1] = T("抄控器", "Collector"), [2] = T("终端本地通信单元", "Terminal Local Communication Unit"),
         [3] = T("单相电表通信单元", "Single-Phase Meter Communication Unit"), [4] = T("中继器", "Repeater"),
         [5] = T("II型采集器", "Type II Data Collector"), [6] = T("I型采集器单元", "Type I Collector Unit"),
@@ -2444,11 +2446,11 @@ function app_spec.precise_time(out, c)
     local h = A.head(out, c, 8)
     if h < 0 then return false end
     local dlen = A.bits(c, 1, 4, 12)
-    local il = A.add(out, c, T("转发数据长度 [12b]", "Forward Data Length [12b]"), A.num(dlen), 1, 2)
-    A.add(out, c, T("报文序号 [8b]", "Message Sequence [8b]"), A.num(A.u8(c, 3)), 3, 1)
+    local il = A.add(out, c, TA("转发数据长度 [12b]", "Forward Data Length [12b]"), A.num(dlen), 1, 2)
+    A.add(out, c, TA("报文序号 [8b]", "Message Sequence [8b]"), A.num(A.u8(c, 3)), 3, 1)
     A.add(out, c, "NTB", A.num(A.bits(c, 4, 0, 32)), 4, 4)
     if h == 0 then A.tail(out, c, A.unparsed(), 8); return true end
-    A.body(out, c, il, nil, 0, T("数据(DATA)", "Data (DATA)"), 8, dlen)
+    A.body(out, c, il, nil, 0, TA("数据(DATA)", "Data (DATA)"), 8, dlen)
     return true
 end
 
@@ -2462,7 +2464,7 @@ function app_spec.temp_threshold(out, c)
     if h < 0 then return false end
     A.rsv(out, c, 1, 4, 4)
     if h == 0 then A.tail(out, c, A.unparsed(), 2); return true end
-    local name = T("报警门限值 [BCD XXX.X ℃]", "Alarm Threshold [BCD XXX.X ℃]")
+    local name = TA("报警门限值 [BCD XXX.X ℃]", "Alarm Threshold [BCD XXX.X ℃]")
     if c.n < 4 then
         local i = A.addv(out, c, name, A.hex(c, 2, c.n - 2), 2, c.n - 2)
         A.err(out, i, A.fmt("载荷长度 %d 字节，按规约应为 %d 字节", "Payload Is %d Bytes, Spec Requires %d Bytes", c.n, 4))
@@ -2527,7 +2529,7 @@ function app_spec.ia_g(list, name)
     return n
 end
 function app_spec.ia_trunc(list, need, got)
-    list[#list + 1] = { name = T("(消息截断)", "(Message truncated)"), kids = {},
+    list[#list + 1] = { name = TA("(消息截断)", "(Message truncated)"), kids = {},
         value = string.format(T("消息截断：期望至少 %d 字节，实际 %d 字节", "Message truncated: expected at least %d bytes, got %d"), need, got) }
 end
 -- 同层最后一个同名节点值后追加 note;找不到时追加同名节点(值为 note 去首尾空白)
@@ -2543,21 +2545,21 @@ function app_spec.ia_head(out, c)
     local A = app_spec
     if c.n < 2 then return -1 end
     local ver, hlen = A.bits(c, 0, 0, 6), A.bits(c, 0, 6, 6)
-    A.ia_f(out, T("协议版本号 [6b]", "Protocol Version [6b]"),
+    A.ia_f(out, TA("协议版本号 [6b]", "Protocol Version [6b]"),
         A.num(ver) .. (ver == 1 and "" or A.ia_anom_req("1")), 0, 1)
-    A.ia_f(out, T("报文头长度 [6b]", "Header Length [6b]"), A.num(hlen), 0, 2)
+    A.ia_f(out, TA("报文头长度 [6b]", "Header Length [6b]"), A.num(hlen), 0, 2)
     return hlen
 end
 function app_spec.ia_hlen_anom(out, hlen, expect)
     if hlen < 0 or hlen == expect then return end
-    app_spec.ia_note(out, T("报文头长度 [6b]", "Header Length [6b]"), app_spec.ia_anom_req(app_spec.num(expect)))
+    app_spec.ia_note(out, TA("报文头长度 [6b]", "Header Length [6b]"), app_spec.ia_anom_req(app_spec.num(expect)))
 end
 function app_spec.ia_ud(d) return d == 1 and T("上行", "Uplink") or T("下行", "Downlink") end
 function app_spec.ia_dir(out, c)
     local A = app_spec
     if c.n < 2 then return end
     local d = A.bits(c, 1, 4, 1)
-    A.ia_f(out, T("方向位 [1b]", "Direction Bit [1b]"), string.format("%d - %s", d, A.ia_ud(d)), 1, 1)
+    A.ia_f(out, TA("方向位 [1b]", "Direction Bit [1b]"), string.format("%d - %s", d, A.ia_ud(d)), 1, 1)
 end
 function app_spec.ia_kv(v, s) return string.format("%d - %s", v, s) end
 function app_spec.ia_rsv() return T("保留", "Reserved") end
@@ -2567,15 +2569,15 @@ function app_spec.ia_confirm_body(out, c)
     local A = app_spec
     A.ia_dir(out, c)
     local cf = A.bits(c, 1, 5, 1)
-    A.ia_f(out, T("确认位 [1b]", "Confirm Bit [1b]"), A.ia_kv(cf, cf == 1 and T("确认", "Confirmed") or T("否认", "Denied")), 1, 1)
+    A.ia_f(out, TA("确认位 [1b]", "Confirm Bit [1b]"), A.ia_kv(cf, cf == 1 and T("确认", "ACK") or T("否认", "NACK")), 1, 1)
     A.ia_f(out, A.ia_rsvf(2), A.num(A.bits(c, 1, 6, 2)), 1, 1)
-    A.ia_f(out, T("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 2, 0, 16)), 2, 2)
+    A.ia_f(out, TA("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 2, 0, 16)), 2, 2)
 end
 -- 0x0005 / 0x00E6 上行(方向位=1)按表16 确认报文;返回 true 表示已按上行处理
 function app_spec.ia_uplink_confirm(out, c)
     local A = app_spec
     if c.n < 2 or A.bits(c, 1, 4, 1) == 0 then return false end
-    A.ia_f(out, T("上行报文格式", "Uplink Format"), T("确认报文(表16)", "Confirm Message (Table 16)"))
+    A.ia_f(out, TA("上行报文格式", "Uplink Format"), T("确认报文(表16)", "Confirm Message (Table 16)"))
     if c.n < 4 then
         A.ia_head(out, c)
         A.ia_trunc(out, 4, c.n)
@@ -2627,13 +2629,13 @@ function app_spec.ia_crc16(out, c)
             end
         end
     end
-    A.ia_f(out, T("CRC16校验 [MODBUS]", "CRC16 Check [MODBUS]"),
+    A.ia_f(out, TA("CRC16校验 [MODBUS]", "CRC16 Check [MODBUS]"),
         string.format("0x%04x %s", stored, stored == calc and "OK" or "FAIL"), 10, 2)
 end
 -- 响应数据整体长度(byte12-13)+ 与实际不符内联标注
 function app_spec.ia_resp_len(out, c)
     local A = app_spec
-    local name = T("响应数据整体长度 [16b]", "Response Data Total Length [16b]")
+    local name = TA("响应数据整体长度 [16b]", "Response Data Total Length [16b]")
     local rl = A.u8(c, 12) + A.u8(c, 13) * 256
     A.ia_f(out, name, A.num(rl), 12, 2)
     if rl ~= c.n - 14 then
@@ -2644,15 +2646,15 @@ end
 function app_spec.ia_meter_b0(mg, c, off)
     local A = app_spec
     local b0 = A.u8(c, off)
-    A.ia_f(mg, T("协议类型 [4b]", "Protocol Type [4b]"), A.ia_p0(b0 % 16), off, 1)
+    A.ia_f(mg, TA("协议类型 [4b]", "Protocol Type [4b]"), A.ia_p0(b0 % 16), off, 1)
     local dt = math.floor(b0 / 16) % 2
-    A.ia_f(mg, T("设备类型 [1b]", "Device Type [1b]"), A.ia_kv(dt, dt == 1 and T("模块", "Module") or T("电表", "Meter")), off, 1)
+    A.ia_f(mg, TA("设备类型 [1b]", "Device Type [1b]"), A.ia_kv(dt, dt == 1 and T("模块", "Module") or T("电表", "Meter")), off, 1)
     A.ia_f(mg, A.ia_rsvf(3), A.num(math.floor(b0 / 32) % 8), off, 1)
-    A.ia_f(mg, T("电表MAC地址", "Meter MAC Address"), A.mac(c, off + 1), off + 1, 6)
+    A.ia_f(mg, TA("电表MAC地址", "Meter MAC Address"), A.mac(c, off + 1), off + 1, 6)
 end
 function app_spec.ia_compressed(out, c, comp)
     local A = app_spec
-    A.ia_fv(out, T("电表响应数据(压缩)", "Meter Response Data (Compressed)"),
+    A.ia_fv(out, TA("电表响应数据(压缩)", "Meter Response Data (Compressed)"),
         A.hex(c, 14, c.n - 14) .. " - " .. (comp == 1 and T("LZ4算法", "LZ4 Algorithm") or T("LZMA", "LZMA")), 14, c.n - 14)
 end
 
@@ -2667,12 +2669,12 @@ function app_spec.ia_0005(out, c)
     local proto, dlen = A.bits(c, 2, 0, 4), A.bits(c, 2, 4, 12)
     local ps = ({ [0] = T("透明传输", "Transparent Transmission"), [2] = T("DL/T 645—2007", "DL/T 645—2007"),
         [3] = T("DL/T 698.45", "DL/T 698.45") })[proto] or A.ia_rsv()
-    A.ia_f(out, T("转发数据的规约类型 [4b]", "Forward Data Protocol Type [4b]"), A.ia_kv(proto, ps), 2, 1)
-    local lname = T("转发数据长度 [12b]", "Forward Data Length [12b]")
+    A.ia_f(out, TA("转发数据的规约类型 [4b]", "Forward Data Protocol Type [4b]"), A.ia_kv(proto, ps), 2, 1)
+    local lname = TA("转发数据长度 [12b]", "Forward Data Length [12b]")
     A.ia_f(out, lname, A.num(dlen), 2, 2)
-    A.ia_f(out, T("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 4, 0, 16)), 4, 2)
+    A.ia_f(out, TA("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 4, 0, 16)), 4, 2)
     local avail = math.min(dlen, c.n - 6)
-    A.ia_fv(out, T("转发数据", "Forward Data"), A.hex(c, 6, avail), 6, avail)
+    A.ia_fv(out, TA("转发数据", "Forward Data"), A.hex(c, 6, avail), 6, avail)
     if dlen > avail then
         A.ia_trunc(out, 6 + dlen, c.n)
     elseif dlen < c.n - 6 then
@@ -2687,29 +2689,29 @@ function app_spec.ia_00e2(out, c)
     if c.n < 2 then return false end
     local hl = A.ia_head(out, c)
     if hl ~= 16 and hl ~= 15 then
-        A.ia_note(out, T("报文头长度 [6b]", "Header Length [6b]"), A.ia_anom_req("16/15"))
+        A.ia_note(out, TA("报文头长度 [6b]", "Header Length [6b]"), A.ia_anom_req("16/15"))
         return false
     end
     A.ia_f(out, A.ia_rsvf(4), A.num(A.bits(c, 1, 4, 4)), 1, 1)
-    local task_n, b13 = T("任务号", "Task Number"), 0
+    local task_n, b13 = TA("任务号", "Task Number"), 0
     if hl == 16 then
         if c.n < 16 then A.ia_trunc(out, 16, c.n); return true end
-        A.ia_f(out, T("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 2, 0, 32)), 2, 4)
-        local cfg = A.ia_g(out, T("任务配置信息", "Task Config Info")).kids
-        A.ia_f(cfg, T("目的MAC地址", "Destination MAC Address"), A.mac(c, 6), 6, 6)
+        A.ia_f(out, TA("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 2, 0, 32)), 2, 4)
+        local cfg = A.ia_g(out, TA("任务配置信息", "Task Config Info")).kids
+        A.ia_f(cfg, TA("目的MAC地址", "Destination MAC Address"), A.mac(c, 6), 6, 6)
         A.ia_f(cfg, task_n, A.ia_task(A.u8(c, 12)), 12, 1)
         b13 = A.u8(c, 13)
-        A.ia_f(cfg, T("启动/删除标志 [1b]", "Start/Delete Flag [1b]"),
+        A.ia_f(cfg, TA("启动/删除标志 [1b]", "Start/Delete Flag [1b]"),
             A.ia_kv(b13 % 2, b13 % 2 == 1 and T("启用", "Enabled") or T("删除", "Delete")), 13, 1)
-        A.ia_f(cfg, T("协议类型 [3b]", "Protocol Type [3b]"), A.ia_p2(math.floor(b13 / 2) % 8), 13, 1)
+        A.ia_f(cfg, TA("协议类型 [3b]", "Protocol Type [3b]"), A.ia_p2(math.floor(b13 / 2) % 8), 13, 1)
         local mt = math.floor(b13 / 16) % 4
         local ms = ({ [0] = T("单相表", "Single-Phase Meter"), [1] = T("三相表", "Three-Phase Meter"),
             [2] = T("其他表计", "Other Meter") })[mt] or A.ia_rsv()
-        A.ia_f(cfg, T("表类型 [2b]", "Meter Type [2b]"), A.ia_kv(mt, ms), 13, 1)
+        A.ia_f(cfg, TA("表类型 [2b]", "Meter Type [2b]"), A.ia_kv(mt, ms), 13, 1)
         A.ia_f(cfg, A.ia_rsvf(2), A.num(math.floor(b13 / 64) % 4), 13, 1)
-        A.ia_f(cfg, T("采集周期 [分钟]", "Collection Period [min]"), A.num(A.u8(c, 14)), 14, 1)
+        A.ia_f(cfg, TA("采集周期 [分钟]", "Collection Period [min]"), A.num(A.u8(c, 14)), 14, 1)
         local n = A.u8(c, 15)
-        local nn = T("数据项个数n", "Data Item Count n")
+        local nn = TA("数据项个数n", "Data Item Count n")
         A.ia_f(cfg, nn, A.num(n), 15, 1)
         if n > 16 then   -- 表42 注2:数据项个数 n 最大 16
             A.ia_note(cfg, nn, string.format(T(" (异常,规约最大 %s)", " (invalid, spec max %s)"), "16"))
@@ -2717,25 +2719,25 @@ function app_spec.ia_00e2(out, c)
         local np = math.min(n, 16)
         local off, i = 16, 0
         while i < np and off + 5 <= c.n do
-            local ig = A.ia_g(cfg, string.format(T("数据项[%d]", "Data Item [%d]"), i + 1)).kids
-            A.ia_f(ig, T("数据项标识", "Data Item ID"), A.hex(c, off, 4), off, 4)
-            A.ia_f(ig, T("数据项回复长度", "Data Item Reply Length"), A.num(A.u8(c, off + 4)), off + 4, 1)
+            local ig = A.ia_g(cfg, string.format(TA("数据项[%d]", "Data Item [%d]"), i + 1)).kids
+            A.ia_f(ig, TA("数据项标识", "Data Item ID"), A.hex(c, off, 4), off, 4)
+            A.ia_f(ig, TA("数据项回复长度", "Data Item Reply Length"), A.num(A.u8(c, off + 4)), off + 4, 1)
             off = off + 5
             i = i + 1
         end
         if i < np then A.ia_trunc(cfg, off + 5 * (np - i), c.n) end
     else
         if c.n < 15 then A.ia_trunc(out, 15, c.n); return true end
-        A.ia_f(out, T("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 2, 0, 32)), 2, 4)
-        A.ia_f(out, T("源MAC地址", "Source MAC Address"), A.mac(c, 6), 6, 6)
+        A.ia_f(out, TA("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 2, 0, 32)), 2, 4)
+        A.ia_f(out, TA("源MAC地址", "Source MAC Address"), A.mac(c, 6), 6, 6)
         A.ia_f(out, task_n, A.ia_task(A.u8(c, 12)), 12, 1)
         b13 = A.u8(c, 13)
-        A.ia_f(out, T("启动/删除标志 [1b]", "Start/Delete Flag [1b]"),
+        A.ia_f(out, TA("启动/删除标志 [1b]", "Start/Delete Flag [1b]"),
             A.ia_kv(b13 % 2, b13 % 2 == 1 and T("启用", "Enabled") or T("删除", "Delete")), 13, 1)
         local r = math.floor(b13 / 2) % 2
-        A.ia_f(out, T("结果 [1b]", "Result [1b]"), A.ia_kv(r, r == 1 and T("设置失败", "Set Failed") or T("设置成功", "Set OK")), 13, 1)
+        A.ia_f(out, TA("结果 [1b]", "Result [1b]"), A.ia_kv(r, r == 1 and T("设置失败", "Set Failed") or T("设置成功", "Set OK")), 13, 1)
         A.ia_f(out, A.ia_rsvf(6), A.num(math.floor(b13 / 4) % 64), 13, 1)
-        A.ia_f(out, T("采集周期 [分钟]", "Collection Period [min]"), A.num(A.u8(c, 14)), 14, 1)
+        A.ia_f(out, TA("采集周期 [分钟]", "Collection Period [min]"), A.num(A.u8(c, 14)), 14, 1)
     end
     return true
 end
@@ -2751,32 +2753,32 @@ function app_spec.ia_00e3(out, c)
     A.ia_f(out, A.ia_rsvf(3), A.num(A.bits(c, 1, 5, 3)), 1, 1)
     local need = down and 20 or 23
     if c.n < need then A.ia_trunc(out, need, c.n); return true end
-    A.ia_f(out, T("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 2, 0, 32)), 2, 4)
+    A.ia_f(out, TA("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 2, 0, 32)), 2, 4)
     local b6 = A.u8(c, 6)
-    A.ia_f(out, T("协议类型 [3b]", "Protocol Type [3b]"), A.ia_p2(b6 % 8), 6, 1)
+    A.ia_f(out, TA("协议类型 [3b]", "Protocol Type [3b]"), A.ia_p2(b6 % 8), 6, 1)
     local mt = math.floor(b6 / 8) % 4
     local ms = ({ [0] = T("单相", "Single Phase"), [1] = T("三相", "Three Phase"),
         [2] = T("其他表计", "Other Meter") })[mt] or A.ia_rsv()
-    A.ia_f(out, T("电表类型 [2b]", "Meter Type [2b]"), A.ia_kv(mt, ms), 6, 1)
+    A.ia_f(out, TA("电表类型 [2b]", "Meter Type [2b]"), A.ia_kv(mt, ms), 6, 1)
     if down then
         A.ia_f(out, A.ia_rsvf(3), A.num(math.floor(b6 / 32) % 8), 6, 1)
-        A.ia_f(out, T("目的MAC地址", "Destination MAC Address"), A.mac(c, 7), 7, 6)
+        A.ia_f(out, TA("目的MAC地址", "Destination MAC Address"), A.mac(c, 7), 7, 6)
     else
         local r = math.floor(b6 / 32) % 8
         local rs = ({ [0] = T("响应成功", "Response OK"), [1] = T("任务不存在", "Task Not Found"),
             [2] = T("无冻结数据", "No Freeze Data"), [3] = T("其他原因", "Other Reason") })[r] or A.ia_rsv()
-        A.ia_f(out, T("响应结果 [3b]", "Response Result [3b]"), A.ia_kv(r, rs), 6, 1)
-        A.ia_f(out, T("源MAC地址", "Source MAC Address"), A.mac(c, 7), 7, 6)
+        A.ia_f(out, TA("响应结果 [3b]", "Response Result [3b]"), A.ia_kv(r, rs), 6, 1)
+        A.ia_f(out, TA("源MAC地址", "Source MAC Address"), A.mac(c, 7), 7, 6)
     end
-    A.ia_f(out, T("任务号", "Task Number"), A.num(A.u8(c, 13)), 13, 1)
-    A.ia_f(out, T("冻结时刻 [BCD]", "Freeze Time [BCD]"), A.ia_bcd_time(c, 14), 14, 6)
+    A.ia_f(out, TA("任务号", "Task Number"), A.num(A.u8(c, 13)), 13, 1)
+    A.ia_f(out, TA("冻结时刻 [BCD]", "Freeze Time [BCD]"), A.ia_bcd_time(c, 14), 14, 6)
     if down then return true end
-    A.ia_f(out, T("报文条数", "Message Count"), A.num(A.u8(c, 20)), 20, 1)
+    A.ia_f(out, TA("报文条数", "Message Count"), A.num(A.u8(c, 20)), 20, 1)
     local dlen = A.bits(c, 21, 0, 16)
-    local dn = T("数据长度 [16b]", "Data Length [16b]")
+    local dn = TA("数据长度 [16b]", "Data Length [16b]")
     A.ia_f(out, dn, A.num(dlen), 21, 2)
     local avail = math.min(dlen, c.n - 23)
-    A.ia_fv(out, T("数据内容", "Data Content"), A.hex(c, 23, avail), 23, avail)
+    A.ia_fv(out, TA("数据内容", "Data Content"), A.hex(c, 23, avail), 23, avail)
     if dlen > avail then
         A.ia_trunc(out, 23 + dlen, c.n)
     elseif dlen < c.n - 23 then
@@ -2794,15 +2796,15 @@ function app_spec.ia_00e5(out, c)
     A.ia_f(out, A.ia_rsvf(4), A.num(A.bits(c, 1, 4, 4)), 1, 1)
     A.ia_f(out, A.ia_rsvf(8), A.num(A.u8(c, 2)), 2, 1)
     local n = A.u8(c, 3)
-    A.ia_f(out, T("聚合帧数量", "Aggregate Frame Count"), A.num(n), 3, 1)
+    A.ia_f(out, TA("聚合帧数量", "Aggregate Frame Count"), A.num(n), 3, 1)
     local off, i = 4, 0
     while i < n and off + 8 <= c.n do
-        local ag = A.ia_g(out, string.format(T("聚合帧[%d]", "Aggregate Frame [%d]"), i + 1)).kids
+        local ag = A.ia_g(out, string.format(TA("聚合帧[%d]", "Aggregate Frame [%d]"), i + 1)).kids
         local L = A.u8(c, off + 6) + A.u8(c, off + 7) * 256
-        A.ia_f(ag, T("目的地址", "Destination Address"), A.mac(c, off), off, 6)
-        A.ia_f(ag, T("长度L [16b]", "Length L [16b]"), A.num(L), off + 6, 2)
+        A.ia_f(ag, TA("目的地址", "Destination Address"), A.mac(c, off), off, 6)
+        A.ia_f(ag, TA("长度L [16b]", "Length L [16b]"), A.num(L), off + 6, 2)
         if off + 8 + L <= c.n then
-            A.ia_fv(ag, T("DATA", "DATA"), A.hex(c, off + 8, L), off + 8, L)
+            A.ia_fv(ag, TA("DATA", "DATA"), A.hex(c, off + 8, L), off + 8, L)
         else
             A.ia_trunc(ag, off + 8 + L, c.n)
         end
@@ -2825,30 +2827,30 @@ function app_spec.ia_00e7(out, c)
     if hl == 6 then
         if c.n < 16 then A.ia_trunc(out, 16, c.n); return true end
         A.ia_f(out, A.ia_rsvf(4), A.num(A.bits(c, 1, 4, 4)), 1, 1)
-        A.ia_f(out, T("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 2, 0, 32)), 2, 4)
-        A.ia_f(out, T("电表MAC地址", "Meter MAC Address"), A.mac(c, 6), 6, 6)
-        A.ia_f(out, T("任务号", "Task Number"), A.ia_task(A.u8(c, 12)), 12, 1)
+        A.ia_f(out, TA("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 2, 0, 32)), 2, 4)
+        A.ia_f(out, TA("电表MAC地址", "Meter MAC Address"), A.mac(c, 6), 6, 6)
+        A.ia_f(out, TA("任务号", "Task Number"), A.ia_task(A.u8(c, 12)), 12, 1)
         local b13 = A.u8(c, 13)
-        A.ia_f(out, T("添加/删除标志 [1b]", "Add/Delete Flag [1b]"),
+        A.ia_f(out, TA("添加/删除标志 [1b]", "Add/Delete Flag [1b]"),
             A.ia_kv(b13 % 2, b13 % 2 == 1 and T("添加", "Add") or T("删除", "Delete")), 13, 1)
-        A.ia_f(out, T("协议类型 [3b]", "Protocol Type [3b]"), A.ia_p0(math.floor(b13 / 2) % 8), 13, 1)
+        A.ia_f(out, TA("协议类型 [3b]", "Protocol Type [3b]"), A.ia_p0(math.floor(b13 / 2) % 8), 13, 1)
         local dt = math.floor(b13 / 16) % 4
         local ds = ({ [0] = T("电表", "Meter"), [1] = T("模块", "Module") })[dt] or A.ia_rsv()
-        A.ia_f(out, T("设备类型 [2b]", "Device Type [2b]"), A.ia_kv(dt, ds), 13, 1)
+        A.ia_f(out, TA("设备类型 [2b]", "Device Type [2b]"), A.ia_kv(dt, ds), 13, 1)
         local tt = math.floor(b13 / 64) % 2
-        A.ia_f(out, T("任务类型 [1b]", "Task Type [1b]"),
+        A.ia_f(out, TA("任务类型 [1b]", "Task Type [1b]"),
             A.ia_kv(tt, tt == 1 and T("主动上报", "Active Report") or T("被动抄读", "Passive Reading")), 13, 1)
         A.ia_f(out, A.ia_rsvf(1), A.num(math.floor(b13 / 128) % 2), 13, 1)
         local pv = A.num(A.u8(c, 14))
         if tt == 0 then pv = pv .. T(" (被动采集,无实际意义)", " (passive collection, not meaningful)") end
-        A.ia_f(out, T("采集周期 [15s]", "Collection Period [15s]"), pv, 14, 1)
+        A.ia_f(out, TA("采集周期 [15s]", "Collection Period [15s]"), pv, 14, 1)
         local n = A.u8(c, 15)
-        A.ia_f(out, T("数据项个数n", "Data Item Count n"), A.num(n), 15, 1)
+        A.ia_f(out, TA("数据项个数n", "Data Item Count n"), A.num(n), 15, 1)
         local off, i = 16, 0
         while i < n and off + 5 <= c.n do
-            local ig = A.ia_g(out, string.format(T("数据项[%d]", "Data Item [%d]"), i + 1)).kids
-            A.ia_f(ig, T("数据项标识", "Data Item ID"), A.hex(c, off, 4), off, 4)
-            A.ia_f(ig, T("数据项回复长度", "Data Item Reply Length"), A.num(A.u8(c, off + 4)), off + 4, 1)
+            local ig = A.ia_g(out, string.format(TA("数据项[%d]", "Data Item [%d]"), i + 1)).kids
+            A.ia_f(ig, TA("数据项标识", "Data Item ID"), A.hex(c, off, 4), off, 4)
+            A.ia_f(ig, TA("数据项回复长度", "Data Item Reply Length"), A.num(A.u8(c, off + 4)), off + 4, 1)
             off = off + 5
             i = i + 1
         end
@@ -2857,20 +2859,20 @@ function app_spec.ia_00e7(out, c)
         if c.n < 11 then A.ia_trunc(out, 11, c.n); return true end
         A.ia_dir(out, c)
         A.ia_f(out, A.ia_rsvf(3), A.num(A.bits(c, 1, 5, 3)), 1, 1)
-        A.ia_f(out, T("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 2, 0, 16)), 2, 2)
-        A.ia_f(out, T("冻结时标 [BCD]", "Freeze Timestamp [BCD]"), A.ia_bcd_time(c, 4), 4, 6)
+        A.ia_f(out, TA("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 2, 0, 16)), 2, 2)
+        A.ia_f(out, TA("冻结时标 [BCD]", "Freeze Timestamp [BCD]"), A.ia_bcd_time(c, 4), 4, 6)
         local n = A.u8(c, 10)
-        A.ia_f(out, T("抄读表个数", "Read Meter Count"), A.num(n), 10, 1)
+        A.ia_f(out, TA("抄读表个数", "Read Meter Count"), A.num(n), 10, 1)
         local off, i, inner = 11, 0, false
         while i < n and off + 7 <= c.n do
-            local mg = A.ia_g(out, string.format(T("抄读表[%d]", "Read Meter [%d]"), i + 1)).kids
-            A.ia_f(mg, T("MAC地址", "MAC Address"), A.mac(c, off), off, 6)
+            local mg = A.ia_g(out, string.format(TA("抄读表[%d]", "Read Meter [%d]"), i + 1)).kids
+            A.ia_f(mg, TA("MAC地址", "MAC Address"), A.mac(c, off), off, 6)
             local tc = A.u8(c, off + 6)
-            A.ia_f(mg, T("任务个数", "Task Count"), A.num(tc), off + 6, 1)
+            A.ia_f(mg, TA("任务个数", "Task Count"), A.num(tc), off + 6, 1)
             off = off + 7
             local t = 0
             while t < tc and off < c.n do
-                A.ia_f(mg, string.format(T("任务号%d", "Task Number %d"), t + 1), A.num(A.u8(c, off)), off, 1)
+                A.ia_f(mg, string.format(TA("任务号%d", "Task Number %d"), t + 1), A.num(A.u8(c, off)), off, 1)
                 t = t + 1
                 off = off + 1
             end
@@ -2884,45 +2886,45 @@ function app_spec.ia_00e7(out, c)
     elseif hl == 15 then
         if c.n < 15 then A.ia_trunc(out, 15, c.n); return true end
         A.ia_f(out, A.ia_rsvf(4), A.num(A.bits(c, 1, 4, 4)), 1, 1)
-        A.ia_f(out, T("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 2, 0, 32)), 2, 4)
-        A.ia_f(out, T("电表MAC地址", "Meter MAC Address"), A.mac(c, 6), 6, 6)
-        A.ia_f(out, T("任务号", "Task Number"), A.ia_task(A.u8(c, 12)), 12, 1)
+        A.ia_f(out, TA("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 2, 0, 32)), 2, 4)
+        A.ia_f(out, TA("电表MAC地址", "Meter MAC Address"), A.mac(c, 6), 6, 6)
+        A.ia_f(out, TA("任务号", "Task Number"), A.ia_task(A.u8(c, 12)), 12, 1)
         local b13 = A.u8(c, 13)
-        A.ia_f(out, T("添加/删除标志 [1b]", "Add/Delete Flag [1b]"),
+        A.ia_f(out, TA("添加/删除标志 [1b]", "Add/Delete Flag [1b]"),
             A.ia_kv(b13 % 2, b13 % 2 == 1 and T("添加", "Add") or T("删除", "Delete")), 13, 1)
         local r = math.floor(b13 / 2) % 2
-        A.ia_f(out, T("结果 [1b]", "Result [1b]"), A.ia_kv(r, r == 1 and T("设置失败", "Set Failed") or T("设置成功", "Set OK")), 13, 1)
+        A.ia_f(out, TA("结果 [1b]", "Result [1b]"), A.ia_kv(r, r == 1 and T("设置失败", "Set Failed") or T("设置成功", "Set OK")), 13, 1)
         A.ia_f(out, A.ia_rsvf(6), A.num(math.floor(b13 / 4) % 64), 13, 1)
-        A.ia_f(out, T("采集周期 [15s]", "Collection Period [15s]"), A.num(A.u8(c, 14)), 14, 1)
+        A.ia_f(out, TA("采集周期 [15s]", "Collection Period [15s]"), A.num(A.u8(c, 14)), 14, 1)
     elseif dirb and hl == 14 then
         if c.n < 14 then A.ia_trunc(out, 14, c.n); return true end
         A.ia_dir(out, c)
         local comp = A.bits(c, 1, 5, 3)
-        A.ia_f(out, T("数据压缩标志 [3b]", "Data Compression Flag [3b]"), A.ia_comp(comp), 1, 1)
-        A.ia_f(out, T("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 2, 0, 16)), 2, 2)
-        A.ia_f(out, T("冻结时标 [BCD]", "Freeze Timestamp [BCD]"), A.ia_bcd_time(c, 4), 4, 6)
+        A.ia_f(out, TA("数据压缩标志 [3b]", "Data Compression Flag [3b]"), A.ia_comp(comp), 1, 1)
+        A.ia_f(out, TA("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 2, 0, 16)), 2, 2)
+        A.ia_f(out, TA("冻结时标 [BCD]", "Freeze Timestamp [BCD]"), A.ia_bcd_time(c, 4), 4, 6)
         A.ia_crc16(out, c)
         A.ia_resp_len(out, c)
         if comp == 0 and c.n > 14 then
             -- 表52 只解析首个电表的首个任务与首个数据项,其余字节以 任务[*]/数据项[*]/电表[*] 占位(同 C++)
             local off = 14
             if off + 8 <= c.n then
-                local mg = A.ia_g(out, string.format(T("电表[%d]响应", "Meter [%d] Response"), 1)).kids
+                local mg = A.ia_g(out, string.format(TA("电表[%d]响应", "Meter [%d] Response"), 1)).kids
                 A.ia_meter_b0(mg, c, off)
                 local tc = A.u8(c, off + 7)
-                A.ia_f(mg, T("任务个数", "Task Count"), A.num(tc), off + 7, 1)
+                A.ia_f(mg, TA("任务个数", "Task Count"), A.num(tc), off + 7, 1)
                 off = off + 8
                 local trunc = false
                 if tc > 0 then
                     if off + 2 > c.n then
                         trunc = true
                     else
-                        local tg = A.ia_g(mg, string.format(T("任务[%d]响应", "Task [%d] Response"), 1)).kids
-                        A.ia_f(tg, T("任务号", "Task Number"), A.num(A.u8(c, off)), off, 1)
+                        local tg = A.ia_g(mg, string.format(TA("任务[%d]响应", "Task [%d] Response"), 1)).kids
+                        A.ia_f(tg, TA("任务号", "Task Number"), A.num(A.u8(c, off)), off, 1)
                         local r = A.u8(c, off + 1)
                         local rs = ({ [0] = T("响应成功", "Response OK"), [1] = T("任务不存在", "Task Not Found"),
                             [2] = T("无冻结数据", "No Freeze Data") })[r] or A.ia_rsv()
-                        A.ia_f(tg, T("响应结果", "Response Result"), A.ia_kv(r, rs), off + 1, 1)
+                        A.ia_f(tg, TA("响应结果", "Response Result"), A.ia_kv(r, rs), off + 1, 1)
                         off = off + 2
                         if r == 0 then
                             if off >= c.n then
@@ -2930,8 +2932,8 @@ function app_spec.ia_00e7(out, c)
                             else
                                 local il = A.u8(c, off)
                                 if off + 1 + il <= c.n then
-                                    A.ia_f(tg, string.format(T("数据项%d长度", "Data Item %d Length"), 1), A.num(il), off, 1)
-                                    A.ia_fv(tg, string.format(T("数据项%d数据", "Data Item %d Data"), 1), A.hex(c, off + 1, il), off + 1, il)
+                                    A.ia_f(tg, string.format(TA("数据项%d长度", "Data Item %d Length"), 1), A.num(il), off, 1)
+                                    A.ia_fv(tg, string.format(TA("数据项%d数据", "Data Item %d Data"), 1), A.hex(c, off + 1, il), off + 1, il)
                                     off = off + 1 + il
                                 else
                                     A.ia_trunc(tg, off + 1 + il, c.n)
@@ -2943,13 +2945,13 @@ function app_spec.ia_00e7(out, c)
                 end
                 local rem_trunc_meter = (tc == 0 and c.n - off < 8)
                 if not trunc and tc == 0 and off < c.n and not rem_trunc_meter then
-                    local pg = A.ia_f(out, T("电表[*]响应", "Meter [*] Response"), "", off, c.n - off)
-                    A.ia_fv(pg.kids, T("电表[*]数据", "Meter [*] Data"), A.hex(c, off, c.n - off), off, c.n - off)
+                    local pg = A.ia_f(out, TA("电表[*]响应", "Meter [*] Response"), "", off, c.n - off)
+                    A.ia_fv(pg.kids, TA("电表[*]数据", "Meter [*] Data"), A.hex(c, off, c.n - off), off, c.n - off)
                     off = c.n
                 end
                 if not trunc and off < c.n and not rem_trunc_meter then
-                    local pg = A.ia_f(mg, T("任务[*]响应", "Task [*] Response"), "", off, c.n - off)
-                    A.ia_fv(pg.kids, T("数据项[*]数据", "Data Item [*] Data"), A.hex(c, off, c.n - off), off, c.n - off)
+                    local pg = A.ia_f(mg, TA("任务[*]响应", "Task [*] Response"), "", off, c.n - off)
+                    A.ia_fv(pg.kids, TA("数据项[*]数据", "Data Item [*] Data"), A.hex(c, off, c.n - off), off, c.n - off)
                     off = c.n
                 end
                 if trunc then
@@ -2962,7 +2964,7 @@ function app_spec.ia_00e7(out, c)
             A.ia_compressed(out, c, comp)
         end
     else
-        A.ia_note(out, T("报文头长度 [6b]", "Header Length [6b]"), A.ia_anom_req("6/15/4/14"))
+        A.ia_note(out, TA("报文头长度 [6b]", "Header Length [6b]"), A.ia_anom_req("6/15/4/14"))
         return false
     end
     return true
@@ -2980,20 +2982,20 @@ function app_spec.ia_00e8(out, c)
     if not dirb then
         if c.n < 11 then A.ia_trunc(out, 11, c.n); return true end
         A.ia_f(out, A.ia_rsvf(3), A.num(A.bits(c, 1, 5, 3)), 1, 1)
-        A.ia_f(out, T("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 2, 0, 16)), 2, 2)
-        A.ia_f(out, T("冻结时标 [BCD]", "Freeze Timestamp [BCD]"), A.ia_bcd_time(c, 4), 4, 6)
+        A.ia_f(out, TA("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 2, 0, 16)), 2, 2)
+        A.ia_f(out, TA("冻结时标 [BCD]", "Freeze Timestamp [BCD]"), A.ia_bcd_time(c, 4), 4, 6)
         local n = A.u8(c, 10)
-        A.ia_f(out, T("抄读表个数", "Read Meter Count"), A.num(n), 10, 1)
+        A.ia_f(out, TA("抄读表个数", "Read Meter Count"), A.num(n), 10, 1)
         local off, i, inner = 11, 0, false
         while i < n and off + 7 <= c.n do
-            local mg = A.ia_g(out, string.format(T("抄读表[%d]", "Read Meter [%d]"), i + 1)).kids
-            A.ia_f(mg, T("MAC地址", "MAC Address"), A.mac(c, off), off, 6)
+            local mg = A.ia_g(out, string.format(TA("抄读表[%d]", "Read Meter [%d]"), i + 1)).kids
+            A.ia_f(mg, TA("MAC地址", "MAC Address"), A.mac(c, off), off, 6)
             local ic = A.u8(c, off + 6)
-            A.ia_f(mg, T("数据项个数", "Data Item Count"), A.num(ic), off + 6, 1)
+            A.ia_f(mg, TA("数据项个数", "Data Item Count"), A.num(ic), off + 6, 1)
             off = off + 7
             local t = 0
             while t < ic and off < c.n do
-                A.ia_f(mg, string.format(T("数据项标识%d", "Data Item ID %d"), t + 1), string.format("%02x", A.u8(c, off)), off, 1)
+                A.ia_f(mg, string.format(TA("数据项标识%d", "Data Item ID %d"), t + 1), string.format("%02x", A.u8(c, off)), off, 1)
                 t = t + 1
                 off = off + 1
             end
@@ -3007,19 +3009,19 @@ function app_spec.ia_00e8(out, c)
     else
         if c.n < 14 then A.ia_trunc(out, 14, c.n); return true end
         local comp = A.bits(c, 1, 5, 3)
-        A.ia_f(out, T("数据压缩标志 [3b]", "Data Compression Flag [3b]"), A.ia_comp(comp), 1, 1)
-        A.ia_f(out, T("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 2, 0, 16)), 2, 2)
-        A.ia_f(out, T("冻结时标 [BCD]", "Freeze Timestamp [BCD]"), A.ia_bcd_time(c, 4), 4, 6)
+        A.ia_f(out, TA("数据压缩标志 [3b]", "Data Compression Flag [3b]"), A.ia_comp(comp), 1, 1)
+        A.ia_f(out, TA("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 2, 0, 16)), 2, 2)
+        A.ia_f(out, TA("冻结时标 [BCD]", "Freeze Timestamp [BCD]"), A.ia_bcd_time(c, 4), 4, 6)
         A.ia_crc16(out, c)
         A.ia_resp_len(out, c)
         if comp == 0 and c.n > 14 then
             -- 表56 未压缩:电表N响应 = byte0 + MAC(1-6) + 数据项个数(7) + n×(长度1B + 数据)
             local off, mi = 14, 0
             while off + 8 <= c.n do
-                local mg = A.ia_g(out, string.format(T("电表[%d]响应", "Meter [%d] Response"), mi + 1)).kids
+                local mg = A.ia_g(out, string.format(TA("电表[%d]响应", "Meter [%d] Response"), mi + 1)).kids
                 A.ia_meter_b0(mg, c, off)
                 local ic = A.u8(c, off + 7)
-                A.ia_f(mg, T("数据项个数", "Data Item Count"), A.num(ic), off + 7, 1)
+                A.ia_f(mg, TA("数据项个数", "Data Item Count"), A.num(ic), off + 7, 1)
                 off = off + 8
                 for t = 0, ic - 1 do
                     if off + 1 > c.n then
@@ -3028,9 +3030,9 @@ function app_spec.ia_00e8(out, c)
                         break
                     end
                     local il = A.u8(c, off)
-                    A.ia_f(mg, string.format(T("数据项%d长度", "Data Item %d Length"), t + 1), A.num(il), off, 1)
+                    A.ia_f(mg, string.format(TA("数据项%d长度", "Data Item %d Length"), t + 1), A.num(il), off, 1)
                     if off + 1 + il <= c.n then
-                        A.ia_fv(mg, string.format(T("数据项%d数据", "Data Item %d Data"), t + 1), A.hex(c, off + 1, il), off + 1, il)
+                        A.ia_fv(mg, string.format(TA("数据项%d数据", "Data Item %d Data"), t + 1), A.hex(c, off + 1, il), off + 1, il)
                         off = off + 1 + il
                     else
                         A.ia_trunc(mg, off + 1 + il, c.n)
@@ -3320,7 +3322,7 @@ local function dissect_tei_bitmap(tvb, tree, off, size, field, label_zh, label_e
         else
             txt = string.format("0x%02X", b)
         end
-        bmp_tree:add(f.bmp_byte, tvb(off + i, 1), string.format(T("%s[%d]: %s", "%s[%d]: %s"), T(label_zh, label_en), i, txt))
+        bmp_tree:add(f.bmp_byte, tvb(off + i, 1), string.format(TA("%s[%d]: %s", "%s[%d]: %s"), TA(label_zh, label_en), i, txt))
     end
 end
 
@@ -4054,7 +4056,7 @@ local function dissect_cproxy_bmp(tvb, tree, off)
     add_val(tree, f.cpb_proxy_tei, tvb, off+6, 2, read_bits(tvb, (off+6)*8, 12))
     add_le(tree, f.cpb_e2e_seq, tvb, off+8, 4)
     add_le(tree, f.cpb_path_seq, tvb, off+12, 4)
-    dissect_tei_bitmap(tvb, tree, off+20, bmp_size, f.cpb_child_bmp, T("子站点位图", "Child STA Bitmap"), "Child STA Bitmap")
+    dissect_tei_bitmap(tvb, tree, off+20, bmp_size, f.cpb_child_bmp, "子站点位图", "Child STA Bitmap")
 end
 
 -- 离线指示 (表54)
@@ -4075,7 +4077,7 @@ local function dissect_heartbeat(tvb, tree, off)
     add_le(tree, f.hb_max_disc_cnt, tvb, off+4, 2)
     local bmp_size = read_bits(tvb, (off+6) * 8, 16)
     tree:add(f.hb_bitmap_size, tvb(off+6, 2), bmp_size)
-    dissect_tei_bitmap(tvb, tree, off+8, bmp_size, f.hb_disc_bmp, T("发现站点位图", "Discovery STA Bitmap"), "Discovery STA Bitmap")
+    dissect_tei_bitmap(tvb, tree, off+8, bmp_size, f.hb_disc_bmp, "发现站点位图", "Discovery STA Bitmap")
 end
 
 -- 发现列表 (表57, 无线 表85)
@@ -4108,7 +4110,7 @@ local function dissect_disc_list(tvb, tree, off)
         tree:add(f.dl_route_type, tvb(pos+1, 1))
         pos = pos + 2
     end
-    dissect_tei_bitmap(tvb, tree, pos, bmp_size, f.dl_disc_bmp, T("发现站点列表位图", "Discovery STA List Bitmap"), "Discovery STA List Bitmap")
+    dissect_tei_bitmap(tvb, tree, pos, bmp_size, f.dl_disc_bmp, "发现站点列表位图", "Discovery STA List Bitmap")
 
     -- 接收发现列表信息 (§7.4.9 接收率统计): 条目数 = 位图中置位 bit 总数, 每个 1 字节
     -- 依次对应位图从 0 字节起第 1/2/.../N 个有效 TEI 站点的接收报文数
@@ -4343,7 +4345,7 @@ end
 -- 渲染一条邻居信道信息(位流), 返回下一条起始位; 调用方保证不越界
 -- (树节点字节范围按 bitpos 取整: rel_start=floor(bp/8), rel_len=ceil((bp%8+bits)/8))
 local function rfdl_neighbour(tree, tvb, bitpos, cb, has_tei, tei, idx, carrier, loc_sfx)
-    local ntree = tree:add(gw, string.format(T("Neighbor[%d]", "Neighbor[%d]"), idx)
+    local ntree = tree:add(gw, string.format(TA("Neighbor[%d]", "Neighbor[%d]"), idx)
         .. (loc_sfx or ""))
     local bp = bitpos
     if has_tei then
@@ -4460,7 +4462,7 @@ local function dissect_rfdl_ie_content(tree, tvb, pos, elen, ie_type, carrier)
             local n = math.floor(elen / 2)
             for i = 0, n - 1 do
                 local p = pos + i * 2
-                local it = tree:add(gw, string.format(T("Route[%d]", "Route[%d]"), i))
+                local it = tree:add(gw, string.format(TA("Route[%d]", "Route[%d]"), i))
                 add_val(it, f.rfdl_route_tei, tvb, p, 2, read_bits(tvb, p*8, 12))
                 it:add(f.rfdl_route_type, tvb(p+1, 1))
             end
@@ -4485,7 +4487,7 @@ local function dissect_rfdl_ie_content(tree, tvb, pos, elen, ie_type, carrier)
             end
             if combo > max_combo then return end
             -- 表88/62 头:保留(0,4-7,4b)
-            tree:add(gw, tvb(pos, 1), T("RSV [4b]", "RSV [4b]"))
+            tree:add(gw, tvb(pos, 1), TA("RSV [4b]", "RSV [4b]"))
             local cb = tbl[combo+1]
             local entry_bits = 12 + cb[1] + cb[2] + cb[3] + cb[4]
             -- 邻居条目自内容 byte1 起;read_bits/rfdl_neighbour 用 tvb 绝对位,须加 pos 基址
@@ -4519,7 +4521,7 @@ local function dissect_rfdl_ie_content(tree, tvb, pos, elen, ie_type, carrier)
             end
             if combo > max_combo then return end
             -- 表96/70 头:保留(0,4-7,4b)
-            tree:add(gw, tvb(pos, 1), T("RSV [4b]", "RSV [4b]"))
+            tree:add(gw, tvb(pos, 1), TA("RSV [4b]", "RSV [4b]"))
             local cb = tbl[combo+1]
             local entry_bits = cb[1] + cb[2] + cb[3] + cb[4]
             local off = 1
@@ -4529,10 +4531,10 @@ local function dissect_rfdl_ie_content(tree, tvb, pos, elen, ie_type, carrier)
                 local bm_len = tvb(pos+off+2, 1):uint()
                 if off + 3 + bm_len > elen then break end
                 local bmp = tvb(pos+off+3, bm_len)
-                local g = tree:add(gw, string.format(T("Group[%d] StartTEI=%d", "Group[%d] StartTEI=%d"), k, start_tei))
+                local g = tree:add(gw, string.format(TA("Group[%d] StartTEI=%d", "Group[%d] StartTEI=%d"), k, start_tei))
                 add_val(g, f.rfdl_grp_tei, tvb, pos+off, 2, start_tei)
                 -- 表96/70:组保留(起始TEI 高 4bit, off+1 bit4-7)
-                g:add(gw, tvb(pos+off+1, 1), T("RSV [4b]", "RSV [4b]"))
+                g:add(gw, tvb(pos+off+1, 1), TA("RSV [4b]", "RSV [4b]"))
                 g:add(f.rfdl_grp_size, tvb(pos+off+2, 1), bm_len)
                 local teis = {}
                 local nk = 0
@@ -4553,7 +4555,7 @@ local function dissect_rfdl_ie_content(tree, tvb, pos, elen, ie_type, carrier)
                     for j2 = 0, 7 do
                         if band(b2, 2 ^ j2) ~= 0 then
                             bmp_item:add(gw, tvb(pos+off+3+bi2, 1),
-                                string.format(T("Neighbor[%d] TEI=%d = 在位图(第%d字节)",
+                                string.format(TA("Neighbor[%d] TEI=%d = 在位图(第%d字节)",
                                                 "Neighbor[%d] TEI=%d = in bitmap (byte %d)"),
                                               bi2*8+j2, start_tei + bi2*8+j2, bi2))
                         end
@@ -4569,7 +4571,7 @@ local function dissect_rfdl_ie_content(tree, tvb, pos, elen, ie_type, carrier)
                             -- rfdl_neighbour 返回绝对 bit 位, 换算回相对 pos 的位偏移
                             local absp = rfdl_neighbour(g, tvb, (pos*8) + bitpos, cb, false,
                                 start_tei + bi*8 + j, i, carrier,
-                                string.format(T(" (位图 byte %d bit %d)", " (bitmap byte %d bit %d)"), bi, j))
+                                string.format(TA(" (位图 byte %d bit %d)", " (bitmap byte %d bit %d)"), bi, j))
                             bitpos = absp - pos*8
                             i = i + 1
                         end
@@ -4639,7 +4641,7 @@ local function dissect_ch_eval(tvb, tree, off)
     if sat_len <= 0 or pos + sat_len > tvb:len() then return end
     local sat = tvb(pos, sat_len)
     local stree = tree:add(f.ce_table, sat)
-    stree:append_text(": " .. T("SAT 配置", "SAT Config"))
+    stree:append_text(": " .. TA("SAT 配置", "SAT Config"))
     if sat_len < 2 then return end
     stree:add(f.ce_sat_id, sat(0, 1))
     stree:add(f.ce_sat_mode, sat(0, 1))
@@ -4663,7 +4665,7 @@ local function dissect_ch_eval(tvb, tree, off)
                 for j = 0, 7 do
                     if band(b, 2 ^ j) ~= 0 then
                         tbl_item:add(gw, sat(3 + k, 1),
-                            string.format(T("Segment[%d] = 在位图(第%d字节)",
+                            string.format(TA("Segment[%d] = 在位图(第%d字节)",
                                             "Segment[%d] = in bitmap (byte %d)"), k * 8 + j, k))
                     end
                 end
@@ -4671,7 +4673,7 @@ local function dissect_ch_eval(tvb, tree, off)
                 for j = 0, 3 do
                     local v = band(math.floor(b / 2 ^ j), 0x03)
                     tbl_item:add(gw, sat(3 + k, 1),
-                        string.format(T("Group[%d] = %d - %s", "Group[%d] = %d - %s"),
+                        string.format(TA("Group[%d] = %d - %s", "Group[%d] = %d - %s"),
                                       k * 4 + j, v, meaning[v + 1]))
                 end
             end
@@ -4713,7 +4715,7 @@ local function dissect_group_req(tvb, tree, off)
     local p = off + 9
     for i = 0, n - 1 do
         if p + 3 > tvb:len() then break end
-        local it = tree:add(gw, string.format(T("Neighbour[%d] (3B)", "Neighbour[%d] (3B)"), i))
+        local it = tree:add(gw, string.format(TA("Neighbour[%d] (3B)", "Neighbour[%d] (3B)"), i))
         add_val(it, f.mme_grp_tei, tvb, p, 2, read_bits(tvb, p*8, 12))
         -- 类型 1b (byte+1 bit4, 表104: 0=组成员/1=候选组代理), 与 C++ get_bits(b,off+1,4,1) 一致
         add_val(it, f.mme_grp_type, tvb, p+1, 1, read_bits(tvb, (p+1)*8+4, 1))
@@ -4786,7 +4788,7 @@ function gw.dissector(tvb, pinfo, tree)
     local is_rf = (evs == "46")
     if evs == "49" then
         -- USER4 混合格式: [phr_mcs][option][channel][isRF] + MPDU
-        local mtree = tree:add(gw, tvb(0, 4), T("媒介头(串口采集)", "Media Header (serial capture)"))
+        local mtree = tree:add(gw, tvb(0, 4), TA("媒介头(串口采集)", "Media Header (serial capture)"))
         mtree:add(f.media_phr_mcs, tvb(0, 1))
         mtree:add(f.media_option, tvb(1, 1))
         mtree:add(f.media_channel, tvb(2, 1))
@@ -4855,7 +4857,7 @@ function gw.dissector(tvb, pinfo, tree)
     local root = tree:add(gw, tvb())
 
     -- MPDU 帧控制 16B (表4)
-    local fc_tree = root:add(gw, tvb(0, 16), T("MPDU 帧控制 (FC)", "MPDU Frame Control (FC)"))
+    local fc_tree = root:add(gw, tvb(0, 16), TA("MPDU 帧控制 (FC)", "MPDU Frame Control (FC)"))
     fc_tree:add(f.fc_dt, tvb(0, 1))
     fc_tree:add(f.fc_net_type, tvb(0, 1))
     fc_tree:add(f.fc_nid, tvb(1, 2), nid)
@@ -4900,9 +4902,9 @@ function gw.dissector(tvb, pinfo, tree)
             -- 精简信标标志在载荷首字节 bit4
             local simple = band(tvb(16, 1):uint(), 0x10) ~= 0
             if simple then
-                dissect_simple_beacon_payload(tvb, root:add(gw, tvb(16), T("精简信标帧载荷", "Lite Beacon Payload")), 16, is_rf)
+                dissect_simple_beacon_payload(tvb, root:add(gw, tvb(16), TA("精简信标帧载荷", "Lite Beacon Payload")), 16, is_rf)
             else
-                dissect_beacon_payload(tvb, root:add(gw, tvb(16), T("信标帧载荷", "Beacon Payload")), 16, is_rf)
+                dissect_beacon_payload(tvb, root:add(gw, tvb(16), TA("信标帧载荷", "Beacon Payload")), 16, is_rf)
             end
         end
     end
@@ -4921,7 +4923,7 @@ function gw.dissector(tvb, pinfo, tree)
             local sof_dt = read_bits(tvb, 7*8, 3)
             if sof_dt == 1 then
                 -- 表9(信道探测帧)无 PB/调制/PB个数字段: 载荷为训练序列, 不带数据物理块
-                root:add(gw, tvb(16), T("信道探测帧无数据物理块(表9 无 PB 字段)",
+                root:add(gw, tvb(16), TA("信道探测帧无数据物理块(表9 无 PB 字段)",
                                         "No Data PB in Channel Sounding Frame (Table 9 Has No PB Field)"))
                 return tvb:len()
             elseif sof_dt == 2 or sof_dt == 3 then
@@ -4967,7 +4969,7 @@ function gw.dissector(tvb, pinfo, tree)
                             return tvb:len()
                         end
                         local st_tree = root:add(gw, tvb(blk, 1),
-                            string.format(T("站点 %d PB 分组 (TEI=%d, 分集拷贝=%d, %d 块 × %d B)",
+                            string.format(TA("站点 %d PB 分组 (TEI=%d, 分集拷贝=%d, %d 块 × %d B)",
                                             "Station %d PB Group (TEI=%d, DivCopy=%d, %d Block(s) x %d B)"),
                                           s, tei, cmode, spin, ssz))
                         for j = 0, spin - 1 do
@@ -4977,7 +4979,7 @@ function gw.dissector(tvb, pinfo, tree)
                                     T("PB 块超出帧长", "PB Block Exceeds Frame Length"))
                                 break
                             end
-                            local bt = st_tree:add(gw, tvb(bstart, ssz), string.format(T("物理块 %d", "PB %d"), j))
+                            local bt = st_tree:add(gw, tvb(bstart, ssz), string.format(TA("物理块 %d", "PB %d"), j))
                             bt:add(f.pb_size, tvb(bstart, ssz), ssz)
                             bt:add(f.pb_seq, tvb(bstart, 1))
                             bt:add(f.pb_sof, tvb(bstart, 1))
@@ -5039,7 +5041,7 @@ function gw.dissector(tvb, pinfo, tree)
                     if bstart < tvb:len() then
                         local avail = tvb:len() - bstart
                         local pt = root:add(gw, tvb(bstart, avail),
-                            string.format(T("物理块 %d (截断, %d/%d B)", "PB %d (truncated, %d/%d B)"),
+                            string.format(TA("物理块 %d (截断, %d/%d B)", "PB %d (truncated, %d/%d B)"),
                                           i, avail, pbsz))
                         pt:add(f.pb_seq, tvb(bstart, 1))
                         pt:add(f.pb_sof, tvb(bstart, 1))
@@ -5051,7 +5053,7 @@ function gw.dissector(tvb, pinfo, tree)
                     break
                 end
                 local blk_tree = root:add(gw, tvb(bstart, pbsz),
-                    string.format(T("物理块 %d", "PB %d"), i))
+                    string.format(TA("物理块 %d", "PB %d"), i))
                 blk_tree:add(f.pb_size, tvb(bstart, pbsz), pbsz)
                 blk_tree:add(f.pb_seq, tvb(bstart, 1))
                 blk_tree:add(f.pb_sof, tvb(bstart, 1))
@@ -5073,7 +5075,7 @@ function gw.dissector(tvb, pinfo, tree)
         else
             -- 无法查表时, 退化为旧行为: 仅读首块头
             local pb_off = 16
-            local pb_tree = root:add(gw, tvb(pb_off, 1), T("物理块头", "PB Header"))
+            local pb_tree = root:add(gw, tvb(pb_off, 1), TA("物理块头", "PB Header"))
             pb_tree:add(f.pb_seq, tvb(pb_off, 1))
             pb_tree:add(f.pb_sof, tvb(pb_off, 1))
             pb_tree:add(f.pb_eof, tvb(pb_off, 1))
@@ -5081,7 +5083,7 @@ function gw.dissector(tvb, pinfo, tree)
 
         if mac_off < mac_tvb:len() then
             local version = read_bits(mac_tvb, mac_off*8, 4)
-            local mac_tree = root:add(gw, mac_tvb(mac_off), T("MAC 帧", "MAC Frame"))
+            local mac_tree = root:add(gw, mac_tvb(mac_off), TA("MAC 帧", "MAC Frame"))
             local msdu_off
             if version == 0 then
                 local hdr_len = dissect_std_mac_hdr(mac_tvb, mac_tree, mac_off)
@@ -5101,7 +5103,7 @@ function gw.dissector(tvb, pinfo, tree)
                     dissect_rfdl(mac_tvb, mac_tree, msdu_off, true, msdu_end)
                 elseif msg_type == 129 then
                     if msdu_off < mac_tvb:len() then
-                        mac_tree:add(gw, mac_tvb(msdu_off), T("IPv4 报文", "IPv4 Packet"))
+                        mac_tree:add(gw, mac_tvb(msdu_off), TA("IPv4 报文", "IPv4 Packet"))
                     end
                 elseif msg_type ~= 128 then
                     -- 其他类型保留: hex 展示, 范围限于 MSDU(不含尾部 CRC32/填充)。
@@ -5174,7 +5176,7 @@ function gw.dissector(tvb, pinfo, tree)
 
             -- 管理消息
             if msdu_type == 0 and msdu_off + 4 <= mac_tvb:len() then
-                local mgmt_tree = mac_tree:add(gw, mac_tvb(msdu_off), T("管理消息", "Management Message"))
+                local mgmt_tree = mac_tree:add(gw, mac_tvb(msdu_off), TA("管理消息", "Management Message"))
                 local mmtype = dissect_mgmt_hdr(mac_tvb, mgmt_tree, msdu_off)
                 -- info 列追加管理消息类型
                 local mt_name = mgmt_type_vals[mmtype] or ""
@@ -5208,7 +5210,7 @@ function gw.dissector(tvb, pinfo, tree)
                 -- 仍出 gw_2026.app.truncated(可过滤,同原「MSDU 长度小于 4 只标截断」口径);范围只覆盖 MSDU 实有字节
                 local txt = T(string.format("应用层报文截断：MSDU 长度 %d 字节，不足 APP_BASE 4 字节", msdu_len),
                               string.format("Application packet truncated: MSDU length %d bytes, less than APP_BASE 4 bytes", msdu_len))
-                local at = mac_tree:add(gw, T("应用层报文 (截断)", "Application Layer Packet (truncated)"))
+                local at = mac_tree:add(gw, TA("应用层报文 (截断)", "Application Layer Packet (truncated)"))
                 if msdu_len > 0 and msdu_off + msdu_len <= mac_tvb:len() then
                     trunc_sized(at:add(f.app_truncated, mac_tvb(msdu_off, msdu_len), txt), msdu_len, txt)
                 else
@@ -5216,7 +5218,7 @@ function gw.dissector(tvb, pinfo, tree)
                 end
             end
             if msdu_type == 48 and msdu_len >= 4 and msdu_off + 4 <= mac_tvb:len() then
-                local app_tree = mac_tree:add(gw, mac_tvb(msdu_off), T("应用层报文", "Application Layer Packet"))
+                local app_tree = mac_tree:add(gw, mac_tvb(msdu_off), TA("应用层报文", "Application Layer Packet"))
                 local port_it = app_tree:add(f.app_port, mac_tvb(msdu_off, 1))
                 local packet_id = read_bits(mac_tvb, (msdu_off + 1) * 8, 16)
                 -- PacketID = 高 4bit 安全机制 + 低 12bit 业务报文 ID(HDC2.0-4.3 表2/5.1.2)
@@ -5311,7 +5313,7 @@ function gw.dissector(tvb, pinfo, tree)
                         if n > 0 then it = app_tree:add(f.app_spec_item, mac_tvb(pl, n), why)
                         else it = app_tree:add(f.app_spec_item, why) end
                         -- 「(回退为原文) [NB]」N = 载荷实际字节数(0 字节无高亮不标;C++ annotate_raw 同口径)
-                        it:set_text(T("(回退为原文)", "(Raw Fallback)") .. (n > 0 and string.format(" [%dB]", n) or "")
+                        it:set_text(TA("(回退为原文)", "(Raw Fallback)") .. (n > 0 and string.format(" [%dB]", n) or "")
                             .. ": " .. why)
                     end
                 end
@@ -5387,7 +5389,7 @@ function gw.dissector(tvb, pinfo, tree)
                         end
                     end
                     add_span_sized(app_tree, f.app_payload, mac_tvb, msdu_off + 4, app_payload_len,
-                        T("应用层载荷(Payload)", "Application Payload"))
+                        TA("应用层载荷(Payload)", "Application Payload"))
                 end
                 -- info 列追加报文 ID 说明(业务 ID 已掩低 12bit)
                 local pid_name = app_packet_id_vals[business_id] or ""

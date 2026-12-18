@@ -68,74 +68,74 @@ inline QString hex(const QByteArray& d, int off, int len) {
 // ── 透传类业务数据单元字段表 ──
 // SPLC 第5部分 表12/表25 下行:源地址+目的地址+设备超时时间+保留+转发数据长度
 static const FieldSpec kFwdDnSpec[] = {
-    { "SrcAddr",    0, 0, 48, Fmt::MAC },
-    { "DstAddr",    6, 0, 48, Fmt::MAC },
-    { "DevTimeout", 12, 0, 8, Fmt::DEC },
+    { "Source Address",    0, 0, 48, Fmt::MAC },
+    { "Destination Address",    6, 0, 48, Fmt::MAC },
+    { "Device Timeout (x100ms)", 12, 0, 8, Fmt::DEC },
     { "RSV0",       13, 0, 8, Fmt::HEX4 },
-    { "FwdLen",     14, 0, 16, Fmt::DEC },
+    { "Forward Data Length",     14, 0, 16, Fmt::DEC },
 };
 // SPLC 第5部分 表13/表26 上行:源地址+目的地址+保留(2B)+转发数据长度
 static const FieldSpec kFwdUpSpec[] = {
-    { "SrcAddr", 0, 0, 48, Fmt::MAC },
-    { "DstAddr", 6, 0, 48, Fmt::MAC },
+    { "Source Address", 0, 0, 48, Fmt::MAC },
+    { "Destination Address", 6, 0, 48, Fmt::MAC },
     { "RSV0",    12, 0, 16, Fmt::HEX4 },
-    { "FwdLen",  14, 0, 16, Fmt::DEC },
+    { "Forward Data Length",  14, 0, 16, Fmt::DEC },
 };
 // SPLC 第5部分 表14/表16 透传至模块(上下行同构):源地址+目的地址+保留+业务代码+转发数据长度
 static const FieldSpec kFwdModSpec[] = {
-    { "SrcAddr", 0, 0, 48, Fmt::MAC },
-    { "DstAddr", 6, 0, 48, Fmt::MAC },
+    { "Source Address", 0, 0, 48, Fmt::MAC },
+    { "Destination Address", 6, 0, 48, Fmt::MAC },
     { "RSV0",    12, 0, 8,  Fmt::HEX4 },
-    { "BizCode", 13, 0, 8,  Fmt::HEX4 },
-    { "FwdLen",  14, 0, 16, Fmt::DEC },
+    { "Business Code (Table 15)", 13, 0, 8,  Fmt::HEX4 },
+    { "Forward Data Length",  14, 0, 16, Fmt::DEC },
 };
 // SPLC 第5部分 表22 并发抄读下行:配置字 D4 未应答重试 / D5 否认重试 / D6~D7 最大重试次数 / D0~D3 保留
 static const FieldSpec kParaDnSpec[] = {
-    { "SrcAddr",    0, 0, 48, Fmt::MAC },
-    { "DstAddr",    6, 0, 48, Fmt::MAC },
-    { "CfgWord",    12, 0, 8,  Fmt::HEX4 },
-    { "Intv10ms",   13, 0, 8,  Fmt::DEC },
-    { "DevTimeout", 14, 0, 8,  Fmt::DEC },
+    { "Source Address",    0, 0, 48, Fmt::MAC },
+    { "Destination Address",    6, 0, 48, Fmt::MAC },
+    { "Config Word",    12, 0, 8,  Fmt::HEX4 },
+    { "Message Interval (x10ms)",   13, 0, 8,  Fmt::DEC },
+    { "Device Timeout (x100ms)", 14, 0, 8,  Fmt::DEC },
     { "RSV1",       15, 0, 8,  Fmt::HEX4 },
-    { "ListLen",    16, 0, 16, Fmt::DEC },
+    { "Message List Length",    16, 0, 16, Fmt::DEC },
 };
 // SPLC 第5部分 表24 并发抄读上行:应答状态 D7~D4 / D0~D3 保留(9.3.2.4:0=正常应答)
 static const FieldSpec kParaUpSpec[] = {
-    { "SrcAddr",   0, 0, 48, Fmt::MAC },
-    { "DstAddr",   6, 0, 48, Fmt::MAC },
-    { "RespState", 12, 0, 8,  Fmt::DEC },
+    { "Source Address",   0, 0, 48, Fmt::MAC },
+    { "Destination Address",   6, 0, 48, Fmt::MAC },
+    { "Response State", 12, 0, 8,  Fmt::DEC },
     { "RSV1",      13, 0, 16, Fmt::HEX4 },
-    { "ListLen",   15, 0, 16, Fmt::DEC },
+    { "Message List Length",   15, 0, 16, Fmt::DEC },
 };
 // 配置字子字段相对配置字字节起点;字段值按 SPLC 第5部分 表22 9.3.1.4 展示。
 static const FieldSpec kParaCfgWordBitsSpec[] = {
-    { "NoReplyRetryFlag D4", 0, 4, 1, Fmt::DEC },
-    { "DenyRetryFlag D5",    0, 5, 1, Fmt::DEC },
-    { "MaxRetryCount D6-D7", 0, 6, 2, Fmt::DEC },
+    { "No-Reply Retry Flag D4", 0, 4, 1, Fmt::DEC },
+    { "Denial Retry Flag D5",    0, 5, 1, Fmt::DEC },
+    { "Maximum Retry Count D6-D7", 0, 6, 2, Fmt::DEC },
     { "RSV0 D0-D3",          0, 0, 4, Fmt::HEX4 },
 };
 static const int kParaCfgWordBitsSpecN = int(sizeof(kParaCfgWordBitsSpec)/sizeof(kParaCfgWordBitsSpec[0]));
 // 应答状态按 SPLC 第5部分 表24 展示为 4-bit 状态码;低 4-bit 保留独立展示。
 static const FieldSpec kParaRespStateBitsSpec[] = {
-    { "RespStateCode D7-D4", 0, 4, 4, Fmt::DEC },
+    { "Response State Code D7-D4", 0, 4, 4, Fmt::DEC },
     { "RSV0 D0-D3",          0, 0, 4, Fmt::HEX4 },
 };
 static const int kParaRespStateBitsSpecN = int(sizeof(kParaRespStateBitsSpec)/sizeof(kParaRespStateBitsSpec[0]));
 // SPLC 第5部分 表90 抄控器-CCO 协议:协议类型+序号+报文长度
 static const FieldSpec kReader90Spec[] = {
-    { "ProtoType", 0, 0, 8,  Fmt::HEX4 },
-    { "Seq",       1, 0, 8,  Fmt::DEC },
-    { "MsgLen",    2, 0, 16, Fmt::DEC },
+    { "Protocol Type", 0, 0, 8,  Fmt::HEX4 },
+    { "Sequence",       1, 0, 8,  Fmt::DEC },
+    { "Message Length",    2, 0, 16, Fmt::DEC },
 };
 // SPLC 第5部分 表91 数据透传串口转发:协议类型+启动标志+波特率+序号+保留(3B)+报文长度
 static const FieldSpec kReader91Spec[] = {
-    { "ProtoType", 0, 0, 8,  Fmt::HEX4 },
-    { "StartFlag", 1, 0, 1,  Fmt::DEC },
+    { "Protocol Type", 0, 0, 8,  Fmt::HEX4 },
+    { "Start Flag", 1, 0, 1,  Fmt::DEC },
     { "RSV0",      1, 1, 7,  Fmt::HEX4 },
-    { "Baud",      2, 0, 32, Fmt::DEC },
-    { "Seq",       6, 0, 8,  Fmt::DEC },
+    { "UART Baud Rate",      2, 0, 32, Fmt::DEC },
+    { "Sequence",       6, 0, 8,  Fmt::DEC },
     { "RSV1",      7, 0, 24, Fmt::HEX4 },
-    { "MsgLen",    10, 0, 16, Fmt::DEC },
+    { "Message Length",    10, 0, 16, Fmt::DEC },
 };
 
 /// 业务代码(SPLC 第5部分 表15:0x00 透传 645 报文 0x01 精准对时 0x02 负荷曲线采集与存储 0x12 模块监测)
@@ -168,11 +168,11 @@ inline Layout mk(const FieldSpec (&s)[N], int hdr, const char* len_name) {
     return Layout{ s, int(N), hdr, len_name };
 }
 inline Layout layout(int pt, quint8 bid, quint8 dir) {
-    if (pt == 1 && bid == 0x02) return dir == 0 ? mk(kParaDnSpec, 18, "ListLen") : mk(kParaUpSpec, 17, "ListLen");
-    if (pt == 4 && bid == 0x00) return mk(kReader90Spec, 4, "MsgLen");
-    if (pt == 4 && bid == 0x01) return mk(kReader91Spec, 12, "MsgLen");
-    if (bid == 0x01) return mk(kFwdModSpec, 16, "FwdLen");
-    return dir != 0 ? mk(kFwdUpSpec, 16, "FwdLen") : mk(kFwdDnSpec, 16, "FwdLen");
+    if (pt == 1 && bid == 0x02) return dir == 0 ? mk(kParaDnSpec, 18, "Message List Length") : mk(kParaUpSpec, 17, "Message List Length");
+    if (pt == 4 && bid == 0x00) return mk(kReader90Spec, 4, "Message Length");
+    if (pt == 4 && bid == 0x01) return mk(kReader91Spec, 12, "Message Length");
+    if (bid == 0x01) return mk(kFwdModSpec, 16, "Forward Data Length");
+    return dir != 0 ? mk(kFwdUpSpec, 16, "Forward Data Length") : mk(kFwdDnSpec, 16, "Forward Data Length");
 }
 
 inline int le16(const QByteArray& d, int off) {
@@ -231,13 +231,13 @@ inline void check_header(QVector<MsduFieldNode>& tree, int cci_idx, int bh_idx, 
     const int ctrl_rsv = splc_ctrl ? (quint8(app[4]) >> 4)
                                    : ((quint8(app[4]) >> 4) | ((quint8(app[5]) & 0x0F) << 4));
     QVector<MsduFieldNode>& cci = tree[cci_idx].children;
-    if (port != 0x11 && port != 0x13) warn(cci, "PortNum", trl::L("不符:报文端口号应为 0x11 或 0x13"));
-    if (pid != 0x0101) warn(cci, "PacketID", trl::L("不符:应用层报文标识符固定为 0x0101"));
+    if (port != 0x11 && port != 0x13) warn(cci, "Port Number", trl::L("不符:报文端口号应为 0x11 或 0x13"));
+    if (pid != 0x0101) warn(cci, "Packet ID", trl::L("不符:应用层报文标识符固定为 0x0101"));
     if (quint8(app[3]) != 0) warn(cci, "RSVBits0", trl::L("不符:保留位应为 0"));
     QVector<MsduFieldNode>& bh = tree[bh_idx].children;
     if (ctrl_rsv != 0) warn(bh, "RSVBits1", trl::L("不符:保留位应为 0"));
-    if (quint8(app[7]) != 1) warn(bh, "AppVersion", trl::L("不符:本版本应用版本号固定为 1"));
-    if (!bid_defined && pt < 0xE) warn(bh, "BusinessID", trl::L("不符:表9 未定义此端口号、帧类型与业务标识组合"));
+    if (quint8(app[7]) != 1) warn(bh, "Application Version", trl::L("不符:本版本应用版本号固定为 1"));
+    if (!bid_defined && pt < 0xE) warn(bh, "Business ID (BID)", trl::L("不符:表9 未定义此端口号、帧类型与业务标识组合"));
 }
 
 /// 透传类业务数据单元(region = [region_off, region_end),APP 内偏移)
@@ -245,7 +245,7 @@ inline void parse_transparent(QVector<MsduFieldNode>& tree, const QByteArray& ap
                               int region_end, int rel_base, int pt, quint8 bid, quint8 dir) {
     const Layout L = layout(pt, bid, dir);
     const int du_len = region_end - region_off;
-    MsduFieldNode& du = group(tree, trl::L("业务数据单元 [%1B]").arg(du_len));
+    MsduFieldNode& du = group(tree, trl::L_en("业务数据单元 [%1B]").arg(du_len));
     du.rel_start = rel_base + region_off;
     du.rel_len = du_len;
     add_fields(du.children, app.left(region_end), region_off, L.spec, L.n, rel_base);   // 读取不越过业务报文域
@@ -253,7 +253,7 @@ inline void parse_transparent(QVector<MsduFieldNode>& tree, const QByteArray& ap
     // 并发抄读配置字(SPLC 第5部分 表22)/应答状态(SPLC 第5部分 表24):保留原始字节节点,并嵌套展示有定义的高位字段和独立低位保留字段。
     if (pt == 1 && bid == 0x02 && du_len >= L.hdr) {
         const quint8 b = quint8(app[region_off + 12]);
-        const char* fname = dir == 0 ? "CfgWord" : "RespState";
+        const char* fname = dir == 0 ? "Config Word" : "Response State";
         for (auto& n : du.children) {
             if (!n.name.startsWith(QLatin1String(fname))) continue;
             n.value = QStringLiteral("0x%1").arg(QString::number(b, 16).rightJustified(2, QLatin1Char('0')).toUpper());
@@ -263,12 +263,12 @@ inline void parse_transparent(QVector<MsduFieldNode>& tree, const QByteArray& ap
             add_fields(n.children, app.left(region_end), region_off + 12, bit_specs, bit_specs_n, rel_base);
             warn_reserved(n.children);
             for (auto& bit : n.children) {
-                if (bit.name.startsWith(QLatin1String("NoReplyRetryFlag"))
-                    || bit.name.startsWith(QLatin1String("DenyRetryFlag"))) {
+                if (bit.name.startsWith(QLatin1String("No-Reply Retry Flag"))
+                    || bit.name.startsWith(QLatin1String("Denial Retry Flag"))) {
                     bit.value += bit.value == QLatin1String("0")
                         ? QStringLiteral(" - %1").arg(trl::L("不重试"))
                         : QStringLiteral(" - %1").arg(trl::L("重试"));
-                } else if (bit.name.startsWith(QLatin1String("RespStateCode"))) {
+                } else if (bit.name.startsWith(QLatin1String("Response State Code"))) {
                     if (bit.value == QLatin1String("0")) {
                         bit.value += QStringLiteral(" - %1").arg(trl::L("正常应答"));
                     } else {
@@ -284,7 +284,7 @@ inline void parse_transparent(QVector<MsduFieldNode>& tree, const QByteArray& ap
     const quint8 code = (du_len >= 14) ? quint8(app[region_off + 13]) : quint8(0xFF);
     if (pt == 1 && bid == 0x01 && du_len >= 14) {
         for (auto& n : du.children)
-            if (n.name.startsWith(QLatin1String("BizCode")))
+            if (n.name.startsWith(QLatin1String("Business Code (Table 15)")))
                 n.value = QStringLiteral("0x%1 - %2").arg(code, 2, 16, QChar('0')).arg(biz_code_name(code));
     }
     // 透传电表入口:数据透传至设备、并发抄读、透传至模块且业务代码 = 0x00(透传 645 报文)
@@ -318,7 +318,7 @@ inline void parse_transparent(QVector<MsduFieldNode>& tree, const QByteArray& ap
     };
     if (pt == 1 && bid == 0x02) {
         // 报文列表对象(SPLC 第5部分 表23):报文条数 + n×[16b(低 12 位 = 报文长度)+ 报文内容]
-        MsduFieldNode& obj = group(du.children, trl::L("报文列表对象 [%1B]").arg(c_len));
+        MsduFieldNode& obj = group(du.children, trl::L_en("报文列表对象 [%1B]").arg(c_len));
         obj.rel_start = c_len > 0 ? rel_base + c_off : -1;
         obj.rel_len = c_len;
         if (c_len < 1) { add_trailing(); return; }
@@ -337,14 +337,14 @@ inline void parse_transparent(QVector<MsduFieldNode>& tree, const QByteArray& ap
             ent.rel_start = rel_base + p;
             ent.rel_len = 2 + show;
             const bool bad = elen > d_avail || elen == 0;
-            leaf(ent.children, QStringLiteral("MsgLen [12b]"),
+            leaf(ent.children, QStringLiteral("Message Length [12b]"),
                  elen > d_avail ? trl::L("%1 - 非法:声明 %1 大于实际可用 %2(帧截断) [FAIL]")
                                       .arg(elen).arg(qMax(d_avail, 0))
                  : elen == 0    ? trl::L("0 - 非法:报文长度为 0 [FAIL]")
                                 : QString::number(elen),
                  rel_base + p, 2, bad ? 3 : 0);
             if (eraw & 0xF000)   // 16b 中高 4 位保留
-                warn(ent.children, "MsgLen", trl::L("不符:高 4 位保留应为 0(0x%1)")
+                warn(ent.children, "Message Length", trl::L("不符:高 4 位保留应为 0(0x%1)")
                                                  .arg(eraw >> 12, 1, 16).toUpper());
             if (show > 0 && !nw_meter_frame::decode(ent.children, app, p + 2, p + 2 + show, rel_base, true))
                 leaf(ent.children, QStringLiteral("MsgData [%1B]").arg(show), hex(app, p + 2, show),
@@ -383,7 +383,7 @@ inline int parse_region(QVector<MsduFieldNode>& tree, int bh_idx, const QByteArr
     auto mark_len = [&](const QString& v) {
         if (bh_idx < 0 || bh_idx >= tree.size()) return;
         for (auto& n : tree[bh_idx].children) {
-            if (!n.name.startsWith(QLatin1String("PacketLen"))) continue;
+            if (!n.name.startsWith(QLatin1String("Packet Length"))) continue;
             n.value = v;
             n.severity = 3;
             break;

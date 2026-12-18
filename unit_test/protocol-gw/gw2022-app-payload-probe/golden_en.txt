@@ -1773,7 +1773,7 @@ Uplink Format = Confirm Message (HDC2.0-4.3 Table 16) @-
 Protocol Version [6b] = 1 @0+1
 Header Length [6b] = 4 @0+2
 Direction Bit [1b] = 1 - Uplink @1+1
-Confirm Bit [1b] = 1 - Confirmed @1+1
+Confirm Bit [1b] = 1 - ACK @1+1
 RSV0 [2b] = 0 @1+1
 Message Sequence [16b] = 258 @2+2
 ## v2bad:0x0005 转发数据长度大于实际
@@ -1959,7 +1959,7 @@ Uplink Format = Confirm Message (HDC2.0-4.3 Table 16) @-
 Protocol Version [6b] = 1 @0+1
 Header Length [6b] = 4 @0+2
 Direction Bit [1b] = 1 - Uplink @1+1
-Confirm Bit [1b] = 1 - Confirmed @1+1
+Confirm Bit [1b] = 1 - ACK @1+1
 RSV0 [2b] = 0 @1+1
 Message Sequence [16b] = 5 @2+2
 ## v2bad:0x00E6 下行 BCD 非法

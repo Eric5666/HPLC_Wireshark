@@ -22,8 +22,8 @@ struct I18nRegNw2021Parser {
     I18nRegNw2021Parser() {
         trl::register_en("空帧", "Empty Frame");
         trl::register_en("帧长过短", "Frame Too Short");
-        trl::register_en("剥头后载荷过短(<4B)", "Payload Too Short After Strip (<4B)");
-        trl::register_en("剥头后空载荷", "Empty Payload After Strip");
+        trl::register_en("剥头后载荷过短(<4B)", "Payload Too Short After Header (<4B)");
+        trl::register_en("剥头后空载荷", "Empty Payload After Header");
         trl::register_en("PB 序号异常未解析", "PB Sequence Error, Not Parsed");
         trl::register_en("PB 块数超上限(band=%1 tmi=%2 ext=%3 num=%4 max=%5)",
                          "PB Count Over Limit (band=%1 tmi=%2 ext=%3 num=%4 max=%5)");

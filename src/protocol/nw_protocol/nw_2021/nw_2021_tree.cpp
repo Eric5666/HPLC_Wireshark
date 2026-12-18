@@ -18,9 +18,9 @@ struct I18nReg {
         trl::register_en("载波接入网络传输", "HPLC access network");
         trl::register_en("本标准版本号", "This Standard Version");
         trl::register_en("未知相线", "Unknown Phase");
-        trl::register_en("A相线", "Phase A");
-        trl::register_en("B相线", "Phase B");
-        trl::register_en("C相线", "Phase C");
+        trl::register_en("A相线", "Line A");
+        trl::register_en("B相线", "Line B");
+        trl::register_en("C相线", "Line C");
         trl::register_en("选择确认帧", "Selective ACK Frame");
         trl::register_en("网络搜索帧(抄控器)", "Network Search Frame (Meter Reader)");
         trl::register_en("同步帧(抄控器)", "Sync Frame (Meter Reader)");
@@ -335,7 +335,7 @@ void NW_2021_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
         }
         switch (static_cast<NW_2021_AckExtType>(et)) {
         case NW_2021_AckExtType::Search:
-            tree_add_bit_field(ack, "DstAddr", QStringLiteral("0x%1")
+            tree_add_bit_field(ack, "Destination Address (MAC)", QStringLiteral("0x%1")
                 .arg(e.mpdu.ack_dst_addr, 12, 16, QChar('0')), 1, 0, 48);
             tree_add_bit_field(ack, "SearchTEI", QString::number(e.mpdu.ack_search_tei), 7, 0, 12);
             // 保留(表C-2:(8,4,4)、字节9-10)与序号(字节11):解析器未存,按原始字节呈现

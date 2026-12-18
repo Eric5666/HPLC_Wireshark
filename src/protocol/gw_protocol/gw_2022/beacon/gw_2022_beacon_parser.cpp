@@ -344,7 +344,7 @@ MsduInfo GW_2022_BeaconParser::parse_beacon(const QByteArray& payload, bool is_r
         ln.rel_len   = len_bytes;
 
         auto& grp = group(mgmt.children,
-                          trl::L("Item[%1] %2 (内容 %3B)")
+                          trl::L_en("Item[%1] %2 (内容 %3B)")
                               .arg(n).arg(beacon_item_head_name(head)).arg(item_len));
         grp.children.append(hd);
         grp.children.append(ln);
@@ -583,7 +583,7 @@ struct I18nReg {
         trl::register_en("失败", "FAIL");
         trl::register_en("组网完成", "Network established");
         trl::register_en("组网未完成", "Network not established");
-        trl::register_en("精简信标帧", "Lite beacon frame");
+        trl::register_en("精简信标帧", "Lite Beacon Frame");
         trl::register_en("标准信标帧", "Standard beacon frame");
         trl::register_en("允许站点发起关联请求", "Association request allowed");
         trl::register_en("不允许站点发起关联请求", "Association request not allowed");
