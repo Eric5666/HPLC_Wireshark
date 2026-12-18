@@ -273,6 +273,14 @@ public:
     quint64 ping_count(const QString& protocol_id) const;
     /// @brief 当前登记中的异步请求数(全部插件;测试/诊断用)
     int pending_async_requests() const;
+    /// @brief 总线入口限流丢弃数(host 来源,IPC 线程入队前;测试/诊断用)
+    quint64 bus_ingress_dropped_count() const {
+        return m_bus_ingress_dropped.load();
+    }
+    /// @brief 总线投递丢弃数(接收方写缓冲超限/整帧装不下;测试/诊断用)
+    quint64 bus_delivery_dropped_count() const {
+        return m_bus_delivery_dropped.load();
+    }
     /// @brief 注册图形视图(收 RequestRedraw 时通知重绘)
     void register_graphics_view(const QString& protocol_id,
                                 PluginGraphicsView* view);
@@ -316,10 +324,10 @@ private:
     /// @brief 非响应消息处理(GUI 线程;frame 含类型字节)
     void handle_message(const QString& plugin_id, const QByteArray& frame);
     /// @brief 总线路由:信号广播 + host→host 直投(to 非空且 != from)。
-    ///        handle_message 在 GUI 线程且不持锁,直投经 post_message
-    ///        排队到 IPC 线程,无 arch 的锁耦合(arch 须排队到主线程
-    ///        防请求等待循环持源 runtime 锁时同步拿目标锁自锁),故
-    ///        不再多加一跳排队。
+    ///        前置条件:host 来源已在 IPC 线程收包点过限流(入 GUI 队列
+    ///        之前),本函数不再重复计数。handle_message 在 GUI 线程且
+    ///        不持锁,直投经 post_bus_message 排队到 IPC 线程,无 arch
+    ///        的锁耦合,故不再多加一跳排队。
     void route_plugin_message(const QString& from, const QString& to,
                               const QString& topic, const QByteArray& payload);
     /// @brief 总线投递本体(不做限流检查):按名找 ready 运行时排队发出。
@@ -338,6 +346,10 @@ private:
     ///        道背压检查(socket 待写字节超 kFeedMaxBytesToWrite 时丢弃该
     ///        帧,不断开、不禁用)。检查必须在 IPC 线程做(socket 归属)。
     void post_feed_message(PluginRuntime* rt, const QByteArray& payload);
+    /// @brief 总线投递专用发送:与 post_feed_message 同款背压检查
+    ///        (接收方 socket 待写字节超上限时丢弃该条并计数,不断开、
+    ///        不禁用),防不读数据的接收方让主进程写缓冲无界上涨。
+    void post_bus_message(PluginRuntime* rt, const QByteArray& payload);
     /// @brief 分配 seq 并登记为等待响应(须在发请求前调用,防响应先到被丢)
     quint64 begin_request(PluginRuntime* rt);
     /// @brief 等 seq 的响应帧(任意非 IPC 线程:条件变量;停用/退役/断线即返回)
@@ -389,7 +401,10 @@ private:
     int m_hb_interval_ms = 5000;
     int m_hb_idle_ms = 30000;
     int m_hb_timeout_ms = 15000;
-    plugin_ipc::PluginMessageRateLimiter m_bus_limiter;  ///< 总线防灌:1 MiB/条 + 100 条/秒/发送方(GUI 线程用,内部加锁)
+    plugin_ipc::PluginMessageRateLimiter m_bus_limiter;  ///< 总线防灌:1 MiB/条 + 100 条/秒/发送方(IPC/GUI 线程共用,内部加锁)
+    std::atomic<quint64> m_bus_ingress_dropped{0};   ///< 入口限流丢弃数(诊断)
+    std::atomic<quint64> m_bus_delivery_dropped{0};  ///< 投递背压/装帧丢弃数(诊断)
+    std::atomic<qint64> m_bus_delivery_warn_ms{0};   ///< 投递丢弃告警节流时刻
     QThread* m_ipc_thread = nullptr;  ///< "PluginIpc" 线程
     QObject* m_ipc_ctx = nullptr;     ///< 住在 IPC 线程的上下文对象:server 的父对象、
                                       ///< 排队调用/信号连接的接收方

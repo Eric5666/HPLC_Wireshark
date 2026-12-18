@@ -13,7 +13,10 @@
 ///          - 第一次 parse 有回复(返回 true),accept=false,
 ///            reject_reason 含异常文本;
 ///          - 插件仍注册在册(host 没死、没被停用);
-///          - 第二次 parse 正常 accept=true。
+///          - 第二次 parse 正常 accept=true;
+///          - 总线近上限:插件回发恰好 1 MiB payload 被 host 装帧
+///            核算本地拒绝(无信号、不断开),cap-4KiB 正常到达,
+///            之后 parse 仍应答。
 ///          build.sh 构建探针 + thrower 动态库 + bplc-plugin-host
 ///          (PLUGIN_HOST 环境变量已给则复用),并把 host 与动态库拷到
 ///          探针 exe 旁;探针运行时把动态库拷进临时插件目录作夹具。
@@ -121,6 +124,15 @@ int main(int argc, char** argv) {
                       dir + QLatin1Char('/') + lib_name));
 
     auto& pm = PluginManager::instance();
+    QStringList bus_topics;
+    QList<qsizetype> bus_sizes;
+    QObject::connect(&pm, &PluginManager::plugin_message_received,
+                     [&](const QString& from, const QString& to,
+                         const QString& topic, const QByteArray& payload) {
+                         Q_UNUSED(from); Q_UNUSED(to);
+                         bus_topics << topic;
+                         bus_sizes << payload.size();
+                     });
     pm.load_all(plugins);
     check("thrower plugin ready",
           spin_until([&] { return pm.is_plugin_protocol(QStringLiteral("THROWER")); }, 20000));
@@ -144,6 +156,34 @@ int main(int argc, char** argv) {
     const bool ok2 = parse_once(&r2);
     check("second parse answered", ok2);
     check("second parse accept=true", r2.accept);
+
+    // --- (4) 总线恰好上限:host 本地拒绝,无信号、插件不断开 ---
+    check("trigger exact-cap bus send",
+          pm.send_plugin_message(QStringLiteral("a10-thrower"),
+                                 QStringLiteral("probe"),
+                                 QStringLiteral("send-exactcap"),
+                                 QByteArrayLiteral("go")));
+    spin_for(1000);
+    check("exact-cap bus message not signalled",
+          !bus_topics.contains(QStringLiteral("exactcap")));
+    check("plugin still registered after exact-cap bus send",
+          pm.is_plugin_protocol(QStringLiteral("THROWER")));
+
+    // --- (5) 总线近上限 cap-4KiB:正常到达主进程 ---
+    check("trigger near-cap bus send",
+          pm.send_plugin_message(QStringLiteral("a10-thrower"),
+                                 QStringLiteral("probe"),
+                                 QStringLiteral("send-nearcap"),
+                                 QByteArrayLiteral("go")));
+    check("near-cap bus message signalled with full payload",
+          spin_until(
+              [&] {
+                  const int i = bus_topics.indexOf(QStringLiteral("nearcap"));
+                  return i >= 0 && bus_sizes.at(i) == 1024 * 1024 - 4096;
+              },
+              10000));
+    check("plugin still registered after near-cap bus send",
+          pm.is_plugin_protocol(QStringLiteral("THROWER")));
 
     pm.stop_all();
     QTimer::singleShot(0, &app, &QCoreApplication::quit);

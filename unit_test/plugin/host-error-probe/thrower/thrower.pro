@@ -22,6 +22,7 @@ DEPENDPATH  += $$REPO/src/common $$REPO/src/protocol $$REPO/src/protocol/common
 
 HEADERS += \
     $$REPO/src/plugin/plugin_api/iplugin.h \
-    $$REPO/src/plugin/plugin_api/iprotocolparserplugin.h
+    $$REPO/src/plugin/plugin_api/iprotocolparserplugin.h \
+    $$REPO/src/plugin/plugin_api/ipluginbus.h
 
 SOURCES += thrower.cpp

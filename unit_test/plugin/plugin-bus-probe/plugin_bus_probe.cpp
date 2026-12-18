@@ -23,6 +23,12 @@
 ///            send 入口返回 false 且不投递,经 route 整条丢弃(信号
 ///            不发、目标收不到);同发送方突发 150 条恰放行 100 条且
 ///            目标恰收 100 条,另一发送方不受影响;
+///          - host 洪泛 150 条:入口限流(IPC 线程入 GUI 队列之前)
+///            恰放行 100、入口丢弃计数恰 50;
+///          - 近上限 payload(cap-4KiB)经 send 投递成功,恰好上限
+///            (加头部超帧)被装帧核算拒绝返回 false,不断开;
+///          - 不读数据的接收方:投递背压丢弃计数 >0,主进程写缓冲
+///            不无界上涨,其他目标投递不受影响;
 ///          - 含 NUL 的 payload 经 route 字节原样到达(bus_raw.bin
 ///            原始字节核对;Lua 后端 pushlstring 修复靠代码复核)。
 ///          预期输出 `RESULT: ALL PASS (0 failures)`,exit 0。
@@ -110,6 +116,9 @@ int fake_host_main(int argc, char** argv) {
         s.flush();
     };
     QObject::connect(&s, &QLocalSocket::disconnected, &app, &QCoreApplication::quit);
+    // bus_no_read 夹具:握手后不读 socket,模拟卡死/不消费的接收方,
+    // 供投递背压断言(心跳也会无应答,探针须在超时前收尾)。
+    if (!m.value(QStringLiteral("bus_no_read")).toBool())
     QObject::connect(&s, &QLocalSocket::readyRead, [&]() {
         rx.append(s.readAll());
         for (;;) {
@@ -162,6 +171,18 @@ int fake_host_main(int argc, char** argv) {
         f.close();
         QFile::remove(trig);
         if (parts.size() != 4) return;
+        if (parts.at(2) == QStringLiteral("@flood150")) {
+            // 一次洪泛 150 条:入口限流应恰放行 100、丢弃 50
+            for (int i = 0; i < 150; ++i) {
+                QByteArray p;
+                QDataStream o(&p, QIODevice::WriteOnly);
+                o.setVersion(plugin_ipc::kStreamVersion);
+                o << parts.at(3) << parts.at(0) << parts.at(1)
+                  << QByteArrayLiteral("f");
+                send(plugin_ipc::MsgType::PluginMessage, p);
+            }
+            return;
+        }
         // text 特殊值:@oversized = 上限+1 字节;@nul = 含 NUL 字节串
         QByteArray body;
         if (parts.at(2) == QStringLiteral("@oversized"))
@@ -375,6 +396,83 @@ int main(int argc, char** argv) {
                          101;
               },
               10000));
+
+    // --- (9) host 洪泛:入口限流在 IPC 线程入队前恰放行 100 ---
+    spin_for(1100);  // 等 bus-a 限流窗口过期,洪泛从新窗口起算
+    const quint64 ingress_before = pm.bus_ingress_dropped_count();
+    write_file(a_dir + QStringLiteral("/trigger.txt"),
+               QByteArrayLiteral("bus-b|flood|@flood150|bus-a"));
+    check("flood: exactly 100 signalled",
+          spin_until(
+              [&] {
+                  int n = 0;
+                  for (const QString& s : signals_seen)
+                      if (s.contains(QStringLiteral("|flood|"))) ++n;
+                  return n == 100;
+              },
+              15000));
+    spin_for(500);
+    check("flood: ingress dropped exactly 50 before GUI queue",
+          pm.bus_ingress_dropped_count() - ingress_before == 50);
+    check("flood: bus-b received exactly 100",
+          read_file(b_bus).count(QStringLiteral("|flood|")) == 100);
+
+    // --- (10) 近上限装帧核算:cap-4KiB 投递成功,恰好 cap 拒绝 ---
+    spin_for(1100);  // probe 发送方窗口过期
+    check("near-cap payload (cap-4KiB) send accepted",
+          pm.send_plugin_message(
+              QStringLiteral("bus-b"), QStringLiteral("probe"),
+              QStringLiteral("nearcap"),
+              QByteArray(plugin_ipc::kMaxPluginMessagePayloadBytes - 4096,
+                         'y')));
+    check("near-cap payload delivered to bus-b",
+          spin_until(
+              [&] {
+                  QFile f(b_dir + QStringLiteral("/bus_raw.bin"));
+                  return f.open(QIODevice::ReadOnly) &&
+                         f.readAll().contains("probe|nearcap|");
+              },
+              15000));
+    check("exact-cap payload refused by frame-fit check",
+          !pm.send_plugin_message(
+              QStringLiteral("bus-b"), QStringLiteral("probe"),
+              QStringLiteral("exactcap"),
+              QByteArray(plugin_ipc::kMaxPluginMessagePayloadBytes, 'z')));
+    spin_for(500);
+    check("exact-cap not delivered, bus-b still connected",
+          !read_file(b_bus).contains(QStringLiteral("exactcap")) &&
+              pm.is_plugin_protocol(QStringLiteral("BUS_B")));
+
+    // --- (11) 不读数据的接收方:投递背压丢弃,缓冲不无界上涨 ---
+    const QString d_dir = plugins + QStringLiteral("/bus-d");
+    check("bus-d fixture written", make_fixture(d_dir,
+          R"({"api_version":1,"name":"bus-d","protocol_id":"BUS_D","display_name":"总线 D","display_name_en":"Bus D","entry":"parser.lua","runtime":"lua","version":"1.0.0","has_parser":true,"bus_no_read":true})"));
+    pm.load_all(plugins);
+    check("bus-d ready",
+          spin_until([&] { return pm.is_plugin_protocol(QStringLiteral("BUS_D")); }, 20000));
+    const quint64 delivery_before = pm.bus_delivery_dropped_count();
+    const QByteArray chunk(64 * 1024, 'q');
+    for (int i = 0; i < 300; ++i)
+        pm.send_plugin_message(QStringLiteral("bus-d"),
+                               QStringLiteral("sender-%1").arg(i),
+                               QStringLiteral("fill"), chunk);
+    check("non-reading receiver: delivery backpressure drops",
+          spin_until(
+              [&] {
+                  return pm.bus_delivery_dropped_count() > delivery_before;
+              },
+              10000));
+    check("other target delivery unaffected by backpressure",
+          pm.send_plugin_message(QStringLiteral("bus-b"),
+                                 QStringLiteral("probe"),
+                                 QStringLiteral("afterfill"),
+                                 QByteArrayLiteral("ok")) &&
+              spin_until(
+                  [&] {
+                      return read_file(b_bus).contains(
+                          QStringLiteral("probe|afterfill|ok"));
+                  },
+                  10000));
 
     pm.stop_all();
     QTimer::singleShot(0, &app, &QCoreApplication::quit);

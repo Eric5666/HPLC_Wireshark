@@ -8,6 +8,7 @@
 #include <stdexcept>
 
 #include "iprotocolparserplugin.h"
+#include "ipluginbus.h"
 
 /// @brief 隔次抛异常的解析器
 class ThrowerParser : public IProtocolParser {
@@ -34,11 +35,14 @@ private:
     int m_calls = 0;
 };
 
-/// @brief THROWER 插件
-class ThrowerPlugin : public QObject, public IProtocolParserPlugin {
+/// @brief THROWER 插件(兼总线:收到触发 topic 时回发近上限 payload,
+///        供 host 装帧核算断言:恰好 1 MiB 应被本地拒绝不断开,
+///        cap-4KiB 应正常到达主进程)
+class ThrowerPlugin : public QObject, public IProtocolParserPlugin,
+                      public IPluginBusAware {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID BPLC_PARSER_PLUGIN_IID)
-    Q_INTERFACES(IPlugin IProtocolParserPlugin)
+    Q_INTERFACES(IPlugin IProtocolParserPlugin IPluginBusAware)
 public:
     QString id() const override { return QStringLiteral("a10-thrower"); }
     QString display_name() const override { return QStringLiteral("A10 抛异常插件"); }
@@ -53,6 +57,23 @@ public:
     void shutdown() override {}
 
     IProtocolParser* create_parser() override { return new ThrowerParser(); }
+
+    void set_bus_sender(SendFn fn) override { m_send = std::move(fn); }
+    void on_plugin_message(const QString& from, const QString& topic,
+                           const QByteArray& payload) override {
+        Q_UNUSED(payload);
+        if (!m_send) return;
+        if (topic == QStringLiteral("send-exactcap"))
+            m_send(QStringLiteral("probe"), QStringLiteral("exactcap"),
+                   QByteArray(1024 * 1024, 'z'));
+        else if (topic == QStringLiteral("send-nearcap"))
+            m_send(QStringLiteral("probe"), QStringLiteral("nearcap"),
+                   QByteArray(1024 * 1024 - 4096, 'y'));
+        Q_UNUSED(from);
+    }
+
+private:
+    SendFn m_send;
 };
 
 #include "thrower.moc"

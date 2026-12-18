@@ -225,6 +225,29 @@ inline QString socket_name(const QString& plugin_id, quint64 seq = 0) {
 ///          巨型 payload 灌主线程与目标插件。数值取 1 MiB,评审定。
 constexpr int kMaxPluginMessagePayloadBytes = 1024 * 1024;
 
+/// @brief 总线消息整帧是否装得进 IPC 帧上限(payload 上限之外再算头部)
+/// @details payload 上限与 kMaxIpcFrame 同为 1 MiB,但帧还要装
+///          Protobuf Envelope 头与 QDataStream 的 from/to/topic 三个
+///          QString(各 4 + 2×字数)及 QByteArray 长度头:恰好 1 MiB 的
+///          payload 永远编不出来。发送端(host 总线回调、manager 投递)
+///          先按本函数核算拒绝,避免 encode 失败被误判为连接故障而
+///          abort 断开、插件被停用。Envelope 开销:版本/类型两个
+///          varint 字段各 2B,payload 字段 tag 1B + 长度 varint。
+inline bool plugin_message_fits_frame(const QString& from,
+                                      const QString& to,
+                                      const QString& topic,
+                                      qsizetype payload_bytes) {
+    if (payload_bytes > kMaxPluginMessagePayloadBytes) return false;
+    const qint64 stream_bytes = (4 + 2 * qint64(from.size())) +
+                                (4 + 2 * qint64(to.size())) +
+                                (4 + 2 * qint64(topic.size())) + 4 +
+                                qint64(payload_bytes);
+    qint64 varint_len = 1;
+    for (qint64 v = stream_bytes; v >= 128; v >>= 7) ++varint_len;
+    const qint64 envelope_bytes = 2 + 2 + 1 + varint_len + stream_bytes;
+    return envelope_bytes <= kMaxIpcFrame;
+}
+
 /// @brief 插件总线每发送方限流(条/秒);超限消息在主进程入口直接丢弃
 /// @details 按发送方插件名计,不按 topic、不做全局总量。100 条/秒对
 ///          插件间状态同步足够,高频灌消息会被截到这个速率。评审定。
@@ -242,9 +265,9 @@ enum class PluginMessageVerdict {
 ///          kPluginMessageRatePerSecond 条,快速突发恰好放行上限条数
 ///          (确定性,探针可断言精确值)。超限/超大丢弃的告警节流:
 ///          每发送方每窗口至多告警一次(check 的 warn 出参)。
-///          线程:现行调用点都在 GUI 线程(manager handle_message 路由、
-///          MainWindow 接线调 send),但 PluginManager::send_plugin_message
-///          的公开契约是任意线程可调,故内部加锁,不依赖调用方线程。
+///          线程:host 来源在 manager IPC 线程收包点限流(入 GUI 队列
+///          之前),进程内来源经 send_plugin_message(任意线程契约),
+///          故内部加锁,不依赖调用方线程。
 ///          PluginManager 与 LocalPluginEngine 各持一个实例(进程内→
 ///          进程内路径不经 manager,须在引擎入口同样设防)。
 class PluginMessageRateLimiter {

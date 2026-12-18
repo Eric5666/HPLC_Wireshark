@@ -1045,6 +1045,15 @@ bool LuaBackend::initialize_impl(const PluginManifest& m, QString* err) {
             // 名字/主题文本,仍按 UTF-8 QString。
             size_t text_len = 0;
             const char* text = lua_tolstring(L, 3, &text_len);
+            // 先按总线 payload 上限拒绝再 cast:超 2 GiB 时 int(text_len)
+            // 截断/变负,QByteArray 构造未定义;超限本就会被主进程丢弃,
+            // 在此告警丢弃与总线语义一致。
+            if (text && text_len > size_t(plugin_ipc::kMaxPluginMessagePayloadBytes)) {
+                qWarning() << "LuaBackend: sendPluginMessage payload"
+                           << qulonglong(text_len)
+                           << "bytes exceeds bus cap, dropped";
+                return 0;
+            }
             if (backend->m_bus_send_cb && to && topic && text)
                 backend->m_bus_send_cb(QString::fromUtf8(to),
                                        QString::fromUtf8(topic),

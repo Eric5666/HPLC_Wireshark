@@ -36,6 +36,9 @@ constexpr int kParseTimeoutMs = 5000;
 /// @brief A-1 feed 背压上限:某订阅者 socket 待写字节超过此值时丢弃该帧
 ///        (best-effort 语义允许丢帧;不断开、不禁用,下帧照常发)
 constexpr qint64 kFeedMaxBytesToWrite = 256 * 1024;
+/// @brief 总线投递背压上限:接收方 socket 待写字节超过此值时丢弃该条
+///        (与 feed 同值同语义:不断开、不禁用,后续消息照常投递)
+constexpr qint64 kBusMaxBytesToWrite = 256 * 1024;
 constexpr int kGraphicsTimeoutMs = 5000;     ///< 异步图形请求超时
 constexpr int kDisableKillTimeoutMs = 2000;  ///< disable 后 host 未退出的兜底 kill 等待
 constexpr int kAsyncSweepIntervalMs = 50;    ///< 超时扫描粒度
@@ -521,6 +524,35 @@ void PluginManager::on_host_ready_read(PluginRuntime* rt) {
             rt->first_unanswered_ping_ms = 0;
             continue;
         }
+        if (mt == plugin_ipc::MsgType::PluginMessage) {
+            // 总线防灌在收包点(IPC 线程)做,入 GUI 队列之前:旧行为
+            // 无限制排进 GUI 队列、到 GUI 线程 route 才限流,出错或
+            // 恶意 host 可让 GUI 队列与内存无界上涨。限流键与 route
+            // 时代一致 = 发送方清单名(from 线上自报不信,route 时覆写)。
+            // 载荷损坏同样在此丢弃,不进 GUI。放行的帧照常排队,
+            // route 不再重复计数。
+            QString from, to, topic; QByteArray mp;
+            ds >> from >> to >> topic >> mp;
+            if (ds.status() != QDataStream::Ok) {
+                qWarning() << "PluginManager: dropping malformed PluginMessage from"
+                           << rt->manifest.protocol_id;
+                continue;
+            }
+            bool warn = false;
+            const auto verdict =
+                m_bus_limiter.check(rt->manifest.name, mp.size(), &warn);
+            if (verdict != plugin_ipc::PluginMessageVerdict::kAllow) {
+                m_bus_ingress_dropped.fetch_add(1);
+                if (warn)
+                    qWarning() << "PluginManager: dropping bus message from"
+                               << rt->manifest.name << "topic" << topic
+                               << "payload" << mp.size() << "bytes:"
+                               << (verdict == plugin_ipc::PluginMessageVerdict::kOversized
+                                       ? "oversized (cap 1 MiB)"
+                                       : "rate limited (100/s per sender)");
+                continue;
+            }
+        }
         to_gui.append(legacy_frame);
     }
     if (!to_gui.isEmpty()) {
@@ -689,6 +721,33 @@ void PluginManager::post_feed_message(PluginRuntime* rt, const QByteArray& paylo
     QMetaObject::invokeMethod(m_ipc_ctx, send_checked, Qt::QueuedConnection);
 }
 
+void PluginManager::post_bus_message(PluginRuntime* rt, const QByteArray& payload) {
+    if (!m_ipc_ctx) return;
+    // 与 feed 同款背压:接收方不读数据时 socket 待写字节只涨不落,
+    // 超上限丢弃该条并计数(告警每秒至多一次),不断开、不禁用。
+    auto send_checked = [this, rt, payload]() {
+        if (rt->retired.load() || !rt->socket) return;
+        if (rt->socket->bytesToWrite() > kBusMaxBytesToWrite) {
+            m_bus_delivery_dropped.fetch_add(1);
+            const qint64 now = steady_ms();
+            qint64 last = m_bus_delivery_warn_ms.load();
+            if (now - last >= 1000 &&
+                m_bus_delivery_warn_ms.compare_exchange_strong(last, now))
+                qWarning() << "PluginManager: bus delivery to"
+                           << rt->manifest.name << "dropped, receiver write"
+                           << "buffer over" << kBusMaxBytesToWrite << "bytes";
+            return;
+        }
+        send_message(rt, static_cast<quint8>(plugin_ipc::MsgType::PluginMessage),
+                     payload);
+    };
+    if (QThread::currentThread() == m_ipc_thread) {
+        send_checked();
+        return;
+    }
+    QMetaObject::invokeMethod(m_ipc_ctx, send_checked, Qt::QueuedConnection);
+}
+
 void PluginManager::broadcast_msdu_feed(const ParseResult& r, const BplcFrame& frame) {
     QList<PluginRuntime*> runtimes;
     {
@@ -760,21 +819,8 @@ void PluginManager::route_plugin_message(const QString& from,
                                          const QString& to,
                                          const QString& topic,
                                          const QByteArray& payload) {
-    // 防灌入口(host 来源):payload 超 1 MiB 或发送方超 100 条/秒整条
-    // 丢弃——不发信号、不直投,免得灌主线程与其他插件;告警每窗口至多
-    // 一次。配额在此处计,直投走 deliver 不再重复计数。
-    bool warn = false;
-    const auto verdict = m_bus_limiter.check(from, payload.size(), &warn);
-    if (verdict != plugin_ipc::PluginMessageVerdict::kAllow) {
-        if (warn)
-            qWarning() << "PluginManager: dropping bus message from" << from
-                       << "topic" << topic << "payload" << payload.size()
-                       << "bytes:"
-                       << (verdict == plugin_ipc::PluginMessageVerdict::kOversized
-                               ? "oversized (cap 1 MiB)"
-                               : "rate limited (100/s per sender)");
-        return;
-    }
+    // host 来源已在 IPC 线程收包点过限流(入 GUI 队列之前),此处
+    // 不再重复计数;进程内来源的限流在 send_plugin_message 入口。
     emit plugin_message_received(from, to, topic, payload);
     // host→host 直投:目标是另一个 host 插件时在本层转发(无需绕 UI 层;
     // 进程内同名实例由 MainWindow 经信号补投,按名广播语义)。自寻址
@@ -787,8 +833,8 @@ bool PluginManager::send_plugin_message(const QString& to_name,
                                         const QString& from_name,
                                         const QString& topic,
                                         const QByteArray& payload) {
-    // 防灌入口(进程内来源经 MainWindow 接线到此):与 route 同限额,
-    // 按 from_name 计;超限返回 false 静默丢弃(告警节流)。
+    // 防灌入口(进程内来源经 MainWindow 接线到此):与 host 收包点
+    // 同限额,按 from_name 计;超限返回 false 静默丢弃(告警节流)。
     bool warn = false;
     const auto verdict =
         m_bus_limiter.check(from_name, payload.size(), &warn);
@@ -819,15 +865,26 @@ bool PluginManager::deliver_plugin_message(const QString& to_name,
         if (!rt->ready.load() || rt->disabled.load() || rt->retired.load() ||
             !rt->connected.load())
             return false;  // 目标未就绪:静默丢弃(arch 语义)
+        // 整帧装帧核算:payload 在上限内但加头部超帧上限时本地拒绝,
+        // 不让 encode 失败在发送端被当连接故障。route 来源本就装在
+        // 一帧里进来,from 覆写为清单名后仍可能变长,故统一在此查。
+        if (!plugin_ipc::plugin_message_fits_frame(from_name, to_name,
+                                                   topic, payload.size())) {
+            m_bus_delivery_dropped.fetch_add(1);
+            qWarning() << "PluginManager: bus message from" << from_name
+                       << "to" << to_name << "topic" << topic << "payload"
+                       << payload.size()
+                       << "bytes does not fit IPC frame, dropped";
+            return false;
+        }
         QByteArray body;
         QDataStream o(&body, QIODevice::WriteOnly);
         o.setVersion(plugin_ipc::kStreamVersion);
         o << from_name << to_name << topic << payload;
         // 排队到 IPC 线程写出,不阻塞调用方;总线不算活动,不调
-        // touch_activity。arch 的 tryLock+直写在 ipc 传输下不需要:
-        // post_message 本就排队,目标忙也不会停转调用方。
-        post_message(rt, static_cast<quint8>(plugin_ipc::MsgType::PluginMessage),
-                     body);
+        // touch_activity。post_bus_message 带背压:接收方不读时丢弃
+        // 而非让写缓冲无界上涨。
+        post_bus_message(rt, body);
         return true;
     }
     return false;  // 目标不存在:静默丢弃
