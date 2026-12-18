@@ -18,9 +18,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from app_tshark_common import DEFAULT_TSHARK, run_all  # noqa: E402
 
 
-# 应用层字段名恒英文(中文界面亦然);中文只留在值/含义
+# 应用层字段名恒英文(中文界面亦然);中文只留在值/含义。
+# A1 前两项断言中文确实生效:协议描述(随界面语言)与 BID 释义值(双语值)均为中文,
+# 英文环境下不可能出现,防 LANG 未生效时英文标签断言误通过。
 ZH_CHECKS = {
-    "A1": ["Detected as DL/T 645", "Service Data Unit", "Source Address",
+    "A1": ["南网NW_2021 双模通信数据链路层协议", "数据透传至设备", "Source Address",
            "Forward Data Length", "Application Payload (APP Data)"],
     "B1": ["Detected as DL/T 698.45", "Header Check HCS", "Frame Check FCS"],
     "D1": ["Message List Object (SPLC Part 5 Table 23)", "Message Count", "Message Length [12b]"],
