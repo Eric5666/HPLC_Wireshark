@@ -711,7 +711,7 @@ struct I18nReg {
         trl::register_en("失败", "FAIL");
         trl::register_en("组网完成", "Network established");
         trl::register_en("组网未完成", "Network not established");
-        trl::register_en("精简信标帧", "Lite beacon frame");
+        trl::register_en("精简信标帧", "Lite Beacon Frame");
         trl::register_en("标准信标帧", "Standard beacon frame");
         trl::register_en("允许站点发起关联请求", "Association request allowed");
         trl::register_en("不允许站点发起关联请求", "Association request not allowed");

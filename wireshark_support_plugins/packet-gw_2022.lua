@@ -359,8 +359,8 @@ local carrier_band_vals = {
     [2] = T("0.781~2.930MHz", "0.781~2.930MHz"), [3] = T("1.758~2.930MHz", "1.758~2.930MHz"),
 }
 local route_type_vals = {
-    [0] = T("错误", "Error"), [1] = T("同级路由", "Same-level route"), [2] = T("上级路由", "Upper-level route"),
-    [3] = T("代理主路径路由", "Proxy main path route"), [4] = T("上上级路由", "Upper-upper-level route"),
+    [0] = T("错误", "Error"), [1] = T("同级路由", "Same-Level Route"), [2] = T("上级路由", "Upper-Level Route"),
+    [3] = T("代理主路径路由", "Proxy Main Path Route"), [4] = T("上上级路由", "Upper-Upper-Level Route"),
 }
 local mgmt_type_vals = {
     [0x0000] = T("关联请求 AssocReq", "AssocReq"),
@@ -2241,7 +2241,7 @@ function gw2022_app_spec.hdc20_confirm_body(out, c)
     local A = gw2022_app_spec
     A.hdc20_dir(out, c)
     local cf = A.bits(c, 1, 5, 1)
-    A.hdc20_f(out, TA("确认位 [1b]", "Confirm Bit [1b]"), A.hdc20_kv(cf, cf == 1 and T("确认", "Confirmed") or T("否认", "Denied")), 1, 1)
+    A.hdc20_f(out, TA("确认位 [1b]", "Confirm Bit [1b]"), A.hdc20_kv(cf, cf == 1 and T("确认", "ACK") or T("否认", "NACK")), 1, 1)
     A.hdc20_f(out, A.hdc20_rsvf(2), A.num(A.bits(c, 1, 6, 2)), 1, 1)
     A.hdc20_f(out, TA("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 2, 0, 16)), 2, 2)
 end

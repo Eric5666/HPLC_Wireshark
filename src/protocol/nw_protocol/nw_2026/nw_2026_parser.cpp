@@ -131,10 +131,10 @@ struct I18nReg {
         trl::register_en("训练帧（Bitloading训练帧）", "Training Frame (Bitloading)");
         trl::register_en("聚合帧(%1 个级联 MAC 帧)", "Aggregated Frame (%1 cascade MAC frames)");
         trl::register_en("PB 序号异常未解析", "PB Sequence Error, Not Parsed");
-        trl::register_en("聚合帧(%1 帧: %2)", "Aggregated Frame (%1 frames: %2)");
-        trl::register_en("聚合帧(%1 帧: %2 ×%3)", "Aggregated Frame (%1 frames: %2 x%3)");
+        trl::register_en("聚合帧(%1 帧: %2)", "Aggregate Frame (%1 Frames: %2)");
+        trl::register_en("聚合帧(%1 帧: %2 ×%3)", "Aggregate Frame (%1 Frames: %2 ×%3)");
         trl::register_en(", ", ", ");
-        trl::register_en(" 等", " etc.");
+        trl::register_en(" 等", ", Etc.");
         trl::register_en("未识别", "Unrecognized");
         trl::register_en("UL-OFDMA 数据帧，需 trigger 上下文（未捕获到对应 trigger）",
                          "UL-OFDMA Data Frame, Requires Trigger Context (No Matching Trigger Captured)");

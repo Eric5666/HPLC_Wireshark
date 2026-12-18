@@ -596,7 +596,7 @@ struct I18nReg {
         trl::register_en("未使能网络评估", "Network estimation disabled");
         trl::register_en("允许站点发起关联请求", "Association request allowed");
         trl::register_en("不允许站点发起关联请求", "Association request not allowed");
-        trl::register_en("精简信标帧", "Reduced beacon frame");
+        trl::register_en("精简信标帧", "Lite Beacon Frame");
         trl::register_en("标准信标帧", "Standard beacon frame");
         trl::register_en("站点能力条目", "STA Capability Item");
         trl::register_en("时隙分配条目", "Time Slot Allocation Item");

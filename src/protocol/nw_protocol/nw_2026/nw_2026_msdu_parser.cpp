@@ -177,7 +177,7 @@ struct MMeI18nReg {
         trl::register_en("通信成功率上报", "MMeSuccessRateReport");
         trl::register_en("过零NTB采集指示", "MMeZeroCrossNTBCollectInd");
         trl::register_en("过零NTB上报", "MMeZeroCrossNTBReport");
-        trl::register_en("网络诊断", "MMeNetDiagnose");
+        trl::register_en("网络诊断", "MMeDiagnose");
         trl::register_en("网络冲突上报", "MMeNetworkConflictReport");
         trl::register_en("无线信道冲突上报", "MMeRFChannelConflictReport");
         trl::register_en("物联终端接入请求", "MMeIoTAssocReq");
@@ -207,19 +207,19 @@ struct MMeI18nReg {
         trl::register_en("半个电力线周期", "Half Power-Line Cycle");
         trl::register_en("一个电力线周期", "One Power-Line Cycle");
         trl::register_en("未知", "Unknown");
-        trl::register_en("A相线", "LineA");
-        trl::register_en("B相线", "LineB");
-        trl::register_en("C相线", "LineC");
+        trl::register_en("A相线", "Line A");
+        trl::register_en("B相线", "Line B");
+        trl::register_en("C相线", "Line C");
         trl::register_en("站点", "STA");
         trl::register_en("代理站点", "PCO");
         trl::register_en("中央协调器", "CCO");
         trl::register_en("未完成", "Not Finished");
         trl::register_en("已完成", "Finished");
         trl::register_en("错误路由类型", "Incorrect Route");
-        trl::register_en("同级路由类型", "Same-level Backup Route");
-        trl::register_en("上级路由类型", "Upper-level Backup Route");
+        trl::register_en("同级路由类型", "Same-Level Route");
+        trl::register_en("上级路由类型", "Upper-Level Route");
         trl::register_en("代理主路径路由类型", "Proxy Main Path Route");
-        trl::register_en("上上级路由类型", "Upper-of-upper Backup Route");
+        trl::register_en("上上级路由类型", "Upper-Upper-Level Route");
         trl::register_en(" (高可信)", " (high confidence)");
         trl::register_en(" (中可信)", " (medium confidence)");
         trl::register_en(" (低可信)", " (low confidence)");
@@ -239,14 +239,14 @@ struct MMeI18nReg {
         trl::register_en("错误的路由类型", "Invalid Route Type");
         trl::register_en("同级备份路由类型", "Peer Backup Route");
         trl::register_en("上级备份路由类型", "Upper Backup Route");
-        trl::register_en("代理主路径路由类型", "Proxy Primary Route");
-        trl::register_en("上上级路由类型", "Upper-Upper Route");
-        trl::register_en("抄控器", "Central Controller");
+        trl::register_en("代理主路径路由类型", "Proxy Main Path Route");
+        trl::register_en("上上级路由类型", "Upper-Upper-Level Route");
+        trl::register_en("抄控器", "Collector");
         trl::register_en("集中器通信模块", "Concentrator Comm Module");
         trl::register_en("单相电表通信模块", "Meter Comm Module");
         trl::register_en("中继器", "Repeater");
-        trl::register_en("II型采集器", "TypeII Data Collector");
-        trl::register_en("I型采集器", "TypeI Data Collector");
+        trl::register_en("II型采集器", "Type II Data Collector");
+        trl::register_en("I型采集器", "Type I Data Collector");
         trl::register_en("三相表通信模块", "3-Phase Meter Comm Module");
         trl::register_en("电能表地址", "Meter MAC Address");
         trl::register_en("模块本身MAC地址", "Module MAC Address");
@@ -298,7 +298,7 @@ struct MMeI18nReg {
         trl::register_en("是最后一个分包", "Last Fragment");
         trl::register_en("周期代理变更", "Periodic Proxy Change");
         trl::register_en("快速代理变更", "Fast Proxy Change");
-        trl::register_en("变更成功", "Change Success");
+        trl::register_en("变更成功", "Change Succeeded");
         trl::register_en("允许加入网络", "Allow Join");
         trl::register_en("站点未入网却收到其报文", "STA Not Joined but Packet Received");
         trl::register_en("拓扑层级超过上限", "Topology Level Exceeds Limit");
@@ -379,7 +379,7 @@ struct MMeI18nReg {
         trl::register_en("长帧头(32B)", "Long header (32B)");
         trl::register_en("短帧头(12B)", "Short header (12B)");
         trl::register_en("标准帧协议", "Standard Frame Protocol");
-        trl::register_en("单跳帧协议", "Single-hop Frame Protocol");
+        trl::register_en("单跳帧协议", "Single-Hop Frame Protocol");
         trl::register_en("单播,需要确认回应", "Unicast, ACK required");
         trl::register_en("全网广播,不需要回应", "Network broadcast, no ACK");
         trl::register_en("本地广播,不需要回应", "Local broadcast, no ACK");
@@ -906,8 +906,8 @@ static const int kRouteInfoHeadSpecN = int(sizeof(kRouteInfoHeadSpec)/sizeof(kRo
 // ── 南网 APP 应用层头(APP_BASE, 12B) ──────────────────
 // 通道控制信息(SPLC 第5部分 表1:报文端口号 1B + 报文标识符 2B + 保留 1B)
 static const FieldSpec kChannelCtrlInfoSpec[] = {
-    { "PortNum",       0, 0, 8,  Fmt::HEX4 },
-    { "PacketID",      1, 0, 16, Fmt::HEX4 },
+    { "Port Number",       0, 0, 8,  Fmt::HEX4 },
+    { "Packet ID",      1, 0, 16, Fmt::HEX4 },
     { "RSVBits0",      3, 0, 8,  Fmt::HEX4 },
 };
 static const int kChannelCtrlInfoSpecN = int(sizeof(kChannelCtrlInfoSpec)/sizeof(kChannelCtrlInfoSpec[0]));
@@ -916,32 +916,32 @@ static const int kChannelCtrlInfoSpecN = int(sizeof(kChannelCtrlInfoSpec)/sizeof
 // 控制域 D11~D4 整段保留 [8b]:标准版本号 1(BPLC 聚合等本地解析帧,BPLC-2 表274)与未知版本沿用;
 // 标准版本号 2 用下方 kBusinessHeaderSpecSplc(SPLC 第5部分 表3)
 static const FieldSpec kBusinessHeaderSpec[] = {
-    { "PacketType",    0, 0, 4,  Fmt::DEC },
+    { "Packet Type",    0, 0, 4,  Fmt::DEC },
     { "RSVBits1",      0, 4, 8,  Fmt::HEX4 },
-    { "ExtBusinessFlag", 1, 4, 1, Fmt::DEC },
-    { "RespondFlag",     1, 5, 1, Fmt::DEC },
-    { "StartFlag",       1, 6, 1, Fmt::DEC },
-    { "TransDirectionFlag", 1, 7, 1, Fmt::DEC },
-    { "BusinessID",    2, 0, 8,  Fmt::HEX4 },
-    { "AppVersion",    3, 0, 8,  Fmt::DEC },
-    { "PacketSN",      4, 0, 16, Fmt::DEC },
-    { "PacketLen",     6, 0, 16, Fmt::DEC },
+    { "Extended Field Flag", 1, 4, 1, Fmt::DEC },
+    { "Response Flag",     1, 5, 1, Fmt::DEC },
+    { "Start Flag",       1, 6, 1, Fmt::DEC },
+    { "Transmission Direction", 1, 7, 1, Fmt::DEC },
+    { "Business ID (BID)",    2, 0, 8,  Fmt::HEX4 },
+    { "Application Version",    3, 0, 8,  Fmt::DEC },
+    { "Packet SN",      4, 0, 16, Fmt::DEC },
+    { "Packet Length",     6, 0, 16, Fmt::DEC },
 };
 static const int kBusinessHeaderSpecN = int(sizeof(kBusinessHeaderSpec)/sizeof(kBusinessHeaderSpec[0]));
 // 业务报文头(标准版本号 = 2 / SPLC):控制域按 SPLC 第5部分 表3 —— D3~D0 帧类型域 / D7~D4 保留 /
 // D11~D8 任务优先级(6.3.1.2,0 最高)/ D12~D15 标志位;其他版本按其标准布局分派。
 static const FieldSpec kBusinessHeaderSpecSplc[] = {
-    { "PacketType",    0, 0, 4,  Fmt::DEC },
+    { "Packet Type",    0, 0, 4,  Fmt::DEC },
     { "RSVBits1",      0, 4, 4,  Fmt::HEX4 },
-    { "TaskPriority",  1, 0, 4,  Fmt::DEC },
-    { "ExtBusinessFlag", 1, 4, 1, Fmt::DEC },
-    { "RespondFlag",     1, 5, 1, Fmt::DEC },
-    { "StartFlag",       1, 6, 1, Fmt::DEC },
-    { "TransDirectionFlag", 1, 7, 1, Fmt::DEC },
-    { "BusinessID",    2, 0, 8,  Fmt::HEX4 },
-    { "AppVersion",    3, 0, 8,  Fmt::DEC },
-    { "PacketSN",      4, 0, 16, Fmt::DEC },
-    { "PacketLen",     6, 0, 16, Fmt::DEC },
+    { "Task Priority",  1, 0, 4,  Fmt::DEC },
+    { "Extended Field Flag", 1, 4, 1, Fmt::DEC },
+    { "Response Flag",     1, 5, 1, Fmt::DEC },
+    { "Start Flag",       1, 6, 1, Fmt::DEC },
+    { "Transmission Direction", 1, 7, 1, Fmt::DEC },
+    { "Business ID (BID)",    2, 0, 8,  Fmt::HEX4 },
+    { "Application Version",    3, 0, 8,  Fmt::DEC },
+    { "Packet SN",      4, 0, 16, Fmt::DEC },
+    { "Packet Length",     6, 0, 16, Fmt::DEC },
 };
 static const int kBusinessHeaderSpecSplcN = int(sizeof(kBusinessHeaderSpecSplc)/sizeof(kBusinessHeaderSpecSplc[0]));
 
@@ -1121,9 +1121,9 @@ static void parse_app(MsduInfo& out, const QByteArray& app, int rel_base, quint1
     const QString port_name = port_num_name(port_num);
     const QString pid_name  = packet_id_name(packet_id);
     for (auto& n : cci.children) {
-        if (n.name.startsWith(QLatin1String("PortNum")) && !port_name.isEmpty())
+        if (n.name.startsWith(QLatin1String("Port Number")) && !port_name.isEmpty())
             n.value = QStringLiteral("0x%1 - %2").arg(port_num, 2, 16, QChar('0')).arg(port_name);
-        else if (n.name.startsWith(QLatin1String("PacketID")) && !pid_name.isEmpty())
+        else if (n.name.startsWith(QLatin1String("Packet ID")) && !pid_name.isEmpty())
             n.value = QStringLiteral("0x%1 - %2").arg(packet_id, 4, 16, QChar('0')).arg(pid_name);
     }
     // 业务报文头(SPLC 第5部分 表2,8B):控制域 + 业务标识 + 应用版本号 + 帧序号 + 帧长
@@ -1136,13 +1136,13 @@ static void parse_app(MsduInfo& out, const QByteArray& app, int rel_base, quint1
     else
         add_fields(bh.children, app, 4, kBusinessHeaderSpec, kBusinessHeaderSpecN, rel_base);
     // 帧类型域 + 控制域标志位 + 业务标识值解释(表4/5/6/7/8/9)
-    translate_enum_i18n(bh.children, "PacketType", kPacketTypeZh, 16);
-    translate_enum_i18n(bh.children, "ExtBusinessFlag", kExtBusinessFlagZh, 2);
-    translate_enum_i18n(bh.children, "RespondFlag", kRespondFlagZh, 2);
-    translate_enum_i18n(bh.children, "StartFlag", kStartFlagZh, 2);
-    translate_enum_i18n(bh.children, "TransDirectionFlag", kTransDirectionFlagZh, 2);
+    translate_enum_i18n(bh.children, "Packet Type", kPacketTypeZh, 16);
+    translate_enum_i18n(bh.children, "Extended Field Flag", kExtBusinessFlagZh, 2);
+    translate_enum_i18n(bh.children, "Response Flag", kRespondFlagZh, 2);
+    translate_enum_i18n(bh.children, "Start Flag", kStartFlagZh, 2);
+    translate_enum_i18n(bh.children, "Transmission Direction", kTransDirectionFlagZh, 2);
     out.trans_direction_flag = (quint8)get_bits(app, 5, 7, 1);  // 表8 byte1 bit7(业务报文头自 app[4],P2P Dir 列)
-    annotate_unit(bh.children, "PacketLen", QStringLiteral(" B"));
+    annotate_unit(bh.children, "Packet Length", QStringLiteral(" B"));
     const QString bid_name = nw_app_bid_name(port_num, static_cast<quint8>(packet_type), business_id);
     // 括号内统一文案:有业务名 → "BID=0x03 站点间通信 ↓";保留组合 → 只留 "BID=0x02"(不带方向/尾部空白)
     const QString bid_disp = bid_name.isEmpty()
@@ -1153,7 +1153,7 @@ static void parse_app(MsduInfo& out, const QByteArray& app, int rel_base, quint1
               .arg(nw_app_dir_symbol(out.trans_direction_flag));
     if (!bid_name.isEmpty()) {
         for (auto& n : bh.children) {
-            if (n.name.startsWith(QLatin1String("BusinessID")))
+            if (n.name.startsWith(QLatin1String("Business ID (BID)")))
                 n.value = QStringLiteral("0x%1 - %2 %3")
                               .arg(business_id, 2, 16, QChar('0'))
                               .arg(bid_name)

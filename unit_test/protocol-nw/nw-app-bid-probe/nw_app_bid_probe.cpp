@@ -84,7 +84,7 @@ static void check_valid(const char* tag, quint8 port, quint8 bid, const char* na
                                          QString::fromUtf8(name), dir);
     const QString summary = out.summary;
     const MsduFieldNode* mt = find_node(out.tree, QStringLiteral("MSDU Type"));
-    const MsduFieldNode* bnode = find_node(out.tree, QStringLiteral("BusinessID"));
+    const MsduFieldNode* bnode = find_node(out.tree, QStringLiteral("Business ID (BID)"));
     std::printf("  [%s] port=0x%02X bid=0x%02X -> summary=%s\n", tag, port, bid,
                 qPrintable(summary));
     CHECK(QStringLiteral("%1 0x%2/0x%3 解析成功").arg(tag).arg(port, 2, 16, QChar('0'))

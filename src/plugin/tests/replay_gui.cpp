@@ -87,7 +87,7 @@ QList<QByteArray> split_wire_frames(const QByteArray& data, int max_n) {
 void replay_gui_register_en() {
     using trl::register_en;
     register_en("插件真实帧回灌", "Plugin Real-Frame Replay");
-    register_en("抓包文件", "Capture file");
+    register_en("抓包文件", "Capture Files");
     register_en("浏览...", "Browse...");
     register_en("插件目录", "Plugin dir");
     register_en("最大帧数(0=全部)", "Max frames (0=all)");
@@ -105,7 +105,7 @@ void replay_gui_register_en() {
     register_en("共 %1 帧,接受 %2,拒绝 %3,耗时 %4 ms\n最后: %5",
                 "%1 frames total, accept %2, reject %3, %4 ms\nLast: %5");
     register_en("选择抓包文件", "Select capture file");
-    register_en("抓包文件", "Capture files");
+    register_en("抓包文件", "Capture Files");
     register_en("全部文件", "All files");
     register_en("提示", "Notice");
     register_en("请先选择抓包文件", "Please select a capture file first");

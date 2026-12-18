@@ -361,7 +361,7 @@ local app_dir_vals = {
     [0] = T("下行", "Downlink"), [1] = T("上行", "Uplink"),
 }
 local app_ack_vals = {
-    [0] = T("否认", "Nak"), [1] = T("确认", "Ack"),
+    [0] = T("否认", "NACK"), [1] = T("确认", "ACK"),
 }
 -- 数据压缩标志(表51/表55 byte1 bit5-7):0 不启用/1 LZ4/2 LZMA/其他保留
 local app_comp_vals = {
@@ -394,8 +394,8 @@ local rf_beacon_flag_vals = {
     [7] = T("保留", "Reserved"),
 }
 local device_type_vals = {
-    [1] = T("抄控器", "Central Controller"), [2] = T("融合终端本地通信单元", "Concentrator Comm Module"), [3] = T("电表通信单元", "Meter Comm Module"),
-    [4] = T("中继器", "Repeater"), [5] = T("II型采集器", "TypeII Data Collector"), [6] = T("I型采集器", "TypeI Data Collector"),
+    [1] = T("抄控器", "Collector"), [2] = T("融合终端本地通信单元", "Concentrator Comm Module"), [3] = T("电表通信单元", "Meter Comm Module"),
+    [4] = T("中继器", "Repeater"), [5] = T("II型采集器", "Type II Data Collector"), [6] = T("I型采集器", "Type I Data Collector"),
     [7] = T("三相电表通信单元", "3 Phase Meter Comm Module"),
 }
 local mac_addr_type_vals = {
@@ -421,8 +421,8 @@ local carrier_band_vals = {
     [6] = T("6.103~11.963MHz", "6.103~11.963 MHz"), [7] = T("保留", "Reserved"),
 }
 local route_type_vals = {
-    [0] = T("错误", "Error"), [1] = T("同级路由", "Same-level route"), [2] = T("上级路由", "Upper-level route"),
-    [3] = T("代理主路径路由", "Proxy main path route"), [4] = T("上上级路由", "Upper-upper-level route"),
+    [0] = T("错误", "Error"), [1] = T("同级路由", "Same-Level Route"), [2] = T("上级路由", "Upper-Level Route"),
+    [3] = T("代理主路径路由", "Proxy Main Path Route"), [4] = T("上上级路由", "Upper-Upper-Level Route"),
 }
 local mgmt_type_vals = {
     [0x0000] = T("关联请求 AssocReq", "AssocReq"),
@@ -2569,7 +2569,7 @@ function app_spec.ia_confirm_body(out, c)
     local A = app_spec
     A.ia_dir(out, c)
     local cf = A.bits(c, 1, 5, 1)
-    A.ia_f(out, TA("确认位 [1b]", "Confirm Bit [1b]"), A.ia_kv(cf, cf == 1 and T("确认", "Confirmed") or T("否认", "Denied")), 1, 1)
+    A.ia_f(out, TA("确认位 [1b]", "Confirm Bit [1b]"), A.ia_kv(cf, cf == 1 and T("确认", "ACK") or T("否认", "NACK")), 1, 1)
     A.ia_f(out, A.ia_rsvf(2), A.num(A.bits(c, 1, 6, 2)), 1, 1)
     A.ia_f(out, TA("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 2, 0, 16)), 2, 2)
 end

@@ -14,7 +14,7 @@ struct I18nReg {
     I18nReg() {
         trl::register_en("保留", "Reserved");
         trl::register_en("通过", "Pass");
-        trl::register_en("失败", "Fail");
+        trl::register_en("失败", "FAIL");
         trl::register_en("DL-OFDMA SACK 物理块", "DL-OFDMA SACK PB");
         trl::register_en("站点 %1 PB 分组 (TEI=%2, %3 块 × %4 B)",
                          "Station %1 PB Group (TEI=%2, %3 Block(s) x %4 B)");
@@ -59,9 +59,9 @@ struct I18nReg {
         trl::register_en("BPLC版本", "BPLC version");
         trl::register_en("SPLC版本", "SPLC version");
         trl::register_en("未知相线", "Unknown Phase");
-        trl::register_en("A相线", "Phase A");
-        trl::register_en("B相线", "Phase B");
-        trl::register_en("C相线", "Phase C");
+        trl::register_en("A相线", "Line A");
+        trl::register_en("B相线", "Line B");
+        trl::register_en("C相线", "Line C");
         trl::register_en("选择确认帧", "Selective ACK Frame");
         trl::register_en("网络搜索帧(抄控器)", "Network Search Frame (Meter Reader)");
         trl::register_en("同步帧(抄控器)", "Sync Frame (Meter Reader)");

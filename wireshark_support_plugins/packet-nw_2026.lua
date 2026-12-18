@@ -292,7 +292,7 @@ local lite_band_vals = {
 }
 -- 切换目标机制ID(表71):0 集中/1 分散/其他保留
 local mech_vals = {
-    [0] = T("集中信标机制", "Central beacon mechanism"), [1] = T("分散信标机制", "Distributed beacon mechanism"),
+    [0] = T("集中信标机制", "Central Beacon Mechanism"), [1] = T("分散信标机制", "Distributed beacon mechanism"),
 }
 local ncb_type_vals = { [0] = T("发现信标", "Discovery Beacon"), [1] = T("代理信标", "Proxy Beacon") }
 local msdu_type_long_vals = {
@@ -395,9 +395,9 @@ local leave_reason_vals = {
 }
 local delay_leave_reason_vals = { [3] = T("站点不在最新白名单中", "STA not in latest whitelist") }
 local route_type_vals = {
-    [0] = T("错误路由类型", "Incorrect route"), [1] = T("同级路由类型", "Same-level route"),
-    [2] = T("上级路由类型", "Upper-level route"), [3] = T("代理主路径路由类型", "Proxy main path route"),
-    [4] = T("上上级路由类型", "Upper-upper-level route"),
+    [0] = T("错误路由类型", "Incorrect route"), [1] = T("同级路由类型", "Same-Level Route"),
+    [2] = T("上级路由类型", "Upper-Level Route"), [3] = T("代理主路径路由类型", "Proxy Main Path Route"),
+    [4] = T("上上级路由类型", "Upper-Upper-Level Route"),
 }
 local rate_calc_vals = { [0] = T("未完成", "Not finished"), [1] = T("已完成", "Finished") }
 local device_type_vals = {
@@ -2586,8 +2586,8 @@ f.rf_attr_aging = ProtoField.uint8 ("nw_2026.rf.attr.aging", TA("接收率老化
 f.rf_route_tei = ProtoField.uint16 ("nw_2026.rf.route.tei", TA("下一跳站点 TEI", "Next-hop TEI"), base.DEC)
 f.rf_route_type = ProtoField.uint8 ("nw_2026.rf.route.type", TA("路由类型", "Route Type"), base.DEC, {
     [0] = T("错误的路由类型", "Invalid route type"), [1] = T("同级备份路由类型", "Same-level backup route"),
-    [2] = T("上级备份路由类型", "Upper-level backup route"), [3] = T("代理主路径路由类型", "Proxy main path route"),
-    [4] = T("上上级路由类型", "Upper-upper-level route"),
+    [2] = T("上级备份路由类型", "Upper-level backup route"), [3] = T("代理主路径路由类型", "Proxy Main Path Route"),
+    [4] = T("上上级路由类型", "Upper-Upper-Level Route"),
 }, 0xF0)
 f.rf_combo = ProtoField.uint8 ("nw_2026.rf.combo", TA("信道信息组合类型", "Channel Info Combo Type"), base.DEC, nil, 0x0F)
 f.rf_nbr_tei = ProtoField.uint16 ("nw_2026.rf.nbr.tei", TA("邻居 TEI", "Neighbor TEI"), base.DEC)

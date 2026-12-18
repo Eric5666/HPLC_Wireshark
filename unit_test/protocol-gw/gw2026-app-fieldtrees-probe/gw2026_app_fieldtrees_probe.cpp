@@ -112,7 +112,7 @@ int main(int argc, char** argv) {
         check("sec: 0x2004 安全机制节点存在", sec != nullptr);
         check("sec: 0x2004 安全机制=2-数据完整性保护",
               sec && sec->value == QStringLiteral("2 - 数据完整性保护"));
-        const MsduFieldNode* pid = find_first(m.tree, QStringLiteral("PacketID"));
+        const MsduFieldNode* pid = find_first(m.tree, QStringLiteral("Packet ID"));
         check("sec: 0x2004 PacketID 注释 004 校时",
               pid && pid->value.contains(QStringLiteral("校时"))
                  && pid->value.contains(QStringLiteral("004")));
@@ -1318,7 +1318,7 @@ int main(int argc, char** argv) {
         const MsduFieldNode* app = find_first(m.tree, QStringLiteral("APP"));
         int ip = -1, is = -1;
         if (app) for (int i = 0; i < app->children.size(); ++i) {
-            if (app->children[i].name.startsWith(QStringLiteral("PacketID"))) ip = i;
+            if (app->children[i].name.startsWith(QStringLiteral("Packet ID"))) ip = i;
             if (app->children[i].name.startsWith(QStringLiteral("Security Mechanism"))) is = i;
         }
         check("r7: 安全机制紧跟 PacketID", ip >= 0 && is == ip + 1);
@@ -1367,7 +1367,7 @@ int main(int argc, char** argv) {
     // ── r8: 值解释风格统一(异常内联 / 1 基编号 / 标识 hex / 单位不丢 / 8bit 两位 hex) ──
     {
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x0011, QByteArray(2, 0)));
-        const MsduFieldNode* pn = find_first(m.tree, QStringLiteral("PortNum"));
+        const MsduFieldNode* pn = find_first(m.tree, QStringLiteral("Port Number"));
         check("r8: PortNum 两位 hex", pn && pn->value.startsWith(QStringLiteral("0x11 - ")));
         const MsduFieldNode* cw = find_first(m.tree, QStringLiteral("PacketCtrWord"));
         check("r8: PacketCtrWord 两位 hex", cw && cw->value == QStringLiteral("0x00"));
@@ -1644,11 +1644,11 @@ int main(int argc, char** argv) {
     // 0x00B3 PacketID 注释含"终端主动并发抄表（非标）";0x0003 不受影响,注释不含"（非标）"
     {
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00B3, QByteArray()));
-        const MsduFieldNode* pid = find_first(m.tree, QStringLiteral("PacketID"));
+        const MsduFieldNode* pid = find_first(m.tree, QStringLiteral("Packet ID"));
         check("r12: 0x00B3 PacketID 注释含非标",
               pid && pid->value.contains(QStringLiteral("终端主动并发抄表（非标）")));
         const MsduInfo m3 = GW_2026_MsduParser::parse(app_msdu(0x0003, QByteArray()));
-        const MsduFieldNode* pid3 = find_first(m3.tree, QStringLiteral("PacketID"));
+        const MsduFieldNode* pid3 = find_first(m3.tree, QStringLiteral("Packet ID"));
         check("r12: 0x0003 PacketID 注释不含非标",
               pid3 && pid3->value.contains(QStringLiteral("终端主动并发抄表"))
                   && !pid3->value.contains(QStringLiteral("（非标）")));

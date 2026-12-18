@@ -128,7 +128,7 @@ static int count_err(const QVector<MsduFieldNode>& nodes) {
 /// APP 头 4 节点中 PortNum 标红 ⇒ golden 首行「(APP PortNum) [ERR]」(Lua 同口径)
 static bool port_err(const MsduFieldNode& app) {
     for (int i = 0; i < 4 && i < app.children.size(); ++i)
-        if (app.children[i].name.startsWith(QStringLiteral("PortNum")) && app.children[i].severity >= 3) return true;
+        if (app.children[i].name.startsWith(QStringLiteral("Port Number")) && app.children[i].severity >= 3) return true;
     return false;
 }
 
@@ -146,7 +146,7 @@ static bool v2_anomaly(const QVector<MsduFieldNode>& nodes) {
 /// APP 头 PacketID 节点值
 static QString packet_id_value(const MsduFieldNode& app) {
     for (int i = 0; i < 4 && i < app.children.size(); ++i)
-        if (app.children[i].name.startsWith(QStringLiteral("PacketID"))) return app.children[i].value;
+        if (app.children[i].name.startsWith(QStringLiteral("Packet ID"))) return app.children[i].value;
     return QString();
 }
 

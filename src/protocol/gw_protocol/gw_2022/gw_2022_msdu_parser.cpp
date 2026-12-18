@@ -624,8 +624,8 @@ static const int kSuccessRateSpecN = int(sizeof(kSuccessRateSpec) / sizeof(kSucc
 
 // ================= APP 公共头(APP_BASE) =================
 static const FieldSpec kAppBaseSpec[] = {
-    {"PortNum",      0, 0, 8,  Fmt::HEX4},
-    {"PacketID",     1, 0, 16, Fmt::HEX4},
+    {"Port Number",      0, 0, 8,  Fmt::HEX4},
+    {"Packet ID",     1, 0, 16, Fmt::HEX4},
     {"PacketCtrWord", 3, 0, 8, Fmt::HEX4},
 };
 static const int kAppBaseSpecN = int(sizeof(kAppBaseSpec) / sizeof(kAppBaseSpec[0]));
@@ -2147,7 +2147,7 @@ static QString gw2022_app_spec_sec_why(int sec_mode) {
 static void gw2022_app_spec_mark_port(QVector<MsduFieldNode>& nodes, const QString& why) {
     if (why.isEmpty()) return;
     for (auto& pc : nodes)
-        if (pc.name.startsWith(QStringLiteral("PortNum"))) {
+        if (pc.name.startsWith(QStringLiteral("Port Number"))) {
             pc.severity = 3;
             pc.value += QStringLiteral(" (%1)").arg(why);
         }
@@ -4545,12 +4545,12 @@ MsduInfo GW_2022_MsduParser::parse(const QByteArray& body) {
         add_fields(root.children, msdu_body, 0, kAppBaseSpec, kAppBaseSpecN, head_size);
         // PacketID / PortNum 字段行加注释(表 2 报文 ID 含义、报文端口号)
         for (auto& c : root.children) {
-            if (c.name.startsWith(QStringLiteral("PacketID"))) {
+            if (c.name.startsWith(QStringLiteral("Packet ID"))) {
                 c.value += QStringLiteral(" - %1").arg(packet_id_name(business_id));
                 // HDC1.0-4.3 表2 无、仅 HDC2.0-4.3 表2 有的 ID:按 2.0 解析,报文 ID 值后标记(只标记,不标红)
                 if (gw2022_app_hdc20_only(business_id))
                     c.value += QStringLiteral(" %1").arg(trl::L("(HDC2.0 定义)"));
-            } else if (c.name.startsWith(QStringLiteral("PortNum"))) {
+            } else if (c.name.startsWith(QStringLiteral("Port Number"))) {
                 QString pn = app_port_name((quint8)get_bits(msdu_body, 0, 0, 8));
                 if (!pn.isEmpty())
                     c.value += QStringLiteral(" - %1").arg(pn);
@@ -4566,7 +4566,7 @@ MsduInfo GW_2022_MsduParser::parse(const QByteArray& body) {
             sec.rel_len   = 1;
             int at = root.children.size();
             for (int i = 0; i < root.children.size(); ++i)
-                if (root.children[i].name.startsWith(QStringLiteral("PacketID"))) { at = i + 1; break; }
+                if (root.children[i].name.startsWith(QStringLiteral("Packet ID"))) { at = i + 1; break; }
             root.children.insert(at, sec);
         }
         // APP 载荷 = msdu_body[4:](APP_BASE 4B 之后);msdu_body 在 body 起点 head_size,载荷起点 + 4
@@ -4701,7 +4701,7 @@ struct I18nReg {
         trl::register_en("代理变更确认位图版", "MMeChangeProxyBitMapCnf");
         trl::register_en("代理变更确认", "MMeChangeProxyCnf");
         trl::register_en("代理变更请求", "MMeChangeProxyReq");
-        trl::register_en("发现列表", "MMeDiscoveryNodeList");
+        trl::register_en("发现列表", "MMeDiscoverNodeList");
         trl::register_en("心跳检测", "MMeHeartBeatCheck");
         trl::register_en("离线指示", "MMeLeaveInd");
         trl::register_en("链路确认请求", "MMeLinkConfirmRequest");
@@ -4738,17 +4738,17 @@ struct I18nReg {
         trl::register_en("校时", "Time sync");
         trl::register_en("站点版本信息", "STA Version Info");
         trl::register_en("错误路由类型", "Incorrect Route");
-        trl::register_en("同级路由类型", "Same-level route");
-        trl::register_en("上级路由类型", "Upper-level route");
-        trl::register_en("代理主路径路由类型", "Proxy main-path route");
-        trl::register_en("上上级路由类型", "Upper of upper-level route");
+        trl::register_en("同级路由类型", "Same-Level Route");
+        trl::register_en("上级路由类型", "Upper-Level Route");
+        trl::register_en("代理主路径路由类型", "Proxy Main Path Route");
+        trl::register_en("上上级路由类型", "Upper-Upper-Level Route");
         trl::register_en("站点动态选择的代理", "Proxy chosen by the STA");
         trl::register_en("通信测试", "Comm test");
         trl::register_en("事件上报", "Event report");
         trl::register_en("查询从节点主动注册", "Query slave node registration");
         trl::register_en("启动从节点主动注册", "Start slave node registration");
         trl::register_en("停止从节点主动注册", "Stop slave node registration");
-        trl::register_en("确认/否认", "Confirm / Deny");
+        trl::register_en("确认/否认", "ACK/NACK");
         trl::register_en("开始升级", "Start upgrade");
         trl::register_en("停止升级", "Stop upgrade");
         trl::register_en("传输文件数据", "Transfer file data");
@@ -5088,7 +5088,7 @@ struct I18nReg {
         trl::register_en("单向业务报文", "Unidirectional Service Message");
         trl::register_en("单相", "Single Phase");
         trl::register_en("单相表", "Single-Phase Meter");
-        trl::register_en("否认", "Denied");
+        trl::register_en("否认", "NACK");
         trl::register_en("启动/删除标志 [1b]", "Start/Delete Flag [1b]");
         trl::register_en("启用", "Enabled");
         trl::register_en("告警温度门限配置", "Alarm Temperature Threshold Config");
@@ -5135,7 +5135,7 @@ struct I18nReg {
         trl::register_en("电表响应数据(压缩)", "Meter Response Data (Compressed)");
         trl::register_en("电表类型 [2b]", "Meter Type [2b]");
         trl::register_en("目的地址", "Destination Address");
-        trl::register_en("确认", "Confirmed");
+        trl::register_en("确认", "ACK");
         trl::register_en("确认位 [1b]", "Confirm Bit [1b]");
         trl::register_en("确认报文(HDC2.0-4.3 表16)", "Confirm Message (HDC2.0-4.3 Table 16)");
         trl::register_en("结果 [1b]", "Result [1b]");

@@ -80,7 +80,7 @@ struct I18nRegMarket {
         trl::register_en("ABI 不兼容", "ABI incompatible");
         trl::register_en("已安装版本", "Installed version");
         trl::register_en("可更新到", "Update available");
-        trl::register_en("诊断", "Diagnosis");
+        trl::register_en("诊断", "Diagnostics");
         trl::register_en("报表", "Report");
         trl::register_en("图形", "Graphics");
         trl::register_en("协议解析", "Protocol");

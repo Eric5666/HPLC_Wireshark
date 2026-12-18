@@ -691,7 +691,7 @@ struct I18nReg {
         trl::register_en("未使能网络评估", "Network estimation disabled");
         trl::register_en("允许站点发起关联请求", "Association request allowed");
         trl::register_en("不允许站点发起关联请求", "Association request not allowed");
-        trl::register_en("精简信标帧", "Reduced beacon frame");
+        trl::register_en("精简信标帧", "Lite Beacon Frame");
         trl::register_en("标准信标帧", "Standard beacon frame");
         trl::register_en("支持BPLC", "Supports BPLC");
         trl::register_en("支持BPLC和SPLC", "Supports BPLC and SPLC");
@@ -699,7 +699,7 @@ struct I18nReg {
         trl::register_en("多通道通信模块", "Multi-channel module");
         trl::register_en("BPLC版本", "BPLC version");
         trl::register_en("SPLC版本", "SPLC version");
-        trl::register_en("集中信标机制", "Centralized beacon mechanism");
+        trl::register_en("集中信标机制", "Central Beacon Mechanism");
         trl::register_en("分散信标机制", "Distributed beacon mechanism");
         trl::register_en("不允许发送发现信标", "Discovery beacon TX disabled");
         trl::register_en("允许发送发现信标", "Discovery beacon TX enabled");
@@ -709,12 +709,12 @@ struct I18nReg {
         trl::register_en("频段变更条目", "Band Change Item");
         trl::register_en("频段探测条目", "Band Probe Item");
         trl::register_en("万年历同步条目", "Calendar Sync Item");
-        trl::register_en("集中信标机制", "Central beacon mechanism");
+        trl::register_en("集中信标机制", "Central Beacon Mechanism");
         trl::register_en("分散信标机制", "Distributed beacon mechanism");
         trl::register_en(" 周期", " cycle(s)");
         trl::register_en("无线路由参数条目", "RF Route Parameter Item");
         trl::register_en("无线信道变更条目", "RF Channel Change Item");
-        trl::register_en("精简信标站点信息及时隙条目", "Reduced STA Info & Slot Item");
+        trl::register_en("精简信标站点信息及时隙条目", "Reduced Beacon STA Info & Slot Item");
         trl::register_en("信标机制切换条目", "Beacon Mechanism Switch Item");
         trl::register_en("代理角色条目", "Proxy Role Item");
         trl::register_en("厂家自定义条目", "Vendor-defined Item");

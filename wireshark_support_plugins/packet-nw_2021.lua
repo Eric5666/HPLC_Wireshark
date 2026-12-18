@@ -367,14 +367,14 @@ local leave_reason_vals = {
 }
 local delay_leave_reason_vals = { [3] = T("站点不在最新白名单中", "STA not in latest whitelist") }
 local route_type_vals = {
-    [0] = T("错误路由类型", "Incorrect route"), [1] = T("同级路由类型", "Same-level route"),
-    [2] = T("上级路由类型", "Upper-level route"), [3] = T("代理主路径路由类型", "Proxy main path route"),
-    [4] = T("上上级路由类型", "Upper-upper-level route"),
+    [0] = T("错误路由类型", "Incorrect route"), [1] = T("同级路由类型", "Same-Level Route"),
+    [2] = T("上级路由类型", "Upper-Level Route"), [3] = T("代理主路径路由类型", "Proxy Main Path Route"),
+    [4] = T("上上级路由类型", "Upper-Upper-Level Route"),
 }
 local single_hop_route_type_vals = {
     [0] = T("错误的路由类型", "Incorrect route type"), [1] = T("同级备份路由类型", "Same-level backup route"),
-    [2] = T("上级备份路由类型", "Upper-level backup route"), [3] = T("代理主路径路由类型", "Proxy main path route"),
-    [4] = T("上上级路由类型", "Upper-upper-level route"),
+    [2] = T("上级备份路由类型", "Upper-level backup route"), [3] = T("代理主路径路由类型", "Proxy Main Path Route"),
+    [4] = T("上上级路由类型", "Upper-Upper-Level Route"),
 }
 local rate_calc_vals = { [0] = T("未完成", "Not finished"), [1] = T("已完成", "Finished") }
 local device_type_vals = {

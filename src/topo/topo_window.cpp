@@ -262,14 +262,14 @@ struct I18nRegTopoWindow {
         // 在网节点数汇总(用户 2026-11-06 定稿口径:主数仅 Online 的 STA,不含 CCO)
         trl::register_en("在网节点：%1（入网中 %2 / 离线 %3）", "Online Nodes: %1 (Joining %2 / Offline %3)");
         trl::register_en("在网节点：—", "Online Nodes: —");
-        trl::register_en("发现列表", "Discover list");
-        trl::register_en("关联请求", "Assoc request");
-        trl::register_en("关联确认", "Assoc confirm");
-        trl::register_en("关联汇总指示", "Assoc gather indication");
-        trl::register_en("关联指示", "Assoc indication");
-        trl::register_en("代理变更请求", "Proxy change request");
+        trl::register_en("发现列表", "MMeDiscoverNodeList");
+        trl::register_en("关联请求", "MMeAssocReq");
+        trl::register_en("关联确认", "MMeAssocCnf");
+        trl::register_en("关联汇总指示", "MMeAssocGatherInd");
+        trl::register_en("关联指示", "MMeAssocInd");
+        trl::register_en("代理变更请求", "MMeChangeProxyReq");
         trl::register_en("代理变更", "Proxy change");
-        trl::register_en("离线指示", "Leave indication");
+        trl::register_en("离线指示", "MMeLeaveInd");
         trl::register_en("其他", "Other");
         trl::register_en("(无拓扑数据)", "(No topology data)");
         trl::register_en("入网中(关联请求)", "Joining (assoc request)");

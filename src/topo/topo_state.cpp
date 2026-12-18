@@ -44,11 +44,11 @@ struct I18nRegTopoState { I18nRegTopoState() {
     // 离线复活原因:kind 名沿用 topo_window.cpp 事件类型名的既有英文注册值,
     // 避免重复注册改写已有文案;新增的两项用 Title Case。
     trl::register_en("节点恢复在线（%1）", "Node Back Online (%1)");
-    trl::register_en("发现列表", "Discover list");
-    trl::register_en("关联确认", "Assoc confirm");
-    trl::register_en("关联汇总指示", "Assoc gather indication");
-    trl::register_en("关联指示", "Assoc indication");
-    trl::register_en("代理变更请求", "Proxy change request");
+    trl::register_en("发现列表", "MMeDiscoverNodeList");
+    trl::register_en("关联确认", "MMeAssocCnf");
+    trl::register_en("关联汇总指示", "MMeAssocGatherInd");
+    trl::register_en("关联指示", "MMeAssocInd");
+    trl::register_en("代理变更请求", "MMeChangeProxyReq");
     trl::register_en("代理变更", "Proxy change");
     trl::register_en("成功率上报", "Success Rate Report");
     trl::register_en("普通数据帧", "Ordinary Data Frame");

@@ -18,9 +18,9 @@ struct I18nReg {
         trl::register_en("载波接入网络传输", "HPLC access network");
         trl::register_en("本标准版本号", "This Standard Version");
         trl::register_en("未知相线", "Unknown Phase");
-        trl::register_en("A相线", "Phase A");
-        trl::register_en("B相线", "Phase B");
-        trl::register_en("C相线", "Phase C");
+        trl::register_en("A相线", "Line A");
+        trl::register_en("B相线", "Line B");
+        trl::register_en("C相线", "Line C");
         trl::register_en("选择确认帧", "Selective ACK Frame");
         trl::register_en("网络搜索帧(抄控器)", "Network Search Frame (Meter Reader)");
         trl::register_en("同步帧(抄控器)", "Sync Frame (Meter Reader)");

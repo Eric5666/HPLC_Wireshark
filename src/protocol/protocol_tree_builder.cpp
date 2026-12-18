@@ -134,8 +134,8 @@ static quint64 parse_leading_number(const QString& v) {
 int tree_type_field_category(const QString& name) {
     if (name.startsWith(QLatin1String("MMType")) || name.startsWith(QLatin1String("MMe Type")))
         return 0;
-    if (name.startsWith(QLatin1String("BusinessID")) || name.startsWith(QLatin1String("PacketID"))
-        || name.startsWith(QLatin1String("PacketType")))
+    if (name.startsWith(QLatin1String("Business ID (BID)")) || name.startsWith(QLatin1String("Packet ID"))
+        || name.startsWith(QLatin1String("Packet Type")))
         return 1;
     if (name.startsWith(QLatin1String("MSDUType")) || name.startsWith(QLatin1String("MSDU Type")))
         return 2;

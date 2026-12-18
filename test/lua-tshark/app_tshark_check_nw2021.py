@@ -19,7 +19,17 @@ from app_tshark_common import DEFAULT_TSHARK, run_all  # noqa: E402
 
 
 # 应用层字段名恒英文(中文界面亦然);中文只留在值/含义
-ZH_CHECKS = {"A1": ["Detected as DL/T 645", "Service Data Unit"], "B1": ["Detected as DL/T 698.45"]}
+ZH_CHECKS = {
+    "A1": ["Detected as DL/T 645", "Service Data Unit", "Source Address",
+           "Forward Data Length", "Application Payload (APP Data)"],
+    "B1": ["Detected as DL/T 698.45", "Header Check HCS", "Frame Check FCS"],
+    "D1": ["Message List Object (SPLC Part 5 Table 23)", "Message Count", "Message Length [12b]"],
+    "F2": ["Protocol Type", "Message Length [16b]"],
+    "F3": ["UART Baud Rate", "Start Flag"],
+    "H4": ["Extra Bytes"],
+    "H9": ["Extended Domain"],
+    "H10": ["Forward Data Length [16b]"],
+}
 
 
 def crc24_calc(body: bytes) -> int:

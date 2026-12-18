@@ -702,10 +702,10 @@ jobs:
           python3 test/lua-tshark/app_tshark_check.py \
             --lua2021 wireshark_support_plugins/packet-nw_2021.lua \
             --lua2026 wireshark_support_plugins/packet-nw_2026.lua | tee /tmp/tshark26.log
-          grep -qF "APP TSHARK RESULT: 261/261 passed" /tmp/tshark26.log
+          grep -qF "APP TSHARK RESULT: 276/276 passed" /tmp/tshark26.log
           python3 test/lua-tshark/app_tshark_check_nw2021.py \
             --lua2021 wireshark_support_plugins/packet-nw_2021.lua | tee /tmp/tshark21.log
-          grep -qF "APP TSHARK(2021) RESULT: 259/259 passed" /tmp/tshark21.log
+          grep -qF "APP TSHARK(2021) RESULT: 274/274 passed" /tmp/tshark21.log
 
   # ---------------------------------------------------------------------------
   # L6 libFuzzer 目标(unit_test/fuzz):帧解析入口 get_bits / PB 组装 / add_fields,

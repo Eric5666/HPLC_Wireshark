@@ -265,7 +265,7 @@ function M.new(ctx)
         local du_len = region_end - region_off
         local du = sized(tree:add(f.app_sdu, tvb(region_off, du_len), string.format("[%dB]", du_len)), "业务数据单元", "Service Data Unit", du_len)
         if du_len < hdr then
-            -- 头不足:挂在声明长度字段上、无字节映射(与 C++「FwdLen/ListLen/MsgLen [16b]」叶节点同口径)
+            -- 头不足:挂在声明长度字段上、无字节映射(与 C++「Forward Data Length/Message List Length/Message Length [16b]」叶节点同口径)
             local lf = (ptype == 4) and f.app_msg_len or ((ptype == 1 and bid == 0x02) and f.app_list_len or f.app_fwd_len)
             local t = du:add(lf,
                 T(string.format("非法:业务数据单元仅 %d B,不足头长 %d B(帧截断) [FAIL]", du_len, hdr),
