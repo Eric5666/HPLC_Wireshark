@@ -27,7 +27,7 @@ STR_LIT = re.compile(r'(?P<kind>QString|QStringLiteral)\s*\(\s*"(?P<s>(?:[^"\\]|
 REGISTER_EN = re.compile(
     r'register_en\s*\(\s*"(?P<zh>(?:[^"\\]|\\.)*)"\s*,\s*"(?P<en>(?:[^"\\]|\\.)*)"\s*\)'
 )
-TRL_L = re.compile(r'trl::L\s*\(\s*"(?P<zh>(?:[^"\\]|\\.)*)"')
+TRL_L = re.compile(r'trl::L(?:_en)?\s*\(\s*"(?P<zh>(?:[^"\\]|\\.)*)"')
 
 # 示例插件：中英混排是 demo 语义，不参与生产文案门禁
 EXCLUDE_DIRS = (
@@ -61,7 +61,7 @@ def collect(root: str):
 
 def is_wrapped_by_trl(txt: str, pos: int) -> bool:
     """该位置是否已被 trl::L( 包裹(前 16 字符内出现)"""
-    return 'trl::L(' in txt[max(0, pos - 16):pos]
+    return ('trl::L(' in txt[max(0, pos - 16):pos] or 'trl::L_en(' in txt[max(0, pos - 19):pos])
 
 
 def has_sibling_english(txt: str, start: int, end: int) -> bool:

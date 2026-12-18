@@ -1205,7 +1205,7 @@ static void parse_power_on_off(MsduInfo& out, const QByteArray& app, int rel_bas
                 const quint16 tei = (quint16)(start_tei + 8 * i + j);
                 if (!tei || tei > 4095) continue;   // TEI 0=广播/保留,12-bit 上限 4095
                 MsduFieldNode bn;
-                bn.name = trl::L("断电 TEI=%1").arg(tei) + QStringLiteral(" [1b]");
+                bn.name = trl::L_en("断电 TEI=%1").arg(tei) + QStringLiteral(" [1b]");
                 bn.value = trl::L("在位图(第%1字节)").arg(i);
                 bn.rel_start = rel_base + 12 + 3 + i; bn.rel_len = 1;
                 pg.children.append(bn);
@@ -2083,7 +2083,7 @@ MsduInfo NW_2021_MsduParser::parse(const QByteArray& body, int std_version) {
                             ++bm_cnt;
                         }
                         MsduFieldNode bn;
-                        bn.name = trl::L("子站点 TEI=%1").arg(ctei);
+                        bn.name = trl::L_en("子站点 TEI=%1").arg(ctei);
                         bn.value = trl::L("在位图(第%1字节)").arg(i);
                         bn.rel_start = mme_rel_base + (bm_base + i); bn.rel_len = 1;
                         bmg.children.append(bn);
@@ -2133,7 +2133,7 @@ MsduInfo NW_2021_MsduParser::parse(const QByteArray& body, int std_version) {
                     for (int j = 0; j < 8; ++j) {
                         if (!(byte & (1u << j))) continue;
                         MsduFieldNode bn;
-                        bn.name = trl::L("可发现站点 TEI=%1").arg(8 * i + j);
+                        bn.name = trl::L_en("可发现站点 TEI=%1").arg(8 * i + j);
                         bn.value = trl::L("在位图(第%1字节)").arg(i);
                         bn.rel_start = mme_rel_base + (bm_base + i); bn.rel_len = 1;
                         bmg.children.append(bn);
@@ -2273,7 +2273,7 @@ MsduInfo NW_2021_MsduParser::parse(const QByteArray& body, int std_version) {
                 for (int j = 0; j < 8; ++j) {
                     if (!((quint8)bm[i] & (1u << j))) continue;
                     MsduFieldNode bn;
-                    bn.name = trl::L("发现站点 TEI=%1").arg(8 * i + j);
+                    bn.name = trl::L_en("发现站点 TEI=%1").arg(8 * i + j);
                     bn.value = trl::L("在位图(第%1字节)").arg(i);
                     if (bm_base >= 0) { bn.rel_start = mme_rel_base + (bm_base + i); bn.rel_len = 1; }
                     bmg.children.append(bn);
@@ -2411,7 +2411,7 @@ MsduInfo NW_2021_MsduParser::parse(const QByteArray& body, int std_version) {
                         for (int k = 0; k < 16; ++k) {
                             if (!((bm16 >> k) & 1)) continue;
                             MsduFieldNode sn;
-                            sn.name = trl::L("SNID[%1]").arg(k);
+                            sn.name = trl::L_en("SNID[%1]").arg(k);
                             sn.value = trl::L("在位图(第%1字节)").arg(k / 8);
                             sn.rel_start = mme_rel_base + nb_off + (k / 8);
                             sn.rel_len = 1;

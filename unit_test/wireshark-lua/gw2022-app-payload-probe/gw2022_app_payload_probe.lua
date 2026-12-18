@@ -18,7 +18,7 @@ local VECTORS = arg[2]
 local GOLDEN = arg[3]
 local PLUGIN = "packet-gw_2022.lua"
 local EN = os.getenv("HPLC_RF_LANG") == "en"
-local FALLBACK_NAME = EN and "(Raw Fallback)" or "(回退为原文)"
+local FALLBACK_NAME = "(Raw Fallback)"  -- 应用层字段名恒英文
 -- 回退说明 / 载荷原文节点名带字节数标注「[NB]」(用户 2026-12-16),按前缀识别
 local function is_fallback(name) return name == FALLBACK_NAME or name:sub(1, #FALLBACK_NAME + 2) == FALLBACK_NAME .. " [" end
 local function is_payload(name) return name == "Payload" or name:sub(1, 9) == "Payload [" end
@@ -277,7 +277,7 @@ local function v2_anomaly(nodes, nerr)
     if nerr > 0 then return true end
     for _, nd in ipairs(nodes) do
         local v = nd.value or ""
-        if v:find("(异常", 1, true) or v:find("(invalid", 1, true) or nd.name == "(消息截断)"
+        if v:find("(异常", 1, true) or v:find("(invalid", 1, true) or nd.name == "(Message truncated)"
             or nd.name == "(Message truncated)" or is_fallback(nd.name) or v:sub(-5) == " FAIL"
             or (is_payload(nd.name) and nd.kind ~= "gw_2022.app.payload") then
             return true

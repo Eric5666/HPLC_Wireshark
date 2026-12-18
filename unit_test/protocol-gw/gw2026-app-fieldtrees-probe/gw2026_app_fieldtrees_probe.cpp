@@ -108,7 +108,7 @@ int main(int argc, char** argv) {
         check("sec: 0x2004 business_id==0x004(低12bit)", m.business_id == 0x004);
         check("sec: 0x2004 summary 含校时",
               m.summary.contains(QStringLiteral("校时")));
-        const MsduFieldNode* sec = find_first(m.tree, QStringLiteral("安全机制"));
+        const MsduFieldNode* sec = find_first(m.tree, QStringLiteral("Security Mechanism"));
         check("sec: 0x2004 安全机制节点存在", sec != nullptr);
         check("sec: 0x2004 安全机制=2-数据完整性保护",
               sec && sec->value == QStringLiteral("2 - 数据完整性保护"));
@@ -124,14 +124,14 @@ int main(int argc, char** argv) {
         check("sec: 0x3032 business_id==0x032", m.business_id == 0x032);
         check("sec: 0x3032 summary 含传输文件数据",
               m.summary.contains(QStringLiteral("传输文件数据")));
-        const MsduFieldNode* sec = find_first(m.tree, QStringLiteral("安全机制"));
+        const MsduFieldNode* sec = find_first(m.tree, QStringLiteral("Security Mechanism"));
         check("sec: 0x3032 安全机制=3-数据全面保护",
               sec && sec->value == QStringLiteral("3 - 数据全面保护"));
     }
     // 安全机制 1(机密性):0x1006 → 业务 ID 0x006 通信测试
     {
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x1006, QByteArray(2, 0)));
-        const MsduFieldNode* sec = find_first(m.tree, QStringLiteral("安全机制"));
+        const MsduFieldNode* sec = find_first(m.tree, QStringLiteral("Security Mechanism"));
         check("sec: 0x1006 安全机制=1-数据机密性保护",
               sec && sec->value == QStringLiteral("1 - 数据机密性保护"));
         check("sec: 0x1006 business_id==0x006", m.business_id == 0x006);
@@ -139,7 +139,7 @@ int main(int argc, char** argv) {
     // 安全机制 0(明文):0x0011 → 业务 ID 0x011 查询从节点主动注册
     {
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x0011, QByteArray(2, 0)));
-        const MsduFieldNode* sec = find_first(m.tree, QStringLiteral("安全机制"));
+        const MsduFieldNode* sec = find_first(m.tree, QStringLiteral("Security Mechanism"));
         check("sec: 0x0011 安全机制=0-明文传输",
               sec && sec->value == QStringLiteral("0 - 明文传输"));
     }
@@ -159,22 +159,22 @@ int main(int argc, char** argv) {
         p[6] = 0x68; p[7] = 0xAA; p[8] = 0x55; p[9] = 0x16;
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x0005, b));
         check("t57: present", m.present);
-        const MsduFieldNode* hl = find_first(m.tree, QStringLiteral("报文头长度"));
+        const MsduFieldNode* hl = find_first(m.tree, QStringLiteral("Header Length"));
         check("t57: 报文头长度 6", hl && hl->value == QStringLiteral("6"));
         check("t57: 无报文头长度异常节点",
-              find_first(m.tree, QStringLiteral("(报文头长度异常)")) == nullptr);
+              find_first(m.tree, QStringLiteral("(Header Length Abnormal)")) == nullptr);
         const MsduFieldNode* rsv = find_app_exact(m.tree, QStringLiteral("RSV0 [4b]"));
         check("t57: 表57 byte1 bit4-7 保留=8", rsv && rsv->value == QStringLiteral("8"));
-        const MsduFieldNode* proto = find_first(m.tree, QStringLiteral("转发数据的规约类型"));
+        const MsduFieldNode* proto = find_first(m.tree, QStringLiteral("Forward Data Protocol Type"));
         check("t57: 规约类型 3-698.45",
               proto && proto->value == QStringLiteral("3 - DL/T 698.45"));
-        const MsduFieldNode* dlen = find_first(m.tree, QStringLiteral("转发数据长度"));
+        const MsduFieldNode* dlen = find_first(m.tree, QStringLiteral("Forward Data Length"));
         check("t57: 转发数据长度 12b==4", dlen && dlen->value == QStringLiteral("4"));
-        const MsduFieldNode* seq = find_first(m.tree, QStringLiteral("报文序号"));
+        const MsduFieldNode* seq = find_first(m.tree, QStringLiteral("Message Sequence"));
         check("t57: 报文序号 0x1234==4660",
               seq && seq->value == QStringLiteral("4660"));
         // 精确匹配(前缀会先命中"转发数据长度")
-        const MsduFieldNode* data = find_exact(m.tree, QStringLiteral("转发数据 [4B]"));
+        const MsduFieldNode* data = find_exact(m.tree, QStringLiteral("Forward Data [4B]"));
         check("t57: 转发数据 hex", data && data->value == QStringLiteral("68 aa 55 16"));
     }
 
@@ -187,23 +187,23 @@ int main(int argc, char** argv) {
         set_bits(p, 2, 0, 16, 0x55AA); // 报文序号
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x0020, b));
         check("t16: present", m.present);
-        const MsduFieldNode* hl = find_first(m.tree, QStringLiteral("报文头长度"));
+        const MsduFieldNode* hl = find_first(m.tree, QStringLiteral("Header Length"));
         check("t16: 报文头长度 4", hl && hl->value == QStringLiteral("4"));
         check("t16: 无报文头长度异常节点",
-              find_first(m.tree, QStringLiteral("(报文头长度异常)")) == nullptr);
-        const MsduFieldNode* dir = find_first(m.tree, QStringLiteral("方向位"));
+              find_first(m.tree, QStringLiteral("(Header Length Abnormal)")) == nullptr);
+        const MsduFieldNode* dir = find_first(m.tree, QStringLiteral("Direction Bit"));
         check("t16: 方向位 1-上行", dir && dir->value == QStringLiteral("1 - 上行"));
-        const MsduFieldNode* cf = find_first(m.tree, QStringLiteral("确认位"));
+        const MsduFieldNode* cf = find_first(m.tree, QStringLiteral("Confirm Bit"));
         check("t16: 确认位 1-确认", cf && cf->value == QStringLiteral("1 - 确认"));
-        const MsduFieldNode* seq = find_first(m.tree, QStringLiteral("报文序号"));
+        const MsduFieldNode* seq = find_first(m.tree, QStringLiteral("Message Sequence"));
         check("t16: 报文序号 0x55AA==21930",
               seq && seq->value == QStringLiteral("21930"));
         // 下行否认对照:方向 0/确认 0
         QByteArray b2(4, 0);
         const MsduInfo m2 = GW_2026_MsduParser::parse(app_msdu(0x0020, b2));
-        const MsduFieldNode* dir2 = find_first(m2.tree, QStringLiteral("方向位"));
+        const MsduFieldNode* dir2 = find_first(m2.tree, QStringLiteral("Direction Bit"));
         check("t16: 全 0 方向位 0-下行", dir2 && dir2->value == QStringLiteral("0 - 下行"));
-        const MsduFieldNode* cf2 = find_first(m2.tree, QStringLiteral("确认位"));
+        const MsduFieldNode* cf2 = find_first(m2.tree, QStringLiteral("Confirm Bit"));
         check("t16: 全 0 确认位 0-否认", cf2 && cf2->value == QStringLiteral("0 - 否认"));
     }
 
@@ -226,29 +226,29 @@ int main(int argc, char** argv) {
         p[25] = 8;                     // 数据项1 回复长度
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E2, b));
         check("t41: present", m.present);
-        const MsduFieldNode* seq = find_first(m.tree, QStringLiteral("报文序号"));
+        const MsduFieldNode* seq = find_first(m.tree, QStringLiteral("Message Sequence"));
         check("t41: 报文序号 32b", seq && seq->value == QStringLiteral("287454020"));
-        const MsduFieldNode* mac = find_first(m.tree, QStringLiteral("目的MAC"));
+        const MsduFieldNode* mac = find_first(m.tree, QStringLiteral("Destination MAC"));
         check("t41: 目的MAC 小端 hex",
               mac && mac->value == QStringLiteral("11:22:33:44:55:66"));
-        const MsduFieldNode* task = find_first(m.tree, QStringLiteral("任务号"));
+        const MsduFieldNode* task = find_first(m.tree, QStringLiteral("Task Number"));
         check("t41: 任务号 3-有效", task && task->value == QStringLiteral("3 - 有效"));
-        const MsduFieldNode* sd = find_first(m.tree, QStringLiteral("启动/删除标志"));
+        const MsduFieldNode* sd = find_first(m.tree, QStringLiteral("Start/Delete Flag"));
         check("t41: 启动/删除标志 1-启用", sd && sd->value == QStringLiteral("1 - 启用"));
-        const MsduFieldNode* pt = find_first(m.tree, QStringLiteral("协议类型"));
+        const MsduFieldNode* pt = find_first(m.tree, QStringLiteral("Protocol Type"));
         check("t41: 协议类型 3-698.45",
               pt && pt->value == QStringLiteral("3 - DL/T 698.45"));
-        const MsduFieldNode* mt = find_first(m.tree, QStringLiteral("表类型"));
+        const MsduFieldNode* mt = find_first(m.tree, QStringLiteral("Meter Type"));
         check("t41: 表类型 1-三相表", mt && mt->value == QStringLiteral("1 - 三相表"));
-        const MsduFieldNode* cyc = find_first(m.tree, QStringLiteral("采集周期"));
+        const MsduFieldNode* cyc = find_first(m.tree, QStringLiteral("Collection Period"));
         check("t41: 采集周期 15", cyc && cyc->value == QStringLiteral("15"));
         QVector<const MsduFieldNode*> items;
-        collect(m.tree, QStringLiteral("数据项["), items);
+        collect(m.tree, QStringLiteral("Data Item ["), items);
         check("t41: 2 数据项", items.size() == 2);
-        const MsduFieldNode* id0 = find_first(m.tree, QStringLiteral("数据项标识"));
+        const MsduFieldNode* id0 = find_first(m.tree, QStringLiteral("Data Item ID"));
         check("t41: 数据项0 标识 hex",
               id0 && id0->value == QStringLiteral("00 01 02 03"));
-        const MsduFieldNode* rl0 = find_first(m.tree, QStringLiteral("数据项回复长度"));
+        const MsduFieldNode* rl0 = find_first(m.tree, QStringLiteral("Data Item Reply Length"));
         check("t41: 数据项0 回复长度 4", rl0 && rl0->value == QStringLiteral("4"));
         const MsduFieldNode* rsv41 = find_app_exact(m.tree, QStringLiteral("RSV0 [4b]"));
         check("t41: 表41 byte1 bit4-7 保留=10", rsv41 && rsv41->value == QStringLiteral("10"));
@@ -265,13 +265,13 @@ int main(int argc, char** argv) {
         p[14] = 30;                    // 采集周期
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E2, b));
         check("t43: present", m.present);
-        const MsduFieldNode* mac = find_first(m.tree, QStringLiteral("源MAC"));
+        const MsduFieldNode* mac = find_first(m.tree, QStringLiteral("Source MAC"));
         check("t43: 源MAC 小端 hex",
               mac && mac->value == QStringLiteral("22:44:66:88:aa:cc"));
-        const MsduFieldNode* task = find_first(m.tree, QStringLiteral("任务号"));
+        const MsduFieldNode* task = find_first(m.tree, QStringLiteral("Task Number"));
         check("t43: 任务号 255-全部任务",
               task && task->value == QStringLiteral("255 - 全部任务"));
-        const MsduFieldNode* rslt = find_first(m.tree, QStringLiteral("结果"));
+        const MsduFieldNode* rslt = find_first(m.tree, QStringLiteral("Result"));
         check("t43: 结果 1-设置失败",
               rslt && rslt->value == QStringLiteral("1 - 设置失败"));
     }
@@ -288,15 +288,15 @@ int main(int argc, char** argv) {
         p[17] = bcd(8);  p[18] = bcd(45); p[19] = bcd(0);     // 08:45:00
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E3, b));
         check("t44: present", m.present);
-        const MsduFieldNode* pt = find_first(m.tree, QStringLiteral("协议类型"));
+        const MsduFieldNode* pt = find_first(m.tree, QStringLiteral("Protocol Type"));
         check("t44: 协议类型 3-698.45",
               pt && pt->value == QStringLiteral("3 - DL/T 698.45"));
-        const MsduFieldNode* mt = find_first(m.tree, QStringLiteral("电表类型"));
+        const MsduFieldNode* mt = find_first(m.tree, QStringLiteral("Meter Type"));
         check("t44: 电表类型 2-其他表计",
               mt && mt->value == QStringLiteral("2 - 其他表计"));
-        const MsduFieldNode* mac = find_first(m.tree, QStringLiteral("目的MAC"));
+        const MsduFieldNode* mac = find_first(m.tree, QStringLiteral("Destination MAC"));
         check("t44: 目的MAC", mac && mac->value == QStringLiteral("10:11:12:13:14:15"));
-        const MsduFieldNode* fz = find_first(m.tree, QStringLiteral("冻结时刻"));
+        const MsduFieldNode* fz = find_first(m.tree, QStringLiteral("Freeze Time"));
         check("t44: 冻结时刻 BCD 26-11-30 08:45:00",
               fz && fz->value == QStringLiteral("26-11-30 08:45:00"));
     }
@@ -316,16 +316,16 @@ int main(int argc, char** argv) {
         p[23] = 0xDE; p[24] = 0xAD; p[25] = 0xBE; p[26] = 0xEF; p[27] = 0x00;
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E3, b));
         check("t45: present", m.present);
-        const MsduFieldNode* rslt = find_first(m.tree, QStringLiteral("响应结果"));
+        const MsduFieldNode* rslt = find_first(m.tree, QStringLiteral("Response Result"));
         check("t45: 响应结果 0-响应成功",
               rslt && rslt->value == QStringLiteral("0 - 响应成功"));
-        const MsduFieldNode* mac = find_first(m.tree, QStringLiteral("源MAC"));
+        const MsduFieldNode* mac = find_first(m.tree, QStringLiteral("Source MAC"));
         check("t45: 源MAC", mac && mac->value == QStringLiteral("20:21:22:23:24:25"));
-        const MsduFieldNode* cnt = find_first(m.tree, QStringLiteral("报文条数"));
+        const MsduFieldNode* cnt = find_first(m.tree, QStringLiteral("Message Count"));
         check("t45: 报文条数 1", cnt && cnt->value == QStringLiteral("1"));
-        const MsduFieldNode* dl = find_first(m.tree, QStringLiteral("数据长度"));
+        const MsduFieldNode* dl = find_first(m.tree, QStringLiteral("Data Length"));
         check("t45: 数据长度 5", dl && dl->value == QStringLiteral("5"));
-        const MsduFieldNode* dc = find_first(m.tree, QStringLiteral("数据内容"));
+        const MsduFieldNode* dc = find_first(m.tree, QStringLiteral("Data Content"));
         check("t45: 数据内容 hex",
               dc && dc->value == QStringLiteral("de ad be ef 00"));
         const MsduFieldNode* rsv45 = find_app_exact(m.tree, QStringLiteral("RSV0 [3b]"));
@@ -349,20 +349,20 @@ int main(int argc, char** argv) {
         b.append(QByteArray::fromRawData("\xDD\xEE", 2));
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E5, b));
         check("t58: present", m.present);
-        const MsduFieldNode* n = find_first(m.tree, QStringLiteral("聚合帧数量"));
+        const MsduFieldNode* n = find_first(m.tree, QStringLiteral("Aggregate Frame Count"));
         check("t58: 聚合帧数量 2", n && n->value == QStringLiteral("2"));
         QVector<const MsduFieldNode*> aggs;
-        collect(m.tree, QStringLiteral("聚合帧["), aggs);
+        collect(m.tree, QStringLiteral("Aggregate Frame ["), aggs);
         check("t58: 2 聚合帧", aggs.size() == 2);
         if (aggs.size() == 2) {
-            const MsduFieldNode* a0mac = find_first(aggs[0]->children, QStringLiteral("目的地址"));
+            const MsduFieldNode* a0mac = find_first(aggs[0]->children, QStringLiteral("Destination Address"));
             check("t58: 聚合帧0 目的地址", a0mac && a0mac->value == QStringLiteral("01:02:03:04:05:06"));
-            const MsduFieldNode* a0len = find_first(aggs[0]->children, QStringLiteral("长度L"));
+            const MsduFieldNode* a0len = find_first(aggs[0]->children, QStringLiteral("Length L"));
             check("t58: 聚合帧0 长度L=3", a0len && a0len->value == QStringLiteral("3"));
             const MsduFieldNode* a0data = find_first(aggs[0]->children, QStringLiteral("DATA"));
             check("t58: 聚合帧0 DATA hex",
                   a0data && a0data->value == QStringLiteral("aa bb cc"));
-            const MsduFieldNode* a1len = find_first(aggs[1]->children, QStringLiteral("长度L"));
+            const MsduFieldNode* a1len = find_first(aggs[1]->children, QStringLiteral("Length L"));
             check("t58: 聚合帧1 长度L=2", a1len && a1len->value == QStringLiteral("2"));
         }
     }
@@ -375,7 +375,7 @@ int main(int argc, char** argv) {
         b[2] = 0x50; b[3] = 0x08;        // 小端在前:低字节在前
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E6, b));
         check("t60: present", m.present);
-        const MsduFieldNode* th = find_first(m.tree, QStringLiteral("报警门限值"));
+        const MsduFieldNode* th = find_first(m.tree, QStringLiteral("Alarm Threshold"));
         check("t60: 报警门限值 85.0 ℃",
               th && th->value == QStringLiteral("85.0 ℃"));
         // 12.5℃ → BCD 125 → raw=0x0125 → b[2]=0x25, b[3]=0x01
@@ -383,7 +383,7 @@ int main(int argc, char** argv) {
         b2[0] = char(0x81);
         b2[2] = 0x25; b2[3] = 0x01;
         const MsduInfo m2 = GW_2026_MsduParser::parse(app_msdu(0x00E6, b2));
-        const MsduFieldNode* th2 = find_first(m2.tree, QStringLiteral("报警门限值"));
+        const MsduFieldNode* th2 = find_first(m2.tree, QStringLiteral("Alarm Threshold"));
         check("t60: 报警门限值 12.5 ℃",
               th2 && th2->value == QStringLiteral("12.5 ℃"));
     }
@@ -406,26 +406,26 @@ int main(int argc, char** argv) {
         p[25] = 8;                     // 数据项1 回复长度
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E7, b));
         check("t46: present", m.present);
-        const MsduFieldNode* seq = find_first(m.tree, QStringLiteral("报文序号"));
+        const MsduFieldNode* seq = find_first(m.tree, QStringLiteral("Message Sequence"));
         check("t46: 报文序号 32b", seq && seq->value == QStringLiteral("2864434397"));
-        const MsduFieldNode* mac = find_first(m.tree, QStringLiteral("电表MAC"));
+        const MsduFieldNode* mac = find_first(m.tree, QStringLiteral("Meter MAC"));
         check("t46: 电表MAC", mac && mac->value == QStringLiteral("30:31:32:33:34:35"));
-        const MsduFieldNode* task = find_first(m.tree, QStringLiteral("任务号"));
+        const MsduFieldNode* task = find_first(m.tree, QStringLiteral("Task Number"));
         check("t46: 任务号 7-有效", task && task->value == QStringLiteral("7 - 有效"));
-        const MsduFieldNode* ad = find_first(m.tree, QStringLiteral("添加/删除标志"));
+        const MsduFieldNode* ad = find_first(m.tree, QStringLiteral("Add/Delete Flag"));
         check("t46: 添加/删除标志 1-添加", ad && ad->value == QStringLiteral("1 - 添加"));
-        const MsduFieldNode* pt = find_first(m.tree, QStringLiteral("协议类型"));
+        const MsduFieldNode* pt = find_first(m.tree, QStringLiteral("Protocol Type"));
         check("t46: 协议类型 1-698.45(0x00E7 编码≠0x00E2)",
               pt && pt->value == QStringLiteral("1 - DL/T 698.45"));
-        const MsduFieldNode* dt = find_first(m.tree, QStringLiteral("设备类型"));
+        const MsduFieldNode* dt = find_first(m.tree, QStringLiteral("Device Type"));
         check("t46: 设备类型 0-电表", dt && dt->value == QStringLiteral("0 - 电表"));
-        const MsduFieldNode* tt = find_first(m.tree, QStringLiteral("任务类型"));
+        const MsduFieldNode* tt = find_first(m.tree, QStringLiteral("Task Type"));
         check("t46: 任务类型 1-主动上报",
               tt && tt->value == QStringLiteral("1 - 主动上报"));
-        const MsduFieldNode* cyc = find_first(m.tree, QStringLiteral("采集周期"));
+        const MsduFieldNode* cyc = find_first(m.tree, QStringLiteral("Collection Period"));
         check("t46: 采集周期 20", cyc && cyc->value == QStringLiteral("20"));
         QVector<const MsduFieldNode*> items;
-        collect(m.tree, QStringLiteral("数据项["), items);
+        collect(m.tree, QStringLiteral("Data Item ["), items);
         check("t46: 2 数据项", items.size() == 2);
         const MsduFieldNode* rsv46 = find_app_exact(m.tree, QStringLiteral("RSV0 [4b]"));
         check("t46: 表46 byte1 bit4-7 保留=7", rsv46 && rsv46->value == QStringLiteral("7"));
@@ -442,10 +442,10 @@ int main(int argc, char** argv) {
         p[14] = 20;                    // 采集周期
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E7, b));
         check("t48: present", m.present);
-        const MsduFieldNode* rslt = find_first(m.tree, QStringLiteral("结果"));
+        const MsduFieldNode* rslt = find_first(m.tree, QStringLiteral("Result"));
         check("t48: 结果 0-设置成功",
               rslt && rslt->value == QStringLiteral("0 - 设置成功"));
-        const MsduFieldNode* ad = find_first(m.tree, QStringLiteral("添加/删除标志"));
+        const MsduFieldNode* ad = find_first(m.tree, QStringLiteral("Add/Delete Flag"));
         check("t48: 添加/删除标志 1-添加", ad && ad->value == QStringLiteral("1 - 添加"));
     }
     // 0x00E7 读取下行(表49/50):报文头长度 4 + 方向位(1,4)=0
@@ -463,21 +463,21 @@ int main(int argc, char** argv) {
         p[18] = 3; p[19] = 4;          // 任务号1/2
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E7, b));
         check("t49: present", m.present);
-        const MsduFieldNode* seq = find_first(m.tree, QStringLiteral("报文序号"));
+        const MsduFieldNode* seq = find_first(m.tree, QStringLiteral("Message Sequence"));
         check("t49: 报文序号 16b 0x7788",
               seq && seq->value == QStringLiteral("30600"));
-        const MsduFieldNode* fz = find_first(m.tree, QStringLiteral("冻结时标"));
+        const MsduFieldNode* fz = find_first(m.tree, QStringLiteral("Freeze Timestamp"));
         check("t49: 冻结时标 26-11-30 10:00:00",
               fz && fz->value == QStringLiteral("26-11-30 10:00:00"));
-        const MsduFieldNode* cnt = find_first(m.tree, QStringLiteral("抄读表个数"));
+        const MsduFieldNode* cnt = find_first(m.tree, QStringLiteral("Read Meter Count"));
         check("t49: 抄读表个数 1", cnt && cnt->value == QStringLiteral("1"));
         QVector<const MsduFieldNode*> mgs;
-        collect(m.tree, QStringLiteral("抄读表["), mgs);
+        collect(m.tree, QStringLiteral("Read Meter ["), mgs);
         check("t49: 1 抄读表组", mgs.size() == 1);
         if (mgs.size() == 1) {
-            const MsduFieldNode* t1 = find_first(mgs[0]->children, QStringLiteral("任务号1"));
+            const MsduFieldNode* t1 = find_first(mgs[0]->children, QStringLiteral("Task Number 1"));
             check("t49: 任务号1=3", t1 && t1->value == QStringLiteral("3"));
-            const MsduFieldNode* t2 = find_first(mgs[0]->children, QStringLiteral("任务号2"));
+            const MsduFieldNode* t2 = find_first(mgs[0]->children, QStringLiteral("Task Number 2"));
             check("t49: 任务号2=4", t2 && t2->value == QStringLiteral("4"));
         }
     }
@@ -524,37 +524,37 @@ int main(int argc, char** argv) {
         }
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E7, b));
         check("t51: present", m.present);
-        const MsduFieldNode* comp = find_first(m.tree, QStringLiteral("数据压缩标志"));
+        const MsduFieldNode* comp = find_first(m.tree, QStringLiteral("Data Compression Flag"));
         check("t51: 压缩标志 0-不启用",
               comp && comp->value == QStringLiteral("0 - 不启用"));
-        const MsduFieldNode* seq = find_first(m.tree, QStringLiteral("报文序号"));
+        const MsduFieldNode* seq = find_first(m.tree, QStringLiteral("Message Sequence"));
         check("t51: 报文序号 16b", seq && seq->value == QStringLiteral("4386"));
-        const MsduFieldNode* crcN = find_first(m.tree, QStringLiteral("CRC16校验"));
+        const MsduFieldNode* crcN = find_first(m.tree, QStringLiteral("CRC16 Check"));
         check("t51: CRC16 OK",
               crcN && crcN->value.contains(QStringLiteral("OK")));
         check("t51: CRC16 显示存储值",
               crcN && crcN->value.startsWith(QStringLiteral("0x")));
-        const MsduFieldNode* tlen = find_first(m.tree, QStringLiteral("响应数据整体长度"));
+        const MsduFieldNode* tlen = find_first(m.tree, QStringLiteral("Response Data Total Length"));
         check("t51: 响应数据整体长度", tlen && tlen->value == QString::number(total));
         QVector<const MsduFieldNode*> mtrs;
-        collect(m.tree, QStringLiteral("电表[1]响应"), mtrs);
+        collect(m.tree, QStringLiteral("Meter [1] Response"), mtrs);
         check("t51: 电表0 响应组存在", mtrs.size() == 1);
         if (mtrs.size() == 1) {
-            const MsduFieldNode* pt = find_first(mtrs[0]->children, QStringLiteral("协议类型"));
+            const MsduFieldNode* pt = find_first(mtrs[0]->children, QStringLiteral("Protocol Type"));
             check("t51: 电表0 协议 0-645",
                   pt && pt->value == QStringLiteral("0 - DL/T 645—2007"));
-            const MsduFieldNode* dt = find_first(mtrs[0]->children, QStringLiteral("设备类型"));
+            const MsduFieldNode* dt = find_first(mtrs[0]->children, QStringLiteral("Device Type"));
             check("t51: 电表0 设备 0-电表", dt && dt->value == QStringLiteral("0 - 电表"));
-            const MsduFieldNode* t0 = find_first(mtrs[0]->children, QStringLiteral("任务[1]响应"));
+            const MsduFieldNode* t0 = find_first(mtrs[0]->children, QStringLiteral("Task [1] Response"));
             check("t51: 电表0 任务0 组存在", t0 != nullptr);
             if (t0) {
-                const MsduFieldNode* rslt = find_first(t0->children, QStringLiteral("响应结果"));
+                const MsduFieldNode* rslt = find_first(t0->children, QStringLiteral("Response Result"));
                 check("t51: 任务0 响应结果 0-响应成功",
                       rslt && rslt->value == QStringLiteral("0 - 响应成功"));
-                const MsduFieldNode* ilen = find_first(t0->children, QStringLiteral("数据项1长度"));
+                const MsduFieldNode* ilen = find_first(t0->children, QStringLiteral("Data Item 1 Length"));
                 check("t51: 任务0 数据项1长度 4",
                       ilen && ilen->value == QStringLiteral("4"));
-                const MsduFieldNode* idata = find_first(t0->children, QStringLiteral("数据项1数据"));
+                const MsduFieldNode* idata = find_first(t0->children, QStringLiteral("Data Item 1 Data"));
                 check("t51: 任务0 数据项1数据 hex",
                       idata && idata->value == QStringLiteral("01 02 03 04"));
             }
@@ -562,18 +562,18 @@ int main(int argc, char** argv) {
         // 表52 简单彻底方案(用户 2026-12-05 裁定):只解析首个电表的首个任务与首个数据项,
         // 其余字节一律任务[*]/数据项[*]占位,后续电表不再解析为电表组。
         QVector<const MsduFieldNode*> mtrs1;
-        collect(m.tree, QStringLiteral("电表[2]响应"), mtrs1);
+        collect(m.tree, QStringLiteral("Meter [2] Response"), mtrs1);
         check("t51: 电表1 不再解析为电表组", mtrs1.size() == 0);
-        const MsduFieldNode* ph = find_first(m.tree, QStringLiteral("任务[*]响应"));
-        const MsduFieldNode* phd = ph ? find_first(ph->children, QStringLiteral("数据项[*]数据")) : nullptr;
+        const MsduFieldNode* ph = find_first(m.tree, QStringLiteral("Task [*] Response"));
+        const MsduFieldNode* phd = ph ? find_first(ph->children, QStringLiteral("Data Item [*] Data")) : nullptr;
         check("t51: 其余字节任务星号占位 10 字节", phd && phd->rel_len == 10);
-        check("t51: 无任务[2]响应分组", find_exact(m.tree, QStringLiteral("任务[2]响应")) == nullptr);
-        check("t51: 其余字节占位不误报截断", find_first(m.tree, QStringLiteral("(消息截断)")) == nullptr);
+        check("t51: 无任务[2]响应分组", find_exact(m.tree, QStringLiteral("Task [2] Response")) == nullptr);
+        check("t51: 其余字节占位不误报截断", find_first(m.tree, QStringLiteral("(Message truncated)")) == nullptr);
         // CRC16 FAIL 对照:翻转 stored CRC 一个字节
         QByteArray bad = b;
         bad[10] = char(quint8(bad[10]) ^ 0xFF);
         const MsduInfo mb = GW_2026_MsduParser::parse(app_msdu(0x00E7, bad));
-        const MsduFieldNode* crcB = find_first(mb.tree, QStringLiteral("CRC16校验"));
+        const MsduFieldNode* crcB = find_first(mb.tree, QStringLiteral("CRC16 Check"));
         check("t51: CRC16 FAIL 标注",
               crcB && crcB->value.contains(QStringLiteral("FAIL")));
     }
@@ -605,16 +605,16 @@ int main(int argc, char** argv) {
         }
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E7, b));
         check("t51c: present", m.present);
-        const MsduFieldNode* comp = find_first(m.tree, QStringLiteral("数据压缩标志"));
+        const MsduFieldNode* comp = find_first(m.tree, QStringLiteral("Data Compression Flag"));
         check("t51c: 压缩标志 1-LZ4算法",
               comp && comp->value == QStringLiteral("1 - LZ4算法"));
-        const MsduFieldNode* zdata = find_first(m.tree, QStringLiteral("电表响应数据(压缩)"));
+        const MsduFieldNode* zdata = find_first(m.tree, QStringLiteral("Meter Response Data (Compressed)"));
         check("t51c: 压缩载荷标注存在", zdata != nullptr);
         check("t51c: 压缩标注含 LZ4算法",
               zdata && zdata->value.contains(QStringLiteral("LZ4算法")));
         check("t51c: 压缩载荷不做电表深解析",
-              find_first(m.tree, QStringLiteral("电表[1]响应")) == nullptr);
-        const MsduFieldNode* crcN = find_first(m.tree, QStringLiteral("CRC16校验"));
+              find_first(m.tree, QStringLiteral("Meter [1] Response")) == nullptr);
+        const MsduFieldNode* crcN = find_first(m.tree, QStringLiteral("CRC16 Check"));
         check("t51c: CRC16 OK(压缩帧同样校验)",
               crcN && crcN->value.contains(QStringLiteral("OK")));
     }
@@ -634,21 +634,21 @@ int main(int argc, char** argv) {
         p[18] = 0x0F; p[19] = 0x1E;    // 数据项标识1/2
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E8, b));
         check("t53: present", m.present);
-        const MsduFieldNode* seq = find_first(m.tree, QStringLiteral("报文序号"));
+        const MsduFieldNode* seq = find_first(m.tree, QStringLiteral("Message Sequence"));
         check("t53: 报文序号 16b 0x3344",
               seq && seq->value == QStringLiteral("13124"));
-        const MsduFieldNode* fz = find_first(m.tree, QStringLiteral("冻结时标"));
+        const MsduFieldNode* fz = find_first(m.tree, QStringLiteral("Freeze Timestamp"));
         check("t53: 冻结时标 26-11-30 23:59:01",
               fz && fz->value == QStringLiteral("26-11-30 23:59:01"));
         QVector<const MsduFieldNode*> mgs;
-        collect(m.tree, QStringLiteral("抄读表["), mgs);
+        collect(m.tree, QStringLiteral("Read Meter ["), mgs);
         check("t53: 1 抄读表组", mgs.size() == 1);
         if (mgs.size() == 1) {
-            const MsduFieldNode* ic = find_first(mgs[0]->children, QStringLiteral("数据项个数"));
+            const MsduFieldNode* ic = find_first(mgs[0]->children, QStringLiteral("Data Item Count"));
             check("t53: 数据项个数 2", ic && ic->value == QStringLiteral("2"));
-            const MsduFieldNode* id1 = find_first(mgs[0]->children, QStringLiteral("数据项标识1"));
+            const MsduFieldNode* id1 = find_first(mgs[0]->children, QStringLiteral("Data Item ID 1"));
             check("t53: 数据项标识1 0f(hex)", id1 && id1->value == QStringLiteral("0f"));
-            const MsduFieldNode* id2 = find_first(mgs[0]->children, QStringLiteral("数据项标识2"));
+            const MsduFieldNode* id2 = find_first(mgs[0]->children, QStringLiteral("Data Item ID 2"));
             check("t53: 数据项标识2 1e(hex)", id2 && id2->value == QStringLiteral("1e"));
         }
         const MsduFieldNode* rsv53 = find_app_exact(m.tree, QStringLiteral("RSV0 [3b]"));
@@ -684,23 +684,23 @@ int main(int argc, char** argv) {
         }
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E8, b));
         check("t55: present", m.present);
-        const MsduFieldNode* crcN = find_first(m.tree, QStringLiteral("CRC16校验"));
+        const MsduFieldNode* crcN = find_first(m.tree, QStringLiteral("CRC16 Check"));
         check("t55: CRC16 OK", crcN && crcN->value.contains(QStringLiteral("OK")));
         QVector<const MsduFieldNode*> mtrs;
-        collect(m.tree, QStringLiteral("电表[1]响应"), mtrs);
+        collect(m.tree, QStringLiteral("Meter [1] Response"), mtrs);
         check("t55: 电表0 响应组存在", mtrs.size() == 1);
         if (mtrs.size() == 1) {
-            const MsduFieldNode* pt = find_first(mtrs[0]->children, QStringLiteral("协议类型"));
+            const MsduFieldNode* pt = find_first(mtrs[0]->children, QStringLiteral("Protocol Type"));
             check("t55: 协议 1-698.45",
                   pt && pt->value == QStringLiteral("1 - DL/T 698.45"));
-            const MsduFieldNode* l1 = find_first(mtrs[0]->children, QStringLiteral("数据项1长度"));
+            const MsduFieldNode* l1 = find_first(mtrs[0]->children, QStringLiteral("Data Item 1 Length"));
             check("t55: 数据项1长度 2", l1 && l1->value == QStringLiteral("2"));
-            const MsduFieldNode* d1 = find_first(mtrs[0]->children, QStringLiteral("数据项1数据"));
+            const MsduFieldNode* d1 = find_first(mtrs[0]->children, QStringLiteral("Data Item 1 Data"));
             check("t55: 数据项1数据 hex",
                   d1 && d1->value == QStringLiteral("ab cd"));
-            const MsduFieldNode* l2 = find_first(mtrs[0]->children, QStringLiteral("数据项2长度"));
+            const MsduFieldNode* l2 = find_first(mtrs[0]->children, QStringLiteral("Data Item 2 Length"));
             check("t55: 数据项2长度 3", l2 && l2->value == QStringLiteral("3"));
-            const MsduFieldNode* d2 = find_first(mtrs[0]->children, QStringLiteral("数据项2数据"));
+            const MsduFieldNode* d2 = find_first(mtrs[0]->children, QStringLiteral("Data Item 2 Data"));
             check("t55: 数据项2数据 hex",
                   d2 && d2->value == QStringLiteral("12 34 56"));
         }
@@ -717,7 +717,7 @@ int main(int argc, char** argv) {
         p[21] = 0xEE; p[22] = 0xFF;   // 残余 2B(不足一个数据项)
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E2, b));
         check("trunc: present", m.present);
-        const MsduFieldNode* tn = find_first(m.tree, QStringLiteral("(消息截断)"));
+        const MsduFieldNode* tn = find_first(m.tree, QStringLiteral("(Message truncated)"));
         check("trunc: 0x00E2 数据项截断标注", tn != nullptr);
         // 需再 5B(off=21 → 期望 26),实际 23B
         check("trunc: 截断标注含期望 26 与实际 23",
@@ -731,7 +731,7 @@ int main(int argc, char** argv) {
         set_bits(p, 0, 6, 6, 14);      // 报文头长度 = 14
         set_bits(p, 1, 4, 1, 1);       // 方向位 = 1 上行
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E7, b));
-        const MsduFieldNode* tn = find_first(m.tree, QStringLiteral("(消息截断)"));
+        const MsduFieldNode* tn = find_first(m.tree, QStringLiteral("(Message truncated)"));
         check("trunc: 0x00E7 读取上行不足14B 截断标注", tn != nullptr);
         check("trunc: 截断标注含期望 14 与实际 11",
               tn && tn->value.contains(QStringLiteral("14"))
@@ -753,7 +753,7 @@ int main(int argc, char** argv) {
     // M3: 安全机制节点 rel_start 应为 head_size+2(LSB-first 下 PacketID 高字节在 msdu_body[2])
     {
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x2004, QByteArray(2, 0)));
-        const MsduFieldNode* sec = find_first(m.tree, QStringLiteral("安全机制"));
+        const MsduFieldNode* sec = find_first(m.tree, QStringLiteral("Security Mechanism"));
         check("r4: 安全机制节点存在", sec != nullptr);
         check("r4: 安全机制 rel_start == head_size+2", sec && sec->rel_start == 18);
     }
@@ -764,8 +764,8 @@ int main(int argc, char** argv) {
         set_bits(p, 0, 0, 6, 1);
         set_bits(p, 0, 6, 6, 2);
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E6, b));
-        const MsduFieldNode* ver = find_first(m.tree, QStringLiteral("协议版本号"));
-        const MsduFieldNode* hl = find_first(m.tree, QStringLiteral("报文头长度"));
+        const MsduFieldNode* ver = find_first(m.tree, QStringLiteral("Protocol Version"));
+        const MsduFieldNode* hl = find_first(m.tree, QStringLiteral("Header Length"));
         check("r4: 协议版本号值=1", ver && ver->value == QStringLiteral("1"));
         check("r4: 报文头长度值=2", hl && hl->value == QStringLiteral("2"));
         const MsduFieldNode* rsv = find_exact(m.tree, QStringLiteral("RSV0 [4b]"));
@@ -864,7 +864,7 @@ int main(int argc, char** argv) {
         set_bits(p, 2, 4, 12, 50);
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x0005, b));
         check("r4: 0x0005 dlen 超余量截断标注",
-              find_first(m.tree, QStringLiteral("(消息截断)")) != nullptr);
+              find_first(m.tree, QStringLiteral("(Message truncated)")) != nullptr);
     }
     // 报文头长度异常(表60 hlen=5)
     {
@@ -872,15 +872,15 @@ int main(int argc, char** argv) {
         quint8* p = reinterpret_cast<quint8*>(b.data());
         set_bits(p, 0, 6, 6, 5);
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E6, b));
-        const MsduFieldNode* hl = find_first(m.tree, QStringLiteral("报文头长度"));
+        const MsduFieldNode* hl = find_first(m.tree, QStringLiteral("Header Length"));
         // 0x00E6 下行按本组规则:报文头长度不符 ⇒ 该字段标红写明原因,数据起点不确定 ⇒ byte2 起「未解析数据」
         check("r4: 0x00E6 报文头长度不符标红",
               hl && hl->value == QStringLiteral("5 (规约应为 2)") && hl->severity == 3
-              && find_first(m.tree, QStringLiteral("(报文头长度异常)")) == nullptr);
-        const MsduFieldNode* un = find_first(m.tree, QStringLiteral("未解析数据"));
+              && find_first(m.tree, QStringLiteral("(Header Length Abnormal)")) == nullptr);
+        const MsduFieldNode* un = find_first(m.tree, QStringLiteral("Unparsed Data"));
         check("r4: 0x00E6 报文头长度不符 byte2 起未解析数据",
               un && un->value == QStringLiteral("00 00") && un->rel_len == 2
-              && find_first(m.tree, QStringLiteral("报警门限值")) == nullptr);
+              && find_first(m.tree, QStringLiteral("Alarm Threshold")) == nullptr);
     }
     // 响应数据整体长度异常(0x00E7 上行: 声明 99, 实际 8)
     {
@@ -891,7 +891,7 @@ int main(int argc, char** argv) {
         p[12] = char(99);
         p[21] = 0;
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E7, b));
-        const MsduFieldNode* rl = find_first(m.tree, QStringLiteral("响应数据整体长度"));
+        const MsduFieldNode* rl = find_first(m.tree, QStringLiteral("Response Data Total Length"));
         check("r4: 响应数据整体长度异常内联标注",
               rl && rl->value.startsWith(QStringLiteral("99 (异常,实际 ")));
     }
@@ -902,7 +902,7 @@ int main(int argc, char** argv) {
         set_bits(p, 0, 6, 6, 2);
         p[2] = char(0xFF); p[3] = char(0xFF);
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E6, b));
-        const MsduFieldNode* v = find_first(m.tree, QStringLiteral("报警门限值"));
+        const MsduFieldNode* v = find_first(m.tree, QStringLiteral("Alarm Threshold"));
         // 非法 BCD ⇒ 值显示原文 hex 并标红写明原因(同 0x0008 表14 上报温度)
         check("r4: BCD 非法门限值原文 hex 标红",
               v && v->value == QStringLiteral("ff ff (报警门限值 BCD 编码非法)") && v->severity == 3
@@ -919,8 +919,8 @@ int main(int argc, char** argv) {
         p[23] = 1;
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E7, b));
         check("r4: 恰好铺满不误报截断",
-              find_first(m.tree, QStringLiteral("(消息截断)")) == nullptr);
-        check("r4: 任务0 存在", find_first(m.tree, QStringLiteral("任务[1]响应")) != nullptr);
+              find_first(m.tree, QStringLiteral("(Message truncated)")) == nullptr);
+        check("r4: 任务0 存在", find_first(m.tree, QStringLiteral("Task [1] Response")) != nullptr);
     }
     // 电表后残留字节 -> 截断标注
     {
@@ -931,7 +931,7 @@ int main(int argc, char** argv) {
         p[21] = 0;
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E7, b));
         check("r4: 残留字节截断标注",
-              find_first(m.tree, QStringLiteral("(消息截断)")) != nullptr);
+              find_first(m.tree, QStringLiteral("(Message truncated)")) != nullptr);
     }
 
     // ================= 第四轮复核后修: N-R3-10 剩余覆盖缺口 =================
@@ -945,9 +945,9 @@ int main(int argc, char** argv) {
         set_bits(p, 4, 0, 16, 0x1234);
         p[6] = 0x68; p[7] = 0xAA; p[8] = 0x55; p[9] = 0x16;
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x0005, b));
-        const MsduFieldNode* an = find_first(m.tree, QStringLiteral("报文头长度"));
+        const MsduFieldNode* an = find_first(m.tree, QStringLiteral("Header Length"));
         check("r4b: 0x0005 头长非 6 无独立异常节点",
-              find_first(m.tree, QStringLiteral("(报文头长度异常)")) == nullptr);
+              find_first(m.tree, QStringLiteral("(Header Length Abnormal)")) == nullptr);
         check("r4b: 0x0005 头长异常内联=0(规约应为 6)",
               an && an->value == QStringLiteral("0 (异常,规约应为 6)"));
     }
@@ -955,7 +955,7 @@ int main(int argc, char** argv) {
     {
         QByteArray b(5, 0);
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x0005, b));
-        const MsduFieldNode* tn = find_first(m.tree, QStringLiteral("(消息截断)"));
+        const MsduFieldNode* tn = find_first(m.tree, QStringLiteral("(Message truncated)"));
         check("r4b: 0x0005 小于 6B 截断节点", tn != nullptr);
         check("r4b: 0x0005 截断标注含期望 6 与实际 5",
               tn && tn->value.contains(QStringLiteral("6"))
@@ -977,11 +977,11 @@ int main(int argc, char** argv) {
             const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(c.bid, c.body));
             char nm[128];
             std::snprintf(nm, sizeof nm, "N-R7-4: %s 无协议版本号节点", c.tag);
-            check(nm, find_exact(m.tree, QStringLiteral("协议版本号 [6b]")) == nullptr);
+            check(nm, find_exact(m.tree, QStringLiteral("Protocol Version [6b]")) == nullptr);
             std::snprintf(nm, sizeof nm, "N-R7-4: %s 无报文头长度节点", c.tag);
-            check(nm, find_exact(m.tree, QStringLiteral("报文头长度 [6b]")) == nullptr);
+            check(nm, find_exact(m.tree, QStringLiteral("Header Length [6b]")) == nullptr);
             std::snprintf(nm, sizeof nm, "N-R7-4: %s %s截断节点", c.tag, c.trunc ? "有" : "无");
-            check(nm, (find_first(m.tree, QStringLiteral("(消息截断)")) != nullptr) == c.trunc);
+            check(nm, (find_first(m.tree, QStringLiteral("(Message truncated)")) != nullptr) == c.trunc);
             std::snprintf(nm, sizeof nm, "N-R7-4: %s 回落 Payload 节点", c.tag);
             check(nm, find_exact(m.tree, QStringLiteral("Payload [%1B]").arg(c.body.size())) != nullptr);
         }
@@ -994,11 +994,11 @@ int main(int argc, char** argv) {
             const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(c.bid, c.body));
             char nm[128];
             std::snprintf(nm, sizeof nm, "N-R7-4: %s 有协议版本号节点", c.tag);
-            check(nm, find_exact(m.tree, QStringLiteral("协议版本号 [6b]")) != nullptr);
+            check(nm, find_exact(m.tree, QStringLiteral("Protocol Version [6b]")) != nullptr);
             std::snprintf(nm, sizeof nm, "N-R7-4: %s 有报文头长度节点", c.tag);
-            check(nm, find_exact(m.tree, QStringLiteral("报文头长度 [6b]")) != nullptr);
+            check(nm, find_exact(m.tree, QStringLiteral("Header Length [6b]")) != nullptr);
             std::snprintf(nm, sizeof nm, "N-R7-4: %s 无截断节点", c.tag);
-            check(nm, find_first(m.tree, QStringLiteral("(消息截断)")) == nullptr);
+            check(nm, find_first(m.tree, QStringLiteral("(Message truncated)")) == nullptr);
         }
     }
     // e6: 0x00E6 下行(表60)长度规则(与 Lua app_spec.temp_threshold 同口径):
@@ -1006,12 +1006,12 @@ int main(int argc, char** argv) {
     // 2-3B ⇒ 报文头照常,报警门限值按实际字节 hex 并标红;> 4B ⇒「多余字节」标红;均无截断节点
     {
         const MsduInfo m1 = GW_2026_MsduParser::parse(app_msdu(0x00E6, QByteArray::fromHex("81")));
-        const MsduFieldNode* fb = find_exact(m1.tree, QStringLiteral("(回退为原文) [1B]"));
+        const MsduFieldNode* fb = find_exact(m1.tree, QStringLiteral("(Raw Fallback) [1B]"));
         check("e6: 0x00E6 下行 1B 整体回退", fb && fb->value == QStringLiteral("载荷长度 1 字节，不足报文头长度 2 字节")
                                               && fb->rel_len == 1);
         const MsduFieldNode* pl = find_exact(m1.tree, QStringLiteral("Payload [1B]"));
         check("e6: 0x00E6 下行 1B 回落 Payload", pl && pl->value == QStringLiteral("81") && pl->rel_len == 1);
-        check("e6: 0x00E6 下行 1B 无协议版本号", find_exact(m1.tree, QStringLiteral("协议版本号 [6b]")) == nullptr);
+        check("e6: 0x00E6 下行 1B 无协议版本号", find_exact(m1.tree, QStringLiteral("Protocol Version [6b]")) == nullptr);
         struct E6Len { const char* hex; const char* val; int rlen; const char* tag; };
         const E6Len shorts[] = {
             {"8100", "载荷长度 2 字节，按规约应为 4 字节", 0, "2B"},
@@ -1021,20 +1021,20 @@ int main(int argc, char** argv) {
             const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E6, QByteArray::fromHex(e.hex)));
             char nm[128];
             std::snprintf(nm, sizeof nm, "e6: 0x00E6 下行 %s 有协议版本号/报文头长度", e.tag);
-            check(nm, find_exact(m.tree, QStringLiteral("协议版本号 [6b]")) != nullptr
-                      && find_exact(m.tree, QStringLiteral("报文头长度 [6b]")) != nullptr);
-            const MsduFieldNode* th = find_first(m.tree, QStringLiteral("报警门限值"));
+            check(nm, find_exact(m.tree, QStringLiteral("Protocol Version [6b]")) != nullptr
+                      && find_exact(m.tree, QStringLiteral("Header Length [6b]")) != nullptr);
+            const MsduFieldNode* th = find_first(m.tree, QStringLiteral("Alarm Threshold"));
             std::snprintf(nm, sizeof nm, "e6: 0x00E6 下行 %s 门限值按实际字节 hex 标红", e.tag);
             check(nm, th && th->value == QString::fromUtf8(e.val) && th->severity == 3
                       && (e.rlen == 0 ? th->rel_start < 0 : th->rel_len == e.rlen));
             std::snprintf(nm, sizeof nm, "e6: 0x00E6 下行 %s 无截断节点、无 Payload", e.tag);
-            check(nm, find_first(m.tree, QStringLiteral("(消息截断)")) == nullptr
+            check(nm, find_first(m.tree, QStringLiteral("(Message truncated)")) == nullptr
                       && find_first(m.tree, QStringLiteral("Payload")) == nullptr);
         }
         const MsduInfo m6 = GW_2026_MsduParser::parse(app_msdu(0x00E6, QByteArray::fromHex("81000001aabb")));
-        const MsduFieldNode* th6 = find_exact(m6.tree, QStringLiteral("报警门限值 [16b] [BCD XXX.X ℃]"));
+        const MsduFieldNode* th6 = find_exact(m6.tree, QStringLiteral("Alarm Threshold [16b] [BCD XXX.X ℃]"));
         check("e6: 0x00E6 下行 6B 门限值 10.0 ℃ 不标红", th6 && th6->value == QStringLiteral("10.0 ℃") && th6->severity == 0);
-        const MsduFieldNode* ex = find_exact(m6.tree, QStringLiteral("多余字节 [2B]"));
+        const MsduFieldNode* ex = find_exact(m6.tree, QStringLiteral("Extra Bytes [2B]"));
         check("e6: 0x00E6 下行 6B 多余字节标红", ex && ex->value == QStringLiteral("aa bb (载荷长度 6 字节，按规约应为 4 字节)")
                                                   && ex->severity == 3 && ex->rel_len == 2);
     }
@@ -1045,9 +1045,9 @@ int main(int argc, char** argv) {
         p[1] = 0x30;                   // 方向位=1 上行;确认位=1 确认;头长字段保持 0
         set_bits(p, 2, 0, 16, 0x55AA); // 报文序号
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x0020, b));
-        const MsduFieldNode* an = find_first(m.tree, QStringLiteral("报文头长度"));
+        const MsduFieldNode* an = find_first(m.tree, QStringLiteral("Header Length"));
         check("r4b: 0x0020 头长非 4 无独立异常节点",
-              find_first(m.tree, QStringLiteral("(报文头长度异常)")) == nullptr);
+              find_first(m.tree, QStringLiteral("(Header Length Abnormal)")) == nullptr);
         check("r4b: 0x0020 头长异常内联=0(规约应为 4)",
               an && an->value == QStringLiteral("0 (异常,规约应为 4)"));
     }
@@ -1061,9 +1061,9 @@ int main(int argc, char** argv) {
         set_bits(p, 4, 0, 16, 0x1234);
         p[6] = 0x68; p[7] = 0xAA; p[8] = 0x55; p[9] = 0x16;
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x0005, b));
-        const MsduFieldNode* an = find_first(m.tree, QStringLiteral("转发数据长度"));
+        const MsduFieldNode* an = find_first(m.tree, QStringLiteral("Forward Data Length"));
         check("r4b: 0x0005 声明长度小于余量无独立异常节点",
-              find_first(m.tree, QStringLiteral("(转发数据长度与余量不符)")) == nullptr);
+              find_first(m.tree, QStringLiteral("(Forward Data Length Mismatch)")) == nullptr);
         check("r4b: 0x0005 长度不符内联=2(实际余量 4)",
               an && an->value == QStringLiteral("2 (异常,实际余量 4)"));
     }
@@ -1075,13 +1075,13 @@ int main(int argc, char** argv) {
         p[15] = 17;                    // 数据项个数 n=17(表42 注2 最大 16)
         for (int i = 0; i < 17; ++i) p[16 + i * 5 + 4] = quint8(i + 1);  // 各回复长度
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E2, b));
-        const MsduFieldNode* an = find_first(m.tree, QStringLiteral("数据项个数n"));
+        const MsduFieldNode* an = find_first(m.tree, QStringLiteral("Data Item Count n"));
         check("r4b: 0x00E2 数据项个数超限无独立节点",
-              find_first(m.tree, QStringLiteral("(数据项个数超限)")) == nullptr);
+              find_first(m.tree, QStringLiteral("(Data Item Count Exceeded)")) == nullptr);
         check("r4b: 0x00E2 超限内联=17(规约最大 16)",
               an && an->value == QStringLiteral("17 (异常,规约最大 16)"));
         QVector<const MsduFieldNode*> items;
-        collect(m.tree, QStringLiteral("数据项["), items);
+        collect(m.tree, QStringLiteral("Data Item ["), items);
         check("r4b: 0x00E2 超限后仍解析 16 数据项", items.size() == 16);
     }
     // 0x00E2 头长既非 16 又非 15 -> 异常节点, 且保留节点不渲染(保留位非零以证无节点不是值恰为 0)
@@ -1091,9 +1091,9 @@ int main(int argc, char** argv) {
         set_bits(p, 0, 6, 6, 10);      // 报文头长度 = 10
         set_bits(p, 1, 4, 4, 5);       // byte1 bit4-7 保留 = 5
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E2, b));
-        const MsduFieldNode* an = find_first(m.tree, QStringLiteral("报文头长度"));
+        const MsduFieldNode* an = find_first(m.tree, QStringLiteral("Header Length"));
         check("r4b: 0x00E2 头长非 16/15 无独立异常节点",
-              find_first(m.tree, QStringLiteral("(报文头长度异常)")) == nullptr);
+              find_first(m.tree, QStringLiteral("(Header Length Abnormal)")) == nullptr);
         check("r4b: 0x00E2 头长异常内联=10(规约应为 16/15)",
               an && an->value == QStringLiteral("10 (异常,规约应为 16/15)"));
         check("r4b: 0x00E2 头长不符无保留节点",
@@ -1106,7 +1106,7 @@ int main(int argc, char** argv) {
         check("r4b: 0x00E2 单字节无保留节点",
               find_app_exact(m.tree, QStringLiteral("RSV0 [4b]")) == nullptr);
         check("r4b: 0x00E2 单字节无头长异常节点",
-              find_first(m.tree, QStringLiteral("(报文头长度异常)")) == nullptr);
+              find_first(m.tree, QStringLiteral("(Header Length Abnormal)")) == nullptr);
     }
     // 0x00E8 上行去 16 封顶后 17 表仍全解析(每表 0 数据项)
     {
@@ -1136,12 +1136,12 @@ int main(int argc, char** argv) {
         }
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E8, b));
         QVector<const MsduFieldNode*> mtrs;
-        collect(m.tree, QStringLiteral("电表["), mtrs);
+        collect(m.tree, QStringLiteral("Meter ["), mtrs);
         check("r4b: 0x00E8 上行 17 表全解析", mtrs.size() == 17);
         check("r4b: 0x00E8 电表[16]响应组存在",
-              find_first(m.tree, QStringLiteral("电表[16]响应")) != nullptr);
+              find_first(m.tree, QStringLiteral("Meter [16] Response")) != nullptr);
         check("r4b: 0x00E8 17 表无截断标注",
-              find_first(m.tree, QStringLiteral("(消息截断)")) == nullptr);
+              find_first(m.tree, QStringLiteral("(Message truncated)")) == nullptr);
     }
     // 0x00E7 读取上行成功任务缺长度字节 -> 截断节点(期望 25, 实际 24)
     {
@@ -1173,7 +1173,7 @@ int main(int argc, char** argv) {
             p2[10] = quint8(crc & 0xFF); p2[11] = quint8((crc >> 8) & 0xFF);
         }
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E7, b));
-        const MsduFieldNode* tn = find_first(m.tree, QStringLiteral("(消息截断)"));
+        const MsduFieldNode* tn = find_first(m.tree, QStringLiteral("(Message truncated)"));
         check("r4b: 0x00E7 成功任务缺长度字节截断节点", tn != nullptr);
         check("r4b: 0x00E7 截断标注含期望 25 与实际 24",
               tn && tn->value.contains(QStringLiteral("25"))
@@ -1186,11 +1186,11 @@ int main(int argc, char** argv) {
         quint8* p = reinterpret_cast<quint8*>(b.data());
         p[2] = 0x40; p[3] = 0x01;
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x0005, b));
-        const MsduFieldNode* dlen = find_first(m.tree, QStringLiteral("转发数据长度"));
+        const MsduFieldNode* dlen = find_first(m.tree, QStringLiteral("Forward Data Length"));
         check("r5: 0x0005 dlen LSB-first==20", dlen && dlen->value == QStringLiteral("20"));
         check("r5: 0x0005 dlen 与余量一致不误报截断",
-              find_first(m.tree, QStringLiteral("(消息截断)")) == nullptr
-              && !find_first(m.tree, QStringLiteral("转发数据长度"))->value.contains(QStringLiteral("异常")));
+              find_first(m.tree, QStringLiteral("(Message truncated)")) == nullptr
+              && !find_first(m.tree, QStringLiteral("Forward Data Length"))->value.contains(QStringLiteral("异常")));
     }
     // 0x00E7 读取上行:电表0 任务成功(1 数据项) + 电表1 byte0=0x00(645 电表)→ 不得被吞为数据项
     {
@@ -1218,19 +1218,19 @@ int main(int argc, char** argv) {
         }
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E7, b));
         QVector<const MsduFieldNode*> m0s, m1s;
-        collect(m.tree, QStringLiteral("电表[1]响应"), m0s);
-        collect(m.tree, QStringLiteral("电表[2]响应"), m1s);
+        collect(m.tree, QStringLiteral("Meter [1] Response"), m0s);
+        collect(m.tree, QStringLiteral("Meter [2] Response"), m1s);
         check("r5: 多电表 电表0 无数据项2", m0s.size() == 1
-              && find_first(m0s[0]->children, QStringLiteral("数据项2长度")) == nullptr);
+              && find_first(m0s[0]->children, QStringLiteral("Data Item 2 Length")) == nullptr);
         // 表52 简单彻底方案(用户 2026-12-05 裁定):后续电表不再解析为电表组,
         // 其余字节一律任务[*]/数据项[*]占位。
         check("r5: 多电表 电表1 不再解析为电表组", m1s.size() == 0);
-        const MsduFieldNode* ph5 = find_first(m.tree, QStringLiteral("任务[*]响应"));
-        const MsduFieldNode* phd5 = ph5 ? find_first(ph5->children, QStringLiteral("数据项[*]数据")) : nullptr;
+        const MsduFieldNode* ph5 = find_first(m.tree, QStringLiteral("Task [*] Response"));
+        const MsduFieldNode* phd5 = ph5 ? find_first(ph5->children, QStringLiteral("Data Item [*] Data")) : nullptr;
         check("r5: 多电表 其余字节占位 10 字节", phd5 && phd5->rel_len == 10);
-        check("r5: 多电表 不误报截断", find_first(m.tree, QStringLiteral("(消息截断)")) == nullptr);
+        check("r5: 多电表 不误报截断", find_first(m.tree, QStringLiteral("(Message truncated)")) == nullptr);
         check("r5: 0x00E7 读取上行 方向位节点",
-              find_first(m.tree, QStringLiteral("方向位")) != nullptr);
+              find_first(m.tree, QStringLiteral("Direction Bit")) != nullptr);
     }
     // 0x00E2 下行 n=2 只有 1 项且恰好到帧尾 → 仍须标截断(循环提前停)
     {
@@ -1240,7 +1240,7 @@ int main(int argc, char** argv) {
         p[15] = 2;
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E2, b));
         check("r5: 0x00E2 少一项且铺满仍标截断",
-              find_first(m.tree, QStringLiteral("(消息截断)")) != nullptr);
+              find_first(m.tree, QStringLiteral("(Message truncated)")) != nullptr);
     }
     // 0x00E3 上行数据内容按数据长度定界:声明 2,余量 5 → 只取 2B + 不符标注
     {
@@ -1251,11 +1251,11 @@ int main(int argc, char** argv) {
         p[21] = 2; p[22] = 0;
         p[23] = 0xAA; p[24] = 0xBB; p[25] = 0xCC;
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E3, b));
-        const MsduFieldNode* dc = find_first(m.tree, QStringLiteral("数据内容"));
+        const MsduFieldNode* dc = find_first(m.tree, QStringLiteral("Data Content"));
         check("r5: 0x00E3 上行数据内容按长度定界", dc && dc->value == QStringLiteral("aa bb"));
         check("r5: 0x00E3 上行数据长度不符标注",
-              find_first(m.tree, QStringLiteral("数据长度 [16b]"))->value == QStringLiteral("2 (异常,实际余量 5)"));
-        check("r5: 0x00E3 方向位节点", find_first(m.tree, QStringLiteral("方向位")) != nullptr);
+              find_first(m.tree, QStringLiteral("Data Length [16b]"))->value == QStringLiteral("2 (异常,实际余量 5)"));
+        check("r5: 0x00E3 方向位节点", find_first(m.tree, QStringLiteral("Direction Bit")) != nullptr);
     }
     // 0x00E8 下行方向位节点
     {
@@ -1263,7 +1263,7 @@ int main(int argc, char** argv) {
         quint8* p = reinterpret_cast<quint8*>(b.data());
         set_bits(p, 0, 6, 6, 4);
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E8, b));
-        const MsduFieldNode* d = find_first(m.tree, QStringLiteral("方向位"));
+        const MsduFieldNode* d = find_first(m.tree, QStringLiteral("Direction Bit"));
         check("r5: 0x00E8 下行方向位=0", d && d->value.startsWith(QStringLiteral("0 - ")));
     }
 
@@ -1278,25 +1278,25 @@ int main(int argc, char** argv) {
         set_bits(p, 1, 5, 1, 1);     // 确认位 = 1
         p[2] = 0x34; p[3] = 0x12;    // 报文序号 0x1234
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(bid, b));
-        const MsduFieldNode* fmt = find_first(m.tree, QStringLiteral("上行报文格式"));
+        const MsduFieldNode* fmt = find_first(m.tree, QStringLiteral("Uplink Format"));
         std::snprintf(nm, sizeof nm, "r6: %s 上行识别为表16 确认报文", tag);
         check(nm, fmt != nullptr);
-        const MsduFieldNode* d = find_first(m.tree, QStringLiteral("方向位"));
+        const MsduFieldNode* d = find_first(m.tree, QStringLiteral("Direction Bit"));
         std::snprintf(nm, sizeof nm, "r6: %s 上行方向位=1", tag);
         check(nm, d && d->value.startsWith(QStringLiteral("1 - ")));
-        const MsduFieldNode* c = find_first(m.tree, QStringLiteral("确认位"));
+        const MsduFieldNode* c = find_first(m.tree, QStringLiteral("Confirm Bit"));
         std::snprintf(nm, sizeof nm, "r6: %s 上行确认位=1", tag);
         check(nm, c && c->value.startsWith(QStringLiteral("1 - ")));
-        const MsduFieldNode* sq = find_first(m.tree, QStringLiteral("报文序号"));
+        const MsduFieldNode* sq = find_first(m.tree, QStringLiteral("Message Sequence"));
         std::snprintf(nm, sizeof nm, "r6: %s 上行报文序号=4660", tag);
         check(nm, sq && sq->value == QStringLiteral("4660"));
         std::snprintf(nm, sizeof nm, "r6: %s 上行不出下行字段", tag);
-        check(nm, find_first(m.tree, QStringLiteral("报警门限值")) == nullptr
-                  && find_first(m.tree, QStringLiteral("转发数据")) == nullptr);
+        check(nm, find_first(m.tree, QStringLiteral("Alarm Threshold")) == nullptr
+                  && find_first(m.tree, QStringLiteral("Forward Data")) == nullptr);
         // 上行不足 4B → 截断标注
         const MsduInfo m2 = GW_2026_MsduParser::parse(app_msdu(bid, b.left(3)));
         std::snprintf(nm, sizeof nm, "r6: %s 上行不足4B截断", tag);
-        check(nm, find_first(m2.tree, QStringLiteral("(消息截断)")) != nullptr);
+        check(nm, find_first(m2.tree, QStringLiteral("(Message truncated)")) != nullptr);
     }
     // 0x0020 确认/否认重构后行为不变
     {
@@ -1304,11 +1304,11 @@ int main(int argc, char** argv) {
         quint8* p = reinterpret_cast<quint8*>(b.data());
         p[0] = 0x01; set_bits(p, 1, 4, 1, 1); p[2] = 0x02; p[3] = 0x00;
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x0020, b));
-        const MsduFieldNode* c = find_first(m.tree, QStringLiteral("确认位"));
-        const MsduFieldNode* sq = find_first(m.tree, QStringLiteral("报文序号"));
+        const MsduFieldNode* c = find_first(m.tree, QStringLiteral("Confirm Bit"));
+        const MsduFieldNode* sq = find_first(m.tree, QStringLiteral("Message Sequence"));
         check("r6: 0x0020 否认 序号=2", c && c->value.startsWith(QStringLiteral("0 - "))
                                        && sq && sq->value == QStringLiteral("2"));
-        check("r6: 0x0020 无上行格式标注", find_first(m.tree, QStringLiteral("上行报文格式")) == nullptr);
+        check("r6: 0x0020 无上行格式标注", find_first(m.tree, QStringLiteral("Uplink Format")) == nullptr);
     }
 
     // ── r7: 字段树展示顺序/命名(保留位核对后修复) ──
@@ -1319,7 +1319,7 @@ int main(int argc, char** argv) {
         int ip = -1, is = -1;
         if (app) for (int i = 0; i < app->children.size(); ++i) {
             if (app->children[i].name.startsWith(QStringLiteral("PacketID"))) ip = i;
-            if (app->children[i].name.startsWith(QStringLiteral("安全机制"))) is = i;
+            if (app->children[i].name.startsWith(QStringLiteral("Security Mechanism"))) is = i;
         }
         check("r7: 安全机制紧跟 PacketID", ip >= 0 && is == ip + 1);
     }
@@ -1343,9 +1343,9 @@ int main(int argc, char** argv) {
         int idir = -1, irsv = -1, iseq = -1;
         if (app) for (int i = 0; i < app->children.size(); ++i) {
             const QString& n = app->children[i].name;
-            if (n.startsWith(QStringLiteral("方向位"))) idir = i;
+            if (n.startsWith(QStringLiteral("Direction Bit"))) idir = i;
             if (n == QStringLiteral("RSV0 [3b]")) irsv = i;
-            if (n.startsWith(QStringLiteral("报文序号"))) iseq = i;
+            if (n.startsWith(QStringLiteral("Message Sequence"))) iseq = i;
         }
         char nm[96];
         std::snprintf(nm, sizeof nm, "r7: 0x00E3 %s byte1 保留紧跟方向位且在序号前", up ? "上行" : "下行");
@@ -1377,7 +1377,7 @@ int main(int argc, char** argv) {
         QByteArray b(4, 0);
         set_bits(reinterpret_cast<quint8*>(b.data()), 0, 6, 6, 2);
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E6, b));
-        const MsduFieldNode* v = find_first(m.tree, QStringLiteral("协议版本号"));
+        const MsduFieldNode* v = find_first(m.tree, QStringLiteral("Protocol Version"));
         // 0x00E6 下行按本组规则:版本号≠1 ⇒ 标红写明原因
         check("r8: 0x00E6 协议版本号不符标红", v && v->value == QStringLiteral("0 (规约应为 1)") && v->severity == 3);
     }
@@ -1387,7 +1387,7 @@ int main(int argc, char** argv) {
         quint8* p = reinterpret_cast<quint8*>(b.data());
         p[0] = 0x01; set_bits(p, 0, 6, 6, 9);
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E7, b));
-        const MsduFieldNode* hl = find_first(m.tree, QStringLiteral("报文头长度"));
+        const MsduFieldNode* hl = find_first(m.tree, QStringLiteral("Header Length"));
         check("r8: 0x00E7 未知头长内联", hl && hl->value == QStringLiteral("9 (异常,规约应为 6/15/4/14)"));
     }
     {
@@ -1397,10 +1397,10 @@ int main(int argc, char** argv) {
         p[0] = 0x01; set_bits(p, 0, 6, 6, 16);
         p[15] = 17;
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E2, b));
-        const MsduFieldNode* n = find_first(m.tree, QStringLiteral("数据项个数n"));
+        const MsduFieldNode* n = find_first(m.tree, QStringLiteral("Data Item Count n"));
         check("r8: 数据项个数超限内联", n && n->value == QStringLiteral("17 (异常,规约最大 16)"));
-        check("r8: 数据项编号 1 基", find_exact(m.tree, QStringLiteral("数据项[1]")) != nullptr
-                                    && find_exact(m.tree, QStringLiteral("数据项[0]")) == nullptr);
+        check("r8: 数据项编号 1 基", find_exact(m.tree, QStringLiteral("Data Item [1]")) != nullptr
+                                    && find_exact(m.tree, QStringLiteral("Data Item [0]")) == nullptr);
     }
     {
         // 0x00E7 设置下行 被动采集:采集周期仍带 [15s]
@@ -1408,9 +1408,9 @@ int main(int argc, char** argv) {
         quint8* p = reinterpret_cast<quint8*>(b.data());
         p[0] = 0x01; set_bits(p, 0, 6, 6, 6);
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E7, b));
-        const MsduFieldNode* c = find_first(m.tree, QStringLiteral("采集周期"));
+        const MsduFieldNode* c = find_first(m.tree, QStringLiteral("Collection Period"));
         check("r8: 被动采集 采集周期保留单位",
-              c && c->name == QStringLiteral("采集周期 [8b] [15s]")
+              c && c->name == QStringLiteral("Collection Period [8b] [15s]")
                 && c->value.startsWith(QStringLiteral("0 (")));
     }
     {
@@ -1419,8 +1419,8 @@ int main(int argc, char** argv) {
         quint8* p = reinterpret_cast<quint8*>(b.data());
         p[0] = 0x01; set_bits(p, 0, 6, 6, 4); p[3] = 1; p[10] = 1;
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E5, b));
-        check("r8: 聚合帧编号 1 基", find_exact(m.tree, QStringLiteral("聚合帧[1]")) != nullptr
-                                    && find_exact(m.tree, QStringLiteral("聚合帧[0]")) == nullptr);
+        check("r8: 聚合帧编号 1 基", find_exact(m.tree, QStringLiteral("Aggregate Frame [1]")) != nullptr
+                                    && find_exact(m.tree, QStringLiteral("Aggregate Frame [0]")) == nullptr);
     }
 
     {
@@ -1430,7 +1430,7 @@ int main(int argc, char** argv) {
             quint8* p = reinterpret_cast<quint8*>(b.data());
             p[0] = 0x01; set_bits(p, 0, 6, 6, hl); set_bits(p, 1, 4, 1, 1);
             const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E8, b));
-            const MsduFieldNode* h = find_first(m.tree, QStringLiteral("报文头长度"));
+            const MsduFieldNode* h = find_first(m.tree, QStringLiteral("Header Length"));
             if (hl == 14)
                 check("r9: 0x00E8 上行头长 14 无异常", h && h->value == QStringLiteral("14"));
             else
@@ -1465,16 +1465,16 @@ int main(int argc, char** argv) {
         t.append(it2);
         t.append(QByteArray("\x03\x01", 2));
         const MsduInfo m = mk(t, 2);
-        const MsduFieldNode* t1 = find_exact(m.tree, QStringLiteral("任务[1]响应"));
-        check("r10: 任务1 只解析首项", t1 && find_first(t1->children, QStringLiteral("数据项1长度"))
-              && !find_first(t1->children, QStringLiteral("数据项2长度")));
-        const MsduFieldNode* n1 = t1 ? find_first(t1->children, QStringLiteral("任务号")) : nullptr;
+        const MsduFieldNode* t1 = find_exact(m.tree, QStringLiteral("Task [1] Response"));
+        check("r10: 任务1 只解析首项", t1 && find_first(t1->children, QStringLiteral("Data Item 1 Length"))
+              && !find_first(t1->children, QStringLiteral("Data Item 2 Length")));
+        const MsduFieldNode* n1 = t1 ? find_first(t1->children, QStringLiteral("Task Number")) : nullptr;
         check("r10: 任务1 任务号=2", n1 && n1->value == QStringLiteral("2"));
-        check("r10: 任务2 不再解析", find_exact(m.tree, QStringLiteral("任务[2]响应")) == nullptr);
-        const MsduFieldNode* ph = find_first(m.tree, QStringLiteral("任务[*]响应"));
-        const MsduFieldNode* phd = ph ? find_first(ph->children, QStringLiteral("数据项[*]数据")) : nullptr;
+        check("r10: 任务2 不再解析", find_exact(m.tree, QStringLiteral("Task [2] Response")) == nullptr);
+        const MsduFieldNode* ph = find_first(m.tree, QStringLiteral("Task [*] Response"));
+        const MsduFieldNode* phd = ph ? find_first(ph->children, QStringLiteral("Data Item [*] Data")) : nullptr;
         check("r10: 其余字节占位 35 字节", phd && phd->rel_len == 35);
-        check("r10: 不误报截断", find_first(m.tree, QStringLiteral("(消息截断)")) == nullptr);
+        check("r10: 不误报截断", find_first(m.tree, QStringLiteral("(Message truncated)")) == nullptr);
 
         // 项1 之后紧跟合法任务头(号 5, 结果 0) → 同样占位,不续读
         QByteArray u;
@@ -1482,14 +1482,14 @@ int main(int argc, char** argv) {
         u.append(QByteArray("\x03\xAA\xBB\xCC", 4));
         u.append(QByteArray("\x05\x00\x02\x11\x22", 5));
         const MsduInfo m2 = mk(u, 2);
-        const MsduFieldNode* a1 = find_exact(m2.tree, QStringLiteral("任务[1]响应"));
-        check("r10: 下一任务头亦占位不续读", a1 && find_first(a1->children, QStringLiteral("数据项1长度"))
-              && !find_first(a1->children, QStringLiteral("数据项2长度")));
-        check("r10: 任务2 不再解析(帧二)", find_exact(m2.tree, QStringLiteral("任务[2]响应")) == nullptr);
-        const MsduFieldNode* ph2 = find_first(m2.tree, QStringLiteral("任务[*]响应"));
-        const MsduFieldNode* phd2 = ph2 ? find_first(ph2->children, QStringLiteral("数据项[*]数据")) : nullptr;
+        const MsduFieldNode* a1 = find_exact(m2.tree, QStringLiteral("Task [1] Response"));
+        check("r10: 下一任务头亦占位不续读", a1 && find_first(a1->children, QStringLiteral("Data Item 1 Length"))
+              && !find_first(a1->children, QStringLiteral("Data Item 2 Length")));
+        check("r10: 任务2 不再解析(帧二)", find_exact(m2.tree, QStringLiteral("Task [2] Response")) == nullptr);
+        const MsduFieldNode* ph2 = find_first(m2.tree, QStringLiteral("Task [*] Response"));
+        const MsduFieldNode* phd2 = ph2 ? find_first(ph2->children, QStringLiteral("Data Item [*] Data")) : nullptr;
         check("r10: 其余字节占位 5 字节", phd2 && phd2->rel_len == 5);
-        check("r10: 不误报截断(帧二)", find_first(m2.tree, QStringLiteral("(消息截断)")) == nullptr);
+        check("r10: 不误报截断(帧二)", find_first(m2.tree, QStringLiteral("(Message truncated)")) == nullptr);
 
         // 任务号 >15 不像任务头 → 旧启发式按数据项续读;新方案一律占位
         QByteArray v;
@@ -1498,14 +1498,14 @@ int main(int argc, char** argv) {
         v.append(QByteArray("\x10\x01", 2));   // 0x10=16 >15: 不是任务头
         v.append(QByteArray("\x04\x02", 2));
         const MsduInfo m3 = mk(v, 2);
-        const MsduFieldNode* c1 = find_exact(m3.tree, QStringLiteral("任务[1]响应"));
-        check("r10: 续读放不下亦占位", c1 && find_first(c1->children, QStringLiteral("数据项1长度"))
-              && !find_first(c1->children, QStringLiteral("数据项2长度")));
-        check("r10: 任务2 不再解析(帧三)", find_exact(m3.tree, QStringLiteral("任务[2]响应")) == nullptr);
-        const MsduFieldNode* ph3 = find_first(m3.tree, QStringLiteral("任务[*]响应"));
-        const MsduFieldNode* phd3 = ph3 ? find_first(ph3->children, QStringLiteral("数据项[*]数据")) : nullptr;
+        const MsduFieldNode* c1 = find_exact(m3.tree, QStringLiteral("Task [1] Response"));
+        check("r10: 续读放不下亦占位", c1 && find_first(c1->children, QStringLiteral("Data Item 1 Length"))
+              && !find_first(c1->children, QStringLiteral("Data Item 2 Length")));
+        check("r10: 任务2 不再解析(帧三)", find_exact(m3.tree, QStringLiteral("Task [2] Response")) == nullptr);
+        const MsduFieldNode* ph3 = find_first(m3.tree, QStringLiteral("Task [*] Response"));
+        const MsduFieldNode* phd3 = ph3 ? find_first(ph3->children, QStringLiteral("Data Item [*] Data")) : nullptr;
         check("r10: 其余字节占位 4 字节", phd3 && phd3->rel_len == 4);
-        check("r10: 不误报截断(帧三)", find_first(m3.tree, QStringLiteral("(消息截断)")) == nullptr);
+        check("r10: 不误报截断(帧三)", find_first(m3.tree, QStringLiteral("(Message truncated)")) == nullptr);
     }
 
     // r11: 表52 占位方案回归(N-R5-1 三帧误判帧 + N-R5-2 + N-R5-3 Case F + 首项越界):
@@ -1534,32 +1534,32 @@ int main(int argc, char** argv) {
             QByteArray resp = mh1(2);
             resp.append(QByteArray("\x00\x00\x02\xAB\xCD\x02\x01\x02\x01\x00\x01\xFF", 12));
             const MsduInfo m = mk2(resp);
-            const MsduFieldNode* t1 = find_exact(m.tree, QStringLiteral("任务[1]响应"));
-            const MsduFieldNode* n1 = t1 ? find_first(t1->children, QStringLiteral("任务号")) : nullptr;
+            const MsduFieldNode* t1 = find_exact(m.tree, QStringLiteral("Task [1] Response"));
+            const MsduFieldNode* n1 = t1 ? find_first(t1->children, QStringLiteral("Task Number")) : nullptr;
             check("r11: N-R5-1 情形一 任务1 任务号=0", n1 && n1->value == QStringLiteral("0"));
-            check("r11: N-R5-1 情形一 只解析首项", t1 && find_first(t1->children, QStringLiteral("数据项1长度"))
-                  && !find_first(t1->children, QStringLiteral("数据项2长度")));
-            check("r11: N-R5-1 情形一 无任务[2]响应", find_exact(m.tree, QStringLiteral("任务[2]响应")) == nullptr);
-            const MsduFieldNode* ph = find_first(m.tree, QStringLiteral("任务[*]响应"));
-            const MsduFieldNode* phd = ph ? find_first(ph->children, QStringLiteral("数据项[*]数据")) : nullptr;
+            check("r11: N-R5-1 情形一 只解析首项", t1 && find_first(t1->children, QStringLiteral("Data Item 1 Length"))
+                  && !find_first(t1->children, QStringLiteral("Data Item 2 Length")));
+            check("r11: N-R5-1 情形一 无任务[2]响应", find_exact(m.tree, QStringLiteral("Task [2] Response")) == nullptr);
+            const MsduFieldNode* ph = find_first(m.tree, QStringLiteral("Task [*] Response"));
+            const MsduFieldNode* phd = ph ? find_first(ph->children, QStringLiteral("Data Item [*] Data")) : nullptr;
             check("r11: N-R5-1 情形一 占位 7 字节", phd && phd->rel_len == 7);
-            check("r11: N-R5-1 情形一 不误报截断", find_first(m.tree, QStringLiteral("(消息截断)")) == nullptr);
+            check("r11: N-R5-1 情形一 不误报截断", find_first(m.tree, QStringLiteral("(Message truncated)")) == nullptr);
         }
         // N-R5-1 情形二:645 风格标识 00 00 01 00 ee(任务 1 第 2 项 len5)
         {
             QByteArray resp = mh1(2);
             resp.append(QByteArray("\x01\x00\x02\xAB\xCD\x05\x00\x00\x01\x00\xEE\x02\x00\x01\xFF", 15));
             const MsduInfo m = mk2(resp);
-            const MsduFieldNode* t1 = find_exact(m.tree, QStringLiteral("任务[1]响应"));
-            const MsduFieldNode* n1 = t1 ? find_first(t1->children, QStringLiteral("任务号")) : nullptr;
+            const MsduFieldNode* t1 = find_exact(m.tree, QStringLiteral("Task [1] Response"));
+            const MsduFieldNode* n1 = t1 ? find_first(t1->children, QStringLiteral("Task Number")) : nullptr;
             check("r11: N-R5-1 情形二 任务1 任务号=1", n1 && n1->value == QStringLiteral("1"));
-            check("r11: N-R5-1 情形二 只解析首项", t1 && find_first(t1->children, QStringLiteral("数据项1长度"))
-                  && !find_first(t1->children, QStringLiteral("数据项2长度")));
-            check("r11: N-R5-1 情形二 无任务[2]响应", find_exact(m.tree, QStringLiteral("任务[2]响应")) == nullptr);
-            const MsduFieldNode* ph = find_first(m.tree, QStringLiteral("任务[*]响应"));
-            const MsduFieldNode* phd = ph ? find_first(ph->children, QStringLiteral("数据项[*]数据")) : nullptr;
+            check("r11: N-R5-1 情形二 只解析首项", t1 && find_first(t1->children, QStringLiteral("Data Item 1 Length"))
+                  && !find_first(t1->children, QStringLiteral("Data Item 2 Length")));
+            check("r11: N-R5-1 情形二 无任务[2]响应", find_exact(m.tree, QStringLiteral("Task [2] Response")) == nullptr);
+            const MsduFieldNode* ph = find_first(m.tree, QStringLiteral("Task [*] Response"));
+            const MsduFieldNode* phd = ph ? find_first(ph->children, QStringLiteral("Data Item [*] Data")) : nullptr;
             check("r11: N-R5-1 情形二 占位 10 字节", phd && phd->rel_len == 10);
-            check("r11: N-R5-1 情形二 不误报截断", find_first(m.tree, QStringLiteral("(消息截断)")) == nullptr);
+            check("r11: N-R5-1 情形二 不误报截断", find_first(m.tree, QStringLiteral("(Message truncated)")) == nullptr);
         }
         // N-R5-1 边界情形:长度恰为 15、次字节 0x02,长得像任务头(号 15,结果 2)
         {
@@ -1569,16 +1569,16 @@ int main(int argc, char** argv) {
             resp.append(it2);
             resp.append(QByteArray("\x02\x00\x01\xFF", 4));
             const MsduInfo m = mk2(resp);
-            const MsduFieldNode* t1 = find_exact(m.tree, QStringLiteral("任务[1]响应"));
-            const MsduFieldNode* n1 = t1 ? find_first(t1->children, QStringLiteral("任务号")) : nullptr;
+            const MsduFieldNode* t1 = find_exact(m.tree, QStringLiteral("Task [1] Response"));
+            const MsduFieldNode* n1 = t1 ? find_first(t1->children, QStringLiteral("Task Number")) : nullptr;
             check("r11: N-R5-1 边界 任务1 任务号=1", n1 && n1->value == QStringLiteral("1"));
-            check("r11: N-R5-1 边界 只解析首项", t1 && find_first(t1->children, QStringLiteral("数据项1长度"))
-                  && !find_first(t1->children, QStringLiteral("数据项2长度")));
-            check("r11: N-R5-1 边界 无任务[2]响应", find_exact(m.tree, QStringLiteral("任务[2]响应")) == nullptr);
-            const MsduFieldNode* ph = find_first(m.tree, QStringLiteral("任务[*]响应"));
-            const MsduFieldNode* phd = ph ? find_first(ph->children, QStringLiteral("数据项[*]数据")) : nullptr;
+            check("r11: N-R5-1 边界 只解析首项", t1 && find_first(t1->children, QStringLiteral("Data Item 1 Length"))
+                  && !find_first(t1->children, QStringLiteral("Data Item 2 Length")));
+            check("r11: N-R5-1 边界 无任务[2]响应", find_exact(m.tree, QStringLiteral("Task [2] Response")) == nullptr);
+            const MsduFieldNode* ph = find_first(m.tree, QStringLiteral("Task [*] Response"));
+            const MsduFieldNode* phd = ph ? find_first(ph->children, QStringLiteral("Data Item [*] Data")) : nullptr;
             check("r11: N-R5-1 边界 占位 20 字节", phd && phd->rel_len == 20);
-            check("r11: N-R5-1 边界 不误报截断", find_first(m.tree, QStringLiteral("(消息截断)")) == nullptr);
+            check("r11: N-R5-1 边界 不误报截断", find_first(m.tree, QStringLiteral("(Message truncated)")) == nullptr);
         }
         // N-R5-2:项 2 声明长度 7,读完恰好留够后续任务头 2 字节;旧守卫放行并吞掉任务 1 头,
         // 任务 1 被误读为号 1、结果 255 保留且无截断标注
@@ -1586,16 +1586,16 @@ int main(int argc, char** argv) {
             QByteArray resp = mh1(2);
             resp.append(QByteArray("\x00\x00\x02\xAB\xCD\x07\x11\x22\x33\x44\x55\x01\x00\x01\xFF", 15));
             const MsduInfo m = mk2(resp);
-            const MsduFieldNode* t1 = find_exact(m.tree, QStringLiteral("任务[1]响应"));
-            const MsduFieldNode* n1 = t1 ? find_first(t1->children, QStringLiteral("任务号")) : nullptr;
+            const MsduFieldNode* t1 = find_exact(m.tree, QStringLiteral("Task [1] Response"));
+            const MsduFieldNode* n1 = t1 ? find_first(t1->children, QStringLiteral("Task Number")) : nullptr;
             check("r11: N-R5-2 任务1 任务号=0", n1 && n1->value == QStringLiteral("0"));
-            check("r11: N-R5-2 只解析首项", t1 && find_first(t1->children, QStringLiteral("数据项1长度"))
-                  && !find_first(t1->children, QStringLiteral("数据项2长度")));
-            check("r11: N-R5-2 无任务[2]响应", find_exact(m.tree, QStringLiteral("任务[2]响应")) == nullptr);
-            const MsduFieldNode* ph = find_first(m.tree, QStringLiteral("任务[*]响应"));
-            const MsduFieldNode* phd = ph ? find_first(ph->children, QStringLiteral("数据项[*]数据")) : nullptr;
+            check("r11: N-R5-2 只解析首项", t1 && find_first(t1->children, QStringLiteral("Data Item 1 Length"))
+                  && !find_first(t1->children, QStringLiteral("Data Item 2 Length")));
+            check("r11: N-R5-2 无任务[2]响应", find_exact(m.tree, QStringLiteral("Task [2] Response")) == nullptr);
+            const MsduFieldNode* ph = find_first(m.tree, QStringLiteral("Task [*] Response"));
+            const MsduFieldNode* phd = ph ? find_first(ph->children, QStringLiteral("Data Item [*] Data")) : nullptr;
             check("r11: N-R5-2 占位 10 字节", phd && phd->rel_len == 10);
-            check("r11: N-R5-2 不误报截断", find_first(m.tree, QStringLiteral("(消息截断)")) == nullptr);
+            check("r11: N-R5-2 不误报截断", find_first(m.tree, QStringLiteral("(Message truncated)")) == nullptr);
         }
         // N-R5-3 Case F:电表 1 末任务 2 项,电表 2 跟随;旧 8B 条件提前截断并继发幻影电表与幻影任务
         {
@@ -1612,31 +1612,31 @@ int main(int argc, char** argv) {
             resp.append(QByteArray("\x03\x00\x01\xFF", 4));
             const MsduInfo m = mk2(resp);
             QVector<const MsduFieldNode*> meters;
-            collect(m.tree, QStringLiteral("电表["), meters);
+            collect(m.tree, QStringLiteral("Meter ["), meters);
             check("r11: N-R5-3 仅一电表组", meters.size() == 1);
-            const MsduFieldNode* t1 = find_exact(m.tree, QStringLiteral("任务[1]响应"));
-            const MsduFieldNode* n1 = t1 ? find_first(t1->children, QStringLiteral("任务号")) : nullptr;
+            const MsduFieldNode* t1 = find_exact(m.tree, QStringLiteral("Task [1] Response"));
+            const MsduFieldNode* n1 = t1 ? find_first(t1->children, QStringLiteral("Task Number")) : nullptr;
             check("r11: N-R5-3 任务1 任务号=1", n1 && n1->value == QStringLiteral("1"));
-            check("r11: N-R5-3 无任务[2]响应", find_exact(m.tree, QStringLiteral("任务[2]响应")) == nullptr);
-            const MsduFieldNode* ph = find_first(m.tree, QStringLiteral("任务[*]响应"));
-            const MsduFieldNode* phd = ph ? find_first(ph->children, QStringLiteral("数据项[*]数据")) : nullptr;
+            check("r11: N-R5-3 无任务[2]响应", find_exact(m.tree, QStringLiteral("Task [2] Response")) == nullptr);
+            const MsduFieldNode* ph = find_first(m.tree, QStringLiteral("Task [*] Response"));
+            const MsduFieldNode* phd = ph ? find_first(ph->children, QStringLiteral("Data Item [*] Data")) : nullptr;
             check("r11: N-R5-3 占位 14 字节", phd && phd->rel_len == 14);
-            check("r11: N-R5-3 不误报截断", find_first(m.tree, QStringLiteral("(消息截断)")) == nullptr);
+            check("r11: N-R5-3 不误报截断", find_first(m.tree, QStringLiteral("(Message truncated)")) == nullptr);
         }
         // 首项声明长度超出剩余字节:不得越界读,只附截断说明、不另占位(避免同一字节两种解释)
         {
             QByteArray resp = mh1(1);
             resp.append(QByteArray("\x01\x00\x0A\xAA\xBB\xCC", 6));
             const MsduInfo m = mk2(resp);
-            const MsduFieldNode* t1 = find_exact(m.tree, QStringLiteral("任务[1]响应"));
-            const MsduFieldNode* n1 = t1 ? find_first(t1->children, QStringLiteral("任务号")) : nullptr;
+            const MsduFieldNode* t1 = find_exact(m.tree, QStringLiteral("Task [1] Response"));
+            const MsduFieldNode* n1 = t1 ? find_first(t1->children, QStringLiteral("Task Number")) : nullptr;
             check("r11: 越界 任务1已解析", n1 && n1->value == QStringLiteral("1"));
-            check("r11: 越界 数据项1不解析", t1 && !find_first(t1->children, QStringLiteral("数据项1长度")));
-            const MsduFieldNode* ph = find_first(m.tree, QStringLiteral("任务[*]响应"));
-            const MsduFieldNode* phd = ph ? find_first(ph->children, QStringLiteral("数据项[*]数据")) : nullptr;
+            check("r11: 越界 数据项1不解析", t1 && !find_first(t1->children, QStringLiteral("Data Item 1 Length")));
+            const MsduFieldNode* ph = find_first(m.tree, QStringLiteral("Task [*] Response"));
+            const MsduFieldNode* phd = ph ? find_first(ph->children, QStringLiteral("Data Item [*] Data")) : nullptr;
             check("r11: 越界 不另占位", phd == nullptr);
-            check("r11: 越界 附截断说明", find_first(m.tree, QStringLiteral("(消息截断)")) != nullptr);
-            check("r11: 越界 无任务[2]响应", find_exact(m.tree, QStringLiteral("任务[2]响应")) == nullptr);
+            check("r11: 越界 附截断说明", find_first(m.tree, QStringLiteral("(Message truncated)")) != nullptr);
+            check("r11: 越界 无任务[2]响应", find_exact(m.tree, QStringLiteral("Task [2] Response")) == nullptr);
         }
     }
 
@@ -1668,16 +1668,16 @@ int main(int argc, char** argv) {
             return GW_2026_MsduParser::parse(app_msdu(0x00E7, b));
         };
         const MsduInfo m = mk(QByteArray("\x02\x00\x09\xAA\xBB", 5), 1);
-        check("r13: 首项越界标截断", find_first(m.tree, QStringLiteral("(消息截断)")) != nullptr);
-        check("r13: 首项越界不另占位", find_first(m.tree, QStringLiteral("任务[*]响应")) == nullptr);
+        check("r13: 首项越界标截断", find_first(m.tree, QStringLiteral("(Message truncated)")) != nullptr);
+        check("r13: 首项越界不另占位", find_first(m.tree, QStringLiteral("Task [*] Response")) == nullptr);
 
         QByteArray nm(8, 0);
         for (int i = 0; i < 6; ++i) nm[1 + i] = char(0x70 + i);
         nm[7] = 1;
         const MsduInfo m2 = mk(nm, 0);
-        check("r13: 任务个数0 不挂 任务[*]", find_first(m2.tree, QStringLiteral("任务[*]响应")) == nullptr);
-        const MsduFieldNode* mp = find_first(m2.tree, QStringLiteral("电表[*]响应"));
-        const MsduFieldNode* md = mp ? find_first(mp->children, QStringLiteral("电表[*]数据")) : nullptr;
+        check("r13: 任务个数0 不挂 任务[*]", find_first(m2.tree, QStringLiteral("Task [*] Response")) == nullptr);
+        const MsduFieldNode* mp = find_first(m2.tree, QStringLiteral("Meter [*] Response"));
+        const MsduFieldNode* md = mp ? find_first(mp->children, QStringLiteral("Meter [*] Data")) : nullptr;
         check("r13: 任务个数0 余下 8B 以 电表[*] 占位", md && md->rel_len == 8);
         // 严格断言:电表[*]响应与电表[1]响应挂在同一父节点(应用层节点)下;
         // 旧或关系会放行误挂到应用层之外顶层的形态(后一析取查顶层节点本身)。
@@ -1685,8 +1685,8 @@ int main(int argc, char** argv) {
         const MsduFieldNode* m1_parent = nullptr;
         for (const auto& n : m2.tree)
             for (const auto& c : n.children) {
-                if (c.name.startsWith(QStringLiteral("电表[*]响应"))) star_parent = &n;
-                if (c.name == QStringLiteral("电表[1]响应")) m1_parent = &n;
+                if (c.name.startsWith(QStringLiteral("Meter [*] Response"))) star_parent = &n;
+                if (c.name == QStringLiteral("Meter [1] Response")) m1_parent = &n;
             }
         check("r13: 电表[*] 与 电表[1] 同级", star_parent && star_parent == m1_parent);
         // N-R7-2: 再锚定父节点就是 APP 节点;两者同被误挂到同一非 APP 父节点下时,
@@ -1696,11 +1696,11 @@ int main(int argc, char** argv) {
             if (n.name == QStringLiteral("APP")) app_node = &n;
         check("r13: 电表[*] 与 电表[1] 父节点为 APP",
               app_node && star_parent == app_node && m1_parent == app_node);
-        check("r13: 任务个数0 不误报截断", find_first(m2.tree, QStringLiteral("(消息截断)")) == nullptr);
+        check("r13: 任务个数0 不误报截断", find_first(m2.tree, QStringLiteral("(Message truncated)")) == nullptr);
         QByteArray sh(5, 0);
         const MsduInfo m3 = mk(sh, 0);
-        check("r13: 任务个数0 余下不足 8B 仍标截断", find_first(m3.tree, QStringLiteral("(消息截断)")) != nullptr
-              && find_exact(m3.tree, QStringLiteral("电表[*]响应")) == nullptr);
+        check("r13: 任务个数0 余下不足 8B 仍标截断", find_first(m3.tree, QStringLiteral("(Message truncated)")) != nullptr
+              && find_exact(m3.tree, QStringLiteral("Meter [*] Response")) == nullptr);
     }
 
     std::printf(g_fails ? "RESULT: %d FAIL\n" : "RESULT: ALL PASS\n", g_fails);

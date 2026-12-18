@@ -86,8 +86,8 @@ struct Ops {
     }
     static QString hexnum(quint64 v, int digits) { return QStringLiteral("0x%1").arg(v, digits, 16, QChar('0')); }
     static QString req(const QString& v) { return trl::L("规约应为 %1").arg(v); }
-    static QString unparsed() { return trl::L("未解析数据"); }
-    static QString extra_name() { return trl::L("多余字节"); }
+    static QString unparsed() { return trl::L_en("未解析数据"); }
+    static QString extra_name() { return trl::L_en("多余字节"); }
 };
 
 /// 子树内是否有标红字段(severity >= 3)
@@ -140,12 +140,12 @@ inline bool decode(QVector<MsduFieldNode>& parent, const QByteArray& app, int of
         want = meter_frame::is645(d, c.n, hit.start, end) ? MeterFrameKind::Dlt645 : MeterFrameKind::Dlt698;
     if (want != MeterFrameKind::None) {
         if (hit.kind != MeterFrameKind::None)
-            Ops::add(kids, c, trl::L("识别为 %1").arg(meter_frame::kind_name(hit.kind)), QString(), off, end - off, end);
+            Ops::add(kids, c, trl::L_en("识别为 %1").arg(meter_frame::kind_name(hit.kind)), QString(), off, end - off, end);
         meter_frame::tree_decode<Ops>(kids, none, -1, c, want, off, end, 0);
     }
     if (want == MeterFrameKind::None || kids.isEmpty()) {
         kids.clear();
-        const int i = Ops::addv(kids, c, trl::L("转发数据"), Ops::hex(c, off, end - off), off, end - off, end);
+        const int i = Ops::addv(kids, c, trl::L_en("转发数据"), Ops::hex(c, off, end - off), off, end - off, end);
         Ops::err(kids, i, trl::L("未识别为电表帧(645/698/DLMS/Modbus)"));
         add_group(parent, kids, trl::L("无法识别"), off, end, rel_base);
         return true;

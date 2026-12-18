@@ -18,7 +18,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from app_tshark_common import DEFAULT_TSHARK, run_all  # noqa: E402
 
 
-ZH_CHECKS = {"A1": ["识别为 DL/T 645", "业务数据单元"], "B1": ["识别为 DL/T 698.45"]}
+# 应用层字段名恒英文(中文界面亦然);中文只留在值/含义
+ZH_CHECKS = {"A1": ["Detected as DL/T 645", "Service Data Unit"], "B1": ["Detected as DL/T 698.45"]}
 
 
 def crc24_calc(body: bytes) -> int:

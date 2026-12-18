@@ -89,14 +89,14 @@ template <class Ops, class Ctx>
 void tree_645_ctrl(QVector<MsduFieldNode>& fr, int ic, const Ctx& c, int off, int end, int ver) {
     const int v = c.u8(off);
     QVector<MsduFieldNode> k;
-    Ops::add(k, c, trl::L("传送方向 D7 [1b]"),
+    Ops::add(k, c, trl::L_en("传送方向 D7 [1b]"),
              vm(QString::number((v >> 7) & 1), (v & 0x80) ? trl::L("从站发出的应答帧") : trl::L("主站发出的命令帧")),
              off, 1, end);
-    Ops::add(k, c, trl::L("从站应答标志 D6 [1b]"),
+    Ops::add(k, c, trl::L_en("从站应答标志 D6 [1b]"),
              vm(QString::number((v >> 6) & 1), (v & 0x40) ? trl::L("从站异常应答") : trl::L("从站正确应答")), off, 1, end);
-    Ops::add(k, c, trl::L("后续帧标志 D5 [1b]"),
+    Ops::add(k, c, trl::L_en("后续帧标志 D5 [1b]"),
              vm(QString::number((v >> 5) & 1), (v & 0x20) ? trl::L("有后续数据帧") : trl::L("无后续数据帧")), off, 1, end);
-    Ops::add(k, c, trl::L("功能码 D4-D0 [5b]"), fc645_name(v & 0x1F, ver), off, 1, end);
+    Ops::add(k, c, trl::L_en("功能码 D4-D0 [5b]"), fc645_name(v & 0x1F, ver), off, 1, end);
     if (ic >= 0) fr[ic].children = k;
 }
 
@@ -104,33 +104,33 @@ void tree_645_ctrl(QVector<MsduFieldNode>& fr, int ic, const Ctx& c, int off, in
 /// 返回帧末(不含)
 template <class Ops, class Ctx>
 int tree_645(QVector<MsduFieldNode>& fr, const Ctx& c, int p, int end, int ver = 0) {
-    Ops::add(fr, c, trl::L("起始符"), hexb(0x68), p, 1, end);
-    Ops::add(fr, c, trl::L("地址域 A0-A5"), Ops::rhex(c, p + 1, 6), p + 1, 6, end);
-    Ops::add(fr, c, trl::L("起始符"), hexb(0x68), p + 7, 1, end);
+    Ops::add(fr, c, trl::L_en("起始符"), hexb(0x68), p, 1, end);
+    Ops::add(fr, c, trl::L_en("地址域 A0-A5"), Ops::rhex(c, p + 1, 6), p + 1, 6, end);
+    Ops::add(fr, c, trl::L_en("起始符"), hexb(0x68), p + 7, 1, end);
     if (p + 10 > end) { tree_trunc<Ops>(fr, c, p + 8, end, 12, end - p); return end; }
-    const int icc = Ops::add(fr, c, trl::L("控制码 C"), hexb(c.u8(p + 8)), p + 8, 1, end);
+    const int icc = Ops::add(fr, c, trl::L_en("控制码 C"), hexb(c.u8(p + 8)), p + 8, 1, end);
     tree_645_ctrl<Ops>(fr, icc, c, p + 8, end, ver);
     const int L = c.u8(p + 9);
-    const int il = Ops::add(fr, c, trl::L("数据长度 L"), QString::number(L), p + 9, 1, end);
+    const int il = Ops::add(fr, c, trl::L_en("数据长度 L"), QString::number(L), p + 9, 1, end);
     const int rem = end - (p + 10);   // L 之后的字节(应 = L + CS + 结束符)
     if (L + 2 > rem) {
         Ops::err(fr, il, trl::L("数据长度字段为 %1，实际剩余 %2 字节").arg(L).arg(qMax(0, rem - 2)));
-        Ops::tail(fr, c, trl::L("数据域(+33H)"), p + 10, end);
+        Ops::tail(fr, c, trl::L_en("数据域(+33H)"), p + 10, end);
         return end;
     }
     bool ok = true;
-    if (L > 0) Ops::addv(fr, c, trl::L("数据域(+33H)"), Ops::hex(c, p + 10, L), p + 10, L, end);
+    if (L > 0) Ops::addv(fr, c, trl::L_en("数据域(+33H)"), Ops::hex(c, p + 10, L), p + 10, L, end);
     const int sum = cs645(bytes(c), c.n, p, 10 + L);
     const int cs = c.u8(p + 10 + L);
-    const int ics = Ops::add(fr, c, trl::L("校验码 CS"), hexb(cs), p + 10 + L, 1, end);
+    const int ics = Ops::add(fr, c, trl::L_en("校验码 CS"), hexb(cs), p + 10 + L, 1, end);
     if (cs != sum) {
         Ops::err(fr, ics, trl::L("CS 计算值 %1，帧中 %2").arg(hexb(sum), hexb(cs)));
         ok = false;
     }
     const int e = c.u8(p + 11 + L);
-    const int ie = Ops::add(fr, c, trl::L("结束符"), hexb(e), p + 11 + L, 1, end);
+    const int ie = Ops::add(fr, c, trl::L_en("结束符"), hexb(e), p + 11 + L, 1, end);
     if (e != 0x16) { Ops::err(fr, ie, Ops::req(QStringLiteral("0x16"))); ok = false; }
-    if (ok) Ops::addv(fr, c, trl::L("校验结果"), trl::L("校验正确"), p, 12 + L, end);
+    if (ok) Ops::addv(fr, c, trl::L_en("校验结果"), trl::L("校验正确"), p, 12 + L, end);
     return p + 12 + L;
 }
 
@@ -151,15 +151,15 @@ struct Head698 {
 template <class Ops, class Ctx>
 Head698 tree_698_head(QVector<MsduFieldNode>& fr, const Ctx& c, int p, int end, int last) {
     Head698 r;
-    Ops::add(fr, c, trl::L("起始符"), hexb(0x68), p, 1, end);
+    Ops::add(fr, c, trl::L_en("起始符"), hexb(0x68), p, 1, end);
     const int lraw = c.u8(p + 1) | (c.u8(p + 2) << 8);
     int rsv = 0;
-    r.il = Ops::add(fr, c, trl::L("长度域 L"), (lraw & 0x4000)
+    r.il = Ops::add(fr, c, trl::L_en("长度域 L"), (lraw & 0x4000)
                  ? QStringLiteral("%1 KB").arg(lraw & 0x3FFF) : trl::L("%1 字节").arg(lraw & 0x3FFF), p + 1, 2, end);
     {
         QVector<MsduFieldNode> k;
-        Ops::add(k, c, trl::L("长度 [14b]"), QString::number(lraw & 0x3FFF), p + 1, 2, end);
-        Ops::add(k, c, trl::L("长度单位 [1b]"),
+        Ops::add(k, c, trl::L_en("长度 [14b]"), QString::number(lraw & 0x3FFF), p + 1, 2, end);
+        Ops::add(k, c, trl::L_en("长度单位 [1b]"),
                  vm(QString::number((lraw >> 14) & 1), (lraw & 0x4000) ? trl::L("千字节") : trl::L("字节")), p + 2, 1, end);
         const int ir = Ops::add(k, c, QStringLiteral("RSV%1 [1b]").arg(rsv++), QString::number((lraw >> 15) & 1),
                                 p + 2, 1, end);
@@ -168,21 +168,21 @@ Head698 tree_698_head(QVector<MsduFieldNode>& fr, const Ctx& c, int p, int end, 
     }
     if (last >= 0 && p + 5 > last) { tree_trunc<Ops>(fr, c, p + 3, end, 12, end - p); return r; }
     const int cv = c.u8(p + 3);
-    const int ic = Ops::add(fr, c, trl::L("控制域 C"), hexb(cv), p + 3, 1, end);
+    const int ic = Ops::add(fr, c, trl::L_en("控制域 C"), hexb(cv), p + 3, 1, end);
     {
         QVector<MsduFieldNode> k;
         const int o = p + 3;
-        Ops::add(k, c, trl::L("传输方向位 DIR [1b]"),
+        Ops::add(k, c, trl::L_en("传输方向位 DIR [1b]"),
                  vm(QString::number((cv >> 7) & 1), (cv & 0x80) ? trl::L("服务器发出") : trl::L("客户机发出")), o, 1, end);
-        Ops::add(k, c, trl::L("启动标志位 PRM [1b]"),
+        Ops::add(k, c, trl::L_en("启动标志位 PRM [1b]"),
                  vm(QString::number((cv >> 6) & 1), (cv & 0x40) ? trl::L("客户机发起") : trl::L("服务器发起")), o, 1, end);
-        Ops::add(k, c, trl::L("分帧标志位 [1b]"),
+        Ops::add(k, c, trl::L_en("分帧标志位 [1b]"),
                  vm(QString::number((cv >> 5) & 1), (cv & 0x20) ? trl::L("APDU 片段") : trl::L("完整 APDU")), o, 1, end);
         Ops::add(k, c, QStringLiteral("RSV%1 [1b]").arg(rsv++), QString::number((cv >> 4) & 1), o, 1, end);
-        Ops::add(k, c, trl::L("扰码标志位 SC [1b]"),
+        Ops::add(k, c, trl::L_en("扰码标志位 SC [1b]"),
                  vm(QString::number((cv >> 3) & 1), (cv & 0x08) ? trl::L("扰码") : trl::L("不扰码")), o, 1, end);
         const int fn = cv & 0x07;
-        Ops::add(k, c, trl::L("功能码 [3b]"),
+        Ops::add(k, c, trl::L_en("功能码 [3b]"),
                  vm(QString::number(fn), fn == 1 ? trl::L("链路管理") : fn == 3 ? trl::L("用户数据") : trl::L("保留")),
                  o, 1, end);
         if (ic >= 0) fr[ic].children = k;
@@ -190,18 +190,18 @@ Head698 tree_698_head(QVector<MsduFieldNode>& fr, const Ctx& c, int p, int end, 
     const int af = c.u8(p + 4);
     const int alen = (af & 0x0F) + 1;
     const bool ext = (af & 0x20) != 0;
-    const int iaf = Ops::add(fr, c, trl::L("地址特征 AF"), hexb(af), p + 4, 1, end);
+    const int iaf = Ops::add(fr, c, trl::L_en("地址特征 AF"), hexb(af), p + 4, 1, end);
     int iext = -1;
     {
         QVector<MsduFieldNode> k;
         const int o = p + 4;
-        Ops::add(k, c, trl::L("地址长度 [4b]"), trl::L("%1 - 服务器地址 %2 字节").arg(af & 0x0F).arg(alen), o, 1, end);
-        Ops::add(k, c, trl::L("逻辑地址 [1b]"), QString::number((af >> 4) & 1), o, 1, end);
-        iext = Ops::add(k, c, trl::L("扩展逻辑地址标志 [1b]"),
+        Ops::add(k, c, trl::L_en("地址长度 [4b]"), trl::L("%1 - 服务器地址 %2 字节").arg(af & 0x0F).arg(alen), o, 1, end);
+        Ops::add(k, c, trl::L_en("逻辑地址 [1b]"), QString::number((af >> 4) & 1), o, 1, end);
+        iext = Ops::add(k, c, trl::L_en("扩展逻辑地址标志 [1b]"),
                         vm(QString::number((af >> 5) & 1), ext ? trl::L("有扩展逻辑地址") : trl::L("无扩展逻辑地址")),
                         o, 1, end);
         const int at = (af >> 6) & 3;
-        Ops::add(k, c, trl::L("地址类型 [2b]"),
+        Ops::add(k, c, trl::L_en("地址类型 [2b]"),
                  vm(QString::number(at), at == 0 ? trl::L("单地址") : at == 1 ? trl::L("通配地址")
                                          : at == 2 ? trl::L("组地址") : trl::L("广播地址")), o, 1, end);
         if (ext && alen < 2) { Ops::err(k, iext, trl::L("地址长度 %1 字节，容不下扩展逻辑地址与服务器地址").arg(alen)); r.ok = false; }
@@ -213,12 +213,12 @@ Head698 tree_698_head(QVector<MsduFieldNode>& fr, const Ctx& c, int p, int end, 
         return r;
     }
     if (ext && alen >= 2) {
-        Ops::add(fr, c, trl::L("扩展逻辑地址"), QString::number(c.u8(p + 5)), p + 5, 1, end);
-        Ops::add(fr, c, trl::L("服务器地址 SA"), Ops::rhex(c, p + 6, alen - 1), p + 6, alen - 1, end);
+        Ops::add(fr, c, trl::L_en("扩展逻辑地址"), QString::number(c.u8(p + 5)), p + 5, 1, end);
+        Ops::add(fr, c, trl::L_en("服务器地址 SA"), Ops::rhex(c, p + 6, alen - 1), p + 6, alen - 1, end);
     } else {
-        Ops::add(fr, c, trl::L("服务器地址 SA"), Ops::rhex(c, p + 5, alen), p + 5, alen, end);
+        Ops::add(fr, c, trl::L_en("服务器地址 SA"), Ops::rhex(c, p + 5, alen), p + 5, alen, end);
     }
-    Ops::add(fr, c, trl::L("客户机地址 CA"), hexb(c.u8(p + 5 + alen)), p + 5 + alen, 1, end);
+    Ops::add(fr, c, trl::L_en("客户机地址 CA"), hexb(c.u8(p + 5 + alen)), p + 5 + alen, 1, end);
     r.hcs = hcs;
     return r;
 }
@@ -234,23 +234,23 @@ int tree_698(QVector<MsduFieldNode>& fr, const Ctx& c, int p, int last) {
     const quint8* d = bytes(c);
     const int hrx = c.u8(hcs) | (c.u8(hcs + 1) << 8);
     const int hcalc = fcs16_698(d, c.n, p + 1, hcs - (p + 1));
-    const int ih = Ops::add(fr, c, trl::L("帧头校验 HCS"), Ops::hexnum(hrx, 4), hcs, 2, end);
+    const int ih = Ops::add(fr, c, trl::L_en("帧头校验 HCS"), Ops::hexnum(hrx, 4), hcs, 2, end);
     if (hrx != hcalc) {
         Ops::err(fr, ih, trl::L("HCS 计算值 %1，帧中 %2").arg(Ops::hexnum(hcalc, 4), Ops::hexnum(hrx, 4)));
         ok = false;
     }
     const int fcs = last - 2;
     if (fcs > hcs + 2)
-        Ops::addv(fr, c, trl::L("用户数据 APDU"), Ops::hex(c, hcs + 2, fcs - hcs - 2), hcs + 2, fcs - hcs - 2, end);
+        Ops::addv(fr, c, trl::L_en("用户数据 APDU"), Ops::hex(c, hcs + 2, fcs - hcs - 2), hcs + 2, fcs - hcs - 2, end);
     const int frx = c.u8(fcs) | (c.u8(fcs + 1) << 8);
     const int fcalc = fcs16_698(d, c.n, p + 1, fcs - (p + 1));
-    const int iF = Ops::add(fr, c, trl::L("帧校验 FCS"), Ops::hexnum(frx, 4), fcs, 2, end);
+    const int iF = Ops::add(fr, c, trl::L_en("帧校验 FCS"), Ops::hexnum(frx, 4), fcs, 2, end);
     if (frx != fcalc) {
         Ops::err(fr, iF, trl::L("FCS 计算值 %1，帧中 %2").arg(Ops::hexnum(fcalc, 4), Ops::hexnum(frx, 4)));
         ok = false;
     }
-    Ops::add(fr, c, trl::L("结束符"), hexb(0x16), last, 1, end);
-    if (ok) Ops::addv(fr, c, trl::L("校验结果"), trl::L("校验正确"), p, end - p, end);
+    Ops::add(fr, c, trl::L_en("结束符"), hexb(0x16), last, 1, end);
+    if (ok) Ops::addv(fr, c, trl::L_en("校验结果"), trl::L("校验正确"), p, end - p, end);
     return end;
 }
 
@@ -264,7 +264,7 @@ int tree_698_badlen(QVector<MsduFieldNode>& fr, const Ctx& c, int p, int end) {
     if (h.il >= 0)
         Ops::err(fr, h.il, trl::L("长度域 L 与实际不符：按 L 帧长 %1 字节，实际剩余 %2 字节").arg(flen + 2).arg(end - p));
     if (h.hcs < 0) return end;
-    Ops::add(fr, c, trl::L("帧头校验 HCS"), Ops::hexnum(c.u8(h.hcs) | (c.u8(h.hcs + 1) << 8), 4), h.hcs, 2, end);
+    Ops::add(fr, c, trl::L_en("帧头校验 HCS"), Ops::hexnum(c.u8(h.hcs) | (c.u8(h.hcs + 1) << 8), 4), h.hcs, 2, end);
     Ops::tail(fr, c, Ops::unparsed(), h.hcs + 2, end);
     return end;
 }
@@ -331,7 +331,7 @@ void modbus_regs(QVector<MsduFieldNode>& fr, const Ctx& c, const QString& fmt, i
     int i = 0;
     for (; i + 1 < len; i += 2)
         Ops::add(fr, c, QString(fmt).arg(i / 2 + 1), Ops::hexnum(be16(d, c.n, off + i), 4), off + i, 2, end);
-    if (i < len) Ops::addv(fr, c, trl::L("数据"), Ops::hex(c, off + i, len - i), off + i, len - i, end);
+    if (i < len) Ops::addv(fr, c, trl::L_en("数据"), Ops::hex(c, off + i, len - i), off + i, len - i, end);
 }
 /// 一帧 Modbus RTU:q = 地址,flen = 帧长(modbus_len 已确认 CRC 位置);返回帧末(不含)
 template <class Ops, class Ctx>
@@ -341,23 +341,23 @@ int tree_modbus(QVector<MsduFieldNode>& fr, const Ctx& c, int q, int flen) {
     bool ok = true;
     auto bad = [&](int i, const QString& why) { Ops::err(fr, i, why); ok = false; };
     const int addr = c.u8(q);
-    const int ia = Ops::add(fr, c, trl::L("从站地址"), addr == 0 ? vm(QStringLiteral("0"), trl::L("广播")) : QString::number(addr),
+    const int ia = Ops::add(fr, c, trl::L_en("从站地址"), addr == 0 ? vm(QStringLiteral("0"), trl::L("广播")) : QString::number(addr),
                             q, 1, end);
     if (addr > 247) bad(ia, Ops::req(QStringLiteral("0-247")));
     const int fc = c.u8(q + 1);
     const bool exc = (fc & 0x80) != 0;
     const int base = fc & 0x7F;
-    const int ifc = Ops::add(fr, c, trl::L("功能码"),
+    const int ifc = Ops::add(fr, c, trl::L_en("功能码"),
                              vm(hexb(fc), exc ? trl::L("异常响应(%1)").arg(modbus_fc_name(base)) : modbus_fc_name(fc)), q + 1, 1, end);
     const int b = q + 2;          // 功能码之后
     const int dlen = flen - 4;    // 功能码之后、CRC 之前的字节数
     auto lenbad = [&](int need) {
         bad(ifc, trl::L("帧长 %1 字节，按功能码应为 %2 字节").arg(flen).arg(need));
-        if (dlen > 0) Ops::addv(fr, c, trl::L("数据"), Ops::hex(c, b, dlen), b, dlen, end);
+        if (dlen > 0) Ops::addv(fr, c, trl::L_en("数据"), Ops::hex(c, b, dlen), b, dlen, end);
     };
     auto bytecount = [&](int bc_off, int actual) {
         const int bc = c.u8(bc_off);
-        const int i = Ops::add(fr, c, trl::L("字节数"), QString::number(bc), bc_off, 1, end);
+        const int i = Ops::add(fr, c, trl::L_en("字节数"), QString::number(bc), bc_off, 1, end);
         if (bc != actual) bad(i, trl::L("字节数为 %1，实际数据 %2 字节").arg(bc).arg(actual));
         return i;
     };
@@ -365,70 +365,70 @@ int tree_modbus(QVector<MsduFieldNode>& fr, const Ctx& c, int q, int flen) {
         if (flen != 5) lenbad(5);
         else {
             const int ec = c.u8(b);
-            Ops::add(fr, c, trl::L("异常码"), vm(hexb(ec), modbus_ex_name(ec)), b, 1, end);
+            Ops::add(fr, c, trl::L_en("异常码"), vm(hexb(ec), modbus_ex_name(ec)), b, 1, end);
         }
     } else if (!modbus_fc_known(fc)) {
-        if (dlen > 0) Ops::addv(fr, c, trl::L("数据"), Ops::hex(c, b, dlen), b, dlen, end);
+        if (dlen > 0) Ops::addv(fr, c, trl::L_en("数据"), Ops::hex(c, b, dlen), b, dlen, end);
     } else if (fc <= 0x04) {
         const bool reg = fc >= 0x03;
         // 短于结构最小长(响应:地址+功能码+字节数+CRC = 5B)走 lenbad,避免字节数节点压在 CRC 上
         if (flen < 5) lenbad(5);
         else if (flen == 8) {
-            Ops::add(fr, c, reg ? trl::L("起始寄存器地址") : trl::L("起始地址"), Ops::hexnum(be16(d, c.n, b), 4), b, 2, end);
-            Ops::add(fr, c, reg ? trl::L("寄存器数量") : trl::L("数量"), QString::number(be16(d, c.n, b + 2)), b + 2, 2, end);
+            Ops::add(fr, c, reg ? trl::L_en("起始寄存器地址") : trl::L_en("起始地址"), Ops::hexnum(be16(d, c.n, b), 4), b, 2, end);
+            Ops::add(fr, c, reg ? trl::L_en("寄存器数量") : trl::L_en("数量"), QString::number(be16(d, c.n, b + 2)), b + 2, 2, end);
         } else {
             bytecount(b, flen - 5);
-            if (reg) modbus_regs<Ops>(fr, c, trl::L("寄存器值 %1"), b + 1, flen - 5, end);
-            else if (flen > 5) Ops::addv(fr, c, trl::L("数据"), Ops::hex(c, b + 1, flen - 5), b + 1, flen - 5, end);
+            if (reg) modbus_regs<Ops>(fr, c, trl::L_en("寄存器值 %1"), b + 1, flen - 5, end);
+            else if (flen > 5) Ops::addv(fr, c, trl::L_en("数据"), Ops::hex(c, b + 1, flen - 5), b + 1, flen - 5, end);
         }
     } else if (fc == 0x05 || fc == 0x06) {
         if (flen != 8) lenbad(8);
         else if (fc == 0x05) {
-            Ops::add(fr, c, trl::L("输出地址"), Ops::hexnum(be16(d, c.n, b), 4), b, 2, end);
+            Ops::add(fr, c, trl::L_en("输出地址"), Ops::hexnum(be16(d, c.n, b), 4), b, 2, end);
             const int v = be16(d, c.n, b + 2);
-            const int iv = Ops::add(fr, c, trl::L("输出值"), v == 0xFF00 ? vm(Ops::hexnum(v, 4), QStringLiteral("ON"))
+            const int iv = Ops::add(fr, c, trl::L_en("输出值"), v == 0xFF00 ? vm(Ops::hexnum(v, 4), QStringLiteral("ON"))
                                     : v == 0x0000 ? vm(Ops::hexnum(v, 4), QStringLiteral("OFF")) : Ops::hexnum(v, 4), b + 2, 2, end);
             if (v != 0xFF00 && v != 0x0000) bad(iv, Ops::req(QStringLiteral("0xFF00/0x0000")));
         } else {
-            Ops::add(fr, c, trl::L("寄存器地址"), Ops::hexnum(be16(d, c.n, b), 4), b, 2, end);
-            Ops::add(fr, c, trl::L("寄存器值"), Ops::hexnum(be16(d, c.n, b + 2), 4), b + 2, 2, end);
+            Ops::add(fr, c, trl::L_en("寄存器地址"), Ops::hexnum(be16(d, c.n, b), 4), b, 2, end);
+            Ops::add(fr, c, trl::L_en("寄存器值"), Ops::hexnum(be16(d, c.n, b + 2), 4), b + 2, 2, end);
         }
     } else if ((fc == 0x0F || fc == 0x10) && flen < 8) {
         // 短于结构最小长(响应:地址+功能码+起始地址2+数量2+CRC = 8B)走 lenbad,避免起始地址/数量节点压 CRC、越过帧末
         lenbad(8);
     } else if (fc == 0x0F || fc == 0x10) {
-        Ops::add(fr, c, trl::L("起始地址"), Ops::hexnum(be16(d, c.n, b), 4), b, 2, end);
+        Ops::add(fr, c, trl::L_en("起始地址"), Ops::hexnum(be16(d, c.n, b), 4), b, 2, end);
         const int qty = be16(d, c.n, b + 2);
-        Ops::add(fr, c, trl::L("数量"), QString::number(qty), b + 2, 2, end);
+        Ops::add(fr, c, trl::L_en("数量"), QString::number(qty), b + 2, 2, end);
         if (flen != 8) {
             const int actual = flen - 9;
             const int ib = bytecount(b + 4, actual);
             const int need = (fc == 0x10) ? qty * 2 : (qty + 7) / 8;
             if (c.u8(b + 4) != need) bad(ib, trl::L("数量 %1 需 %2 字节，字节数为 %3").arg(qty).arg(need).arg(c.u8(b + 4)));
-            if (fc == 0x10) modbus_regs<Ops>(fr, c, trl::L("寄存器值 %1"), b + 5, actual, end);
-            else if (actual > 0) Ops::addv(fr, c, trl::L("数据"), Ops::hex(c, b + 5, actual), b + 5, actual, end);
+            if (fc == 0x10) modbus_regs<Ops>(fr, c, trl::L_en("寄存器值 %1"), b + 5, actual, end);
+            else if (actual > 0) Ops::addv(fr, c, trl::L_en("数据"), Ops::hex(c, b + 5, actual), b + 5, actual, end);
         }
     } else {   // 0x17
         if (flen == 5 + c.u8(b)) {
             bytecount(b, flen - 5);
-            modbus_regs<Ops>(fr, c, trl::L("寄存器值 %1"), b + 1, flen - 5, end);
+            modbus_regs<Ops>(fr, c, trl::L_en("寄存器值 %1"), b + 1, flen - 5, end);
         } else if (flen < 13) {
             lenbad(13);
         } else {
-            Ops::add(fr, c, trl::L("读起始地址"), Ops::hexnum(be16(d, c.n, b), 4), b, 2, end);
-            Ops::add(fr, c, trl::L("读数量"), QString::number(be16(d, c.n, b + 2)), b + 2, 2, end);
-            Ops::add(fr, c, trl::L("写起始地址"), Ops::hexnum(be16(d, c.n, b + 4), 4), b + 4, 2, end);
-            Ops::add(fr, c, trl::L("写数量"), QString::number(be16(d, c.n, b + 6)), b + 6, 2, end);
+            Ops::add(fr, c, trl::L_en("读起始地址"), Ops::hexnum(be16(d, c.n, b), 4), b, 2, end);
+            Ops::add(fr, c, trl::L_en("读数量"), QString::number(be16(d, c.n, b + 2)), b + 2, 2, end);
+            Ops::add(fr, c, trl::L_en("写起始地址"), Ops::hexnum(be16(d, c.n, b + 4), 4), b + 4, 2, end);
+            Ops::add(fr, c, trl::L_en("写数量"), QString::number(be16(d, c.n, b + 6)), b + 6, 2, end);
             bytecount(b + 8, flen - 13);
-            modbus_regs<Ops>(fr, c, trl::L("写寄存器值 %1"), b + 9, flen - 13, end);
+            modbus_regs<Ops>(fr, c, trl::L_en("写寄存器值 %1"), b + 9, flen - 13, end);
         }
     }
     const int rx = le16(d, c.n, end - 2);
     const int calc = crc16_modbus_at(d, c.n, q, flen - 2);
-    const int ic = Ops::add(fr, c, trl::L("校验码 CRC16"),
+    const int ic = Ops::add(fr, c, trl::L_en("校验码 CRC16"),
                             trl::L("帧中 %1，计算值 %2").arg(Ops::hexnum(rx, 4), Ops::hexnum(calc, 4)), end - 2, 2, end);
     if (rx != calc) bad(ic, trl::L("CRC 计算值 %1，帧中 %2").arg(Ops::hexnum(calc, 4), Ops::hexnum(rx, 4)));
-    if (ok) Ops::addv(fr, c, trl::L("校验结果"), trl::L("校验正确"), q, flen, end);
+    if (ok) Ops::addv(fr, c, trl::L_en("校验结果"), trl::L("校验正确"), q, flen, end);
     return end;
 }
 
@@ -495,34 +495,34 @@ bool tree_dlms_apdu(QVector<MsduFieldNode>& fr, const Ctx& c, int p, int e) {
     const quint8* d = bytes(c);
     if (p >= e) return true;
     const int tag = c.u8(p);
-    Ops::add(fr, c, trl::L("APDU 标签"), vm(hexb(tag), dlms_tag_name(tag)), p, 1, e);
+    Ops::add(fr, c, trl::L_en("APDU 标签"), vm(hexb(tag), dlms_tag_name(tag)), p, 1, e);
     const bool req = tag == 0xC0 || tag == 0xC1 || tag == 0xC3;
     const bool rsp = tag == 0xC4 || tag == 0xC5 || tag == 0xC7;
     if (!req && !rsp) {
-        if (e - p > 1) Ops::addv(fr, c, trl::L("APDU 数据"), Ops::hex(c, p + 1, e - p - 1), p + 1, e - p - 1, e);
+        if (e - p > 1) Ops::addv(fr, c, trl::L_en("APDU 数据"), Ops::hex(c, p + 1, e - p - 1), p + 1, e - p - 1, e);
         return true;
     }
     // 请求/响应标签后缺类型字节或调用标识:截断标红(0 字节时节点无高亮),不再静默返回
     auto apdu_short = [&](int at, int need) {
-        const int i = Ops::addv(fr, c, trl::L("APDU 不完整"), Ops::hex(c, at, e - at), at, e - at, e);
+        const int i = Ops::addv(fr, c, trl::L_en("APDU 不完整"), Ops::hex(c, at, e - at), at, e - at, e);
         Ops::err(fr, i, trl::L("帧不完整：需要 %1 字节，实际 %2 字节").arg(need).arg(e - p));
         return false;
     };
     if (p + 2 > e) return apdu_short(p + 1, 2);
     const int t = c.u8(p + 1);
-    Ops::add(fr, c, req ? trl::L("请求类型") : trl::L("响应类型"), dlms_type_name(tag, t), p + 1, 1, e);
+    Ops::add(fr, c, req ? trl::L_en("请求类型") : trl::L_en("响应类型"), dlms_type_name(tag, t), p + 1, 1, e);
     if (p + 3 > e) return apdu_short(p + 2, 3);
-    Ops::add(fr, c, trl::L("调用标识与优先级"), hexb(c.u8(p + 2)), p + 2, 1, e);
+    Ops::add(fr, c, trl::L_en("调用标识与优先级"), hexb(c.u8(p + 2)), p + 2, 1, e);
     int r = p + 3;
     if (req && t == 1) {
         if (p + 12 > e) { tree_trunc<Ops>(fr, c, p + 3, e, 12, e - p); return false; }
-        Ops::add(fr, c, trl::L("类标识 Class ID"), QString::number(be16(d, c.n, p + 3)), p + 3, 2, e);
+        Ops::add(fr, c, trl::L_en("类标识 Class ID"), QString::number(be16(d, c.n, p + 3)), p + 3, 2, e);
         Ops::add(fr, c, QStringLiteral("OBIS"), QStringLiteral("%1-%2:%3.%4.%5*%6").arg(c.u8(p + 5)).arg(c.u8(p + 6))
                      .arg(c.u8(p + 7)).arg(c.u8(p + 8)).arg(c.u8(p + 9)).arg(c.u8(p + 10)), p + 5, 6, e);
-        Ops::add(fr, c, tag == 0xC3 ? trl::L("方法标识") : trl::L("属性标识"), QString::number(c.u8(p + 11)), p + 11, 1, e);
+        Ops::add(fr, c, tag == 0xC3 ? trl::L_en("方法标识") : trl::L_en("属性标识"), QString::number(c.u8(p + 11)), p + 11, 1, e);
         r = p + 12;
     }
-    if (r < e) Ops::addv(fr, c, trl::L("其余数据"), Ops::hex(c, r, e - r), r, e - r, e);
+    if (r < e) Ops::addv(fr, c, trl::L_en("其余数据"), Ops::hex(c, r, e - r), r, e - r, e);
     return true;
 }
 
@@ -566,29 +566,29 @@ int tree_hdlc(QVector<MsduFieldNode>& fr, const Ctx& c, int q, int close) {
     HdlcLayout h;
     hdlc_layout(d, c.n, q, close, h);
     bool ok = true;
-    Ops::add(fr, c, trl::L("起始标志"), hexb(0x7E), q, 1, end);
+    Ops::add(fr, c, trl::L_en("起始标志"), hexb(0x7E), q, 1, end);
     const int fmt = be16(d, c.n, q + 1);
     const int type = fmt >> 12;
-    const int it = Ops::add(fr, c, trl::L("帧类型 [4b]"), QStringLiteral("0x%1").arg(type, 0, 16), q + 1, 1, end);
+    const int it = Ops::add(fr, c, trl::L_en("帧类型 [4b]"), QStringLiteral("0x%1").arg(type, 0, 16), q + 1, 1, end);
     if (type != 0xA) { Ops::err(fr, it, Ops::req(QStringLiteral("0xA"))); ok = false; }
     const int seg = (fmt >> 11) & 1;
-    Ops::add(fr, c, trl::L("分段位 S [1b]"), vm(QString::number(seg), seg ? trl::L("有后续分段") : trl::L("未分段")), q + 1, 1, end);
+    Ops::add(fr, c, trl::L_en("分段位 S [1b]"), vm(QString::number(seg), seg ? trl::L("有后续分段") : trl::L("未分段")), q + 1, 1, end);
     const int L = fmt & 0x7FF;
     const int A = close - q - 1;
-    const int il = Ops::add(fr, c, trl::L("帧长度 [11b]"), QString::number(L), q + 1, 2, end);
+    const int il = Ops::add(fr, c, trl::L_en("帧长度 [11b]"), QString::number(L), q + 1, 2, end);
     if (L != A) { Ops::err(fr, il, trl::L("帧长度字段为 %1，实际 %2 字节").arg(L).arg(A)); ok = false; }
     int p = q + 3;
-    Ops::add(fr, c, trl::L("目的地址"), hdlc_addr_text<Ops>(c, p, h.dl), p, h.dl, end);
+    Ops::add(fr, c, trl::L_en("目的地址"), hdlc_addr_text<Ops>(c, p, h.dl), p, h.dl, end);
     p += h.dl;
-    Ops::add(fr, c, trl::L("源地址"), hdlc_addr_text<Ops>(c, p, h.sl), p, h.sl, end);
+    Ops::add(fr, c, trl::L_en("源地址"), hdlc_addr_text<Ops>(c, p, h.sl), p, h.sl, end);
     p += h.sl;
     const int ctl = c.u8(p);
-    Ops::add(fr, c, trl::L("控制域"), vm(hexb(ctl), hdlc_ctrl_text(ctl)), p, 1, end);
+    Ops::add(fr, c, trl::L_en("控制域"), vm(hexb(ctl), hdlc_ctrl_text(ctl)), p, 1, end);
     p += 1;
     if (h.has_hcs) {
         const int hrx = le16(d, c.n, p);
         const int hcalc = fcs16_698(d, c.n, q + 1, h.hdr);
-        const int ih = Ops::add(fr, c, trl::L("帧头校验 HCS"), Ops::hexnum(hrx, 4), p, 2, end);
+        const int ih = Ops::add(fr, c, trl::L_en("帧头校验 HCS"), Ops::hexnum(hrx, 4), p, 2, end);
         if (hrx != hcalc) {
             Ops::err(fr, ih, trl::L("HCS 计算值 %1，帧中 %2").arg(Ops::hexnum(hcalc, 4), Ops::hexnum(hrx, 4)));
             ok = false;
@@ -596,13 +596,13 @@ int tree_hdlc(QVector<MsduFieldNode>& fr, const Ctx& c, int q, int close) {
         p += 2;
         const int ie = close - 2;
         if (ie > p) {
-            const int g = Ops::addv(fr, c, trl::L("信息域"), Ops::hex(c, p, ie - p), p, ie - p, end);
+            const int g = Ops::addv(fr, c, trl::L_en("信息域"), Ops::hex(c, p, ie - p), p, ie - p, end);
             // 只有 I 帧 / UI 帧的信息域承载 LLC + APDU;SNRM/UA 等 U 帧信息域为参数协商,只出 hex
             if ((ctl & 1) == 0 || (ctl & 0xEF) == 0x03) {
                 QVector<MsduFieldNode> k;
                 int a = p;
                 if (ie - a >= 3 && c.u8(a) == 0xE6 && (c.u8(a + 1) == 0xE6 || c.u8(a + 1) == 0xE7) && c.u8(a + 2) == 0x00) {
-                    Ops::add(k, c, trl::L("LLC 头"), vm(Ops::hex(c, a, 3), c.u8(a + 1) == 0xE6 ? trl::L("命令") : trl::L("响应")),
+                    Ops::add(k, c, trl::L_en("LLC 头"), vm(Ops::hex(c, a, 3), c.u8(a + 1) == 0xE6 ? trl::L("命令") : trl::L("响应")),
                              a, 3, end);
                     a += 3;
                 }
@@ -613,13 +613,13 @@ int tree_hdlc(QVector<MsduFieldNode>& fr, const Ctx& c, int q, int close) {
     }
     const int frx = le16(d, c.n, close - 2);
     const int fcalc = fcs16_698(d, c.n, q + 1, A - 2);
-    const int iF = Ops::add(fr, c, trl::L("帧校验 FCS"), Ops::hexnum(frx, 4), close - 2, 2, end);
+    const int iF = Ops::add(fr, c, trl::L_en("帧校验 FCS"), Ops::hexnum(frx, 4), close - 2, 2, end);
     if (frx != fcalc) {
         Ops::err(fr, iF, trl::L("FCS 计算值 %1，帧中 %2").arg(Ops::hexnum(fcalc, 4), Ops::hexnum(frx, 4)));
         ok = false;
     }
-    Ops::add(fr, c, trl::L("结束标志"), hexb(0x7E), close, 1, end);
-    if (ok) Ops::addv(fr, c, trl::L("校验结果"), trl::L("校验正确"), q, end - q, end);
+    Ops::add(fr, c, trl::L_en("结束标志"), hexb(0x7E), close, 1, end);
+    if (ok) Ops::addv(fr, c, trl::L_en("校验结果"), trl::L("校验正确"), q, end - q, end);
     return end;
 }
 
@@ -630,12 +630,12 @@ int tree_wrapper(QVector<MsduFieldNode>& fr, const Ctx& c, int q, int flen) {
     const quint8* d = bytes(c);
     const int end = q + flen;
     const int ver = be16(d, c.n, q);
-    const int iv = Ops::add(fr, c, trl::L("版本号"), Ops::hexnum(ver, 4), q, 2, end);
+    const int iv = Ops::add(fr, c, trl::L_en("版本号"), Ops::hexnum(ver, 4), q, 2, end);
     if (ver != 0x0001) Ops::err(fr, iv, Ops::req(QStringLiteral("0x0001")));
-    Ops::add(fr, c, trl::L("源 wPort"), QString::number(be16(d, c.n, q + 2)), q + 2, 2, end);
-    Ops::add(fr, c, trl::L("目的 wPort"), QString::number(be16(d, c.n, q + 4)), q + 4, 2, end);
+    Ops::add(fr, c, trl::L_en("源 wPort"), QString::number(be16(d, c.n, q + 2)), q + 2, 2, end);
+    Ops::add(fr, c, trl::L_en("目的 wPort"), QString::number(be16(d, c.n, q + 4)), q + 4, 2, end);
     const int len = be16(d, c.n, q + 6);
-    const int il = Ops::add(fr, c, trl::L("数据长度"), QString::number(len), q + 6, 2, end);
+    const int il = Ops::add(fr, c, trl::L_en("数据长度"), QString::number(len), q + 6, 2, end);
     bool ok = ver == 0x0001;
     if (q + 8 + len != end) {
         Ops::err(fr, il, trl::L("数据长度字段为 %1，实际剩余 %2 字节").arg(len).arg(qMax(0, end - q - 8)));
@@ -643,7 +643,7 @@ int tree_wrapper(QVector<MsduFieldNode>& fr, const Ctx& c, int q, int flen) {
     }
     if (!tree_dlms_apdu<Ops>(fr, c, q + 8, end)) ok = false;
     // wrapper 本身不带校验码(IEC 62056-47):与其余四种帧一致出「校验结果」,写明仅结构核对、无校验码
-    if (ok) Ops::addv(fr, c, trl::L("校验结果"), trl::L("结构正确(wrapper 无校验码)"), q, flen, end);
+    if (ok) Ops::addv(fr, c, trl::L_en("校验结果"), trl::L("结构正确(wrapper 无校验码)"), q, flen, end);
     return end;
 }
 
@@ -676,7 +676,7 @@ void tree_decode(QVector<MsduFieldNode>& kids, QVector<MsduFieldNode>& out, int 
         } else if (h.kind == MeterFrameKind::None) {
             // 后续帧:须与首帧同规约,否则剩余字节为帧后多余字节(自动识别时不标红)
             QVector<MsduFieldNode> tail;
-            const int i = Ops::tail(tail, c, autod ? trl::L("帧后多余字节") : Ops::extra_name(), p, end);
+            const int i = Ops::tail(tail, c, autod ? trl::L_en("帧后多余字节") : Ops::extra_name(), p, end);
             if (i >= 0 && !autod) Ops::err(tail, i, trl::L("帧后多出 %1 字节").arg(end - p));
             frames.append(tail);
             spans.append(qMakePair(-1, 0));
@@ -684,7 +684,7 @@ void tree_decode(QVector<MsduFieldNode>& kids, QVector<MsduFieldNode>& out, int 
         }
         QVector<MsduFieldNode> fr;
         const int k = h.fe;
-        if (k > 0) Ops::addv(fr, c, trl::L("前导 FE×%1").arg(k), Ops::hex(c, p, k), p, k, end);
+        if (k > 0) Ops::addv(fr, c, trl::L_en("前导 FE×%1").arg(k), Ops::hex(c, p, k), p, k, end);
         int fe = end;
         switch (h.kind) {
         case MeterFrameKind::Dlt645: fe = tree_645<Ops>(fr, c, h.start, end, ver645); break;
@@ -703,10 +703,10 @@ void tree_decode(QVector<MsduFieldNode>& kids, QVector<MsduFieldNode>& out, int 
     int real = 0, last_end = off;
     for (const auto& s : spans)
         if (s.first >= 0) { ++real; last_end = s.first + s.second; }
-    if (autod) Ops::add(kids, c, trl::L("识别为 %1").arg(kind_name(kind)), QString(), off, last_end - off, end);
+    if (autod) Ops::add(kids, c, trl::L_en("识别为 %1").arg(kind_name(kind)), QString(), off, last_end - off, end);
     for (int i = 0; i < frames.size(); ++i) {
         if (real <= 1 || spans[i].first < 0) { kids += frames[i]; continue; }
-        const int g = Ops::add(kids, c, trl::L("第%1帧").arg(i + 1), QString(), spans[i].first, spans[i].second, end);
+        const int g = Ops::add(kids, c, trl::L_en("第%1帧").arg(i + 1), QString(), spans[i].first, spans[i].second, end);
         kids[g].children = frames[i];
     }
 }

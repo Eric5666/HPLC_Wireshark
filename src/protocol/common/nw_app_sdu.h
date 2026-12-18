@@ -245,7 +245,7 @@ inline void parse_transparent(QVector<MsduFieldNode>& tree, const QByteArray& ap
                               int region_end, int rel_base, int pt, quint8 bid, quint8 dir) {
     const Layout L = layout(pt, bid, dir);
     const int du_len = region_end - region_off;
-    MsduFieldNode& du = group(tree, trl::L("业务数据单元 [%1B]").arg(du_len));
+    MsduFieldNode& du = group(tree, trl::L_en("业务数据单元 [%1B]").arg(du_len));
     du.rel_start = rel_base + region_off;
     du.rel_len = du_len;
     add_fields(du.children, app.left(region_end), region_off, L.spec, L.n, rel_base);   // 读取不越过业务报文域
@@ -318,7 +318,7 @@ inline void parse_transparent(QVector<MsduFieldNode>& tree, const QByteArray& ap
     };
     if (pt == 1 && bid == 0x02) {
         // 报文列表对象(SPLC 第5部分 表23):报文条数 + n×[16b(低 12 位 = 报文长度)+ 报文内容]
-        MsduFieldNode& obj = group(du.children, trl::L("报文列表对象 [%1B]").arg(c_len));
+        MsduFieldNode& obj = group(du.children, trl::L_en("报文列表对象 [%1B]").arg(c_len));
         obj.rel_start = c_len > 0 ? rel_base + c_off : -1;
         obj.rel_len = c_len;
         if (c_len < 1) { add_trailing(); return; }

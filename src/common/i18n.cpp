@@ -118,6 +118,15 @@ void register_en(const char* zh, const char* en) {
     d.map.insert(k, v);
 }
 
+QString L_en(const char* zh) {
+    if (!zh) return QString();
+    const QString k = QString::fromUtf8(zh);
+    Dict& d = dict();
+    QReadLocker rl(&d.lock);
+    const auto it = d.map.constFind(k);
+    return (it != d.map.constEnd()) ? it.value() : k;
+}
+
 QString L(const char* zh) {
     if (!g_en.load(std::memory_order_relaxed) || !zh) return QString::fromUtf8(zh);
     const QString k = QString::fromUtf8(zh);
