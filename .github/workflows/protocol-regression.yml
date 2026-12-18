@@ -80,6 +80,7 @@ jobs:
         run: |
           python3 tools/check_i18n.py --strict
           python3 tools/check_title_case.py
+          python3 tools/check_nw_bid_names.py
           python3 - <<'PY'
           from pathlib import Path
           import sys
@@ -731,17 +732,17 @@ jobs:
 
       # 南网应用层真机 tshark 端到端(test/lua-tshark):用例直接取 test/lua-smoke 的 CASES(同源),
       # 构造载波 SOF + 标准 MAC 长帧头 + MSDU 的 pcap,真实 tshark 加载插件(公共模块同目录加载),
-      # 断言 -V 子串、Error 级专家信息与 Info 列;另跑中文界面回退,并跑两块帧跨物理块端到端(PDML 位置断言)。2026 共 261 项、2021 共 259 项;Build & Release 的 lua-tshark-gate 跑同一套。
+      # 断言 -V 子串、Error 级专家信息与 Info 列;另跑中文界面回退,并跑两块帧跨物理块端到端(PDML 位置断言)。2026 共 276 项、2021 共 274 项;Build & Release 的 lua-tshark-gate 跑同一套。
       - name: Wireshark Lua NW app-layer tshark end-to-end (test/lua-tshark)
         run: |
           tshark --version | head -1
           python3 test/lua-tshark/app_tshark_check.py \
             --lua2021 wireshark_support_plugins/packet-nw_2021.lua \
             --lua2026 wireshark_support_plugins/packet-nw_2026.lua | tee /tmp/tshark26.log
-          grep -qF "APP TSHARK RESULT: 261/261 passed" /tmp/tshark26.log
+          grep -qF "APP TSHARK RESULT: 276/276 passed" /tmp/tshark26.log
           python3 test/lua-tshark/app_tshark_check_nw2021.py \
             --lua2021 wireshark_support_plugins/packet-nw_2021.lua | tee /tmp/tshark21.log
-          grep -qF "APP TSHARK(2021) RESULT: 259/259 passed" /tmp/tshark21.log
+          grep -qF "APP TSHARK(2021) RESULT: 274/274 passed" /tmp/tshark21.log
 
   # ---------------------------------------------------------------------------
   # L6 libFuzzer 目标(unit_test/fuzz):帧解析入口 get_bits / PB 组装 / add_fields,
@@ -1184,3 +1185,31 @@ jobs:
             find . -maxdepth 3 -type f | head -30
             exit 1
           fi
+
+  # MCP 服务器小工具:构建 + 冒烟(登录句柄/十一工具/管理页/票据/黑白名单/
+  # Host-Origin 校验/改密失效/旧哈希升级/容量上限;冒烟计数钉死,增删用例须同步)
+  mcp-server-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install Qt 6.11.3
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.11.3'
+          modules: 'qtserialport'
+          cache: true
+      - name: Build MCP server tool and run smoke
+        run: |
+          set -e
+          mkdir -p build/mcp-server
+          cd build/mcp-server
+          qmake ../../tools/mcp-server/mcp_server.pro CONFIG+=release CONFIG-=debug
+          make -j2
+          cd ../..
+          python3 tools/mcp-server/tests/smoke_mcp.py \
+            "$GITHUB_WORKSPACE/build/mcp-server/hplc_mcp_server" \
+            "$GITHUB_WORKSPACE" | tee /tmp/mcp-smoke.log
+          grep -qF "SMOKE RESULT: 134/134 passed" /tmp/mcp-smoke.log
+          ! grep -q "^FAIL" /tmp/mcp-smoke.log

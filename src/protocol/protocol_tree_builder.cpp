@@ -1,6 +1,8 @@
 /// @file protocol_tree_builder.cpp
 /// @brief 协议树公共渲染工具实现(加节点/位域节点/MSDU 字段树渲染)
 #include "protocol_tree_builder.h"
+#include <QTreeWidget>   // 实现 TU 恒带 Widgets:完整类型(头文件无 Widgets 时仅前置声明)
+#include <QColor>
 
 /// 拼接序第 b 块的块体 raw 起点:优先用序列号槽位表,否则按到达位置推算。
 static int block_raw_base(const MsduRawMap& m, int b) {
@@ -132,8 +134,8 @@ static quint64 parse_leading_number(const QString& v) {
 int tree_type_field_category(const QString& name) {
     if (name.startsWith(QLatin1String("MMType")) || name.startsWith(QLatin1String("MMe Type")))
         return 0;
-    if (name.startsWith(QLatin1String("BusinessID")) || name.startsWith(QLatin1String("PacketID"))
-        || name.startsWith(QLatin1String("PacketType")))
+    if (name.startsWith(QLatin1String("Business ID (BID)")) || name.startsWith(QLatin1String("Packet ID"))
+        || name.startsWith(QLatin1String("Packet Type")))
         return 1;
     if (name.startsWith(QLatin1String("MSDUType")) || name.startsWith(QLatin1String("MSDU Type")))
         return 2;

@@ -194,7 +194,6 @@ static void review_cases() {
         body[2] = pair[1];
         const auto info = GW_2026_MsduParser::parse(review_mac(0x0015, body));
         const auto* tmi = review_node_utf8(info.tree, "Payload Mod Param [5b]");
-        if (!tmi) tmi = review_node_utf8(info.tree, "载荷调制参数 [5b]");
         const auto* gain = review_node(info.tree, "Data Payload Gain [4b]");
         const int expect = pair[1] == 0x01 ? 3 : 1;
         const std::string label = QString("Review table100 payload modulation bit7 is LSB [%1]")
@@ -212,7 +211,6 @@ static void review_cases() {
         body[6] = 0x01;        // SAT 块 byte1: bit0-3 = 1(高 4 位) -> 3; bit4-7 = 增益 0
         const auto info = GW_2026_MsduParser::parse(review_mac(0x0015, body));
         const auto* tmi = review_node_utf8(info.tree, "Payload Mod Param [5b]");
-        if (!tmi) tmi = review_node_utf8(info.tree, "载荷调制参数 [5b]");
         check("Review table100 BRU-valid shifts SAT block by 4B",
               tmi && tmi->value == QLatin1String("3"));
     }

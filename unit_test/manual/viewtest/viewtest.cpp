@@ -714,7 +714,7 @@ int main(int argc, char* argv[]) {
             }
             f72_ok = r.accept && r.mpdu.pb_num == 2 && r.msdu.present
                      && r.msdu.total_len == 73
-                     && r.msdu.summary == QStringLiteral("MMeDiscoveryNodeList")
+                     && r.msdu.summary == QStringLiteral("MMeDiscoverNodeList")
                      && crc_ok;
             // 字段内容完整性:统计树中关键字段行是否存在
             int n_nodes = 0;

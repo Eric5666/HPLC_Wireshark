@@ -65,7 +65,7 @@ inline void add_fields(QVector<MsduFieldNode>& out, const QByteArray& d, int bas
         // “截断帧保留并标注”:已读字段照常保留,尾部截断处留痕。
         if (start_byte < 0 || end_byte >= d.size()) {
             MsduFieldNode tn;
-            tn.name = trl::L("(字段截断)");
+            tn.name = trl::L_en("(字段截断)");
             tn.value = trl::L("期望至少 %1 字节，实际 %2 字节")
                            .arg(end_byte + 1).arg(d.size());
             out.append(tn);

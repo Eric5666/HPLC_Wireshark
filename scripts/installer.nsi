@@ -63,23 +63,48 @@ LangString SEC_MAIN_NAME ${LANG_ENGLISH} "Main Program"
 ; 说明: 主语言 ID==4 覆盖全部中文 locale(zh-CN 0x0804/zh-SG 0x1004/zh-TW 0x0404/
 ; zh-HK 0x0c04/zh-MO 0x1404),即繁体用户也会看到简体 —— 这是本安装器的既定口径
 
-; 卸载运行中的程序(先尝试优雅退出;失败强制结束)
+; 停本产品全部进程:主程序退出后 MCP 小工具/插件宿主/崩溃转储进程仍持有
+; Qt 库文件,只杀主程序升级覆盖/卸载删除会报文件占用。MCP 小工具可独立
+; 运行(主程序不在时也在),故无条件停。必须按路径过滤:只停可执行文件
+; 位于 $INSTDIR 下的本产品四个进程——crashpad_handler.exe 是通用进程名,
+; 按名全系统 taskkill 会误杀其他应用自带的同名进程,装在别处的另一份
+; 本产品也不应被停。实现:把 PowerShell 脚本写到 $PLUGINSDIR 再 -File
+; 执行,$INSTDIR 经环境变量传入。旧写法用 Get-Process 的 Path:32 位
+; 安装器拉起的 32 位 PowerShell 读不到 64 位进程的 Path(为 null 被过滤),
+; CI 实测一个进程都没停。改 WMI 跨位数取 ExecutablePath,路径斜杠归一化。
+; 脚本用 Get-CimInstance 按 ExecutablePath 前缀 + 进程名双重过滤,并把
+; 目录与命中数打到安装日志(nsExec::ExecToLog),失效时能从日志定位
+; (环境变量没传到时 dir 为空,一眼可见)。杀完等片刻让句柄释放再
+; 覆盖/删除。
+!macro KILL_PRODUCT_PROCESSES
+  Push $0
+  InitPluginsDir
+  System::Call 'kernel32::SetEnvironmentVariable(t "HPLC_INSTDIR", t "$INSTDIR") i .r0'
+  FileOpen $0 "$PLUGINSDIR\kill_product_processes.ps1" w
+  FileWrite $0 "$$dir = $$env:HPLC_INSTDIR$\r$\n"
+  FileWrite $0 "if (-not $$dir) { Write-Host 'KILL_PRODUCT_PROCESSES dir empty, skip'; exit 0 }$\r$\n"
+  FileWrite $0 "$$dir = $$dir.Replace('/', '\').TrimEnd('\')$\r$\n"
+  FileWrite $0 "$$names = @('BPLC_STA_Monitor.exe','hplc_mcp_server.exe','bplc-plugin-host.exe','crashpad_handler.exe')$\r$\n"
+  FileWrite $0 "$$procs = @(Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -and $$_.ExecutablePath.Replace('/', '\').StartsWith($$dir + '\', [System.StringComparison]::OrdinalIgnoreCase) -and $$names -contains $$_.Name })$\r$\n"
+  FileWrite $0 "Write-Host ('KILL_PRODUCT_PROCESSES dir=' + $$dir + ' matched=' + $$procs.Count)$\r$\n"
+  FileWrite $0 "$$procs | ForEach-Object { Write-Host ('  stop ' + $$_.Name + ' pid=' + $$_.ProcessId + ' path=' + $$_.ExecutablePath); Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }$\r$\n"
+  FileClose $0
+  nsExec::ExecToLog `powershell -NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\kill_product_processes.ps1"`
+  Pop $0 ; nsExec 退出码
+  Pop $0 ; 恢复调用前 $0
+  Sleep 800
+!macroend
+
 Function .onInit
   ; 默认跟随系统语言:中文系统用简体中文,其余(英/法/德/日…)用英文;不弹选择框
   !insertmacro SET_LANG_FROM_SYSTEM
-  nsExec::ExecToStack 'tasklist /FI "IMAGENAME eq BPLC_STA_Monitor.exe" /NH'
-  Pop $0
-  Pop $1
-  ; tasklist 无匹配时会输出本地化提示行("没有运行的任务…" / "INFO: No tasks…"),
-  ; 不能用非空判断,必须用 StrStr 找进程名本身
-  ${StrStr} $2 "$1" "BPLC_STA_Monitor.exe"
-  ${If} $2 != ""
-    nsExec::Exec 'taskkill /IM BPLC_STA_Monitor.exe /F'
-    Sleep 500
-  ${EndIf}
+  ; 不在此杀进程:用户在向导里点取消时不应已把正在服务的 MCP 小工具停掉;
+  ; 杀进程挪到主 Section 真正覆盖文件之前
 FunctionEnd
 
 Section "$(SEC_MAIN_NAME)" SEC_MAIN
+  ; 已确认安装才停进程(取消向导不误停),且在删旧目录/覆盖文件之前
+  !insertmacro KILL_PRODUCT_PROCESSES
   SetOutPath "$INSTDIR"
   ; 升级时先清理旧版可能遗留的文件(.o/.obj 等编译产物与旧 DLL 一律不带入)
   ; 注意:绝不能删 "$INSTDIR\plugins" —— 那是插件包总目录,用户从市场安装的
@@ -144,8 +169,7 @@ Function un.onInit
 FunctionEnd
 
 Section "un.Uninstall"
-  nsExec::Exec 'taskkill /IM BPLC_STA_Monitor.exe /F'
-  Sleep 300
+  !insertmacro KILL_PRODUCT_PROCESSES
   Delete "$DESKTOP\BPLC STA Monitor.lnk"
   RMDir /r "$SMPROGRAMS\BPLC STA Monitor"
   Delete "$INSTDIR\uninstall.exe"

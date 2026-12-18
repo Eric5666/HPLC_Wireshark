@@ -45,20 +45,21 @@ static QString role_name(quint8 r) {
 }
 
 // 信标条目头名称(表31)
-static QString beacon_item_head_name(quint8 h) {
+static QString beacon_item_head_name(quint8 h, bool en = false) {  // en:字段树分组名恒英文;缺省值双语
+    const auto pick = [en](const char* zh) { return en ? trl::L_en(zh) : trl::L(zh); };
     switch (static_cast<NW_2021_BeaconItemType>(h)) {
-        case NW_2021_BeaconItemType::STA_CAPABILITY:  return trl::L("站点能力条目");
-        case NW_2021_BeaconItemType::TIME_SLOT_ALLOC: return trl::L("时隙分配条目");
-        case NW_2021_BeaconItemType::ROUTE_PARAM:     return trl::L("路由参数条目");
-        case NW_2021_BeaconItemType::BAND_CHANGE:     return trl::L("频段变更条目");
-        case NW_2021_BeaconItemType::BAND_PROBE:      return trl::L("频段探测条目");
-        case NW_2021_BeaconItemType::CALENDAR_SYNC:   return trl::L("万年历同步条目");
-        case NW_2021_BeaconItemType::RF_ROUTE_PARAM:  return trl::L("无线路由参数条目");
-        case NW_2021_BeaconItemType::RF_CHANNEL_CHANGE: return trl::L("无线信道变更条目");
-        case NW_2021_BeaconItemType::LITE_STA_SLOT:   return trl::L("精简信标站点信息及时隙条目");
+        case NW_2021_BeaconItemType::STA_CAPABILITY:  return pick("站点能力条目");
+        case NW_2021_BeaconItemType::TIME_SLOT_ALLOC: return pick("时隙分配条目");
+        case NW_2021_BeaconItemType::ROUTE_PARAM:     return pick("路由参数条目");
+        case NW_2021_BeaconItemType::BAND_CHANGE:     return pick("频段变更条目");
+        case NW_2021_BeaconItemType::BAND_PROBE:      return pick("频段探测条目");
+        case NW_2021_BeaconItemType::CALENDAR_SYNC:   return pick("万年历同步条目");
+        case NW_2021_BeaconItemType::RF_ROUTE_PARAM:  return pick("无线路由参数条目");
+        case NW_2021_BeaconItemType::RF_CHANNEL_CHANGE: return pick("无线信道变更条目");
+        case NW_2021_BeaconItemType::LITE_STA_SLOT:   return pick("精简信标站点信息及时隙条目");
         default:
-            return (h >= 0x80 && h <= 0xEF) ? trl::L("厂家自定义条目")
-                                            : trl::L("保留条目");
+            return (h >= 0x80 && h <= 0xEF) ? pick("厂家自定义条目")
+                                            : pick("保留条目");
     }
 }
 
@@ -333,7 +334,7 @@ MsduInfo NW_2021_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
             pos += item_len;
 
             auto& grp = group(mg.children,
-                trl::L("Item[%1] %2 (%3B)").arg(n).arg(beacon_item_head_name(head)).arg(item_len));
+                trl::L_en("Item[%1] %2 (%3B)").arg(n).arg(beacon_item_head_name(head, true)).arg(item_len));
             MsduFieldNode hd;
             hd.name      = QStringLiteral("ItemHead [8b]");
             hd.value     = QStringLiteral("0x%1 - %2").arg(head, 2, 16, QChar('0'))
@@ -595,7 +596,7 @@ struct I18nReg {
         trl::register_en("未使能网络评估", "Network estimation disabled");
         trl::register_en("允许站点发起关联请求", "Association request allowed");
         trl::register_en("不允许站点发起关联请求", "Association request not allowed");
-        trl::register_en("精简信标帧", "Reduced beacon frame");
+        trl::register_en("精简信标帧", "Lite Beacon Frame");
         trl::register_en("标准信标帧", "Standard beacon frame");
         trl::register_en("站点能力条目", "STA Capability Item");
         trl::register_en("时隙分配条目", "Time Slot Allocation Item");

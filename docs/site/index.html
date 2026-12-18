@@ -268,6 +268,16 @@ h1 .grad{
 .fd-legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:14px;font-size:11.5px;color:var(--txt-faint);font-family:var(--mono)}
 .fd-legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:middle}
 
+
+/* frame_wrap flow */
+.fw-flow{display:flex;align-items:stretch;gap:8px;flex-wrap:wrap;margin:16px 0}
+.fw-box{flex:1 1 150px;border:1px solid var(--line);border-radius:10px;padding:14px;background:rgba(8,13,18,.7)}
+.fw-box h4{font-size:13.5px;margin-bottom:6px;color:var(--txt)}
+.fw-box p{font-size:12.5px;color:var(--txt-dim);line-height:1.7}
+.fw-box code{font-family:var(--mono);font-size:11.5px;color:#a5f3fc;overflow-wrap:anywhere}
+.fw-arrow{display:grid;place-items:center;color:var(--cyan);font-size:18px;flex:0 0 auto}
+@media (max-width:760px){.fw-arrow{transform:rotate(90deg);width:100%}}
+
 /* ---------- steps ---------- */
 .tabs{display:flex;gap:6px;margin-bottom:22px;flex-wrap:wrap}
 .tab{
@@ -569,6 +579,7 @@ footer{
       <a href="#intro">简介</a>
       <a href="#features">功能</a>
       <a href="#arch">架构</a>
+      <a href="#mcp">MCP / AI</a>
       <a href="#usage">使用</a>
       <a href="#config">配置</a>
       <a href="#scenarios">场景</a>
@@ -587,17 +598,18 @@ footer{
   <div class="inner hero-grid">
     <div>
       <div class="badge-row">
-        <span class="badge live" id="heroVer">v2.0.1</span>
+        <span class="badge live" id="heroVer">v2.2.4</span>
         <span class="badge">Qt 6.11 · C++17</span>
         <span class="badge">Apache-2.0</span>
         <span class="badge">Windows / Linux</span>
+        <span class="badge">MCP 接入 AI</span>
       </div>
       <h1>把电力线载波报文<br><span class="grad">拆到每一个 bit</span></h1>
       <p class="hero-desc">
         <b>BPLC STA Monitor</b> 是面向 HPLC（BPLC / HRF）协议的 STA 报文监控上位机。
         它从调试串口实时捕获固件输出的 <code class="inline-code">0x3C … 0x3E</code> 封装帧，
         逐层拆解 FCH / MPDU / PB / MSDU / MMe / APP，并把<b>协议字段树与十六进制原始字节双向联动高亮</b>——
-        点一个字段，就知道它来自哪几个字节。
+        点一个字段，就知道它来自哪几个字节。解析能力还可经 <b>MCP 服务接入 AI agent</b>，让 agent 直接查帧、看字段树、做抓包分析。
       </p>
       <p class="hero-meta">
         Qt 6 / C++17 桌面应用 · 约 <span>4.7 万行</span> C++ · 双协议栈
@@ -874,7 +886,7 @@ footer{
 
         <div class="flow-note" style="margin-top:16px">
           <b>转义规则：</b>数据内的 <code class="inline-code">0x3C / 0x3E / 0x3D</code> 用
-          <code class="inline-code">0x3D + (0xFF ^ 原字节)</code> 转义。反转义已放宽：
+          <code class="inline-code">0x3D + (0xFF − 原字节)</code> 转义。反转义已放宽：
           <code class="inline-code">0x3D</code> 后接非 C1/C2/C3 字节时按普通数据保留（只记 warn 不丢弃），
           但 <code class="inline-code">0x3E</code> 定界仍严格——避免现场模块帧尾未转义的 ASCII 日志导致整帧丢失。
         </div>
@@ -907,6 +919,91 @@ footer{
   </div>
 </section>
 
+
+<!-- ============ MCP / AI ============ -->
+<section id="mcp">
+  <div class="inner">
+    <div class="reveal">
+      <span class="eyebrow">MCP / AI Agent</span>
+      <h2 class="sec-title">MCP 服务接入 AI</h2>
+      <p class="sec-sub">
+        解析能力做成独立 MCP 小工具，随主程序打包、与主程序同目录。
+        主程序「MCP」菜单一键拉起，也可独立启动；启动后弹出规范提示词，
+        复制粘贴给 AI agent 即可自动配置连接；也可经 magpie 资源库统一
+        分发，请求头自动登录。
+      </p>
+    </div>
+    <div class="grid g3">
+      <div class="card reveal">
+        <div class="card-ico">◎</div>
+        <h3>十一个只读工具</h3>
+        <p>登录 / 注销、打开抓包、抓包摘要、按显示过滤查帧、单帧字段树、
+           上下文帧、拓扑、异常清单、一站式分析、协议文档检索。
+           帧引用一律 1 起帧序号，与主界面行号一致。</p>
+        <span class="tagline">Read-only Tools</span>
+      </div>
+      <div class="card reveal">
+        <div class="card-ico">◈</div>
+        <h3>一站式抓包分析</h3>
+        <p>成功率（总 / 帧型 / 站点 / ACK 接收）、广播与信标数量及发送周期、
+           网络冲突推断（标明推断、给嫌疑窗与证据帧）、各层级节点数、
+           节点邻居数、报文源到目的耗时。</p>
+        <span class="tagline">Capture Analysis</span>
+      </div>
+      <div class="card reveal">
+        <div class="card-ico">⇄</div>
+        <h3>多用户句柄隔离</h3>
+        <p>统一连接密码登录，每个用户一个独立句柄，各自打开的抓包互不影响，
+           可并发调用；同一文件解析结果跨句柄共享缓存。</p>
+        <span class="tagline">Multi-user</span>
+      </div>
+    </div>
+    <div class="grid g2" style="margin-top:16px">
+      <div class="card reveal">
+        <div class="card-ico">⚙</div>
+        <h3>管理网页</h3>
+        <p>小工具自带管理页：登录者列表（用户名 / IP / 连接状态）、剔除、
+           修改连接与管理密码、黑名单与白名单（默认白名单关、黑名单空）。
+           首次默认密码在弹框中明示，请及时到管理页修改。</p>
+        <span class="tagline">Admin Page</span>
+      </div>
+      <div class="card reveal">
+        <div class="card-ico">◱</div>
+        <h3>安全口径</h3>
+        <p>工具全部只读；打开抓包限允许目录清单内；非回环监听强制 TLS；
+           登录失败限流。提示词要求 agent 结论挂帧号与字段值证据。
+           协议文档不随包，文档检索需自备文档目录并在配置中指定（可选）。</p>
+        <span class="tagline">Security</span>
+      </div>
+    </div>
+    <div class="grid g2" style="margin-top:16px">
+      <div class="card reveal">
+        <div class="card-ico">⬡</div>
+        <h3>magpie 统一入口</h3>
+        <p>在 magpie 资源库添加 URL 型服务器并带请求头
+           （X-Hplc-Password 密码头 + X-Hplc-User 用户名头；资源库勿用 Authorization 头，实测 Codex 握手失败，该头仅留直连），勾选各 agent，
+           可选打开 MCP 路由；agent 连接即自动登录，直接调工具，
+           不用逐个粘贴密码提示词。请求头密码仅 TLS 或回环接受，
+           与 login 工具同一限流与黑白名单校验。</p>
+        <span class="tagline">magpie Library / Router</span>
+      </div>
+      <div class="card reveal">
+        <div class="card-ico">✓</div>
+        <h3>自动登录</h3>
+        <p>initialize 带密码头即绑定用户名句柄，管理页与审计日志按
+           agent 名称辨认；密码错返回 401 并计入限流。
+           无请求头时仍走 login 工具，原流程不变。</p>
+        <span class="tagline">Header Auto-Login</span>
+      </div>
+    </div>
+    <div class="flow-note" style="margin-top:16px">
+      <b>上手三步：</b>① 主程序「MCP」菜单启动 MCP 服务器；
+      ② 复制弹出的提示词发给 agent，agent 自动添加服务并登录；
+      ③ 告诉 agent 抓包路径与协议（GW_2022 / GW_2026 / NW_2021 / NW_2026），即可提问分析。
+    </div>
+  </div>
+</section>
+
 <!-- ============ USAGE ============ -->
 <section id="usage">
   <div class="inner">
@@ -930,8 +1027,8 @@ footer{
             <div class="step-n">1</div>
             <div class="step-body">
               <h4>下载安装包</h4>
-              <p>从 Releases 页面获取 <code class="inline-code js-win-file">BPLC_STA_Monitor_Setup_v2.0.1.exe</code>（Windows）
-                 或 <code class="inline-code js-lin-file">BPLC_STA_Monitor_v2.0.1_linux_x86_64.tar.gz</code>（Linux）。</p>
+              <p>从 Releases 页面获取 <code class="inline-code js-win-file">BPLC_STA_Monitor_Setup_v2.2.4.exe</code>（Windows）
+                 或 <code class="inline-code js-lin-file">BPLC_STA_Monitor_v2.2.4_linux_x86_64.tar.gz</code>（Linux）。</p>
             </div>
           </div>
           <div class="step">
@@ -941,10 +1038,10 @@ footer{
               <p>默认安装到 <code class="inline-code">%LOCALAPPDATA%\Programs\BPLC_STA_Monitor</code>，
                  自动创建桌面快捷方式与开始菜单项。升级安装会先关闭运行中的程序并覆盖旧文件，
                  同时保留已有的 <code class="inline-code">config.ini</code>。</p>
-              <div class="code-block"><button class="copy-btn" id="silentInstallCopy" data-copy="BPLC_STA_Monitor_Setup_v2.0.1.exe /S">复制</button><span class="cmt"># 静默安装（免 UAC）</span>
-<span class="js-win-file">BPLC_STA_Monitor_Setup_v2.0.1.exe</span> /S
+              <div class="code-block"><button class="copy-btn" id="silentInstallCopy" data-copy="BPLC_STA_Monitor_Setup_v2.2.4.exe /S">复制</button><span class="cmt"># 静默安装（免 UAC）</span>
+<span class="js-win-file">BPLC_STA_Monitor_Setup_v2.2.4.exe</span> /S
 <span class="cmt"># 静默安装到指定目录</span>
-<span class="js-win-file">BPLC_STA_Monitor_Setup_v2.0.1.exe</span> /S /D=C:\my\dir</div>
+<span class="js-win-file">BPLC_STA_Monitor_Setup_v2.2.4.exe</span> /S /D=C:\my\dir</div>
             </div>
           </div>
           <div class="step">
@@ -1032,8 +1129,8 @@ mingw32-make -j4
           <div class="step">
             <div class="step-n">3</div>
             <div class="step-body"><h4>一键打包</h4><p>全量构建 → windeployqt 收集 Qt 运行库 → NSIS 生成安装包。</p>
-              <div class="code-block"><button class="copy-btn" id="packageCopy" data-copy="bash scripts/package.sh 2.0.1">复制</button>bash scripts/package.sh <span class="js-ver">2.0.1</span>
-<span class="cmt"># 产物: dist/<span class="js-win-file">BPLC_STA_Monitor_Setup_v2.0.1.exe</span></span></div>
+              <div class="code-block"><button class="copy-btn" id="packageCopy" data-copy="bash scripts/package.sh 2.2.4">复制</button>bash scripts/package.sh <span class="js-ver">2.2.4</span>
+<span class="cmt"># 产物: dist/<span class="js-win-file">BPLC_STA_Monitor_Setup_v2.2.4.exe</span></span></div>
             </div>
           </div>
           <div class="step">
@@ -1045,6 +1142,88 @@ mingw32-make -j4
       </div>
     </div>
   </div>
+
+    <!-- frame_wrap 报文封装工具 -->
+    <div class="reveal" style="margin-top:56px" id="frame-wrap">
+      <span class="eyebrow">Frame Wrap</span>
+      <h2 class="sec-title" style="font-size:26px">报文封装工具 frame_wrap</h2>
+      <p class="sec-sub">
+        手头只有原始报文的十六进制、没有串口抓包文件时，用随包的
+        <code class="inline-code">frame_wrap</code> 把它封装成
+        <code class="inline-code">0x3C … 0x3E</code> 帧文本（时间值固定为 0），
+        输出与程序内 RawHex 导出逐字节同构，可直接用「文件回放（裸 hex 文本）」读回解析。
+        主程序「工具」菜单点「报文封装」即启动；也可双击
+        <code class="inline-code">tools/frame_wrap/frame_wrap.bat</code>（Windows）或运行
+        <code class="inline-code">./tools/frame_wrap/frame_wrap.sh</code>（Linux）。
+        依赖仅 Python 3 标准库 tkinter，Linux 缺失时装
+        <code class="inline-code">python3-tk</code>（Fedora 为
+        <code class="inline-code">python3-tkinter</code>）。
+      </p>
+
+      <div class="fw-flow" aria-label="frame_wrap 流程图">
+        <div class="fw-box">
+          <h4>① 原始报文 hex</h4>
+          <p><code>3C 9C 00 24</code><br>每行一帧，粘贴即可</p>
+        </div>
+        <div class="fw-arrow">→</div>
+        <div class="fw-box">
+          <h4>② frame_wrap 封装</h4>
+          <p>加采集头、转义哨兵字节<br><code>0x3C/0x3D/0x3E → 0x3D + (0xFF − b)</code></p>
+        </div>
+        <div class="fw-arrow">→</div>
+        <div class="fw-box">
+          <h4>③ 封装 txt</h4>
+          <p><code>0x3c 0x08 0x00 … 0x3e</code><br>每行一帧保存</p>
+        </div>
+        <div class="fw-arrow">→</div>
+        <div class="fw-box">
+          <h4>④ 回放读取</h4>
+          <p>主程序选「文件回放（裸 hex 文本）」或拖放导入，照常解析</p>
+        </div>
+      </div>
+
+      <div class="frame-diagram">
+        <div class="fd-title">封装格式 · 示例 MPDU = 3C 9C 00 24，isRF = 1，头字段全 0</div>
+        <div class="fd-row">
+          <div class="fd-cell am">0x3c<br>帧首</div>
+          <div class="fd-cell">08 00<br>dlen = MPDU + 4</div>
+          <div class="fd-cell dm">00 00 00 00<br>时间值 ts = 0</div>
+          <div class="fd-cell">00 00 00<br>phr_mcs / option / channel</div>
+          <div class="fd-cell gr">01<br>isRF</div>
+          <div class="fd-cell am">3d c3<br>3C 转义</div>
+          <div class="fd-cell">9c 00 24<br>MPDU 其余</div>
+          <div class="fd-cell am">0x3e<br>帧尾</div>
+        </div>
+        <div class="code-block">0x3c 0x08 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x00 0x01 0x3d 0xc3 0x9c 0x00 0x24 0x3e</div>
+      </div>
+
+      <div class="steps" style="margin-top:26px">
+        <div class="step"><div class="step-n">1</div><div class="step-body">
+          <h4>粘贴原始报文</h4>
+          <p>每行一帧、十六进制。容忍 <code class="inline-code">0x</code> 前缀、空格、逗号、分号、冒号、换行与连写（如 <code class="inline-code">3c9c0024</code>）；<code class="inline-code">#</code> 之后为注释。单个 hex 字符片段按 1 字节左补 0，多字符奇数位或含非 hex 字符的行报错。</p>
+        </div></div>
+        <div class="step"><div class="step-n">2</div><div class="step-body">
+          <h4>选 isRF</h4>
+          <p>单选 0（PLC 载波）/ 1（RF 无线）；时间值固定为 0，不可改。</p>
+        </div></div>
+        <div class="step"><div class="step-n">3</div><div class="step-body">
+          <h4>填头字段</h4>
+          <p><code class="inline-code">phr_mcs / option / channel</code> 十六进制，默认 0，不确定时保持默认即可。</p>
+        </div></div>
+        <div class="step"><div class="step-n">4</div><div class="step-body">
+          <h4>选输入模式</h4>
+          <p>「报文为 MPDU」自动加 6 字节头（dlen = MPDU + 4）；「报文已含完整 data」只把时间 4 字节置 0 并重算 dlen，头字段与 isRF 取自输入原字节。</p>
+        </div></div>
+        <div class="step"><div class="step-n">5</div><div class="step-body">
+          <h4>选存储位置</h4>
+          <p>填写路径或点「浏览…」选择输出 txt；不选路径则只预览不写文件。</p>
+        </div></div>
+        <div class="step"><div class="step-n">6</div><div class="step-body">
+          <h4>开始转换</h4>
+          <p>转换结果在下方预览，有存储路径时直接写入。部分行解析失败时确认后写出其余帧；全部失败或写失败不写文件并说明原因。注意回放端要求 MPDU 至少 16 字节，不足的帧会被静默丢弃，工具会警告并标出行号。</p>
+        </div></div>
+      </div>
+    </div>
 </section>
 
 <!-- ============ CONFIG ============ -->
@@ -1713,28 +1892,34 @@ hplc &amp; beacon</div>
       <h2 class="sec-title" style="margin-bottom:10px">获取 BPLC STA Monitor</h2>
       <p class="sec-sub" style="margin-bottom:0">
         Windows 提供 NSIS 安装包（per-user，免 UAC），
-        Linux 提供 x86_64 压缩包；另附符号包用于崩溃栈符号化。
+        Linux 提供 x86_64 压缩包与 AppImage；另附符号包用于崩溃栈符号化。
       </p>
 
       <!-- 动态版本徽标：先渲染兜底值，再由脚本替换，min-height 固定避免首屏跳动 -->
       <div class="ver-badge" id="verBadge" data-state="fallback">
         <span class="ver-dot" aria-hidden="true"></span>
-        <span class="ver-txt">最新版本 <strong id="verTag">v2.0.1</strong><span id="verDateWrap"> · 发布于 <span id="verDate">2026-10-30</span></span></span>
-        <a class="ver-link" id="verLink" href="https://github.com/aron566/HPLC_Wireshark/releases/tag/v2.0.1" target="_blank" rel="noopener">查看 Release →</a>
+        <span class="ver-txt">最新版本 <strong id="verTag">v2.2.4</strong><span id="verDateWrap"> · 发布于 <span id="verDate">2026-12-15</span></span></span>
+        <a class="ver-link" id="verLink" href="https://github.com/aron566/HPLC_Wireshark/releases/tag/v2.2.4" target="_blank" rel="noopener">查看 Release →</a>
       </div>
 
       <div class="dl-grid">
         <div class="dl-card">
           <div class="dl-os">Windows · x64</div>
           <div class="dl-name">安装包（推荐）</div>
-          <div class="dl-file js-win-file" id="dlWinFile">BPLC_STA_Monitor_Setup_v2.0.1.exe</div>
-          <a class="dl-link" id="dlWinLink" href="https://github.com/aron566/HPLC_Wireshark/releases/download/v2.0.1/BPLC_STA_Monitor_Setup_v2.0.1.exe" target="_blank" rel="noopener">下载 →</a>
+          <div class="dl-file js-win-file" id="dlWinFile">BPLC_STA_Monitor_Setup_v2.2.4.exe</div>
+          <a class="dl-link" id="dlWinLink" href="https://github.com/aron566/HPLC_Wireshark/releases/download/v2.2.4/BPLC_STA_Monitor_Setup_v2.2.4.exe" target="_blank" rel="noopener">下载 →</a>
         </div>
         <div class="dl-card">
           <div class="dl-os">Linux · x86_64</div>
           <div class="dl-name">便携压缩包</div>
-          <div class="dl-file js-lin-file" id="dlLinFile">BPLC_STA_Monitor_v2.0.1_linux_x86_64.tar.gz</div>
-          <a class="dl-link" id="dlLinLink" href="https://github.com/aron566/HPLC_Wireshark/releases/download/v2.0.1/BPLC_STA_Monitor_v2.0.1_linux_x86_64.tar.gz" target="_blank" rel="noopener">下载 →</a>
+          <div class="dl-file js-lin-file" id="dlLinFile">BPLC_STA_Monitor_v2.2.4_linux_x86_64.tar.gz</div>
+          <a class="dl-link" id="dlLinLink" href="https://github.com/aron566/HPLC_Wireshark/releases/download/v2.2.4/BPLC_STA_Monitor_v2.2.4_linux_x86_64.tar.gz" target="_blank" rel="noopener">下载 →</a>
+        </div>
+        <div class="dl-card">
+          <div class="dl-os">Linux · x86_64</div>
+          <div class="dl-name">AppImage（单文件）</div>
+          <div class="dl-file js-app-file" id="dlAppFile">BPLC_STA_Monitor_v2.2.4_linux_x86_64.AppImage</div>
+          <a class="dl-link" id="dlAppLink" href="https://github.com/aron566/HPLC_Wireshark/releases/download/v2.2.4/BPLC_STA_Monitor_v2.2.4_linux_x86_64.AppImage" target="_blank" rel="noopener">下载 →</a>
         </div>
         <div class="dl-card">
           <div class="dl-os">全部版本</div>
@@ -1761,7 +1946,6 @@ hplc &amp; beacon</div>
       <div class="foot-brand"><span class="brand-mark">B</span> BPLC STA Monitor</div>
       <p class="foot-txt">
         BPLC/HRF（HPLC）协议 STA 报文监控上位机 · Qt 6 / C++17。
-        本页内容依据官方使用说明书与公开资料整理。
       </p>
     </div>
     <div class="foot-links">
@@ -1888,6 +2072,8 @@ hplc &amp; beacon</div>
     var elDlWinLink = document.getElementById('dlWinLink');
     var elDlLinFile = document.getElementById('dlLinFile');
     var elDlLinLink = document.getElementById('dlLinLink');
+    var elDlAppFile = document.getElementById('dlAppFile');
+    var elDlAppLink = document.getElementById('dlAppLink');
     var elSilentCopy = document.getElementById('silentInstallCopy');
     var elPackageCopy = document.getElementById('packageCopy');
     if (!badge || !elTag) return;
@@ -1898,12 +2084,13 @@ hplc &amp; beacon</div>
     function pickFiles(d){
       var tag = d.tag_name || d.name || '';
       var ver = stripV(tag);
-      var win = null, lin = null;
+      var win = null, lin = null, app = null;
       var assets = d.assets || [];
       for (var i = 0; i < assets.length; i++){
         var name = assets[i].name || '';
         if (!win && /^BPLC_STA_Monitor_Setup_.*\.exe$/.test(name)) win = assets[i];
         if (!lin && /^BPLC_STA_Monitor_v.*_linux_x86_64\.tar\.gz$/.test(name) && name.indexOf('symbols') < 0) lin = assets[i];
+        if (!app && /^BPLC_STA_Monitor_v.*_linux_x86_64\.AppImage$/.test(name)) app = assets[i];
       }
       var base = 'https://github.com/' + REPO + '/releases/download/' + tag + '/';
       return {
@@ -1917,6 +2104,10 @@ hplc &amp; beacon</div>
         lin: {
           file: lin ? lin.name : ('BPLC_STA_Monitor_v' + ver + '_linux_x86_64.tar.gz'),
           url: lin ? (lin.browser_download_url || base + lin.name) : (base + 'BPLC_STA_Monitor_v' + ver + '_linux_x86_64.tar.gz')
+        },
+        app: {
+          file: app ? app.name : ('BPLC_STA_Monitor_v' + ver + '_linux_x86_64.AppImage'),
+          url: app ? (app.browser_download_url || base + app.name) : (base + 'BPLC_STA_Monitor_v' + ver + '_linux_x86_64.AppImage')
         }
       };
     }
@@ -1934,6 +2125,10 @@ hplc &amp; beacon</div>
       lin: {
         file: elDlLinFile ? elDlLinFile.textContent.trim() : '',
         url: elDlLinLink ? elDlLinLink.getAttribute('href') : ''
+      },
+      app: {
+        file: elDlAppFile ? elDlAppFile.textContent.trim() : '',
+        url: elDlAppLink ? elDlAppLink.getAttribute('href') : ''
       }
     };
 
@@ -1955,6 +2150,7 @@ hplc &amp; beacon</div>
       var ver = info.ver || stripV(info.tag);
       var win = info.win || FALLBACK.win;
       var lin = info.lin || FALLBACK.lin;
+      var app = info.app || FALLBACK.app;
       elTag.textContent = info.tag;
       if (info.date && elDate && elDateWrap){
         elDate.textContent = info.date;
@@ -1970,12 +2166,14 @@ hplc &amp; beacon</div>
         if (elSilentCopy) elSilentCopy.setAttribute('data-copy', win.file + ' /S');
       }
       if (lin.file) setTextAll('.js-lin-file', lin.file);
+      if (app.file) setTextAll('.js-app-file', app.file);
       if (ver){
         setTextAll('.js-ver', ver);
         if (elPackageCopy) elPackageCopy.setAttribute('data-copy', 'bash scripts/package.sh ' + ver);
       }
       if (elDlWinLink && win.url) elDlWinLink.setAttribute('href', win.url);
       if (elDlLinLink && lin.url) elDlLinLink.setAttribute('href', lin.url);
+      if (elDlAppLink && app.url) elDlAppLink.setAttribute('href', app.url);
       /* 只有真正取到远端数据才点亮状态点；回落时保持灰点，不谎报"已获取" */
       badge.setAttribute('data-state', state === 'fallback' ? 'fallback' : 'live');
     }

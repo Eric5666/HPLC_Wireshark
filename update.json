@@ -1,15 +1,15 @@
 {
   "updates": {
     "linux": {
-      "changelog": "国网应用层载荷解析与公共电表帧模块（645/698/Modbus/DLMS），南网 2021/2026 应用层 645/698 校验与原文回退<br/>盘块格式升 22、插件接口升 9，旧抓包块与旧插件不兼容，升级前请确认<br/>发版构建新增 Lua/tshark 闸门",
-      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.2.4/BPLC_STA_Monitor_v2.2.4_linux_x86_64.tar.gz",
-      "latest-version": "2.2.4",
+      "changelog": "MCP 配合 magpie 统一入口：资源库条目加专用密码请求头，agent 连上自动登录、独立句柄隔离，路由开关两种模式三家实测<br/>MCP 安全补强：防 DNS 重绑定主机与来源校验、改密码验旧且断会话、加盐慢哈希兼容旧哈希自动升级、连接与会话上限、未登录会话短超时<br/>MCP 透明落盘：索引与搜索文本驻内存、重数据分块压缩落临时文件，十万帧内存约 73MB；分析只读索引回到百毫秒内；Windows 停止优雅退出<br/>首次默认密码不变，弹框明示请及时修改；协议文档不随包，检索需自备目录",
+      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.3.1/BPLC_STA_Monitor_v2.3.1_linux_x86_64.tar.gz",
+      "latest-version": "2.3.1",
       "mandatory-update": false
     },
     "windows": {
-      "changelog": "国网应用层载荷解析与公共电表帧模块（645/698/Modbus/DLMS），南网 2021/2026 应用层 645/698 校验与原文回退<br/>盘块格式升 22、插件接口升 9，旧抓包块与旧插件不兼容，升级前请确认<br/>发版构建新增 Lua/tshark 闸门",
-      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.2.4/BPLC_STA_Monitor_Setup_v2.2.4.exe",
-      "latest-version": "2.2.4",
+      "changelog": "MCP 配合 magpie 统一入口：资源库条目加专用密码请求头，agent 连上自动登录、独立句柄隔离，路由开关两种模式三家实测<br/>MCP 安全补强：防 DNS 重绑定主机与来源校验、改密码验旧且断会话、加盐慢哈希兼容旧哈希自动升级、连接与会话上限、未登录会话短超时<br/>MCP 透明落盘：索引与搜索文本驻内存、重数据分块压缩落临时文件，十万帧内存约 73MB；分析只读索引回到百毫秒内；Windows 停止优雅退出<br/>首次默认密码不变，弹框明示请及时修改；协议文档不随包，检索需自备目录",
+      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.3.1/BPLC_STA_Monitor_Setup_v2.3.1.exe",
+      "latest-version": "2.3.1",
       "mandatory-update": false
     }
   }

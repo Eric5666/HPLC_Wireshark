@@ -29,7 +29,7 @@ void register_plugin_panel_i18n() {
     trl::register_en("拒绝", "Reject");
     trl::register_en("生成报表", "Generate report");
     trl::register_en("正在生成...", "Generating...");
-    trl::register_en("帧号", "Frame");
+    trl::register_en("帧号", "Frame #");
     trl::register_en("告警", "Alarm");
     trl::register_en("值", "Value");
     trl::register_en("等待插件数据...", "Waiting for plugin data...");

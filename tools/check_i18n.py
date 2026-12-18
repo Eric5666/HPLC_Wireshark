@@ -4,15 +4,17 @@
 用法:
     py -3 tools/check_i18n.py [--strict] [--list]
 
-三类问题:
+四类问题:
   ① 裸中文字符串: QString("中文") / QStringLiteral("中文") 未走 trl::L
      —— 英文界面会直接显示中文
      —— 排除「中英成对」结构(同一行或相邻行紧跟一个纯英文串)
      —— 排除示例插件目录 (src/plugin/examples/)
   ② 未配对键: trl::L("X") 的 X 不在任何 register_en 第一参数集合中
   ③ 死键: register_en("X", ...) 的 X 没有任何 trl::L("X") 使用
+  ④ 冲突键: 同一中文键登记了不同英文(register_en 后注册覆盖先注册,
+     显示名受注册顺序影响)
 
-退出码: --strict 且有 ①/②/③ 任一问题时返回 1，否则 0。
+退出码: --strict 且有 ①/②/③/④ 任一问题时返回 1，否则 0。
 """
 from __future__ import annotations
 
@@ -27,7 +29,7 @@ STR_LIT = re.compile(r'(?P<kind>QString|QStringLiteral)\s*\(\s*"(?P<s>(?:[^"\\]|
 REGISTER_EN = re.compile(
     r'register_en\s*\(\s*"(?P<zh>(?:[^"\\]|\\.)*)"\s*,\s*"(?P<en>(?:[^"\\]|\\.)*)"\s*\)'
 )
-TRL_L = re.compile(r'trl::L\s*\(\s*"(?P<zh>(?:[^"\\]|\\.)*)"')
+TRL_L = re.compile(r'trl::L(?:_en)?\s*\(\s*"(?P<zh>(?:[^"\\]|\\.)*)"')
 
 # 示例插件：中英混排是 demo 语义，不参与生产文案门禁
 EXCLUDE_DIRS = (
@@ -61,7 +63,7 @@ def collect(root: str):
 
 def is_wrapped_by_trl(txt: str, pos: int) -> bool:
     """该位置是否已被 trl::L( 包裹(前 16 字符内出现)"""
-    return 'trl::L(' in txt[max(0, pos - 16):pos]
+    return ('trl::L(' in txt[max(0, pos - 16):pos] or 'trl::L_en(' in txt[max(0, pos - 19):pos])
 
 
 def has_sibling_english(txt: str, start: int, end: int) -> bool:
@@ -98,15 +100,17 @@ def scan(root: str):
     files = collect(root)
 
     reg_keys = {}
+    reg_vals = {}
     for rel, txt in files.items():
         for m in REGISTER_EN.finditer(txt):
             reg_keys.setdefault(m.group('zh'), []).append(
                 (rel, txt[:m.start()].count('\n') + 1)
             )
+            reg_vals.setdefault(m.group('zh'), set()).add(m.group('en'))
 
     used_keys = set()
-    dynamic_files = set()   # 存在 trl::L(<非字面量>) 调用的文件 —— 其键可能被值表动态使用
-    dyn_l = re.compile(r'trl::L\s*\(\s*(?!")')
+    dynamic_files = set()   # 存在 trl::L/L_en(<非字面量>) 调用的文件 —— 其键可能被值表动态使用
+    dyn_l = re.compile(r'trl::L(?:_en)?\s*\(\s*(?!")')
     bare = []
     for rel, txt in files.items():
         for m in TRL_L.finditer(txt):
@@ -135,17 +139,18 @@ def scan(root: str):
     for k, v in reg_keys.items():
         if k in used_keys:
             continue
-        # 若注册点所在文件存在 trl::L(<非字面量>) 调用，则该键可能是值表被动态使用
+        # 若注册点所在文件存在 trl::L/L_en(<非字面量>) 调用，则该键可能是值表被动态使用
         if any(rel in dynamic_files for rel, _ in v):
             continue
         dead.append((k, v))
 
-    return bare, unpaired, dead, len(reg_keys)
+    conflicts = [(k, sorted(v), reg_keys[k]) for k, v in reg_vals.items() if len(v) > 1]
+    return bare, unpaired, dead, conflicts, len(reg_keys)
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description='i18n 配对与裸中文自查')
-    ap.add_argument('--strict', action='store_true', help='有裸中文、未配对键或死键时返回非 0')
+    ap.add_argument('--strict', action='store_true', help='有裸中文、未配对键、死键或冲突键时返回非 0')
     ap.add_argument('--list', action='store_true', help='列出全部明细')
     ap.add_argument('--root', default='src', help='源码根目录(默认 src)')
     args = ap.parse_args()
@@ -154,12 +159,13 @@ def main() -> int:
         print(f'错误: 目录不存在 {args.root}', file=sys.stderr)
         return 2
 
-    bare, unpaired, dead, nkeys = scan(args.root)
+    bare, unpaired, dead, conflicts, nkeys = scan(args.root)
 
     print(f'register_en 键: {nkeys}')
     print(f'  ① 裸中文未走 trl::L : {len(bare)}')
     print(f'  ② trl::L 未配对键   : {len(unpaired)}')
     print(f'  ③ register_en 死键  : {len(dead)}')
+    print(f'  ④ register_en 冲突键: {len(conflicts)}')
     print()
 
     if bare:
@@ -182,10 +188,17 @@ def main() -> int:
             print(f'  {k!r}  @ {where}')
         print()
 
-    if not bare and not unpaired and not dead:
+    if conflicts:
+        print('=== ④ register_en 冲突键(同键不同英文,后注册覆盖先注册) ===')
+        for k, vals, locs in sorted(conflicts):
+            where = ', '.join(f'{r}:{l}' for r, l in locs)
+            print(f'  {k!r} -> {vals}  @ {where}')
+        print()
+
+    if not bare and not unpaired and not dead and not conflicts:
         print('✅ 全部通过')
 
-    return 1 if (args.strict and (bare or unpaired or dead)) else 0
+    return 1 if (args.strict and (bare or unpaired or dead or conflicts)) else 0
 
 
 if __name__ == '__main__':

@@ -128,14 +128,14 @@ static int count_err(const QVector<MsduFieldNode>& nodes) {
 /// APP 头 4 节点中 PortNum 标红 ⇒ golden 首行「(APP PortNum) [ERR]」(Lua 同口径)
 static bool port_err(const MsduFieldNode& app) {
     for (int i = 0; i < 4 && i < app.children.size(); ++i)
-        if (app.children[i].name.startsWith(QStringLiteral("PortNum")) && app.children[i].severity >= 3) return true;
+        if (app.children[i].name.startsWith(QStringLiteral("Port Number")) && app.children[i].severity >= 3) return true;
     return false;
 }
 
 /// HDC2.0-only 异常判定(见文件头 ④):标红 / 「异常」内联 / 截断节点 / 回退 / CRC16 FAIL / 补 Payload
 static bool v2_anomaly(const QVector<MsduFieldNode>& nodes) {
     for (const MsduFieldNode& n : nodes) {
-        if (n.severity >= 3 || n.value.contains(QStringLiteral("(异常")) || n.name == QStringLiteral("(消息截断)")
+        if (n.severity >= 3 || n.value.contains(QStringLiteral("(异常")) || n.name == QStringLiteral("(Message truncated)")
             || is_fallback_name(n.name) || n.value.endsWith(QStringLiteral(" FAIL"))
             || is_payload_name(n.name))
             return true;
@@ -146,7 +146,7 @@ static bool v2_anomaly(const QVector<MsduFieldNode>& nodes) {
 /// APP 头 PacketID 节点值
 static QString packet_id_value(const MsduFieldNode& app) {
     for (int i = 0; i < 4 && i < app.children.size(); ++i)
-        if (app.children[i].name.startsWith(QStringLiteral("PacketID"))) return app.children[i].value;
+        if (app.children[i].name.startsWith(QStringLiteral("Packet ID"))) return app.children[i].value;
     return QString();
 }
 
@@ -241,8 +241,8 @@ int main(int argc, char** argv) {
             check(v.tag + QStringLiteral(" 按 2.0 解析(无回退/标红/异常/截断/补 Payload)"),
                   !body.isEmpty() && nerr == 0 && !v2_anomaly(body));
             check(v.tag + QStringLiteral(" 首节点为协议版本号或上行报文格式"),
-                  !body.isEmpty() && (body[0].name == QStringLiteral("协议版本号 [6b]")
-                                      || body[0].name == QStringLiteral("上行报文格式")));
+                  !body.isEmpty() && (body[0].name == QStringLiteral("Protocol Version [6b]")
+                                      || body[0].name == QStringLiteral("Uplink Format")));
         } else if (v.tag.startsWith(QStringLiteral("v2bad:"))) {
             v2bad_ids.insert(bid);
             // 端口号标红(APP 头 PortNum)也算异常,与 Lua v2_anomaly(nodes, nerr) 同口径
@@ -252,8 +252,8 @@ int main(int argc, char** argv) {
             check(v.tag + QStringLiteral(" 按规约解析(无回退)"), !body.isEmpty() && !fallback);
             check(v.tag + QStringLiteral(" 无标红节点"), nerr == 0);
             check(v.tag + QStringLiteral(" 首节点为协议版本号或协议类型"),
-                  !body.isEmpty() && (body[0].name == QStringLiteral("协议版本号 [6b]")
-                                      || body[0].name == QStringLiteral("协议类型 [8b]")));
+                  !body.isEmpty() && (body[0].name == QStringLiteral("Protocol Version [6b]")
+                                      || body[0].name == QStringLiteral("Protocol Type [8b]")));
         } else if (v.tag.startsWith(QStringLiteral("bad:"))) {
             check(v.tag + QStringLiteral(" 不整体回退(局部 hex)"), !body.isEmpty() && !fallback);
             check(v.tag + QStringLiteral(" 至少一个标红节点"), nerr > 0);
