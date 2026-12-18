@@ -768,10 +768,13 @@ def main():
             except urllib.error.HTTPError as e:
                 return e.code, e.headers
 
-        # A wrong attempt must not burn the real ticket
-        status, _ = ticket_get("wrong-ticket")
-        check("wrong ticket rejected without invalidating real ticket",
-              status == 401, f"status={status}")
+        # A wrong attempt must not burn the real ticket; the browser is
+        # redirected to the plain login page instead of a JSON error
+        status, headers = ticket_get("wrong-ticket")
+        check("wrong ticket redirects to login without invalidating real ticket",
+              status == 302 and headers.get("Location") == "/admin"
+              and "hplc_admin=" not in headers.get("Set-Cookie", ""),
+              f"status={status} location={headers.get('Location')}")
         status, headers = ticket_get("ticket-abc-123")
         set_cookie = headers.get("Set-Cookie", "")
         check("admin ticket exchange redirects with cookie",
@@ -780,8 +783,11 @@ def main():
         adm.cookie = set_cookie.split(";")[0]
         status, _ = adm.api("GET", "/admin/api/state")
         check("ticket cookie grants admin state", status == 200)
-        status, _ = ticket_get("ticket-abc-123")
-        check("admin ticket is single-use", status == 401, f"status={status}")
+        status, headers = ticket_get("ticket-abc-123")
+        check("admin ticket is single-use",
+              status == 302 and headers.get("Location") == "/admin"
+              and "hplc_admin=" not in headers.get("Set-Cookie", ""),
+              f"status={status} location={headers.get('Location')}")
     finally:
         proc.terminate()
         proc.wait(timeout=10)

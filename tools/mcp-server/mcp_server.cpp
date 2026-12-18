@@ -3157,7 +3157,12 @@ void McpServer::handle_admin(Connection& conn, const QString& method,
             note_login_failure(fail, now_ms);
             qWarning().noquote()
                 << QStringLiteral("[mcp] admin ticket rejected ip=%1").arg(peer_ip);
-            send_error(401, QStringLiteral("invalid or expired ticket"));
+            // 浏览器直达场景(票据已消费/过期/刷新旧链接):跳回登录页
+            // 输管理密码,而不是把 JSON 错误甩给用户;限流与审计不变
+            send_response(socket, 302, QByteArray(), QString(), close_after,
+                          QString(),
+                          {{QStringLiteral("Location"),
+                            QStringLiteral("/admin")}});
             return;
         }
         m_cfg.admin_ticket.clear();   // 成功才消费
