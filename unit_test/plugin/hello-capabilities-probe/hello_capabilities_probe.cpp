@@ -13,7 +13,9 @@
 ///          - a5-parser:声明三位能力 → 注册,归属 = "a5-parser",HelloAck 回 id;
 ///          - a5-panel:不声明能力(js_topo 情形) → ready 但不注册,HelloAck 回空;
 ///          - a5-legacy:清单声明 has_parser 但 fake host 只发 4 字段 Hello(旧版
-///            host) → 能力位按 0 对待,ready 但不注册,HelloAck 回空。
+///            host) → 能力位按 0 对待,ready 但不注册,HelloAck 回空;
+///          - 重复 Hello(改名 + 能力位清零)被忽略:能力位/归属/
+///            HelloAck 注册 id 全部不变,Ext 条目不孤儿。
 ///          旧代码跑本探针:三者都注册且归属 = protocol_id,面板/旧版断言 FAIL;
 ///          且 HelloAck 无第 3 字段,helloack.txt 断言 FAIL。
 ///          预期输出 `RESULT: ALL PASS (0 failures)`,exit 0。
@@ -70,6 +72,11 @@ bool spin_until(Pred&& pred, int timeout_ms) {
 bool write_file(const QString& path, const QByteArray& data) {
     QFile f(path);
     return f.open(QIODevice::WriteOnly | QIODevice::Truncate) && f.write(data) == data.size();
+}
+
+bool append_file(const QString& path, const QByteArray& data) {
+    QFile f(path);
+    return f.open(QIODevice::WriteOnly | QIODevice::Append) && f.write(data) == data.size();
 }
 
 QString read_file(const QString& path) {
@@ -129,12 +136,30 @@ int fake_host_main(int argc, char** argv) {
                 if (!ds.atEnd()) ds >> reg_id;
                 // 主程序侧断言用:注册 id 落盘(空 = 未注册)
                 write_file(dir + QStringLiteral("/helloack.txt"), reg_id.toUtf8());
+                append_file(dir + QStringLiteral("/acks.txt"),
+                            QByteArrayLiteral("ack\n"));
             } else if (mt == plugin_ipc::MsgType::Shutdown) {
                 app.quit();
             }
             // 其余帧直接丢弃
         }
     });
+    // rehello.txt 触发第二次 Hello(改名 + 能力位清零):manager 应
+    // 忽略,不重写能力位/注册 id(M3)
+    QTimer poll;
+    QObject::connect(&poll, &QTimer::timeout, [&]() {
+        const QString trig = dir + QStringLiteral("/rehello.txt");
+        if (!QFile::exists(trig)) return;
+        QFile::remove(trig);
+        QByteArray hello;
+        QDataStream o(&hello, QIODevice::WriteOnly);
+        o.setVersion(plugin_ipc::kStreamVersion);
+        o << plugin_ipc::kApiVersion << QStringLiteral("renamed")
+          << m.value(QStringLiteral("protocol_id")).toString()
+          << plugin_ipc::kWireFormatVersion << quint32(0);
+        send(plugin_ipc::MsgType::Hello, hello);
+    });
+    poll.start(50);
     s.connectToServer(a.at(si + 1));
     if (!s.waitForConnected(10000)) return 2;
     QByteArray hello;
@@ -251,6 +276,29 @@ int main(int argc, char** argv) {
           protocol_owner_plugin_id(QStringLiteral("A5_LEGACY")).isEmpty());
     check("legacy: HelloAck returned empty registration id",
           read_file(legacy_dir + QStringLiteral("/helloack.txt")).isEmpty());
+
+    // --- 重复 Hello:状态不被重写,Ext 条目完整 ---
+    write_file(parser_dir + QStringLiteral("/rehello.txt"),
+               QByteArrayLiteral("go"));
+    check("duplicate Hello answered with second HelloAck",
+          spin_until(
+              [&] {
+                  return read_file(parser_dir + QStringLiteral("/acks.txt"))
+                             .count(QStringLiteral("ack")) >= 2;
+              },
+              10000));
+    check("duplicate Hello: capabilities unchanged (all three bits)",
+          pm.plugin_capabilities(QStringLiteral("A5_PARSER")) == kAllCaps);
+    check("duplicate Hello: owner unchanged, entry intact",
+          protocol_owner_plugin_id(QStringLiteral("A5_PARSER")) ==
+                  QStringLiteral("a5-parser") &&
+              find_protocol_for_owner(QStringLiteral("A5_PARSER"),
+                                      QStringLiteral("a5-parser")) != nullptr);
+    check("duplicate Hello: HelloAck still returns registration id",
+          read_file(parser_dir + QStringLiteral("/helloack.txt")) ==
+              QStringLiteral("a5-parser"));
+    check("duplicate Hello: plugin still ready",
+          pm.is_plugin_protocol(QStringLiteral("A5_PARSER")));
 
     pm.stop_all();
     QTimer::singleShot(0, &app, &QCoreApplication::quit);

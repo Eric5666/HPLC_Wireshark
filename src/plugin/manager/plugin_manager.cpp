@@ -595,6 +595,21 @@ void PluginManager::handle_message(const QString& plugin_id,
         // (仍可 ready,但不注册外置解析器)。只信线上的值,不信清单。
         quint32 caps = 0;
         if (!ds.atEnd()) ds >> caps;
+        if (rt->ready.load()) {
+            // 重复 Hello:已就绪运行时再握手一律忽略,不重写能力位/
+            // 注册 id(旧行为可去掉 has_parser 让 Ext 条目成孤儿:
+            // registration_id 被覆写为空后按空归属注销被拒;worker
+            // 线程读 registration_id 也与 GUI 重写竞态)。回 HelloAck
+            // 带现有注册 id,状态原样保留。
+            qWarning() << "PluginManager: ignoring duplicate Hello from"
+                       << plugin_id;
+            QByteArray p;
+            QDataStream o(&p, QIODevice::WriteOnly);
+            o.setVersion(plugin_ipc::kStreamVersion);
+            o << true << QString() << rt->registration_id;
+            post_message(rt, static_cast<quint8>(plugin_ipc::MsgType::HelloAck), p);
+            break;
+        }
         QString reason;
         if (api_ver != plugin_ipc::kApiVersion || proto != rt->manifest.protocol_id)
             reason = QStringLiteral("api_version/protocol mismatch");
@@ -609,7 +624,9 @@ void PluginManager::handle_message(const QString& plugin_id,
             rt->last_pong_ms = steady_ms();
             rt->first_unanswered_ping_ms = 0;
             touch_activity(rt);   // 刚握手算活动:新插件前 idle_ms 内仍按活动间隔 Ping
-            rt->ready = true;
+            // 写序:capabilities/registration_id 先写,ready 最后置真
+            // (feed/解析路径以 ready 原子为门读这两项,见 broadcast
+            // 注释;旧序 ready 在前与注释相反)。
             rt->capabilities = caps;
             // 注册到协议注册表(协议 id → 代理;显示名取自 plugin.json,供界面协议列表)
             // 门控:has_parser 能力位才注册;未声明能力的老插件/面板插件不再进
@@ -634,6 +651,7 @@ void PluginManager::handle_message(const QString& plugin_id,
                 }
             }
             rt->registration_id = reg_id;
+            rt->ready = true;
             m_not_loaded.remove(plugin_id);  // 已重新加载:插件列表徽标随之清除
             emit plugin_status_changed(plugin_id, QStringLiteral("ready"));
         } else if (!ok) {
