@@ -687,15 +687,6 @@ inline QByteArray encode_block(const QVector<PacketEntry>& entries) {
                                           ? make_search_text(e)
                                           : e.search_text));
     }
-    // 字符串池段
-    QByteArray pool_raw;
-    {
-        QDataStream s(&pool_raw, QIODevice::WriteOnly);
-        s << quint32(pool.list.size());
-        for (const QString& str : pool.list) s << str;
-    }
-    bool pool_zipped = false;
-    const QByteArray pool_blob = detail::compress_or_raw(pool_raw, pool_zipped);
     // 本地名字/集合表(v23):只收本块引用的集合,本地编号 -> 打开时
     // intern 到全局表映射;未索引条目在此补算(旧构造路径)
     QVector<quint16> entry_set(entries.size(), name_index::kUnindexed);
@@ -732,14 +723,22 @@ inline QByteArray encode_block(const QVector<PacketEntry>& entries) {
     QByteArray nameset_raw;
     {
         QDataStream s(&nameset_raw, QIODevice::WriteOnly);
-        s << quint32(local_names.size());
-        for (const QString& nm : local_names) s << nm;
+        // 名字本体进 StrPool(与字段名共池去重),本段只存池索引
         s << quint32(local_sets.size());
         for (const QVector<QString>& names : local_sets) {
             s << quint16(names.size());
-            for (const QString& nm : names) s << local_name_idx.value(nm);
+            for (const QString& nm : names) s << pool.intern(nm);
         }
     }
+    // 字符串池段
+    QByteArray pool_raw;
+    {
+        QDataStream s(&pool_raw, QIODevice::WriteOnly);
+        s << quint32(pool.list.size());
+        for (const QString& str : pool.list) s << str;
+    }
+    bool pool_zipped = false;
+    const QByteArray pool_blob = detail::compress_or_raw(pool_raw, pool_zipped);
     // 轻量索引段(帧型/TEI/search_text 索引/name_set,筛选专用,不解码正文)
     QByteArray index_raw;
     {
@@ -856,9 +855,11 @@ public:
         quint8 pool_zipped = 0;
         QByteArray pool_blob, index_raw, orig_raw, nameset_raw;
         s >> magic >> ver >> count >> pool_zipped >> pool_blob >> index_raw
-          >> orig_raw >> nameset_raw;
+          >> orig_raw;
+        if (ver >= 23) s >> nameset_raw;  // v22 无名字表段,name_set 未索引
         if (s.status() != QDataStream::Ok || magic != block_magic()
-            || ver != block_version() || count == 0 || count > 100000)
+            || (ver != block_version() && ver != 22)
+            || count == 0 || count > 100000)
             return false;
         const QByteArray pool_raw = pool_zipped ? qUncompress(pool_blob)
                                                 : pool_blob;
@@ -879,16 +880,17 @@ public:
                 m_table.append(str);
             }
         }
-        if (qint64(index_raw.size())
-                != qint64(count) * qint64(sizeof(WireIndexEntry)))
-            return false;   // 索引段字节数必须恰为 count 条定长条目
+        const qint64 index_entry_bytes = (ver >= 23)
+            ? qint64(sizeof(WireIndexEntry)) : 9;  // v22 索引条目 9B
+        if (qint64(index_raw.size()) != qint64(count) * index_entry_bytes)
+            return false;
         {
             QDataStream is(index_raw);
             m_index.reserve(int(count));
             for (quint32 i = 0; i < count; ++i) {
                 IndexEntry ix;
-                is >> ix.frame_type >> ix.src_tei >> ix.dst_tei >> ix.search_idx
-                   >> ix.name_set;
+                is >> ix.frame_type >> ix.src_tei >> ix.dst_tei >> ix.search_idx;
+                if (ver >= 23) is >> ix.name_set;
                 if (is.status() != QDataStream::Ok) return false;
                 if (ix.search_idx >= quint32(m_table.size())) return false;
                 m_index.append(ix);
@@ -937,20 +939,9 @@ public:
             }
             if (!os.atEnd()) return false;
         }
-        {
+        if (ver >= 23) {
             // 本地名字/集合表(v23):intern 到全局表,索引本地编号映射全局
             QDataStream ns(nameset_raw);
-            quint32 n_names = 0;
-            ns >> n_names;
-            if (ns.status() != QDataStream::Ok || n_names > 4096) return false;
-            QVector<QString> local_names;
-            local_names.reserve(int(n_names));
-            for (quint32 i = 0; i < n_names; ++i) {
-                QString nm;
-                ns >> nm;
-                if (ns.status() != QDataStream::Ok) return false;
-                local_names.append(nm);
-            }
             quint32 n_sets = 0;
             ns >> n_sets;
             if (ns.status() != QDataStream::Ok || n_sets > 65534) return false;
@@ -965,9 +956,10 @@ public:
                 for (quint16 j = 0; j < cnt; ++j) {
                     quint32 ni = 0;
                     ns >> ni;
-                    if (ns.status() != QDataStream::Ok || ni >= n_names)
+                    if (ns.status() != QDataStream::Ok
+                        || ni >= quint32(m_table.size()))
                         return false;
-                    names.append(local_names[int(ni)]);
+                    names.append(m_table[int(ni)]);
                 }
                 local_to_global.append(name_index::intern_set_by_names(names));
             }
