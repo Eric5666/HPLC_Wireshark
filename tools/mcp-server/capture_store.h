@@ -82,6 +82,7 @@ struct FrameIndex {
     quint64 msdu_fingerprint_hash = 0;
     QString summary;                ///< 帧行摘要(拒收行=原因)
     QString search_text;            ///< 显示过滤子串匹配文本
+    quint16 name_set = 0xFFFF;     ///< 名字集合编号(name_index.h;0xFFFF=未索引)
 };
 
 /// @brief 一份已解析抓包(共享只读;落盘模式下重数据在溢出文件)

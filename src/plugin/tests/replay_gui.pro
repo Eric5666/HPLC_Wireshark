@@ -9,6 +9,7 @@ INCLUDEPATH += $$PWD/.. $$PWD/../../common $$PWD/../../protocol $$PWD/../plugin_
 SOURCES += replay_gui_main.cpp \
     replay_gui.cpp \
     ../../common/i18n.cpp \
+    ../../common/name_index.cpp \
     ../host/js_backend.cpp \
     ../host/lua_backend.cpp \
     ../host/native_backend.cpp \

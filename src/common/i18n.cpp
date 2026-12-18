@@ -127,6 +127,12 @@ QString L_en(const char* zh) {
     return (it != d.map.constEnd()) ? it.value() : k;
 }
 
+QHash<QString, QString> zh_en_snapshot() {
+    Dict& d = dict();
+    QReadLocker rl(&d.lock);
+    return d.map;
+}
+
 QString L(const char* zh) {
     if (!g_en.load(std::memory_order_relaxed) || !zh) return QString::fromUtf8(zh);
     const QString k = QString::fromUtf8(zh);

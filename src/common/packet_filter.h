@@ -10,6 +10,7 @@
 #define BPLC_COMMON_PACKET_FILTER_H
 
 #include "bplcframe.h"
+#include "name_index.h"
 #include <QHash>
 #include <QString>
 #include <QStringList>
@@ -22,6 +23,9 @@ struct PacketFilterCond {
     QString term;          ///< 子串条件(已 trim+小写;tei<0 且 type_byte==-1 时用)
     int     type_byte = -1;///< >=0 帧型关键词的帧型字节;-1 子串;-2 永假(空词/TEI 溢出)
     int     tei = -1;      ///< >=0:sta-<数字> 的 TEI 等值谓词(比 src/dst TEI,不走子串)
+    bool    name_only = false;  ///< f:/msg: 前缀:只看名字集合命中,不走子串
+    QVector<char> name_hit;     ///< 命中 name_id 位集(预处理扫词表;空=无名字命中)
+    QVector<char> set_hit;      ///< hit[set_id] 表(预处理算定;新集合补算走 name_hit)
 };
 
 /// @brief 预处理后的过滤表达式:'|' 分组、组内 '&' 合取
@@ -135,6 +139,17 @@ inline PacketPreparedFilter prepare_filter(
                 const qlonglong v = t.mid(4).toLongLong(&ok);
                 if (ok && v <= UINT16_MAX) cond.tei = int(v);
                 else                       cond.type_byte = -2;
+            } else if (t.startsWith(QLatin1String("f:"))
+                       || t.startsWith(QLatin1String("msg:"))) {
+                // 名字条件:只看 hit[set_id](字段/消息名存在性)
+                cond.name_only = true;
+                cond.term = t.mid(t.indexOf(QLatin1Char(':')) + 1);
+                if (cond.term.isEmpty()) {
+                    cond.type_byte = -2;
+                } else {
+                    cond.name_hit = name_index::match_name_ids(cond.term);
+                    cond.set_hit = name_index::hit_table(cond.name_hit);
+                }
             } else {
                 // MAC 模式 → 映射表反查 TEI(前缀/中间/后缀任一偏移命中),
                 // 隐式展开为多 TEI 的或(DNF 扇出);不成 MAC 则走子串
@@ -159,6 +174,10 @@ inline PacketPreparedFilter prepare_filter(
                 }
                 cond.type_byte = -1;
                 cond.term = t;
+                // 普通词同条件内取或:子串或名字命中(词表零命中时
+                // set_hit 全零,开销等于现状)
+                cond.name_hit = name_index::match_name_ids(t);
+                cond.set_hit = name_index::hit_table(cond.name_hit);
             }
             for (auto& p : partials) p.append(cond);
         }
@@ -175,7 +194,8 @@ inline bool prepared_match(const PacketPreparedFilter& pf, quint8 frame_type,
                     int msdu_src_tei, int msdu_dst_tei,
                     const QVector<quint16>& orig_src_teis,
                     const QVector<quint16>& orig_dst_teis,
-                    const QString& haystack) {
+                    const QString& haystack,
+                    quint16 name_set_id = name_index::kUnindexed) {
     if (pf.empty) return true;
     // sta- 条件纯 TEI 比对,不扫 search_text:命中集 = hop 源/目的
     // TEI ∪ (msdu 帧级 TEI>0 时取其值,否则取 orig 两列 TEI),与
@@ -195,10 +215,19 @@ inline bool prepared_match(const PacketPreparedFilter& pf, quint8 frame_type,
     for (const auto& conds : pf.groups) {
         bool all = true;
         for (const PacketFilterCond& c : conds) {
+            auto name_hit = [&]() {
+                if (name_set_id == name_index::kUnindexed) return false;
+                if (name_set_id < c.set_hit.size())
+                    return c.set_hit[name_set_id] != 0;
+                // 预处理后新出现的集合:补算这一个,不重算已有
+                return name_index::set_hits(c.name_hit, name_set_id);
+            };
             const bool hit = (c.tei >= 0) ? has_tei(c.tei)
                            : (c.type_byte >= 0) ? (frame_type == c.type_byte)
-                           : (c.type_byte == -1) ? haystack.contains(c.term)
-                                                 : false;
+                           : c.name_only ? name_hit()
+                           : (c.type_byte == -1)
+                                 ? (haystack.contains(c.term) || name_hit())
+                                 : false;
             if (!hit) { all = false; break; }
         }
         if (all) return true;

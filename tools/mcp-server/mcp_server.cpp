@@ -1859,7 +1859,7 @@ QJsonObject McpServer::tool_query_frames(const McpSession& session,
         if (!packet_filter::prepared_match(
                 prepared, ix.frame_type, ix.src_tei, ix.dst_tei,
                 ix.msdu_src_tei, ix.msdu_dst_tei, o_src, o_dst,
-                ix.search_text))
+                ix.search_text, ix.name_set))
             continue;
         if (matched >= offset && rows.size() < limit)
             rows.append(frame_row_json(ix, i + 1));
