@@ -20,6 +20,7 @@
 #include "plugin_panels.h"
 #include "plugin_manager.h"
 #include "plugin_ipc.h"   // A-2:provides_windows 能力位
+#include "protocolfactory.h"  // decode_protocol_selection:选中协议 id 判定
 #include "market_dialog.h"
 #include "plugin_market.h"
 #include "QsLog.h"
@@ -128,7 +129,7 @@ MainWindow::MainWindow(QWidget* parent)
             this,      &MainWindow::on_parsed);
     setup_plugin_ui();       // 插件引擎 + 功能面板 dock + 插件菜单
     apply_external_parser_ui();  // A-2:启动时按生效解析器定宿主视图显隐(插件
-                                 // 尚未加载时分发器回退内置,不隐藏;插件 ready
+                                 // 尚未加载时分发器无解析器,不隐藏;插件 ready
                                  // 后经 on_plugin_status_changed 重建再判定)
     // 条目构建(GUI 侧):每帧提交拓扑输入 + 喂插件
     m_entry_builder.set_topo_controller(m_topo_controller);
@@ -493,6 +494,25 @@ void MainWindow::wire_signals() {
             });
 }
 
+/// @brief 开始采集前守卫:选中外置协议但插件不可用时拒绝开始
+/// @details 覆盖两条路径:分发器构建时已标记 unavailable(条目注销/
+///          未就绪),以及分发器仍握着崩溃前代理(插件已死但未重建)。
+///          不顶替同 id 内置或其他协议,状态栏点名提示,等用户在
+///          下拉框重新选择(用户 2026-12-19 定)。
+bool MainWindow::external_selection_unavailable() {
+    const ProtocolSelection sel =
+        decode_protocol_selection(appcfg::protocol());
+    if (sel.owner_plugin_id.isEmpty()) return false;
+    if (m_capture->external_unavailable_protocol_id().isEmpty() &&
+        PluginManager::instance().is_plugin_protocol(sel.protocol_id))
+        return false;
+    m_status_left->setText(
+        trl::L("所选外置解析器插件 %1 不可用,未开始采集,请重新选择协议")
+            .arg(PluginManager::instance().plugin_display_name(
+                sel.protocol_id)));
+    return true;
+}
+
 void MainWindow::on_start() {
     ReaderConfig init = CaptureController::load_config();
     const QString old_proto = appcfg::protocol();
@@ -510,6 +530,7 @@ void MainWindow::on_start() {
     if (appcfg::protocol() != old_proto && confirm_protocol_rebuild())
         rebuild_dispatcher();
 
+    if (external_selection_unavailable()) return;
     m_entry_builder.restart_delta_chain();
     m_capture->start(cfg);
     m_status_left->setText(QString("Running: %1")
@@ -634,27 +655,64 @@ void MainWindow::apply_external_parser_ui() {
         PluginManager::instance().notify_parser_activated(pid, owner, true);
 }
 
-/// @brief 插件状态变化 → 分发器热回退(A-8):注销立即重建回退内置解析器,
-///        注册到达仅空闲时切换(采集中不打断在途 MSDU 重组)。
-/// @details PluginManager 在握手成功后发 "ready"(已按归属注册外置解析器),
-///          在禁用/超时/协议错误时发 "disabled: ..."/"timeout-disabled"/
-///          "protocol-error-disabled"(发之前已按归属注销外置条目)。注销后
-///          若不重建,分发器继续握着已死代理逐帧拒收,直到用户手动重启采集。
-///          重建即 reset_dispatcher():丢弃积压帧 + 按当前注册表重建解析器
-///          (注销后按归属查找回退内置;注册到达后按(协议 id + 归属)取外置解析器)
-///          + 插件引擎状态清零;在途 MSDU 重组丢失是已知代价(不对称时序:
-///          注销立即重建、注册到达只在空闲时切换)。
+/// @brief 插件状态变化:只对当前生效的外置解析器动作(H1 + 用户 2026-12-19 定)
+/// @details 信号 plugin_id 是 manifest.protocol_id(运行时键),不是注册
+///          id;生效判定比 m_capture->external_protocol_id(),不比
+///          m_external_owner_id(注册 id,且仅 provides_windows 时置位)。
+///          - 无关插件(面板/二次分析/未选中的解析器)任何状态变化都不动
+///            分发器:旧行为无差别 reset_dispatcher() 会清掉内置采集积压
+///            帧、在途 MSDU 重组与插件引擎状态。
+///          - ready:仅当选中的就是它且空闲时重建切换(采集中不打断)。
+///          - 生效插件崩溃/断连/心跳或解析超时:停止采集、状态栏点名
+///            提示,不自动切内置、不自动重启,等用户重新选择协议再启动;
+///            其 Ext 条目已由 manager 按归属注销(下拉框移除),插件列表
+///            显示未加载。宿主五视图随之恢复(插件窗口已随进程消失)。
+///          - 协议错误/用户主动禁用/重启请求:不在用户定的停采集触发
+///            列表内,维持旧行为重建回退内置(与崩溃路径不对称,已知)。
 void MainWindow::on_plugin_status_changed(const QString& plugin_id, const QString& status) {
-    Q_UNUSED(plugin_id);
     if (status == QLatin1String("ready")) {
-        // 注册到达:仅空闲时切换;采集中分发器持有旧解析器实例直至重建,
-        // 下次开始/协议切换/导入重建时自然取到新插件解析器
-        if (!m_capture->is_running())
+        const ProtocolSelection sel =
+            decode_protocol_selection(appcfg::protocol());
+        if (!sel.owner_plugin_id.isEmpty() &&
+            sel.protocol_id == plugin_id && !m_capture->is_running())
             reset_dispatcher();
         return;
     }
-    // 注销(禁用/超时/协议错误):立即重建回退内置
-    reset_dispatcher();
+    if (plugin_id != m_capture->external_protocol_id())
+        return;  // 无关插件:不重建、不停采集、不清状态
+    const bool crash_or_timeout =
+        status == QLatin1String("timeout-disabled") ||
+        status == QLatin1String("disabled: host disconnected") ||
+        status == QLatin1String("disabled: host process exited unexpectedly") ||
+        status == QLatin1String("disabled: host process error") ||
+        status == QLatin1String("disabled: heartbeat timeout");
+    if (!crash_or_timeout) {
+        // 协议错误/主动禁用:旧行为重建回退内置(见上不对称说明)
+        reset_dispatcher();
+        return;
+    }
+    m_capture->stop();
+    // 恢复宿主五视图:分发器仍握着已死代理,apply_external_parser_ui
+    // 按生效判定会继续隐藏,故在此直接恢复并清激活记录;通知关窗发给
+    // 已死插件无意义(notify 本就会因未就绪返回 false),不发。
+    if (m_external_ui_active) {
+        if (m_table_packets) m_table_packets->setVisible(true);
+        if (m_splitter_bottom) m_splitter_bottom->setVisible(true);
+        if (m_edt_goto) m_edt_goto->setVisible(true);
+        if (m_btn_goto) m_btn_goto->setVisible(true);
+        if (m_edt_filter) m_edt_filter->setVisible(true);
+        if (m_btn_apply_filter) m_btn_apply_filter->setVisible(true);
+        m_external_ui_active = false;
+        m_external_protocol_id.clear();
+        m_external_owner_id.clear();
+    }
+    const QString name =
+        PluginManager::instance().plugin_display_name(plugin_id);
+    m_status_left->setText(
+        (status == QLatin1String("timeout-disabled") ||
+         status == QLatin1String("disabled: heartbeat timeout"))
+            ? trl::L("外置解析器插件 %1 已超时,采集已停止,请重新选择协议").arg(name)
+            : trl::L("外置解析器插件 %1 已崩溃,采集已停止,请重新选择协议").arg(name));
 }
 
 /// @brief 协议切换立即生效:停止当前采集/回放 → 清空 → 用新协议重建解析器
@@ -714,6 +772,7 @@ void MainWindow::start_file_import(const QString& path) {
     m_capture->stop();     // 停止旧采集/回放(abort 打断同步回放循环)
     on_clear();            // 清空列表/协议树/hex/统计
     reset_dispatcher();    // 重建解析器:丢弃旧回放积压帧 + 重置 MSDU 重组/统计
+    if (external_selection_unavailable()) return;
     m_capture->start(cfg);
     m_status_left->setText(QStringLiteral("Running: %1").arg(path));
 }
@@ -1116,6 +1175,12 @@ struct I18nRegMainWindow {
         trl::register_en("正在检查更新…", "Checking for updates…");
         trl::register_en("检查更新完成:暂无可更新版本(若网络不可达请检查连接)", "Update check complete: no new version available (check your connection if the network is unreachable)");
         trl::register_en("[状态] ", "[Status] ");
+        trl::register_en("外置解析器插件 %1 已崩溃,采集已停止,请重新选择协议",
+                         "External parser plugin %1 crashed; capture stopped, please re-select a protocol");
+        trl::register_en("外置解析器插件 %1 已超时,采集已停止,请重新选择协议",
+                         "External parser plugin %1 timed out; capture stopped, please re-select a protocol");
+        trl::register_en("所选外置解析器插件 %1 不可用,未开始采集,请重新选择协议",
+                         "Selected external parser plugin %1 is unavailable; capture not started, please re-select a protocol");
     }
 };
 const I18nRegMainWindow g_i18n_reg_mainwindow;
@@ -1129,9 +1194,9 @@ void MainWindow::setup_plugin_ui() {
     m_plugin_engine = new LocalPluginEngine(this);
     connect(m_plugin_engine, &LocalPluginEngine::plugin_loaded,
             this, &MainWindow::on_plugin_loaded, Qt::QueuedConnection);
-    // A-8:监听解析器插件状态变化(PluginManager 的 host 宿主):注销立即重建
-    // 分发器回退内置,注册到达仅空闲时切换(见 on_plugin_status_changed)。
-    // 信号也可能来自 IPC/超时线程,排队到 GUI 线程执行重建。
+    // 监听解析器插件状态变化(PluginManager 的 host 宿主):无关插件不动,
+    // 生效插件崩溃/超时停采集,注册到达仅空闲时切换(见
+    // on_plugin_status_changed)。信号排队到 GUI 线程执行。
     connect(&PluginManager::instance(), &PluginManager::plugin_status_changed,
             this, &MainWindow::on_plugin_status_changed, Qt::QueuedConnection);
 

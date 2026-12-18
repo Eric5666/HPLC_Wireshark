@@ -1,7 +1,6 @@
 /// @file plugin_parser_proxy.cpp
 #include "plugin_parser_proxy.h"
 #include "plugin_manager.h"
-#include "protocolfactory.h"
 
 PluginParserProxy::PluginParserProxy(const QString& protocol_id)
     : m_protocol_id(protocol_id) {}
@@ -14,23 +13,14 @@ ProtocolVariant PluginParserProxy::variant() const {
 
 ParseResult PluginParserProxy::parse(const BplcFrame& in, MsduState& msdu,
                                      const ParseFilter& f) {
-    // A2(移植 parser 分支):逐帧懒回退。插件协议当前不可用(未注册/已超时停用/
-    // 已注销)时,不直接拒收,改为懒取内置回退解析器逐帧解析;回退实例首次
-    // 需要时创建并缓存,复用同一实例。回退只取内置层(make_builtin_parser_by_id),
-    // 永不取他方 Ext 条目:采集中不切换,且插件在检查与查找之间重注册的竞态
-    // 下也不会误取新插件实例。无内置可取(如纯插件新 id)时拒收并点明原因。
-    // 注意:本分支不走 parse_via_plugin,故不触 A3 的超时注销;插件恢复后
-    // 下次 parse 重新走插件(本代理不缓存"插件不可用"的结论)。
-    if (!PluginManager::instance().is_plugin_protocol(m_protocol_id)) {
-        if (!m_fallback)
-            m_fallback = make_builtin_parser_by_id(m_protocol_id);
-        if (m_fallback)
-            return m_fallback->parse(in, msdu, f);
-        ParseResult r;
-        r.accept = false;
-        r.reject_reason = QStringLiteral("plugin unavailable (no builtin fallback)");
-        return r;
-    }
+    // 生效外置解析器失效(崩溃/超时/注销)时不再逐帧懒回退内置续跑:
+    // 用户 2026-12-19 定——停止采集、状态栏亮异常,由用户重新选择协议
+    // 后再启动(停采集由 MainWindow 收 plugin_status_changed 后执行)。
+    // 本层只负责不如实冒充:插件不可用即拒收并点明原因,绝不拿同 id
+    // 内置或其他协议的结果顶替;状态信号到达前的竞态窗口里至多拒掉
+    // 在途帧,不会静默换解析器。MsduState 只经插件路径推进,不再有
+    // 内置/插件来回切换共用同一重组状态的问题。插件正常拒帧
+    // (accept=false)走 parse_via_plugin 正常返回,不在此列。
     ParseResult r;
     if (!PluginManager::instance().parse_via_plugin(m_protocol_id, in, msdu, f, &r)) {
         r.accept = false;

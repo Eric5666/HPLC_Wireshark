@@ -99,20 +99,40 @@ void DispatcherWorker::on_frame(const BplcFrame& frame, quint64 credit_gen) {
 FrameDispatcher::FrameDispatcher(QObject* parent)
     : QObject(parent), m_thread(nullptr), m_worker(nullptr) {
     // 按 config.ini 协议选择实例化解析器:选择以 (协议 id + 归属) 编码
-    // (内置 "gw_2026",外置 "nw_2026@<归属插件 id>");归属条目已注销时
-    // 回退同 id 内置,无内置则回退国网 2026
+    // (内置 "gw_2026",外置 "nw_2026@<归属插件 id>")。
     const ProtocolSelection sel = decode_protocol_selection(appcfg::protocol());
-    auto parser = make_parser_by_id_for_owner(sel.protocol_id,
-                                              sel.owner_plugin_id);
-    if (!parser)  // 未知协议回退国网 2026
-        parser = make_parser_by_id(QStringLiteral("GW_2026"));
-    if (!parser) {  // 国网 2026 亦缺失(注册表损坏):不建 worker/线程,防 on_frame 空指针解引用
-        QLOG_FATAL() << "FrameDispatcher: no parser available (registry broken), worker not started";
-        return;  // m_thread/m_worker 保持 nullptr,析构/shutdown/disconnect 均已判空
+    std::unique_ptr<IProtocolParser> parser;
+    if (!sel.owner_plugin_id.isEmpty()) {
+        // 选中外置协议:只认归属条目本身。条目已注销(按归属查找会回退
+        // 同 id 内置)或条目在但插件未就绪(create_parser 返回空)时,
+        // 一律不顶替——不拿同 id 内置、更不拿国网 2026 冒充所选协议
+        // (旧行为选 NW_2026 (Ext) 失效时会静默落到 GW_2026)。标记
+        // unavailable 并拒绝起 worker,MainWindow 拒绝开始采集、状态栏
+        // 提示,由用户重新选择(用户 2026-12-19 定)。插件 ready 到达
+        // 后空闲重建,本路径自然取到代理。
+        ProtocolProviderPtr p =
+            find_protocol_for_owner(sel.protocol_id, sel.owner_plugin_id);
+        if (p && p->owner_plugin_id() == sel.owner_plugin_id)
+            parser = p->create_parser();
+        if (!parser) {
+            m_external_unavailable_protocol_id = sel.protocol_id;
+            QLOG_WARN() << "FrameDispatcher: selected external parser"
+                           << sel.protocol_id << "unavailable (owner"
+                           << sel.owner_plugin_id
+                           << "), worker not started; no substitute parser";
+            return;  // m_thread/m_worker 保持 nullptr,各路径均已判空
+        }
+    } else {
+        parser = make_parser_by_id(sel.protocol_id);
+        if (!parser)  // 未知内置协议 id 回退国网 2026(配置损坏兜底,与外置无关)
+            parser = make_parser_by_id(QStringLiteral("GW_2026"));
+        if (!parser) {  // 国网 2026 亦缺失(注册表损坏):不建 worker/线程,防 on_frame 空指针解引用
+            QLOG_FATAL() << "FrameDispatcher: no parser available (registry broken), worker not started";
+            return;
+        }
     }
     // A-2:记录生效解析器是否为外置代理(协议 id + 归属),供 MainWindow
-    // 判定宿主视图显隐。依据是实际建出的解析器,不是保存的选择串:归属
-    // 条目已注销/插件不可用时上面已回退内置,这里保持为空,不隐藏。
+    // 判定宿主视图显隐。依据是实际建出的解析器,不是保存的选择串。
     // 归属取注册表条目的 owner(与下拉框选择同源),不用选择串里的归属,
     // 免得配置串过期/手改时对不上实际条目。
     if (auto* proxy = dynamic_cast<PluginParserProxy*>(parser.get())) {

@@ -125,6 +125,7 @@ private:
     void reset_dispatcher();               // 停止旧解析+重建 dispatcher(拖放导入/协议切换共用)
     void apply_external_parser_ui();       // A-2:外置解析器生效且自带窗口时隐藏宿主五视图并通知插件开窗;否则恢复并通知关窗
     bool confirm_protocol_rebuild();       // 协议变更提示,返回是否立即生效
+    bool external_selection_unavailable(); // 选中外置协议但插件不可用:状态栏提示并返回 true(拒绝开始采集)
     void update_selection_delta();  // 选中两行算时间差(NTB 优先,与本地差>3s 时降级本地时间)
     void open_topo_window();        // 打开/聚焦拓扑独立窗口(多 NID 下拉切换)
     void setup_plugin_ui();         // 插件 dock/菜单/引擎(主界面调用插件展示功能界面)

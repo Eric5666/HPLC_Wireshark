@@ -27,6 +27,10 @@ public:
     QString external_protocol_id() const;
     /// @brief 当前 dispatcher 生效外置解析器的归属(注册 id);内置时为空(A-2)
     QString external_owner_id() const;
+    /// @brief 选中外置协议但解析器不可用时的协议 id;否则为空
+    /// @details 非空 = 分发器未起 worker、不解析(不顶替其他协议);
+    ///          MainWindow 据此拒绝开始采集并提示用户重新选择。
+    QString external_unavailable_protocol_id() const;
     /// @brief 采集/回放是否运行中
     bool is_running() const { return m_reader->is_running(); }
 

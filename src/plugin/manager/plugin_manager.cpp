@@ -311,6 +311,33 @@ bool PluginManager::plugin_needs_restart(const QString& protocol_id) const {
     return m_known_manifests.contains(protocol_id);
 }
 
+bool PluginManager::plugin_not_loaded(const QString& protocol_id) const {
+    // 集合仅 GUI 线程读写(见头文件);此处不加锁,调用方限 GUI 线程。
+    return m_not_loaded.contains(protocol_id);
+}
+
+QString PluginManager::plugin_display_name(const QString& protocol_id) const {
+    if (const PluginRuntime* rt = find_runtime(protocol_id))
+        return rt->manifest.display_name;
+    QReadLocker rl(&m_plugins_lock);
+    auto it = m_known_manifests.find(protocol_id);
+    return it != m_known_manifests.end() ? it->display_name : protocol_id;
+}
+
+namespace {
+/// @brief disable 原因是否属“未加载”类(崩溃/断连/心跳超时/握手失败)
+/// @details 协议错误(ipc protocol error / frame length invalid)与用户
+///          主动禁用(meta.json / restart requested)不在此列:前者在插件
+///          列表仍显示“插件需要重启”,后者显示“已禁用”。
+bool is_not_loaded_reason(const QString& reason) {
+    return reason == QLatin1String("host disconnected") ||
+           reason == QLatin1String("host process exited unexpectedly") ||
+           reason == QLatin1String("host process error") ||
+           reason == QLatin1String("heartbeat timeout") ||
+           reason == QLatin1String("handshake failed");
+}
+}  // namespace
+
 static QString host_binary_path() {
     // bplc-plugin-host 与主程序同目录
     return QCoreApplication::applicationDirPath()
@@ -323,6 +350,7 @@ bool PluginManager::start_plugin(const PluginManifest& m) {
     // 注意:只 gate 清单/市场层的 enabled,绝不 gate 运行时内部的
     // PluginRuntime::disabled(崩溃/断连置位,重启应复活,见 R1)。
     if (!m.enabled) return false;
+    m_not_loaded.remove(m.protocol_id);  // 重新加载中:不再属未加载
     ensure_ipc_thread();
     auto* rt = new PluginRuntime;
     rt->manifest = m;
@@ -574,6 +602,7 @@ void PluginManager::handle_message(const QString& plugin_id,
                 }
             }
             rt->registration_id = reg_id;
+            m_not_loaded.remove(plugin_id);  // 已重新加载:插件列表徽标随之清除
             emit plugin_status_changed(plugin_id, QStringLiteral("ready"));
         } else if (!ok) {
             disable_plugin(plugin_id, QStringLiteral("handshake failed"));
@@ -901,6 +930,8 @@ bool PluginManager::parse_via_plugin(const QString& protocol_id,
         QMetaObject::invokeMethod(this, [this, rt, protocol_id, reason, corrupt]() {
             if (rt->retired.load()) return;
             rt->disable_reason = reason;
+            if (!corrupt)  // 解析超时:插件列表属未加载(协议错误不在此列)
+                m_not_loaded.insert(protocol_id);
             emit plugin_status_changed(protocol_id, corrupt ? QStringLiteral("protocol-error-disabled")
                                                             : QStringLiteral("timeout-disabled"));
             shutdown_runtime(rt);
@@ -940,6 +971,8 @@ void PluginManager::disable_plugin(const QString& plugin_id,
     // 按归属注销:只摘本插件的覆盖条目(引用计数 -1),不动他人/内置;
     // 归属 = 注册唯一 id(未注册时为空,注销为无操作)
     unregister_parser_for_owner(rt->manifest.protocol_id, rt->registration_id);
+    if (is_not_loaded_reason(reason))
+        m_not_loaded.insert(plugin_id);
     emit plugin_status_changed(plugin_id, QStringLiteral("disabled: ") + reason);
     shutdown_runtime(rt);
 }

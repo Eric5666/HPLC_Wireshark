@@ -987,7 +987,7 @@ jobs:
       #   ASan+UBSan 构建 + free_fill_byte;并验证 restart_all 复活崩溃停用的、跳过 meta.json 手动禁用的
       # plugin-parse-timeout-unregister(A3):解析超时后工作线程内同步注销注册表条目,fake host 应答 Ping 但不回 ParseRequest;
       #   主线程不泵事件循环,断言 GUI 泵之前条目已空
-      # plugin-proxy-fallback(A2):逐帧懒回退到内置解析器(无运行时),回退只取内置层、永不取 Ext 条目
+      # plugin-proxy-fallback:外置失效不回退,代理拒收 plugin unavailable,不拿内置顶替
       # hello-capabilities(A-5):Hello 能力位 + 注册唯一 id + 下拉框标识;未声明能力的插件 ready 但不注册,旧版 4 字段 Hello 兼容
       # parser-activation(A-2):外置解析器激活通知(ParserActivated)发送门控;激活/切回、未 ready、注册 id 不符、无运行时四路
       # dissect-reset(A-9):解剖重置广播(ResetDissector,arch 移植)发送门控;ready 收、未 ready 不收

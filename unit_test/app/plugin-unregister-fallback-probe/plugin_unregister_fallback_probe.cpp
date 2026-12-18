@@ -1,18 +1,18 @@
 /// @file plugin_unregister_fallback_probe.cpp
-/// @brief A-8 回归:插件注销后分发器重建回退内置、下一帧正常解析;
-///        注册到达时采集中不切换、空闲时切换。
-/// @details 探针在 FrameDispatcher 层复现 MainWindow::on_plugin_status_changed
-///          的三个分支(槽本身是 3 行分发,行为链在此验证):
-///          - 注销 → 重建分发器(即 reset_dispatcher 的分发器部分):
-///            新分发器经按归属查找回退内置,下一帧正常解析;
-///          - 注册到达 + 采集中 → 不重建:运行中的分发器持有旧解析器实例,
-///            继续用内置解析,不打断在途 MSDU 重组;
-///          - 注册到达 + 空闲 → 重建:新分发器按 (协议 id + 归属) 取到外置解析器
-///            (下拉框选择 "gw_2022@probe-plugin")。
-///          对照信号:内置 GW_2022 拒收坏 FCH CRC 帧(计 dropped),替身插件
-///          解析器恒接受并计数调用次数。prepare_entry 用探针内桩(只搬
-///          accept/mpdu/meta,免链接整个 UI/entrybuilder→topo),与
-///          frame-dispatcher-lifetime-probe 的桩策略一致。
+/// @brief 外置解析器注销后不顶替:分发器标记 unavailable、不解析;
+///        注册到达采集中不切换、空闲时切换,重新注册后恢复。
+/// @details 用户 2026-12-19 定:生效外置解析器崩溃/超时 → 停止采集、
+/// 状态栏亮异常、用户重新选择,不自动回退内置。本探针在
+/// FrameDispatcher 层验证构建期语义(MainWindow 停采集接线为代码审查
+/// 覆盖,槽逻辑见 on_plugin_status_changed):
+///  - 注册到达 + 采集中 → 不重建,运行中的分发器继续用内置;
+///  - 注册到达 + 空闲 → 重建,新分发器按 (协议 id + 归属) 取外置;
+///  - 注销后重建 → external_unavailable 标记所选协议,不回退同 id
+///    内置、更不落 GW_2026,喂帧不解析(total 不涨);
+///  - 重新注册后重建 → unavailable 清除,插件恢复解析。
+/// 对照信号:内置 GW_2022 拒收坏 FCH CRC 帧(计 dropped),替身插件
+/// 解析器恒接受并计数。prepare_entry 用探针内桩,与
+/// frame-dispatcher-lifetime-probe 的桩策略一致。
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QThread>
@@ -175,24 +175,47 @@ int main(int argc, char** argv) {
           FakePluginParser::s_calls.load() == 1);
     check("idle-switch: plugin accepted (dropped 0)", dropped_of(d) == 0);
 
-    // ---- 4. 注销:按归属摘除外置条目 → 重建回退内置,下一帧正常解析 ----
-    // 选择仍是 "gw_2022@probe-plugin",归属条目已注销,按归属查找回退同 id 内置
+    // ---- 4. 注销:重建后不顶替,标记 unavailable 且不解析 ----
+    // 选择仍是 "gw_2022@probe-plugin",归属条目已注销:旧行为回退同 id
+    // 内置继续解析,新行为标记 unavailable、喂帧不进解析。
     check("unregister: override removed by owner",
           unregister_parser_for_owner(QStringLiteral("GW_2022"),
                                       QStringLiteral("probe-plugin")));
     d = rebuild(d, src);
-    check("fallback: dispatcher rebuilt", d->statistics() != nullptr);
+    check("unavailable: dispatcher rebuilt", d->statistics() != nullptr);
+    check("unavailable: selected external protocol marked",
+          d->external_unavailable_protocol_id() ==
+              QStringLiteral("GW_2022"));
+    check("unavailable: no effective external parser",
+          d->external_protocol_id().isEmpty());
     emit src.frame_ready(bad, 0);
-    check("fallback: bad frame parsed by rebuilt dispatcher", wait_total(d, 1));
-    check("fallback: plugin no longer called (calls still 1)",
-          FakePluginParser::s_calls.load() == 1);
-    check("fallback: builtin back (dropped 1)", dropped_of(d) == 1);
     emit src.frame_ready(good, 0);
-    check("fallback: next good frame parsed", wait_total(d, 2));
-    check("fallback: good frame accepted by builtin (dropped still 1)",
-          dropped_of(d) == 1);
-    check("fallback: plugin still not called (calls still 1)",
+    QThread::msleep(200);
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+    check("unavailable: frames not parsed (no builtin substitute)",
+          d->statistics()->total() == 0);
+    check("unavailable: plugin not called (calls still 1)",
           FakePluginParser::s_calls.load() == 1);
+
+    // ---- 5. 重新注册 + 空闲重建:unavailable 清除,插件恢复 ----
+    check("re-register: external GW_2022 by probe-plugin",
+          register_external_parser_provider(QStringLiteral("GW_2022"),
+                                            QStringLiteral("探针插件"),
+                                            QStringLiteral("Probe Plugin"),
+                                            []() { return std::make_unique<FakePluginParser>(); },
+                                            200, QStringLiteral("probe-plugin")));
+    d = rebuild(d, src);
+    check("recovered: unavailable cleared",
+          d->external_unavailable_protocol_id().isEmpty());
+    emit src.frame_ready(bad, 0);
+    check("recovered: bad frame parsed by plugin dispatcher",
+          wait_total(d, 1));
+    check("recovered: plugin called again (calls 2)",
+          FakePluginParser::s_calls.load() == 2);
+    check("recovered: plugin accepted (dropped 0)", dropped_of(d) == 0);
+    check("recovered: cleanup unregister",
+          unregister_parser_for_owner(QStringLiteral("GW_2022"),
+                                      QStringLiteral("probe-plugin")));
 
     delete d;
     appcfg::set_protocol(old_protocol);

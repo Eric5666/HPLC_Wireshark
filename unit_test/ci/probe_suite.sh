@@ -319,7 +319,7 @@ p_app_frame_dispatcher_lifetime_probe() {   # FrameDispatcher 重建生命周期
         && OUT="$LOGD/frame-dispatcher-lifetime.out" \
         && has "frame_dispatcher_lifetime_probe: OK" && lacks "ERROR: AddressSanitizer" && lacks "runtime error:"
 }
-p_app_plugin_unregister_fallback_probe() {   # 插件注销热回退(A-8):注销重建回退内置;注册到达采集中不切换、空闲时切换
+p_app_plugin_unregister_fallback_probe() {   # 外置注销不顶替:注销重建标记 unavailable 不解析;注册到达采集中不切换、空闲时切换
     build app/plugin-unregister-fallback-probe || return 1
     run plugin-unregister-fallback 120 "$UT/app/plugin-unregister-fallback-probe/build/plugin_unregister_fallback_probe/plugin_unregister_fallback_probe" && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
 }
@@ -357,7 +357,7 @@ p_plugin_plugin_parse_timeout_unregister_probe() {   # A3: 解析超时后工作
     (cd "$d" && run plugin-parse-timeout-unregister 120 ./plugin_parse_timeout_unregister_probe) && OUT="$LOGD/plugin-parse-timeout-unregister.out" \
         && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
 }
-p_plugin_plugin_proxy_fallback_probe() {   # A2: 逐帧懒回退到内置解析器(无运行时),回退只取内置层、永不取 Ext 条目
+p_plugin_plugin_proxy_fallback_probe() {   # 外置失效不回退:代理拒收 plugin unavailable,不拿内置顶替
     build plugin/plugin-proxy-fallback-probe || return 1
     run plugin-proxy-fallback 60 "$UT/plugin/plugin-proxy-fallback-probe/build/plugin_proxy_fallback_probe/plugin_proxy_fallback_probe" && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
 }

@@ -56,6 +56,7 @@ struct I18nRegMarket {
         trl::register_en("卸载", "Uninstall");
         trl::register_en("重加载", "Reload");
         trl::register_en("插件需要重启", "Plugin Needs Restart");
+        trl::register_en("未加载", "Not Loaded");
         trl::register_en("重加载全部已安装插件",
                          "Reload All Installed Plugins");
         trl::register_en("插件已重启", "Plugin Restarted");
@@ -221,10 +222,19 @@ PluginMarketDialog::PluginMarketDialog(QWidget* parent)
                     rebuild_list();
                     return;
                 }
-                const bool needs_restart = status != QLatin1String("ready");
-                lbl->setText(needs_restart ? trl::L("插件需要重启")
-                                           : QString());
-                lbl->setVisible(needs_restart);
+                // 崩溃/超时属未加载(用户 2026-12-19 定),与协议错误等
+                // “插件需要重启”区分;判定查 manager 集合,不解析状态串。
+                if (status == QLatin1String("ready")) {
+                    lbl->setText(QString());
+                    lbl->setVisible(false);
+                } else if (PluginManager::instance().plugin_not_loaded(
+                               plugin_id)) {
+                    lbl->setText(trl::L("未加载"));
+                    lbl->setVisible(true);
+                } else {
+                    lbl->setText(trl::L("插件需要重启"));
+                    lbl->setVisible(true);
+                }
             });
     refresh_installed();
     on_refresh();
@@ -542,6 +552,9 @@ void PluginMarketDialog::rebuild_list() {
                 badge_update = true;  // 左侧直接显示「更新」按钮
             } else if (!ip.enabled) {
                 badge = trl::L("已禁用");
+            } else if (PluginManager::instance().plugin_not_loaded(
+                           ip.manifest.protocol_id)) {
+                badge = trl::L("未加载");  // 崩溃/超时后(用户 2026-12-19 定)
             } else if (PluginManager::instance().plugin_needs_restart(
                            ip.manifest.protocol_id)) {
                 badge = trl::L("插件需要重启");

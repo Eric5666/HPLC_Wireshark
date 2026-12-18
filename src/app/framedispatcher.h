@@ -58,6 +58,14 @@ public:
     QString external_protocol_id() const { return m_external_protocol_id; }
     /// @brief 生效外置解析器的归属(注册唯一 id);内置解析器时为空(A-2)
     QString external_owner_id() const { return m_external_owner_id; }
+    /// @brief 选中外置协议但其解析器不可用时的协议 id;可用/选内置时为空
+    /// @details 选中 Ext 而条目已注销/插件未就绪时不顶替同 id 内置或
+    ///          其他协议(用户 2026-12-19 定:停采集、亮异常、用户重选),
+    ///          本分发器不起 worker、不解析;MainWindow 据此拒绝开始采集
+    ///          并在状态栏提示。插件 ready 到达后空闲重建即恢复。
+    QString external_unavailable_protocol_id() const {
+        return m_external_unavailable_protocol_id;
+    }
 
     void connect_source(QObject* source);
     /// @brief 接入数据源的背压额度:每帧解析结果在 GUI 线程 on_parsed 后归还
@@ -81,6 +89,7 @@ private:
     DispatcherWorker*   m_worker;
     QString             m_external_protocol_id;  ///< 生效外置代理的协议 id(空=内置,A-2)
     QString             m_external_owner_id;     ///< 生效外置代理的归属(注册 id,空=内置,A-2)
+    QString             m_external_unavailable_protocol_id;  ///< 选中 Ext 不可用时的协议 id(空=无此情形)
     FrameStatistics     m_stats;
     std::atomic<quint64> m_total{0};
     std::atomic<quint64> m_dropped{0};

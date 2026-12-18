@@ -181,6 +181,15 @@ public:
     ///          运行时存在时看 disabled 标志;运行时已退役则看清单是否登记过
     ///          (登记过 = 曾经启动成功,现已停用);从未启动过的返回 false。
     bool plugin_needs_restart(const QString& protocol_id) const;
+    /// @brief 插件是否处于未加载状态(崩溃/断连/心跳或解析超时/握手失败后)
+    /// @details 供插件市场已安装列表显示“未加载”徽标(用户 2026-12-19
+    ///          定:崩掉的插件在插件列表属未加载),与协议错误/用户禁用
+    ///          的“插件需要重启/已禁用”区分。集合只在 GUI 线程读写
+    ///          (disable/ready/start 均在 GUI),查询亦限 GUI 线程。
+    bool plugin_not_loaded(const QString& protocol_id) const;
+    /// @brief 插件显示名(运行时或登记清单;未知 id 回退 protocol_id 本身)
+    /// @details 供 MainWindow 状态栏点名失效的外置解析器插件。
+    QString plugin_display_name(const QString& protocol_id) const;
 
     /// @brief 经插件解析一帧(阻塞,worker 线程调用)
     /// @return ok=false 时 result.accept=false 且 reject_reason 置错误信息
@@ -363,6 +372,7 @@ private:
     mutable QReadWriteLock m_plugins_lock;    ///< 保护 m_plugins 与 m_known_manifests(GUI 增删,worker 查找)
     QMap<QString, PluginRuntime*> m_plugins;  ///< key: protocol_id
     QMap<QString, PluginManifest> m_known_manifests;  ///< protocol_id → 清单(供 restart_plugin 重建;start_plugin 成功时登记)
+    QSet<QString> m_not_loaded;  ///< 未加载的 protocol_id(崩溃/超时/握手失败后;仅 GUI 线程读写,ready/start 时清除)
     QStringList m_plugins_dirs;     ///< 最近一次 load_all 的插件根目录(restart_all 重扫用)
     std::atomic<quint64> m_socket_seq{0};  ///< socket 名序号:每次 start_plugin 递增,重启窗口内新旧不撞名
     QList<PluginRuntime*> m_retired;  ///< stop_all 退役的运行时本体:重对象

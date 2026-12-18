@@ -5,6 +5,7 @@
 #include "appconfig.h"
 #include "theme.h"
 #include "protocolfactory.h"   // registered_protocols():协议下拉框取自协议注册表
+#include "plugin_manager.h"    // plugin_not_loaded:崩掉的插件不补占位项
 
 #include <QComboBox>
 #include <QLineEdit>
@@ -180,10 +181,18 @@ void CommConfigDialog::build_ui() {
     const QString saved_proto = appcfg::protocol();
     int proto_idx = m_cmb_protocol->findData(saved_proto);
     if (proto_idx < 0 && !saved_proto.isEmpty()) {
-        // config.ini 里的协议当前未注册(插件未加载/已卸载):补一项显示实际配置,
-        // 避免下拉框静默回落到第一项、与实际使用的解析器不符
-        m_cmb_protocol->addItem(saved_proto, saved_proto);
-        proto_idx = m_cmb_protocol->count() - 1;
+        // config.ini 里的协议当前未注册:一般补一项显示实际配置,避免
+        // 下拉框静默回落到第一项、与实际使用的解析器不符。但已崩溃/
+        // 超时属未加载的插件例外:其 Ext 条目已注销,下拉框中直接移除
+        // 不补占位(用户 2026-12-19 定),等用户重新选择;此时下拉框
+        // 显示第一项但 config 未改,未重选就开始会被 MainWindow 拦截。
+        const ProtocolSelection sel = decode_protocol_selection(saved_proto);
+        const bool crashed = !sel.owner_plugin_id.isEmpty() &&
+            PluginManager::instance().plugin_not_loaded(sel.protocol_id);
+        if (!crashed) {
+            m_cmb_protocol->addItem(saved_proto, saved_proto);
+            proto_idx = m_cmb_protocol->count() - 1;
+        }
     }
     if (proto_idx >= 0) m_cmb_protocol->setCurrentIndex(proto_idx);
     connect(m_cmb_protocol, qOverload<int>(&QComboBox::currentIndexChanged), this,

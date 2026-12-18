@@ -1,19 +1,15 @@
 /// @file plugin_proxy_fallback_probe.cpp
-/// @brief A2 回归:逐帧懒回退——插件协议不可用时代理按帧懒取内置解析器
-/// @details 移植来源 parser 分支 1fc0a21 (A2 逐帧懒回退):
-/// PluginParserProxy::parse 在 is_plugin_protocol(id) 为 false 时,懒创建
-/// 内置回退解析器并逐帧经它解析,而不是直接拒收。回退只取内置层
-/// (make_builtin_parser_by_id),永不取他方 Ext 条目:采集中不切换,且插件
-/// 在检查与查找之间重注册的竞态下也不会误取新插件实例。
-/// 直接构造代理(无运行时、无 host 进程),用 BEACON 帧验证(帧构造抄
-/// plugin-unregister-fallback-probe 的 build_frame):
-///  - GW_2022 好 CRC 帧 → 内置接受;坏 CRC 帧 → 内置拒收(拒因是内置的 CRC
-///    拒因,不是 "plugin unavailable");重复解析复用缓存的回退实例;
-///  - GW_2022 注册一个 Ext 条目(计数替身)后,代理仍走内置(替身 0 次调用);
-///  - 无内置的新 id PROBE_PURE_NEW → 拒收 "plugin unavailable (no builtin
-///    fallback)"。
+/// @brief 生效外置解析器失效不回退:代理拒收,不拿内置顶替
+/// @details 用户 2026-12-19 定:外置解析器崩溃/超时 → 停止采集、状态栏
+/// 亮异常、用户重新选择,不自动回退内置续跑。本探针在代理层断言:
+///  - 无运行时(插件不可用)时,好帧坏帧一律拒收 "plugin unavailable",
+///    不经同 id 内置解析(旧逐帧懒回退行为已移除);
+///  - Ext 条目在场也不改变:替身解析器 0 次调用,仍拒收;
+///  - 无内置的新 id 同样拒收。
+/// 直接构造代理(无运行时、无 host 进程),帧构造抄
+/// plugin-unregister-fallback-probe 的 build_frame。
 /// 预期输出 `RESULT: ALL PASS (0 failures)`,exit 0。旧代码跑本探针:
-/// 好帧断言 FAIL(拒收 "plugin unavailable")。
+/// 好帧被内置回退接受,断言 FAIL。
 /// 必须以 ASan+UBSan 构建运行(build.sh 已加)。
 #include <QCoreApplication>
 #include <atomic>
@@ -99,17 +95,18 @@ int main(int argc, char** argv) {
     check("builtin helper returns null for unknown id",
           make_builtin_parser_by_id(QStringLiteral("PROBE_PURE_NEW")) == nullptr);
 
-    // 无运行时:代理按帧懒取内置回退。
+    // 无运行时:代理不回退内置,好帧坏帧一律拒收点明原因。
     PluginParserProxy proxy(QStringLiteral("GW_2022"));
     const ParseResult bad = parse_once(proxy, build_frame(false));
-    check("A2: bad-CRC frame rejected by builtin (not plugin-unavailable)",
-          !bad.accept && bad.reject_reason != QStringLiteral("plugin unavailable"));
+    check("no fallback: bad frame rejected as plugin unavailable",
+          !bad.accept &&
+          bad.reject_reason == QStringLiteral("plugin unavailable"));
     const ParseResult good = parse_once(proxy, build_frame(true));
-    check("A2: good frame accepted via lazy builtin fallback", good.accept);
-    const ParseResult good2 = parse_once(proxy, build_frame(true));
-    check("A2: repeated parse reuses cached fallback", good2.accept);
+    check("no fallback: good frame not accepted via builtin", !good.accept);
+    check("no fallback: good frame reason is plugin unavailable",
+          good.reject_reason == QStringLiteral("plugin unavailable"));
 
-    // Ext 条目在场时回退仍只取内置,替身一次也不被调。
+    // Ext 条目在场也不顶替:替身一次也不被调,仍拒收。
     FakePluginParser::s_calls.store(0);
     check("Ext GW_2022 registered by probe-plugin",
           register_external_parser_provider(
@@ -118,19 +115,19 @@ int main(int argc, char** argv) {
               []() { return std::make_unique<FakePluginParser>(); }, 200,
               QStringLiteral("probe-plugin")));
     const ParseResult good3 = parse_once(proxy, build_frame(true));
-    check("A2: fallback stays builtin with Ext present (accepted)", good3.accept);
-    check("A2: Ext parser never called as fallback",
+    check("no fallback: still rejected with Ext present", !good3.accept);
+    check("no fallback: Ext parser never called as substitute",
           FakePluginParser::s_calls.load() == 0);
     check("Ext entry cleaned up",
           unregister_parser_for_owner(QStringLiteral("GW_2022"),
                                       QStringLiteral("probe-plugin")));
 
-    // 无内置的新 id:无回退可取,拒收并点明原因。
+    // 无内置的新 id:同样拒收。
     PluginParserProxy proxy2(QStringLiteral("PROBE_PURE_NEW"));
     const ParseResult r2 = parse_once(proxy2, build_frame(true));
-    check("A2: pure-new id rejected", !r2.accept);
-    check("A2: pure-new reject reason names missing builtin fallback",
-          r2.reject_reason == QStringLiteral("plugin unavailable (no builtin fallback)"));
+    check("pure-new id rejected", !r2.accept);
+    check("pure-new reject reason is plugin unavailable",
+          r2.reject_reason == QStringLiteral("plugin unavailable"));
 
     std::printf("\nRESULT: %s (%d failures)\n", g_fails ? "FAILURES" : "ALL PASS", g_fails);
     return g_fails ? 1 : 0;
