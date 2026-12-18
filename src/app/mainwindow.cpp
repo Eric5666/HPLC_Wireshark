@@ -12,6 +12,7 @@
 #include "appconfig.h"
 #include "updatemirror.h"
 #include "exportservice.h"
+#include "zip_stream.h"
 #include "capturecontroller.h"
 #include "mcp_launcher.h"
 #include "frame_wrap_launcher.h"
@@ -600,7 +601,7 @@ void MainWindow::dragEnterEvent(QDragEnterEvent* event) {
         if (urls.size() == 1 && urls.first().isLocalFile()) {
             const QString ext = QFileInfo(urls.first().toLocalFile()).suffix().toLower();
             if (ext == QStringLiteral("bin") || ext == QStringLiteral("txt")
-                || ext == QStringLiteral("hex")) {
+                || ext == QStringLiteral("hex") || ext == QStringLiteral("zip")) {
                 event->acceptProposedAction();
                 return;
             }
@@ -626,7 +627,12 @@ void MainWindow::start_file_import(const QString& path) {
                              trl::L("正在捕获/回放中,请先点击停止后再拖入文件"));
         return;
     }
-    const QString ext = QFileInfo(path).suffix().toLower();
+    QString ext = QFileInfo(path).suffix().toLower();
+    // ZIP 压缩包:按内层条目扩展名判模式(解压在读取层透明进行)
+    if (ext == QStringLiteral("zip") || zipstream::is_zip_file(path)) {
+        const QString inner = zipstream::first_supported_entry_name(path);
+        ext = QFileInfo(inner).suffix().toLower();
+    }
     ReaderConfig cfg = CaptureController::load_config();
     if (ext == QStringLiteral("bin")) {
         cfg.mode = ReaderMode::FilePlayback;
@@ -634,7 +640,7 @@ void MainWindow::start_file_import(const QString& path) {
         cfg.mode = ReaderMode::RawHex;
     } else {
         QMessageBox::warning(this, trl::L("导入"),
-                             trl::L("不支持的文件类型(支持 .bin / .txt / .hex): %1").arg(path));
+                             trl::L("不支持的文件类型(支持 .bin / .txt / .hex / .zip): %1").arg(path));
         return;
     }
     cfg.file_path = path;
@@ -1041,7 +1047,7 @@ struct I18nRegMainWindow {
         trl::register_en("配置已保存(Ctrl+E 开始捕获)", "Settings saved (Ctrl+E to start capture)");
         trl::register_en("导入", "Import");
         trl::register_en("正在捕获/回放中,请先点击停止后再拖入文件", "Capture/replay in progress, please stop it before dropping files");
-        trl::register_en("不支持的文件类型(支持 .bin / .txt / .hex): %1", "Unsupported file type (supports .bin / .txt / .hex): %1");
+        trl::register_en("不支持的文件类型(支持 .bin / .txt / .hex / .zip): %1", "Unsupported file type (supports .bin / .txt / .hex / .zip): %1");
         trl::register_en("正在检查更新…", "Checking for updates…");
         trl::register_en("检查更新完成:暂无可更新版本(若网络不可达请检查连接)", "Update check complete: no new version available (check your connection if the network is unreachable)");
         trl::register_en("[状态] ", "[Status] ");

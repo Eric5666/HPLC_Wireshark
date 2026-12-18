@@ -4,9 +4,16 @@
 
 #include "framedispatcher.h"
 #include "appconfig.h"
+#include "zip_stream.h"
 
 CaptureController::CaptureController(QObject* parent) : QObject(parent) {
     m_reader = new SerialReader(this);
+    // ZIP 透明解压:回放/hex 文件是 .zip 时流式解压内层条目(解压量上限防 bomb)
+    m_reader->set_file_device_factory(
+        [](const QString& path, QString* err) {
+            return zipstream::open_maybe_zip(
+                path, zipstream::kDefaultMaxUncompressed, err);
+        });
     create_dispatcher();
     connect(m_reader, &SerialReader::status_message,
             this,     &CaptureController::status_message);

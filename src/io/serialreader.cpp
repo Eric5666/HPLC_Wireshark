@@ -10,6 +10,7 @@
 #include <QDateTime>
 #include <QDebug>
 #include <QElapsedTimer>
+#include <QFileInfo>
 #include <chrono>
 #include <cstring>
 
@@ -80,23 +81,25 @@ void ReaderWorker::start_session(const ReaderConfig& cfg, quint64 session) {
         connect(m_serial, &QSerialPort::readyRead, this, &ReaderWorker::on_serial_ready_read);
         emit status_message(trl::L("串口 %1 @ %2 已打开").arg(cfg.serial_name).arg(cfg.baud_rate));
     } else if (cfg.mode == ReaderMode::FilePlayback) {
-        m_file = new QFile(cfg.file_path, this);
-        if (!m_file->open(QIODevice::ReadOnly)) {
-            emit error_occurred(trl::L("打开文件失败: %1").arg(m_file->errorString()));
-            delete m_file;
-            m_file = nullptr;
+        QString open_err;
+        m_file = open_input_file(cfg.file_path, &open_err);
+        if (!m_file) {
+            emit error_occurred(trl::L("打开文件失败: %1").arg(open_err));
             m_active.store(false);
             return;
         }
-        m_file_size = m_file->size();
+        m_file_size = QFileInfo(cfg.file_path).size();
         m_last_progress = -1;
         // 新 bin:文件头 8B BCD 时间标注(首帧本地时刻,独立于帧);读取并跳过
         m_playback_base_ms = -1;
         m_first_frame = true;
-        QByteArray head = m_file->peek(8);
+        // 顺序设备(ZIP 解压流)无 peek/seek:读 8B 判定,非标注则塞回切帧缓冲
+        QByteArray head = m_file->read(8);
         if (head.size() == 8 && bcd_ms_of(head) >= 0) {   // 强校验(BCD 且日期合法)
             m_playback_base_ms = bcd_ms_of(head);
-            m_file->seek(8);
+        } else {
+            m_in_buf.append(head);
+            try_extract_frame();
         }
         emit status_message(trl::L("文件回放: %1").arg(cfg.file_path));
         QLOG_INFO() << "replay start:" << cfg.file_path << m_file_size << "bytes";
@@ -106,14 +109,14 @@ void ReaderWorker::start_session(const ReaderConfig& cfg, quint64 session) {
         m_last_overlong_drop_us = 0;
         m_overlong_drop_suppressed = 0;
         // 一次性读完整文件(不用 timer,快速回放);每块 1MB,切帧即时 emit
-        while (!m_file->atEnd()) {
+        while (true) {   // 顺序设备 atEnd 不可靠,以 read 返回空为准
             if (aborted()) break;   // 立即响应 stop()(切协议重建等)
             QByteArray chunk = m_file->read(1024 * 1024);
             if (chunk.isEmpty()) break;
             m_in_buf.append(chunk);
             try_extract_frame();
             // 回放进度百分比(按已读字节/文件总大小,仅变化时上报)
-            if (m_file_size > 0) {
+            if (m_file_size > 0 && !m_file->isSequential()) {
                 const int percent = int(m_file->pos() * 100 / m_file_size);
                 if (percent != m_last_progress) {
                     m_last_progress = percent;
@@ -121,6 +124,9 @@ void ReaderWorker::start_session(const ReaderConfig& cfg, quint64 session) {
                 }
             }
         }
+        if (!m_file->errorString().isEmpty()
+            && m_file->errorString() != QStringLiteral("Unknown error"))
+            emit error_occurred(trl::L("打开文件失败: %1").arg(m_file->errorString()));
         m_file->close();
         delete m_file;
         m_file = nullptr;
@@ -134,26 +140,30 @@ void ReaderWorker::start_session(const ReaderConfig& cfg, quint64 session) {
         m_active.store(false);
         return;
     } else if (cfg.mode == ReaderMode::RawHex) {
-        m_file = new QFile(cfg.file_path, this);
-        if (!m_file->open(QIODevice::ReadOnly | QIODevice::Text)) {
-            emit error_occurred(trl::L("打开文件失败: %1").arg(m_file->errorString()));
-            delete m_file;
-            m_file = nullptr;
+        QString open_err;
+        m_file = open_input_file(cfg.file_path, &open_err);
+        if (!m_file) {
+            emit error_occurred(trl::L("打开文件失败: %1").arg(open_err));
             m_active.store(false);
             return;
         }
         emit status_message(trl::L("裸 hex 模式: %1").arg(cfg.file_path));
         m_raw_base_ms = -1;   // 未给出时间头 → 首帧用本地时刻作基准,段内按 NTB 差推进
         m_hex_seg_first = true;
-        while (!m_file->atEnd()) {
+        while (true) {   // 顺序设备 atEnd 不可靠,以 readLine 返回空且 atEnd 为准
             if (aborted()) break;   // 立即响应 stop()
-            QByteArray line = m_file->readLine().trimmed();
+            QByteArray raw_line = m_file->readLine();
+            if (raw_line.isEmpty()) break;
+            QByteArray line = raw_line.trimmed();
             if (line.isEmpty()) continue;
             // 时间头行(首帧时间文本,如 TIME: 2026-09-07 18:43:00.123)
             const qint64 hdr_ms = parse_time_header(line);
             if (hdr_ms >= 0) { m_raw_base_ms = hdr_ms; m_hex_seg_first = true; continue; }
             process_raw_hex_line(line);
         }
+        if (!m_file->errorString().isEmpty()
+            && m_file->errorString() != QStringLiteral("Unknown error"))
+            emit error_occurred(trl::L("打开文件失败: %1").arg(m_file->errorString()));
         m_file->close();
         delete m_file;
         m_file = nullptr;
@@ -709,6 +719,21 @@ qint64 ReaderWorker::bcd_ms_of(const QByteArray& b) {
     if (!date.isValid() || !time.isValid()) return -1;
     const int ms = d2(quint8(b[6])) * 100 + d2(quint8(b[7]));
     return QDateTime(date, time).addMSecs(ms).toMSecsSinceEpoch();
+}
+
+QIODevice* ReaderWorker::open_input_file(const QString& path, QString* err) {
+    if (m_file_factory) return m_file_factory(path, err);
+    auto* f = new QFile(path);
+    if (!f->open(QIODevice::ReadOnly)) {
+        if (err) *err = f->errorString();
+        delete f;
+        return nullptr;
+    }
+    return f;
+}
+
+void SerialReader::set_file_device_factory(ReaderWorker::FileDeviceFactory f) {
+    m_worker->set_file_device_factory(std::move(f));
 }
 
 SerialReader::SerialReader(QObject* parent) : QObject(parent), m_thread(nullptr), m_worker(nullptr) {

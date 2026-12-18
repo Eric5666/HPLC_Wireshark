@@ -28,6 +28,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+import zipfile
 
 PASSWORD = "smoke-test-password"
 ADMIN_PASSWORD = "smoke-admin-pass"
@@ -248,6 +249,12 @@ def main():
             out.write(frame)
             ntb = (ntb + 1600000) & 0xFFFFFFFF  # 0.064 s at 25 MHz
 
+    # ZIP capture: same multi-frame file packaged as .bin.zip; open_capture
+    # must transparently decompress the inner entry (python zipfile interop).
+    multi_zip = os.path.join(capture_dir, "multi_nw.bin.zip")
+    with zipfile.ZipFile(multi_zip, "w", zipfile.ZIP_DEFLATED) as z:
+        z.write(multi, "multi_nw.bin")
+
     base_config = {
         "listen_address": "127.0.0.1",
         "port": 19477,
@@ -363,6 +370,13 @@ def main():
               and frame_count == 5, str(out))
         check("open_capture counts add up",
               out.get("accepted", -1) + out.get("rejected", -1) == frame_count)
+
+        _, result, out = alice.call("open_capture", {
+            "path": multi_zip, "protocol": "NW_2026"})
+        check("open_capture zip frames==5", result.get("isError") is False
+              and out.get("frame_count") == 5, str(out))
+        _, result, out = alice.call("open_capture", {
+            "path": multi, "protocol": "NW_2026"})
 
         _, result, summary = alice.call("capture_summary")
         check("capture_summary consistent",
@@ -492,6 +506,13 @@ def main():
               page.get("total_matched") == frame_count)
 
         # Alice unaffected by bob
+        _, result, out = alice.call("open_capture", {
+            "path": multi_zip, "protocol": "NW_2026"})
+        check("open_capture zip frames==5", result.get("isError") is False
+              and out.get("frame_count") == 5, str(out))
+        _, result, out = alice.call("open_capture", {
+            "path": multi, "protocol": "NW_2026"})
+
         _, result, summary = alice.call("capture_summary")
         check("first handle unaffected", summary.get("frame_count") == frame_count)
 

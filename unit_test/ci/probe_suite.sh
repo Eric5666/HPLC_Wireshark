@@ -293,6 +293,12 @@ p_io_reader_garbage_probe() {   # 回放切帧 + Reader 生命周期(M5/L4/L5)
     cp "$UT/io/reader-garbage-probe/build/reader_garbage_probe/reader_garbage_probe" "$d/" || return 1
     (cd "$d" && run reader-garbage 180 ./reader_garbage_probe) && OUT="$LOGD/reader-garbage.out" && has "reader_garbage_probe: OK (0 failures)" && lacks "FAIL "
 }
+p_io_zip_stream_probe() {   # ZIP 流式导出/导入 + CSV 字段树列
+    build io/zip-stream-probe || return 1
+    local d; d=$(rundir zip-stream)
+    cp "$UT/io/zip-stream-probe/build/zip_stream_probe/zip_stream_probe" "$d/" || return 1
+    (cd "$d" && run zip-stream 180 ./zip_stream_probe) && OUT="$LOGD/zip-stream.out" && has "zip-stream-probe:" && has ", 0 fail" && lacks "FAIL:"
+}
 p_ui_paging_race_probe() {   # PacketListModel 盘块换页竞态(M2/M3/M4)
     build ui/paging-race-probe || return 1
     local d; d=$(rundir paging-race)

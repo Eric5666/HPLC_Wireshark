@@ -15,6 +15,7 @@
 #include "playbackwriter.h"          // playback::next_delta_us(Delta 回退链)
 #include "common/msdu_crc_state.h"   // msdu_crc_state/frame_crc_red(学习门控/标红判据)
 #include "serialreader.h"
+#include "zip_stream.h"   // ZIP 抓包透明解压
 #include "topo_input.h"              // make_topo_frame_input(帧 → 拓扑回放输入)
 
 #include <QCoreApplication>
@@ -817,6 +818,11 @@ std::shared_ptr<const ParsedCapture> parse_capture_file(
     };
 
     ReaderWorker reader;
+    // ZIP 透明解压:解压量上限与单文件上限同口径(max_capture_bytes)
+    reader.set_file_device_factory(
+        [cap = limits.max_uncompressed_bytes](const QString& path, QString* err) {
+            return zipstream::open_maybe_zip(path, cap, err);
+        });
     // 同线程直连:文件回放同步切帧,frame_ready 按序即时回调
     QObject::connect(&reader, &ReaderWorker::frame_ready, &reader,
         [&](BplcFrame frame, quint64) {

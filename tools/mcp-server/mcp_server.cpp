@@ -1457,7 +1457,8 @@ bool McpServer::call_tool(Connection& conn, const QJsonValue& id,
                                    m_memory_budget,
                                    m_cfg.spill_to_disk,
                                    m_spill_dir,
-                                   m_cfg.max_spill_bytes};
+                                   m_cfg.max_spill_bytes,
+                                   m_cfg.max_capture_bytes};
         const quint64 generation = session->generation;
         const QString username = session->username;
         const qint64 now_ms = QDateTime::currentMSecsSinceEpoch();
