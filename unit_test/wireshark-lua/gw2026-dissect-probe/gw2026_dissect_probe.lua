@@ -1178,7 +1178,7 @@ do
     check("A12 方向位=1", field_vals(rec, "gw_2026.app.dir_bit")[1], 1)
     check_txt("A12 方向位文案=上行", field_texts(rec, "gw_2026.app.dir_bit"), {"上行", "Uplink"})
     check("A12 确认位=1", field_vals(rec, "gw_2026.app.ack_bit")[1], 1)
-    check_txt("A12 确认位文案=确认", field_texts(rec, "gw_2026.app.ack_bit"), {"确认", "Ack"})
+    check_txt("A12 确认位文案=确认", field_texts(rec, "gw_2026.app.ack_bit"), {"确认", "ACK"})
     check("A12 表16 保留(bit6-7)=3", field_vals(rec, "gw_2026.app.byte1_rsv2")[1], 3)
 end
 do
