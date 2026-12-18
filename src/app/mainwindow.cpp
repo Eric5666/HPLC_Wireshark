@@ -224,7 +224,7 @@ void MainWindow::build_ui() {
     m_toolbar->addSeparator();
     m_toolbar->addWidget(new QLabel(trl::L("  显示过滤器:"), m_toolbar));
     m_edt_filter = new QLineEdit(m_toolbar);
-    m_edt_filter->setPlaceholderText(QStringLiteral("beacon | sta-3 | f:万年历 | msg:Assoc | f+:calendar ..."));
+    m_edt_filter->setPlaceholderText(trl::L("Beacon | sta-3 | f:万年历 | msg:Assoc | f+:calendar ..."));
     m_edt_filter->setToolTip(trl::L("普通词搜摘要等列;f:/msg: 按字段/消息名搜(中英均可),f+: 子串或名字。名字已归一化,搜 [0] 或位宽不命中名字。"));
     m_edt_filter->setMinimumWidth(180);
     m_toolbar->addWidget(m_edt_filter);
@@ -1036,6 +1036,8 @@ struct I18nRegMainWindow {
         trl::register_en("应用显示过滤器", "Apply Display Filter");
         trl::register_en("普通词搜摘要等列;f:/msg: 按字段/消息名搜(中英均可),f+: 子串或名字。名字已归一化,搜 [0] 或位宽不命中名字。",
                          "Plain terms search summary columns; f:/msg: search field/message names (zh or en), f+: substring or name. Names are normalized; [0] or bit widths do not match names.");
+        trl::register_en("Beacon | sta-3 | f:万年历 | msg:Assoc | f+:calendar ...",
+                         "Beacon | sta-3 | f:calendar | msg:Assoc | f+:calendar ...");
         trl::register_en("帮助(&H)", "Help(&H)");
         trl::register_en("检查更新(&U)...", "Check for Updates(&U)...");
         trl::register_en("关于(&A)", "About(&A)");

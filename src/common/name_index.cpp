@@ -44,7 +44,7 @@ QString normalize_name(QString name) {
         // 尾部 (第N...) 中文序号组
         if (name.endsWith(QLatin1Char(')'))) {
             const int open = name.lastIndexOf(QLatin1Char('('));
-            if (open > 0 && name.mid(open + 1).startsWith(QStringLiteral("第")))
+            if (open > 0 && name.mid(open + 1).startsWith(QChar(0x7B2C)))
                 name = name.left(open).trimmed();
         }
         // 尾部 " : 值"(冒号后为值文本;MMe: X 的冒号不在尾部,不受影响)

@@ -45,6 +45,7 @@ SOURCES += msdu_crc_gate_probe.cpp \
            $$R/src/protocol/gw_protocol/gw_2022/ack/gw_2022_ack_parser.cpp \
            $$R/src/protocol/protocol_tree_builder.cpp \
            $$R/src/ui/packetlistmodel.cpp \
+           $$R/src/common/name_index.cpp \
            $$R/src/common/i18n.cpp \
            $$R/3rdparty/qslog/QsLog.cpp \
            $$R/3rdparty/qslog/QsLogDest.cpp \

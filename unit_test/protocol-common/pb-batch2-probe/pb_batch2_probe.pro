@@ -56,6 +56,7 @@ SOURCES += pb_batch2_probe.cpp \
     $$REPO/src/protocol/nw_protocol/nw_2021/nw_2021_msdu_parser.cpp \
     $$REPO/src/protocol/nw_protocol/nw_2021/nw_2021_beacon_parser.cpp \
     $$REPO/src/protocol/nw_protocol/nw_2021/nw_2021_tree.cpp \
+    $$REPO/src/common/name_index.cpp \
     $$REPO/src/common/i18n.cpp \
     $$REPO/3rdparty/qslog/QsLog.cpp \
     $$REPO/3rdparty/qslog/QsLogDest.cpp \
