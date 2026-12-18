@@ -68,11 +68,28 @@ LangString SEC_MAIN_NAME ${LANG_ENGLISH} "Main Program"
 ; 运行(主程序不在时也在),故无条件停。必须按路径过滤:只停可执行文件
 ; 位于 $INSTDIR 下的本产品四个进程——crashpad_handler.exe 是通用进程名,
 ; 按名全系统 taskkill 会误杀其他应用自带的同名进程,装在别处的另一份
-; 本产品也不应被停。$INSTDIR 经环境变量传给 PowerShell,避免路径含
-; 引号/空格时的转义问题。杀完等片刻让句柄释放再覆盖/删除。
+; 本产品也不应被停。实现:把 PowerShell 脚本写到 $PLUGINSDIR 再 -File
+; 执行,$INSTDIR 经环境变量传入,不走 -Command 命令行——CI 实测旧写法
+; (-Command 内嵌引号 + $$ 转义)静默失效,进程没停且无任何日志。
+; 脚本用 Get-CimInstance 按 ExecutablePath 前缀 + 进程名双重过滤,并把
+; 目录与命中数打到安装日志(nsExec::ExecToLog),失效时能从日志定位
+; (环境变量没传到时 dir 为空,一眼可见)。杀完等片刻让句柄释放再
+; 覆盖/删除。
 !macro KILL_PRODUCT_PROCESSES
-  System::Call 'kernel32::SetEnvironmentVariable(t "HPLC_INSTDIR", t "$INSTDIR")'
-  nsExec::Exec `powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Process | Where-Object { $$_.Path -and $$_.Path.StartsWith($$env:HPLC_INSTDIR + '\', [System.StringComparison]::OrdinalIgnoreCase) -and @('BPLC_STA_Monitor','hplc_mcp_server','bplc-plugin-host','crashpad_handler') -contains $$_.ProcessName } | Stop-Process -Force -ErrorAction SilentlyContinue"`
+  Push $0
+  InitPluginsDir
+  System::Call 'kernel32::SetEnvironmentVariable(t "HPLC_INSTDIR", t "$INSTDIR") i .r0'
+  FileOpen $0 "$PLUGINSDIR\kill_product_processes.ps1" w
+  FileWrite $0 "$$dir = $$env:HPLC_INSTDIR$\r$\n"
+  FileWrite $0 "if ($$dir) { $$dir = $$dir.Replace('/', '\').TrimEnd('\') }$\r$\n"
+  FileWrite $0 "$$names = @('BPLC_STA_Monitor.exe','hplc_mcp_server.exe','bplc-plugin-host.exe','crashpad_handler.exe')$\r$\n"
+  FileWrite $0 "$$procs = @(Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$dir + '\', [System.StringComparison]::OrdinalIgnoreCase) -and $$names -contains $$_.Name })$\r$\n"
+  FileWrite $0 "Write-Host ('KILL_PRODUCT_PROCESSES dir=' + $$dir + ' matched=' + $$procs.Count)$\r$\n"
+  FileWrite $0 "$$procs | ForEach-Object { Write-Host ('  stop ' + $$_.Name + ' pid=' + $$_.ProcessId + ' path=' + $$_.ExecutablePath); Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }$\r$\n"
+  FileClose $0
+  nsExec::ExecToLog `powershell -NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\kill_product_processes.ps1"`
+  Pop $0 ; nsExec 退出码
+  Pop $0 ; 恢复调用前 $0
   Sleep 800
 !macroend
 
