@@ -4,7 +4,7 @@
 用法:
     py -3 tools/check_i18n.py [--strict] [--list]
 
-三类问题:
+四类问题:
   ① 裸中文字符串: QString("中文") / QStringLiteral("中文") 未走 trl::L
      —— 英文界面会直接显示中文
      —— 排除「中英成对」结构(同一行或相邻行紧跟一个纯英文串)
@@ -14,7 +14,7 @@
   ④ 冲突键: 同一中文键登记了不同英文(register_en 后注册覆盖先注册,
      显示名受注册顺序影响)
 
-退出码: --strict 且有 ①/②/③ 任一问题时返回 1，否则 0。
+退出码: --strict 且有 ①/②/③/④ 任一问题时返回 1，否则 0。
 """
 from __future__ import annotations
 

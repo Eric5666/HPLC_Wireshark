@@ -453,27 +453,27 @@ local function business_id_name(port, ptype, bid)
         if bid == 0x01 then return on(bp, "下发搜索终端列表", "Distribute Meter Search List") end
         if bid == 0x02 then return on(bp, "文件传输", "File Transmission") end
         if bid == 0x03 then return on(bp, "允许/禁止从节点事件", "Enable/Disable Node Event") end
-        if bid == 0x04 then return on(bp, "从节点重启", "Node Restart") end
-        if bid == 0x05 then return on(bp, "从节点信息查询", "Node Info Query") end
-        if bid == 0x06 then return on(bp, "下发通信地址映射表列表", "Issue Comm Address Map List") end
+        if bid == 0x04 then return on(bp, "从节点重启", "Reboot Node") end
+        if bid == 0x05 then return on(bp, "从节点信息查询", "Query Node Info") end
+        if bid == 0x06 then return on(bp, "下发通信地址映射表列表", "Distribute Address Map") end
         if bid == 0x07 then return on(mp, "查询从节点运行状态信息", "Query Node Running Status") end
         if bid == 0x08 then return on(mp, "查询从节点信道信息", "Query Node Channel Info") end
         if bid == 0x09 then return on(mp, "查询模块运行参数", "Query Module Running Parameters") end
-        if bid == 0x10 then return on(bp, "台区户变关系/相位识别", "Transformer-Station Phase Identification") end
+        if bid == 0x10 then return on(bp, "台区户变关系/相位识别", "Station/Phase Identification") end
         if bid == 0xF0 then return on(bp, "测试帧", "Test Frame") end
     elseif ptype == 0x3 then
         if bid == 0x00 then return on(bp, "电表事件主动上报", "Meter Event Report") end
         if bid == 0x01 then return on(mp, "停上电事件上报", "Power On/Off Event Report") end
         if bid == 0x02 then
-            if mp then return T("通信模块事件上报", "Communication Module Event Report") end
+            if mp then return T("通信模块事件上报", "Comm Module Event Report") end
             return on(bp, "设备事件主动上报", "Device Event Report")
         end
     elseif ptype == 0x4 then
-        if bid == 0x00 then return on(bp, "抄控器-CCO协议", "Handheld Reader-CCO Protocol") end
+        if bid == 0x00 then return on(bp, "抄控器-CCO协议", "Reader-CCO Protocol") end
         if bid == 0x01 then return on(bp, "数据透传串口转发", "Data Forward via UART") end
     elseif ptype == 0x5 then
-        if bid == 0x04 then return on(bp, "从节点重启", "Node Restart") end
-        if bid == 0x05 then return on(bp, "从节点信息查询", "Node Info Query") end
+        if bid == 0x04 then return on(bp, "从节点重启", "Reboot Node") end
+        if bid == 0x05 then return on(bp, "从节点信息查询", "Query Node Info") end
         if bid == 0x07 then return on(mp, "查询从节点运行状态信息", "Query Node Running Status") end
         if bid == 0x08 then return on(mp, "查询从节点信道信息", "Query Node Channel Info") end
     elseif ptype == 0x6 then

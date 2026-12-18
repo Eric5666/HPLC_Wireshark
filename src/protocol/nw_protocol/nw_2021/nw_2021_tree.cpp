@@ -335,7 +335,7 @@ void NW_2021_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
         }
         switch (static_cast<NW_2021_AckExtType>(et)) {
         case NW_2021_AckExtType::Search:
-            tree_add_bit_field(ack, "DstAddr", QStringLiteral("0x%1")
+            tree_add_bit_field(ack, "Destination Address (MAC)", QStringLiteral("0x%1")
                 .arg(e.mpdu.ack_dst_addr, 12, 16, QChar('0')), 1, 0, 48);
             tree_add_bit_field(ack, "SearchTEI", QString::number(e.mpdu.ack_search_tei), 7, 0, 12);
             // 保留(表C-2:(8,4,4)、字节9-10)与序号(字节11):解析器未存,按原始字节呈现

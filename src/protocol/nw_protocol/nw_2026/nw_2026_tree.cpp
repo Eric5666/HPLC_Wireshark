@@ -48,7 +48,6 @@ struct I18nReg {
         trl::register_en(" (序列号)", " (sequence number)");
         trl::register_en(" (搜索 TEI)", " (search TEI)");
         trl::register_en(" (同步 TEI)", " (sync TEI)");
-        trl::register_en(" (目的地址)", " (destination address)");
         trl::register_en(" (SNID 高位)", " (SNID high bits)");
         trl::register_en(" (时间戳, NTB)", " (timestamp, NTB)");
         trl::register_en(" (流数)", " (stream count)");
@@ -802,9 +801,8 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
         }
         switch (static_cast<NW_2026_AckExtType>(et)) {
         case NW_2026_AckExtType::Search:
-            tree_add_bit_field(ack, "DstAddr", QStringLiteral("0x%1")
-                .arg(e.mpdu.ack_dst_addr, 12, 16, QChar('0'))
-                + trl::L(" (目的地址)"), 1, 0, 48);
+            tree_add_bit_field(ack, "Destination Address (MAC)", QStringLiteral("0x%1")
+                .arg(e.mpdu.ack_dst_addr, 12, 16, QChar('0')), 1, 0, 48);
             tree_add_bit_field(ack, "SearchTEI",
                 QString::number(e.mpdu.ack_search_tei) + trl::L(" (搜索 TEI)"), 7, 0, 12);
             // 保留(表C-2:(8,4,4)、字节9-10)与序号(字节11):解析器未存,按原始字节呈现

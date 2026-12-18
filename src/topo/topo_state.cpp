@@ -41,14 +41,10 @@ struct I18nRegTopoState { I18nRegTopoState() {
     trl::register_en("发现列表上行路由变化: %1",
                      "Discover list uplink route change: %1");
     trl::register_en("TEI=%1 下一跳%2→%3", "TEI=%1 next hop %2→%3");
-    // 离线复活原因:kind 名沿用 topo_window.cpp 事件类型名的既有英文注册值,
-    // 避免重复注册改写已有文案;新增的两项用 Title Case。
+    // 离线复活原因:kind 名与 topo_window.cpp 事件类型名一致(可读英文,不走词典)。
     trl::register_en("节点恢复在线（%1）", "Node Back Online (%1)");
-    trl::register_en("发现列表", "MMeDiscoverNodeList");
-    trl::register_en("关联确认", "MMeAssocCnf");
-    trl::register_en("关联汇总指示", "MMeAssocGatherInd");
-    trl::register_en("关联指示", "MMeAssocInd");
-    trl::register_en("代理变更请求", "MMeChangeProxyReq");
+    // 事件 kind 名与 parser 共用中文键(parser 侧英文为 MMe 标识符),
+    // 恢复原因要可读英文,故下方不走词典,此处不注册避免同键冲突。
     trl::register_en("代理变更", "Proxy change");
     trl::register_en("成功率上报", "Success Rate Report");
     trl::register_en("普通数据帧", "Ordinary Data Frame");
@@ -81,11 +77,11 @@ bool provides_online_evidence(TopoEventKind k) {
 /// @brief 在线证据帧 kind → 复活原因词(与 topo_window 事件类型名保持一致)。
 QString online_evidence_name(TopoEventKind k) {
     switch (k) {
-        case TopoEventKind::DiscoverList:   return trl::L("发现列表");
-        case TopoEventKind::AssocCnf:       return trl::L("关联确认");
-        case TopoEventKind::AssocGatherInd: return trl::L("关联汇总指示");
-        case TopoEventKind::AssocInd:       return trl::L("关联指示");
-        case TopoEventKind::ChangeProxyReq: return trl::L("代理变更请求");
+        case TopoEventKind::DiscoverList:   return trl::enabled() ? QStringLiteral("Discover list") : QStringLiteral("发现列表");
+        case TopoEventKind::AssocCnf:       return trl::enabled() ? QStringLiteral("Assoc confirm") : QStringLiteral("关联确认");
+        case TopoEventKind::AssocGatherInd: return trl::enabled() ? QStringLiteral("Assoc gather indication") : QStringLiteral("关联汇总指示");
+        case TopoEventKind::AssocInd:       return trl::enabled() ? QStringLiteral("Assoc indication") : QStringLiteral("关联指示");
+        case TopoEventKind::ChangeProxyReq: return trl::enabled() ? QStringLiteral("Proxy change request") : QStringLiteral("代理变更请求");
         case TopoEventKind::ChangeProxyCnf: return trl::L("代理变更");
         case TopoEventKind::SuccessRate:    return trl::L("成功率上报");
         case TopoEventKind::ChannelInfo:    return trl::L("信道观测");
