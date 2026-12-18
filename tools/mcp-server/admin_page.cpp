@@ -108,6 +108,7 @@ const I18N = {
     persisted:"Changes are written back to the config file.",
     notPersisted:"Warning: no config file known; changes are in-memory only and lost on restart.",
     saved:"Saved", failed:"Failed", loginFailed:"Login failed",
+    loginLocked:"Too many attempts; try again later",
     confirmKick:"Kick this session?" },
   zh: {title:"HPLC MCP 服务器管理", loginTitle:"管理员登录", login:"登录",
     password:"管理密码", logout:"退出登录", sessions:"登录者 / 会话",
@@ -124,6 +125,7 @@ const I18N = {
     persisted:"改动会回写配置文件。",
     notPersisted:"注意:未指定配置文件,改动仅在内存中,重启后丢失。",
     saved:"已保存", failed:"失败", loginFailed:"登录失败",
+    loginLocked:"尝试次数过多,稍后再试",
     confirmKick:"剔除该会话?" }
 };
 let lang = "__DEFAULT_LANG__";
@@ -246,6 +248,7 @@ $("btn-login").onclick = async () => {
   const r = await api("POST", "/admin/api/login",
                       {password: $("login-password").value});
   if (r.status === 200) { $("login-error").textContent = ""; refresh(); }
+  else if (r.status === 429) $("login-error").textContent = t("loginLocked");
   else $("login-error").textContent = t("loginFailed");
 };
 $("login-password").addEventListener("keydown", e => {

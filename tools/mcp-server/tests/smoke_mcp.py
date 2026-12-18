@@ -796,6 +796,14 @@ def main():
               status == 302 and headers.get("Location") == "/admin"
               and "hplc_admin=" not in headers.get("Set-Cookie", ""),
               f"status={status} location={headers.get('Location')}")
+        # The login API is fetch-called: while locked it must answer
+        # 429 JSON, not a 302 fetch would follow to a 200 login page
+        status, _, payload = adm.raw(
+            "POST", "/admin/api/login", {"password": ADMIN_PASSWORD},
+            cookie=None)
+        check("locked admin login returns 429 JSON",
+              status == 429 and b"too many login attempts" in payload,
+              f"status={status} payload={payload!r}")
     finally:
         proc.terminate()
         proc.wait(timeout=10)

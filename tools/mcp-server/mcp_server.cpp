@@ -3212,14 +3212,13 @@ void McpServer::handle_admin(Connection& conn, const QString& method,
         const qint64 now_ms = QDateTime::currentMSecsSinceEpoch();
         LoginFail& fail = m_admin_login_fails[peer_ip];
         if (login_fail_locked(fail, now_ms)) {
-            // 锁定同样是浏览器直达场景:跳回登录页,不甩 JSON 错误
+            // 管理页 fetch 调用:必须回 429 JSON,302 会被 fetch 跟随成
+            // 登录页 200 HTML,页面误判登录成功且无提示
             qWarning().noquote()
-                << QStringLiteral("[mcp] admin ticket rejected (locked) ip=%1")
+                << QStringLiteral("[mcp] admin login rejected (locked) ip=%1")
                        .arg(peer_ip);
-            send_response(socket, 302, QByteArray(), QString(), close_after,
-                          QString(),
-                          {{QStringLiteral("Location"),
-                            QStringLiteral("/admin")}});
+            send_error(429, QStringLiteral(
+                "too many login attempts; retry later"));
             return;
         }
         const QString password
