@@ -6,7 +6,9 @@ C++ 单一释义表在 src/protocol/common/nw_app_bid.h 的 register_en 注册�
 nw_2021/nw_2026 msdu parser 另有同名重复注册;Lua 两插件在
 business_id_name() 里逐项写 T(中文, 英文)。三处靠人工同步曾漂移
 (如 Reboot Node 对 Node Restart),本脚本把中文名 -> 英文名映射抽出来
-逐项比对:任一侧缺项、多项或同中文名英文不一致即失败。
+逐项比对。覆盖范围:nw_app_bid.h 为规范全集,两份 Lua 与之全量比对
+(缺项、多项、同中文名英文不一致即失败);两 parser 只校验其已存在的
+重复注册与规范一致,不要求重复注册全部 BID(运行时用共享表)。
 
 用法: python3 tools/check_nw_bid_names.py
 退出码: 0 一致;1 不一致(逐项打印)。
@@ -76,7 +78,7 @@ def main():
         for p in problems:
             print(" ", p)
         return 1
-    print(f"NW BID name cross-side check: PASS ({len(canon)} names, C++ x{len(CPP_FILES)} vs Lua x{len(LUA_FILES)})")
+    print(f"NW BID name cross-side check: PASS ({len(canon)} canonical names, Lua x{len(LUA_FILES)} full compare, parser duplicate registrations consistent)")
     return 0
 
 
