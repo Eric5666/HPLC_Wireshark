@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <QRegularExpression>
 #include <QElapsedTimer>
+#include <QFile>
 
 static int g_fail = 0, g_total = 0;
 #define CHECK(cond, ...) do { ++g_total; \
@@ -109,6 +110,49 @@ int main(int argc, char** argv) {
               "entry_at fills name_set");
     }
 
+    // v22 旧块:索引 name_set 未索引,entry_at 解码补算后 f: 命中
+    {
+        const char* candidates[] = {
+            "unit_test/storage/golden/v22_n57.bin",
+            "../../storage/golden/v22_n57.bin",
+            "../../../unit_test/storage/golden/v22_n57.bin"};
+        QByteArray blob;
+        for (const char* p : candidates) {
+            QFile f(QString::fromUtf8(p));
+            if (f.open(QIODevice::ReadOnly)) { blob = f.readAll(); break; }
+        }
+        CHECK(!blob.isEmpty(), "v22 golden present");
+        pser::BlockReader reader;
+        CHECK(reader.open_data(blob), "v22 block opens");
+        CHECK(reader.count() == 57, "v22 count 57 (%d)", reader.count());
+        bool all_unindexed = true;
+        for (int i = 0; i < reader.count(); ++i)
+            if (reader.name_set(i) != name_index::kUnindexed)
+                all_unindexed = false;
+        CHECK(all_unindexed, "v22 index name_set unindexed");
+        // 索引层 f: 未索引不命中(不误报),解码补算后命中 ItemHead
+        const auto pf = packet_filter::prepare_filter(
+            "f:itemhead", QHash<quint32, QHash<quint64, quint16>>());
+        QVector<quint16> o1, o2;
+        CHECK(!packet_filter::prepared_match(
+                  pf, reader.frame_type(0), reader.src_tei(0),
+                  reader.dst_tei(0), reader.msdu_src_tei(0),
+                  reader.msdu_dst_tei(0), reader.orig_src_teis(0),
+                  reader.orig_dst_teis(0), reader.search_text(0),
+                  reader.name_set(0)),
+              "v22 index f: unindexed no false hit");
+        PacketEntry out;
+        CHECK(reader.entry_at(0, out), "v22 entry_at decodes");
+        CHECK(out.name_set != name_index::kUnindexed,
+              "v22 entry_at recomputes name_set");
+        CHECK(match("f:itemhead", out), "v22 decoded f: hit");
+        CHECK(match("f:tei", out), "v22 decoded child f: hit");
+        QVector<PacketEntry> back;
+        CHECK(pser::decode_block(blob, back) && back.size() == 57
+                  && back[0].name_set != name_index::kUnindexed,
+              "v22 decode_block recomputes name_set");
+    }
+
     // 词表门禁:无数字索引残留、总数低于阈值
     {
         bool clean = true;
@@ -136,6 +180,32 @@ int main(int argc, char** argv) {
         }
         printf("bench 100k f: %lld ms hits=%d\n", t.elapsed(), hits);
         CHECK(hits == 50000, "bench hits");
+        // 百万帧:逐帧 set_id 查表 + haystack 指针(不复制条目)
+        QVector<quint16> sets;
+        sets.reserve(1000000);
+        for (int i = 0; i < 1000000; ++i)
+            sets.append((i & 1) ? sof.name_set : beacon.name_set);
+        printf("bench 1M name_set storage: %lld KB\n",
+               qint64(sets.size()) * 2 / 1024);
+        t.restart();
+        hits = 0;
+        for (int i = 0; i < 1000000; ++i) {
+            const PacketEntry& e = (i & 1) ? sof : beacon;
+            if (packet_filter::prepared_match(pf, e.mpdu.frame_type, 1, 0xFFF,
+                    -1, -1, o1, o2, e.search_text, sets[i])) ++hits;
+        }
+        printf("bench 1M f: %lld ms hits=%d\n", t.elapsed(), hits);
+        CHECK(hits == 500000, "bench 1M hits");
+        // 纯 hit[set_id] 查表(过滤内层下限,不含 DNF/TEI/haystack 参数)
+        const QVector<char> hit = name_index::hit_table(
+            name_index::match_name_ids("calendar"));
+        t.restart();
+        hits = 0;
+        for (quint16 s : sets)
+            if (s < hit.size() && hit[s]) ++hits;
+        printf("bench 1M hit-table only: %lld ms hits=%d\n",
+               t.elapsed(), hits);
+        CHECK(hits == 500000, "bench 1M hit-table hits");
     }
     printf("RESULT: %d/%d pass\n", g_total - g_fail, g_total);
     return g_fail ? 1 : 0;

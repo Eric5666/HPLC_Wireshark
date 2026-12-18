@@ -694,7 +694,6 @@ inline QByteArray encode_block(const QVector<PacketEntry>& entries) {
     QVector<QVector<QString>> local_sets;
     QHash<QString, quint32> local_name_idx;
     QVector<QString> local_names;
-    const QVector<QString> global_names = name_index::all_names();
     for (int i = 0; i < entries.size(); ++i) {
         quint16 gs = entries[i].name_set;
         if (gs == name_index::kUnindexed)
@@ -703,6 +702,9 @@ inline QByteArray encode_block(const QVector<PacketEntry>& entries) {
         auto it = local_set_id.constFind(gs);
         if (it == local_set_id.constEnd()) {
             QVector<QString> names;
+            // 名字表快照须在补算之后取:新名字在 set_id_for_entry 时才入表,
+            // 提前快照会漏掉本块新名字(SOF/ACK 等帧型名曾因此丢失)
+            const QVector<QString> global_names = name_index::all_names();
             for (const quint16 nid : name_index::set_names(gs)) {
                 if (nid >= global_names.size()) continue;
                 const QString& nm = global_names[nid];
@@ -1021,7 +1023,9 @@ public:
         if (!deserialize_entry(payload, out, m_table, /*rebuild_search=*/false))
             return false;
         out.search_text = search_text(i);   // 回填落盘值,不重建
-        out.name_set = name_set(i);         // v23 索引回填(全局编号)
+        // v23 索引回填(全局编号);v22 索引未索引,解码后按树补算
+        out.name_set = name_set(i) != name_index::kUnindexed
+            ? name_set(i) : name_index::set_id_for_entry(out);
         return true;
     }
 

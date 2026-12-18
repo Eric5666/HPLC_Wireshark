@@ -6,6 +6,7 @@
 #include <QMutex>
 #include <QMutexLocker>
 #include <algorithm>
+#include <QRegularExpression>
 
 namespace name_index {
 
@@ -15,6 +16,12 @@ namespace name_index {
 ///          尾部 (第N...) 与 " : 值" 尾。搜 [0]/位宽因此不命中名字
 ///          (匹配对象是归一化名,说明文档须注明)。
 QString normalize_name(QString name) {
+    // 原始名 -> 归一化名线程本地缓存:同名字段每帧重复出现,
+    // 正则只对新名字跑一次(十万帧解析吞吐靠它)
+    thread_local QHash<QString, QString> cache;
+    const auto cit = cache.constFind(name);
+    if (cit != cache.constEnd()) return cit.value();
+    const QString raw = name;
     name = name.trimmed();
     for (;;) {
         const QString before = name;
@@ -45,6 +52,18 @@ QString normalize_name(QString name) {
         if (colon > 0) name = name.left(colon).trimmed();
         if (name == before) break;
     }
+    // 中段变体:Neighbor[3] TEI=9 (bitmap byte 0 bit 2) -> Neighbor
+    // InfoUnit[0] (0 - Station Attribute Info) -> InfoUnit (Station Attribute Info)
+    static const QRegularExpression kIdxRe(QStringLiteral(R"(\[\d+\])"));
+    name.remove(kIdxRe);
+    static const QRegularExpression kTeiRe(QStringLiteral(R"(\s+TEI=\d+)"));
+    name.remove(kTeiRe);
+    static const QRegularExpression kBitmapRe(
+        QStringLiteral(R"(\s*\(bitmap byte \d+ bit \d+\))"));
+    name.remove(kBitmapRe);
+    static const QRegularExpression kEnumRe(QStringLiteral(R"(\(\d+ - )"));
+    name.replace(kEnumRe, QStringLiteral("("));
+    name = name.simplified();
     // RSVn -> RSV(保留字段序号不入词表)
     if (name.startsWith(QLatin1String("RSV"))) {
         int i = 3;
@@ -56,7 +75,9 @@ QString normalize_name(QString name) {
         const int close = name.indexOf(QLatin1Char(']'));
         if (close > 0) name = QStringLiteral("IE") + name.mid(close + 1);
     }
-    return name.trimmed();
+    name = name.trimmed();
+    if (cache.size() < 16384) cache.insert(raw, name);
+    return name;
 }
 
 /// @brief 全局名字表 + 集合表(进程单例,只追加)
@@ -190,6 +211,15 @@ QVector<char> match_name_ids(const QString& term_lower) {
     if (term_lower.isEmpty()) return hit;
     for (int i = 0; i < r.names.size(); ++i) {
         if (r.names[i].toLower().contains(term_lower)) hit[i] = 1;
+    }
+    // 字面英文名无中文键的常用别名(邻居/万年历等)
+    static const QPair<const char*, const char*> kAliases[] = {
+        {"邻居", "neighbor"}, {"万年历", "calendar"}};
+    for (const auto& a : kAliases) {
+        if (!term_lower.contains(QString::fromUtf8(a.first))) continue;
+        for (int i = 0; i < r.names.size(); ++i)
+            if (r.names[i].toLower().contains(QLatin1String(a.second)))
+                hit[i] = 1;
     }
     // 中文反查(与界面语言无关)
     const QHash<QString, QString> zh_en = trl::zh_en_snapshot();
