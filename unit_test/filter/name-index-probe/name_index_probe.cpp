@@ -49,6 +49,8 @@ int main(int argc, char** argv) {
     trl::register_en("万年历条目(可选)", "Perpetual Calendar Item (optional)");
     // 带参数模板值:归一化须剥 %1B,与树上 [8B] 实参名同名
     trl::register_en("业务数据单元", "Business Data Unit [%1B]");
+    trl::register_en("否", "No");
+    trl::register_en("无线", "RF");
 
     PacketEntry beacon = mk(0, 1,
         {"Perpetual Calendar Item (optional) [8B]", "Neighbor[3] [12b]",
@@ -218,6 +220,47 @@ int main(int argc, char** argv) {
         CHECK(pser::decode_block(blob, back) && back.size() == 57
                   && back[0].name_set != name_index::kUnindexed,
               "v22 decode_block recomputes name_set");
+    }
+
+    // 宽树:300 Station 子节点超旧 256 栈,集合不得算错/静默漏
+    {
+        PacketEntry wide;
+        wide.accepted = true; wide.mpdu.frame_type = 0;
+        MsduFieldNode root; root.name = "StationList";
+        for (int i = 0; i < 300; ++i) {
+            MsduFieldNode st; st.name = QString("Station[%1]").arg(i);
+            st.children.append(node("TEI [12b]"));
+            root.children.append(st);
+        }
+        wide.beacon.tree.append(root);
+        wide.beacon.tree.append(node("Zeta Field"));
+        wide.search_text = make_search_text(wide);
+        wide.name_set = name_index::set_id_for_entry(wide);
+        CHECK(wide.name_set != name_index::kUnindexed, "wide tree indexed");
+        CHECK(match("f:tei", wide), "wide tree f:tei hit");
+        CHECK(match("f:station", wide), "wide tree f:station hit");
+        CHECK(match("f:zeta", wide), "wide tree f:zeta hit");
+    }
+    // 中文反查短英文值不过度命中:否->No 不命中 Node,无线->RF 不命中含 rf 名
+    {
+        PacketEntry nd = mk(1, 5, {"NodeNumber [2B]", "RfChannel [1B]"}, "SOF");
+        CHECK(!match("f:否", nd), "zh short en no overmatch Node");
+        CHECK(!match("f:无线", nd), "zh short en no overmatch rf");
+        PacketEntry exact = mk(1, 5, {"No [1b]", "RF [1b]"}, "SOF");
+        CHECK(match("f:否", exact), "zh short en exact hit");
+        CHECK(match("f:无线", exact), "zh short en exact RF hit");
+    }
+    // msg: 不取摘要:摘要独有词不命中,语言无关
+    {
+        PacketEntry sm = mk(1, 5, {"Seq [16b]"}, "SummaryOnlyWord");
+        CHECK(!match("msg:summaryonlyword", sm), "msg: summary not indexed");
+        sm.name_set = name_index::kUnindexed;
+        const auto pf = packet_filter::prepare_filter(
+            "msg:summaryonlyword", QHash<quint32, QHash<quint64, quint16>>());
+        QVector<quint16> o1, o2;
+        CHECK(!packet_filter::prepared_match(pf, 1, 5, 0xFFF, -1, -1,
+                  o1, o2, sm.search_text, sm.name_set, &sm),
+              "msg: fallback summary not indexed");
     }
 
     // 词表门禁:无数字索引残留、总数低于阈值

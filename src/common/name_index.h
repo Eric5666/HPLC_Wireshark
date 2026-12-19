@@ -1,7 +1,7 @@
 /// @file name_index.h
 /// @brief 字段/消息名字集合索引(显示过滤按名字命中,UI 与 MCP 共用)
-/// @details v1 范围:MSDU/信标/插件字段树节点名 + 消息名(MMe/BID 摘要/
-///          帧型);MPDU 头字段名 v2 再做。一帧名字集合由协议/帧型/消息
+/// @details v1 范围:MSDU/信标/插件字段树节点名 + 消息名(MMe 根组名英文/
+///          帧型,不取摘要,语言无关);MPDU 头字段名 v2 再做。一帧名字集合由协议/帧型/消息
 ///          类型决定,全局名字表(归一化名 -> u16 name_id)+ 全局集合表
 ///          (排序 name_id hash-cons -> u16 set_id),每帧只存 quint16
 ///          name_set。消息名带 "msg:" 前缀入同一词表,f:/msg: 命名空间
@@ -20,6 +20,7 @@
 #include <QMutexLocker>
 #include <QRegularExpression>
 #include <QString>
+#include <QVarLengthArray>
 #include <QVector>
 #include <algorithm>
 #include <cstdint>
@@ -139,6 +140,9 @@ inline void ensure_aliases() {
     static const bool once = [] {
         trl::register_en("邻居", "Neighbor");
         trl::register_en("万年历", "Calendar");
+        // 经 L_en 取用(别名登记的消费点,亦使 i18n 死键检查有据)
+        (void)trl::L_en("邻居");
+        (void)trl::L_en("万年历");
         return true;
     }();
     (void)once;
@@ -251,15 +255,12 @@ inline int collect_entry_ids(const PacketEntry& e, quint16* out, int cap) {
         return true;
     };
     // 迭代遍历(显式栈,免递归函数开销);节点数有界
-    const MsduFieldNode* stack[256];
+    QVarLengthArray<const MsduFieldNode*, 256> stack;
     auto walk_tree = [&](const QVector<MsduFieldNode>& tree) {
-        int sp = 0;
-        for (const MsduFieldNode& node : tree) {
-            if (sp >= 256) return false;
-            stack[sp++] = &node;
-        }
-        while (sp > 0) {
-            const MsduFieldNode* node = stack[--sp];
+        stack.clear();
+        for (const MsduFieldNode& node : tree) stack.append(&node);
+        while (!stack.isEmpty()) {
+            const MsduFieldNode* node = stack.last(); stack.removeLast();
             const int id = node->tmpl ? name_id_of_tmpl(node->tmpl)
                                       : name_id_of_raw(node->name);
             if (!push(id)) return false;
@@ -278,28 +279,20 @@ inline int collect_entry_ids(const PacketEntry& e, quint16* out, int cap) {
                 }
                 if (!push(mid)) return false;
             }
-            for (const MsduFieldNode& child : node->children) {
-                if (sp >= 256) return false;
-                stack[sp++] = &child;
-            }
+            for (const MsduFieldNode& child : node->children)
+                stack.append(&child);
         }
         return true;
     };
     if (!walk_tree(e.msdu.tree) || !walk_tree(e.beacon.tree)) return -1;
     // 插件字段树
-    const DissectField* dstack[256];
-    int dsp = 0;
-    for (const DissectField& node : e.dissect_fields) {
-        if (dsp >= 256) return -1;
-        dstack[dsp++] = &node;
-    }
-    while (dsp > 0) {
-        const DissectField* node = dstack[--dsp];
+    QVarLengthArray<const DissectField*, 256> dstack;
+    for (const DissectField& node : e.dissect_fields) dstack.append(&node);
+    while (!dstack.isEmpty()) {
+        const DissectField* node = dstack.last(); dstack.removeLast();
         if (!push(name_id_of_raw(node->name))) return -1;
-        for (const DissectField& child : node->children) {
-            if (dsp >= 256) return -1;
-            dstack[dsp++] = &child;
-        }
+        for (const DissectField& child : node->children)
+            dstack.append(&child);
     }
     // 帧型消息名(字面量指针缓存)
     static const char* kFrameMsg[] = {"msg:BEACON", "msg:SOF", "msg:ACK",
@@ -309,28 +302,6 @@ inline int collect_entry_ids(const PacketEntry& e, quint16* out, int cap) {
     if (!push(name_id_of_tmpl((ft >= 0 && ft < 7 && kFrameMsg[ft])
                                   ? kFrameMsg[ft] : "msg:UNKNOWN")))
         return -1;
-    // MSDU 摘要消息名(MMe/BID 名;仅纯字母数字空格形态,防值文本入词表)
-    const QString& sum = e.msdu.summary;
-    if (!sum.isEmpty() && sum.size() <= 64) {
-        bool plain = true;
-        for (const QChar ch : sum) {
-            if (!(ch.isLetterOrNumber() || ch == QLatin1Char(' ')
-                  || ch == QLatin1Char('-') || ch == QLatin1Char('_')))
-                plain = false;
-        }
-        if (plain) {
-            thread_local QHash<QString, int> sum_cache;
-            const auto sit = sum_cache.constFind(sum);
-            int sid2;
-            if (sit != sum_cache.constEnd()) sid2 = sit.value();
-            else {
-                sid2 = name_id_of_raw(QStringLiteral("msg:") + sum);
-                if (sum_cache.size() >= 1024) sum_cache.clear();
-                sum_cache.insert(sum, sid2);
-            }
-            if (!push(sid2)) return -1;
-        }
-    }
     return n;
 }
 
@@ -347,11 +318,16 @@ inline bool term_matches_name(
     if (scope == NameScope::Msg && !is_msg) return false;
     const QStringView name = is_msg ? QStringView(normalized).mid(4)
                                     : QStringView(normalized);
-    if (name.toString().toLower().contains(term_lower)) return true;
+    const QString name_lower = name.toString().toLower();
+    if (name_lower.contains(term_lower)) return true;
     for (const auto& p : pairs) {
         if (!p.first.contains(term_lower)) continue;
         const QString en_lower = p.second.toLower();
-        const QString name_lower = name.toString().toLower();
+        // 短英文值(OK/RF/No)子串必过度命中:要求整名相等
+        if (en_lower.size() < 4) {
+            if (name_lower == en_lower) return true;
+            continue;
+        }
         if (name_lower.contains(en_lower)) return true;
         if (name_lower.size() >= 6 && en_lower.contains(name_lower))
             return true;
@@ -369,10 +345,10 @@ inline quint16 set_id_for_entry(const PacketEntry& e) {
     QVector<quint16> heap_ids;
     int n = detail::collect_entry_ids(e, stack_ids, 512);
     quint16* ids = stack_ids;
-    if (n < 0) {  // 超大树回退:堆数组重收
-        heap_ids.resize(8192);
-        n = detail::collect_entry_ids(e, heap_ids.data(), 8192);
-        if (n < 0) n = 8192;
+    for (int cap = 8192; n < 0; cap *= 4) {  // 超大树:堆数组扩容重收
+        if (cap > 262144) return kUnindexed;  // 仍失败:未索引,绝不硬算
+        heap_ids.resize(cap);
+        n = detail::collect_entry_ids(e, heap_ids.data(), cap);
         ids = heap_ids.data();
     }
     std::sort(ids, ids + n);
@@ -407,16 +383,17 @@ inline quint16 set_id_for_entry(const PacketEntry& e) {
     return sid;
 }
 
+inline QVector<QString> all_names();
+
 /// @brief 条件词命中 name_id 位集(英文子串 + 中文反查,命名空间过滤)
 inline QVector<char> match_name_ids(const QString& term_lower,
                                     NameScope scope = NameScope::Any) {
-    detail::NameRegistry& r = detail::registry();
-    QMutexLocker lock(&r.mutex);
-    QVector<char> hit(r.names.size(), 0);
-    if (term_lower.isEmpty()) return hit;
+    if (term_lower.isEmpty()) return {};
+    const QVector<QString> names = all_names();  // 锁外快照,不卡解析线程
     const auto& pairs = detail::zh_en_pairs();
-    for (int i = 0; i < r.names.size(); ++i)
-        if (detail::term_matches_name(term_lower, scope, r.names[i], pairs))
+    QVector<char> hit(names.size(), 0);
+    for (int i = 0; i < names.size(); ++i)
+        if (detail::term_matches_name(term_lower, scope, names[i], pairs))
             hit[i] = 1;
     return hit;
 }
@@ -440,13 +417,18 @@ inline QVector<char> hit_table(const QVector<char>& name_hit) {
 inline bool set_matches_term(const QString& term_lower, NameScope scope,
                              quint16 set_id) {
     if (set_id == kUnindexed || term_lower.isEmpty()) return false;
-    detail::NameRegistry& r = detail::registry();
-    QMutexLocker lock(&r.mutex);
-    if (int(set_id) >= r.set_offsets.size() - 1) return false;
+    QVector<QString> names;
+    {
+        detail::NameRegistry& r = detail::registry();
+        QMutexLocker lock(&r.mutex);
+        if (int(set_id) >= r.set_offsets.size() - 1) return false;
+        for (quint32 i = r.set_offsets[set_id];
+             i < r.set_offsets[set_id + 1]; ++i)
+            names.append(r.names[r.set_flat[i]]);
+    }  // 扫描在锁外,不卡解析线程入表
     const auto& pairs = detail::zh_en_pairs();
-    for (quint32 i = r.set_offsets[set_id]; i < r.set_offsets[set_id + 1]; ++i)
-        if (detail::term_matches_name(term_lower, scope,
-                                      r.names[r.set_flat[i]], pairs))
+    for (const QString& nm : names)
+        if (detail::term_matches_name(term_lower, scope, nm, pairs))
             return true;
     return false;
 }
@@ -490,12 +472,6 @@ inline bool entry_matches_term(const QString& term_lower, NameScope scope,
     if (detail::term_matches_name(
             term_lower, scope,
             QStringLiteral("msg:") + e.mpdu.frame_type_name(), pairs))
-        return true;
-    const QString& sum = e.msdu.summary;
-    if (!sum.isEmpty() && sum.size() <= 64
-        && detail::term_matches_name(term_lower, scope,
-                                     normalize_name(QStringLiteral("msg:")
-                                                    + sum), pairs))
         return true;
     return false;
 }

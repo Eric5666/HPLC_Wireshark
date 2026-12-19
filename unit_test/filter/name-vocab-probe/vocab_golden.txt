@@ -247,10 +247,3 @@ msg:MMeDiscoverNodeList
 msg:MMeHeartBeatCheck
 msg:MMeSuccessRateReport
 msg:SOF
-msg:代理变更确认位图版
-msg:代理变更请求
-msg:关联确认
-msg:关联请求
-msg:发现列表
-msg:心跳检测
-msg:通信成功率上报
