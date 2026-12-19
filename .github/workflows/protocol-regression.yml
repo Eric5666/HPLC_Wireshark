@@ -1084,5 +1084,5 @@ jobs:
           python3 tools/mcp-server/tests/smoke_mcp.py \
             "$GITHUB_WORKSPACE/build/mcp-server/hplc_mcp_server" \
             "$GITHUB_WORKSPACE" | tee /tmp/mcp-smoke.log
-          grep -qF "SMOKE RESULT: 135/135 passed" /tmp/mcp-smoke.log
+          grep -qF "SMOKE RESULT: 136/136 passed" /tmp/mcp-smoke.log
           ! grep -q "^FAIL" /tmp/mcp-smoke.log
