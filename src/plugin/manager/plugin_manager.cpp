@@ -40,8 +40,10 @@ constexpr qint64 kFeedMaxBytesToWrite = 256 * 1024;
 ///        (与 feed 同值同语义:不断开、不禁用,后续消息照常投递)
 constexpr qint64 kBusMaxBytesToWrite = 256 * 1024;
 /// @brief 解析器插件与总线/feed 共用同一 socket:吵闹流量不得把
-///        ParseRequest 压到超时,故解析器插件的 best-effort 待写/
-///        排队上限降到 64 KiB(普通插件仍 256 KiB 待写)。
+///        ParseRequest 压到超时,故解析器插件的 best-effort 积压
+///        上限降到 64 KiB(普通插件仍 256 KiB 待写)。上限管积压
+///        不管单条:队列为空时单条合法大消息(总线 payload 上限
+///        1 MiB)照常放行,积压未排空前后续 best-effort 一律丢。
 constexpr qint64 kParserBestEffortMaxBytes = 64 * 1024;
 constexpr qint64 kBestEffortQueueMaxBytes = 1024 * 1024;
 constexpr qint64 kMaxDiscardFrameBytes = 64 * 1024 * 1024;
@@ -56,7 +58,9 @@ bool reserve_queued(PluginRuntime* rt, qint64 bytes) {
                            : kBestEffortQueueMaxBytes;
     qint64 cur = rt->queued_best_effort_bytes.load();
     for (;;) {
-        if (cur + bytes > cap) return false;
+        // 单条放行:cur==0 时不论单条多大都预留,否则解析器插件
+        // 永远收不到 >64 KiB 的合法总线消息(near-cap 探针)。
+        if (cur != 0 && cur + bytes > cap) return false;
         if (rt->queued_best_effort_bytes.compare_exchange_weak(cur, cur + bytes))
             return true;
     }

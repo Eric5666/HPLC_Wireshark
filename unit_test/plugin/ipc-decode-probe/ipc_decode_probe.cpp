@@ -306,8 +306,8 @@ static void unit_cases() {
         QDataStream rs(&wc, QIODevice::ReadOnly);
         rs.setVersion(plugin_ipc::kStreamVersion);
         rs >> back;
-        check("wire v9: MsduFieldNode ends with severity byte and decodes back",
-              plugin_ipc::kWireFormatVersion == 9 && !w.isEmpty() && quint8(w.back()) == 3 &&
+        check("wire v10 (severity since v9): MsduFieldNode ends with severity byte and decodes back",
+              plugin_ipc::kWireFormatVersion == 10 && !w.isEmpty() && quint8(w.back()) == 3 &&
               rs.status() == QDataStream::Ok && back.severity == 3 && back.rel_start == 5 && back.rel_len == 6,
               "wire=" + QByteArray::number(plugin_ipc::kWireFormatVersion) + " bytes=" + w.toHex());
     }
