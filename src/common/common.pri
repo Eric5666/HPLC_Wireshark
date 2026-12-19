@@ -11,9 +11,9 @@ HEADERS += \
     $$PWD/bplcframe.h \
     $$PWD/mac_format.h \
     $$PWD/packet_filter.h \
+    $$PWD/name_index.h \
     $$PWD/i18n.h
 
-SOURCES += \
-    $$PWD/i18n.cpp
+SOURCES += $$PWD/i18n.cpp
 
 INCLUDEPATH += $$PWD

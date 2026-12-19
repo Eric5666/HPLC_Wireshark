@@ -294,9 +294,9 @@ void CommConfigDialog::on_browse_file() {
     int mode = m_cmb_source_type->currentData().toInt();
     QString filter;
     if (mode == int(ReaderMode::FilePlayback))
-        filter = trl::L("二进制文件 (*.bin);;所有 (*.*)");
+        filter = trl::L("二进制文件 (*.bin *.bin.zip *.zip);;所有 (*.*)");
     else
-        filter = trl::L("Hex 文本 (*.txt *.hex);;所有 (*.*)");
+        filter = trl::L("Hex 文本 (*.txt *.hex *.txt.zip *.hex.zip *.zip);;所有 (*.*)");
     QString f = QFileDialog::getOpenFileName(this, trl::L("选择文件"), "", filter);
     if (!f.isEmpty()) m_edt_file_path->setText(f);
 }
@@ -349,10 +349,10 @@ struct I18nRegCommConfig {
         trl::register_en("启动时自动检查更新", "Auto-check for updates at startup");
         trl::register_en("开始捕获", "Start Capture");
         trl::register_en("取消", "Cancel");
-        trl::register_en("二进制文件 (*.bin);;所有 (*.*)",
-                         "Binary files (*.bin);;All files (*.*)");
-        trl::register_en("Hex 文本 (*.txt *.hex);;所有 (*.*)",
-                         "Hex text (*.txt *.hex);;All files (*.*)");
+        trl::register_en("二进制文件 (*.bin *.bin.zip *.zip);;所有 (*.*)",
+                         "Binary files (*.bin *.bin.zip *.zip);;All files (*.*)");
+        trl::register_en("Hex 文本 (*.txt *.hex *.txt.zip *.hex.zip *.zip);;所有 (*.*)",
+                         "Hex text (*.txt *.hex *.txt.zip *.hex.zip *.zip);;All files (*.*)");
         trl::register_en("选择文件", "Select File");
         trl::register_en("语言/Language:", "Language:");
         trl::register_en("跟随系统", "Follow system");

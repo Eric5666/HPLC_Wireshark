@@ -29,6 +29,9 @@ QString L(const char* zh);
 /// @details 全部字段树节点名统一英文,中文原文留在调用处作注释/对照;
 ///          值、枚举含义、错误说明仍走 L() 双语。未命中注册表回退中文(便于漏翻发现)。
 QString L_en(const char* zh);
+
+/// @brief 注册表快照(中文键 -> 英文值);名字搜索中文反查用,与界面语言无关
+QHash<QString, QString> zh_en_snapshot();
 inline QString L(const QString& zh) { return L(zh.toUtf8().constData()); }
 
 }  // namespace trl

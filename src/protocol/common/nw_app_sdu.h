@@ -245,7 +245,7 @@ inline void parse_transparent(QVector<MsduFieldNode>& tree, const QByteArray& ap
                               int region_end, int rel_base, int pt, quint8 bid, quint8 dir) {
     const Layout L = layout(pt, bid, dir);
     const int du_len = region_end - region_off;
-    MsduFieldNode& du = group(tree, trl::L_en("业务数据单元 [%1B]").arg(du_len));
+    MsduFieldNode& du = group(tree, trl::L_en("业务数据单元 [%1B]").arg(du_len), QString(), "Business Data Unit");
     du.rel_start = rel_base + region_off;
     du.rel_len = du_len;
     add_fields(du.children, app.left(region_end), region_off, L.spec, L.n, rel_base);   // 读取不越过业务报文域
@@ -318,7 +318,7 @@ inline void parse_transparent(QVector<MsduFieldNode>& tree, const QByteArray& ap
     };
     if (pt == 1 && bid == 0x02) {
         // 报文列表对象(SPLC 第5部分 表23):报文条数 + n×[16b(低 12 位 = 报文长度)+ 报文内容]
-        MsduFieldNode& obj = group(du.children, trl::L_en("报文列表对象 [%1B]").arg(c_len));
+        MsduFieldNode& obj = group(du.children, trl::L_en("报文列表对象 [%1B]").arg(c_len), QString(), "Message List Object");
         obj.rel_start = c_len > 0 ? rel_base + c_off : -1;
         obj.rel_len = c_len;
         if (c_len < 1) { add_trailing(); return; }
@@ -333,7 +333,7 @@ inline void parse_transparent(QVector<MsduFieldNode>& tree, const QByteArray& ap
             const int d_avail = c_end - (p + 2);
             const int show = qMin(elen, qMax(d_avail, 0));
             // 名后标注条目实际字节数(16b 长度 + 报文内容)。
-            MsduFieldNode& ent = group(obj.children, QStringLiteral("MeterMsg[%1] [%2B]").arg(i).arg(2 + show));
+            MsduFieldNode& ent = group(obj.children, QStringLiteral("MeterMsg[%1] [%2B]").arg(i).arg(2 + show), QString(), "MeterMsg");
             ent.rel_start = rel_base + p;
             ent.rel_len = 2 + show;
             const bool bad = elen > d_avail || elen == 0;

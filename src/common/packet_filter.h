@@ -10,6 +10,7 @@
 #define BPLC_COMMON_PACKET_FILTER_H
 
 #include "bplcframe.h"
+#include "name_index.h"
 #include <QHash>
 #include <QString>
 #include <QStringList>
@@ -18,10 +19,19 @@
 #include <cstdint>
 
 /// @brief 过滤条件词(表达式预处理产物)
+enum class PacketFilterKind { Substr, Type, Tei, Name, SubstrOrName, Never };
+
 struct PacketFilterCond {
-    QString term;          ///< 子串条件(已 trim+小写;tei<0 且 type_byte==-1 时用)
-    int     type_byte = -1;///< >=0 帧型关键词的帧型字节;-1 子串;-2 永假(空词/TEI 溢出)
-    int     tei = -1;      ///< >=0:sta-<数字> 的 TEI 等值谓词(比 src/dst TEI,不走子串)
+    PacketFilterKind kind = PacketFilterKind::Substr;
+    QString term;          ///< 子串/名字条件词(已 trim+小写)
+    int     type_byte = -1;///< Type:帧型字节
+    int     tei = -1;      ///< Tei:sta-<数字> 等值谓词
+    // Name/SubstrOrName 懒命中三态:set_hit 0=未算 1=未命中 2=命中;
+    // 未算(表外新集合或 resize 跳号)按 term 直接判定并回填
+    // (mutable 缓存,过滤线程内使用)
+    QVector<char> name_hit;
+    mutable QVector<char> set_hit;
+    name_index::NameScope scope = name_index::NameScope::Any;
 };
 
 /// @brief 预处理后的过滤表达式:'|' 分组、组内 '&' 合取
@@ -121,8 +131,9 @@ inline PacketPreparedFilter prepare_filter(
             const QString t = c.trimmed().toLower();
             PacketFilterCond cond;
             if (t.isEmpty()) {
-                cond.type_byte = -2;          // 空条件永假(与旧语义一致)
+                cond.kind = PacketFilterKind::Never;  // 空条件永假
             } else if (const int tb = type_byte_of(t); tb >= 0) {
+                cond.kind = PacketFilterKind::Type;
                 cond.type_byte = tb;
             } else if (t.startsWith(QLatin1String("sta-")) && t.size() > 4
                        && std::all_of(t.begin() + 4, t.end(), [](QChar ch) {
@@ -133,8 +144,29 @@ inline PacketPreparedFilter prepare_filter(
                 // UINT16_MAX(或数字溢出 qlonglong)即超出取值域,永假
                 bool ok = false;
                 const qlonglong v = t.mid(4).toLongLong(&ok);
-                if (ok && v <= UINT16_MAX) cond.tei = int(v);
-                else                       cond.type_byte = -2;
+                if (ok && v <= UINT16_MAX) {
+                    cond.kind = PacketFilterKind::Tei;
+                    cond.tei = int(v);
+                } else cond.kind = PacketFilterKind::Never;
+            } else if (t.startsWith(QLatin1String("f:"))
+                       || t.startsWith(QLatin1String("msg:"))
+                       || t.startsWith(QLatin1String("f+:"))) {
+                // f:/msg: 只看名字集合;f+: 子串或名字(普通词默认不走名字)
+                cond.kind = t.startsWith(QLatin1String("f+:"))
+                                ? PacketFilterKind::SubstrOrName
+                                : PacketFilterKind::Name;
+                cond.scope = t.startsWith(QLatin1String("msg:"))
+                                 ? name_index::NameScope::Msg
+                                 : (t.startsWith(QLatin1String("f+:"))
+                                        ? name_index::NameScope::Any
+                                        : name_index::NameScope::Field);
+                cond.term = t.mid(t.indexOf(QLatin1Char(':')) + 1);
+                if (cond.term.isEmpty()) {
+                    cond.kind = PacketFilterKind::Never;
+                } else {
+                    cond.name_hit = name_index::match_name_ids(cond.term, cond.scope);
+                    cond.set_hit = name_index::hit_table(cond.name_hit);
+                }
             } else {
                 // MAC 模式 → 映射表反查 TEI(前缀/中间/后缀任一偏移命中),
                 // 隐式展开为多 TEI 的或(DNF 扇出);不成 MAC 则走子串
@@ -149,6 +181,7 @@ inline PacketPreparedFilter prepare_filter(
                         for (const int tei : teis) {
                             QVector<PacketFilterCond> copy = p;
                             PacketFilterCond sc;
+                            sc.kind = PacketFilterKind::Tei;
                             sc.tei = tei;
                             copy.append(sc);
                             next.append(copy);
@@ -157,7 +190,7 @@ inline PacketPreparedFilter prepare_filter(
                     partials = next;
                     continue;
                 }
-                cond.type_byte = -1;
+                cond.kind = PacketFilterKind::Substr;  // 普通词默认不走名字
                 cond.term = t;
             }
             for (auto& p : partials) p.append(cond);
@@ -175,7 +208,9 @@ inline bool prepared_match(const PacketPreparedFilter& pf, quint8 frame_type,
                     int msdu_src_tei, int msdu_dst_tei,
                     const QVector<quint16>& orig_src_teis,
                     const QVector<quint16>& orig_dst_teis,
-                    const QString& haystack) {
+                    const QString& haystack,
+                    quint16 name_set_id = name_index::kUnindexed,
+                    const PacketEntry* entry = nullptr) {
     if (pf.empty) return true;
     // sta- 条件纯 TEI 比对,不扫 search_text:命中集 = hop 源/目的
     // TEI ∪ (msdu 帧级 TEI>0 时取其值,否则取 orig 两列 TEI),与
@@ -195,14 +230,49 @@ inline bool prepared_match(const PacketPreparedFilter& pf, quint8 frame_type,
     for (const auto& conds : pf.groups) {
         bool all = true;
         for (const PacketFilterCond& c : conds) {
-            const bool hit = (c.tei >= 0) ? has_tei(c.tei)
-                           : (c.type_byte >= 0) ? (frame_type == c.type_byte)
-                           : (c.type_byte == -1) ? haystack.contains(c.term)
-                                                 : false;
+            auto name_hit = [&]() {
+                if (name_set_id == name_index::kUnindexed) {
+                    // 未索引回退遍历树(调用方传条目;盘块先解码)
+                    return entry && name_index::entry_matches_term(
+                                        c.term, c.scope, *entry);
+                }
+                if (name_set_id < c.set_hit.size()
+                    && c.set_hit[name_set_id] != 0)
+                    return c.set_hit[name_set_id] == 2;
+                // 懒三态:预处理后新集合/新名字,或 resize 跳号未算的
+                // 中间集合(短路未触及),按词直接判定并回填表
+                const bool v = name_index::set_matches_term(c.term, c.scope,
+                                                            name_set_id);
+                if (name_set_id >= c.set_hit.size())
+                    c.set_hit.resize(name_set_id + 1, 0);
+                c.set_hit[name_set_id] = v ? 2 : 1;
+                return v;
+            };
+            bool hit = false;
+            switch (c.kind) {
+            case PacketFilterKind::Tei:  hit = has_tei(c.tei); break;
+            case PacketFilterKind::Type: hit = (frame_type == c.type_byte); break;
+            case PacketFilterKind::Name: hit = name_hit(); break;
+            case PacketFilterKind::SubstrOrName:
+                hit = haystack.contains(c.term) || name_hit(); break;
+            case PacketFilterKind::Substr:
+                hit = haystack.contains(c.term); break;
+            case PacketFilterKind::Never: hit = false; break;
+            }
             if (!hit) { all = false; break; }
         }
         if (all) return true;
     }
+    return false;
+}
+
+/// @brief 表达式是否含名字条件(盘块未索引行据此决定是否解码回退)
+inline bool has_name_cond(const PacketPreparedFilter& pf) {
+    for (const auto& conds : pf.groups)
+        for (const PacketFilterCond& c : conds)
+            if (c.kind == PacketFilterKind::Name
+                || c.kind == PacketFilterKind::SubstrOrName)
+                return true;
     return false;
 }
 
@@ -221,3 +291,4 @@ inline void entry_orig_teis(const PacketEntry& e,
 }  // namespace packet_filter
 
 #endif  // BPLC_COMMON_PACKET_FILTER_H
+

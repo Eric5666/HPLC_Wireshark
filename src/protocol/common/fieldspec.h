@@ -73,6 +73,7 @@ inline void add_fields(QVector<MsduFieldNode>& out, const QByteArray& d, int bas
         }
         MsduFieldNode node;
         node.name = QStringLiteral("%1 [%2b]").arg(QLatin1String(s.name)).arg(s.len);
+        node.tmpl = s.name;  // 模板名供名字索引(不含位宽)
         // 宽字段(len>64)不走 get_bits:1ULL<<i 在 i>=64 时移位 UB,分支守卫又会
         // 直接返 0 恒显 0;直接给覆盖字节的十六进制(字节序与原值一致)。
         // 位序 LSB 在前:字段从 s.bit 起连续向高位走;首字节去掉低 s.bit 位
@@ -104,9 +105,11 @@ inline void add_fields(QVector<MsduFieldNode>& out, const QByteArray& d, int bas
 
 /// 追加一个分组节点并返回其子容器引用
 inline MsduFieldNode& group(QVector<MsduFieldNode>& out, const QString& name,
-                            const QString& val = QString()) {
+                            const QString& val = QString(),
+                            const char* tmpl = nullptr) {
     MsduFieldNode g;
     g.name = name;
+    g.tmpl = tmpl;
     g.value = val;
     out.append(g);
     return out.last();

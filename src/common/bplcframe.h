@@ -233,6 +233,7 @@ struct MpduInfo {
 /// @brief 一个解析出的字段(层级节点;自递归树)
 struct MsduFieldNode {
     QString       name;      ///< 字段名(含 [Nbit] 标注)
+    const char*   tmpl = nullptr;  ///< 模板名(不含 .arg 实参的字面量;名字索引优先用它,空则归一化 name)
     QString       value;     ///< 值文本
     QVector<MsduFieldNode> children;  ///< 子字段(分组/数组条目)
     int           rel_start; ///< 相对 msdu_body 的起始字节(-1=无对应字节,如分组头)
@@ -455,6 +456,7 @@ struct PacketEntry {
     int          msdu_raw_base;///< MSDU body 在 raw_bytes 中的偏移;-1=不在本帧(跨帧重组)
     QByteArray   raw_bytes;    ///< 原始字节,用于 HexView 显示
     QString      search_text;  ///< 可搜索全文缓存(小写;EntryBuilder/反序列化时填充,过滤匹配用)
+    quint16      name_set = 0xFFFF;  ///< 字段/消息名字集合编号(name_index.h;0xFFFF=未索引,过滤退回遍历树)
     QVector<DissectField> dissect_fields; ///< 插件通用字段树(内置解析为空;仅协议树视图消费,不落盘)
 
     PacketEntry()

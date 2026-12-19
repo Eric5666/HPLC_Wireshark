@@ -11,6 +11,8 @@
      —— 排除示例插件目录 (src/plugin/examples/)
   ② 未配对键: trl::L("X") 的 X 不在任何 register_en 第一参数集合中
   ③ 死键: register_en("X", ...) 的 X 没有任何 trl::L("X") 使用
+     —— ensure_aliases() 内的别名登记除外:其消费点是中文反查
+        (zh_en_snapshot 全表扫描),无逐键 L() 调用
   ④ 冲突键: 同一中文键登记了不同英文(register_en 后注册覆盖先注册,
      显示名受注册顺序影响)
 
@@ -109,6 +111,16 @@ def scan(root: str):
             reg_vals.setdefault(m.group('zh'), set()).add(m.group('en'))
 
     used_keys = set()
+    # 别名登记:ensure_aliases() 函数体内的 register_en 键由中文反查
+    # 全表消费,视为已用(不要求逐键 trl::L 取用)
+    for rel, txt in files.items():
+        for m in re.finditer(r'ensure_aliases\s*\(\s*\)\s*\{', txt):
+            depth, i = 1, m.end()
+            while i < len(txt) and depth:
+                depth += (txt[i] == '{') - (txt[i] == '}')
+                i += 1
+            for rm in REGISTER_EN.finditer(txt[m.end():i]):
+                used_keys.add(rm.group('zh'))
     dynamic_files = set()   # 存在 trl::L/L_en(<非字面量>) 调用的文件 —— 其键可能被值表动态使用
     dyn_l = re.compile(r'trl::L(?:_en)?\s*\(\s*(?!")')
     bare = []

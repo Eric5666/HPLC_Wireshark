@@ -586,11 +586,11 @@ static void annotate_route_loaddata(QVector<MsduFieldNode>& nodes,
     const int len = (int)get_bits(b, 6, 0, 8);   // LoadDataLength
     const int cnt = len / 4;
     if (cnt <= 0) return;
-    auto& pg = group(nodes, QStringLiteral("RoutePathList [%1]").arg(cnt));
+    auto& pg = group(nodes, QStringLiteral("RoutePathList [%1]").arg(cnt), QString(), "RoutePathList");
     for (int i = 0; i < cnt && 7 + 4 * i + 4 <= b.size(); ++i) {
         const int off = 7 + 4 * i;
         const int rel0 = rel_base + off;
-        auto& rp = group(pg.children, QStringLiteral("RoutePath[%1]").arg(i));
+        auto& rp = group(pg.children, QStringLiteral("RoutePath[%1]").arg(i), QString(), "RoutePath");
         MsduFieldNode t;
         t.name  = QStringLiteral("TEI [12b]");
         t.value = QString::number((quint16)get_bits(b, off, 0, 12));

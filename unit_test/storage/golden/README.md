@@ -41,3 +41,5 @@ cd build/run && ../golden/golden --record ../.. && git rm ../../v<旧版本>_n*.
 删除 v3 文件，同时加 `--check` 模式接入 CI。
 2026-12-06：`block_version` 升到 21（`MsduInfo::business_id` u8→u16）后重录 v21、删除 v20 文件。
 2026-12-11：`block_version` 升到 22（`MsduFieldNode::severity` 字段标红标志，GW_2026 应用层非法字段）后重录 v22、删除 v21 文件；合成条目每 4 条带一个 severity=3 节点，覆盖标红往返。
+2026-12-19：`block_version` 升到 23（轻量索引补 name_set + 本地名字/集合表段）后重录 v23；
+保留 `v22_n57.bin` 一份作旧块未索引回退夹具（name-index-probe 用），其余 v22 文件删除。

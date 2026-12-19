@@ -1,6 +1,7 @@
 /// @file entrybuilder.cpp
 /// @brief 帧列表条目构建实现
 #include "entrybuilder.h"
+#include "name_index.h"
 
 #include "playbackwriter.h"
 #include "topo_controller.h"
@@ -27,6 +28,7 @@ PreparedEntryPtr prepare_entry(ParseResult&& r) {
     p->display_delta_us = r.display_delta_us;
     // 可搜索全文(除帧序号外)在解析线程预建,GUI 线程只拼序号
     p->search_tail = make_search_text_tail(e);
+    e.name_set = name_index::set_id_for_entry(e);  // 名字集合编号(解析线程算定)
 
     // 插件喂帧模板:除帧序号/帧时刻外的字段均来自解析结果
     BplcFrame& pf = p->plugin_frame;

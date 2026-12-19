@@ -304,6 +304,12 @@ p_io_reader_envelope_probe() {   # Reader 信封必填(A-6):3C/裸 hex 好帧必
     build io/reader-envelope-probe || return 1
     run reader-envelope 60 "$UT/io/reader-envelope-probe/build/reader_envelope_probe/reader_envelope_probe" && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
 }
+p_io_zip_stream_probe() {   # ZIP 流式导出/导入 + CSV 字段树列
+    build io/zip-stream-probe || return 1
+    local d; d=$(rundir zip-stream)
+    cp "$UT/io/zip-stream-probe/build/zip_stream_probe/zip_stream_probe" "$d/" || return 1
+    (cd "$d" && run zip-stream 180 ./zip_stream_probe) && OUT="$LOGD/zip-stream.out" && has "zip-stream-probe:" && has ", 0 fail" && lacks "FAIL:"
+}
 p_ui_paging_race_probe() {   # PacketListModel 盘块换页竞态(M2/M3/M4)
     build ui/paging-race-probe || return 1
     local d; d=$(rundir paging-race)

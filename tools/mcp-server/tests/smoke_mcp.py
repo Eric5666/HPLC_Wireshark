@@ -28,6 +28,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+import zipfile
 
 PASSWORD = "smoke-test-password"
 ADMIN_PASSWORD = "smoke-admin-pass"
@@ -248,6 +249,12 @@ def main():
             out.write(frame)
             ntb = (ntb + 1600000) & 0xFFFFFFFF  # 0.064 s at 25 MHz
 
+    # ZIP capture: same multi-frame file packaged as .bin.zip; open_capture
+    # must transparently decompress the inner entry (python zipfile interop).
+    multi_zip = os.path.join(capture_dir, "multi_nw.bin.zip")
+    with zipfile.ZipFile(multi_zip, "w", zipfile.ZIP_DEFLATED) as z:
+        z.write(multi, "multi_nw.bin")
+
     base_config = {
         "listen_address": "127.0.0.1",
         "port": 19477,
@@ -364,6 +371,13 @@ def main():
         check("open_capture counts add up",
               out.get("accepted", -1) + out.get("rejected", -1) == frame_count)
 
+        _, result, out = alice.call("open_capture", {
+            "path": multi_zip, "protocol": "NW_2026"})
+        check("open_capture zip frames==5", result.get("isError") is False
+              and out.get("frame_count") == 5, str(out))
+        _, result, out = alice.call("open_capture", {
+            "path": multi, "protocol": "NW_2026"})
+
         _, result, summary = alice.call("capture_summary")
         check("capture_summary consistent",
               summary.get("frame_count") == frame_count, str(summary))
@@ -381,6 +395,30 @@ def main():
         check("query_frames filter sof",
               all(r["frame_type"] == "SOF" for r in sof_rows),
               str(sof)[:300])
+
+        # 名字集合搜索:中文名命中英文节点,与英文名查询等价
+        _, result, zh = alice.call(
+            "query_frames", {"filter": "f:万年历", "limit": 1000})
+        _, result, en = alice.call(
+            "query_frames", {"filter": "f:calendar", "limit": 1000})
+        zh_idx = [r["index"] for r in zh.get("rows", [])]
+        en_idx = [r["index"] for r in en.get("rows", [])]
+        check("query_frames f:万年历 == f:calendar",
+              zh_idx == en_idx, f"zh={zh_idx} en={en_idx}")
+        # 样本无万年历条目(两边同为空);非空等价用邻居节点验
+        _, result, zh2 = alice.call(
+            "query_frames", {"filter": "f:邻居", "limit": 1000})
+        _, result, en2 = alice.call(
+            "query_frames", {"filter": "f:neighbor", "limit": 1000})
+        zh2_idx = [r["index"] for r in zh2.get("rows", [])]
+        en2_idx = [r["index"] for r in en2.get("rows", [])]
+        check("query_frames f:邻居 == f:neighbor nonempty",
+              zh2_idx == en2_idx and len(zh2_idx) > 0,
+              f"zh={zh2_idx} en={en2_idx}")
+        _, result, plain = alice.call(
+            "query_frames", {"filter": "万年历", "limit": 1000})
+        check("query_frames plain 万年历 default off",
+              plain.get("total_matched", -1) == 0, str(plain)[:200])
 
         first_index = rows[0]["index"]
         _, result, tree = alice.call("get_frame_tree", {"index": first_index})
@@ -492,6 +530,13 @@ def main():
               page.get("total_matched") == frame_count)
 
         # Alice unaffected by bob
+        _, result, out = alice.call("open_capture", {
+            "path": multi_zip, "protocol": "NW_2026"})
+        check("open_capture zip frames==5", result.get("isError") is False
+              and out.get("frame_count") == 5, str(out))
+        _, result, out = alice.call("open_capture", {
+            "path": multi, "protocol": "NW_2026"})
+
         _, result, summary = alice.call("capture_summary")
         check("first handle unaffected", summary.get("frame_count") == frame_count)
 

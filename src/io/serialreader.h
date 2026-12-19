@@ -13,6 +13,7 @@
 #include <QString>
 #include <QMetaType>
 #include <atomic>
+#include <functional>
 #include <memory>
 
 #include "bplcframe.h"
@@ -59,6 +60,12 @@ public:
     bool is_active() const { return m_active.load(); }
     /// @brief 设置帧流背压额度(线程启动前调用;空=不限流)
     void set_flow_credit(std::shared_ptr<FrameCredit> credit) { m_credit = std::move(credit); }
+    /// @brief 文件设备工厂:按路径打开只读设备(ZIP 透明解压由注入方实现,
+    ///        本文件不链接压缩库,直链本文件的探针不受影响)。空=普通 QFile。
+    ///        工厂返回已 open 的设备或 nullptr 并填 err。
+    using FileDeviceFactory =
+        std::function<QIODevice*(const QString& path, QString* err)>;
+    void set_file_device_factory(FileDeviceFactory f) { m_file_factory = std::move(f); }
 
 public slots:
     /// @brief 直接启动(测试/同线程调用):自动分配新会话
@@ -81,6 +88,8 @@ private slots:
 private:
     friend class ReaderWorkerTestAccess;
     void try_extract_frame();
+    /// @brief 打开回放/hex 输入:工厂注入(ZIP 解压)或普通 QFile;失败填 err
+    QIODevice* open_input_file(const QString& path, QString* err);
     /// @brief 发出一帧:先取背压额度(在途满则等待,中止则丢弃并返回 false)
     bool emit_frame(const BplcFrame& frame);
     void emit_drop_frame(const QByteArray& wire, const QString& reason,
@@ -107,7 +116,7 @@ private:
     int last_bcd_tag_offset(const QByteArray& buf);
 
     QSerialPort* m_serial;
-    QFile*       m_file;
+    QIODevice*   m_file;   ///< 回放/hex 输入设备(QFile 或 ZIP 解压流)
     QByteArray   m_in_buf;
     bool         m_get3c;
     qint64       m_frame_rx_us;   ///< 当前帧起始 0x3C 的单调 µs 接收时刻(实时)
@@ -137,6 +146,7 @@ private:
     qint64       m_last_overlong_drop_us;  ///< 上次发出的超长 DROP 的单调时刻(µs)
     int          m_overlong_drop_suppressed;  ///< 上次发出后被限速抑制的超长帧数
     ReaderConfig m_cfg;
+    FileDeviceFactory m_file_factory;  ///< 文件设备工厂(空=QFile)
 };
 
 class SerialReader : public QObject {
@@ -148,6 +158,8 @@ public:
     bool start(const ReaderConfig& cfg);
     void stop();
     bool is_running() const;   ///< 是否正在采集/回放(转发 worker 状态)
+    /// @brief 文件设备工厂转发 worker(启动前调用;ZIP 透明解压注入点)
+    void set_file_device_factory(ReaderWorker::FileDeviceFactory f);
     /// @brief 帧流背压额度:消费者(FrameDispatcher)处理完一帧后 release
     std::shared_ptr<FrameCredit> flow_credit() const { return m_credit; }
 

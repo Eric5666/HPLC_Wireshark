@@ -260,7 +260,7 @@ MsduInfo NW_2021_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
     out.summary = trl::L("信标 BPCS CRC32:%1")
                       .arg(bpcs_ok ? trl::L("成功") : trl::L("失败"));
 
-    auto& root = group(out.tree, QStringLiteral("Beacon Load [%1B]").arg(gb.size()));
+    auto& root = group(out.tree, QStringLiteral("Beacon Load [%1B]").arg(gb.size()), QString(), "Beacon Load");
 
     // 固定头(载波表24 / 无线第2部分表134;精简信标为表154 专用 12B 头,仅无线)
     const bool reduce_beacon = is_rf && ((quint8)get_bits(gb, 0, 4, 1) != 0);

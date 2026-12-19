@@ -4,13 +4,10 @@ QT += network
 INCLUDEPATH += $$PWD
 INCLUDEPATH += $$PWD/../../../3rdparty/miniz
 
+# miniz 源文件统一在 src/io/io.pri 链接(导出/导入 ZIP 与市场共用),此处只留头文件路径
 SOURCES += \
     $$PWD/plugin_market.cpp \
-    $$PWD/market_dialog.cpp \
-    $$PWD/../../../3rdparty/miniz/miniz.c \
-    $$PWD/../../../3rdparty/miniz/miniz_tdef.c \
-    $$PWD/../../../3rdparty/miniz/miniz_tinfl.c \
-    $$PWD/../../../3rdparty/miniz/miniz_zip.c
+    $$PWD/market_dialog.cpp
 
 HEADERS += \
     $$PWD/plugin_market.h \

@@ -4,6 +4,7 @@
 ///          经 pser::encode_block 压缩后追加写溢出文件,不累积全部
 ///          条目;拓扑回放与 TEI-MAC 学习在解析期增量进行。关落盘时
 ///          条目全驻内存(旧路径)。两条路径的索引与拓扑结果一致。
+#include "name_index.h"
 #include "capture_store.h"
 
 #include "gw_2022_parser.h"
@@ -15,6 +16,7 @@
 #include "playbackwriter.h"          // playback::next_delta_us(Delta 回退链)
 #include "common/msdu_crc_state.h"   // msdu_crc_state/frame_crc_red(学习门控/标红判据)
 #include "serialreader.h"
+#include "zip_stream.h"   // ZIP 抓包透明解压
 #include "topo_input.h"              // make_topo_frame_input(帧 → 拓扑回放输入)
 
 #include <QCoreApplication>
@@ -168,6 +170,7 @@ FrameIndex make_frame_index(const PacketEntry& e) {
     }
     ix.summary = frame_summary_of(e);
     ix.search_text = e.search_text;
+    ix.name_set = e.name_set;
     return ix;
 }
 
@@ -817,6 +820,11 @@ std::shared_ptr<const ParsedCapture> parse_capture_file(
     };
 
     ReaderWorker reader;
+    // ZIP 透明解压:解压量上限与单文件上限同口径(max_capture_bytes)
+    reader.set_file_device_factory(
+        [cap = limits.max_uncompressed_bytes](const QString& path, QString* err) {
+            return zipstream::open_maybe_zip(path, cap, err);
+        });
     // 同线程直连:文件回放同步切帧,frame_ready 按序即时回调
     QObject::connect(&reader, &ReaderWorker::frame_ready, &reader,
         [&](BplcFrame frame, quint64) {
@@ -876,6 +884,7 @@ std::shared_ptr<const ParsedCapture> parse_capture_file(
                 ? r.display_delta_us
                 : playback::next_delta_us(e.meta, last_ntb, have_last_ntb);
             e.search_text = make_search_text(e);
+            e.name_set = name_index::set_id_for_entry(e);
             FrameIndex ix = make_frame_index(e);
             auto orig = orig_teis_of(e);
             const int orig_count = int(orig.first.size() + orig.second.size());
@@ -965,7 +974,8 @@ std::shared_ptr<const ParsedCapture> parse_capture_file(
     capture->estimated_memory_bytes = estimated_bytes;
     capture->memory_budget = limits.global_budget;
     capture->budget_reserved_bytes = reserved_bytes;
-    if (!read_error.isEmpty() && capture->index.isEmpty()) {
+    // 读错误(含 ZIP CRC 损坏)即使已解析出帧也整包失败,不静默交付残缺数据
+    if (!read_error.isEmpty()) {
         error = read_error;
         capture.reset();
         trim_heap_if_large(estimated_bytes);

@@ -8,6 +8,7 @@
 #define BPLC_PACKETENTRY_SERIALIZE_H
 
 #include "bplcframe.h"
+#include "name_index.h"
 #include <QDataStream>
 #include <QFile>
 #include <QHash>
@@ -587,8 +588,10 @@ inline bool deserialize_entry(const QByteArray& buf, PacketEntry& e,
     read_bytes(s, e.raw_bytes);
     if (s.status() != QDataStream::Ok)
         return false;
-    if (rebuild_search)
+    if (rebuild_search) {
         e.search_text = make_search_text(e);  // 派生字段:加载时重建
+        e.name_set = name_index::set_id_for_entry(e);  // 旧路径补算
+    }
     return true;
 }
 
@@ -614,7 +617,7 @@ inline bool deserialize_entry(const QByteArray& buf, PacketEntry& e,
 // ---------------------------------------------------------------------------
 
 inline quint32 block_magic()   { return 0x50424C4Bu; }  // "PBLK"
-inline quint32 block_version() { return 22u; }  // v22: MsduFieldNode 补 severity(字段标红,GW_2026 应用层非法字段); v21: MsduInfo::business_id u8→u16(12bit 业务 ID,HDC2.0-4.3 表2); v20: 轻量索引补 orig_src_teis/orig_dst_teis(TEI-only 段亦含,过滤 sta- 条件纯 TEI 比对,不扫 search_text); v19: MsduInfo 补 orig_dsts(聚合/多站点原始目的,与 orig_srcs 镜像); v18: MsduInfo 补 orig_srcs(聚合/多站点原始源); v17: MsduInfo 补 topo_extra_events(多站点后续拓扑事件); v16: 补 MsduInfo::trans_direction_flag(APP 传输方向,P2P Dir 列); v15: TopoEvent 补 sender_mac(STA 重启按发送方建基线); v14: 删 MpduInfo::sof_multi_site_verified(死字段,UI 零读取); v13: 补 MpduInfo::sof_stations(多站点 PB 分组 OFDMA/TDA) + sof_multi_site_verified; v12: 补 fch_crc_checked(FCH CRC 三态);v11: 补 MsduInfo::cascade + TopoEvent 23 字段 + MpduInfo 13 字段;v10: 删死字段 pb_index/coord_option/ack_search_freq;补写 coord_rsv1/2/3(树渲染依赖,原先漏写导致换页后恒 0);v9 增 mcs;v8 增 pblen;v7 增 beacon_rsv;v6 三线合流并集
+inline quint32 block_version() { return 23u; }  // v23: 轻量索引补 name_set(u16 名字集合编号)+ 本地名字/集合表段(打开时映射到全局表,过滤盘块不解码正文); v22: MsduFieldNode 补 severity(字段标红,GW_2026 应用层非法字段); v21: MsduInfo::business_id u8→u16(12bit 业务 ID,HDC2.0-4.3 表2); v20: 轻量索引补 orig_src_teis/orig_dst_teis(TEI-only 段亦含,过滤 sta- 条件纯 TEI 比对,不扫 search_text); v19: MsduInfo 补 orig_dsts(聚合/多站点原始目的,与 orig_srcs 镜像); v18: MsduInfo 补 orig_srcs(聚合/多站点原始源); v17: MsduInfo 补 topo_extra_events(多站点后续拓扑事件); v16: 补 MsduInfo::trans_direction_flag(APP 传输方向,P2P Dir 列); v15: TopoEvent 补 sender_mac(STA 重启按发送方建基线); v14: 删 MpduInfo::sof_multi_site_verified(死字段,UI 零读取); v13: 补 MpduInfo::sof_stations(多站点 PB 分组 OFDMA/TDA) + sof_multi_site_verified; v12: 补 fch_crc_checked(FCH CRC 三态);v11: 补 MsduInfo::cascade + TopoEvent 23 字段 + MpduInfo 13 字段;v10: 删死字段 pb_index/coord_option/ack_search_freq;补写 coord_rsv1/2/3(树渲染依赖,原先漏写导致换页后恒 0);v9 增 mcs;v8 增 pblen;v7 增 beacon_rsv;v6 三线合流并集
 /// @brief 独立压缩分块的条目数(随机解码粒度:解一条最多解压一个分块)
 inline constexpr int kBlockChunkEntries = 50;
 
@@ -636,6 +639,7 @@ struct WireIndexEntry {
     quint16 src_tei;
     quint16 dst_tei;
     quint32 search_idx;
+    quint16 name_set;   // v23: 本地集合编号(0xFFFF=未索引;打开时映射全局)
 };
 /// @brief 分块表条目:[文件绝对偏移][分块字节数][是否压缩]
 struct WireChunkEntry {
@@ -645,7 +649,7 @@ struct WireChunkEntry {
 };
 #pragma pack(pop)
 static_assert(sizeof(WireBlockHead)  == 13, "WireBlockHead disk size drifted");
-static_assert(sizeof(WireIndexEntry) == 9,  "WireIndexEntry disk size drifted");
+static_assert(sizeof(WireIndexEntry) == 11,  "WireIndexEntry disk size drifted");
 static_assert(sizeof(WireChunkEntry) == 9,  "WireChunkEntry disk size drifted");
 /// @brief 变长段(QByteArray/QVector 计数等)的长度前缀字节数
 inline constexpr qint64 kLenPrefixBytes = qint64(sizeof(quint32));
@@ -683,6 +687,56 @@ inline QByteArray encode_block(const QVector<PacketEntry>& entries) {
                                           ? make_search_text(e)
                                           : e.search_text));
     }
+    // 本地名字/集合表(v23):只收本块引用的集合,本地编号 -> 打开时
+    // intern 到全局表映射;未索引条目在此补算(旧构造路径)
+    QVector<quint16> entry_set(entries.size(), name_index::kUnindexed);
+    QHash<quint16, quint16> local_set_id;
+    QVector<QVector<QString>> local_sets;
+    QHash<QString, quint32> local_name_idx;
+    QVector<QString> local_names;
+    QVector<quint16> global_set(entries.size(), name_index::kUnindexed);
+    for (int i = 0; i < entries.size(); ++i) {
+        quint16 gs = entries[i].name_set;
+        if (gs == name_index::kUnindexed)
+            gs = name_index::set_id_for_entry(entries[i]);
+        global_set[i] = gs;
+    }
+    // 名字表快照在全部补算之后只取一次:新名字在 set_id_for_entry 时
+    // 才入表,提前快照会漏掉本块新名字;逐集合重复快照是锁内整表复制
+    const QVector<QString> global_names = name_index::all_names();
+    for (int i = 0; i < entries.size(); ++i) {
+        const quint16 gs = global_set[i];
+        if (gs == name_index::kUnindexed) continue;
+        auto it = local_set_id.constFind(gs);
+        if (it == local_set_id.constEnd()) {
+            QVector<QString> names;
+            for (const quint16 nid : name_index::set_names(gs)) {
+                if (nid >= global_names.size()) continue;
+                const QString& nm = global_names[nid];
+                if (!local_name_idx.contains(nm)) {
+                    local_name_idx.insert(nm, quint32(local_names.size()));
+                    local_names.append(nm);
+                }
+                names.append(nm);
+            }
+            const quint16 ls = quint16(local_sets.size());
+            local_set_id.insert(gs, ls);
+            local_sets.append(names);
+            entry_set[i] = ls;
+        } else {
+            entry_set[i] = it.value();
+        }
+    }
+    QByteArray nameset_raw;
+    {
+        QDataStream s(&nameset_raw, QIODevice::WriteOnly);
+        // 名字本体进 StrPool(与字段名共池去重),本段只存池索引
+        s << quint32(local_sets.size());
+        for (const QVector<QString>& names : local_sets) {
+            s << quint16(names.size());
+            for (const QString& nm : names) s << pool.intern(nm);
+        }
+    }
     // 字符串池段
     QByteArray pool_raw;
     {
@@ -692,7 +746,7 @@ inline QByteArray encode_block(const QVector<PacketEntry>& entries) {
     }
     bool pool_zipped = false;
     const QByteArray pool_blob = detail::compress_or_raw(pool_raw, pool_zipped);
-    // 轻量索引段(帧型/TEI/search_text 索引,筛选专用,不解码正文)
+    // 轻量索引段(帧型/TEI/search_text 索引/name_set,筛选专用,不解码正文)
     QByteArray index_raw;
     {
         QDataStream s(&index_raw, QIODevice::WriteOnly);
@@ -700,7 +754,8 @@ inline QByteArray encode_block(const QVector<PacketEntry>& entries) {
             s << quint8(entries[i].mpdu.frame_type)
               << quint16(entries[i].mpdu.src_tei)
               << quint16(entries[i].mpdu.dst_tei)
-              << search_idx[i];
+              << search_idx[i]
+              << entry_set[i];
         }
     }
     // Orig TEI 索引段(v20,筛选专用):每行依次 [qint32 msdu_src_tei]
@@ -753,6 +808,7 @@ inline QByteArray encode_block(const QVector<PacketEntry>& entries) {
                             + (kLenPrefixBytes + pool_blob.size())
                             + (kLenPrefixBytes + index_raw.size())
                             + (kLenPrefixBytes + orig_raw.size())
+                            + (kLenPrefixBytes + nameset_raw.size())
                             + qint64(sizeof(quint32))
                             + qint64(nchunks) * qint64(sizeof(WireChunkEntry));
     QByteArray out;
@@ -761,6 +817,7 @@ inline QByteArray encode_block(const QVector<PacketEntry>& entries) {
     s << quint8(pool_zipped ? 1 : 0) << pool_blob;
     s << index_raw;
     s << orig_raw;
+    s << nameset_raw;
     s << quint32(nchunks);
     qint64 off = header_len;
     for (int c = 0; c < nchunks; ++c) {
@@ -803,11 +860,13 @@ public:
         QDataStream s(m_data);
         quint32 magic = 0, ver = 0, count = 0;
         quint8 pool_zipped = 0;
-        QByteArray pool_blob, index_raw, orig_raw;
+        QByteArray pool_blob, index_raw, orig_raw, nameset_raw;
         s >> magic >> ver >> count >> pool_zipped >> pool_blob >> index_raw
           >> orig_raw;
+        if (ver >= 23) s >> nameset_raw;  // v22 无名字表段,name_set 未索引
         if (s.status() != QDataStream::Ok || magic != block_magic()
-            || ver != block_version() || count == 0 || count > 100000)
+            || (ver != block_version() && ver != 22)
+            || count == 0 || count > 100000)
             return false;
         const QByteArray pool_raw = pool_zipped ? qUncompress(pool_blob)
                                                 : pool_blob;
@@ -828,15 +887,17 @@ public:
                 m_table.append(str);
             }
         }
-        if (qint64(index_raw.size())
-                != qint64(count) * qint64(sizeof(WireIndexEntry)))
-            return false;   // 索引段字节数必须恰为 count 条定长条目
+        const qint64 index_entry_bytes = (ver >= 23)
+            ? qint64(sizeof(WireIndexEntry)) : 9;  // v22 索引条目 9B
+        if (qint64(index_raw.size()) != qint64(count) * index_entry_bytes)
+            return false;
         {
             QDataStream is(index_raw);
             m_index.reserve(int(count));
             for (quint32 i = 0; i < count; ++i) {
                 IndexEntry ix;
                 is >> ix.frame_type >> ix.src_tei >> ix.dst_tei >> ix.search_idx;
+                if (ver >= 23) is >> ix.name_set;
                 if (is.status() != QDataStream::Ok) return false;
                 if (ix.search_idx >= quint32(m_table.size())) return false;
                 m_index.append(ix);
@@ -885,6 +946,37 @@ public:
             }
             if (!os.atEnd()) return false;
         }
+        if (ver >= 23) {
+            // 本地名字/集合表(v23):intern 到全局表,索引本地编号映射全局
+            QDataStream ns(nameset_raw);
+            quint32 n_sets = 0;
+            ns >> n_sets;
+            if (ns.status() != QDataStream::Ok || n_sets > 65534) return false;
+            QVector<quint16> local_to_global;
+            local_to_global.reserve(int(n_sets));
+            for (quint32 i = 0; i < n_sets; ++i) {
+                quint16 cnt = 0;
+                ns >> cnt;
+                if (ns.status() != QDataStream::Ok || cnt > 512) return false;
+                QVector<QString> names;
+                names.reserve(cnt);
+                for (quint16 j = 0; j < cnt; ++j) {
+                    quint32 ni = 0;
+                    ns >> ni;
+                    if (ns.status() != QDataStream::Ok
+                        || ni >= quint32(m_table.size()))
+                        return false;
+                    names.append(m_table[int(ni)]);
+                }
+                local_to_global.append(name_index::intern_set_by_names(names));
+            }
+            if (!ns.atEnd()) return false;
+            for (IndexEntry& ix : m_index) {
+                if (ix.name_set == name_index::kUnindexed) continue;
+                if (ix.name_set >= local_to_global.size()) return false;
+                ix.name_set = local_to_global[ix.name_set];
+            }
+        }
         quint32 nchunks = 0;
         s >> nchunks;
         if (s.status() != QDataStream::Ok
@@ -914,6 +1006,7 @@ public:
     const QString& search_text(int i) const {
         return m_table[int(m_index[i].search_idx)];
     }
+    quint16 name_set(int i) const { return m_index[i].name_set; }
     // Orig TEI 索引(v20,筛选专用):仅 TEI 值,去重保序;hop TEI 见 src_tei/dst_tei
     int msdu_src_tei(int i) const { return m_msdu_src[i]; }
     int msdu_dst_tei(int i) const { return m_msdu_dst[i]; }
@@ -935,6 +1028,9 @@ public:
         if (!deserialize_entry(payload, out, m_table, /*rebuild_search=*/false))
             return false;
         out.search_text = search_text(i);   // 回填落盘值,不重建
+        // v23 索引回填(全局编号);v22 索引未索引,解码后按树补算
+        out.name_set = name_set(i) != name_index::kUnindexed
+            ? name_set(i) : name_index::set_id_for_entry(out);
         return true;
     }
 
@@ -969,6 +1065,7 @@ private:
         quint16 src_tei = 0;
         quint16 dst_tei = 0;
         quint32 search_idx = 0;
+        quint16 name_set = 0xFFFF;
     };
     struct Chunk {
         quint32 off = 0;

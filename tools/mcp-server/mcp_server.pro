@@ -34,7 +34,8 @@ INCLUDEPATH += $$PWD \
     $$ROOT/src/protocol/gw_protocol/gw_2026/sof \
     $$ROOT/src/protocol/gw_protocol/gw_2026/ack \
     $$ROOT/src/protocol/gw_protocol/gw_2026/coord \
-    $$ROOT/3rdparty/qslog
+    $$ROOT/3rdparty/qslog \
+    $$ROOT/3rdparty/miniz
 
 SOURCES += \
     main.cpp \
@@ -54,10 +55,16 @@ HEADERS += \
 SOURCES += \
     $$ROOT/src/common/i18n.cpp \
     $$ROOT/src/io/serialreader.cpp \
+    $$ROOT/src/io/zip_stream.cpp \
+    $$ROOT/3rdparty/miniz/miniz.c \
+    $$ROOT/3rdparty/miniz/miniz_tdef.c \
+    $$ROOT/3rdparty/miniz/miniz_tinfl.c \
+    $$ROOT/3rdparty/miniz/miniz_zip.c \
     $$ROOT/src/topo/topo_state.cpp \
     $$ROOT/src/topo/topo_input.cpp
 HEADERS += \
-    $$ROOT/src/io/serialreader.h
+    $$ROOT/src/io/serialreader.h \
+    $$ROOT/src/io/zip_stream.h
 
 # 南网 NW_2021 / NW_2026 解析器
 SOURCES += \

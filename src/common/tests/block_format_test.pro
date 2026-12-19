@@ -7,4 +7,5 @@ TEMPLATE  = app
 INCLUDEPATH += $$PWD/..
 
 SOURCES += \
-    block_format_test.cpp
+    block_format_test.cpp \
+    ../i18n.cpp

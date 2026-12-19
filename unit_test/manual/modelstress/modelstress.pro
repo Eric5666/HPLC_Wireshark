@@ -9,4 +9,5 @@ INCLUDEPATH += $$PWD/../../../src/common \
 
 HEADERS += $$PWD/../../../src/ui/packetlistmodel.h
 SOURCES += $$PWD/modelstress.cpp \
-           $$PWD/../../../src/ui/packetlistmodel.cpp
+           $$PWD/../../../src/ui/packetlistmodel.cpp \
+           $$PWD/../../../src/common/i18n.cpp

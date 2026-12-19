@@ -2,6 +2,7 @@
 /// @brief PacketListModel 实现(磁盘换页)
 #include "packetlistmodel.h"
 #include "packet_filter.h"   // 显示过滤引擎(与 MCP 工具共用)
+#include "name_index.h"
 #include "packetentry_serialize.h"
 #include "mac_format.h"  // 48-bit MAC 格式化唯一实现(src/common)
 #include "common/msdu_crc_state.h"   // MSDU CRC32 三态唯一实现(与 parser 共用)
@@ -682,9 +683,11 @@ QVector<int> run_filter(const PacketListModel::ExportSnapshot& snap,
     auto match_entry = [&pf](const PacketEntry& e) {
         QVector<quint16> o_src, o_dst;
         packet_filter::entry_orig_teis(e, o_src, o_dst);
+        // 未索引不重算 set_id:传条目走遍历树回退
         return packet_filter::prepared_match(pf, e.mpdu.frame_type, e.mpdu.src_tei,
                               e.mpdu.dst_tei, e.msdu.msdu_src_tei,
-                              e.msdu.msdu_dst_tei, o_src, o_dst, e.search_text);
+                              e.msdu.msdu_dst_tei, o_src, o_dst, e.search_text,
+                              e.name_set, &e);
     };
     for (int b = 0; b < snap.block_paths.size(); ++b) {
         // 落盘未完成的块:用快照里的内存副本,不读半截文件
@@ -702,11 +705,21 @@ QVector<int> run_filter(const PacketListModel::ExportSnapshot& snap,
             continue;
         }
         const int n = reader.count();
+        const bool name_cond = packet_filter::has_name_cond(pf);
         for (int i = 0; i < n; ++i) {
+            // 未索引盘块行(v22 旧块/集合超限):解码条目遍历树回退,
+            // f:/msg: 结果精确,仅慢;无名字条件不解码
+            PacketEntry decoded;
+            const PacketEntry* entry_ptr = nullptr;
+            if (name_cond
+                && reader.name_set(i) == name_index::kUnindexed
+                && reader.entry_at(i, decoded))
+                entry_ptr = &decoded;
             if (packet_filter::prepared_match(pf, reader.frame_type(i), reader.src_tei(i),
                                 reader.dst_tei(i), reader.msdu_src_tei(i),
                                 reader.msdu_dst_tei(i), reader.orig_src_teis(i),
-                                reader.orig_dst_teis(i), reader.search_text(i)))
+                                reader.orig_dst_teis(i), reader.search_text(i),
+                                reader.name_set(i), entry_ptr))
                 result.append(g + i);
         }
         g += n;
@@ -724,7 +737,8 @@ bool PacketListModel::passes_filter(const PacketEntry& e) const {
     packet_filter::entry_orig_teis(e, o_src, o_dst);
     return packet_filter::prepared_match(m_prepared, e.mpdu.frame_type, e.mpdu.src_tei,
                           e.mpdu.dst_tei, e.msdu.msdu_src_tei,
-                          e.msdu.msdu_dst_tei, o_src, o_dst, e.search_text);
+                          e.msdu.msdu_dst_tei, o_src, o_dst, e.search_text,
+                          e.name_set, &e);
 }
 
 QString PacketListModel::block_path(int idx) const {

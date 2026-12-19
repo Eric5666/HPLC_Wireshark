@@ -82,6 +82,7 @@ struct FrameIndex {
     quint64 msdu_fingerprint_hash = 0;
     QString summary;                ///< 帧行摘要(拒收行=原因)
     QString search_text;            ///< 显示过滤子串匹配文本
+    quint16 name_set = 0xFFFF;     ///< 名字集合编号(name_index.h;0xFFFF=未索引)
 };
 
 /// @brief 一份已解析抓包(共享只读;落盘模式下重数据在溢出文件)
@@ -175,6 +176,7 @@ struct CaptureLimits {
     bool spill_to_disk = true;        ///< 重数据落盘(关=旧全内存路径)
     QString spill_dir;                ///< 溢出目录(已解析的绝对路径;落盘时须非空)
     qint64 max_spill_bytes = 0;       ///< 单抓包溢出文件配额(字节);<=0 不限,超限打开报错
+    qint64 max_uncompressed_bytes = 0;///< ZIP 条目解压量上限(字节);<=0 不限,防 zip bomb
 };
 
 /// @brief 解析一个抓包文件(同步;调用方负责放工作线程)
