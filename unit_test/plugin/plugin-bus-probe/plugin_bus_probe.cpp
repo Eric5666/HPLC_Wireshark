@@ -452,16 +452,20 @@ int main(int argc, char** argv) {
           spin_until([&] { return pm.is_plugin_protocol(QStringLiteral("BUS_D")); }, 20000));
     const quint64 delivery_before = pm.bus_delivery_dropped_count();
     const QByteArray chunk(64 * 1024, 'q');
-    for (int i = 0; i < 300; ++i)
-        pm.send_plugin_message(QStringLiteral("bus-d"),
-                               QStringLiteral("sender-%1").arg(i),
-                               QStringLiteral("fill"), chunk);
+    // 分批灌到背压丢弃出现为止:内核 socket 缓冲自动调谐大小不定,
+    // 固定条数偶尔全被内核吸收、Qt 待写队列从未超限(实测 flake)。
+    int sent = 0;
+    for (int batch = 0; batch < 60 &&
+                        pm.bus_delivery_dropped_count() == delivery_before;
+         ++batch) {
+        for (int i = 0; i < 50; ++i, ++sent)
+            pm.send_plugin_message(QStringLiteral("bus-d"),
+                                   QStringLiteral("sender-%1").arg(sent),
+                                   QStringLiteral("fill"), chunk);
+        spin_for(100);
+    }
     check("non-reading receiver: delivery backpressure drops",
-          spin_until(
-              [&] {
-                  return pm.bus_delivery_dropped_count() > delivery_before;
-              },
-              10000));
+          pm.bus_delivery_dropped_count() > delivery_before);
     check("other target delivery unaffected by backpressure",
           pm.send_plugin_message(QStringLiteral("bus-b"),
                                  QStringLiteral("probe"),
