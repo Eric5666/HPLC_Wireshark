@@ -331,7 +331,9 @@ Click `Export` and choose:
 
 - Replay file `*.bin`
 - Raw hex text `*.txt`
-- CSV table `*.csv` (locale-aware encoding, opens directly in Excel)
+- CSV table `*.csv` (locale-aware encoding, opens directly in Excel; optionally include a full field tree column with indented tree text per frame, shown multi-line in the cell and truncated with a marker when too long)
+
+Tick "Compress as ZIP file" to package any format as `.zip` (e.g. `*.bin.zip`) for smaller transfer size; drop or select the ZIP on import and the program transparently decompresses the inner entry for replay. The MCP tool's open_capture accepts ZIP captures too.
 
 Export includes all frames in the current session, regardless of the active display filter. The default file name is:
 

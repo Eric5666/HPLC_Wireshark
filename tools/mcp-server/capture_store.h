@@ -176,6 +176,7 @@ struct CaptureLimits {
     bool spill_to_disk = true;        ///< 重数据落盘(关=旧全内存路径)
     QString spill_dir;                ///< 溢出目录(已解析的绝对路径;落盘时须非空)
     qint64 max_spill_bytes = 0;       ///< 单抓包溢出文件配额(字节);<=0 不限,超限打开报错
+    qint64 max_uncompressed_bytes = 0;///< ZIP 条目解压量上限(字节);<=0 不限,防 zip bomb
 };
 
 /// @brief 解析一个抓包文件(同步;调用方负责放工作线程)
