@@ -126,7 +126,7 @@ void ReaderWorker::start_session(const ReaderConfig& cfg, quint64 session) {
         }
         if (!m_file->errorString().isEmpty()
             && m_file->errorString() != QStringLiteral("Unknown error"))
-            emit error_occurred(trl::L("打开文件失败: %1").arg(m_file->errorString()));
+            emit error_occurred(trl::L("文件读取失败(压缩包可能损坏或解压超限): %1").arg(m_file->errorString()));
         m_file->close();
         delete m_file;
         m_file = nullptr;
@@ -163,7 +163,7 @@ void ReaderWorker::start_session(const ReaderConfig& cfg, quint64 session) {
         }
         if (!m_file->errorString().isEmpty()
             && m_file->errorString() != QStringLiteral("Unknown error"))
-            emit error_occurred(trl::L("打开文件失败: %1").arg(m_file->errorString()));
+            emit error_occurred(trl::L("文件读取失败(压缩包可能损坏或解压超限): %1").arg(m_file->errorString()));
         m_file->close();
         delete m_file;
         m_file = nullptr;
@@ -801,6 +801,8 @@ struct I18nRegSerialReader {
         trl::register_en("打开串口失败: %1", "Failed to open serial port: %1");
         trl::register_en("串口 %1 @ %2 已打开", "Serial port %1 @ %2 opened");
         trl::register_en("打开文件失败: %1", "Failed to open file: %1");
+        trl::register_en("文件读取失败(压缩包可能损坏或解压超限): %1",
+                         "Failed to read file (archive may be corrupted or exceed the decompression limit): %1");
         trl::register_en("文件回放: %1", "File replay: %1");
         trl::register_en("裸 hex 模式: %1", "Raw hex mode: %1");
         trl::register_en("文件回放结束", "File replay ended");

@@ -65,11 +65,19 @@ static quint64 csv_lookup_mac(const TeiMacMap& macs, quint32 nid, quint16 tei) {
 
 }  // namespace
 
-/// CSV 单元格转义(含逗号/引号/换行时双引号包裹,内部引号翻倍)
+/// CSV 单元格转义(含逗号/引号/换行时双引号包裹,内部引号翻倍);
+/// 公式注入防护:首个非空白字符为 = + - @ 时前置单引号,Excel 按文本显示
 QString csv_escape_cell(const QString& s) {
-    if (!s.contains(',') && !s.contains('"') && !s.contains('\n') && !s.contains('\r'))
-        return s;
-    QString t = s;
+    QString v = s;
+    int i = 0;
+    while (i < v.size() && (v[i] == QLatin1Char(' ') || v[i] == QLatin1Char('\t')))
+        ++i;
+    if (i < v.size() && (v[i] == QLatin1Char('=') || v[i] == QLatin1Char('+')
+                         || v[i] == QLatin1Char('-') || v[i] == QLatin1Char('@')))
+        v.prepend(QLatin1Char('\''));
+    if (!v.contains(',') && !v.contains('"') && !v.contains('\n') && !v.contains('\r'))
+        return v;
+    QString t = v;
     t.replace('"', QStringLiteral("\"\""));
     return QLatin1Char('"') + t + QLatin1Char('"');
 }
@@ -205,6 +213,12 @@ struct ExportResult {
 /// @brief 完整字段树 → 缩进文本(CSV 可选列;与界面协议树同构建器,含 MPDU 头)
 /// @details 离屏 QTreeWidgetItem 在导出工作线程构建(不挂控件);构建器按协议
 ///          缓存复用。插件帧渲染 dissect_fields;拒收帧同界面口径。
+///          线程说明:QTreeWidgetItem 非 QWidget,构建器只 setText/setForeground/
+///          setFont,不碰控件与事件循环;Qt 未明文保证其线程安全,故每导出
+///          线程独占一个 renderer、条目不跨线程共享。100k 帧基准见探针
+///          ZIP_PROBE_BENCH=1 输出(本机 100k 合成帧:拒收 0.3s、接受 2.7s,
+///          真实满树更慢,勾选此列大抓包导出以分钟计属预期);后续可抽
+///          无 QTreeWidgetItem 的文本渲染。
 class TreeTextRenderer {
 public:
     QString render(const PacketEntry& e) {

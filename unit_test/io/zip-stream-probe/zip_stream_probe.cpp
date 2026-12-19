@@ -7,6 +7,7 @@
 #include <QDir>
 #include <QFile>
 #include <QTemporaryDir>
+#include <QElapsedTimer>
 
 #include "exportservice.h"
 #include "serialreader.h"
@@ -177,6 +178,117 @@ int main(int argc, char** argv) {
         const QStringList cells = parse_csv_record(row);
         CHECK(cells.size() == 3 && cells[1] == tree && cells[2] == QStringLiteral("end"),
               "csv tree cell parse-back identical");
+    }
+
+    // 6) CRC 篡改:局部头偏移14 / 中央目录偏移16 分别改坏,读端必须报错
+    for (int which = 0; which < 2; ++which) {
+        QFile src(zip_path);
+        src.open(QIODevice::ReadOnly);
+        QByteArray bytes = src.readAll();
+        src.close();
+        int at = -1;
+        if (which == 0) {
+            at = 14;  // 本地文件头 CRC32
+        } else {
+            const int cd = bytes.indexOf(QByteArray("PK\x01\x02", 4));
+            at = cd >= 0 ? cd + 16 : -1;  // 中央目录 CRC32
+        }
+        CHECK(at >= 0 && at < bytes.size(), "locate crc field");
+        bytes[at] = char(bytes[at] ^ 0xFF);
+        const QString bad = dir + QStringLiteral("/badcrc%1.zip").arg(which);
+        QFile bf(bad);
+        bf.open(QIODevice::WriteOnly);
+        bf.write(bytes);
+        bf.close();
+        QString err;
+        QIODevice* dev = zipstream::open_maybe_zip(bad, 64 * 1024 * 1024, &err);
+        // 本地头 CRC 篡改在 open 即拒;中央目录篡改读到 EOF 才发现
+        if (!dev) {
+            CHECK(err.contains(QStringLiteral("CRC")),
+                  which == 0 ? "local crc tamper detected" : "central crc tamper detected");
+            continue;
+        }
+        QByteArray back;
+        while (dev) {
+            const QByteArray chunk = dev->read(100000);
+            if (chunk.isEmpty()) break;
+            back += chunk;
+        }
+        auto* zr = qobject_cast<ZipEntryReaderDevice*>(dev);
+        CHECK(zr && !zr->stream_ok() && zr->stream_error().contains(QStringLiteral("CRC")),
+              which == 0 ? "local crc tamper detected" : "central crc tamper detected");
+        delete dev;
+    }
+    // 7) 条目选择:csv 在前 bin 在后选 bin;只有 csv 时拒绝
+    {
+        const QString mixed = dir + QStringLiteral("/mixed.zip");
+        mz_zip_archive zip;
+        std::memset(&zip, 0, sizeof(zip));
+        bool ok = mz_zip_writer_init_file(&zip, mixed.toUtf8().constData(), 0) != 0;
+        ok &= mz_zip_writer_add_mem(&zip, "a.csv", "x,y", 3, MZ_DEFAULT_COMPRESSION) != 0;
+        ok &= mz_zip_writer_add_mem(&zip, "b.bin", "zz", 2, MZ_DEFAULT_COMPRESSION) != 0;
+        ok &= mz_zip_writer_finalize_archive(&zip) != 0;
+        mz_zip_writer_end(&zip);
+        CHECK(ok, "craft mixed zip");
+        CHECK(zipstream::first_supported_entry_name(mixed) == QStringLiteral("b.bin"),
+              "entry selection skips csv");
+        const QString csvonly = dir + QStringLiteral("/csvonly.zip");
+        std::memset(&zip, 0, sizeof(zip));
+        ok = mz_zip_writer_init_file(&zip, csvonly.toUtf8().constData(), 0) != 0;
+        ok &= mz_zip_writer_add_mem(&zip, "a.csv", "x,y", 3, MZ_DEFAULT_COMPRESSION) != 0;
+        ok &= mz_zip_writer_finalize_archive(&zip) != 0;
+        mz_zip_writer_end(&zip);
+        QString err;
+        QIODevice* dev = zipstream::open_maybe_zip(csvonly, 1024 * 1024, &err);
+        CHECK(dev == nullptr && err.contains(QStringLiteral("no supported entry")),
+              "csv-only zip rejected");
+        delete dev;
+    }
+    // 8) 导出 zip 不带空 zip64 extra(本地头 extra 段无 0x0001)
+    {
+        QFile f(zip_path);
+        f.open(QIODevice::ReadOnly);
+        const QByteArray head = f.read(4096);
+        const int name_len = quint8(head[26]) | (quint8(head[27]) << 8);
+        const int extra_len = quint8(head[28]) | (quint8(head[29]) << 8);
+        bool has_zip64 = false;
+        for (int off = 30 + name_len; off + 4 <= 30 + name_len + extra_len;) {
+            const int id = quint8(head[off]) | (quint8(head[off + 1]) << 8);
+            const int len = quint8(head[off + 2]) | (quint8(head[off + 3]) << 8);
+            if (id == 0x0001) has_zip64 = true;
+            off += 4 + len;
+        }
+        CHECK(!has_zip64, "no empty zip64 extra");
+    }
+    // 9) CSV 公式注入转义
+    CHECK(csv_escape_cell(QStringLiteral("=1+1")) == QStringLiteral("'=1+1"),
+          "csv formula equals escaped");
+    CHECK(csv_escape_cell(QStringLiteral(" @SUM(A1)")) == QStringLiteral("' @SUM(A1)"),
+          "csv formula at escaped");
+    CHECK(csv_escape_cell(QStringLiteral("-abc")) == QStringLiteral("'-abc"),
+          "csv formula minus escaped");
+    CHECK(csv_escape_cell(QStringLiteral("STA-1")) == QStringLiteral("STA-1"),
+          "csv normal cell untouched");
+    // 10) 可选基准:ZIP_PROBE_BENCH=1 时 100k 帧字段树文本渲染耗时
+    if (qEnvironmentVariableIsSet("ZIP_PROBE_BENCH")) {
+        PacketEntry e;
+        e.accepted = false;
+        e.reason = QStringLiteral("bench");
+        e.raw_bytes = QByteArray(64, char(0x5A));
+        QElapsedTimer t;
+        t.start();
+        qint64 chars = 0;
+        for (int i = 0; i < 100000; ++i) chars += field_tree_text(e).size();
+        qInfo("bench field_tree_text 100k dropped frames: %lld ms, %lld chars",
+              qint64(t.elapsed()), chars);
+        PacketEntry a;
+        a.accepted = true;
+        a.raw_bytes = QByteArray(64, char(0x5A));
+        t.restart();
+        chars = 0;
+        for (int i = 0; i < 100000; ++i) chars += field_tree_text(a).size();
+        qInfo("bench field_tree_text 100k accepted frames: %lld ms, %lld chars",
+              qint64(t.elapsed()), chars);
     }
     qInfo("zip-stream-probe: %d pass, %d fail", g_pass, g_fail);
     return g_fail == 0 ? 0 : 1;

@@ -21,7 +21,7 @@ constexpr qint64 kDefaultMaxUncompressed = qint64(2) * 1024 * 1024 * 1024;
 /// @brief 文件头是否为 ZIP(PK\x03\x04 本地头 / PK\x05\x06 空包 / PK\x07\x08 分卷)
 bool is_zip_file(const QString& path);
 
-/// @brief ZIP 内首个受支持条目的名字(.bin/.txt/.hex/.csv,大小写不敏感);
+/// @brief ZIP 内首个受支持条目的名字(.bin/.txt/.hex,大小写不敏感;.csv 不选);
 ///        非 ZIP 或无受支持条目返回空串。供导入按内层扩展名判模式。
 QString first_supported_entry_name(const QString& path);
 

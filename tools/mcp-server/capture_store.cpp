@@ -971,7 +971,8 @@ std::shared_ptr<const ParsedCapture> parse_capture_file(
     capture->estimated_memory_bytes = estimated_bytes;
     capture->memory_budget = limits.global_budget;
     capture->budget_reserved_bytes = reserved_bytes;
-    if (!read_error.isEmpty() && capture->index.isEmpty()) {
+    // 读错误(含 ZIP CRC 损坏)即使已解析出帧也整包失败,不静默交付残缺数据
+    if (!read_error.isEmpty()) {
         error = read_error;
         capture.reset();
         trim_heap_if_large(estimated_bytes);

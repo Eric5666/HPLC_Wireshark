@@ -22,6 +22,7 @@ struct Pipe {
     QWaitCondition not_empty;
     QWaitCondition not_full;
     QByteArray buf;
+    int head = 0;  // 已拉走前缀偏移,避免每次 pull 都 memmove 整缓冲
     bool closed = false;   // 推端结束(EOF)
     bool aborted = false;  // 任一端出错,双向唤醒退出
     static constexpr int kCap = 256 * 1024;
@@ -32,11 +33,11 @@ struct Pipe {
         qint64 done = 0;
         while (done < len) {
             if (aborted) return done;
-            if (buf.size() >= kCap) {
+            if (buf.size() - head >= kCap) {
                 not_full.wait(&mutex);
                 continue;
             }
-            const int chunk = int(qMin<qint64>(len - done, kCap - buf.size()));
+            const int chunk = int(qMin<qint64>(len - done, kCap - (buf.size() - head)));
             buf.append(data + done, chunk);
             done += chunk;
             not_empty.wakeOne();
@@ -46,12 +47,14 @@ struct Pipe {
     // 拉端(miniz read 回调):返回读到的字节数,0=EOF/中止
     size_t pull(void* dst, size_t n) {
         QMutexLocker lock(&mutex);
-        while (buf.isEmpty() && !closed && !aborted)
+        while (buf.size() - head <= 0 && !closed && !aborted)
             not_empty.wait(&mutex);
-        if (aborted || buf.isEmpty()) return 0;
-        const int chunk = int(qMin<qint64>(qint64(n), buf.size()));
-        std::memcpy(dst, buf.constData(), size_t(chunk));
-        buf.remove(0, chunk);
+        if (aborted || buf.size() - head <= 0) return 0;
+        const int chunk = int(qMin<qint64>(qint64(n), buf.size() - head));
+        std::memcpy(dst, buf.constData() + head, size_t(chunk));
+        head += chunk;
+        if (head == buf.size()) { buf.clear(); head = 0; }
+        else if (head >= kCap) { buf.remove(0, head); head = 0; }  // 偶尔压实
         not_full.wakeOne();
         return size_t(chunk);
     }
@@ -101,12 +104,12 @@ bool supported_entry(const QString& name) {
     const QString lower = name.toLower();
     return lower.endsWith(QStringLiteral(".bin"))
         || lower.endsWith(QStringLiteral(".txt"))
-        || lower.endsWith(QStringLiteral(".hex"))
-        || lower.endsWith(QStringLiteral(".csv"));
+        || lower.endsWith(QStringLiteral(".hex"));  // .csv 仅导出不支持导入,不选
 }
 
-/// 打开 ZIP 读端并选条目:首个受支持扩展名的非目录条目;无则首个非目录条目
-/// (内容嗅探由调用方模式决定)。成功时 zip 已 init,调用方负责 mz_zip_reader_end。
+/// 打开 ZIP 读端并选条目:首个受支持扩展名(.bin/.txt/.hex)的非目录条目;
+/// 无受支持条目即失败(不回退选 .csv 等不可导入条目)。
+/// 成功时 zip 已 init,调用方负责 mz_zip_reader_end。
 bool open_reader(QFile& file, mz_zip_archive& zip, mz_uint& index,
                  mz_zip_archive_file_stat& stat, QString& err) {
     std::memset(&zip, 0, sizeof(zip));
@@ -118,23 +121,17 @@ bool open_reader(QFile& file, mz_zip_archive& zip, mz_uint& index,
         return false;
     }
     const mz_uint total = mz_zip_reader_get_num_files(&zip);
-    int fallback = -1;
     for (mz_uint i = 0; i < total; ++i) {
         mz_zip_archive_file_stat st;
         if (!mz_zip_reader_file_stat(&zip, i, &st)) continue;
         if (st.m_is_directory) continue;
-        if (fallback < 0) fallback = int(i);
         if (supported_entry(QString::fromUtf8(st.m_filename))) {
             index = i;
             stat = st;
             return true;
         }
     }
-    if (fallback >= 0 && mz_zip_reader_file_stat(&zip, mz_uint(fallback), &stat)) {
-        index = mz_uint(fallback);
-        return true;
-    }
-    err = QStringLiteral("ZIP archive contains no file entry");
+    err = QStringLiteral("ZIP archive contains no supported entry (.bin/.txt/.hex)");
     mz_zip_reader_end(&zip);
     return false;
 }
@@ -190,7 +187,10 @@ bool ZipEntryWriterDevice::open(OpenMode mode) {
             const QByteArray name = im->entry.toUtf8();
             ok = mz_zip_writer_add_read_buf_callback(
                      &zip, name.constData(), &pipe_read_cb, &im->pipe,
-                     ~mz_uint64(0), nullptr, nullptr, 0,
+                     // max_size 须 <4GiB:传 ~0 会让每条目带空 zip64 extra
+                     // (extract version 仍 20,严格工具可能报错);导入上限
+                     // 2GiB,导出条目实际远小于此上限
+                     mz_uint64(0xFFFFFFFEu), nullptr, nullptr, 0,
                      MZ_DEFAULT_COMPRESSION, nullptr, 0, nullptr, 0) != 0;
         }
         if (ok) ok = mz_zip_writer_finalize_archive(&zip) != 0;
@@ -300,6 +300,21 @@ bool ZipEntryReaderDevice::open(OpenMode mode) {
     if (stat.m_comp_size > 0 && stat.m_uncomp_size > 16 * 1024 * 1024
         && stat.m_uncomp_size / stat.m_comp_size > 1000)
         return fail(QStringLiteral("ZIP entry compression ratio too high (possible zip bomb)"));
+    // 本地头 CRC 与中央目录不一致即损坏(miniz 只校验中央目录 CRC,
+    // 本地头被篡改/传输损坏不会被 iter_free 发现);本地 CRC 为 0 是
+    // data-descriptor 流式写法的合法形态,不判
+    if (m_impl->file.seek(qint64(stat.m_local_header_ofs))) {
+        const QByteArray lh = m_impl->file.read(18);
+        if (lh.size() == 18 && lh[0] == 'P' && lh[1] == 'K'
+            && lh[2] == 3 && lh[3] == 4) {
+            const quint32 local_crc = quint32(quint8(lh[14]))
+                | (quint32(quint8(lh[15])) << 8)
+                | (quint32(quint8(lh[16])) << 16)
+                | (quint32(quint8(lh[17])) << 24);
+            if (local_crc != 0 && local_crc != stat.m_crc32)
+                return fail(QStringLiteral("ZIP local header CRC does not match central directory (archive corrupted)"));
+        }
+    }
     m_impl->iter = mz_zip_reader_extract_iter_new(&m_impl->zip, index, 0);
     if (!m_impl->iter)
         return fail(QStringLiteral("cannot start ZIP entry decompression"));
@@ -322,9 +337,13 @@ qint64 ZipEntryReaderDevice::readData(char* data, qint64 maxlen) {
     const size_t got = mz_zip_reader_extract_iter_read(m_impl->iter, data, size_t(want));
     if (got == 0) {
         m_impl->eof = true;
+        // miniz 的 CRC/长度校验只在 iter_free 里做,read 到尾不报错:
+        // 必须在此立即 free 并查返回值,否则损坏包静默导入错误数据
+        const mz_bool crc_ok = mz_zip_reader_extract_iter_free(m_impl->iter);
+        m_impl->iter = nullptr;
         const mz_zip_error e = mz_zip_get_last_error(&m_impl->zip);
-        if (e != MZ_ZIP_NO_ERROR) {
-            m_impl->error = QStringLiteral("ZIP decompression failed (miniz error %1, CRC or truncation)")
+        if (!crc_ok || e != MZ_ZIP_NO_ERROR) {
+            m_impl->error = QStringLiteral("ZIP decompression failed (miniz error %1, CRC mismatch or truncation; archive corrupted)")
                                 .arg(int(e));
             setErrorString(m_impl->error);
             return -1;
@@ -346,11 +365,11 @@ bool ZipEntryReaderDevice::atEnd() const {
 }
 
 void ZipEntryReaderDevice::close() {
-    if (m_impl->iter) {
+    if (m_impl->iter) {  // 未读到 EOF 的放弃路径:free 不查 CRC(未读完)
         mz_zip_reader_extract_iter_free(m_impl->iter);
         m_impl->iter = nullptr;
-        mz_zip_reader_end(&m_impl->zip);
     }
+    if (m_impl->zip.m_pState) mz_zip_reader_end(&m_impl->zip);
     if (m_impl->file.isOpen()) m_impl->file.close();
     QIODevice::close();
 }
