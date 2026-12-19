@@ -49,6 +49,7 @@
 #include <cstdio>
 
 #include "plugin_manager.h"
+#include "plugin_status_action.h"
 #include "plugin_ipc.h"
 
 namespace {
@@ -175,6 +176,25 @@ int fake_host_main(int argc, char** argv) {
         f.close();
         QFile::remove(trig);
         if (parts.size() != 4) return;
+        if (parts.at(2) == QStringLiteral("@oversize-render")) {
+            // 手写超 1 MiB RenderResponse 原始帧:manager 应流式
+            // 丢弃整帧、不断开不禁用,后续帧照常。
+            QByteArray p;
+            QDataStream o(&p, QIODevice::WriteOnly);
+            o.setVersion(plugin_ipc::kStreamVersion);
+            o << quint64(4242) << true
+              << QByteArray(plugin_ipc::kMaxIpcFrame, 'r');
+            const QByteArray env = plugin_ipc::encode_envelope(
+                static_cast<quint8>(plugin_ipc::MsgType::RenderResponse), p);
+            QByteArray frame;
+            QDataStream fo(&frame, QIODevice::WriteOnly);
+            fo.setByteOrder(QDataStream::BigEndian);
+            fo << quint32(env.size());
+            frame.append(env);
+            s.write(frame);
+            s.flush();
+            return;
+        }
         if (parts.at(2) == QStringLiteral("@flood150")) {
             // 一次洪泛 150 条:入口限流应恰放行 100、丢弃 50
             for (int i = 0; i < 150; ++i) {
@@ -446,6 +466,53 @@ int main(int argc, char** argv) {
     check("exact-cap not delivered, bus-b still connected",
           !read_file(b_bus).contains(QStringLiteral("exactcap")) &&
               pm.is_plugin_protocol(QStringLiteral("BUS_B")));
+
+    // --- (10b) 超帧 RenderResponse:流式丢弃,连接与后续投递不受影响 ---
+    {
+        const quint64 over_before = pm.oversize_frame_dropped_count();
+        write_file(a_dir + QStringLiteral("/trigger.txt"),
+                   QByteArrayLiteral("bus-b|render|@oversize-render|bus-a"));
+        check("oversize RenderResponse dropped and counted",
+              spin_until([&] {
+                  return pm.oversize_frame_dropped_count() ==
+                         over_before + 1;
+              }, 10000));
+        check("oversize RenderResponse: sender stays connected",
+              pm.is_plugin_protocol(QStringLiteral("BUS_A")));
+        spin_for(1100);  // probe 发送方限流窗口过期
+        check("delivery after oversize frame still works",
+              pm.send_plugin_message(QStringLiteral("bus-b"),
+                                     QStringLiteral("probe"),
+                                     QStringLiteral("afterrender"),
+                                     QByteArrayLiteral("ok")) &&
+                  spin_until(
+                      [&] {
+                          return read_file(b_bus).contains(
+                              QStringLiteral("probe|afterrender|ok"));
+                      },
+                      10000));
+    }
+
+    // --- (10c) 停采集判定:只有生效解析器停采集,选中未生效只提示 ---
+    {
+        using plugin_status::Action;
+        using plugin_status::decide;
+        check("active parser dies while running: stop capture",
+              decide(QStringLiteral("EXT"), QStringLiteral("EXT"),
+                     true, true) == Action::StopCapture);
+        check("selected-only plugin dies while builtin runs: notice only",
+              decide(QStringLiteral("EXT"), QString(), true, true) ==
+                  Action::UnavailableNotice);
+        check("selected-only plugin dies while other external runs: notice",
+              decide(QStringLiteral("EXT"), QStringLiteral("OTHER"),
+                     true, true) == Action::UnavailableNotice);
+        check("active parser dies while idle: notice only",
+              decide(QStringLiteral("EXT"), QStringLiteral("EXT"),
+                     true, false) == Action::UnavailableNotice);
+        check("unrelated plugin dies: ignore",
+              decide(QStringLiteral("EXT"), QStringLiteral("OTHER"),
+                     false, true) == Action::Ignore);
+    }
 
     // --- (11) 不读数据的接收方:投递背压丢弃,缓冲不无界上涨 ---
     const QString d_dir = plugins + QStringLiteral("/bus-d");

@@ -21,6 +21,7 @@
 #include "plugin_manager.h"
 #include "plugin_ipc.h"   // A-2:provides_windows 能力位
 #include "protocolfactory.h"  // decode_protocol_selection:选中协议 id 判定
+#include "plugin_status_action.h"  // 非 ready 时停采集判定
 #include "market_dialog.h"
 #include "plugin_market.h"
 #include "QsLog.h"
@@ -663,11 +664,12 @@ void MainWindow::apply_external_parser_ui() {
 }
 
 /// @brief 插件状态变化:只对当前生效/选中的外置解析器动作
-/// @details 无关插件任何状态变化都不动分发器。生效或选中的解析器
-///          进入任何非 ready 状态(崩溃/超时/协议错误/主动禁用/重载/
-///          断连)一律按停用处理:采集中立即停采集,状态栏点名提示,
-///          不重建出无解析线程的分发器假装 Running、不自动切内置;
-///          空闲时只提示不可用(不说"采集已停止"),ready 到达后空闲
+/// @details 无关插件任何状态变化都不动分发器。只有当前生效的解析器
+///          进入非 ready(崩溃/超时/协议错误/主动禁用/重载/断连)且
+///          采集中才停采集并点名提示,不重建出无解析线程的分发器
+///          假装 Running、不自动切内置;只是选中未生效的插件(采集
+///          仍走内置)与空闲情形只提示不可用,绝不停无关采集。
+///          判定纯函数见 plugin_status_action.h。ready 到达后空闲
 ///          重建切换。状态串唯一来源 plugin_ipc::kStatus*。
 void MainWindow::on_plugin_status_changed(const QString& plugin_id, const QString& status) {
     const ProtocolSelection sel =
@@ -679,11 +681,18 @@ void MainWindow::on_plugin_status_changed(const QString& plugin_id, const QStrin
             reset_dispatcher();
         return;
     }
-    if (plugin_id != m_capture->external_protocol_id() && !selected)
+    const auto action = plugin_status::decide(
+        plugin_id, m_capture->external_protocol_id(), selected,
+        m_capture->is_running());
+    if (action == plugin_status::Action::Ignore)
         return;  // 无关插件:不重建、不停采集、不清状态
-    const bool was_running = m_capture->is_running();
+    const bool was_running =
+        action == plugin_status::Action::StopCapture;
     if (was_running) m_capture->stop();
-    if (m_external_ui_active) {
+    // 视图恢复只认生效插件失效;选中未生效插件不碰宿主视图状态
+    const bool active_died = !m_capture->external_protocol_id().isEmpty() &&
+        plugin_id == m_capture->external_protocol_id();
+    if (active_died && m_external_ui_active) {
         if (m_table_packets) m_table_packets->setVisible(true);
         if (m_splitter_bottom) m_splitter_bottom->setVisible(true);
         if (m_edt_goto) m_edt_goto->setVisible(true);

@@ -73,7 +73,8 @@ struct PluginRuntime {
     QLocalServer* server = nullptr;   ///< 仅 IPC 线程创建/访问/释放
     QLocalSocket* socket = nullptr;   ///< host 连接(仅 IPC 线程读写,其他线程勿碰)
     QByteArray    rx_buf;             ///< 收包缓冲(仅 IPC 线程)
-    qint64        rx_discard_remaining = 0;  ///< 超帧上限帧待丢弃字节(仅 IPC 线程;流式丢弃不缓冲)
+    qint64        rx_discard_remaining = 0;
+    std::atomic<bool> oversize_parse_response{false};  ///< 超限 ParseResponse 已丢弃:等待方按协议错误醒来,不等超时  ///< 超帧上限帧待丢弃字节(仅 IPC 线程;流式丢弃不缓冲)
     std::atomic<qint64> queued_best_effort_bytes{0};  ///< 已排队未写 feed/总线字节(入队前预留,防队列无界)
     QMutex        ipc_mutex;          ///< 保护 waiting/responses(请求线程 ↔ IPC 收包)
     QWaitCondition resp_cv;           ///< 响应到达/插件停用时唤醒等待中的请求
@@ -291,6 +292,10 @@ public:
     quint64 oversize_frame_dropped_count() const {
         return m_oversize_frame_dropped.load();
     }
+    /// @brief feed 背压丢弃数(排队预留/写缓冲超限;测试/诊断用)
+    quint64 feed_dropped_count() const {
+        return m_feed_dropped.load();
+    }
     /// @brief 注册图形视图(收 RequestRedraw 时通知重绘)
     void register_graphics_view(const QString& protocol_id,
                                 PluginGraphicsView* view);
@@ -416,6 +421,7 @@ private:
     std::atomic<quint64> m_bus_delivery_dropped{0};  ///< 投递背压丢弃数(诊断)
     std::atomic<quint64> m_bus_framefit_dropped{0};  ///< 整帧装不下丢弃数(诊断)
     std::atomic<quint64> m_oversize_frame_dropped{0};  ///< 超帧上限丢弃数(诊断)
+    std::atomic<quint64> m_feed_dropped{0};  ///< feed 背压丢弃数(诊断)
     std::atomic<qint64> m_bus_delivery_warn_ms{0};   ///< 投递丢弃告警节流时刻
     QThread* m_ipc_thread = nullptr;  ///< "PluginIpc" 线程
     QObject* m_ipc_ctx = nullptr;     ///< 住在 IPC 线程的上下文对象:server 的父对象、

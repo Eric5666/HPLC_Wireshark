@@ -495,6 +495,19 @@ void PluginManager::on_host_ready_read(PluginRuntime* rt) {
                                 (qint64(hp[2]) << 8) | qint64(hp[3]);
             if (flen > plugin_ipc::kMaxIpcFrame) {
                 if (flen > kMaxDiscardFrameBytes) { bad_frame = true; break; }
+                // 先窥类型:ParseResponse 超限静默丢弃会让请求等满
+                // 5 s 超时且误报超时;立即置协议错误标志唤醒等待方
+                // (parse_via_plugin 据此按 protocol-error 停用)。
+                // 头部未到齐先等(发送方正在发大帧,头部随即到达);
+                // 缓冲已够大仍识别不了则按未知类型丢弃,不卡死。
+                const int peeked =
+                    plugin_ipc::peek_envelope_type(rt->rx_buf.mid(4));
+                if (peeked == -2 && rt->rx_buf.size() < 64) break;
+                if (peeked == int(plugin_ipc::MsgType::ParseResponse)) {
+                    rt->oversize_parse_response.store(true);
+                    QMutexLocker lock(&rt->ipc_mutex);
+                    rt->resp_cv.wakeAll();
+                }
                 rt->rx_buf.remove(0, 4);
                 rt->rx_discard_remaining = flen;
                 m_oversize_frame_dropped.fetch_add(1);
@@ -776,11 +789,17 @@ void PluginManager::post_message(PluginRuntime* rt, quint8 type,
 void PluginManager::post_feed_message(PluginRuntime* rt, const QByteArray& payload) {
     if (!m_ipc_ctx) return;
     // 背压检查必须在 IPC 线程做(socket 归属);排队 lambda 内复查 retired/socket。
-    if (!reserve_queued(rt, payload.size() + 64)) return;  // 排队有界
+    if (!reserve_queued(rt, payload.size() + 64)) {
+        m_feed_dropped.fetch_add(1);
+        return;  // 排队有界
+    }
     auto send_checked = [this, rt, payload]() {
         rt->queued_best_effort_bytes.fetch_sub(payload.size() + 64);
         if (rt->retired.load() || !rt->socket) return;
-        if (rt->socket->bytesToWrite() > best_effort_write_cap(rt)) return;
+        if (rt->socket->bytesToWrite() > best_effort_write_cap(rt)) {
+            m_feed_dropped.fetch_add(1);
+            return;
+        }
         send_message(rt, static_cast<quint8>(plugin_ipc::MsgType::MsduInfoFeed), payload);
     };
     if (QThread::currentThread() == m_ipc_thread) {
@@ -987,7 +1006,8 @@ bool PluginManager::wait_response(PluginRuntime* rt, quint64 seq,
     QDeadlineTimer deadline(timeout_ms);
     QMutexLocker lock(&rt->ipc_mutex);
     while (!rt->responses.contains(seq) && !rt->retired.load() &&
-           !rt->disabled.load() && rt->connected.load()) {
+           !rt->disabled.load() && rt->connected.load() &&
+           !rt->oversize_parse_response.load()) {
         if (deadline.hasExpired()) break;
         rt->resp_cv.wait(&rt->ipc_mutex, deadline);
     }
@@ -1033,6 +1053,8 @@ bool PluginManager::parse_via_plugin(const QString& protocol_id,
         // 不接受半棵树,按下方同一路径停用插件
         corrupt = ds.status() != QDataStream::Ok;
     }
+    if (!got && rt->oversize_parse_response.load())
+        corrupt = true;  // 超限 ParseResponse:协议错误,不是超时
     if (!got || corrupt) {
         r = ParseResult();
         r.accept = false;

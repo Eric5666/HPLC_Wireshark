@@ -213,6 +213,45 @@ inline FrameTake try_take_frame(QByteArray& buf, QByteArray& out) {
     return FrameTake::Ok;
 }
 
+/// @brief 窥视 Envelope 头部的 message_type(不解整帧)
+/// @details 超帧上限帧流式丢弃前先看类型:ParseResponse 超限是协议
+///          错误须立即唤醒等待方,其余(如大 RenderResponse)静默丢弃。
+///          只解析 protobuf 字段头(varint 字段跳过、length-delimited
+///          字段即 payload 起点),不要求整帧到齐。
+/// @return 类型值;数据不足返回 -2;无法识别返回 -1
+inline int peek_envelope_type(const QByteArray& buf) {
+    const auto* p = reinterpret_cast<const uchar*>(buf.constData());
+    qint64 i = 0;
+    auto varint = [&](quint64* v) -> int {  // 1 ok, 0 need more, -1 bad
+        *v = 0;
+        for (int shift = 0; shift < 64; shift += 7) {
+            if (i >= buf.size()) return 0;
+            const uchar b = p[i++];
+            *v |= quint64(b & 0x7F) << shift;
+            if (!(b & 0x80)) return 1;
+        }
+        return -1;
+    };
+    for (;;) {
+        quint64 tag = 0;
+        const int r = varint(&tag);
+        if (r == 0) return -2;
+        if (r < 0) return -1;
+        const quint64 field = tag >> 3, wire = tag & 7;
+        if (wire == 0) {
+            quint64 v = 0;
+            const int r2 = varint(&v);
+            if (r2 == 0) return -2;
+            if (r2 < 0) return -1;
+            if (field == 2) return v > 0xFF ? -1 : int(v);
+        } else if (wire == 2) {
+            return -1;  // 已到 payload 仍未见类型字段
+        } else {
+            return -1;
+        }
+    }
+}
+
 /// @brief 本机 socket 名(主程序按插件 id + 进程号 + 序号生成唯一名)
 /// @details 只带 plugin_id + PID 时,同一插件在"旧 host 尚未退出、新 host 已启动"的
 ///          重启窗口内会算出同一个名字:start_plugin 先 removeServer 再 listen,

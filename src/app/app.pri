@@ -12,6 +12,7 @@
 
 HEADERS += \
     $$PWD/mainwindow.h \
+    $$PWD/plugin_status_action.h \
     $$PWD/commconfigdialog.h \
     $$PWD/framedispatcher.h \
     $$PWD/entrybuilder.h \
