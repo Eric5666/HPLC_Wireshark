@@ -269,6 +269,17 @@ int main(int argc, char** argv) {
           "csv formula minus escaped");
     CHECK(csv_escape_cell(QStringLiteral("STA-1")) == QStringLiteral("STA-1"),
           "csv normal cell untouched");
+    // 单独的 - 与纯数字不加前缀(拒收帧帧型列、负数)
+    CHECK(csv_escape_cell(QStringLiteral("-")) == QStringLiteral("-"),
+          "csv lone minus untouched");
+    CHECK(csv_escape_cell(QStringLiteral("-5")) == QStringLiteral("-5"),
+          "csv negative int untouched");
+    CHECK(csv_escape_cell(QStringLiteral("+3.14")) == QStringLiteral("+3.14"),
+          "csv signed decimal untouched");
+    CHECK(csv_escape_cell(QStringLiteral("-1.5e3")) == QStringLiteral("-1.5e3"),
+          "csv signed exponent untouched");
+    CHECK(csv_escape_cell(QStringLiteral("-1+1")) == QStringLiteral("'-1+1"),
+          "csv minus expression still escaped");
     // 10) 可选基准:ZIP_PROBE_BENCH=1 时 100k 帧字段树文本渲染耗时
     if (qEnvironmentVariableIsSet("ZIP_PROBE_BENCH")) {
         PacketEntry e;

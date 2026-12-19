@@ -66,14 +66,41 @@ static quint64 csv_lookup_mac(const TeiMacMap& macs, quint32 nid, quint16 tei) {
 }  // namespace
 
 /// CSV 单元格转义(含逗号/引号/换行时双引号包裹,内部引号翻倍);
-/// 公式注入防护:首个非空白字符为 = + - @ 时前置单引号,Excel 按文本显示
+/// 公式注入防护:首个非空白字符为 = + - @ 时前置单引号,Excel 按文本显示;
+/// 例外:单独的 - 与纯数字(如 -5、+3.14、1e5)Excel 只按数值/文本读,不加前缀,
+/// 否则拒收帧帧型列的 - 会显示成 '-,负数也会变文本
 QString csv_escape_cell(const QString& s) {
     QString v = s;
     int i = 0;
     while (i < v.size() && (v[i] == QLatin1Char(' ') || v[i] == QLatin1Char('\t')))
         ++i;
-    if (i < v.size() && (v[i] == QLatin1Char('=') || v[i] == QLatin1Char('+')
-                         || v[i] == QLatin1Char('-') || v[i] == QLatin1Char('@')))
+    const QString body = v.mid(i).trimmed();
+    bool pure_number = false;
+    if (!body.isEmpty()) {
+        int j = (body[0] == QLatin1Char('+') || body[0] == QLatin1Char('-')) ? 1 : 0;
+        bool digit = false, dot = false, ok = true;
+        for (; j < body.size(); ++j) {
+            const QChar c = body[j];
+            if (c.isDigit()) { digit = true; continue; }
+            if (c == QLatin1Char('.') && !dot) { dot = true; continue; }
+            if ((c == QLatin1Char('e') || c == QLatin1Char('E')) && digit) {
+                ++j;
+                if (j < body.size()
+                    && (body[j] == QLatin1Char('+') || body[j] == QLatin1Char('-')))
+                    ++j;
+                bool exp_digit = false;
+                for (; j < body.size() && body[j].isDigit(); ++j) exp_digit = true;
+                ok = exp_digit && j == body.size();
+                break;
+            }
+            ok = false;
+            break;
+        }
+        pure_number = ok && j == body.size() && digit;
+    }
+    if (i < v.size() && body != QStringLiteral("-") && !pure_number
+        && (v[i] == QLatin1Char('=') || v[i] == QLatin1Char('+')
+            || v[i] == QLatin1Char('-') || v[i] == QLatin1Char('@')))
         v.prepend(QLatin1Char('\''));
     if (!v.contains(',') && !v.contains('"') && !v.contains('\n') && !v.contains('\r'))
         return v;
