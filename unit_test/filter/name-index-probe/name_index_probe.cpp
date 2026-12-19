@@ -117,6 +117,41 @@ int main(int argc, char** argv) {
               "lazy calendar alias consistent");
     }
 
+    // 跳号回填:新集合 N 被 TEI 条件短路未算,集合 N+1 触发
+    // resize 把 N 填 0(未算);之后 N 的帧须补算命中,不得静默漏
+    {
+        const auto pf = packet_filter::prepare_filter(
+            "sta-42 & f:skipfield", QHash<quint32, QHash<quint64, quint16>>());
+        PacketEntry a = mk(1, 7, {"SkipField [4b]"}, "SOF");   // 集合 N
+        PacketEntry b = mk(1, 42, {"SkipField [4b]", "OtherField [4b]"},
+                           "SOF");                              // 集合 N+1
+        QVector<quint16> o1, o2;
+        CHECK(b.name_set == a.name_set + 1, "skip-number sets consecutive");
+        CHECK(!packet_filter::prepared_match(pf, 1, 7, 0xFFF, -1, -1,
+                  o1, o2, a.search_text, a.name_set),
+              "skip-number A short-circuited by TEI");
+        CHECK(packet_filter::prepared_match(pf, 1, 42, 0xFFF, -1, -1,
+                  o1, o2, b.search_text, b.name_set),
+              "skip-number B triggers resize");
+        CHECK(packet_filter::prepared_match(pf, 1, 42, 0xFFF, -1, -1,
+                  o1, o2, a.search_text, a.name_set),
+              "skip-number A backfilled hit");
+        // OR 分组同形态:首组命中短路整组,跳号集合后补算
+        const auto pf2 = packet_filter::prepare_filter(
+            "sta-42 | f:skipfield", QHash<quint32, QHash<quint64, quint16>>());
+        PacketEntry c = mk(1, 7, {"SkipField [4b]", "ThirdField [4b]"},
+                           "SOF");
+        PacketEntry d = mk(1, 42, {"SkipField [4b]", "FourthField [4b]"},
+                           "SOF");
+        // D 的 TEI 不满足首组,落到名字组触发 resize 跳过 C
+        CHECK(packet_filter::prepared_match(pf2, 1, 7, 0xFFF, -1, -1,
+                  o1, o2, d.search_text, d.name_set),
+              "skip-number OR D resize");
+        CHECK(packet_filter::prepared_match(pf2, 1, 7, 0xFFF, -1, -1,
+                  o1, o2, c.search_text, c.name_set),
+              "skip-number OR C backfilled hit");
+    }
+
     // 未索引回退遍历树:热区传条目命中,不传条目不误报
     {
         PacketEntry un = beacon;
@@ -312,7 +347,7 @@ int main(int argc, char** argv) {
         t.restart();
         hits = 0;
         for (quint16 s : sets)
-            if (s < hit.size() && hit[s]) ++hits;
+            if (s < hit.size() && hit[s] == 2) ++hits;  // 三态:2=命中
         printf("bench 1M hit-table only: %lld ms hits=%d\n",
                t.elapsed(), hits);
         CHECK(hits == 500000, "bench 1M hit-table hits");

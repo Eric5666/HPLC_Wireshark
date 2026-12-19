@@ -140,9 +140,6 @@ inline void ensure_aliases() {
     static const bool once = [] {
         trl::register_en("邻居", "Neighbor");
         trl::register_en("万年历", "Calendar");
-        // 经 L_en 取用(别名登记的消费点,亦使 i18n 死键检查有据)
-        (void)trl::L_en("邻居");
-        (void)trl::L_en("万年历");
         return true;
     }();
     (void)once;
@@ -398,16 +395,17 @@ inline QVector<char> match_name_ids(const QString& term_lower,
     return hit;
 }
 
-/// @brief 由命中 name 位集算 hit[set_id] 表(预处理时一次)
+/// @brief 由命中 name 位集算 hit[set_id] 三态表(预处理时一次):
+///        1=未命中 2=命中;0 保留给懒回填的未算(跳号集合)
 inline QVector<char> hit_table(const QVector<char>& name_hit) {
     detail::NameRegistry& r = detail::registry();
     QMutexLocker lock(&r.mutex);
     const int nsets = r.set_offsets.size() - 1;
-    QVector<char> hit(nsets, 0);
+    QVector<char> hit(nsets, 1);
     for (int sid = 0; sid < nsets; ++sid) {
         for (quint32 i = r.set_offsets[sid]; i < r.set_offsets[sid + 1]; ++i) {
             const quint16 nid = r.set_flat[i];
-            if (nid < name_hit.size() && name_hit[nid]) { hit[sid] = 1; break; }
+            if (nid < name_hit.size() && name_hit[nid]) { hit[sid] = 2; break; }
         }
     }
     return hit;

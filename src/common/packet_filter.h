@@ -26,8 +26,9 @@ struct PacketFilterCond {
     QString term;          ///< 子串/名字条件词(已 trim+小写)
     int     type_byte = -1;///< Type:帧型字节
     int     tei = -1;      ///< Tei:sta-<数字> 等值谓词
-    // Name/SubstrOrName 懒命中三态:set_hit 已算定表;表外新集合按
-    // term 直接判定并回填(mutable 缓存,过滤线程内使用)
+    // Name/SubstrOrName 懒命中三态:set_hit 0=未算 1=未命中 2=命中;
+    // 未算(表外新集合或 resize 跳号)按 term 直接判定并回填
+    // (mutable 缓存,过滤线程内使用)
     QVector<char> name_hit;
     mutable QVector<char> set_hit;
     name_index::NameScope scope = name_index::NameScope::Any;
@@ -235,14 +236,16 @@ inline bool prepared_match(const PacketPreparedFilter& pf, quint8 frame_type,
                     return entry && name_index::entry_matches_term(
                                         c.term, c.scope, *entry);
                 }
-                if (name_set_id < c.set_hit.size())
-                    return c.set_hit[name_set_id] != 0;
-                // 懒三态:预处理后新集合/新名字,按词直接判定并回填表
+                if (name_set_id < c.set_hit.size()
+                    && c.set_hit[name_set_id] != 0)
+                    return c.set_hit[name_set_id] == 2;
+                // 懒三态:预处理后新集合/新名字,或 resize 跳号未算的
+                // 中间集合(短路未触及),按词直接判定并回填表
                 const bool v = name_index::set_matches_term(c.term, c.scope,
                                                             name_set_id);
                 if (name_set_id >= c.set_hit.size())
                     c.set_hit.resize(name_set_id + 1, 0);
-                c.set_hit[name_set_id] = v ? 1 : 0;
+                c.set_hit[name_set_id] = v ? 2 : 1;
                 return v;
             };
             bool hit = false;
