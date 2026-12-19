@@ -73,8 +73,8 @@ struct PluginRuntime {
     QLocalServer* server = nullptr;   ///< 仅 IPC 线程创建/访问/释放
     QLocalSocket* socket = nullptr;   ///< host 连接(仅 IPC 线程读写,其他线程勿碰)
     QByteArray    rx_buf;             ///< 收包缓冲(仅 IPC 线程)
-    qint64        rx_discard_remaining = 0;
-    std::atomic<bool> oversize_parse_response{false};  ///< 超限 ParseResponse 已丢弃:等待方按协议错误醒来,不等超时  ///< 超帧上限帧待丢弃字节(仅 IPC 线程;流式丢弃不缓冲)
+    qint64        rx_discard_remaining = 0;  ///< 超帧上限帧待丢弃字节(仅 IPC 线程;流式丢弃不缓冲)
+    std::atomic<bool> oversize_parse_response{false};  ///< 超限 ParseResponse 已丢弃:等待方按协议错误醒来,不等超时
     std::atomic<qint64> queued_best_effort_bytes{0};  ///< 已排队未写 feed/总线字节(入队前预留,防队列无界)
     QMutex        ipc_mutex;          ///< 保护 waiting/responses(请求线程 ↔ IPC 收包)
     QWaitCondition resp_cv;           ///< 响应到达/插件停用时唤醒等待中的请求

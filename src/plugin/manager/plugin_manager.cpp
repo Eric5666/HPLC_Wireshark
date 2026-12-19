@@ -779,6 +779,8 @@ void PluginManager::post_message(PluginRuntime* rt, quint8 type,
         if (!rt->retired.load()) send_message(rt, type, payload);
         return;
     }
+    // payload 按值捕获只是 QByteArray 隐式共享(引用计数),不复制
+    // 字节;全程 const 引用传递、无 detach 路径,多接收方共用一份。
     // socket 属 IPC 线程:排队过去写出;执行时 rt 可能已退役
     // (socket 已释放),复查后再写。rt 本体在管理器析构前不会释放。
     QMetaObject::invokeMethod(m_ipc_ctx, [this, rt, type, payload]() {

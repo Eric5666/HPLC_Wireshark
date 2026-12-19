@@ -47,6 +47,8 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <cstdio>
+#include <atomic>
+#include <thread>
 
 #include "plugin_manager.h"
 #include "plugin_status_action.h"
@@ -176,7 +178,8 @@ int fake_host_main(int argc, char** argv) {
         f.close();
         QFile::remove(trig);
         if (parts.size() != 4) return;
-        if (parts.at(2) == QStringLiteral("@oversize-render")) {
+        if (parts.at(2) == QStringLiteral("@oversize-render") ||
+            parts.at(2) == QStringLiteral("@oversize-parse")) {
             // 手写超 1 MiB RenderResponse 原始帧:manager 应流式
             // 丢弃整帧、不断开不禁用,后续帧照常。
             QByteArray p;
@@ -185,7 +188,11 @@ int fake_host_main(int argc, char** argv) {
             o << quint64(4242) << true
               << QByteArray(plugin_ipc::kMaxIpcFrame, 'r');
             const QByteArray env = plugin_ipc::encode_envelope(
-                static_cast<quint8>(plugin_ipc::MsgType::RenderResponse), p);
+                static_cast<quint8>(parts.at(2) ==
+                                            QStringLiteral("@oversize-parse")
+                                        ? plugin_ipc::MsgType::ParseResponse
+                                        : plugin_ipc::MsgType::RenderResponse),
+                p);
             QByteArray frame;
             QDataStream fo(&frame, QIODevice::WriteOnly);
             fo.setByteOrder(QDataStream::BigEndian);
@@ -299,6 +306,11 @@ int main(int argc, char** argv) {
                          signals_seen << QStringLiteral("%1>%2|%3|%4")
                                              .arg(from, to, topic,
                                                   QString::fromUtf8(payload));
+                     });
+    QStringList statuses_seen;
+    QObject::connect(&pm, &PluginManager::plugin_status_changed,
+                     [&](const QString& id, const QString& st) {
+                         statuses_seen << id + QLatin1Char('|') + st;
                      });
     pm.load_all(plugins);
     check("bus-a ready",
@@ -514,10 +526,50 @@ int main(int argc, char** argv) {
                      false, true) == Action::Ignore);
     }
 
+    // --- (10d) 超限 ParseResponse:协议错误停用,不等超时 ---
+    {
+        // bus-c 作牺牲品:worker 线程发解析请求等响应,触发文件让
+        // fake host 回一条超帧上限 ParseResponse。等待方应立即按
+        // 协议错误醒来(远小于 5s 超时),状态 protocol-error-disabled。
+        std::atomic<bool> parse_done{false};
+        std::atomic<bool> parse_ok{true};
+        QElapsedTimer parse_tm;
+        parse_tm.start();
+        std::thread worker([&] {
+            BplcFrame f;
+            MsduState msdu;
+            ParseFilter filt;
+            ParseResult out;
+            parse_ok.store(pm.parse_via_plugin(
+                QStringLiteral("BUS_C"), f, msdu, filt, &out));
+            parse_done.store(true);
+        });
+        spin_for(300);  // 请求已发出、等待中
+        write_file(c_dir + QStringLiteral("/trigger.txt"),
+                   QByteArrayLiteral("bus-c|parse|@oversize-parse|bus-c"));
+        const bool woke = spin_until([&] { return parse_done.load(); }, 4000);
+        worker.join();
+        check("oversize ParseResponse wakes waiter before timeout",
+              woke && parse_tm.elapsed() < 4000);
+        check("oversize ParseResponse parse fails", !parse_ok.load());
+        check("oversize ParseResponse disables as protocol error",
+              spin_until(
+                  [&] {
+                      return statuses_seen.contains(
+                          QStringLiteral("BUS_C|protocol-error-disabled"));
+                  },
+                  5000));
+    }
+
     // --- (11) 不读数据的接收方:投递背压丢弃,缓冲不无界上涨 ---
     const QString d_dir = plugins + QStringLiteral("/bus-d");
     check("bus-d fixture written", make_fixture(d_dir,
           R"({"api_version":1,"name":"bus-d","protocol_id":"BUS_D","display_name":"总线 D","display_name_en":"Bus D","entry":"parser.lua","runtime":"lua","version":"1.0.0","has_parser":true,"bus_no_read":true})"));
+    QStringList statuses_seen;
+    QObject::connect(&pm, &PluginManager::plugin_status_changed,
+                     [&](const QString& id, const QString& st) {
+                         statuses_seen << id + QLatin1Char('|') + st;
+                     });
     pm.load_all(plugins);
     check("bus-d ready",
           spin_until([&] { return pm.is_plugin_protocol(QStringLiteral("BUS_D")); }, 20000));

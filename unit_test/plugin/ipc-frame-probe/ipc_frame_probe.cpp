@@ -70,6 +70,23 @@ int main() {
         int n = 0;
         check(drain(b, n) == FrameTake::Bad && n == 1, "valid frame then bad frame");
     }
+    // peek_envelope_type:超限帧丢弃前窥类型
+    {
+        const QByteArray env = plugin_ipc::encode_envelope(
+            static_cast<quint8>(plugin_ipc::MsgType::ParseResponse),
+            QByteArray(64, 'p'));
+        check(plugin_ipc::peek_envelope_type(env) ==
+                  static_cast<int>(plugin_ipc::MsgType::ParseResponse),
+              "peek sees ParseResponse");
+        check(plugin_ipc::peek_envelope_type(env.left(1)) == -2,
+              "peek truncated header needs more");
+        check(plugin_ipc::peek_envelope_type(QByteArray()) == -2,
+              "peek empty needs more");
+        check(plugin_ipc::peek_envelope_type(QByteArray("\x1a\x02xx", 4)) == -1,
+              "peek payload-first unrecognized");
+        check(plugin_ipc::peek_envelope_type(QByteArray("\xff\xff\xff", 3)) == -2,
+              "peek unterminated varint needs more");
+    }
     check(tm.elapsed() < 2000, "finished quickly (no spin)");
     std::printf("ipc_frame_probe: %s (%d failures)\n", g_fail ? "FAIL" : "OK", g_fail);
     return g_fail ? 1 : 0;
