@@ -11,4 +11,5 @@ include(../../../3rdparty/protobuf/protobuf.pri)
 
 REPO = $$PWD/../../..
 INCLUDEPATH += $$REPO/src $$REPO/src/plugin
-SOURCES += ipc_frame_probe.cpp
+SOURCES += ipc_frame_probe.cpp \
+    $$REPO/src/plugin/ipc/plugin_wire.pb.cc

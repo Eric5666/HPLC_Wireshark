@@ -565,10 +565,10 @@ int main(int argc, char** argv) {
     const QString d_dir = plugins + QStringLiteral("/bus-d");
     check("bus-d fixture written", make_fixture(d_dir,
           R"({"api_version":1,"name":"bus-d","protocol_id":"BUS_D","display_name":"总线 D","display_name_en":"Bus D","entry":"parser.lua","runtime":"lua","version":"1.0.0","has_parser":true,"bus_no_read":true})"));
-    QStringList statuses_seen;
+    QStringList statuses_seen_d;
     QObject::connect(&pm, &PluginManager::plugin_status_changed,
                      [&](const QString& id, const QString& st) {
-                         statuses_seen << id + QLatin1Char('|') + st;
+                         statuses_seen_d << id + QLatin1Char('|') + st;
                      });
     pm.load_all(plugins);
     check("bus-d ready",
