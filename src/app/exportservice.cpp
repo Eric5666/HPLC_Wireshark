@@ -335,6 +335,11 @@ QString field_tree_text(const PacketEntry& e) {
     return renderer.render(e);
 }
 
+QString zip_inner_entry_name(const QString& zip_path, const QString& ext) {
+    const QString base = QFileInfo(zip_path).completeBaseName();
+    return base.endsWith(ext, Qt::CaseInsensitive) ? base : base + ext;
+}
+
 namespace {
 struct ExportOptions {
     ExportFormat fmt = ExportFormat::Bin;
@@ -351,10 +356,10 @@ ExportResult run_export(const PacketListModel::ExportSnapshot& snap,
     std::unique_ptr<QIODevice> dev;
     ZipEntryWriterDevice* zip_dev = nullptr;
     if (opt.compress_zip) {
-        const QString entry = QFileInfo(path).completeBaseName()
-            + (fmt == ExportFormat::Text ? QStringLiteral(".txt")
-               : fmt == ExportFormat::Csv ? QStringLiteral(".csv")
-                                          : QStringLiteral(".bin"));
+        const QString entry = zip_inner_entry_name(
+            path, fmt == ExportFormat::Text ? QStringLiteral(".txt")
+                  : fmt == ExportFormat::Csv ? QStringLiteral(".csv")
+                                             : QStringLiteral(".bin"));
         auto* z = new ZipEntryWriterDevice(path, entry);
         zip_dev = z;
         dev.reset(z);

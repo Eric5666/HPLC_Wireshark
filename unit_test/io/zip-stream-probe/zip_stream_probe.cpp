@@ -79,6 +79,10 @@ int main(int argc, char** argv) {
         CHECK(w.finish(), "zip writer finish");
     }
     CHECK(zipstream::is_zip_file(zip_path), "is_zip_file");
+    CHECK(zip_inner_entry_name(QStringLiteral("x.bin.zip"), QStringLiteral(".bin")) == QStringLiteral("x.bin"), "inner name no double bin");
+    CHECK(zip_inner_entry_name(QStringLiteral("x.txt.zip"), QStringLiteral(".txt")) == QStringLiteral("x.txt"), "inner name no double txt");
+    CHECK(zip_inner_entry_name(QStringLiteral("x.CSV.zip"), QStringLiteral(".csv")) == QStringLiteral("x.CSV"), "inner name no double csv case");
+    CHECK(zip_inner_entry_name(QStringLiteral("x.zip"), QStringLiteral(".bin")) == QStringLiteral("x.bin"), "inner name appends bin");
     CHECK(zipstream::first_supported_entry_name(zip_path) == QStringLiteral("cap.bin"),
           "entry name sniff");
     {
