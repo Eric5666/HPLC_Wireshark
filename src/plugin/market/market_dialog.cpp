@@ -224,7 +224,7 @@ PluginMarketDialog::PluginMarketDialog(QWidget* parent)
                 }
                 // 崩溃/超时属未加载(用户 2026-12-19 定),与协议错误等
                 // “插件需要重启”区分;判定查 manager 集合,不解析状态串。
-                if (status == QLatin1String("ready")) {
+                if (status == QLatin1String(plugin_ipc::kStatusReady)) {
                     lbl->setText(QString());
                     lbl->setVisible(false);
                 } else if (PluginManager::instance().plugin_not_loaded(

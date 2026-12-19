@@ -39,6 +39,28 @@ constexpr qint64 kFeedMaxBytesToWrite = 256 * 1024;
 /// @brief 总线投递背压上限:接收方 socket 待写字节超过此值时丢弃该条
 ///        (与 feed 同值同语义:不断开、不禁用,后续消息照常投递)
 constexpr qint64 kBusMaxBytesToWrite = 256 * 1024;
+/// @brief 解析器插件与总线/feed 共用同一 socket:吵闹流量不得把
+///        ParseRequest 压到超时,故解析器插件的 best-effort 待写/
+///        排队上限降到 64 KiB(普通插件仍 256 KiB 待写)。
+constexpr qint64 kParserBestEffortMaxBytes = 64 * 1024;
+constexpr qint64 kBestEffortQueueMaxBytes = 1024 * 1024;
+constexpr qint64 kMaxDiscardFrameBytes = 64 * 1024 * 1024;
+qint64 best_effort_write_cap(const PluginRuntime* rt) {
+    return (rt->capabilities & plugin_ipc::kCapabilityHasParser)
+               ? kParserBestEffortMaxBytes
+               : kBusMaxBytesToWrite;
+}
+bool reserve_queued(PluginRuntime* rt, qint64 bytes) {
+    const qint64 cap = (rt->capabilities & plugin_ipc::kCapabilityHasParser)
+                           ? kParserBestEffortMaxBytes
+                           : kBestEffortQueueMaxBytes;
+    qint64 cur = rt->queued_best_effort_bytes.load();
+    for (;;) {
+        if (cur + bytes > cap) return false;
+        if (rt->queued_best_effort_bytes.compare_exchange_weak(cur, cur + bytes))
+            return true;
+    }
+}
 constexpr int kGraphicsTimeoutMs = 5000;     ///< 异步图形请求超时
 constexpr int kDisableKillTimeoutMs = 2000;  ///< disable 后 host 未退出的兜底 kill 等待
 constexpr int kAsyncSweepIntervalMs = 50;    ///< 超时扫描粒度
@@ -333,11 +355,11 @@ namespace {
 ///          主动禁用(meta.json / restart requested)不在此列:前者在插件
 ///          列表仍显示“插件需要重启”,后者显示“已禁用”。
 bool is_not_loaded_reason(const QString& reason) {
-    return reason == QLatin1String("host disconnected") ||
-           reason == QLatin1String("host process exited unexpectedly") ||
-           reason == QLatin1String("host process error") ||
-           reason == QLatin1String("heartbeat timeout") ||
-           reason == QLatin1String("handshake failed");
+    return reason == QLatin1String(plugin_ipc::kReasonHostDisconnected) ||
+           reason == QLatin1String(plugin_ipc::kReasonHostExited) ||
+           reason == QLatin1String(plugin_ipc::kReasonHostError) ||
+           reason == QLatin1String(plugin_ipc::kReasonHeartbeatTimeout) ||
+           reason == QLatin1String(plugin_ipc::kReasonHandshakeFailed);
 }
 }  // namespace
 
@@ -442,7 +464,7 @@ void PluginManager::on_host_disconnected(PluginRuntime* rt) {
     // 执行时复查 rt 仍是该 id 的当前运行时(stop_all + 重新加载后同 id 是新对象)
     QMetaObject::invokeMethod(this, [this, rt, pid]() {
         if (find_runtime(pid) != rt) return;
-        disable_plugin(pid, QStringLiteral("host disconnected"));
+        disable_plugin(pid, QString::fromLatin1(plugin_ipc::kReasonHostDisconnected));
     }, Qt::QueuedConnection);
 }
 
@@ -454,6 +476,29 @@ void PluginManager::on_host_ready_read(PluginRuntime* rt) {
     QList<QByteArray> to_gui;
     bool bad_frame = false;
     for (;;) {
+        // 超帧上限帧(如大 RenderResponse):流式丢弃整帧、不断开不禁用,
+        // 后续帧照常解析;声明长度离谱(>64MiB)才按流失步处理。
+        if (rt->rx_discard_remaining > 0) {
+            const qint64 take = qMin<qint64>(rt->rx_discard_remaining, rt->rx_buf.size());
+            rt->rx_buf.remove(0, int(take));
+            rt->rx_discard_remaining -= take;
+            if (rt->rx_discard_remaining > 0) break;
+            continue;
+        }
+        if (rt->rx_buf.size() >= 4) {
+            const auto* hp = reinterpret_cast<const uchar*>(rt->rx_buf.constData());
+            const qint64 flen = (qint64(hp[0]) << 24) | (qint64(hp[1]) << 16) |
+                                (qint64(hp[2]) << 8) | qint64(hp[3]);
+            if (flen > plugin_ipc::kMaxIpcFrame) {
+                if (flen > kMaxDiscardFrameBytes) { bad_frame = true; break; }
+                rt->rx_buf.remove(0, 4);
+                rt->rx_discard_remaining = flen;
+                m_oversize_frame_dropped.fetch_add(1);
+                qWarning() << "PluginManager IPC: dropping oversize frame"
+                           << flen << "bytes from" << rt->manifest.protocol_id;
+                continue;
+            }
+        }
         QByteArray frame;
         const auto took = plugin_ipc::try_take_frame(rt->rx_buf, frame);
         if (took == plugin_ipc::FrameTake::NeedMore) break;
@@ -512,7 +557,7 @@ void PluginManager::on_host_ready_read(PluginRuntime* rt) {
                 const QString pid = rt->manifest.protocol_id;
                 QMetaObject::invokeMethod(this, [this, rt, pid]() {
                     if (find_runtime(pid) != rt) return;
-                    disable_plugin(pid, QStringLiteral("ipc protocol error (corrupt response)"));
+                    disable_plugin(pid, QString::fromLatin1(plugin_ipc::kReasonCorruptResponse));
                 }, Qt::QueuedConnection);
             }
             continue;
@@ -569,7 +614,7 @@ void PluginManager::on_host_ready_read(PluginRuntime* rt) {
         const QString pid = rt->manifest.protocol_id;
         QMetaObject::invokeMethod(this, [this, rt, pid]() {
             if (find_runtime(pid) != rt) return;
-            disable_plugin(pid, QStringLiteral("ipc frame length invalid"));
+            disable_plugin(pid, QString::fromLatin1(plugin_ipc::kReasonFrameLengthInvalid));
         }, Qt::QueuedConnection);
         rt->socket->abort();
     }
@@ -653,9 +698,9 @@ void PluginManager::handle_message(const QString& plugin_id,
             rt->registration_id = reg_id;
             rt->ready = true;
             m_not_loaded.remove(plugin_id);  // 已重新加载:插件列表徽标随之清除
-            emit plugin_status_changed(plugin_id, QStringLiteral("ready"));
+            emit plugin_status_changed(plugin_id, QString::fromLatin1(plugin_ipc::kStatusReady));
         } else if (!ok) {
-            disable_plugin(plugin_id, QStringLiteral("handshake failed"));
+            disable_plugin(plugin_id, QString::fromLatin1(plugin_ipc::kReasonHandshakeFailed));
         }
         // HelloAck 须在注册之后组装(带注册 id);仍在同一次 handle_message 内
         // 发出,排队到 IPC 线程写出,之后的请求同样排队,FIFO 保证 HelloAck 先发。
@@ -727,9 +772,11 @@ void PluginManager::post_message(PluginRuntime* rt, quint8 type,
 void PluginManager::post_feed_message(PluginRuntime* rt, const QByteArray& payload) {
     if (!m_ipc_ctx) return;
     // 背压检查必须在 IPC 线程做(socket 归属);排队 lambda 内复查 retired/socket。
+    if (!reserve_queued(rt, payload.size() + 64)) return;  // 排队有界
     auto send_checked = [this, rt, payload]() {
+        rt->queued_best_effort_bytes.fetch_sub(payload.size() + 64);
         if (rt->retired.load() || !rt->socket) return;
-        if (rt->socket->bytesToWrite() > kFeedMaxBytesToWrite) return;  // 慢订阅者:丢弃该帧
+        if (rt->socket->bytesToWrite() > best_effort_write_cap(rt)) return;
         send_message(rt, static_cast<quint8>(plugin_ipc::MsgType::MsduInfoFeed), payload);
     };
     if (QThread::currentThread() == m_ipc_thread) {
@@ -743,9 +790,14 @@ void PluginManager::post_bus_message(PluginRuntime* rt, const QByteArray& payloa
     if (!m_ipc_ctx) return;
     // 与 feed 同款背压:接收方不读数据时 socket 待写字节只涨不落,
     // 超上限丢弃该条并计数(告警每秒至多一次),不断开、不禁用。
+    if (!reserve_queued(rt, payload.size() + 64)) {
+        m_bus_delivery_dropped.fetch_add(1);
+        return;
+    }
     auto send_checked = [this, rt, payload]() {
+        rt->queued_best_effort_bytes.fetch_sub(payload.size() + 64);
         if (rt->retired.load() || !rt->socket) return;
-        if (rt->socket->bytesToWrite() > kBusMaxBytesToWrite) {
+        if (rt->socket->bytesToWrite() > best_effort_write_cap(rt)) {
             m_bus_delivery_dropped.fetch_add(1);
             const qint64 now = steady_ms();
             qint64 last = m_bus_delivery_warn_ms.load();
@@ -753,7 +805,7 @@ void PluginManager::post_bus_message(PluginRuntime* rt, const QByteArray& payloa
                 m_bus_delivery_warn_ms.compare_exchange_strong(last, now))
                 qWarning() << "PluginManager: bus delivery to"
                            << rt->manifest.name << "dropped, receiver write"
-                           << "buffer over" << kBusMaxBytesToWrite << "bytes";
+                           << "buffer over" << best_effort_write_cap(rt) << "bytes";
             return;
         }
         send_message(rt, static_cast<quint8>(plugin_ipc::MsgType::PluginMessage),
@@ -888,7 +940,7 @@ bool PluginManager::deliver_plugin_message(const QString& to_name,
         // 一帧里进来,from 覆写为清单名后仍可能变长,故统一在此查。
         if (!plugin_ipc::plugin_message_fits_frame(from_name, to_name,
                                                    topic, payload.size())) {
-            m_bus_delivery_dropped.fetch_add(1);
+            m_bus_framefit_dropped.fetch_add(1);
             qWarning() << "PluginManager: bus message from" << from_name
                        << "to" << to_name << "topic" << topic << "payload"
                        << payload.size()
@@ -1008,8 +1060,9 @@ bool PluginManager::parse_via_plugin(const QString& protocol_id,
             rt->disable_reason = reason;
             if (!corrupt)  // 解析超时:插件列表属未加载(协议错误不在此列)
                 m_not_loaded.insert(protocol_id);
-            emit plugin_status_changed(protocol_id, corrupt ? QStringLiteral("protocol-error-disabled")
-                                                            : QStringLiteral("timeout-disabled"));
+            emit plugin_status_changed(protocol_id, QString::fromLatin1(
+                corrupt ? plugin_ipc::kStatusProtocolErrorDisabled
+                        : plugin_ipc::kStatusTimeoutDisabled));
             shutdown_runtime(rt);
         }, Qt::QueuedConnection);
         return false;
@@ -1025,12 +1078,12 @@ void PluginManager::on_process_finished(const QString& plugin_id, int code) {
     if (!rt) return;
     if (!rt->disabled) {
         // 非预期退出(未主动禁用):视为崩溃
-        disable_plugin(plugin_id, QStringLiteral("host process exited unexpectedly"));
+        disable_plugin(plugin_id, QString::fromLatin1(plugin_ipc::kReasonHostExited));
     }
 }
 
 void PluginManager::on_process_error(const QString& plugin_id) {
-    disable_plugin(plugin_id, QStringLiteral("host process error"));
+    disable_plugin(plugin_id, QString::fromLatin1(plugin_ipc::kReasonHostError));
 }
 
 void PluginManager::disable_plugin(const QString& plugin_id,
@@ -1049,7 +1102,7 @@ void PluginManager::disable_plugin(const QString& plugin_id,
     unregister_parser_for_owner(rt->manifest.protocol_id, rt->registration_id);
     if (is_not_loaded_reason(reason))
         m_not_loaded.insert(plugin_id);
-    emit plugin_status_changed(plugin_id, QStringLiteral("disabled: ") + reason);
+    emit plugin_status_changed(plugin_id, QString::fromLatin1(plugin_ipc::kStatusDisabledPrefix) + reason);
     shutdown_runtime(rt);
 }
 
@@ -1150,7 +1203,7 @@ bool PluginManager::restart_plugin(const QString& protocol_id) {
         // 卸载后目录已不存在:先停掉还在跑的旧运行时(与改动前一致),
         // 再摘除登记,下次 restart_all 不再尝试它
         if (find_runtime(protocol_id))
-            disable_plugin(protocol_id, QStringLiteral("restart requested"));
+            disable_plugin(protocol_id, QString::fromLatin1(plugin_ipc::kReasonRestartRequested));
         QWriteLocker wl(&m_plugins_lock);
         m_known_manifests.remove(protocol_id);
         return false;
@@ -1164,14 +1217,14 @@ bool PluginManager::restart_plugin(const QString& protocol_id) {
         // 市场层已禁用:运行中的先停掉,然后返回 true 表示"跳过",
         // 不是失败(调用方 restart_all 另行计数 skipped_disabled)。
         if (find_runtime(protocol_id))
-            disable_plugin(protocol_id, QStringLiteral("disabled in meta.json"));
+            disable_plugin(protocol_id, QString::fromLatin1(plugin_ipc::kReasonDisabledInMeta));
         QWriteLocker wl(&m_plugins_lock);
         if (m_known_manifests.contains(protocol_id))
             m_known_manifests[protocol_id] = m;  // 登记保持与磁盘一致
         return true;
     }
     if (find_runtime(protocol_id))
-        disable_plugin(protocol_id, QStringLiteral("restart requested"));
+        disable_plugin(protocol_id, QString::fromLatin1(plugin_ipc::kReasonRestartRequested));
     return start_plugin(m);
 }
 
@@ -1254,7 +1307,7 @@ void PluginManager::check_heartbeats() {
         // 超时从第一枚未应答 Ping 起算;没有在飞 Ping 时不可能超时。
         const qint64 pending_since = rt->first_unanswered_ping_ms.load();
         if (pending_since > 0 && now - pending_since > timeout_ms) {
-            disable_plugin(it.key(), QStringLiteral("heartbeat timeout"));
+            disable_plugin(it.key(), QString::fromLatin1(plugin_ipc::kReasonHeartbeatTimeout));
         }
     }
 }

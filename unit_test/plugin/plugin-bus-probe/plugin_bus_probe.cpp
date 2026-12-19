@@ -117,7 +117,11 @@ int fake_host_main(int argc, char** argv) {
     };
     QObject::connect(&s, &QLocalSocket::disconnected, &app, &QCoreApplication::quit);
     // bus_no_read 夹具:握手后不读 socket,模拟卡死/不消费的接收方,
-    // 供投递背压断言(心跳也会无应答,探针须在超时前收尾)。
+    // 供投递背压断言(心跳也会无应答,探针须在超时前收尾)。必须限
+    // Qt 读缓冲:事件循环仍在跑时不限缓冲会把数据全吸进用户态,
+    // 主进程 bytesToWrite 恒 0、背压永不触发(与内核缓冲大小无关)。
+    if (m.value(QStringLiteral("bus_no_read")).toBool())
+        s.setReadBufferSize(4096);
     if (!m.value(QStringLiteral("bus_no_read")).toBool())
     QObject::connect(&s, &QLocalSocket::readyRead, [&]() {
         rx.append(s.readAll());
@@ -452,13 +456,13 @@ int main(int argc, char** argv) {
           spin_until([&] { return pm.is_plugin_protocol(QStringLiteral("BUS_D")); }, 20000));
     const quint64 delivery_before = pm.bus_delivery_dropped_count();
     const QByteArray chunk(64 * 1024, 'q');
-    // 分批灌到背压丢弃出现为止:内核 socket 缓冲自动调谐大小不定,
-    // 固定条数偶尔全被内核吸收、Qt 待写队列从未超限(实测 flake)。
+    // 接收方读缓冲已限 4 KiB(见 fake host),固定小批量即可填满
+    // 256 KiB 待写上限并触发丢弃,不再靠分批灌注碰运气。
     int sent = 0;
-    for (int batch = 0; batch < 60 &&
+    for (int batch = 0; batch < 4 &&
                         pm.bus_delivery_dropped_count() == delivery_before;
          ++batch) {
-        for (int i = 0; i < 50; ++i, ++sent)
+        for (int i = 0; i < 20; ++i, ++sent)
             pm.send_plugin_message(QStringLiteral("bus-d"),
                                    QStringLiteral("sender-%1").arg(sent),
                                    QStringLiteral("fill"), chunk);

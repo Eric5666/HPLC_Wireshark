@@ -194,7 +194,11 @@ void CommConfigDialog::build_ui() {
             proto_idx = m_cmb_protocol->count() - 1;
         }
     }
-    if (proto_idx >= 0) m_cmb_protocol->setCurrentIndex(proto_idx);
+    // 未找到保存项(崩溃插件 Ext 已注销):显式无选中,不让下拉框
+    // 显示第一项却实际未选(点它不触发保存)。占位提示走 placeholderText。
+    m_cmb_protocol->setPlaceholderText(
+        trl::L("所选协议不可用,请重新选择"));
+    m_cmb_protocol->setCurrentIndex(proto_idx);
     connect(m_cmb_protocol, qOverload<int>(&QComboBox::currentIndexChanged), this,
             [this](int) {
         appcfg::set_protocol(m_cmb_protocol->currentData().toString());
@@ -321,6 +325,7 @@ namespace {
 struct I18nRegCommConfig {
     I18nRegCommConfig() {
         trl::register_en("通讯口设置", "Serial Port Settings");
+        trl::register_en("所选协议不可用,请重新选择", "Selected protocol unavailable, please re-select");
         trl::register_en("数据源类型", "Data Source Type");
         trl::register_en("实时串口", "Live Serial Port");
         trl::register_en("文件回放 (.bin)", "File Replay (.bin)");

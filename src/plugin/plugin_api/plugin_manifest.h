@@ -15,7 +15,7 @@
 ///     "author": "...",               // 作者(可选)
 ///     "graphics": false,             // 是否提供图形能力(Phase3,可选)
 ///     "has_parser": false,           // 提供外置解析器:握手时声明能力位,进协议下拉框(Ext)
-///     "subscribe_msdu_info": false,  // 订阅 MsduInfo feed(Subscribe MsduInfo;A-1,尚未实现)
+///     "subscribe_msdu_info": false,  // 订阅 MsduInfo feed(A-1)
 ///     "provides_windows": false      // 外置解析器自带窗口(供 A-2 隐藏宿主视图时判断)
 ///   }
 /// @note 未声明能力的老插件不再进下拉框:只有 has_parser=true 的插件才会在

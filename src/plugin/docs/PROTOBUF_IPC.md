@@ -11,7 +11,7 @@
 
 | 字段 | 含义 |
 |---|---|
-| `wire_format_version` | IPC 格式版本；当前为 8，与握手严格校验 |
+| `wire_format_version` | IPC 格式版本；当前为 10，与握手严格校验 |
 | `message_type` | `plugin_ipc::MsgType` 的数值，沿用既有类型编号 |
 | `payload` | 当前各消息的消息体字节 |
 
@@ -58,3 +58,20 @@ v36.2 头文件不兼容）：
 子库升级是显式的人工动作，永不自动拉最新（流程见
 `3rdparty/protobuf/README.md`）。Windows 侧 MinGW 一次编过尚未实测，
 见该 README 与本仓库的待核实清单。
+
+## 背压、超帧与状态
+
+- feed 与插件总线为 best-effort:入队字节与 socket 待写字节均有界,
+  超限丢弃并计数,不阻塞解析请求;声明 `has_parser` 的插件与解析
+  请求共用 socket,其 best-effort 上限为 64 KiB,其余插件待写上限
+  256 KiB、排队上限 1 MiB。
+- 超过 IPC 帧上限(1 MiB)的帧(如大 RenderResponse)被流式丢弃,
+  不断开连接、不停用插件,后续帧照常处理;声明长度超过 64 MiB
+  视为流失步并断开。
+- 清单 `has_parser` 缺省为 false:未声明的插件不注册外置解析器、
+  不进协议下拉框,仍可作面板/二次分析/feed 订阅者。
+- 插件 SDK 头文件(`src/plugin/plugin_api/`)不依赖 Protobuf:
+  `MsduFeedMeta` 定义在 `msdu_feed_meta.h`,信封编解码只在主程序与
+  host 内部使用。
+- 生效/选中的外置解析器进入任何非 ready 状态时主程序停止采集并
+  在状态栏提示(空闲时只提示不可用),不静默回退内置解析器。

@@ -15,6 +15,7 @@
 #include <QString>
 #include <QtGlobal>
 #include "plugin_wire.pb.h"
+#include "../plugin_api/msdu_feed_meta.h"  // SDK 类型,不依赖 protobuf
 
 namespace plugin_ipc {
 
@@ -37,10 +38,33 @@ constexpr int kApiVersion = 1;
 ///             pb_index/coord_option/ack_search_freq
 ///          v8:MsduInfo::business_id u8→u16(与盘块 v21 同因)
 ///          v9:MsduFieldNode 增 severity(标红/警告;与盘块 v22 同因,原生插件填的 severity 不再被清零)
-constexpr int kWireFormatVersion = 9;
+constexpr int kWireFormatVersion = 10;  // v10: ParseResponse 统一布局 {seq,ok,result,msdu}
 
 /// @brief QDataStream 序列化版本(双方必须一致)
 constexpr int kStreamVersion = QDataStream::Qt_6_5;
+
+/// @brief plugin_status_changed 状态串唯一来源(manager 发、MainWindow/
+///        market 判,禁止各处手抄字面量)。disable_plugin 发
+///        kStatusDisabledPrefix + reason,reason 亦用下方常量。
+inline constexpr auto kStatusReady = "ready";
+inline constexpr auto kStatusTimeoutDisabled = "timeout-disabled";
+inline constexpr auto kStatusProtocolErrorDisabled = "protocol-error-disabled";
+inline constexpr auto kStatusDisabledPrefix = "disabled: ";
+inline constexpr auto kReasonHostDisconnected = "host disconnected";
+inline constexpr auto kReasonHostExited = "host process exited unexpectedly";
+inline constexpr auto kReasonHostError = "host process error";
+inline constexpr auto kReasonHeartbeatTimeout = "heartbeat timeout";
+inline constexpr auto kReasonHandshakeFailed = "handshake failed";
+inline constexpr auto kReasonRestartRequested = "restart requested";
+inline constexpr auto kReasonDisabledInMeta = "disabled in meta.json";
+inline constexpr auto kReasonFrameLengthInvalid = "ipc frame length invalid";
+inline constexpr auto kReasonCorruptResponse = "ipc protocol error (corrupt response)";
+/// @brief 状态是否超时类(状态栏措辞区分超时/其余停用)
+inline bool status_is_timeout(const QString& s) {
+    return s == QLatin1String(kStatusTimeoutDisabled) ||
+           s == QLatin1String(kStatusDisabledPrefix) +
+                    QLatin1String(kReasonHeartbeatTimeout);
+}
 
 /// @brief Hello 能力位(第 5 字段,quint32 位掩码;缺省 = 0,即未声明)
 /// @details 旧版 host 只发前 4 个字段,无能力位,按 0 对待:仍可 ready(面板/
@@ -104,21 +128,6 @@ enum class MsgType : quint8 {
     PluginMessage = 60,
 };
 
-/// @brief A-1 feed 条目的元信息(proto FrameMeta 的域内镜像)
-/// @details 供插件后端接口(IPluginBackend::on_msdu_info)使用,使后端
-///          不必依赖 protobuf 生成类型。字段含义同 plugin_wire.proto
-///          的 FrameMeta;protocol 取 entry_protocol_id() 值(kProtocol*
-///          + 插件位);accepted 恒为 true(只发接受帧)。
-struct MsduFeedMeta {
-    qint64  epoch_ms = 0;
-    quint32 ntb_timestamp = 0;  ///< PhysicalMeta::timestamp,25 MHz tick
-    qint64  arrival_us = 0;     ///< BplcFrame::arrival_us(单调 µs)
-    quint32 net_id = 0;         ///< MpduInfo::net_id
-    quint32 channel = 0;        ///< PhysicalMeta::channel
-    bool    is_rf = false;
-    quint32 protocol = 0;
-    bool    accepted = false;
-};
 
 /// @brief 单个长度前缀帧的 Protobuf Envelope 上限,超过视为协议错误
 /// @details 帧头长度来自对端进程,不可信。上限 1 MB:覆盖解析结果与常规尺寸的图形帧。

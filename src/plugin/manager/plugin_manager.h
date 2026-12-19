@@ -73,6 +73,8 @@ struct PluginRuntime {
     QLocalServer* server = nullptr;   ///< 仅 IPC 线程创建/访问/释放
     QLocalSocket* socket = nullptr;   ///< host 连接(仅 IPC 线程读写,其他线程勿碰)
     QByteArray    rx_buf;             ///< 收包缓冲(仅 IPC 线程)
+    qint64        rx_discard_remaining = 0;  ///< 超帧上限帧待丢弃字节(仅 IPC 线程;流式丢弃不缓冲)
+    std::atomic<qint64> queued_best_effort_bytes{0};  ///< 已排队未写 feed/总线字节(入队前预留,防队列无界)
     QMutex        ipc_mutex;          ///< 保护 waiting/responses(请求线程 ↔ IPC 收包)
     QWaitCondition resp_cv;           ///< 响应到达/插件停用时唤醒等待中的请求
     QSet<quint64> waiting;            ///< 等待响应中的请求 seq
@@ -277,9 +279,17 @@ public:
     quint64 bus_ingress_dropped_count() const {
         return m_bus_ingress_dropped.load();
     }
-    /// @brief 总线投递丢弃数(接收方写缓冲超限/整帧装不下;测试/诊断用)
+    /// @brief 总线投递背压丢弃数(接收方写缓冲/排队超限;测试/诊断用)
     quint64 bus_delivery_dropped_count() const {
         return m_bus_delivery_dropped.load();
+    }
+    /// @brief 总线整帧装不下丢弃数(与背压分开计数;测试/诊断用)
+    quint64 bus_framefit_dropped_count() const {
+        return m_bus_framefit_dropped.load();
+    }
+    /// @brief 超 IPC 帧上限被流式丢弃的帧数(RenderResponse 等;不断开)
+    quint64 oversize_frame_dropped_count() const {
+        return m_oversize_frame_dropped.load();
     }
     /// @brief 注册图形视图(收 RequestRedraw 时通知重绘)
     void register_graphics_view(const QString& protocol_id,
@@ -403,7 +413,9 @@ private:
     int m_hb_timeout_ms = 15000;
     plugin_ipc::PluginMessageRateLimiter m_bus_limiter;  ///< 总线防灌:1 MiB/条 + 100 条/秒/发送方(IPC/GUI 线程共用,内部加锁)
     std::atomic<quint64> m_bus_ingress_dropped{0};   ///< 入口限流丢弃数(诊断)
-    std::atomic<quint64> m_bus_delivery_dropped{0};  ///< 投递背压/装帧丢弃数(诊断)
+    std::atomic<quint64> m_bus_delivery_dropped{0};  ///< 投递背压丢弃数(诊断)
+    std::atomic<quint64> m_bus_framefit_dropped{0};  ///< 整帧装不下丢弃数(诊断)
+    std::atomic<quint64> m_oversize_frame_dropped{0};  ///< 超帧上限丢弃数(诊断)
     std::atomic<qint64> m_bus_delivery_warn_ms{0};   ///< 投递丢弃告警节流时刻
     QThread* m_ipc_thread = nullptr;  ///< "PluginIpc" 线程
     QObject* m_ipc_ctx = nullptr;     ///< 住在 IPC 线程的上下文对象:server 的父对象、

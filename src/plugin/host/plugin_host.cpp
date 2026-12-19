@@ -5,6 +5,7 @@
 #include <QCoreApplication>
 #include <QDataStream>
 #include <QTimer>
+#include <QThread>
 
 #include <exception>
 
@@ -137,8 +138,26 @@ void PluginHost::on_connected() {
 
 void PluginHost::on_ready_read() {
     m_rx_buf.append(m_socket.readAll());
-    // 帧:[quint32 len][quint8 type][payload]
     for (;;) {
+        // 超帧上限帧流式丢弃、不断开(同 manager 侧口径)。
+        if (m_rx_discard_remaining > 0) {
+            const qint64 take = qMin<qint64>(m_rx_discard_remaining, m_rx_buf.size());
+            m_rx_buf.remove(0, int(take));
+            m_rx_discard_remaining -= take;
+            if (m_rx_discard_remaining > 0) return;
+            continue;
+        }
+        if (m_rx_buf.size() >= 4) {
+            const auto* hp = reinterpret_cast<const uchar*>(m_rx_buf.constData());
+            const qint64 flen = (qint64(hp[0]) << 24) | (qint64(hp[1]) << 16) |
+                                (qint64(hp[2]) << 8) | qint64(hp[3]);
+            if (flen > plugin_ipc::kMaxIpcFrame && flen <= 64 * 1024 * 1024) {
+                m_rx_buf.remove(0, 4);
+                m_rx_discard_remaining = flen;
+                qWarning() << "PluginHost: dropping oversize frame" << flen;
+                continue;
+            }
+        }
         QByteArray frame;
         const auto took = plugin_ipc::try_take_frame(m_rx_buf, frame);
         if (took == plugin_ipc::FrameTake::NeedMore) break;  // 等更多数据
@@ -175,6 +194,14 @@ void PluginHost::on_socket_error(QLocalSocket::LocalSocketError e) {
 }
 
 void PluginHost::send_message(plugin_ipc::MsgType t, const QByteArray& payload) {
+    // 后端回调(总线发送/请求重绘)可能在插件自己的线程触发:socket
+    // 只在 host 线程写,跨线程一律排队过来。
+    if (QThread::currentThread() != thread()) {
+        QMetaObject::invokeMethod(this, [this, t, payload]() {
+            send_message(t, payload);
+        }, Qt::QueuedConnection);
+        return;
+    }
     const QByteArray frame = plugin_ipc::encode_frame(static_cast<quint8>(t), payload);
     if (frame.isEmpty()) {
         // encode 失败几乎只因载荷超帧上限。通知类(总线/重绘)丢帧
@@ -297,7 +324,7 @@ void PluginHost::handle_parse_request(QDataStream& ds) {
     // 未就绪 ok=false 且 r 带原因、msdu 回传输入状态。旧布局正常
     // 路径写 {seq, accept, r, msdu}、异常路径写 {seq, false, QString},
     // manager 按 ok=false 读 QString,正常拒帧被读成乱码并误判协议
-    // 错误停用插件。app 与 host 同仓同发,布局变更不升 wire version。
+    // 错误停用插件。布局变更已升 wire version 至 10,旧 host 握手即拒。
     bool ok = true;
     ParseResult r;
     if (!m_hello_done || !m_backend) {

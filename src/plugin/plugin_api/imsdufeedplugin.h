@@ -5,15 +5,12 @@
 ///          subscribe_msdu_info 才会收到 feed(能力位门控在 manager)。
 ///          实现者须快速返回(通知,无回复);慢处理会拖慢同进程的解析响应。
 ///          本接口独立于 IProtocolParserPlugin(不继承 IPlugin,避免多重
-///          继承的菱形基类);MsduFeedMeta 定义见 src/plugin/ipc/plugin_ipc.h。
+///          继承的菱形基类);MsduFeedMeta 定义见 msdu_feed_meta.h。
 #ifndef BPLC_IMSDUFEEDPLUGIN_H
 #define BPLC_IMSDUFEEDPLUGIN_H
 
 #include "bplcframe.h"  // MsduInfo
-
-namespace plugin_ipc {
-struct MsduFeedMeta;  // 定义见 plugin_ipc.h
-} // namespace plugin_ipc
+#include "msdu_feed_meta.h"  // plugin_ipc::MsduFeedMeta(SDK,无 protobuf 依赖)
 
 /// @brief MsduInfo feed 插件接口 IID
 #define BPLC_MSDU_FEED_PLUGIN_IID "com.bplc.monitor.MsduFeedPlugin/1.0"

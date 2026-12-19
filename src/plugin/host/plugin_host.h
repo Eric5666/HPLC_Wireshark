@@ -52,6 +52,7 @@ private:
     IPluginBackend*    m_backend = nullptr;  ///< 拥有
     QLocalSocket       m_socket;
     QByteArray         m_rx_buf;
+    qint64             m_rx_discard_remaining = 0;  ///< 超帧上限帧待丢弃字节
     bool               m_hello_done = false;
     QString            m_registration_id;  ///< HelloAck 回的注册唯一 id(空 = 未注册)
 };
