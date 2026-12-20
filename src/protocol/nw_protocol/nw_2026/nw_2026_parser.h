@@ -38,10 +38,11 @@ private:
     DisplayContext m_display_ctx;     ///< 分发器给的行序号 + 本地时间
 
     /// @brief BPLC 版委托解析器(标准版本号≠2 帧整帧转交;见 parse() 版本自适应段)
-    /// @details 构造时经注册表 make_parser_by_id("NW_2021") 取实例缓存,免逐帧
-    ///          栈上构造;解析器由 DispatcherWorker 单线程持有,成员缓存无并发问题。
-    ///          no-shadow:注册表取到的恒为内置 NW_2021_Parser,故 m_legacy_nw2021
-    ///          恒非空;注册表取不到时回退直接构造 NW_2021_Parser,解析行为不变。
+    /// @details 构造时经 make_builtin_parser_by_id("NW_2021") 只取内置层实例
+    ///          缓存(裁定⑤),免逐帧栈上构造;解析器由 DispatcherWorker 单线程
+    ///          持有,成员缓存无并发问题。取到的恒为内置 NW_2021_Parser,故
+    ///          m_legacy_nw2021 恒非空;取不到时回退直接构造 NW_2021_Parser,
+    ///          解析行为不变。
     ///          委托走 NW_2021_Parser::parse_inner(不做显示时间判定,委托方统一做)。
     std::unique_ptr<IProtocolParser> m_legacy;
     NW_2021_Parser* m_legacy_nw2021 = nullptr;  ///< m_legacy 的 NW_2021_Parser 视图

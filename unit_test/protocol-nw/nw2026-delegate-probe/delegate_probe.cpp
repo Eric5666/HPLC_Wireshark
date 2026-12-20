@@ -1,6 +1,7 @@
 /// @file delegate_probe.cpp
-/// @brief NW_2026 委托走注册表探针(no-shadow 委托语义)
-/// @details NW_2026 把 BPLC 版帧经 make_parser_by_id("NW_2021") 委托:
+/// @brief NW_2026 委托只取内置层探针(no-shadow 委托语义)
+/// @details NW_2026 把 BPLC 版帧经 make_builtin_parser_by_id("NW_2021") 委托
+///          (裁定⑤,只取内置层):
 ///          内置委托结果与裸 NW_2021_Parser 逐项一致;影子注册内置 id 直接拒绝,
 ///          委托恒取内置(标记解析器不生效);外置注册同样不影响委托——按 id 查找
 ///          恒取内置,外置解析器只经按归属查找取用。
