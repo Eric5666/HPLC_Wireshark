@@ -88,9 +88,30 @@ protobuf_ready() {
         && [ -x "$INSTALL/protobuf/bin/protoc" ]
 }
 
-if absl_ready && protobuf_ready; then
+# ---- 版本戳：install 须与子模块 gitlink 一致 ----
+# 哨兵只证文件在,不证版本:子模块升级后旧 install 会被继续用。构建完成
+# 写 install/.vendored-stamp(两子库 gitlink SHA),跳过/复用前比对;
+# 不符或无戳一律重编。期望值取父仓 gitlink;无 git(源码包)退回钉死值。
+STAMP="$INSTALL/.vendored-stamp"
+expected_stamp() {
+    local pb ab
+    pb=$(git -C "$PWD/.." ls-tree HEAD 3rdparty/protobuf-src 2>/dev/null | awk '{print $3}')
+    ab=$(git -C "$PWD/.." ls-tree HEAD 3rdparty/abseil-cpp 2>/dev/null | awk '{print $3}')
+    [ -n "$pb" ] || pb=2c74169b34066ceb8ddb6b882fcb3fb32d737a55
+    [ -n "$ab" ] || ab=76bb24329e8bf5f39704eb10d21b9a80befa7c81
+    printf 'protobuf-src=%s abseil-cpp=%s' "$pb" "$ab"
+}
+stamp_ok() {
+    [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$(expected_stamp)" ]
+}
+
+if absl_ready && protobuf_ready && stamp_ok; then
     echo "=== vendored protobuf already built, skipping ==="
     exit 0
+fi
+if absl_ready && protobuf_ready && ! stamp_ok; then
+    echo "=== vendored install stamp mismatch (submodule upgraded?), rebuilding ==="
+    rm -rf "$INSTALL/protobuf" "$INSTALL/absl" "$STAMP"
 fi
 
 command -v "$CMAKE_BIN" >/dev/null 2>&1 || {
@@ -156,4 +177,6 @@ for f in "$INSTALL/absl/lib/cmake/absl/abslConfig.cmake" \
          "$INSTALL/protobuf/bin/protoc"; do
     [ -e "$f" ] || { echo "error: missing $f after build" >&2; exit 1; }
 done
+mkdir -p "$INSTALL"
+printf '%s' "$(expected_stamp)" > "$STAMP"
 echo "=== vendored protobuf ready: $INSTALL/{protobuf,absl} ==="

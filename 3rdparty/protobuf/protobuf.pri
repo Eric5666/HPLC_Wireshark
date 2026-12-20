@@ -48,7 +48,19 @@ isEmpty(PROTOBUF_ROOT) {
         PB_SENTINEL3 = $$PB_ROOT/bin/protoc
         win32: PB_SENTINEL3 = $$PB_ROOT/bin/protoc.exe
         PB_SENTINEL4 = $$ABSL_ROOT/lib/cmake/absl/abslConfig.cmake
-        !exists($$PB_SENTINEL)|!exists($$PB_SENTINEL2)|!exists($$PB_SENTINEL3)|!exists($$PB_SENTINEL4) {
+        # 版本戳:哨兵只证文件在,不证版本——子模块升级后旧 install 须重编。
+        # build_protobuf.sh 构建完成写 install/.vendored-stamp(两子库 gitlink
+        # SHA);此处与父仓 gitlink 比对,不符/无戳按缺失处理触发重编。
+        # 取不到 gitlink(无 git/源码包)时跳过版本检查,只查哨兵。
+        PB_STAMP_OK = 1
+        PB_EXPECTED_PB = $$system(git -C \"$$PB_3RDPARTY/..\" ls-tree HEAD 3rdparty/protobuf-src)
+        PB_EXPECTED_AB = $$system(git -C \"$$PB_3RDPARTY/..\" ls-tree HEAD 3rdparty/abseil-cpp)
+        !isEmpty(PB_EXPECTED_PB):!isEmpty(PB_EXPECTED_AB) {
+            PB_EXPECTED = "protobuf-src=$$member(PB_EXPECTED_PB, 2) abseil-cpp=$$member(PB_EXPECTED_AB, 2)"
+            PB_STAMP = $$cat($$PB_3RDPARTY/install/.vendored-stamp)
+            !equals(PB_STAMP, $$PB_EXPECTED): PB_STAMP_OK = 0
+        }
+        !exists($$PB_SENTINEL)|!exists($$PB_SENTINEL2)|!exists($$PB_SENTINEL3)|!exists($$PB_SENTINEL4)|equals(PB_STAMP_OK, 0) {
             # 注：提示信息用英文，qmake message()/error() 输出 UTF-8，在中文 Windows 的
             # Qt Creator 输出面板会被当成 GBK 显示为乱码。
             message("protobuf: vendored dependency missing, auto-building at qmake time (needs CMake, several minutes on first run)...")
