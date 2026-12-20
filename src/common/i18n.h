@@ -22,6 +22,11 @@ bool enabled();
 /// @brief 中文 → 英文翻译注册(文件级字典在匿名命名空间一次性注册)
 void register_en(const char* zh, const char* en);
 
+/// @brief 不覆盖注册:键已存在时不改现有译文(插件外置协议显示名用)
+/// @details 外置协议中文名与内置相同时,register_en 会覆盖内置英文名且
+///          卸载不撤销;外置条目改走本函数,先注册的内置译文优先。
+void register_en_if_absent(const char* zh, const char* en);
+
 /// @brief 翻译入口:中文原文 → 英文(未启用或未命中时返回中文原文)
 QString L(const char* zh);
 

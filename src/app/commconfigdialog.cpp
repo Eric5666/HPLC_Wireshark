@@ -162,10 +162,16 @@ void CommConfigDialog::build_ui() {
     m_cmb_protocol = new QComboBox(opt_group);
     for (const ProtocolProviderPtr& p : registered_protocols()) {
         if (!p) continue;
-        // 英文名由协议自己提供,这里只做登记:界面不再维护协议中英对照表
-        trl::register_en(p->display_name_zh().toUtf8().constData(),
-                         p->display_name_en().toUtf8().constData());
+        // 英文名由协议自己提供,这里只做登记:界面不再维护协议中英对照表。
+        // 外置条目不覆盖注册:中文名与内置相同时不得改掉内置英文名
+        // (覆盖后卸载也不撤销);内置在前先登记,外置同名自动让位。
         const QString owner = p->owner_plugin_id();
+        if (owner.isEmpty())
+            trl::register_en(p->display_name_zh().toUtf8().constData(),
+                             p->display_name_en().toUtf8().constData());
+        else
+            trl::register_en_if_absent(p->display_name_zh().toUtf8().constData(),
+                                       p->display_name_en().toUtf8().constData());
         const QString text = owner.isEmpty()
             ? trl::L(p->display_name_zh())
             : trl::L(p->display_name_zh()) + QStringLiteral(" (Ext)");

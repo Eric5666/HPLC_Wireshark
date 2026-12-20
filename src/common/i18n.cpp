@@ -118,6 +118,17 @@ void register_en(const char* zh, const char* en) {
     d.map.insert(k, v);
 }
 
+void register_en_if_absent(const char* zh, const char* en) {
+    const QString k = QString::fromUtf8(zh);
+    Dict& d = dict();
+    {
+        QReadLocker rl(&d.lock);
+        if (d.map.contains(k)) return;  // 已有译文(内置优先),不覆盖
+    }
+    QWriteLocker wl(&d.lock);
+    if (!d.map.contains(k)) d.map.insert(k, QString::fromUtf8(en));
+}
+
 QString L_en(const char* zh) {
     if (!zh) return QString();
     const QString k = QString::fromUtf8(zh);
