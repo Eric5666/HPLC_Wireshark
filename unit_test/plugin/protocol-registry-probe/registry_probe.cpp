@@ -390,6 +390,18 @@ int main(int argc, char** argv) {
               == QStringLiteral("builtin-nw2026"),
           "Ext: owner-aware lookup falls back to builtin after unregister");
 
+    // ---- Ext:空归属拒绝(L1:与内置不可区分且无人能注销) ----
+    mark = g_warnings.size();
+    check(!register_external_parser_provider(QStringLiteral("NW_2026"),
+                                             QStringLiteral("无归属"),
+                                             QStringLiteral("No Owner"),
+                                             ext_b, 200, QString()),
+          "Ext: empty-owner external registration rejected");
+    check(warned_since(mark, QStringLiteral("empty owner")),
+          "Ext: empty-owner refusal warns");
+    check(parser_tag_of(QStringLiteral("NW_2026")) == QStringLiteral("builtin-nw2026"),
+          "Ext: builtin intact after empty-owner refusal");
+
     // ---- Ext:新 id 经外置路径注册,按 id 查找同样可达(无内置可取) ----
     const auto ext_e = []() {
         return std::make_unique<TestParser>(QStringLiteral("ext-e"));

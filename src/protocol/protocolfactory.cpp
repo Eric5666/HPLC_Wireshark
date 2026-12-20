@@ -167,6 +167,13 @@ bool register_external_protocol(ProtocolProviderPtr provider,
     if (!provider) return false;
     const QString id = provider->id().toUpper();
     if (id.isEmpty()) return false;
+    if (owner_plugin_id.isEmpty()) {
+        // Ext 条目靠归属与内置区分、按归属取用:空归属条目与内置不可区分,
+        // 且任何插件都注销不掉它(按归属注销校验归属),直接拒绝。
+        qWarning() << "register_protocol refuses external protocol" << id
+                   << "with empty owner";
+        return false;
+    }
     QMutexLocker l(&registry_mutex());
     auto it = override_registry().find(id);
     if (it != override_registry().end()) {

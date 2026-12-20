@@ -18,7 +18,9 @@
 ///          不矛盾:A-7 守的是内置层,覆盖层是插件协议的登记处(新 id 或 Ext 共存)。
 ///          make_parser_by_id 内置优先、其次覆盖层;unregister_* 只删覆盖层。
 ///          同一归属重复注册引用计数 +1;不同归属抢占已被登记的 id 直接拒绝
-///          (后注册拒绝,先到先得);归属注销时引用计数 -1,到 0 才摘除条目。
+///          (后注册拒绝,先到先得)——故同一 id 至多一条覆盖层/外置条目,
+///          (id + 归属) 区分的是与同名内置条目的并列,不是多条外置并存;
+///          归属注销时引用计数 -1,到 0 才摘除条目。
 ///          引用计数计的是「注册引用」(握手注册/注销配对),不是在途解析器实例数:
 ///          解析器实例由调用方持有,注销不等待在途解析。
 ///            - make_parser_by_id   :按协议 id 取解析器(内置优先;插件新 id 取覆盖层)
@@ -59,8 +61,9 @@ bool register_override_protocol(ProtocolProviderPtr provider,
 /// @details 与影子路径的区别:Ext 条目永不参与按 id 的查找(make_parser_by_id 对
 ///          内置 id 恒取内置),只经按归属查找取用;下拉框里与内置并列显示,带
 ///          " (Ext)" 标记。同一归属重复注册引用计数 +1;不同归属抢占同 id 的 Ext
-///          条目直接拒绝(先到先得)。握手时由 PluginManager 调用。
-/// @return true = 已登记(或引用计数 +1);false = 被拒绝(归属冲突)
+///          条目直接拒绝(先到先得,同 id 至多一条外置条目);空归属直接拒绝
+///          (与内置不可区分且无人能注销)。握手时由 PluginManager 调用。
+/// @return true = 已登记(或引用计数 +1);false = 被拒绝(空归属/归属冲突)
 bool register_external_protocol(ProtocolProviderPtr provider,
                                 const QString& owner_plugin_id);
 
