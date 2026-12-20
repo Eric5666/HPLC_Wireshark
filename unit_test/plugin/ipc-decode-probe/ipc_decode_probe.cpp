@@ -412,7 +412,8 @@ static void unit_cases() {
 }
 
 // ---------------------------------------------------------------- 恶意宿主
-/// 本程序以 bplc-plugin-host 身份运行:握手后对每个 ParseRequest 原样回 <plugin>/response.bin
+/// 本程序以 bplc-plugin-host 身份运行:握手后对每个 ParseRequest 原样回 <plugin>/response.bin;
+/// 插件目录有 raw.bin 时改为原样写出其中的裸字节(L8:坏 Envelope/坏帧长停用原因区分)
 static int fake_host_main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
     const QStringList a = QCoreApplication::arguments();
@@ -423,6 +424,8 @@ static int fake_host_main(int argc, char** argv) {
     if (!mf.open(QIODevice::ReadOnly) || !rf.open(QIODevice::ReadOnly)) return 2;
     const QJsonObject m = QJsonDocument::fromJson(mf.readAll()).object();
     const QByteArray response = rf.readAll();
+    QFile rawf(dir + QStringLiteral("/raw.bin"));
+    const QByteArray raw = rawf.open(QIODevice::ReadOnly) ? rawf.readAll() : QByteArray();
     QLocalSocket s;
     QByteArray rx;
     auto send = [&](plugin_ipc::MsgType t, const QByteArray& p) {
@@ -452,6 +455,7 @@ static int fake_host_main(int argc, char** argv) {
                 o.setVersion(plugin_ipc::kStreamVersion);
                 o << seq;
                 if (mt == plugin_ipc::MsgType::Ping) { send(plugin_ipc::MsgType::Pong, p); continue; }
+                if (!raw.isEmpty()) { s.write(raw); s.flush(); continue; }
                 o << true;
                 send(plugin_ipc::MsgType::ParseResponse, p + response);
             } else if (mt == plugin_ipc::MsgType::Shutdown) {
@@ -554,6 +558,18 @@ int main(int argc, char** argv) {
     };
     bool made = true;
     for (const Case& c : cases) made = make_plugin(plugins, QString::fromLatin1(c.tag), c.resp) && made;
+    // L8 裸帧两例:坏 Envelope(帧长合法、protobuf 不可解)与坏帧长(声明 0)
+    auto make_raw_plugin = [&](const char* tag, const QByteArray& raw) {
+        bool ok = make_plugin(plugins, QString::fromLatin1(tag), good);
+        QFile rf(plugins + QLatin1Char('/') + QString::fromLatin1(tag)
+                 + QStringLiteral("/raw.bin"));
+        ok = ok && rf.open(QIODevice::WriteOnly) && rf.write(raw) == raw.size();
+        return ok;
+    };
+    const QByteArray bad_envelope = QByteArray::fromHex("00000004ffffffff");
+    const QByteArray bad_length = QByteArray::fromHex("00000000");
+    made = make_raw_plugin("badenvelope", bad_envelope) && made;
+    made = make_raw_plugin("badlength", bad_length) && made;
     check("plugin dirs written", made);
 
     QHash<QString, QStringList> status;
@@ -564,9 +580,11 @@ int main(int argc, char** argv) {
     auto pid_of = [](const char* tag) { return QStringLiteral("ATK_") + QString::fromLatin1(tag).toUpper(); };
     spin_until([&] {
         for (const Case& c : cases) if (!pm.is_plugin_protocol(pid_of(c.tag))) return false;
-        return true;
+        return pm.is_plugin_protocol(pid_of("badenvelope"))
+            && pm.is_plugin_protocol(pid_of("badlength"));
     }, 15000);
-    bool all_ready = true;
+    bool all_ready = pm.is_plugin_protocol(pid_of("badenvelope"))
+        && pm.is_plugin_protocol(pid_of("badlength"));
     for (const Case& c : cases) all_ready = all_ready && pm.is_plugin_protocol(pid_of(c.tag));
     check("all fake-host plugins handshaked (ready)", all_ready);
 
@@ -590,6 +608,21 @@ int main(int argc, char** argv) {
         }
     }
     check("e2e: good plugin unaffected by others' corrupt responses", pm.is_plugin_protocol(pid_of("good")));
+
+    // L8:坏 Envelope 与坏帧长的停用原因文案须可区分
+    for (const auto& rc : {std::pair<const char*, const char*>{"badenvelope", "ipc envelope invalid"},
+                           {"badlength", "ipc frame length invalid"}}) {
+        const QString pid = pid_of(rc.first);
+        ParseResult r;
+        qint64 ms_used = 0;
+        const bool ok = parse_once(pid, &r, &ms_used);
+        spin_until([&] { return !status.value(pid).isEmpty(); }, 3000);
+        const QString st = status.value(pid).join(QStringLiteral(" | "));
+        check(QByteArray("e2e ") + rc.first + ": disabled with reason '" + rc.second + "'",
+              !ok && !pm.is_plugin_protocol(pid)
+                  && st.contains(QString::fromLatin1(rc.second)),
+              QByteArray::number(ms_used) + " ms, status: " + st.toUtf8());
+    }
 
     pm.stop_all();
     QTimer::singleShot(0, &app, &QCoreApplication::quit);

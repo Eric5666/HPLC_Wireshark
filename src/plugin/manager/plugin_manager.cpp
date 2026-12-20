@@ -478,7 +478,8 @@ void PluginManager::on_host_ready_read(PluginRuntime* rt) {
     // 原子时间戳;其余消息排队到 GUI 线程的 handle_message。
     rt->rx_buf.append(rt->socket->readAll());
     QList<QByteArray> to_gui;
-    bool bad_frame = false;
+    // 流失步停用原因:帧长非法与 Envelope 解码失败分开记,状态文案可区分
+    const char* bad_frame_reason = nullptr;
     for (;;) {
         // 超帧上限帧(如大 RenderResponse):流式丢弃整帧、不断开不禁用,
         // 后续帧照常解析;声明长度离谱(>64MiB)才按流失步处理。
@@ -494,7 +495,10 @@ void PluginManager::on_host_ready_read(PluginRuntime* rt) {
             const qint64 flen = (qint64(hp[0]) << 24) | (qint64(hp[1]) << 16) |
                                 (qint64(hp[2]) << 8) | qint64(hp[3]);
             if (flen > plugin_ipc::kMaxIpcFrame) {
-                if (flen > kMaxDiscardFrameBytes) { bad_frame = true; break; }
+                if (flen > kMaxDiscardFrameBytes) {
+                    bad_frame_reason = plugin_ipc::kReasonFrameLengthInvalid;
+                    break;
+                }
                 // 先窥类型:ParseResponse 超限静默丢弃会让请求等满
                 // 5 s 超时且误报超时;立即置协议错误标志唤醒等待方
                 // (parse_via_plugin 据此按 protocol-error 停用)。
@@ -519,12 +523,15 @@ void PluginManager::on_host_ready_read(PluginRuntime* rt) {
         QByteArray frame;
         const auto took = plugin_ipc::try_take_frame(rt->rx_buf, frame);
         if (took == plugin_ipc::FrameTake::NeedMore) break;
-        if (took == plugin_ipc::FrameTake::Bad) { bad_frame = true; break; }
+        if (took == plugin_ipc::FrameTake::Bad) {
+            bad_frame_reason = plugin_ipc::kReasonFrameLengthInvalid;
+            break;
+        }
         quint8 t = 0;
         QByteArray payload;
         QString decode_error;
         if (!plugin_ipc::decode_frame(frame, &t, &payload, &decode_error)) {
-            bad_frame = true;
+            bad_frame_reason = plugin_ipc::kReasonEnvelopeInvalid;
             qWarning() << "PluginManager IPC: invalid protobuf envelope:" << decode_error;
             break;
         }
@@ -624,14 +631,15 @@ void PluginManager::on_host_ready_read(PluginRuntime* rt) {
             for (const QByteArray& fr : to_gui) handle_message(pid, fr);
         }, Qt::QueuedConnection);
     }
-    if (bad_frame) {
-        // 帧长非法(0 或超过 kMaxIpcFrame):流已失步,无法恢复。先排队停用
+    if (bad_frame_reason) {
+        // 帧长非法或 Envelope 解码失败:流已失步,无法恢复。先排队停用
         // (原因优先于随后的 "host disconnected"),再断开连接。
         rt->rx_buf.clear();
         const QString pid = rt->manifest.protocol_id;
-        QMetaObject::invokeMethod(this, [this, rt, pid]() {
+        const QString reason = QString::fromLatin1(bad_frame_reason);
+        QMetaObject::invokeMethod(this, [this, rt, pid, reason]() {
             if (find_runtime(pid) != rt) return;
-            disable_plugin(pid, QString::fromLatin1(plugin_ipc::kReasonFrameLengthInvalid));
+            disable_plugin(pid, reason);
         }, Qt::QueuedConnection);
         rt->socket->abort();
     }

@@ -58,6 +58,7 @@ inline constexpr auto kReasonHandshakeFailed = "handshake failed";
 inline constexpr auto kReasonRestartRequested = "restart requested";
 inline constexpr auto kReasonDisabledInMeta = "disabled in meta.json";
 inline constexpr auto kReasonFrameLengthInvalid = "ipc frame length invalid";
+inline constexpr auto kReasonEnvelopeInvalid = "ipc envelope invalid";
 inline constexpr auto kReasonCorruptResponse = "ipc protocol error (corrupt response)";
 /// @brief 状态是否超时类(状态栏措辞区分超时/其余停用)
 inline bool status_is_timeout(const QString& s) {
