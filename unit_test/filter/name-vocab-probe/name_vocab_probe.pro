@@ -43,7 +43,10 @@ SOURCES += \
     $$ROOT/src/protocol/nw_protocol/nw_2021/nw_2021_beacon_parser.cpp \
     $$ROOT/src/protocol/nw_protocol/nw_2026/nw_2026_parser.cpp \
     $$ROOT/src/protocol/nw_protocol/nw_2026/nw_2026_msdu_parser.cpp \
-    $$ROOT/src/protocol/nw_protocol/nw_2026/nw_2026_beacon_parser.cpp
+    $$ROOT/src/protocol/nw_protocol/nw_2026/nw_2026_beacon_parser.cpp \
+    $$ROOT/tools/mcp-server/builtin_parser_stub.cpp
+# builtin_parser_stub:本探针无协议注册表,不链接 protocolfactory(Widgets 链);
+# NW_2026 委托经 make_builtin_parser_by_id 取不到时回退直接构造内置 NW_2021
 
 # 国网 GW_2022 / GW_2026 解析器
 SOURCES += \
