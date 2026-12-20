@@ -17,6 +17,8 @@ struct PacketEntry;
 QString csv_escape_cell(const QString& s);
 /// @brief 完整字段树缩进文本(与界面协议树同构建器,含 MPDU 头;超长截断标注)
 QString field_tree_text(const PacketEntry& e);
+/// @brief ZIP 内层条目名:外层名已带目标后缀(x.bin.zip)不重复追加
+QString zip_inner_entry_name(const QString& zip_path, const QString& ext);
 
 class ExportService : public QObject {
     Q_OBJECT
