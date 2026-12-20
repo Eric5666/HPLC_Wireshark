@@ -1,8 +1,8 @@
 # 插件进程 IPC 的 Protobuf 封套
 
 当前插件架构为主程序分别连接各自的 `bplc-plugin-host`；插件之间没有
-直接 socket、地址发现或消息路由。本次改造只覆盖既有主程序↔宿主链路，
-不引入插件间通信 API。
+直接 socket 或地址发现，插件间通信经主程序中转的最小总线
+（`PluginMessage`，按插件名寻址，见下表与 `ipluginbus.h`）。
 
 ## 线格式
 
@@ -18,6 +18,23 @@
 Envelope 由 `plugin_ipc::encode_frame` / `decode_frame` 统一编码和校验。
 非法 Protobuf、未知格式版本或超出消息类型范围的帧会按协议错误断开，
 既有长度上限仍用于限制不可信对端输入。
+
+消息类型（`plugin_ipc::MsgType`，数值稳定、只增不改）：
+
+| 值 | 名称 | 方向 | 说明 |
+|---|---|---|---|
+| 1 | `Hello` | host→app | 握手：api_version、name、protocol_id、wire_format_version、capabilities 能力位 |
+| 2 | `HelloAck` | app→host | 握手应答：ok、reason、registration_id |
+| 10 | `ParseRequest` | app→host | 解析请求 |
+| 11 | `ParseResponse` | host→app | 解析应答（统一布局 `{seq, ok, r, msdu}`） |
+| 12 | `MsduInfoFeed` | app→host | A-1 MsduInfo feed，best-effort，只发声明 `subscribe_msdu_info` 的插件 |
+| 13 | `ParserActivated` | app→host | A-2 外置解析器激活/切回通知，best-effort |
+| 20 / 21 | `Ping` / `Pong` | 双向 | 心跳 |
+| 30 | `Shutdown` | app→host | 优雅退出 |
+| 31 | `ResetDissector` | app→host | A-9 解剖重置广播，best-effort |
+| 40 | `Error` | host→app | 解析异常等 |
+| 50–54 | `RenderRequest` 等 | 双向 | 图形插件渲染/事件/请求重绘 |
+| 60 | `PluginMessage` | 双向 | 插件总线：`{from, to, topic, payload}`，主程序中转、按插件名寻址，payload 上限 1 MiB、每发送方 100 条/秒，超限丢弃计数 |
 
 ## 消息体与兼容性
 
