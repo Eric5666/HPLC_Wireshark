@@ -9,7 +9,6 @@
 #include <QProcess>
 #include <QTimer>
 #include <QElapsedTimer>
-#include <QDataStream>
 #include <QImage>
 #include <QThread>
 #include <cstdio>
@@ -22,7 +21,7 @@
 #include <thread>
 
 #include "../ipc/plugin_ipc.h"
-#include "../ipc/plugin_serialization.h"
+#include "../ipc/plugin_proto_convert.h"
 
 namespace {
 
@@ -50,13 +49,7 @@ void check(bool ok, const QString& name, const QString& detail = {}) {
     }
 }
 
-QByteArray make_payload(std::function<void(QDataStream&)> writer) {
-    QByteArray p;
-    QDataStream ds(&p, QIODevice::WriteOnly);
-    ds.setVersion(plugin_ipc::kStreamVersion);
-    writer(ds);
-    return p;
-}
+namespace pbmsg = ::bplc::plugin::ipc;
 
 void send_msg(QLocalSocket* sock, plugin_ipc::MsgType t, const QByteArray& payload) {
     const QByteArray frame = plugin_ipc::encode_frame(static_cast<quint8>(t), payload);
@@ -185,17 +178,23 @@ bool test_plugin(const QString& host_bin, const QString& plugin_dir,
         QString plugin_name2;
         int api_ver = 0;
         int wire_ver = 0;
-        // A-5:第 5 字段能力位。三个受测插件都是面板插件(清单未声明能力),
-        // 真实 host 应发 capabilities=0;缺失字段按 0 对待(旧版 host)。
+        // A-5:capabilities 能力位。三个受测插件都是面板插件(清单未声明能力),
+        // 真实 host 应发 capabilities=0。
         quint32 caps = 0;
         bool caps_present = false;
         if (ok) {
-            QDataStream ds(rr.payload);
-            ds.setVersion(plugin_ipc::kStreamVersion);
-            ds >> api_ver >> plugin_name2 >> plugin_id >> wire_ver;
-            if (!ds.atEnd()) { ds >> caps; caps_present = true; }
-            ok = (api_ver == plugin_ipc::kApiVersion &&
-                  wire_ver == plugin_ipc::kWireFormatVersion);
+            pbmsg::Hello hello;
+            ok = plugin_ipc::parse_message(rr.payload, &hello);
+            if (ok) {
+                api_ver = int(hello.api_version());
+                plugin_name2 = QString::fromStdString(hello.name());
+                plugin_id = QString::fromStdString(hello.protocol_id());
+                wire_ver = int(hello.wire_version());
+                caps = hello.capabilities();
+                caps_present = true;
+                ok = (api_ver == plugin_ipc::kApiVersion &&
+                      wire_ver == plugin_ipc::kWireFormatVersion);
+            }
         }
         check(ok, QStringLiteral("Hello handshake"),
               ok ? QStringLiteral("plugin_id=%1").arg(plugin_id) : rr.error);
@@ -204,10 +203,12 @@ bool test_plugin(const QString& host_bin, const QString& plugin_dir,
               QStringLiteral("caps=%1").arg(caps));
         mark(caps_present && caps == 0);
         // 回 HelloAck
-        QByteArray p = make_payload([](QDataStream& ds) {
-            ds << true << QString();
-        });
-        send_msg(sock, plugin_ipc::MsgType::HelloAck, p);
+        pbmsg::HelloAck ack;
+        ack.set_ok(true);
+        ack.set_host_wire_version(plugin_ipc::kWireFormatVersion);
+        ack.set_host_api_version(plugin_ipc::kApiVersion);
+        send_msg(sock, plugin_ipc::MsgType::HelloAck,
+                 plugin_ipc::serialize_message(ack));
     }
 
     // 2. ParseRequest × N
@@ -230,22 +231,24 @@ bool test_plugin(const QString& host_bin, const QString& plugin_dir,
         BplcFrame frame = make_test_frame(frames[i], 1000000 + i * 1000);
         MsduState msdu;
         ParseFilter filter;
-        QByteArray p = make_payload([&](QDataStream& ds) {
-            ds << seq << frame << msdu << filter;
-        });
-        send_msg(sock, plugin_ipc::MsgType::ParseRequest, p);
+        pbmsg::ParseRequest req;
+        req.set_seq(seq);
+        plugin_proto::to_proto(frame, req.mutable_frame());
+        plugin_proto::to_proto(msdu, req.mutable_msdu_state());
+        plugin_proto::to_proto(filter, req.mutable_filter());
+        send_msg(sock, plugin_ipc::MsgType::ParseRequest,
+                 plugin_ipc::serialize_message(req));
         RecvResult rr = recv_msg(sock);
         bool ok = rr.ok && rr.type == plugin_ipc::MsgType::ParseResponse;
         QString summary;
         if (ok) {
-            QDataStream ds(rr.payload);
-            ds.setVersion(plugin_ipc::kStreamVersion);
-            quint64 rseq = 0;
-            bool accepted = false;
+            pbmsg::ParseResponse resp;
             ParseResult result;
             MsduState rmsdu;
-            ds >> rseq >> accepted >> result >> rmsdu;
-            ok = (rseq == seq);
+            ok = plugin_ipc::parse_message(rr.payload, &resp) &&
+                 plugin_proto::from_proto(resp.result(), &result);
+            if (ok) plugin_proto::from_proto(resp.msdu_state(), &rmsdu);
+            if (ok) ok = (resp.seq() == seq);
             summary = result.msdu.summary.left(60);
         }
         check(ok, QStringLiteral("Parse frame %1").arg(i + 1), summary);
@@ -257,21 +260,23 @@ bool test_plugin(const QString& host_bin, const QString& plugin_dir,
     if (test_graphics) {
         // RenderRequest
         {
-            QByteArray p = make_payload([&](QDataStream& ds) {
-                ds << seq << 400 << 300;
-            });
-            send_msg(sock, plugin_ipc::MsgType::RenderRequest, p);
+            pbmsg::RenderRequest req;
+            req.set_seq(seq);
+            req.set_width(400);
+            req.set_height(300);
+            send_msg(sock, plugin_ipc::MsgType::RenderRequest,
+                     plugin_ipc::serialize_message(req));
             RecvResult rr = recv_msg(sock);
             bool ok = rr.ok && rr.type == plugin_ipc::MsgType::RenderResponse;
             int img_bytes = 0;
             if (ok) {
-                QDataStream ds(rr.payload);
-                ds.setVersion(plugin_ipc::kStreamVersion);
-                quint64 rseq = 0;
-                bool rok = false;
+                pbmsg::RenderResponse resp;
                 QImage img;
-                ds >> rseq >> rok >> img;
-                ok = (rseq == seq) && rok && !img.isNull();
+                ok = plugin_ipc::parse_message(rr.payload, &resp) &&
+                     img.loadFromData(QByteArray(resp.image_png().data(),
+                                                 int(resp.image_png().size())),
+                                      "PNG");
+                if (ok) ok = (resp.seq() == seq) && resp.ok() && !img.isNull();
                 img_bytes = img.width() * img.height();
             }
             check(ok, QStringLiteral("Render 400x300"),
@@ -287,19 +292,21 @@ bool test_plugin(const QString& host_bin, const QString& plugin_dir,
             evt.button = 1;
             evt.modifiers = 0;
             evt.delta_y = 0;
-            QByteArray p = make_payload([&](QDataStream& ds) {
-                ds << seq << evt;
-            });
-            send_msg(sock, plugin_ipc::MsgType::GraphicsEventMsg, p);
+            pbmsg::GraphicsEventMsg gem;
+            gem.set_seq(seq);
+            plugin_proto::to_proto(evt, gem.mutable_event());
+            send_msg(sock, plugin_ipc::MsgType::GraphicsEventMsg,
+                     plugin_ipc::serialize_message(gem));
             RecvResult rr = recv_msg(sock);
             bool ok = rr.ok && rr.type == plugin_ipc::MsgType::EventAck;
             bool needs_redraw = false;
             if (ok) {
-                QDataStream ds(rr.payload);
-                ds.setVersion(plugin_ipc::kStreamVersion);
-                quint64 rseq = 0;
-                ds >> rseq >> needs_redraw;
-                ok = (rseq == seq);
+                pbmsg::EventAck ack;
+                ok = plugin_ipc::parse_message(rr.payload, &ack);
+                if (ok) {
+                    needs_redraw = ack.needs_redraw();
+                    ok = (ack.seq() == seq);
+                }
             }
             check(ok, QStringLiteral("GraphicsEvent click"),
                   ok ? QStringLiteral("needs_redraw=%1").arg(needs_redraw) : rr.error);
@@ -323,7 +330,7 @@ bool test_plugin(const QString& host_bin, const QString& plugin_dir,
 int main(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
 
-    // Protobuf envelope round trip and strict version rejection.
+    // Protobuf envelope round trip and minimum-supported version policy.
     {
         const QByteArray payload = QByteArray::fromHex("001122ff");
         const QByteArray frame = plugin_ipc::encode_frame(
@@ -338,15 +345,27 @@ int main(int argc, char* argv[]) {
             decoded_body, &type, &decoded_payload);
         check(decoded && type == static_cast<quint8>(plugin_ipc::MsgType::Ping) &&
                   decoded_payload == payload, QStringLiteral("Protobuf envelope round trip"));
-        auto wrong_version = plugin_ipc::Envelope();
-        wrong_version.set_wire_format_version(plugin_ipc::kWireFormatVersion - 1);
-        wrong_version.set_message_type(static_cast<quint8>(plugin_ipc::MsgType::Ping));
-        std::string bytes;
-        wrong_version.SerializeToString(&bytes);
+        auto make_envelope = [](quint32 wire) {
+            auto env = plugin_ipc::Envelope();
+            env.set_wire_format_version(wire);
+            env.set_message_type(static_cast<quint8>(plugin_ipc::MsgType::Ping));
+            std::string bytes;
+            env.SerializeToString(&bytes);
+            return QByteArray(bytes.data(), int(bytes.size()));
+        };
         QString error;
-        check(!plugin_ipc::decode_frame(QByteArray(bytes.data(), int(bytes.size())),
-                                        &type, &decoded_payload, &error),
-              QStringLiteral("Protobuf rejects incompatible wire version"), error);
+        check(!plugin_ipc::decode_frame(
+                  make_envelope(plugin_ipc::kMinSupportedWireVersion - 1),
+                  &type, &decoded_payload, &error) &&
+                  error.contains(QString::number(plugin_ipc::kMinSupportedWireVersion - 1)) &&
+                  error.contains(QString::number(plugin_ipc::kWireFormatVersion)),
+              QStringLiteral("Protobuf rejects wire below minimum, naming both versions"),
+              error);
+        check(plugin_ipc::decode_frame(
+                  make_envelope(plugin_ipc::kWireFormatVersion + 1),
+                  &type, &decoded_payload, &error),
+              QStringLiteral("Protobuf accepts newer wire (forward compatible)"),
+              error);
     }
     // 总时长看门狗:任何一步卡住都在 120 s 内以失败退出,绝不挂死 CI
     // (测试全程是阻塞调用,QTimer 不会被调度,所以用独立线程)

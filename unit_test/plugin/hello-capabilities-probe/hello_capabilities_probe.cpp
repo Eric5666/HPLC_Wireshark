@@ -1,8 +1,8 @@
 /// @file hello_capabilities_probe.cpp
 /// @brief A-5 回归:Hello 能力位 + 注册唯一 id + 下拉框标识
 ///
-/// @details 握手第 5 字段为能力位 quint32(has_parser bit0 / subscribe_msdu_info
-///          bit1 / provides_windows bit2),HelloAck 第 3 字段回注册唯一 id。
+/// @details 握手 capabilities 为能力位 quint32(has_parser bit0 / subscribe_msdu_info
+///          bit1 / provides_windows bit2),HelloAck 回注册唯一 id。
 ///          manager 只注册声明了 has_parser 的插件,归属 = 注册 id(清单 name),
 ///          不再是裸 protocol_id;未声明能力的插件仍 ready(面板/二次分析),
 ///          只是协议不进下拉框。
@@ -12,18 +12,17 @@
 ///          helloack.txt,供主程序侧断言。三个夹具:
 ///          - a5-parser:声明三位能力 → 注册,归属 = "a5-parser",HelloAck 回 id;
 ///          - a5-panel:不声明能力(js_topo 情形) → ready 但不注册,HelloAck 回空;
-///          - a5-legacy:清单声明 has_parser 但 fake host 只发 4 字段 Hello(旧版
+///          - a5-legacy:清单声明 has_parser 但 fake host 不声明能力位 Hello(旧版
 ///            host) → 能力位按 0 对待,ready 但不注册,HelloAck 回空;
 ///          - 重复 Hello(改名 + 能力位清零)被忽略:能力位/归属/
 ///            HelloAck 注册 id 全部不变,Ext 条目不孤儿。
 ///          旧代码跑本探针:三者都注册且归属 = protocol_id,面板/旧版断言 FAIL;
-///          且 HelloAck 无第 3 字段,helloack.txt 断言 FAIL。
+///          且 HelloAck 无 registration_id,helloack.txt 断言 FAIL。
 ///          预期输出 `RESULT: ALL PASS (0 failures)`,exit 0。
 ///          必须以 ASan+UBSan 构建运行(build.sh 已加)。
 
 #include <QApplication>
 #include <QCoreApplication>
-#include <QDataStream>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QEventLoop>
@@ -39,6 +38,7 @@
 
 #include "plugin_manager.h"
 #include "plugin_ipc.h"
+#include "../fake_host_proto.h"
 #include "protocolfactory.h"
 
 namespace {
@@ -119,21 +119,12 @@ int fake_host_main(int argc, char** argv) {
             QByteArray payload;
             QString err;
             if (!plugin_ipc::decode_frame(fr, &type, &payload, &err)) { app.exit(3); return; }
-            QDataStream ds(payload);
-            ds.setVersion(plugin_ipc::kStreamVersion);
             const auto mt = static_cast<plugin_ipc::MsgType>(type);
             if (mt == plugin_ipc::MsgType::Ping) {
-                quint64 seq = 0;
-                ds >> seq;
-                QByteArray p;
-                QDataStream o(&p, QIODevice::WriteOnly);
-                o.setVersion(plugin_ipc::kStreamVersion);
-                o << seq;
-                send(plugin_ipc::MsgType::Pong, p);
+                send(plugin_ipc::MsgType::Pong, fake_host::make_pong(payload));
             } else if (mt == plugin_ipc::MsgType::HelloAck) {
                 bool ok = false; QString reason, reg_id;
-                ds >> ok >> reason;
-                if (!ds.atEnd()) ds >> reg_id;
+                fake_host::parse_hello_ack(payload, &ok, &reason, &reg_id);
                 // 主程序侧断言用:注册 id 落盘(空 = 未注册)
                 write_file(dir + QStringLiteral("/helloack.txt"), reg_id.toUtf8());
                 append_file(dir + QStringLiteral("/acks.txt"),
@@ -151,31 +142,26 @@ int fake_host_main(int argc, char** argv) {
         const QString trig = dir + QStringLiteral("/rehello.txt");
         if (!QFile::exists(trig)) return;
         QFile::remove(trig);
-        QByteArray hello;
-        QDataStream o(&hello, QIODevice::WriteOnly);
-        o.setVersion(plugin_ipc::kStreamVersion);
-        o << plugin_ipc::kApiVersion << QStringLiteral("renamed")
-          << m.value(QStringLiteral("protocol_id")).toString()
-          << plugin_ipc::kWireFormatVersion << quint32(0);
-        send(plugin_ipc::MsgType::Hello, hello);
+        send(plugin_ipc::MsgType::Hello,
+             fake_host::make_hello(QStringLiteral("renamed"),
+                                   m.value(QStringLiteral("protocol_id")).toString(),
+                                   0));
     });
     poll.start(50);
     s.connectToServer(a.at(si + 1));
     if (!s.waitForConnected(10000)) return 2;
-    QByteArray hello;
-    QDataStream o(&hello, QIODevice::WriteOnly);
-    o.setVersion(plugin_ipc::kStreamVersion);
-    o << plugin_ipc::kApiVersion << m.value(QStringLiteral("name")).toString()
-      << m.value(QStringLiteral("protocol_id")).toString() << plugin_ipc::kWireFormatVersion;
+    // legacy_hello:不声明能力位(proto 缺省 0),manager 按 0 对待
+    quint32 caps = 0;
     if (!m.value(QStringLiteral("legacy_hello")).toBool()) {
         // 像真实 host 一样按清单声明生成能力位
-        quint32 caps = 0;
         if (m.value(QStringLiteral("has_parser")).toBool()) caps |= plugin_ipc::kCapabilityHasParser;
         if (m.value(QStringLiteral("subscribe_msdu_info")).toBool()) caps |= plugin_ipc::kCapabilitySubscribeMsduInfo;
         if (m.value(QStringLiteral("provides_windows")).toBool()) caps |= plugin_ipc::kCapabilityProvidesWindows;
-        o << caps;
     }
-    send(plugin_ipc::MsgType::Hello, hello);
+    send(plugin_ipc::MsgType::Hello,
+         fake_host::make_hello(m.value(QStringLiteral("name")).toString(),
+                               m.value(QStringLiteral("protocol_id")).toString(),
+                               caps));
     return app.exec();
 }
 
@@ -268,7 +254,7 @@ int main(int argc, char** argv) {
     check("panel: HelloAck returned empty registration id",
           read_file(panel_dir + QStringLiteral("/helloack.txt")).isEmpty());
 
-    // --- a5-legacy:旧版 4 字段 Hello → 能力位按 0 对待,ready 但不注册 ---
+    // --- a5-legacy:未声明能力位 Hello → 能力位按 0 对待,ready 但不注册 ---
     check("legacy: capabilities 0 (no 5th Hello field)",
           pm.plugin_capabilities(QStringLiteral("A5_LEGACY")) == 0);
     check("legacy: ready but NOT registered as external parser",

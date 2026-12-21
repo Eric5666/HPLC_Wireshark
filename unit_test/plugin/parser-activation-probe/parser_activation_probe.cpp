@@ -28,7 +28,6 @@
 
 #include <QApplication>
 #include <QCoreApplication>
-#include <QDataStream>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QEventLoop>
@@ -42,6 +41,7 @@
 
 #include "plugin_manager.h"
 #include "plugin_ipc.h"
+#include "../fake_host_proto.h"
 
 namespace {
 
@@ -125,26 +125,19 @@ int fake_host_main(int argc, char** argv) {
             QByteArray payload;
             QString err;
             if (!plugin_ipc::decode_frame(fr, &type, &payload, &err)) { app.exit(3); return; }
-            QDataStream ds(payload);
-            ds.setVersion(plugin_ipc::kStreamVersion);
             const auto mt = static_cast<plugin_ipc::MsgType>(type);
             if (mt == plugin_ipc::MsgType::Ping) {
-                quint64 seq = 0;
-                ds >> seq;
-                QByteArray p;
-                QDataStream o(&p, QIODevice::WriteOnly);
-                o.setVersion(plugin_ipc::kStreamVersion);
-                o << seq;
-                send(plugin_ipc::MsgType::Pong, p);
+                send(plugin_ipc::MsgType::Pong, fake_host::make_pong(payload));
             } else if (mt == plugin_ipc::MsgType::HelloAck) {
                 bool ok = false; QString reason, reg_id;
-                ds >> ok >> reason;
-                if (!ds.atEnd()) ds >> reg_id;
+                fake_host::parse_hello_ack(payload, &ok, &reason, &reg_id);
                 // 主程序侧断言用:注册 id 落盘(空 = 未注册)
                 write_file(dir + QStringLiteral("/helloack.txt"), reg_id.toUtf8());
             } else if (mt == plugin_ipc::MsgType::ParserActivated) {
-                bool active = false;
-                ds >> active;
+                fake_host::pb::ParserActivated act_msg;
+                const bool active =
+                    plugin_ipc::parse_message(payload, &act_msg) &&
+                    act_msg.active();
                 // 主程序侧断言用:激活值逐行追加,顺序即到达顺序
                 append_file(dir + QStringLiteral("/activation.txt"),
                             active ? QByteArrayLiteral("true\n")
@@ -158,19 +151,15 @@ int fake_host_main(int argc, char** argv) {
     s.connectToServer(a.at(si + 1));
     if (!s.waitForConnected(10000)) return 2;
     if (!m.value(QStringLiteral("no_hello")).toBool()) {
-        QByteArray hello;
-        QDataStream o(&hello, QIODevice::WriteOnly);
-        o.setVersion(plugin_ipc::kStreamVersion);
-        o << plugin_ipc::kApiVersion << m.value(QStringLiteral("name")).toString()
-          << m.value(QStringLiteral("protocol_id")).toString()
-          << plugin_ipc::kWireFormatVersion;
         // 像真实 host 一样按清单声明生成能力位
         quint32 caps = 0;
         if (m.value(QStringLiteral("has_parser")).toBool()) caps |= plugin_ipc::kCapabilityHasParser;
         if (m.value(QStringLiteral("subscribe_msdu_info")).toBool()) caps |= plugin_ipc::kCapabilitySubscribeMsduInfo;
         if (m.value(QStringLiteral("provides_windows")).toBool()) caps |= plugin_ipc::kCapabilityProvidesWindows;
-        o << caps;
-        send(plugin_ipc::MsgType::Hello, hello);
+        send(plugin_ipc::MsgType::Hello,
+             fake_host::make_hello(m.value(QStringLiteral("name")).toString(),
+                                   m.value(QStringLiteral("protocol_id")).toString(),
+                                   caps));
     }
     return app.exec();
 }

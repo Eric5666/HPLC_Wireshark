@@ -1,22 +1,22 @@
 /// @file ipc_decode_probe.cpp
-/// @brief 插件 IPC 反序列化防护回归探针(M2 字段树深度/节点数 + Qt 容器计数 reserve)
-/// @details 插件宿主进程不可信:它发来的 ParseResponse 在主程序(worker 线程)里
-///   用 plugin_serialization 的 operator>> 解码。修复前
-///   - MsduFieldNode / DissectField 递归无深度上限:1 MiB 帧可嵌套 5 万层 ⇒ 栈溢出;
-///   - 所有 QVector/QList 字段走 Qt 默认 readArrayBasedContainer,对流里读出的计数
-///     直接 reserve(n):声明 0xFFFFFFFD 个元素 ⇒ bad_alloc(未捕获即崩溃)/数 GB 分配;
-///   - 主程序不看 ds.status(),损坏/半棵树照收。
-///   ① 单元部分(每例 fork 子进程解码,子进程 RLIMIT_AS=1 GiB;ASan 构建不设上限,
-///     用 ASAN_OPTIONS=max_allocation_size_mb 观察巨额分配):
-///     完整往返、64 层/10000 节点为界、65 层/10001 节点、5 万层嵌套、各容器计数 0xFFFFFFFD、
-///     截断 ⇒ 须"拒绝"(status != Ok、无崩溃、无 bad_alloc)。
+/// @brief 插件 IPC 反序列化防护回归探针(proto 口径:字段树预算 + 损坏响应停用)
+/// @details 插件宿主进程不可信:它发来的 ParseResponse 在主程序里经
+///   protobuf 解析 + plugin_proto_convert 转换。防护面:
+///   - 字段树深度 64 / 节点 10000 预算(转换层),超限 ⇒ 损坏响应停用;
+///   - 极深嵌套:protobuf 解析器递归上限先行拒绝,不栈溢出;
+///   - 长度前缀声明巨额(0xFFFFFFFD)而实际截断:解析失败,不巨额分配;
+///   - 截断:切在长度定界字段中间必解析失败;切在字段边界只会得到
+///     不完整的部分结果(绝不等于完整结果),不崩溃。
+///   ① 单元部分(每例 fork 子进程解码,子进程 RLIMIT_AS=1 GiB;ASan 构建不设上限):
+///     完整往返、64/10000 为界、65/10001、极深嵌套、各字段巨额长度、截断。
 ///   ② 端到端:本程序复制为 bplc-plugin-host 充当恶意宿主(按插件目录里的 response.bin
-///     原样回 ParseResponse),PluginManager 真实收包:合法响应照常;损坏响应 ⇒ parse 失败、
+///     回 ParseResponse),PluginManager 真实收包:合法响应照常;损坏响应 ⇒ parse 失败、
 ///     插件被停用(状态 protocol-error-disabled)、主程序不崩。
 ///   预期输出 `RESULT: ALL PASS (0 failures)`,exit 0。
 #include "ipc/plugin_ipc.h"
-#include "ipc/plugin_serialization.h"
+#include "ipc/plugin_proto_convert.h"
 #include "manager/plugin_manager.h"
+#include "../fake_host_proto.h"
 
 #include <QApplication>
 #include <QDir>
@@ -49,6 +49,8 @@
 #endif
 #endif
 
+namespace pbmsg = ::bplc::plugin::ipc;
+
 static int g_fails = 0;
 static void check(const QByteArray& name, bool ok, const QByteArray& detail = QByteArray()) {
     std::printf("%-66s %s%s%s\n", name.constData(), ok ? "PASS" : "FAIL",
@@ -58,27 +60,11 @@ static void check(const QByteArray& name, bool ok, const QByteArray& detail = QB
 }
 
 // ---------------------------------------------------------------- 编码工具
-static QByteArray be32(quint32 v) {
-    QByteArray b(4, 0);
-    b[0] = char(v >> 24); b[1] = char(v >> 16); b[2] = char(v >> 8); b[3] = char(v);
-    return b;
-}
-template <typename T>
-static QByteArray ser(const T& v) {
-    QByteArray b;
-    QDataStream o(&b, QIODevice::WriteOnly);
-    o.setVersion(plugin_ipc::kStreamVersion);
-    o << v;
-    return b;
-}
-/// QString 线上正文(UTF-16 BE,不含 4 字节长度)
-static QByteArray str_body(const QString& s) { return ser(s).mid(4); }
-
 static MsduFieldNode node(const QString& n, const QString& v = QString(), int rs = 0, int rl = 0) {
     MsduFieldNode x; x.name = n; x.value = v; x.rel_start = rs; x.rel_len = rl; return x;
 }
 
-/// 基准 ParseResult:每个容器放一个独特图样,便于在字节流里定位它的计数字段
+/// 基准 ParseResult:每个容器放一个独特图样
 static ParseResult base_result() {
     ParseResult r;
     r.accept = true;
@@ -90,7 +76,7 @@ static ParseResult base_result() {
     r.msdu.present = true;
     r.msdu.summary = QStringLiteral("probe");
     MsduFieldNode parent = node(QStringLiteral("@@PARENT@@"), QStringLiteral("p"), 1, 2);
-    parent.severity = 2;   // wire v9:severity 往返(警告/标红)
+    parent.severity = 2;
     MsduFieldNode child = node(QStringLiteral("@@CHILD@@"), QStringLiteral("c"), 3, 4);
     child.severity = 3;
     parent.children << child;
@@ -112,66 +98,45 @@ static ParseResult base_result() {
     return r;
 }
 
-/// ParseResponse 中 ok 之后的载荷:ParseResult + MsduState(主程序 parse_via_plugin 解码的部分)
+/// ParseResponse proto 载荷(seq=0 占位,fake host 回包时改真 seq)
 static QByteArray payload_of(const ParseResult& r) {
+    pbmsg::ParseResponse resp;
+    resp.set_ok(true);
+    plugin_proto::to_proto(r, resp.mutable_result());
     MsduState m; m.buffer = QByteArray("\x01\x02", 2); m.received_count = 1;
-    return ser(r) + ser(m);
+    plugin_proto::to_proto(m, resp.mutable_msdu_state());
+    return plugin_ipc::serialize_message(resp);
 }
 
-/// 把图样前 back 字节处的计数(须等于 expect)改为 n;图样须唯一
-static bool patch_count(QByteArray& b, const QByteArray& pattern, int back, quint32 expect, quint32 n) {
-    const int pos = int(b.indexOf(pattern));
-    if (pos < back || b.lastIndexOf(pattern) != pos) return false;
-    if (b.mid(pos - back, 4) != be32(expect)) return false;
-    b.replace(pos - back, 4, be32(n));
-    return true;
-}
-static QByteArray pat(std::initializer_list<int> v) {
-    QByteArray b; for (int x : v) b.append(char(x)); return b;
-}
-
-/// 字段树深链:levels 层,每层 name/value 为 null 串、1 个子节点(末层 0 个),21 字节/层(wire v9 含 severity)
-static QByteArray deep_msdu_chain(int levels) {
+/// varint 编码(手写畸形帧用)
+static QByteArray varint(quint64 v) {
     QByteArray b;
-    b.reserve(levels * 21);
-    for (int i = 0; i < levels; ++i)
-        b += be32(0xFFFFFFFF) + be32(0xFFFFFFFF) + be32(i + 1 < levels ? 1 : 0);
-    for (int i = 0; i < levels; ++i) b += be32(0) + be32(0) + QByteArray(1, 0);   // rel_start / rel_len / severity
+    do {
+        char c = char(v & 0x7F);
+        v >>= 7;
+        if (v) c = char(c | 0x80);
+        b.append(c);
+    } while (v);
     return b;
 }
-/// DissectField 深链:name/value null、start/len/severity、子节点计数,21 字节/层
-static QByteArray deep_dissect_chain(int levels) {
-    QByteArray b;
-    b.reserve(levels * 21);
-    for (int i = 0; i < levels; ++i)
-        b += be32(0xFFFFFFFF) + be32(0xFFFFFFFF) + be32(0) + be32(0) + QByteArray(1, 0) +
-             be32(i + 1 < levels ? 1 : 0);
-    return b;
+/// 长度定界字段:tag + 长度 + 正文
+static QByteArray len_field(int field_no, const QByteArray& body) {
+    return varint(quint64(field_no << 3 | 2)) + varint(quint64(body.size())) + body;
 }
-
-/// 把 msdu.tree 第一个元素(@@TREE@@,无子节点)所在的整个向量替换为 crafted(含计数)
-static bool splice_msdu_tree(QByteArray& b, const QByteArray& crafted) {
-    const QByteArray mk = str_body(QStringLiteral("@@TREE@@"));
-    const int pos = int(b.indexOf(mk));
-    if (pos < 8 || b.mid(pos - 8, 4) != be32(2)) return false;   // 向量计数 = 2(@@TREE@@ + @@PARENT@@)
-    // 向量结束:@@PARENT@@ 节点之后(@@CHILD@@ 的 rel_len/severity 之后再跟 parent 的 rel_start/rel_len/severity)
-    const QByteArray ck = str_body(QStringLiteral("@@CHILD@@"));
-    const int cpos = int(b.indexOf(ck));
-    if (cpos < 0) return false;
-    // child: name | value("c") | children(0) | rel_start | rel_len | severity(1B),然后 parent 的 rel_start | rel_len | severity
-    const int child_val = cpos + ck.size();
-    const int end = child_val + 4 + int(str_body(QStringLiteral("c")).size()) + 4 + 4 + 4 + 1 + 4 + 4 + 1;
-    b.replace(pos - 8, end - (pos - 8), crafted);
-    return true;
+/// 声明巨额长度但正文截断的字段
+static QByteArray huge_len_field(int field_no, quint32 declared) {
+    return varint(quint64(field_no << 3 | 2)) + varint(declared) + QByteArray(8, 'x');
 }
-/// 把 dissect_fields 整个向量(在 ParseResult 末尾)替换为 crafted(含计数)
-static bool splice_dissect(QByteArray& b, const QByteArray& crafted, int msdu_state_bytes) {
-    const QByteArray mk = str_body(QStringLiteral("@@DIS@@"));
-    const int pos = int(b.indexOf(mk));
-    if (pos < 8 || b.mid(pos - 8, 4) != be32(2)) return false;
-    const int end = b.size() - msdu_state_bytes;   // dissect_fields 是 ParseResult 的最后一个字段
-    b.replace(pos - 8, end - (pos - 8), crafted);
-    return true;
+/// 极深嵌套 FieldNode 链的原始字节(levels 层,每层一个 children=字段4),
+/// 包进 ParseResponse.result.msdu.tree;由内向外迭代构造,不递归
+static QByteArray deep_chain_payload(int levels) {
+    QByteArray cur;   // 最内层空 FieldNode
+    for (int i = 1; i < levels; ++i) cur = len_field(4, cur);
+    const QByteArray msdu = len_field(23, cur);          // MsduInfo.tree
+    const QByteArray result = len_field(5, msdu);        // ParseResult.msdu
+    QByteArray resp = varint(2 << 3 | 0) + varint(1);    // ok=true
+    resp += len_field(3, result);                        // ParseResponse.result
+    return resp;
 }
 
 // ---------------------------------------------------------------- 子进程解码
@@ -218,14 +183,15 @@ static bool same_result(const ParseResult& a, const ParseResult& b) {
            same_dissect(a.dissect_fields, b.dissect_fields);
 }
 
-/// 子进程体:解码 payload;expect 非空时还要逐字段相等
+/// 子进程体:proto 解析 + 转换;expect 非空时还要逐字段相等
 static int decode_body(const QByteArray& payload, const ParseResult* expect) {
     try {
-        QDataStream ds(payload);
-        ds.setVersion(plugin_ipc::kStreamVersion);
-        ParseResult r; MsduState m;
-        ds >> r >> m;
-        if (ds.status() != QDataStream::Ok) return kRejected;
+        pbmsg::ParseResponse resp;
+        if (!plugin_ipc::parse_message(payload, &resp)) return kRejected;
+        ParseResult r;
+        MsduState m;
+        if (!plugin_proto::from_proto(resp.result(), &r)) return kRejected;
+        plugin_proto::from_proto(resp.msdu_state(), &m);
         if (expect && !same_result(r, *expect)) return kMismatch;
         return kAccepted;
     } catch (const std::bad_alloc&) {
@@ -240,7 +206,6 @@ static QByteArray run_forked(const std::function<int()>& fn) {
     const pid_t p = fork();
     if (p == 0) {
 #ifndef PROBE_ASAN
-        // 1 GiB 地址空间:旧代码 reserve(4 GiB / 数百 GiB) 必然失败 ⇒ bad_alloc 可观测
         struct rlimit rl;
         rl.rlim_cur = rl.rlim_max = rlim_t(1) << 30;
         setrlimit(RLIMIT_AS, &rl);
@@ -264,7 +229,7 @@ static QByteArray run_forked(const std::function<int()>& fn) {
 #endif
 }
 
-static constexpr qint64 kPayloadMax = plugin_ipc::kMaxIpcFrame - 1 - 8 - 1;   // 减 type/seq/ok
+static constexpr qint64 kPayloadMax = plugin_ipc::kMaxIpcFrame - 16;
 
 static void expect_rejected(const QByteArray& name, const QByteArray& payload) {
     if (payload.size() > kPayloadMax) { check(name, false, "payload exceeds 1 MiB frame"); return; }
@@ -277,13 +242,11 @@ static void expect_accepted(const QByteArray& name, const QByteArray& payload, c
 }
 
 static void unit_cases() {
-    std::printf("== unit: plugin_serialization decode (forked children) ==\n");
+    std::printf("== unit: proto ParseResponse decode (forked children) ==\n");
     const ParseResult base = base_result();
     const QByteArray good = payload_of(base);
-    MsduState ms; ms.buffer = QByteArray("\x01\x02", 2); ms.received_count = 1;
-    const int msdu_state_bytes = int(ser(ms).size());
     expect_accepted("roundtrip: full ParseResult (all containers) decodes equal", good, base);
-    // wire v9:MsduFieldNode.severity 随 IPC 往返(原生插件填的标红/警告不被清零);0-3 四档各一节点,含子节点
+    // MsduFieldNode.severity 0-3 四档往返(msdu + beacon 树,含子节点)
     {
         ParseResult r = base;
         for (quint8 sv = 0; sv <= 3; ++sv) {
@@ -297,22 +260,12 @@ static void unit_cases() {
         }
         expect_accepted("roundtrip: MsduFieldNode severity 0-3 (msdu + beacon tree, children) decodes equal",
                         payload_of(r), r);
-        // 单节点线上布局:末字节即 severity(追加在 rel_len 之后),线长 = 旧 v8 布局 + 1
-        MsduFieldNode one = node(QStringLiteral("x"), QString(), 5, 6);
-        one.severity = 3;
-        const QByteArray w = ser(one);
-        MsduFieldNode back;
-        QByteArray wc = w;
-        QDataStream rs(&wc, QIODevice::ReadOnly);
-        rs.setVersion(plugin_ipc::kStreamVersion);
-        rs >> back;
-        check("wire v10 (severity since v9): MsduFieldNode ends with severity byte and decodes back",
-              plugin_ipc::kWireFormatVersion == 10 && !w.isEmpty() && quint8(w.back()) == 3 &&
-              rs.status() == QDataStream::Ok && back.severity == 3 && back.rel_start == 5 && back.rel_len == 6,
-              "wire=" + QByteArray::number(plugin_ipc::kWireFormatVersion) + " bytes=" + w.toHex());
+        check("wire v11 minimum supported",
+              plugin_ipc::kWireFormatVersion == 11 && plugin_ipc::kMinSupportedWireVersion == 11,
+              "wire=" + QByteArray::number(plugin_ipc::kWireFormatVersion));
     }
 
-    // 64 层为界(与 pser::kMaxFieldDepth 同语义),65 层拒绝
+    // 64 层为界,65 层拒绝(转换层预算;proto 本身可解析)
     auto chain = [](int levels) {
         MsduFieldNode root = node(QStringLiteral("L0"));
         MsduFieldNode* cur = &root;
@@ -344,75 +297,66 @@ static void unit_cases() {
         d.dissect_fields << big;   // 1 + 10000 节点
         expect_rejected("nodes: 10001 DissectField (nested) rejected", payload_of(d));
     }
-    // 1 MiB 帧内的极深嵌套(修复前递归无上限 ⇒ 栈溢出)
+    // 1 MiB 帧内的极深嵌套:protobuf 递归上限拒绝,不栈溢出
     {
-        QByteArray b = good;
-        const int levels = int((kPayloadMax - good.size()) / 21) - 16;
-        const bool ok = splice_msdu_tree(b, be32(1) + deep_msdu_chain(levels));
-        check("craft: deep MsduFieldNode chain spliced", ok);
-        expect_rejected("deep: " + QByteArray::number(levels) + "-level MsduFieldNode chain in 1 MiB rejected", b);
-        QByteArray d = good;
-        const int dl = int((kPayloadMax - good.size()) / 21) - 16;
-        check("craft: deep DissectField chain spliced",
-              splice_dissect(d, be32(1) + deep_dissect_chain(dl), msdu_state_bytes));
-        expect_rejected("deep: " + QByteArray::number(dl) + "-level DissectField chain in 1 MiB rejected", d);
+        const int levels = 50000;
+        const QByteArray deep = deep_chain_payload(levels);
+        check("craft: deep chain fits 1 MiB frame", deep.size() <= kPayloadMax,
+              QByteArray::number(deep.size()) + " bytes");
+        expect_rejected("deep: " + QByteArray::number(levels) + "-level FieldNode chain rejected", deep);
     }
-    // 各容器计数改成 0xFFFFFFFD(Qt_6_5 布局下的最大合法计数值):修复前 reserve 巨额 ⇒ bad_alloc
-    struct Cnt { const char* what; QByteArray pattern; int back; quint32 expect; };
-    const Cnt cnts[] = {
-        {"mpdu.pb_heads", pat({0xA1, 0xB2, 0xC3, 0xD4, 0xE5}), 4, 5},
-        {"mpdu.pb_crc_oks", pat({1, 0, 0, 1, 1, 1, 0, 1, 0, 0, 1}), 4, 11},
-        {"msdu.tree", str_body(QStringLiteral("@@TREE@@")), 8, 2},
-        {"msdu.tree[].children", str_body(QStringLiteral("@@CHILD@@")), 8, 1},
-        {"msdu.tei_mac_pairs", pat({0x0A, 0xBC, 1, 2, 3, 4, 5, 6, 7, 8}), 4, 1},
-        {"topo_event.nodes", pat({0x0D, 0xEF, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18}), 4, 1},
-        {"topo_event.routes", pat({0x7A, 1, 0x7A, 2, 0x7A, 3, 0x7A, 4}), 4, 2},
-        {"topo_event.up_routes", pat({0x7B, 1, 0x7B, 2}), 4, 1},
-        {"topo_event.neighbor_teis", pat({0x6C, 1, 0x6C, 2, 0x6C, 3}), 4, 3},
-        {"topo_event.leaves", pat({0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28}), 4, 1},
-        {"topo_event.comm_rates", pat({0x5E, 1, 0x33, 0x44}), 4, 1},
-        {"dissect_fields", str_body(QStringLiteral("@@DIS@@")), 8, 2},
-        {"dissect_fields[].children", str_body(QStringLiteral("@@DCHILD@@")), 8, 1},
+    // 各字段声明巨额长度(0xFFFFFFFD / 1 MiB)而正文截断:解析失败,不巨额分配
+    struct Huge { const char* what; QByteArray payload; };
+    auto wrap_result = [](const QByteArray& result_body) {
+        QByteArray resp = varint(2 << 3 | 0) + varint(1);
+        resp += len_field(3, result_body);
+        return resp;
     };
-    for (const Cnt& c : cnts) {
-        for (quint32 n : {0xFFFFFFFDu, 0x00100000u}) {
-            QByteArray b = good;
-            const bool ok = patch_count(b, c.pattern, c.back, c.expect, n);
-            const QByteArray nm = QByteArray("count: ") + c.what + " = 0x" + QByteArray::number(n, 16);
-            if (!ok) { check(nm + " (craft)", false, "pattern/count not found"); continue; }
-            expect_rejected(nm + " rejected", b);
-        }
-    }
-    // ParseFilter(host 侧解码主程序请求)同样受限
+    const Huge huges[] = {
+        {"result.msdu.tree length", wrap_result(len_field(5, huge_len_field(23, 0xFFFFFFFDu)))},
+        {"result.msdu.summary length", wrap_result(len_field(5, huge_len_field(22, 0xFFFFFFFDu)))},
+        {"result.mpdu.pb_heads length", wrap_result(len_field(3, huge_len_field(6, 0xFFFFFFFDu)))},
+        {"result.dissect_fields length", wrap_result(huge_len_field(13, 0x00100000u))},
+        {"result length", varint(2 << 3 | 0) + varint(1) + huge_len_field(3, 0xFFFFFFFDu)},
+        {"msdu_state.buffer length",
+         varint(2 << 3 | 0) + varint(1) + len_field(4, huge_len_field(1, 0xFFFFFFFDu))},
+    };
+    for (const Huge& h : huges)
+        expect_rejected(QByteArray("huge length: ") + h.what + " rejected", h.payload);
+    // ParseFilter(host 侧解码主程序请求)同样:巨额长度拒绝
     {
-        ParseFilter f; f.nid_list = {0xCAFEBABEu}; f.tei_list = {0x4D4D};
-        QByteArray b = ser(f);
-        const bool ok = patch_count(b, pat({0xCA, 0xFE, 0xBA, 0xBE}), 4, 1, 0xFFFFFFFDu);
-        check("craft: ParseFilter.nid_list count", ok);
+        const QByteArray b = huge_len_field(10, 0xFFFFFFFDu);   // nid_list
         const QByteArray how = run_forked([&] {
             try {
-                QDataStream ds(b); ds.setVersion(plugin_ipc::kStreamVersion);
-                ParseFilter g; ds >> g;
-                return ds.status() != QDataStream::Ok && g.nid_list.isEmpty() ? int(kRejected) : int(kAccepted);
+                pbmsg::ParseFilter f;
+                return plugin_ipc::parse_message(b, &f) ? int(kAccepted) : int(kRejected);
             } catch (const std::bad_alloc&) { return int(kBadAlloc); }
         });
-        check("count: ParseFilter.nid_list = 0xfffffffd rejected", how == "rejected", how);
+        check("huge length: ParseFilter.nid_list rejected", how == "rejected", how);
     }
-    // 截断:任意位置截断都不得被接受
+    // 截断:切在字段中间必拒绝;切在边界至多部分结果,绝不等于完整结果、不崩溃
     {
-        int accepted = 0, tried = 0;
+        int bad = 0, tried = 0;
         QByteArray how_all;
         for (int cut = 1; cut < good.size(); cut += qMax(1, good.size() / 40)) {
             ++tried;
-            const QByteArray how = run_forked([&] { return decode_body(good.left(cut), nullptr); });
-            if (how != "rejected") { ++accepted; how_all += " cut=" + QByteArray::number(cut) + ":" + how; }
+            const QByteArray how = run_forked([&] { return decode_body(good.left(cut), &base); });
+            if (how != "rejected" && how != "accepted-but-mismatch") {
+                ++bad;
+                how_all += " cut=" + QByteArray::number(cut) + ":" + how;
+            }
         }
-        check("truncation: " + QByteArray::number(tried) + " truncated payloads all rejected", accepted == 0, how_all);
+        check("truncation: " + QByteArray::number(tried) +
+                  " truncated payloads rejected or partial, never intact/crash",
+              bad == 0, how_all);
+        expect_rejected("truncation: last byte cut (inside msdu_state) rejected",
+                        good.left(good.size() - 1));
     }
 }
 
 // ---------------------------------------------------------------- 恶意宿主
-/// 本程序以 bplc-plugin-host 身份运行:握手后对每个 ParseRequest 原样回 <plugin>/response.bin;
+/// 本程序以 bplc-plugin-host 身份运行:握手后对每个 ParseRequest 回 <plugin>/response.bin
+/// (可解析的 proto 改真 seq 后发;不可解析的原样发,模拟损坏响应);
 /// 插件目录有 raw.bin 时改为原样写出其中的裸字节(L8:坏 Envelope/坏帧长停用原因区分)
 static int fake_host_main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
@@ -444,20 +388,23 @@ static int fake_host_main(int argc, char** argv) {
             quint8 type = 0;
             QByteArray payload;
             if (!plugin_ipc::decode_frame(fr, &type, &payload)) { app.exit(3); return; }
-            QDataStream ds(payload);
-            ds.setVersion(plugin_ipc::kStreamVersion);
-            quint64 seq = 0;
             const auto mt = plugin_ipc::MsgType(type);
-            if (mt == plugin_ipc::MsgType::ParseRequest || mt == plugin_ipc::MsgType::Ping) {
-                ds >> seq;
-                QByteArray p;
-                QDataStream o(&p, QIODevice::WriteOnly);
-                o.setVersion(plugin_ipc::kStreamVersion);
-                o << seq;
-                if (mt == plugin_ipc::MsgType::Ping) { send(plugin_ipc::MsgType::Pong, p); continue; }
+            if (mt == plugin_ipc::MsgType::Ping) {
+                send(plugin_ipc::MsgType::Pong, fake_host::make_pong(payload));
+            } else if (mt == plugin_ipc::MsgType::ParseRequest) {
                 if (!raw.isEmpty()) { s.write(raw); s.flush(); continue; }
-                o << true;
-                send(plugin_ipc::MsgType::ParseResponse, p + response);
+                pbmsg::ParseRequest req;
+                quint64 seq = 0;
+                if (plugin_ipc::parse_message(payload, &req)) seq = req.seq();
+                pbmsg::ParseResponse resp;
+                if (plugin_ipc::parse_message(response, &resp)) {
+                    resp.set_seq(seq);
+                    send(plugin_ipc::MsgType::ParseResponse,
+                         plugin_ipc::serialize_message(resp));
+                } else {
+                    // 损坏响应原样发出
+                    send(plugin_ipc::MsgType::ParseResponse, response);
+                }
             } else if (mt == plugin_ipc::MsgType::Shutdown) {
                 app.quit();
             }
@@ -465,12 +412,10 @@ static int fake_host_main(int argc, char** argv) {
     });
     s.connectToServer(a.at(si + 1));
     if (!s.waitForConnected(10000)) return 2;
-    QByteArray hello;
-    QDataStream o(&hello, QIODevice::WriteOnly);
-    o.setVersion(plugin_ipc::kStreamVersion);
-    o << plugin_ipc::kApiVersion << m.value(QStringLiteral("name")).toString()
-      << m.value(QStringLiteral("protocol_id")).toString() << plugin_ipc::kWireFormatVersion;
-    send(plugin_ipc::MsgType::Hello, hello);
+    send(plugin_ipc::MsgType::Hello,
+         fake_host::make_hello(m.value(QStringLiteral("name")).toString(),
+                               m.value(QStringLiteral("protocol_id")).toString(),
+                               plugin_ipc::kCapabilityHasParser));
     return app.exec();
 }
 
@@ -540,10 +485,9 @@ int main(int argc, char** argv) {
     const QString plugins = tmp.path() + QStringLiteral("/plugins");
     const ParseResult base = base_result();
     const QByteArray good = payload_of(base);
-    QByteArray huge = good;
-    patch_count(huge, str_body(QStringLiteral("@@DIS@@")), 8, 2, 0xFFFFFFFDu);
-    QByteArray deep = good;
-    splice_msdu_tree(deep, be32(1) + deep_msdu_chain(int((kPayloadMax - good.size()) / 21) - 16));   // wire v9:21 字节/层
+    QByteArray huge = varint(2 << 3 | 0) + varint(1) +
+                      len_field(3, len_field(5, huge_len_field(23, 0xFFFFFFFDu)));
+    QByteArray deep = deep_chain_payload(50000);
     ParseResult many = base;
     many.msdu.tree.clear();
     for (int i = 0; i < 10001; ++i) many.msdu.tree << node(QString(), QString());

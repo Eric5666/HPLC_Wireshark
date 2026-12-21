@@ -23,6 +23,7 @@
 ///   预期输出 `RESULT: ALL PASS (0 failures)` 且 `asan=1`,exit 0。
 #include "ipc/plugin_ipc.h"
 #include "manager/plugin_manager.h"
+#include "../fake_host_proto.h"
 
 #include <QApplication>
 #include <QDir>
@@ -99,17 +100,9 @@ static int fake_host_main(int argc, char** argv) {
             quint8 type = 0;
             QByteArray payload;
             if (!plugin_ipc::decode_frame(fr, &type, &payload)) { app.exit(3); return; }
-            QDataStream ds(payload);
-            ds.setVersion(plugin_ipc::kStreamVersion);
-            quint64 seq = 0;
             const auto mt = plugin_ipc::MsgType(type);
             if (mt == plugin_ipc::MsgType::Ping) {
-                ds >> seq;
-                QByteArray p;
-                QDataStream o(&p, QIODevice::WriteOnly);
-                o.setVersion(plugin_ipc::kStreamVersion);
-                o << seq;
-                send(plugin_ipc::MsgType::Pong, p);
+                send(plugin_ipc::MsgType::Pong, fake_host::make_pong(payload));
             } else if (mt == plugin_ipc::MsgType::Shutdown) {
                 app.quit();
             }
@@ -117,12 +110,8 @@ static int fake_host_main(int argc, char** argv) {
     });
     s.connectToServer(a.at(si + 1));
     if (!s.waitForConnected(10000)) return 2;
-    QByteArray hello;
-    QDataStream o(&hello, QIODevice::WriteOnly);
-    o.setVersion(plugin_ipc::kStreamVersion);
-    o << plugin_ipc::kApiVersion << m.value(QStringLiteral("name")).toString()
-      << m.value(QStringLiteral("protocol_id")).toString() << plugin_ipc::kWireFormatVersion;
-    send(plugin_ipc::MsgType::Hello, hello);
+    send(plugin_ipc::MsgType::Hello,
+         fake_host::make_hello(m.value(QStringLiteral("name")).toString(), m.value(QStringLiteral("protocol_id")).toString(), 0));
     if (mode == "crash") QTimer::singleShot(300, [] { die_now(-1); });
     else if (mode == "exit") QTimer::singleShot(300, [] { die_now(3); });
     return app.exec();

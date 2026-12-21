@@ -22,7 +22,6 @@
 
 #include <QApplication>
 #include <QCoreApplication>
-#include <QDataStream>
 #include <QDebug>
 #include <QDir>
 #include <QElapsedTimer>
@@ -41,6 +40,7 @@
 
 #include "plugin_manager.h"
 #include "plugin_ipc.h"
+#include "../fake_host_proto.h"
 #include "protocolfactory.h"
 
 namespace {
@@ -112,17 +112,9 @@ int fake_host_main(int argc, char** argv) {
             QByteArray payload;
             QString err;
             if (!plugin_ipc::decode_frame(fr, &type, &payload, &err)) { app.exit(3); return; }
-            QDataStream ds(payload);
-            ds.setVersion(plugin_ipc::kStreamVersion);
             const auto mt = static_cast<plugin_ipc::MsgType>(type);
             if (mt == plugin_ipc::MsgType::Ping) {
-                quint64 seq = 0;
-                ds >> seq;
-                QByteArray p;
-                QDataStream o(&p, QIODevice::WriteOnly);
-                o.setVersion(plugin_ipc::kStreamVersion);
-                o << seq;
-                send(plugin_ipc::MsgType::Pong, p);
+                send(plugin_ipc::MsgType::Pong, fake_host::make_pong(payload));
             } else if (mt == plugin_ipc::MsgType::Shutdown) {
                 app.quit();
             }
@@ -131,19 +123,16 @@ int fake_host_main(int argc, char** argv) {
     });
     s.connectToServer(a.at(si + 1));
     if (!s.waitForConnected(10000)) return 2;
-    // Hello 第 5 字段:能力位(按 A-5)。fake host 像真实 host 一样按清单声明:
+    // Hello capabilities 能力位(按 A-5)。fake host 像真实 host 一样按清单声明:
     // has_parser=true 才置位,manager 据此注册外置解析器(归属 = 注册 id)。
     quint32 caps = 0;
     if (m.value(QStringLiteral("has_parser")).toBool()) caps |= plugin_ipc::kCapabilityHasParser;
     if (m.value(QStringLiteral("subscribe_msdu_info")).toBool()) caps |= plugin_ipc::kCapabilitySubscribeMsduInfo;
     if (m.value(QStringLiteral("provides_windows")).toBool()) caps |= plugin_ipc::kCapabilityProvidesWindows;
-    QByteArray hello;
-    QDataStream o(&hello, QIODevice::WriteOnly);
-    o.setVersion(plugin_ipc::kStreamVersion);
-    o << plugin_ipc::kApiVersion << m.value(QStringLiteral("name")).toString()
-      << m.value(QStringLiteral("protocol_id")).toString() << plugin_ipc::kWireFormatVersion
-      << caps;
-    send(plugin_ipc::MsgType::Hello, hello);
+    send(plugin_ipc::MsgType::Hello,
+         fake_host::make_hello(m.value(QStringLiteral("name")).toString(),
+                               m.value(QStringLiteral("protocol_id")).toString(),
+                               caps));
     return app.exec();
 }
 

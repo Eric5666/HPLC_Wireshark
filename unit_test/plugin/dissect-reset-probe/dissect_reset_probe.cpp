@@ -21,7 +21,6 @@
 
 #include <QApplication>
 #include <QCoreApplication>
-#include <QDataStream>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QEventLoop>
@@ -35,6 +34,7 @@
 
 #include "plugin_manager.h"
 #include "plugin_ipc.h"
+#include "../fake_host_proto.h"
 
 namespace {
 
@@ -118,17 +118,9 @@ int fake_host_main(int argc, char** argv) {
             QByteArray payload;
             QString err;
             if (!plugin_ipc::decode_frame(fr, &type, &payload, &err)) { app.exit(3); return; }
-            QDataStream ds(payload);
-            ds.setVersion(plugin_ipc::kStreamVersion);
             const auto mt = static_cast<plugin_ipc::MsgType>(type);
             if (mt == plugin_ipc::MsgType::Ping) {
-                quint64 seq = 0;
-                ds >> seq;
-                QByteArray p;
-                QDataStream o(&p, QIODevice::WriteOnly);
-                o.setVersion(plugin_ipc::kStreamVersion);
-                o << seq;
-                send(plugin_ipc::MsgType::Pong, p);
+                send(plugin_ipc::MsgType::Pong, fake_host::make_pong(payload));
             } else if (mt == plugin_ipc::MsgType::ResetDissector) {
                 // 主程序侧断言用:每收到一次追加一行,行数即广播次数
                 append_file(dir + QStringLiteral("/reset.txt"),
@@ -142,16 +134,12 @@ int fake_host_main(int argc, char** argv) {
     s.connectToServer(a.at(si + 1));
     if (!s.waitForConnected(10000)) return 2;
     if (!m.value(QStringLiteral("no_hello")).toBool()) {
-        QByteArray hello;
-        QDataStream o(&hello, QIODevice::WriteOnly);
-        o.setVersion(plugin_ipc::kStreamVersion);
-        o << plugin_ipc::kApiVersion << m.value(QStringLiteral("name")).toString()
-          << m.value(QStringLiteral("protocol_id")).toString()
-          << plugin_ipc::kWireFormatVersion;
         quint32 caps = 0;
         if (m.value(QStringLiteral("has_parser")).toBool()) caps |= plugin_ipc::kCapabilityHasParser;
-        o << caps;
-        send(plugin_ipc::MsgType::Hello, hello);
+        send(plugin_ipc::MsgType::Hello,
+             fake_host::make_hello(m.value(QStringLiteral("name")).toString(),
+                                   m.value(QStringLiteral("protocol_id")).toString(),
+                                   caps));
     }
     return app.exec();
 }

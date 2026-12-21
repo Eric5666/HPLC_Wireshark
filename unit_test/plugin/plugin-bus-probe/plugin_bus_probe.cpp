@@ -36,7 +36,6 @@
 
 #include <QApplication>
 #include <QCoreApplication>
-#include <QDataStream>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QEventLoop>
@@ -53,6 +52,7 @@
 #include "plugin_manager.h"
 #include "plugin_status_action.h"
 #include "plugin_ipc.h"
+#include "../fake_host_proto.h"
 
 namespace {
 
@@ -139,20 +139,16 @@ int fake_host_main(int argc, char** argv) {
             QByteArray payload;
             QString err;
             if (!plugin_ipc::decode_frame(fr, &type, &payload, &err)) { app.exit(3); return; }
-            QDataStream ds(payload);
-            ds.setVersion(plugin_ipc::kStreamVersion);
             const auto mt = static_cast<plugin_ipc::MsgType>(type);
             if (mt == plugin_ipc::MsgType::Ping) {
-                quint64 seq = 0;
-                ds >> seq;
-                QByteArray p;
-                QDataStream o(&p, QIODevice::WriteOnly);
-                o.setVersion(plugin_ipc::kStreamVersion);
-                o << seq;
-                send(plugin_ipc::MsgType::Pong, p);
+                send(plugin_ipc::MsgType::Pong, fake_host::make_pong(payload));
             } else if (mt == plugin_ipc::MsgType::PluginMessage) {
-                QString from, to, topic; QByteArray mp;
-                ds >> from >> to >> topic >> mp;
+                fake_host::pb::PluginMessage bus_msg;
+                if (!plugin_ipc::parse_message(payload, &bus_msg)) return;
+                const QString from = QString::fromStdString(bus_msg.from());
+                const QString topic = QString::fromStdString(bus_msg.topic());
+                const QByteArray mp(bus_msg.payload().data(),
+                                    int(bus_msg.payload().size()));
                 append_file(dir + QStringLiteral("/bus.txt"),
                             QStringLiteral("%1|%2|%3\n")
                                 .arg(from, topic, QString::fromUtf8(mp))
@@ -182,11 +178,11 @@ int fake_host_main(int argc, char** argv) {
             parts.at(2) == QStringLiteral("@oversize-parse")) {
             // 手写超 1 MiB RenderResponse 原始帧:manager 应流式
             // 丢弃整帧、不断开不禁用,后续帧照常。
-            QByteArray p;
-            QDataStream o(&p, QIODevice::WriteOnly);
-            o.setVersion(plugin_ipc::kStreamVersion);
-            o << quint64(4242) << true
-              << QByteArray(plugin_ipc::kMaxIpcFrame, 'r');
+            fake_host::pb::RenderResponse rr;
+            rr.set_seq(4242);
+            rr.set_ok(true);
+            rr.set_image_png(std::string(size_t(plugin_ipc::kMaxIpcFrame), 'r'));
+            const QByteArray p = plugin_ipc::serialize_message(rr);
             const QByteArray env = plugin_ipc::encode_envelope(
                 static_cast<quint8>(parts.at(2) ==
                                             QStringLiteral("@oversize-parse")
@@ -194,9 +190,9 @@ int fake_host_main(int argc, char** argv) {
                                         : plugin_ipc::MsgType::RenderResponse),
                 p);
             QByteArray frame;
-            QDataStream fo(&frame, QIODevice::WriteOnly);
-            fo.setByteOrder(QDataStream::BigEndian);
-            fo << quint32(env.size());
+            const quint32 env_len = quint32(env.size());
+            frame.append(char(env_len >> 24)).append(char(env_len >> 16))
+                 .append(char(env_len >> 8)).append(char(env_len));
             frame.append(env);
             s.write(frame);
             s.flush();
@@ -205,12 +201,13 @@ int fake_host_main(int argc, char** argv) {
         if (parts.at(2) == QStringLiteral("@flood150")) {
             // 一次洪泛 150 条:入口限流应恰放行 100、丢弃 50
             for (int i = 0; i < 150; ++i) {
-                QByteArray p;
-                QDataStream o(&p, QIODevice::WriteOnly);
-                o.setVersion(plugin_ipc::kStreamVersion);
-                o << parts.at(3) << parts.at(0) << parts.at(1)
-                  << QByteArrayLiteral("f");
-                send(plugin_ipc::MsgType::PluginMessage, p);
+                fake_host::pb::PluginMessage bus_msg;
+                bus_msg.set_from(parts.at(3).toStdString());
+                bus_msg.set_to(parts.at(0).toStdString());
+                bus_msg.set_topic(parts.at(1).toStdString());
+                bus_msg.set_payload("f");
+                send(plugin_ipc::MsgType::PluginMessage,
+                     plugin_ipc::serialize_message(bus_msg));
             }
             return;
         }
@@ -223,10 +220,12 @@ int fake_host_main(int argc, char** argv) {
             body = QByteArray("a\0b\0c", 5);
         else
             body = parts.at(2).toUtf8();
-        QByteArray p;
-        QDataStream o(&p, QIODevice::WriteOnly);
-        o.setVersion(plugin_ipc::kStreamVersion);
-        o << parts.at(3) << parts.at(0) << parts.at(1) << body;
+        fake_host::pb::PluginMessage bus_msg;
+        bus_msg.set_from(parts.at(3).toStdString());
+        bus_msg.set_to(parts.at(0).toStdString());
+        bus_msg.set_topic(parts.at(1).toStdString());
+        bus_msg.set_payload(body.constData(), size_t(body.size()));
+        const QByteArray p = plugin_ipc::serialize_message(bus_msg);
         if (parts.at(2) == QStringLiteral("@oversized")) {
             // 总线 payload 上限(1 MiB)与 IPC 帧上限 kMaxIpcFrame 同为
             // 1 MiB:超限 payload 的帧 encode_frame 根本编不出来,真实
@@ -238,9 +237,9 @@ int fake_host_main(int argc, char** argv) {
             const QByteArray env = plugin_ipc::encode_envelope(
                 static_cast<quint8>(plugin_ipc::MsgType::PluginMessage), p);
             QByteArray frame;
-            QDataStream fo(&frame, QIODevice::WriteOnly);
-            fo.setByteOrder(QDataStream::BigEndian);
-            fo << quint32(env.size());
+            const quint32 env_len = quint32(env.size());
+            frame.append(char(env_len >> 24)).append(char(env_len >> 16))
+                 .append(char(env_len >> 8)).append(char(env_len));
             frame.append(env);
             s.write(frame);
             s.flush();
@@ -252,16 +251,12 @@ int fake_host_main(int argc, char** argv) {
 
     s.connectToServer(a.at(si + 1));
     if (!s.waitForConnected(10000)) return 2;
-    QByteArray hello;
-    QDataStream o(&hello, QIODevice::WriteOnly);
-    o.setVersion(plugin_ipc::kStreamVersion);
-    o << plugin_ipc::kApiVersion << m.value(QStringLiteral("name")).toString()
-      << m.value(QStringLiteral("protocol_id")).toString()
-      << plugin_ipc::kWireFormatVersion;
     quint32 caps = 0;
     if (m.value(QStringLiteral("has_parser")).toBool()) caps |= plugin_ipc::kCapabilityHasParser;
-    o << caps;
-    send(plugin_ipc::MsgType::Hello, hello);
+    send(plugin_ipc::MsgType::Hello,
+         fake_host::make_hello(m.value(QStringLiteral("name")).toString(),
+                               m.value(QStringLiteral("protocol_id")).toString(),
+                               caps));
     return app.exec();
 }
 
