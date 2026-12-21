@@ -2,14 +2,14 @@
   "updates": {
     "linux": {
       "changelog": "字段名恒英文：全部层级字段树节点名统一英文，中文留注释，值与摘要双语；显示过滤新增字段名与消息名搜索，前缀 f: 与 msg:，中文词可命中英文节点，每帧只存两字节集合编号<br/>导出增强：CSV 可选完整字段树列；导出可打包 ZIP，导入与 MCP 打开抓包透明解压，校验 CRC 并防路径穿越与解压膨胀<br/>安装与菜单：升级卸载按安装目录路径停本产品进程释放占用；MCP 项独立菜单，报文封装菜单名缩短；管理票据失效跳登录页<br/>盘块格式升 23，旧块按未索引回退；首次默认密码不变，弹框明示请及时修改",
-      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.3.1/BPLC_STA_Monitor_v2.3.1_linux_x86_64.tar.gz",
-      "latest-version": "2.3.1",
+      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.4.0/BPLC_STA_Monitor_v2.4.0_linux_x86_64.tar.gz",
+      "latest-version": "2.4.0",
       "mandatory-update": false
     },
     "windows": {
       "changelog": "字段名恒英文：全部层级字段树节点名统一英文，中文留注释，值与摘要双语；显示过滤新增字段名与消息名搜索，前缀 f: 与 msg:，中文词可命中英文节点，每帧只存两字节集合编号<br/>导出增强：CSV 可选完整字段树列；导出可打包 ZIP，导入与 MCP 打开抓包透明解压，校验 CRC 并防路径穿越与解压膨胀<br/>安装与菜单：升级卸载按安装目录路径停本产品进程释放占用；MCP 项独立菜单，报文封装菜单名缩短；管理票据失效跳登录页<br/>盘块格式升 23，旧块按未索引回退；首次默认密码不变，弹框明示请及时修改",
-      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.3.1/BPLC_STA_Monitor_Setup_v2.3.1.exe",
-      "latest-version": "2.3.1",
+      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.4.0/BPLC_STA_Monitor_Setup_v2.4.0.exe",
+      "latest-version": "2.4.0",
       "mandatory-update": false
     }
   }
