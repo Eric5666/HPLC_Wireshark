@@ -287,6 +287,7 @@ message MpduInfo {
   uint32 ack_search_tei = 72;         // quint16
   uint32 ack_sync_timestamp = 73;
   uint32 ack_sync_tei = 74;           // quint16
+  uint32 sof_kind = 75;               // MpduInfo::SofKind quint8: 0=None 1=GwOfdmaDownlink 2=GwTdaDownlink 3=NwDlOfdma 4=NwDlOfdmaSack 5=NwUlOfdmaData 6=NwUlOfdmaDataNeedsTrigger 7=NwUlOfdmaTrigger 8=NwUlOfdmaSack 9=TrainingMimo 10=TrainingBitloading (main 2.4.1 解析器填,Info 列判据)
 }
 
 // MsduFieldNode: rel_start/rel_len are relative to msdu_body.

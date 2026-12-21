@@ -169,6 +169,7 @@ int fake_host_main(int argc, char** argv) {
                 auto* r = resp.mutable_result();
                 r->set_accept(true);
                 r->set_reject_reason("none");
+                r->mutable_mpdu()->set_sof_kind(6);  // NwUlOfdmaDataNeedsTrigger (main 2.4.1)
                 auto* msdu = r->mutable_msdu();
                 msdu->set_present(true);
                 msdu->set_summary("wire-ok");
@@ -391,6 +392,7 @@ int main(int argc, char** argv) {
             r.msdu.tei_mac_pairs.at(0).mac == 0x0102030405060708ull &&
             r.msdu.topo_event.desc == QStringLiteral("topo-wire") &&
             r.reject_reason == QStringLiteral("none") &&
+            r.mpdu.sof_kind == MpduInfo::SofKind::NwUlOfdmaDataNeedsTrigger &&
             st.received_count == 7 && st.buffer == QByteArrayLiteral("ab") &&
             (quint8(r.protocol) & kProtocolPluginBit) != 0;
         check((pid + QStringLiteral(": proto ParseResponse roundtrip fields intact"))

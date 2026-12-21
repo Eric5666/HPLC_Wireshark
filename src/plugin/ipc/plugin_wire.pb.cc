@@ -4700,11 +4700,11 @@ constexpr MpduInfo::ParseTableT_ MpduInfo::InternalGenerateParseTable_(const ::_
     {
       PROTOBUF_FIELD_OFFSET(MpduInfo, _impl_._has_bits_),
       0, // no _extensions_
-      74, 248,  // max_field_number, fast_idx_mask
+      75, 248,  // max_field_number, fast_idx_mask
       offsetof(ParseTableT_, field_lookup_table),
       0,  // skipmap
       offsetof(ParseTableT_, field_entries),
-      74,  // num_field_entries
+      75,  // num_field_entries
       1,  // num_aux_entries
       offsetof(ParseTableT_, aux_entries),
       class_data,
@@ -4843,7 +4843,7 @@ constexpr MpduInfo::ParseTableT_ MpduInfo::InternalGenerateParseTable_(const ::_
       33, 0, 3,
       0, 32,
       0, 48,
-      64512, 64,
+      63488, 64,
       65535, 65535
     }}, {{
       // uint32 frame_type = 1;
@@ -4994,6 +4994,8 @@ constexpr MpduInfo::ParseTableT_ MpduInfo::InternalGenerateParseTable_(const ::_
       {PROTOBUF_FIELD_OFFSET(MpduInfo, _impl_.ack_sync_timestamp_), _Internal::kHasBitsOffset + 72, 0, (0 | ::_fl::kFcOptional | ::_fl::kUInt32)},
       // uint32 ack_sync_tei = 74;
       {PROTOBUF_FIELD_OFFSET(MpduInfo, _impl_.ack_sync_tei_), _Internal::kHasBitsOffset + 73, 0, (0 | ::_fl::kFcOptional | ::_fl::kUInt32)},
+      // uint32 sof_kind = 75;
+      {PROTOBUF_FIELD_OFFSET(MpduInfo, _impl_.sof_kind_), _Internal::kHasBitsOffset + 74, 0, (0 | ::_fl::kFcOptional | ::_fl::kUInt32)},
     }},
     {{
         #ifndef PROTOBUF_MESSAGE_GLOBALS
@@ -5094,7 +5096,8 @@ inline constexpr MpduInfo::Impl_::Impl_(
         ack_dst_addr_{::uint64_t{0u}},
         ack_search_tei_{0u},
         ack_sync_timestamp_{0u},
-        ack_sync_tei_{0u} {}
+        ack_sync_tei_{0u},
+        sof_kind_{0u} {}
 
 template <typename>
 constexpr MpduInfo::MpduInfo(::_pbi::ConstantInitialized,
@@ -7042,7 +7045,7 @@ const ::uint32_t
         2,
         0x081, // bitmap
         PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::MpduInfo, _impl_._has_bits_),
-        77, // hasbit index offset
+        78, // hasbit index offset
         PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::MpduInfo, _impl_.frame_type_),
         PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::MpduInfo, _impl_.net_type_),
         PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::MpduInfo, _impl_.net_id_),
@@ -7117,6 +7120,7 @@ const ::uint32_t
         PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::MpduInfo, _impl_.ack_search_tei_),
         PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::MpduInfo, _impl_.ack_sync_timestamp_),
         PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::MpduInfo, _impl_.ack_sync_tei_),
+        PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::MpduInfo, _impl_.sof_kind_),
         2,
         3,
         4,
@@ -7191,6 +7195,7 @@ const ::uint32_t
         71,
         72,
         73,
+        74,
         0x081, // bitmap
         PROTOBUF_FIELD_OFFSET(::bplc::plugin::ipc::FieldNode, _impl_._has_bits_),
         10, // hasbit index offset
@@ -7463,28 +7468,28 @@ static const ::_pbi::MigrationSchema
         {215, sizeof(::bplc::plugin::ipc::MsduState)},
         {228, sizeof(::bplc::plugin::ipc::SofStationPb)},
         {247, sizeof(::bplc::plugin::ipc::MpduInfo)},
-        {398, sizeof(::bplc::plugin::ipc::FieldNode)},
-        {415, sizeof(::bplc::plugin::ipc::DissectField)},
-        {430, sizeof(::bplc::plugin::ipc::BplcFrame)},
-        {457, sizeof(::bplc::plugin::ipc::ParseFilter)},
-        {484, sizeof(::bplc::plugin::ipc::ParseResult)},
-        {515, sizeof(::bplc::plugin::ipc::GraphicsEvent)},
-        {534, sizeof(::bplc::plugin::ipc::DisplayContext)},
-        {541, sizeof(::bplc::plugin::ipc::Hello)},
-        {556, sizeof(::bplc::plugin::ipc::HelloAck)},
-        {569, sizeof(::bplc::plugin::ipc::ParseRequest)},
-        {582, sizeof(::bplc::plugin::ipc::ParseResponse)},
-        {593, sizeof(::bplc::plugin::ipc::ParserActivated)},
-        {598, sizeof(::bplc::plugin::ipc::Ping)},
-        {603, sizeof(::bplc::plugin::ipc::Pong)},
-        {608, sizeof(::bplc::plugin::ipc::Shutdown)},
-        {609, sizeof(::bplc::plugin::ipc::ResetDissector)},
-        {610, sizeof(::bplc::plugin::ipc::RenderRequest)},
-        {619, sizeof(::bplc::plugin::ipc::RenderResponse)},
-        {628, sizeof(::bplc::plugin::ipc::GraphicsEventMsg)},
-        {635, sizeof(::bplc::plugin::ipc::EventAck)},
-        {642, sizeof(::bplc::plugin::ipc::RequestRedraw)},
-        {643, sizeof(::bplc::plugin::ipc::PluginMessage)},
+        {400, sizeof(::bplc::plugin::ipc::FieldNode)},
+        {417, sizeof(::bplc::plugin::ipc::DissectField)},
+        {432, sizeof(::bplc::plugin::ipc::BplcFrame)},
+        {459, sizeof(::bplc::plugin::ipc::ParseFilter)},
+        {486, sizeof(::bplc::plugin::ipc::ParseResult)},
+        {517, sizeof(::bplc::plugin::ipc::GraphicsEvent)},
+        {536, sizeof(::bplc::plugin::ipc::DisplayContext)},
+        {543, sizeof(::bplc::plugin::ipc::Hello)},
+        {558, sizeof(::bplc::plugin::ipc::HelloAck)},
+        {571, sizeof(::bplc::plugin::ipc::ParseRequest)},
+        {584, sizeof(::bplc::plugin::ipc::ParseResponse)},
+        {595, sizeof(::bplc::plugin::ipc::ParserActivated)},
+        {600, sizeof(::bplc::plugin::ipc::Ping)},
+        {605, sizeof(::bplc::plugin::ipc::Pong)},
+        {610, sizeof(::bplc::plugin::ipc::Shutdown)},
+        {611, sizeof(::bplc::plugin::ipc::ResetDissector)},
+        {612, sizeof(::bplc::plugin::ipc::RenderRequest)},
+        {621, sizeof(::bplc::plugin::ipc::RenderResponse)},
+        {630, sizeof(::bplc::plugin::ipc::GraphicsEventMsg)},
+        {637, sizeof(::bplc::plugin::ipc::EventAck)},
+        {644, sizeof(::bplc::plugin::ipc::RequestRedraw)},
+        {645, sizeof(::bplc::plugin::ipc::PluginMessage)},
 };
 static const ::_pbi::MessageGlobalsBase* PROTOBUF_NONNULL const
     file_message_globals[] = {
@@ -7594,7 +7599,7 @@ const char descriptor_table_protodef_plugin_5fwire_2eproto[] ABSL_ATTRIBUTE_SECT
     "(\021\"\227\001\n\014SofStationPb\022\013\n\003tei\030\001 \001(\r\022\021\n\tcopy"
     "_mode\030\002 \001(\r\022\016\n\006pb_num\030\003 \001(\r\022\017\n\007pb_size\030\004"
     " \001(\r\022\022\n\nblock_base\030\005 \001(\021\022\020\n\010pb_heads\030\006 \001"
-    "(\014\022\022\n\npb_crc_oks\030\007 \003(\010\022\014\n\004msdu\030\010 \001(\014\"\203\r\n"
+    "(\014\022\022\n\npb_crc_oks\030\007 \003(\010\022\014\n\004msdu\030\010 \001(\014\"\225\r\n"
     "\010MpduInfo\022\022\n\nframe_type\030\001 \001(\r\022\020\n\010net_typ"
     "e\030\002 \001(\r\022\016\n\006net_id\030\003 \001(\r\022\017\n\007version\030\004 \001(\r"
     "\022\017\n\007src_tei\030\005 \001(\r\022\017\n\007dst_tei\030\006 \001(\r\022\017\n\007li"
@@ -7636,97 +7641,98 @@ const char descriptor_table_protodef_plugin_5fwire_2eproto[] ABSL_ATTRIBUTE_SECT
     "lity\030D \001(\r\022\024\n\014ack_sta_load\030E \001(\r\022\020\n\010ack_"
     "rsv1\030F \001(\r\022\024\n\014ack_dst_addr\030G \001(\004\022\026\n\016ack_"
     "search_tei\030H \001(\r\022\032\n\022ack_sync_timestamp\030I"
-    " \001(\r\022\024\n\014ack_sync_tei\030J \001(\r\"\232\001\n\tFieldNode"
-    "\022\014\n\004name\030\001 \001(\t\022\r\n\005value\030\002 \001(\t\022\014\n\004tmpl\030\003 "
-    "\001(\t\022,\n\010children\030\004 \003(\0132\032.bplc.plugin.ipc."
-    "FieldNode\022\021\n\trel_start\030\005 \001(\021\022\017\n\007rel_len\030"
-    "\006 \001(\021\022\020\n\010severity\030\007 \001(\r\"\212\001\n\014DissectField"
-    "\022\014\n\004name\030\001 \001(\t\022\r\n\005value\030\002 \001(\t\022\r\n\005start\030\003"
-    " \001(\021\022\013\n\003len\030\004 \001(\021\022\020\n\010severity\030\005 \001(\r\022/\n\010c"
-    "hildren\030\006 \003(\0132\035.bplc.plugin.ipc.DissectF"
-    "ield\"\312\002\n\tBplcFrame\022+\n\004meta\030\001 \001(\0132\035.bplc."
-    "plugin.ipc.PhysicalMeta\022\014\n\004data\030\002 \001(\014\022\024\n"
-    "\014error_reason\030\003 \001(\t\022\022\n\narrival_us\030\004 \001(\003\022"
-    "\020\n\010raw_wire\030\005 \001(\014\022\025\n\rdecoded_index\030\006 \001(\003"
-    "\022\030\n\020decoded_epoch_ms\030\007 \001(\003\022.\n\ntopo_event"
-    "\030\010 \001(\0132\032.bplc.plugin.ipc.TopoEvent\022\020\n\010ac"
-    "cepted\030\t \001(\010\022\'\n\004mpdu\030\n \001(\0132\031.bplc.plugin"
-    ".ipc.MpduInfo\022\024\n\014msdu_summary\030\013 \001(\t\022\024\n\014m"
-    "sdu_present\030\014 \001(\010\"\375\001\n\013ParseFilter\022\032\n\022ena"
-    "ble_type_filter\030\001 \001(\010\022\024\n\014allow_beacon\030\002 "
-    "\001(\010\022\021\n\tallow_sof\030\003 \001(\010\022\021\n\tallow_ack\030\004 \001("
-    "\010\022\023\n\013allow_coord\030\005 \001(\010\022\021\n\tlink_hplc\030\006 \001("
-    "\010\022\020\n\010link_hrf\030\007 \001(\010\022\022\n\nnid_filter\030\010 \001(\010\022"
-    "\020\n\010nid_mask\030\t \001(\r\022\020\n\010nid_list\030\n \003(\r\022\022\n\nt"
-    "ei_filter\030\013 \001(\010\022\020\n\010tei_list\030\014 \003(\r\"\252\003\n\013Pa"
-    "rseResult\022\020\n\010protocol\030\001 \001(\r\022+\n\004meta\030\002 \001("
-    "\0132\035.bplc.plugin.ipc.PhysicalMeta\022\'\n\004mpdu"
-    "\030\003 \001(\0132\031.bplc.plugin.ipc.MpduInfo\022\021\n\tmsd"
-    "u_body\030\004 \001(\014\022\'\n\004msdu\030\005 \001(\0132\031.bplc.plugin"
-    ".ipc.MsduInfo\022\025\n\rmsdu_raw_base\030\006 \001(\021\022)\n\006"
-    "beacon\030\007 \001(\0132\031.bplc.plugin.ipc.MsduInfo\022"
-    "\022\n\narrival_us\030\010 \001(\003\022\020\n\010raw_wire\030\t \001(\014\022\016\n"
-    "\006accept\030\n \001(\010\022\025\n\rreject_reason\030\013 \001(\t\022\027\n\017"
-    "payload_for_log\030\014 \001(\014\0225\n\016dissect_fields\030"
-    "\r \003(\0132\035.bplc.plugin.ipc.DissectField\022\030\n\020"
-    "display_delta_us\030\016 \001(\003\"\252\001\n\rGraphicsEvent"
-    "\0220\n\004type\030\001 \001(\0162\".bplc.plugin.ipc.Graphic"
-    "sEventType\022\t\n\001x\030\002 \001(\021\022\t\n\001y\030\003 \001(\021\022\016\n\006butt"
-    "on\030\004 \001(\021\022\021\n\tmodifiers\030\005 \001(\021\022\017\n\007delta_y\030\006"
-    " \001(\021\022\r\n\005width\030\007 \001(\021\022\016\n\006height\030\010 \001(\021\"3\n\016D"
-    "isplayContext\022\021\n\trow_index\030\001 \001(\003\022\016\n\006now_"
-    "ms\030\002 \001(\003\"\202\001\n\005Hello\022\023\n\013api_version\030\001 \001(\r\022"
-    "\014\n\004name\030\002 \001(\t\022\023\n\013protocol_id\030\003 \001(\t\022\024\n\014wi"
-    "re_version\030\004 \001(\r\022\024\n\014capabilities\030\005 \001(\r\022\025"
-    "\n\rmin_host_wire\030\006 \001(\r\"t\n\010HelloAck\022\n\n\002ok\030"
-    "\001 \001(\010\022\016\n\006reason\030\002 \001(\t\022\027\n\017registration_id"
-    "\030\003 \001(\t\022\031\n\021host_wire_version\030\004 \001(\r\022\030\n\020hos"
-    "t_api_version\030\005 \001(\r\"\336\001\n\014ParseRequest\022\013\n\003"
-    "seq\030\001 \001(\004\022)\n\005frame\030\002 \001(\0132\032.bplc.plugin.i"
-    "pc.BplcFrame\022.\n\nmsdu_state\030\003 \001(\0132\032.bplc."
-    "plugin.ipc.MsduState\022,\n\006filter\030\004 \001(\0132\034.b"
-    "plc.plugin.ipc.ParseFilter\0228\n\017display_co"
-    "ntext\030\005 \001(\0132\037.bplc.plugin.ipc.DisplayCon"
-    "text\"\206\001\n\rParseResponse\022\013\n\003seq\030\001 \001(\004\022\n\n\002o"
-    "k\030\002 \001(\010\022,\n\006result\030\003 \001(\0132\034.bplc.plugin.ip"
-    "c.ParseResult\022.\n\nmsdu_state\030\004 \001(\0132\032.bplc"
-    ".plugin.ipc.MsduState\"!\n\017ParserActivated"
-    "\022\016\n\006active\030\001 \001(\010\"\023\n\004Ping\022\013\n\003seq\030\001 \001(\004\"\023\n"
-    "\004Pong\022\013\n\003seq\030\001 \001(\004\"\n\n\010Shutdown\"\020\n\016ResetD"
-    "issector\";\n\rRenderRequest\022\013\n\003seq\030\001 \001(\004\022\r"
-    "\n\005width\030\002 \001(\021\022\016\n\006height\030\003 \001(\021\"<\n\016RenderR"
-    "esponse\022\013\n\003seq\030\001 \001(\004\022\n\n\002ok\030\002 \001(\010\022\021\n\timag"
-    "e_png\030\003 \001(\014\"N\n\020GraphicsEventMsg\022\013\n\003seq\030\001"
-    " \001(\004\022-\n\005event\030\002 \001(\0132\036.bplc.plugin.ipc.Gr"
-    "aphicsEvent\"-\n\010EventAck\022\013\n\003seq\030\001 \001(\004\022\024\n\014"
-    "needs_redraw\030\002 \001(\010\"\017\n\rRequestRedraw\"I\n\rP"
-    "luginMessage\022\014\n\004from\030\001 \001(\t\022\n\n\002to\030\002 \001(\t\022\r"
-    "\n\005topic\030\003 \001(\t\022\017\n\007payload\030\004 \001(\014*\376\003\n\rTopoE"
-    "ventKind\022!\n\035TOPO_EVENT_KIND_DISCOVER_LIS"
-    "T\020\000\022\035\n\031TOPO_EVENT_KIND_ASSOC_REQ\020\001\022\035\n\031TO"
-    "PO_EVENT_KIND_ASSOC_CNF\020\002\022$\n TOPO_EVENT_"
-    "KIND_ASSOC_GATHER_IND\020\003\022\035\n\031TOPO_EVENT_KI"
-    "ND_ASSOC_IND\020\004\022$\n TOPO_EVENT_KIND_CHANGE"
-    "_PROXY_REQ\020\005\022$\n TOPO_EVENT_KIND_CHANGE_P"
-    "ROXY_CNF\020\006\022\035\n\031TOPO_EVENT_KIND_LEAVE_IND\020"
-    "\007\022 \n\034TOPO_EVENT_KIND_SUCCESS_RATE\020\010\022\037\n\033T"
-    "OPO_EVENT_KIND_CCO_RESTART\020\t\022\037\n\033TOPO_EVE"
-    "NT_KIND_STA_RESTART\020\n\022\031\n\025TOPO_EVENT_KIND"
-    "_OTHER\020\013\022 \n\034TOPO_EVENT_KIND_CHANNEL_INFO"
-    "\020\014\022\035\n\031TOPO_EVENT_KIND_POWER_OFF\020\r\022\034\n\030TOP"
-    "O_EVENT_KIND_POWER_ON\020\016*\347\001\n\021GraphicsEven"
-    "tType\022\036\n\032GRAPHICS_EVENT_MOUSE_PRESS\020\000\022 \n"
-    "\034GRAPHICS_EVENT_MOUSE_RELEASE\020\001\022\035\n\031GRAPH"
-    "ICS_EVENT_MOUSE_MOVE\020\002\022\030\n\024GRAPHICS_EVENT"
-    "_WHEEL\020\003\022\031\n\025GRAPHICS_EVENT_RESIZE\020\004\022\030\n\024G"
-    "RAPHICS_EVENT_LEAVE\020\005\022\"\n\036GRAPHICS_EVENT_"
-    "MOUSE_DBL_CLICK\020\006b\006proto3"
+    " \001(\r\022\024\n\014ack_sync_tei\030J \001(\r\022\020\n\010sof_kind\030K"
+    " \001(\r\"\232\001\n\tFieldNode\022\014\n\004name\030\001 \001(\t\022\r\n\005valu"
+    "e\030\002 \001(\t\022\014\n\004tmpl\030\003 \001(\t\022,\n\010children\030\004 \003(\0132"
+    "\032.bplc.plugin.ipc.FieldNode\022\021\n\trel_start"
+    "\030\005 \001(\021\022\017\n\007rel_len\030\006 \001(\021\022\020\n\010severity\030\007 \001("
+    "\r\"\212\001\n\014DissectField\022\014\n\004name\030\001 \001(\t\022\r\n\005valu"
+    "e\030\002 \001(\t\022\r\n\005start\030\003 \001(\021\022\013\n\003len\030\004 \001(\021\022\020\n\010s"
+    "everity\030\005 \001(\r\022/\n\010children\030\006 \003(\0132\035.bplc.p"
+    "lugin.ipc.DissectField\"\312\002\n\tBplcFrame\022+\n\004"
+    "meta\030\001 \001(\0132\035.bplc.plugin.ipc.PhysicalMet"
+    "a\022\014\n\004data\030\002 \001(\014\022\024\n\014error_reason\030\003 \001(\t\022\022\n"
+    "\narrival_us\030\004 \001(\003\022\020\n\010raw_wire\030\005 \001(\014\022\025\n\rd"
+    "ecoded_index\030\006 \001(\003\022\030\n\020decoded_epoch_ms\030\007"
+    " \001(\003\022.\n\ntopo_event\030\010 \001(\0132\032.bplc.plugin.i"
+    "pc.TopoEvent\022\020\n\010accepted\030\t \001(\010\022\'\n\004mpdu\030\n"
+    " \001(\0132\031.bplc.plugin.ipc.MpduInfo\022\024\n\014msdu_"
+    "summary\030\013 \001(\t\022\024\n\014msdu_present\030\014 \001(\010\"\375\001\n\013"
+    "ParseFilter\022\032\n\022enable_type_filter\030\001 \001(\010\022"
+    "\024\n\014allow_beacon\030\002 \001(\010\022\021\n\tallow_sof\030\003 \001(\010"
+    "\022\021\n\tallow_ack\030\004 \001(\010\022\023\n\013allow_coord\030\005 \001(\010"
+    "\022\021\n\tlink_hplc\030\006 \001(\010\022\020\n\010link_hrf\030\007 \001(\010\022\022\n"
+    "\nnid_filter\030\010 \001(\010\022\020\n\010nid_mask\030\t \001(\r\022\020\n\010n"
+    "id_list\030\n \003(\r\022\022\n\ntei_filter\030\013 \001(\010\022\020\n\010tei"
+    "_list\030\014 \003(\r\"\252\003\n\013ParseResult\022\020\n\010protocol\030"
+    "\001 \001(\r\022+\n\004meta\030\002 \001(\0132\035.bplc.plugin.ipc.Ph"
+    "ysicalMeta\022\'\n\004mpdu\030\003 \001(\0132\031.bplc.plugin.i"
+    "pc.MpduInfo\022\021\n\tmsdu_body\030\004 \001(\014\022\'\n\004msdu\030\005"
+    " \001(\0132\031.bplc.plugin.ipc.MsduInfo\022\025\n\rmsdu_"
+    "raw_base\030\006 \001(\021\022)\n\006beacon\030\007 \001(\0132\031.bplc.pl"
+    "ugin.ipc.MsduInfo\022\022\n\narrival_us\030\010 \001(\003\022\020\n"
+    "\010raw_wire\030\t \001(\014\022\016\n\006accept\030\n \001(\010\022\025\n\rrejec"
+    "t_reason\030\013 \001(\t\022\027\n\017payload_for_log\030\014 \001(\014\022"
+    "5\n\016dissect_fields\030\r \003(\0132\035.bplc.plugin.ip"
+    "c.DissectField\022\030\n\020display_delta_us\030\016 \001(\003"
+    "\"\252\001\n\rGraphicsEvent\0220\n\004type\030\001 \001(\0162\".bplc."
+    "plugin.ipc.GraphicsEventType\022\t\n\001x\030\002 \001(\021\022"
+    "\t\n\001y\030\003 \001(\021\022\016\n\006button\030\004 \001(\021\022\021\n\tmodifiers\030"
+    "\005 \001(\021\022\017\n\007delta_y\030\006 \001(\021\022\r\n\005width\030\007 \001(\021\022\016\n"
+    "\006height\030\010 \001(\021\"3\n\016DisplayContext\022\021\n\trow_i"
+    "ndex\030\001 \001(\003\022\016\n\006now_ms\030\002 \001(\003\"\202\001\n\005Hello\022\023\n\013"
+    "api_version\030\001 \001(\r\022\014\n\004name\030\002 \001(\t\022\023\n\013proto"
+    "col_id\030\003 \001(\t\022\024\n\014wire_version\030\004 \001(\r\022\024\n\014ca"
+    "pabilities\030\005 \001(\r\022\025\n\rmin_host_wire\030\006 \001(\r\""
+    "t\n\010HelloAck\022\n\n\002ok\030\001 \001(\010\022\016\n\006reason\030\002 \001(\t\022"
+    "\027\n\017registration_id\030\003 \001(\t\022\031\n\021host_wire_ve"
+    "rsion\030\004 \001(\r\022\030\n\020host_api_version\030\005 \001(\r\"\336\001"
+    "\n\014ParseRequest\022\013\n\003seq\030\001 \001(\004\022)\n\005frame\030\002 \001"
+    "(\0132\032.bplc.plugin.ipc.BplcFrame\022.\n\nmsdu_s"
+    "tate\030\003 \001(\0132\032.bplc.plugin.ipc.MsduState\022,"
+    "\n\006filter\030\004 \001(\0132\034.bplc.plugin.ipc.ParseFi"
+    "lter\0228\n\017display_context\030\005 \001(\0132\037.bplc.plu"
+    "gin.ipc.DisplayContext\"\206\001\n\rParseResponse"
+    "\022\013\n\003seq\030\001 \001(\004\022\n\n\002ok\030\002 \001(\010\022,\n\006result\030\003 \001("
+    "\0132\034.bplc.plugin.ipc.ParseResult\022.\n\nmsdu_"
+    "state\030\004 \001(\0132\032.bplc.plugin.ipc.MsduState\""
+    "!\n\017ParserActivated\022\016\n\006active\030\001 \001(\010\"\023\n\004Pi"
+    "ng\022\013\n\003seq\030\001 \001(\004\"\023\n\004Pong\022\013\n\003seq\030\001 \001(\004\"\n\n\010"
+    "Shutdown\"\020\n\016ResetDissector\";\n\rRenderRequ"
+    "est\022\013\n\003seq\030\001 \001(\004\022\r\n\005width\030\002 \001(\021\022\016\n\006heigh"
+    "t\030\003 \001(\021\"<\n\016RenderResponse\022\013\n\003seq\030\001 \001(\004\022\n"
+    "\n\002ok\030\002 \001(\010\022\021\n\timage_png\030\003 \001(\014\"N\n\020Graphic"
+    "sEventMsg\022\013\n\003seq\030\001 \001(\004\022-\n\005event\030\002 \001(\0132\036."
+    "bplc.plugin.ipc.GraphicsEvent\"-\n\010EventAc"
+    "k\022\013\n\003seq\030\001 \001(\004\022\024\n\014needs_redraw\030\002 \001(\010\"\017\n\r"
+    "RequestRedraw\"I\n\rPluginMessage\022\014\n\004from\030\001"
+    " \001(\t\022\n\n\002to\030\002 \001(\t\022\r\n\005topic\030\003 \001(\t\022\017\n\007paylo"
+    "ad\030\004 \001(\014*\376\003\n\rTopoEventKind\022!\n\035TOPO_EVENT"
+    "_KIND_DISCOVER_LIST\020\000\022\035\n\031TOPO_EVENT_KIND"
+    "_ASSOC_REQ\020\001\022\035\n\031TOPO_EVENT_KIND_ASSOC_CN"
+    "F\020\002\022$\n TOPO_EVENT_KIND_ASSOC_GATHER_IND\020"
+    "\003\022\035\n\031TOPO_EVENT_KIND_ASSOC_IND\020\004\022$\n TOPO"
+    "_EVENT_KIND_CHANGE_PROXY_REQ\020\005\022$\n TOPO_E"
+    "VENT_KIND_CHANGE_PROXY_CNF\020\006\022\035\n\031TOPO_EVE"
+    "NT_KIND_LEAVE_IND\020\007\022 \n\034TOPO_EVENT_KIND_S"
+    "UCCESS_RATE\020\010\022\037\n\033TOPO_EVENT_KIND_CCO_RES"
+    "TART\020\t\022\037\n\033TOPO_EVENT_KIND_STA_RESTART\020\n\022"
+    "\031\n\025TOPO_EVENT_KIND_OTHER\020\013\022 \n\034TOPO_EVENT"
+    "_KIND_CHANNEL_INFO\020\014\022\035\n\031TOPO_EVENT_KIND_"
+    "POWER_OFF\020\r\022\034\n\030TOPO_EVENT_KIND_POWER_ON\020"
+    "\016*\347\001\n\021GraphicsEventType\022\036\n\032GRAPHICS_EVEN"
+    "T_MOUSE_PRESS\020\000\022 \n\034GRAPHICS_EVENT_MOUSE_"
+    "RELEASE\020\001\022\035\n\031GRAPHICS_EVENT_MOUSE_MOVE\020\002"
+    "\022\030\n\024GRAPHICS_EVENT_WHEEL\020\003\022\031\n\025GRAPHICS_E"
+    "VENT_RESIZE\020\004\022\030\n\024GRAPHICS_EVENT_LEAVE\020\005\022"
+    "\"\n\036GRAPHICS_EVENT_MOUSE_DBL_CLICK\020\006b\006pro"
+    "to3"
 };
 static ::absl::once_flag descriptor_table_plugin_5fwire_2eproto_once;
 PROTOBUF_CONSTINIT const ::_pbi::DescriptorTable descriptor_table_plugin_5fwire_2eproto = {
     false,
     false,
-    7825,
+    7843,
     descriptor_table_protodef_plugin_5fwire_2eproto,
     "plugin_wire.proto",
     &descriptor_table_plugin_5fwire_2eproto_once,
@@ -12703,9 +12709,9 @@ MpduInfo::MpduInfo(
                offsetof(Impl_, beacon_period_cnt_),
            reinterpret_cast<const char*>(&from._impl_) +
                offsetof(Impl_, beacon_period_cnt_),
-           offsetof(Impl_, ack_sync_tei_) -
+           offsetof(Impl_, sof_kind_) -
                offsetof(Impl_, beacon_period_cnt_) +
-               sizeof(Impl_::ack_sync_tei_));
+               sizeof(Impl_::sof_kind_));
 
   // @@protoc_insertion_point(copy_constructor:bplc.plugin.ipc.MpduInfo)
 }
@@ -12735,9 +12741,9 @@ inline void MpduInfo::SharedCtor(::_pb::Arena* PROTOBUF_NULLABLE arena) {
   ::memset(reinterpret_cast<char*>(&_impl_) +
                offsetof(Impl_, beacon_period_cnt_),
            0,
-           offsetof(Impl_, ack_sync_tei_) -
+           offsetof(Impl_, sof_kind_) -
                offsetof(Impl_, beacon_period_cnt_) +
-               sizeof(Impl_::ack_sync_tei_));
+               sizeof(Impl_::sof_kind_));
 }
 MpduInfo::~MpduInfo() {
   // @@protoc_insertion_point(destructor:bplc.plugin.ipc.MpduInfo)
@@ -12863,12 +12869,12 @@ PROTOBUF_NOINLINE void MpduInfo::Clear() {
                  reinterpret_cast<char*>(&this_._impl_.ack_rx_status_)) +
                  sizeof(_impl_.ack_search_tei_));
   }
-  if (BatchCheckHasBit(cached_has_bits, 0x00000300U)) {
+  if (BatchCheckHasBit(cached_has_bits, 0x00000700U)) {
     ::memset(&this_._impl_.ack_sync_timestamp_, 0,
              static_cast<::size_t>(
-                 reinterpret_cast<char*>(&this_._impl_.ack_sync_tei_) -
+                 reinterpret_cast<char*>(&this_._impl_.sof_kind_) -
                  reinterpret_cast<char*>(&this_._impl_.ack_sync_timestamp_)) +
-                 sizeof(_impl_.ack_sync_tei_));
+                 sizeof(_impl_.sof_kind_));
   }
   _impl_._has_bits_.Clear();
   _internal_metadata_.Clear<::google::protobuf::UnknownFieldSet>();
@@ -13563,6 +13569,15 @@ PROTOBUF_NOINLINE void MpduInfo::Clear() {
     }
   }
 
+  // uint32 sof_kind = 75;
+  if (CheckHasBit(cached_has_bits, 0x00000400U)) {
+    if (this_._internal_sof_kind() != 0) {
+      target = stream->EnsureSpace(target);
+      target = ::_pbi::WireFormatLite::WriteUInt32ToArray(
+          75, this_._internal_sof_kind(), target);
+    }
+  }
+
   if (ABSL_PREDICT_FALSE(this_._internal_metadata_.have_unknown_fields())) {
     target =
         ::_pbi::WireFormat::InternalSerializeUnknownFieldsToArray(
@@ -14107,7 +14122,7 @@ PROTOBUF_NOINLINE void MpduInfo::Clear() {
       }
     }
   }
-  if (BatchCheckHasBit(cached_has_bits, 0x00000300U)) {
+  if (BatchCheckHasBit(cached_has_bits, 0x00000700U)) {
     // uint32 ack_sync_timestamp = 73;
     if (CheckHasBit(cached_has_bits, 0x00000100U)) {
       if (this_._internal_ack_sync_timestamp() != 0) {
@@ -14120,6 +14135,13 @@ PROTOBUF_NOINLINE void MpduInfo::Clear() {
       if (this_._internal_ack_sync_tei() != 0) {
         total_size += 2 + ::_pbi::WireFormatLite::UInt32Size(
                                         this_._internal_ack_sync_tei());
+      }
+    }
+    // uint32 sof_kind = 75;
+    if (CheckHasBit(cached_has_bits, 0x00000400U)) {
+      if (this_._internal_sof_kind() != 0) {
+        total_size += 2 + ::_pbi::WireFormatLite::UInt32Size(
+                                        this_._internal_sof_kind());
       }
     }
   }
@@ -14523,7 +14545,7 @@ void MpduInfo::MergeImpl(::google::protobuf::MessageLite& to_msg,
       }
     }
   }
-  if (BatchCheckHasBit(cached_has_bits, 0x00000300U)) {
+  if (BatchCheckHasBit(cached_has_bits, 0x00000700U)) {
     if (CheckHasBit(cached_has_bits, 0x00000100U)) {
       if (from._internal_ack_sync_timestamp() != 0) {
         _this->_impl_.ack_sync_timestamp_ = from._impl_.ack_sync_timestamp_;
@@ -14532,6 +14554,11 @@ void MpduInfo::MergeImpl(::google::protobuf::MessageLite& to_msg,
     if (CheckHasBit(cached_has_bits, 0x00000200U)) {
       if (from._internal_ack_sync_tei() != 0) {
         _this->_impl_.ack_sync_tei_ = from._impl_.ack_sync_tei_;
+      }
+    }
+    if (CheckHasBit(cached_has_bits, 0x00000400U)) {
+      if (from._internal_sof_kind() != 0) {
+        _this->_impl_.sof_kind_ = from._impl_.sof_kind_;
       }
     }
   }
@@ -14566,8 +14593,8 @@ void MpduInfo::InternalSwap(MpduInfo* PROTOBUF_RESTRICT PROTOBUF_NONNULL other) 
           reinterpret_cast<char*>(&other->_impl_.frame_type_));
   _impl_.sof_stations_.InternalSwap(&other->_impl_.sof_stations_);
   ::google::protobuf::internal::memswap<
-      PROTOBUF_FIELD_OFFSET(MpduInfo, _impl_.ack_sync_tei_)
-      + sizeof(MpduInfo::_impl_.ack_sync_tei_)
+      PROTOBUF_FIELD_OFFSET(MpduInfo, _impl_.sof_kind_)
+      + sizeof(MpduInfo::_impl_.sof_kind_)
       - PROTOBUF_FIELD_OFFSET(MpduInfo, _impl_.beacon_period_cnt_)>(
           reinterpret_cast<char*>(&_impl_.beacon_period_cnt_),
           reinterpret_cast<char*>(&other->_impl_.beacon_period_cnt_));

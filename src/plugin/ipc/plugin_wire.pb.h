@@ -7329,6 +7329,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED MpduInfo final : public ::google::p
     kAckSearchTeiFieldNumber = 72,
     kAckSyncTimestampFieldNumber = 73,
     kAckSyncTeiFieldNumber = 74,
+    kSofKindFieldNumber = 75,
   };
   // repeated bool pb_crc_oks = 25;
   [[nodiscard]] int pb_crc_oks_size() const;
@@ -8094,11 +8095,21 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED MpduInfo final : public ::google::p
   void _internal_set_ack_sync_tei(::uint32_t value);
 
   public:
+  // uint32 sof_kind = 75;
+  void clear_sof_kind() ;
+  [[nodiscard]] ::uint32_t sof_kind() const;
+  void set_sof_kind(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_sof_kind() const;
+  void _internal_set_sof_kind(::uint32_t value);
+
+  public:
   // @@protoc_insertion_point(class_scope:bplc.plugin.ipc.MpduInfo)
  private:
   class _Internal;
   using ParseTableT_ =
-      ::google::protobuf::internal::TcParseTable<5, 74,
+      ::google::protobuf::internal::TcParseTable<5, 75,
                           1, 0,
                           11>;
   static constexpr ParseTableT_ InternalGenerateParseTable_(
@@ -8201,6 +8212,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED MpduInfo final : public ::google::p
     ::uint32_t ack_search_tei_;
     ::uint32_t ack_sync_timestamp_;
     ::uint32_t ack_sync_tei_;
+    ::uint32_t sof_kind_;
     PROTOBUF_TSAN_DECLARE_MEMBER
   };
   union { Impl_ _impl_; };
@@ -16054,6 +16066,30 @@ inline ::uint32_t MpduInfo::_internal_ack_sync_tei() const {
 inline void MpduInfo::_internal_set_ack_sync_tei(::uint32_t value) {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.ack_sync_tei_ = value;
+}
+
+// uint32 sof_kind = 75;
+inline void MpduInfo::clear_sof_kind() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.sof_kind_ = 0u;
+  ClearHasBit(_impl_._has_bits_[2], 0x00000400U);
+}
+inline ::uint32_t MpduInfo::sof_kind() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.sof_kind)
+  return _internal_sof_kind();
+}
+inline void MpduInfo::set_sof_kind(::uint32_t value) {
+  _internal_set_sof_kind(value);
+  SetHasBit(_impl_._has_bits_[2], 0x00000400U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.sof_kind)
+}
+inline ::uint32_t MpduInfo::_internal_sof_kind() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.sof_kind_;
+}
+inline void MpduInfo::_internal_set_sof_kind(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.sof_kind_ = value;
 }
 
 // -------------------------------------------------------------------

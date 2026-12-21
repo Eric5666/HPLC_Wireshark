@@ -286,6 +286,7 @@ void to_proto(const MpduInfo& in, pb::MpduInfo* out) {
     out->set_ack_search_tei(in.ack_search_tei);
     out->set_ack_sync_timestamp(in.ack_sync_timestamp);
     out->set_ack_sync_tei(in.ack_sync_tei);
+    out->set_sof_kind(quint8(in.sof_kind));
 }
 void from_proto(const pb::MpduInfo& in, MpduInfo* out) {
     out->frame_type = quint8(in.frame_type());
@@ -371,6 +372,7 @@ void from_proto(const pb::MpduInfo& in, MpduInfo* out) {
     out->ack_search_tei = quint16(in.ack_search_tei());
     out->ack_sync_timestamp = in.ack_sync_timestamp();
     out->ack_sync_tei = quint16(in.ack_sync_tei());
+    out->sof_kind = static_cast<MpduInfo::SofKind>(quint8(in.sof_kind()));
 }
 
 bool to_proto(const MsduFieldNode& in, pb::FieldNode* out) {
