@@ -2817,6 +2817,9 @@ static bool gw2022_app_hdc20_parse(QVector<MsduFieldNode>& out, const QByteArray
             f.value = QString::number(get_bits(b, 2, 0, 32));
             f.rel_start = app_base + 2; f.rel_len = 4;
             out.append(f);
+            // HDC2.0-4.3 5.14(表46-56)的「电表MAC地址」「抄读表MAC地址」按电表地址语义小端反序显示,
+            // 与 5.13(表41-45)源/目的 MAC 的帧序口径不同:规范未写明本组字节序,暂按电表地址处理;
+            // 本组其余 MAC 字段同此口径。
             f.name = trl::L_en("电表MAC地址");
             f.value = meter_addr_str(get_bits(b, 6, 0, 48));
             f.rel_start = app_base + 6; f.rel_len = 6;
@@ -2920,6 +2923,7 @@ static bool gw2022_app_hdc20_parse(QVector<MsduFieldNode>& out, const QByteArray
             for (; i < n && off + 7 <= b.size(); ++i) {
                 auto& mg = group(out, trl::L_en("抄读表[%1]").arg(i + 1));
                 MsduFieldNode f2;
+                // 5.14 电表 MAC:按电表地址小端反序(口径见表47 处说明)
                 f2.name = trl::L_en("MAC地址");
                 f2.value = meter_addr_str(get_bits(b, off, 0, 48));
                 f2.rel_start = app_base + off; f2.rel_len = 6;
@@ -2965,6 +2969,7 @@ static bool gw2022_app_hdc20_parse(QVector<MsduFieldNode>& out, const QByteArray
             f.value = QString::number(get_bits(b, 2, 0, 32));
             f.rel_start = app_base + 2; f.rel_len = 4;
             out.append(f);
+            // 5.14 电表 MAC:按电表地址小端反序(口径见表47 处说明)
             f.name = trl::L_en("电表MAC地址");
             f.value = meter_addr_str(get_bits(b, 6, 0, 48));
             f.rel_start = app_base + 6; f.rel_len = 6;
@@ -3068,6 +3073,7 @@ static bool gw2022_app_hdc20_parse(QVector<MsduFieldNode>& out, const QByteArray
                     f2.value = QString::number((b0 >> 5) & 0x7);
                     f2.rel_start = app_base + off; f2.rel_len = 1;
                     mg.children.append(f2);
+                    // 5.14 电表 MAC:按电表地址小端反序(口径见表47 处说明)
                     f2.name = trl::L_en("电表MAC地址");
                     f2.value = meter_addr_str(get_bits(b, off + 1, 0, 48));
                     f2.rel_start = app_base + off + 1; f2.rel_len = 6;
@@ -3233,6 +3239,7 @@ static bool gw2022_app_hdc20_parse(QVector<MsduFieldNode>& out, const QByteArray
             for (; i < n && off + 7 <= b.size(); ++i) {
                 auto& mg = group(out, trl::L_en("抄读表[%1]").arg(i + 1));
                 MsduFieldNode f2;
+                // 5.14 电表 MAC:按电表地址小端反序(口径见表47 处说明)
                 f2.name = trl::L_en("MAC地址");
                 f2.value = meter_addr_str(get_bits(b, off, 0, 48));
                 f2.rel_start = app_base + off; f2.rel_len = 6;
@@ -3329,6 +3336,7 @@ static bool gw2022_app_hdc20_parse(QVector<MsduFieldNode>& out, const QByteArray
                     f2.value = QString::number((b0 >> 5) & 0x7);
                     f2.rel_start = app_base + off; f2.rel_len = 1;
                     mg.children.append(f2);
+                    // 5.14 电表 MAC:按电表地址小端反序(口径见表47 处说明)
                     f2.name = trl::L_en("电表MAC地址");
                     f2.value = meter_addr_str(get_bits(b, off + 1, 0, 48));
                     f2.rel_start = app_base + off + 1; f2.rel_len = 6;

@@ -2328,6 +2328,7 @@ function gw2022_app_spec.hdc20_meter_b0(mg, c, off)
     local dt = math.floor(b0 / 16) % 2
     A.hdc20_f(mg, TA("设备类型 [1b]", "Device Type [1b]"), A.hdc20_kv(dt, dt == 1 and T("模块", "Module") or T("电表", "Meter")), off, 1)
     A.hdc20_f(mg, A.hdc20_rsvf(3), A.num(math.floor(b0 / 32) % 8), off, 1)
+    -- 5.14 电表 MAC:按电表地址小端反序(口径见表47 处说明)
     A.hdc20_f(mg, TA("电表MAC地址", "Meter MAC Address"), A.meter_addr(c, off + 1), off + 1, 6)
 end
 function gw2022_app_spec.hdc20_compressed(out, c, comp)
@@ -2533,6 +2534,9 @@ function gw2022_app_spec.hdc20_00e7(out, c)
         if c.n < 16 then A.hdc20_trunc(out, 16, c.n); return true end
         A.hdc20_f(out, A.hdc20_rsvf(4), A.num(A.bits(c, 1, 4, 4)), 1, 1)
         A.hdc20_f(out, TA("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 2, 0, 32)), 2, 4)
+        -- HDC2.0-4.3 5.14(表46-56)的「电表MAC地址」「抄读表MAC地址」按电表地址语义小端反序显示,
+        -- 与 5.13(表41-45)源/目的 MAC 的帧序口径不同:规范未写明本组字节序,暂按电表地址处理;
+        -- 本组其余 MAC 字段同此口径。
         A.hdc20_f(out, TA("电表MAC地址", "Meter MAC Address"), A.meter_addr(c, 6), 6, 6)
         A.hdc20_f(out, TA("任务号", "Task Number"), A.hdc20_task(A.u8(c, 12)), 12, 1)
         local b13 = A.u8(c, 13)
@@ -2571,6 +2575,7 @@ function gw2022_app_spec.hdc20_00e7(out, c)
         local off, i, inner = 11, 0, false
         while i < n and off + 7 <= c.n do
             local mg = A.hdc20_g(out, string.format(TA("抄读表[%d]", "Read Meter [%d]"), i + 1)).kids
+            -- 5.14 电表 MAC:按电表地址小端反序(口径见表47 处说明)
             A.hdc20_f(mg, TA("MAC地址", "MAC Address"), A.meter_addr(c, off), off, 6)
             local tc = A.u8(c, off + 6)
             A.hdc20_f(mg, TA("任务个数", "Task Count"), A.num(tc), off + 6, 1)
@@ -2592,6 +2597,7 @@ function gw2022_app_spec.hdc20_00e7(out, c)
         if c.n < 15 then A.hdc20_trunc(out, 15, c.n); return true end
         A.hdc20_f(out, A.hdc20_rsvf(4), A.num(A.bits(c, 1, 4, 4)), 1, 1)
         A.hdc20_f(out, TA("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 2, 0, 32)), 2, 4)
+        -- 5.14 电表 MAC:按电表地址小端反序(口径见表47 处说明)
         A.hdc20_f(out, TA("电表MAC地址", "Meter MAC Address"), A.meter_addr(c, 6), 6, 6)
         A.hdc20_f(out, TA("任务号", "Task Number"), A.hdc20_task(A.u8(c, 12)), 12, 1)
         local b13 = A.u8(c, 13)
@@ -2694,6 +2700,7 @@ function gw2022_app_spec.hdc20_00e8(out, c)
         local off, i, inner = 11, 0, false
         while i < n and off + 7 <= c.n do
             local mg = A.hdc20_g(out, string.format(TA("抄读表[%d]", "Read Meter [%d]"), i + 1)).kids
+            -- 5.14 电表 MAC:按电表地址小端反序(口径见表47 处说明)
             A.hdc20_f(mg, TA("MAC地址", "MAC Address"), A.meter_addr(c, off), off, 6)
             local ic = A.u8(c, off + 6)
             A.hdc20_f(mg, TA("数据项个数", "Data Item Count"), A.num(ic), off + 6, 1)
