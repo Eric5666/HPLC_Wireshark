@@ -356,7 +356,7 @@ int main(int argc, char** argv) {
         check("t58: 2 聚合帧", aggs.size() == 2);
         if (aggs.size() == 2) {
             const MsduFieldNode* a0mac = find_first(aggs[0]->children, QStringLiteral("Destination Address"));
-            check("t58: 聚合帧0 目的地址(电表地址语义反序)", a0mac && a0mac->value == QStringLiteral("06:05:04:03:02:01"));
+            check("t58: 聚合帧0 目的地址(站点地址帧序)", a0mac && a0mac->value == QStringLiteral("01:02:03:04:05:06"));
             const MsduFieldNode* a0len = find_first(aggs[0]->children, QStringLiteral("Length L"));
             check("t58: 聚合帧0 长度L=3", a0len && a0len->value == QStringLiteral("3"));
             const MsduFieldNode* a0data = find_first(aggs[0]->children, QStringLiteral("DATA"));
