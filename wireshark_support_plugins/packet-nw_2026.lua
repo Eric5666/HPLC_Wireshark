@@ -1757,24 +1757,6 @@ local function dissect_entry_proxy_role(tvb, tree, off, item_len)
     end
 end
 
--- 版本回退标记(用户需求 2026-12-21,与上位机 NW_2026_BeaconParser / NW_2026_MsduParser 同口径):
--- FCH 标准版本号=1(BPLC)的帧中,BPLC 保留、SPLC 已定义的信标条目(BPLC 第2部分 表142 /
--- SPLC 第4部分 表59:0x0F 信标机制切换、0x10 代理角色)与管理消息(BPLC 表158 / SPLC 表77:
--- 0x0080-0x0085)本文件照常按 SPLC 解析,另挂 expert PI_WARN 并在节点后附说明。
--- 帧级版本号由 nw.dissector 入口写入 splc_fallback.std_ver(cur_std_ver 定义在后,此处另存一份)。
-local splc_fallback = {
-    std_ver = nil,
-    beacon = { [0x0F] = true, [0x10] = true },
-    mme = { [0x0080] = true, [0x0081] = true, [0x0082] = true,
-            [0x0083] = true, [0x0084] = true, [0x0085] = true },
-}
-local function splc_fallback_warn(item, kind_zh, kind_en)
-    local note = T("版本号为 BPLC，此" .. kind_zh .. "为 SPLC 协议定义，按 SPLC 解析",
-                   "BPLC Version: " .. kind_en .. " Defined in SPLC, Decoded as SPLC")
-    item:append_text(" [" .. note .. "]")
-    item:add_expert_info(PI_PROTOCOL, PI_WARN, note)
-end
-
 -- 信标管理信息 (首字节条目数, 随后 头+长度+内容), 返回下一个 offset
 -- 条目长度语义(与 Qt nw_2026_beaconparser 一致):
 --   长度字段值 len_raw = 头(1B) + 长度字段(1/2B) + 内容
@@ -1787,10 +1769,7 @@ local function dissect_beacon_mgmt_info(tvb, tree, off, mgmt_end)
     for i = 1, cnt do
         if pos >= mgmt_end then break end
         local etype = tvb(pos, 1):uint()
-        local ti = tree:add(f.beacon_ent_type, tvb(pos, 1))
-        if splc_fallback.std_ver == 1 and splc_fallback.beacon[etype] then
-            splc_fallback_warn(ti, "条目", "Item")
-        end
+        tree:add(f.beacon_ent_type, tvb(pos, 1))
         pos = pos + 1
         -- 长度字段: 时隙分配(0x02)/代理角色(0x10,表72)用 2B, 其余 1B (小端)
         local len_bytes = (etype == 0x02 or etype == 0x10) and 2 or 1
@@ -3048,10 +3027,7 @@ local function dissect_mac_frame(tvb, tree, pinfo, snid, sof_src_tei, no_info)
                     end
                 else
                     local mmtype = read_bits(body_tvb, 8, 16)
-                    local mti = mmt:add(f.mme_type, body_tvb(1, 2), mmtype)
-                    if cur_std_ver == 1 and splc_fallback.mme[mmtype] then
-                        splc_fallback_warn(mti, "消息", "Message")
-                    end
+                    mmt:add(f.mme_type, body_tvb(1, 2), mmtype)
                     mmt:add(f.mme_rsv, body_tvb(3, 3))
                     mme_summary = mme_short_name(mmtype)
                     -- info 列追加管理消息类型 (非聚合帧)
@@ -3284,13 +3260,11 @@ function nw.dissector(tvb, pinfo, tree)
     end
 
     cur_std_ver = nil
-    splc_fallback.std_ver = nil
     if tvb:len() < 16 then
         tree:add_expert_info(PI_MALFORMED, PI_WARN, T("帧长不足 16 字节(最小 MPDU 帧控制)", "Frame < 16 bytes (min FCH)"))
         return 0
     end
     cur_std_ver = math.floor(band(tvb(12, 1):uint(), 0xF0) / 16)
-    splc_fallback.std_ver = cur_std_ver
 
     local dt = band(tvb(0, 1):uint(), 0x07)
     -- SNID 5bit(表16): 低 4b 在 FCH(0,4,4), 高位按帧型坐标合并(试行规约 §5.1.2.2.1):

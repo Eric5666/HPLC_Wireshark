@@ -1,8 +1,8 @@
 // nw2026-version-fallback-probe
 // NW_2026 会话的 BPLC 版本回退(用户需求 2026-12-21):
 //   FCH 标准版本号=1(BPLC)的帧中,信标条目(BPLC 第2部分 表142 / SPLC 第4部分 表59)与管理消息
-//   (BPLC 表158 / SPLC 表77)在 BPLC 为保留值、SPLC 已定义时,按 SPLC 解析,命中节点 severity=2
-//   (警告色)并附说明;两版都保留/BPLC 已定义的值、以及 SPLC(版本=2)帧均不标。
+//   (BPLC 表158 / SPLC 表77)在 BPLC 为保留值、SPLC 已定义时,按 SPLC 解析;SPLC 向下兼容 BPLC,
+//   不标警告(用户 2026-12-22)。整棵字段树均不得出现 severity=2。
 //   无线 version=1 SOF 承载 SPLC 扩展 MMe 现与载波同样留在 NW_2026 本地解析(原仅载波)。
 // 全部为合成帧(真实 FCCS / PB CRC24 / BPCS / MAC 帧 CRC32)。
 // 命中子树中英各一遍与 golden.txt / golden_en.txt 逐行比对(--write-golden 重生成)。
@@ -53,8 +53,8 @@ static QByteArray nw_beacon(int version, const QVector<Item>& items) {
     gb[pos++] = char(items.size());
     for (const Item& it : items) {
         gb[pos++] = char(it.head);
-        if (it.head == 0x02 || it.head == 0x10) {   // 时隙分配/代理角色:长度 2B
-            const int len = (it.head == 0x02 ? 3 : 2) + it.data.size();
+        if (it.head == 0x02 || it.head == 0x10) {   // 时隙分配/代理角色:长度 2B,总长 = 头1 + 长度2 + 内容
+            const int len = 3 + it.data.size();
             gb[pos++] = char(len & 0xFF); gb[pos++] = char(len >> 8);
         } else {
             gb[pos++] = char(2 + it.data.size());
@@ -184,14 +184,13 @@ int main(int argc, char** argv) {
             check("B: Beacon Mgmt Info 4 条目", mg && mg->children.size() == 5);
             if (!mg) continue;
             const MsduFieldNode* i0 = &mg->children[1];
-            check("B: 0x0F 信标机制切换 警告色且附 SPLC 说明",
-                  i0->severity == 2 && i0->value.contains(QLatin1String("SPLC"))
-                  && child(i0, "ItemHead") && child(i0, "ItemHead")->severity == 2);
+            check("B: 0x0F 信标机制切换 按 SPLC 解析,无警告",
+                  i0->severity == 0 && !any_warn(i0->children) && !i0->value.contains(QLatin1String("SPLC")));
             check("B: 0x0F MechID=1(按 SPLC 表71 解析)",
                   child(i0, "MechID") && child(i0, "MechID")->value.startsWith(QLatin1String("1 - ")));
             const MsduFieldNode* i1 = &mg->children[2];
-            check("B: 0x10 代理角色 警告色,TEI 291/1110",
-                  i1->severity == 2 && child(i1, "ProxyTEI[0]") && child(i1, "ProxyTEI[1]")
+            check("B: 0x10 代理角色 无警告,TEI 291/1110",
+                  i1->severity == 0 && !any_warn(i1->children) && child(i1, "ProxyTEI[0]") && child(i1, "ProxyTEI[1]")
                   && child(child(i1, "ProxyTEI[0]"), "TEI")->value == QLatin1String("291")
                   && child(child(i1, "ProxyTEI[1]"), "TEI")->value == QLatin1String("1110"));
             const MsduFieldNode* i2 = &mg->children[3];
@@ -213,8 +212,8 @@ int main(int argc, char** argv) {
             check("M: 载波 v1 SOF 0x0083 accept,NW_2026 本地解析",
                   r.accept && r.protocol == ProtocolVariant::NW_2026 && r.msdu.present);
             const MsduFieldNode* mt = find_first(r.msdu.tree, QStringLiteral("MMe Type"));
-            check("M: 载波 0x0083 MMe Type 警告色且附 SPLC 说明",
-                  mt && mt->severity == 2 && mt->value.contains(QLatin1String("SPLC")));
+            check("M: 载波 0x0083 MMe Type 无警告",
+                  mt && mt->severity == 0 && !mt->value.contains(QLatin1String("SPLC")) && !any_warn(r.msdu.tree));
             check("M: 载波 0x0083 按 SPLC 表160 解析 RequestSeq=9 StationNum=1",
                   find_first(r.msdu.tree, QStringLiteral("RequestSeq"))
                   && find_first(r.msdu.tree, QStringLiteral("RequestSeq"))->value == QLatin1String("9")
@@ -227,8 +226,8 @@ int main(int argc, char** argv) {
 
             const ParseResult rr = parse26(s83_rf, true);
             const MsduFieldNode* mtr = find_first(rr.msdu.tree, QStringLiteral("MMe Type"));
-            check("M: 无线 v1 SOF 0x0083 也留本地按 SPLC 解析并标警告",
-                  rr.accept && rr.protocol == ProtocolVariant::NW_2026 && mtr && mtr->severity == 2);
+            check("M: 无线 v1 SOF 0x0083 也留本地按 SPLC 解析,无警告",
+                  rr.accept && rr.protocol == ProtocolVariant::NW_2026 && mtr && !any_warn(rr.msdu.tree));
 
             // 直测 MSDU 解析器:SPLC(版本 2)不标;BPLC 已定义的 0x0030 不标
             const MsduInfo v2 = NW_2026_MsduParser::parse(mac83, 2);

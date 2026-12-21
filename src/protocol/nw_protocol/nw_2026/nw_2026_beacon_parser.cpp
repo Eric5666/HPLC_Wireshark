@@ -235,20 +235,7 @@ static void slot_leaf(QVector<MsduFieldNode>& out, const QString& name,
 
 }  // namespace
 
-// BPLC(双模第2部分 表142)条目头 0x0F-0x7F 保留;SPLC(第4部分 表59)新增 0x0F 信标机制切换条目(表71)、
-// 0x10 代理角色条目(表72),即「BPLC 保留、SPLC 定义」(见 BPLCvsSPLC.md 信标条目头行)
-bool NW_2026_BeaconParser::is_splc_only_item(quint8 head) {
-    switch (static_cast<NW_2026_BeaconItemType>(head)) {
-        case NW_2026_BeaconItemType::BEACON_MECH_SWITCH:
-        case NW_2026_BeaconItemType::PROXY_ROLE:
-            return true;
-        default:
-            return false;
-    }
-}
-
-MsduInfo NW_2026_BeaconParser::parse_beacon(const QByteArray& payload, int pbsize, bool is_rf,
-                                            int std_version) {
+MsduInfo NW_2026_BeaconParser::parse_beacon(const QByteArray& payload, int pbsize, bool is_rf) {
     Q_UNUSED(is_rf);  // 表51 固定头已统一载波/无线,is_rf 暂不参与载荷固定头解析
     MsduInfo out;
     out.present = false;
@@ -376,9 +363,9 @@ MsduInfo NW_2026_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
                 for (int k = 0; k < len_bytes; ++k)
                     len_raw |= (quint32)(quint8)gb[pos + k] << (8 * k);
                 pos += len_bytes;
-                // 条目内容长:时隙分配 len-3(头1+长度2),其余 len-2(头1+长度1)
-                const int item_len = (head_type == NW_2026_BeaconItemType::TIME_SLOT_ALLOC)
-                                         ? int(len_raw) - 3 : int(len_raw) - 2;
+                // 条目内容长 = 条目总长度 - (头1B + 长度字段 len_bytes):时隙分配(表62)/代理角色
+                // (表72,TEI 自字节3起)长度字段 2B → len-3,其余 len-2(与 packet-nw_2026.lua 同口径)
+                const int item_len = int(len_raw) - (1 + len_bytes);
                 if (item_len < 0 || pos + item_len > mgmt_end) break;
                 const QByteArray it = gb.mid(pos, item_len);
                 const int abs0 = pos;
@@ -400,16 +387,6 @@ MsduInfo NW_2026_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
                 ln.rel_start = head_abs + 1;
                 ln.rel_len   = len_bytes;
                 grp.children.append(ln);
-                // 版本回退标记(用户需求 2026-12-21):FCH 标准版本号=1(BPLC)的信标,条目头在 BPLC
-                // (双模第2部分 表142)为保留、SPLC(第4部分 表59)已定义时,本解析器本就按 SPLC 解析
-                // (信标不判版本号,见 nw_2026_parser 分派策略),此处只补警告色(severity 2)与说明
-                if (std_version == 1 && is_splc_only_item(head)) {
-                    const QString note = trl::L("（版本号为 BPLC，此条目为 SPLC 协议定义，按 SPLC 解析）");
-                    grp.value    = note;
-                    grp.severity = 2;
-                    grp.children.first().value   += QLatin1Char(' ') + note;
-                    grp.children.first().severity = 2;
-                }
 
                 switch (head_type) {
                 case NW_2026_BeaconItemType::STA_CAPABILITY: {  // 站点能力条目(SPLC 第4部分 表61)
@@ -701,9 +678,6 @@ MsduInfo NW_2026_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
 namespace {
 struct I18nReg {
     I18nReg() {
-        // 版本回退标记(BPLC 帧的 SPLC 独有条目)
-        trl::register_en("（版本号为 BPLC，此条目为 SPLC 协议定义，按 SPLC 解析）",
-                         "(BPLC Version: Item Defined in SPLC, Decoded as SPLC)");
         trl::register_en("信标 BPCS CRC32:%1", "BEACON BPCS CRC32:%1");
         trl::register_en("成功", "OK");
         trl::register_en("失败", "FAIL");

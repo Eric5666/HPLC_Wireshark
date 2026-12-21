@@ -271,10 +271,10 @@ NW_2026_Parser::Result NW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
             // MSDU 帧类型 16b LE:长头在体[mac+16..17]/短头在体[mac+0..1](0x88E1=管理消息);
             // 其后 MMe = [版本 1B][类型 2B LE]。越界/判别失败保持原委托(不因预读崩溃)。
             // 纯本解析器内部分派,不涉 nw_2021→nw_2026 委托。
-            // 版本回退(用户需求 2026-12-21:BPLC 版本帧中 BPLC 保留、SPLC 定义的 MMe 按 SPLC 解析并告警):
-            // 无线同样适用——去掉原 !is_rf 门控(PB 头 4B 与聚合判别同坐标,媒介无关;本地无线 SOF
-            // 字段按表45/表131 同坐标解析,与已在本地解析的无线聚合 BPLC 帧同一路径)。告警标记见
-            // NW_2026_MsduParser::parse(std_version==1 && is_splc_only_mme)。
+            // 版本回退(用户需求 2026-12-21:BPLC 版本帧中 BPLC 保留、SPLC 定义的 MMe 按 SPLC 解析;
+            // 用户 2026-12-22 确认 SPLC 向下兼容 BPLC,南网不加警告):无线同样适用——去掉原 !is_rf
+            // 门控(PB 头 4B 与聚合判别同坐标,媒介无关;本地无线 SOF 字段按表45/表131 同坐标解析,
+            // 与已在本地解析的无线聚合 BPLC 帧同一路径)。
             bool splc_ext_mme = false;
             const QByteArray& pl = r.payload_for_log;
             if (pl.size() >= 20 + 32 + 16 + 5) {
@@ -683,8 +683,7 @@ NW_2026_Parser::Result NW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
         }
         // 信标帧载荷区(固定头 + 管理信息 + BPCS CRC32 + 保留字节 + PB CRC24)
         if (r.mpdu.pb_size > 0)
-            r.beacon = NW_2026_BeaconParser::parse_beacon(r.payload_for_log, r.mpdu.pb_size, r.meta.is_rf,
-                                                      r.mpdu.version);
+            r.beacon = NW_2026_BeaconParser::parse_beacon(r.payload_for_log, r.mpdu.pb_size, r.meta.is_rf);
         // 非 SOF 帧 SPLC 结构性失败(载荷不足/信标载荷区不完整,parse_beacon 置 present=false)
         // → 回退 BPLC 解析(分派策略第 3 条,用户决策)
         if (!r.beacon.present) {

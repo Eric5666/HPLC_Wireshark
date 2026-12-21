@@ -1,14 +1,14 @@
 ## beacon (NW_2026 session, BPLC v1)
 Beacon Mgmt Info = 
   ItemNum [8b] = 4
-  Item[0] Beacon Mechanism Switch Item (5B) = （版本号为 BPLC，此条目为 SPLC 协议定义，按 SPLC 解析） [WARN]
-    ItemHead [8b] = 0x0f - 信标机制切换条目 （版本号为 BPLC，此条目为 SPLC 协议定义，按 SPLC 解析） [WARN]
+  Item[0] Beacon Mechanism Switch Item (5B) = 
+    ItemHead [8b] = 0x0f - 信标机制切换条目
     ItemLen [8b] = 7
     MechID [8b] = 1 - 分散信标机制
     SwitchNTB [32b] = 0x01020304 (NTB)
-  Item[1] Proxy Role Item (3B) = （版本号为 BPLC，此条目为 SPLC 协议定义，按 SPLC 解析） [WARN]
-    ItemHead [8b] = 0x10 - 代理角色条目 （版本号为 BPLC，此条目为 SPLC 协议定义，按 SPLC 解析） [WARN]
-    ItemLen [16b] = 5
+  Item[1] Proxy Role Item (3B) = 
+    ItemHead [8b] = 0x10 - 代理角色条目
+    ItemLen [16b] = 6
     ProxyTEI[0] = 
       TEI [12b] = 291
     ProxyTEI[1] = 
@@ -47,7 +47,7 @@ Original Src MAC [48b] = b0:b1:b2:b3:b4:b5
 VLAN Tag [32b] = 0x00008100 - 网络管理报文，LID（优先级）=0-255（实现自定义）
 MSDU Type [16b] = 0x88e1 - 管理消息报文
 MMe Version [8b] = 1
-MMe Type [16b] = 0x0083 - 站点TEI列表请求 （版本号为 BPLC，此消息为 SPLC 协议定义，按 SPLC 解析） [WARN]
+MMe Type [16b] = 0x0083 - 站点TEI列表请求
 RSV [24b] = 0x000000
 RequestSeq [8b] = 9
 SrcMAC [48b] = 11:22:33:44:55:66

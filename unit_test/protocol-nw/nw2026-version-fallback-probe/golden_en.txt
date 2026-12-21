@@ -1,14 +1,14 @@
 ## beacon (NW_2026 session, BPLC v1)
 Beacon Mgmt Info = 
   ItemNum [8b] = 4
-  Item[0] Beacon Mechanism Switch Item (5B) = (BPLC Version: Item Defined in SPLC, Decoded as SPLC) [WARN]
-    ItemHead [8b] = 0x0f - Beacon Mechanism Switch Item (BPLC Version: Item Defined in SPLC, Decoded as SPLC) [WARN]
+  Item[0] Beacon Mechanism Switch Item (5B) = 
+    ItemHead [8b] = 0x0f - Beacon Mechanism Switch Item
     ItemLen [8b] = 7
     MechID [8b] = 1 - Distributed beacon mechanism
     SwitchNTB [32b] = 0x01020304 (NTB)
-  Item[1] Proxy Role Item (3B) = (BPLC Version: Item Defined in SPLC, Decoded as SPLC) [WARN]
-    ItemHead [8b] = 0x10 - Proxy Role Item (BPLC Version: Item Defined in SPLC, Decoded as SPLC) [WARN]
-    ItemLen [16b] = 5
+  Item[1] Proxy Role Item (3B) = 
+    ItemHead [8b] = 0x10 - Proxy Role Item
+    ItemLen [16b] = 6
     ProxyTEI[0] = 
       TEI [12b] = 291
     ProxyTEI[1] = 
@@ -47,7 +47,7 @@ Original Src MAC [48b] = b0:b1:b2:b3:b4:b5
 VLAN Tag [32b] = 0x00008100 - Network management packet, LID (priority)=0-255 (implementation-defined)
 MSDU Type [16b] = 0x88e1 - Management Message Packet
 MMe Version [8b] = 1
-MMe Type [16b] = 0x0083 - MMeTEIListReq (BPLC Version: Message Defined in SPLC, Decoded as SPLC) [WARN]
+MMe Type [16b] = 0x0083 - MMeTEIListReq
 RSV [24b] = 0x000000
 RequestSeq [8b] = 9
 SrcMAC [48b] = 11:22:33:44:55:66
