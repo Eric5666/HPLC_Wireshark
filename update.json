@@ -2,14 +2,14 @@
   "updates": {
     "linux": {
       "changelog": "应用层地址显示序修正：电能表地址小端传输、显示翻转，站点地址大端传输、保持帧序；国网南网程序与脚本一致<br/>发生事件站点地址与设备地址按电表类翻转，源目的地址、设备标识、台区与正确隶属中心地址保持帧序",
-      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.4.0/BPLC_STA_Monitor_v2.4.0_linux_x86_64.tar.gz",
-      "latest-version": "2.4.0",
+      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.4.1/BPLC_STA_Monitor_v2.4.1_linux_x86_64.tar.gz",
+      "latest-version": "2.4.1",
       "mandatory-update": false
     },
     "windows": {
       "changelog": "应用层地址显示序修正：电能表地址小端传输、显示翻转，站点地址大端传输、保持帧序；国网南网程序与脚本一致<br/>发生事件站点地址与设备地址按电表类翻转，源目的地址、设备标识、台区与正确隶属中心地址保持帧序",
-      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.4.0/BPLC_STA_Monitor_Setup_v2.4.0.exe",
-      "latest-version": "2.4.0",
+      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.4.1/BPLC_STA_Monitor_Setup_v2.4.1.exe",
+      "latest-version": "2.4.1",
       "mandatory-update": false
     }
   }
