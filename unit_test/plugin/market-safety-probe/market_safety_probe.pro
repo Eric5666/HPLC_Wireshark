@@ -7,7 +7,7 @@ TARGET = market_safety_probe
 TEMPLATE = app
 
 REPO = $$PWD/../../..
-INCLUDEPATH += $$REPO/src/plugin/market $$REPO/src/plugin/plugin_api \
+INCLUDEPATH += $$REPO/src/plugin/market $$REPO/src/plugin/plugin_api $$REPO/src/plugin/common \
                $$REPO/src/app $$REPO/src/common $$REPO/3rdparty/miniz
 
 SOURCES += market_safety_probe.cpp \

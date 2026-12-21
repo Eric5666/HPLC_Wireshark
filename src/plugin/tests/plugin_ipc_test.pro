@@ -7,7 +7,7 @@ TEMPLATE = app
 
 include(../../../3rdparty/protobuf/protobuf.pri)
 
-INCLUDEPATH += $$PWD/.. $$PWD/../../common $$PWD/../../protocol $$PWD/../plugin_api
+INCLUDEPATH += $$PWD/.. $$PWD/../../common $$PWD/../../protocol $$PWD/../plugin_api $$PWD/../common
 
 SOURCES += plugin_ipc_test.cpp \
     ../ipc/plugin_wire.pb.cc \

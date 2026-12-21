@@ -5,9 +5,9 @@
 
 QT += qml
 
-INCLUDEPATH += $$PWD/../plugin_api $$PWD/../host $$PWD/../ipc $$PWD \
+INCLUDEPATH += $$PWD/../plugin_api $$PWD/../common $$PWD/../host $$PWD/../ipc $$PWD \
                $$PWD/../../common $$PWD/../../protocol
-DEPENDPATH  += $$PWD/../plugin_api $$PWD/../host $$PWD/../ipc $$PWD \
+DEPENDPATH  += $$PWD/../plugin_api $$PWD/../common $$PWD/../host $$PWD/../ipc $$PWD \
                $$PWD/../../common $$PWD/../../protocol
 
 # Lua 5.4 (3rdparty 内嵌,缺失时自动获取源码并构建;见 lua_bundle.pri)

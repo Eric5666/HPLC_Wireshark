@@ -89,6 +89,8 @@ protobuf_ready() {
 }
 
 # ---- 版本戳：install 须与子模块 gitlink 一致 ----
+# pic=1:native 插件 .so 要链静态 protobuf,非 PIC 静态库链不进共享库
+# (统一 protobuf 阶段 2);旧 install 无 pic 戳 → 自动重编。
 # 哨兵只证文件在,不证版本:子模块升级后旧 install 会被继续用。构建完成
 # 写 install/.vendored-stamp(两子库 gitlink SHA),跳过/复用前比对;
 # 不符或无戳一律重编。期望值取父仓 gitlink;无 git(源码包)退回钉死值。
@@ -99,7 +101,7 @@ expected_stamp() {
     ab=$(git -C "$PWD/.." ls-tree HEAD 3rdparty/abseil-cpp 2>/dev/null | awk '{print $3}')
     [ -n "$pb" ] || pb=2c74169b34066ceb8ddb6b882fcb3fb32d737a55
     [ -n "$ab" ] || ab=76bb24329e8bf5f39704eb10d21b9a80befa7c81
-    printf 'protobuf-src=%s abseil-cpp=%s' "$pb" "$ab"
+    printf 'protobuf-src=%s abseil-cpp=%s pic=1' "$pb" "$ab"
 }
 stamp_ok() {
     [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$(expected_stamp)" ]
@@ -133,6 +135,7 @@ if ! absl_ready; then
         "${gen_args[@]}" \
         -DCMAKE_BUILD_TYPE=Release \
         -DBUILD_SHARED_LIBS=OFF \
+        -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
         -DCMAKE_CXX_STANDARD=17 \
         -DCMAKE_INSTALL_PREFIX="$(to_win_path "$INSTALL/absl")" \
         -DABSL_BUILD_TESTING=OFF \
@@ -156,6 +159,7 @@ if ! protobuf_ready; then
         "${gen_args[@]}" \
         -DCMAKE_BUILD_TYPE=Release \
         -DBUILD_SHARED_LIBS=OFF \
+        -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
         -DCMAKE_CXX_STANDARD=17 \
         -DCMAKE_PREFIX_PATH="$(to_win_path "$INSTALL/absl")" \
         -Dprotobuf_LOCAL_DEPENDENCIES_ONLY=ON \

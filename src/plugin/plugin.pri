@@ -5,18 +5,18 @@ QT += core network
 
 include(../../3rdparty/protobuf/protobuf.pri)
 
-INCLUDEPATH += $$PWD/plugin_api $$PWD/ipc $$PWD/manager
-DEPENDPATH  += $$PWD/plugin_api $$PWD/ipc $$PWD/manager
+INCLUDEPATH += $$PWD/plugin_api $$PWD/common $$PWD/ipc $$PWD/manager
+DEPENDPATH  += $$PWD/plugin_api $$PWD/common $$PWD/ipc $$PWD/manager
 
 HEADERS += \
-    $$PWD/plugin_api/iplugin.h \
-    $$PWD/plugin_api/iprotocolparserplugin.h \
-    $$PWD/plugin_api/imsdufeedplugin.h \
-    $$PWD/plugin_api/iparseractivatedplugin.h \
-    $$PWD/plugin_api/idissectresetplugin.h \
-    $$PWD/plugin_api/ipluginbus.h \
-    $$PWD/plugin_api/igraphicsplugin.h \
-    $$PWD/plugin_api/plugin_manifest.h \
+    $$PWD/plugin_api $$PWD/common/iplugin.h \
+    $$PWD/plugin_api $$PWD/common/iprotocolparserplugin.h \
+    $$PWD/plugin_api $$PWD/common/imsdufeedplugin.h \
+    $$PWD/plugin_api $$PWD/common/iparseractivatedplugin.h \
+    $$PWD/plugin_api $$PWD/common/idissectresetplugin.h \
+    $$PWD/plugin_api $$PWD/common/ipluginbus.h \
+    $$PWD/plugin_api $$PWD/common/igraphicsplugin.h \
+    $$PWD/plugin_api $$PWD/common/plugin_manifest.h \
     $$PWD/ipc/plugin_ipc.h \
     $$PWD/ipc/plugin_wire.pb.h \
     $$PWD/ipc/plugin_feed.h \

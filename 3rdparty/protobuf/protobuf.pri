@@ -56,7 +56,7 @@ isEmpty(PROTOBUF_ROOT) {
         PB_EXPECTED_PB = $$system(git -C \"$$PB_3RDPARTY/..\" ls-tree HEAD 3rdparty/protobuf-src)
         PB_EXPECTED_AB = $$system(git -C \"$$PB_3RDPARTY/..\" ls-tree HEAD 3rdparty/abseil-cpp)
         !isEmpty(PB_EXPECTED_PB):!isEmpty(PB_EXPECTED_AB) {
-            PB_EXPECTED = "protobuf-src=$$member(PB_EXPECTED_PB, 2) abseil-cpp=$$member(PB_EXPECTED_AB, 2)"
+            PB_EXPECTED = "protobuf-src=$$member(PB_EXPECTED_PB, 2) abseil-cpp=$$member(PB_EXPECTED_AB, 2) pic=1"
             PB_STAMP = $$cat($$PB_3RDPARTY/install/.vendored-stamp)
             !equals(PB_STAMP, $$PB_EXPECTED): PB_STAMP_OK = 0
         }

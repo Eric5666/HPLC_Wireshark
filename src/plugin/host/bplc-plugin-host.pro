@@ -11,8 +11,8 @@ TEMPLATE = app
 DEFINES += QT_DEPRECATED_WARNINGS
 
 # 共享:插件 API + IPC 序列化
-INCLUDEPATH += ../plugin_api ../ipc
-DEPENDPATH  += ../plugin_api ../ipc
+INCLUDEPATH += ../plugin_api ../common ../ipc
+DEPENDPATH  += ../plugin_api ../common ../ipc
 
 # 主程序公共结构头文件(bplcframe.h / iprotocolparser.h)
 INCLUDEPATH += ../../common ../../protocol ../../protocol/common
@@ -35,7 +35,9 @@ HEADERS += \
     ../plugin_api/idissectresetplugin.h \
     ../plugin_api/ipluginbus.h \
     ../plugin_api/igraphicsplugin.h \
-    ../plugin_api/plugin_manifest.h \
+    ../common/plugin_manifest.h \
+    ../common/plugin_env.h \
+    ../common/graphics_event.h \
     ../ipc/plugin_ipc.h \
     ../ipc/plugin_wire.pb.h \
     ../ipc/plugin_feed.h \

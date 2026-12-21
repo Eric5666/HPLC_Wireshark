@@ -8,7 +8,7 @@ TEMPLATE = app
 
 REPO = $$PWD/../../..
 INCLUDEPATH += $$REPO/src/plugin $$REPO/src/common $$REPO/src/protocol \
-               $$REPO/src/plugin/plugin_api $$REPO/src/plugin/host $$REPO/src/plugin/ipc
+               $$REPO/src/plugin/plugin_api $$REPO/src/plugin/common $$REPO/src/plugin/host $$REPO/src/plugin/ipc
 # A-1: js/lua_backend.cpp 现含 plugin_ipc.h(须找 plugin_wire.pb.h 与 protobuf 头)。
 include($$REPO/3rdparty/protobuf/protobuf.pri)
 
@@ -16,6 +16,8 @@ SOURCES += entry_containment_probe.cpp \
     $$REPO/src/plugin/host/lua_backend.cpp \
     $$REPO/src/plugin/host/js_backend.cpp \
     $$REPO/src/plugin/host/native_backend.cpp \
+    $$REPO/src/plugin/ipc/plugin_proto_convert.cpp \
+    $$REPO/src/plugin/ipc/plugin_wire.pb.cc \
     $$REPO/src/plugin/host/plugin_backend.cpp \
     $$REPO/src/plugin/host/script_painter.cpp
 

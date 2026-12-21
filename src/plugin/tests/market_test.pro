@@ -5,7 +5,7 @@ CONFIG -= app_bundle
 TARGET = market_test
 TEMPLATE = app
 
-INCLUDEPATH += $$PWD/../market $$PWD/../plugin_api $$PWD/../../app $$PWD/../../common $$PWD/../../../3rdparty/miniz
+INCLUDEPATH += $$PWD/../market $$PWD/../plugin_api $$PWD/../common $$PWD/../../app $$PWD/../../common $$PWD/../../../3rdparty/miniz
 
 SOURCES += market_test.cpp \
     ../market/plugin_market.cpp \
