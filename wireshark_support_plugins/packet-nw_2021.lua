@@ -469,7 +469,7 @@ f.fc_fccs_ok = ProtoField.bool ("nw_2021.fc.fccs_ok", TA("FCCS 校验通过", "F
 
 -- 信标帧可变区域 (字节1-12, 载波/无线同坐标至源TEI)
 f.beacon_bts = ProtoField.uint32 ("nw_2021.beacon.bts", TA("信标时间戳(BTS,原始NTB)", "Beacon Timestamp (BTS, raw NTB)"), base.DEC)
-f.beacon_bts_sec = ProtoField.double ("nw_2021.beacon.bts_sec", TA("信标时间戳(秒)", "Beacon Timestamp (seconds)"), base.DEC)
+f.beacon_bts_sec = ProtoField.double ("nw_2021.beacon.bts_sec", TA("信标时间戳", "Beacon Timestamp"), base.DEC)
 f.beacon_bpc = ProtoField.uint32 ("nw_2021.beacon.bpc", TA("信标周期计数(BPC)", "Beacon Period Count (BPC)"), base.DEC)
 f.beacon_src_tei = ProtoField.uint16 ("nw_2021.beacon.src_tei", TA("源TEI", "Source TEI"), base.DEC)
 f.beacon_tmi = ProtoField.uint8 ("nw_2021.beacon.tmi", TA("载波映射表索引(TMI)", "Tone Map Index (TMI)"), base.DEC, nil, 0xF0)
@@ -526,7 +526,7 @@ f.coord_rsv0 = ProtoField.uint8 ("nw_2021.coord.rsv0", TA("保留", "Reserved"),
 
 -- SOF 物理块 (南网: PB头4B + 块体(PBSize-8) + 保留1B + CRC24 3B)
 f.pb_hdr = ProtoField.bytes ("nw_2021.pb.hdr", TA("物理块头(PB头)", "PB Header"), base.NONE)
-f.pb_size = ProtoField.uint16 ("nw_2021.pb.size", TA("物理块大小(字节)", "PB Size (bytes)"), base.DEC)
+f.pb_size = ProtoField.uint16 ("nw_2021.pb.size", TA("物理块大小", "PB Size"), base.DEC)
 f.pb_body = ProtoField.bytes ("nw_2021.pb.body", TA("物理块体(PB Body)", "PB Body"), base.NONE)
 f.pb_rsv = ProtoField.uint8 ("nw_2021.pb.rsv", TA("保留", "Reserved"), base.HEX)
 f.pb_pbcs = ProtoField.uint24 ("nw_2021.pb.pbcs", TA("物理块检查序列(PBCS,CRC24)", "PB Check Sequence (PBCS, CRC24)"), base.HEX)
@@ -561,7 +561,7 @@ f.ent_role = ProtoField.uint8 ("nw_2021.beacon.cap.role", TA("角色", "Role"), 
 f.ent_beacon_usage = ProtoField.uint8 ("nw_2021.beacon.cap.beacon_usage", TA("信标使用标志", "Beacon Usage Flag"), base.DEC, {[0]=T("不使用信标评估信道","Not used for estimation"),[1]=T("使用信标评估信道","Used for estimation")})
 f.ent_sta_mac = ProtoField.ether ("nw_2021.beacon.cap.sta_mac", TA("发送信标站点MAC", "Beacon TX STA MAC"), base.NONE)
 f.ent_pco_tei = ProtoField.uint16 ("nw_2021.beacon.cap.pco_tei", TA("代理站点TEI", "Proxy TEI"), base.DEC)
-f.ent_path_rate = ProtoField.uint32 ("nw_2021.beacon.cap.path_rate", TA("路径最低通信成功率(%)", "Path Min Comm Rate (%)"), base.DEC)
+f.ent_path_rate = ProtoField.uint32 ("nw_2021.beacon.cap.path_rate", TA("路径最低通信成功率", "Path Min Comm Rate"), base.DEC)
 f.ent_cap_rsv = ProtoField.bytes ("nw_2021.beacon.cap.rsv", TA("保留", "Reserved"), base.NONE)
 
 -- 时隙分配条目 (0x02, 固定头 24B + 可变长区)
@@ -589,28 +589,28 @@ f.ent_bcsma_len = ProtoField.uint24 ("nw_2021.beacon.bcsma.len", TA("绑定CSMA�
 f.ent_bcsma_phase = ProtoField.uint8 ("nw_2021.beacon.bcsma.phase", TA("绑定CSMA时隙相线", "Binding CSMA Slot Line"), base.DEC, phase_all_vals)
 
 -- 路由参数条目 (0x06, 内容 32B)
-f.ent_route_period = ProtoField.uint16 ("nw_2021.beacon.rp.route_period", TA("路由周期(秒)", "Route Period (s)"), base.DEC)
+f.ent_route_period = ProtoField.uint16 ("nw_2021.beacon.rp.route_period", TA("路由周期", "Route Period"), base.DEC)
 f.ent_rp_rsv0 = ProtoField.uint16 ("nw_2021.beacon.rp.rsv0", TA("保留", "Reserved"), base.HEX)
-f.ent_route_remain = ProtoField.uint16 ("nw_2021.beacon.rp.route_remain", TA("路由评估剩余时间(秒)", "Route Estimate Remaining (s)"), base.DEC)
+f.ent_route_remain = ProtoField.uint16 ("nw_2021.beacon.rp.route_remain", TA("路由评估剩余时间", "Route Estimate Remaining"), base.DEC)
 f.ent_rp_rsv1 = ProtoField.bytes ("nw_2021.beacon.rp.rsv1", TA("保留", "Reserved"), base.NONE)
 f.ent_rp_cco_mac = ProtoField.ether ("nw_2021.beacon.rp.cco_mac", TA("CCO MAC地址", "CCO MAC Address"))
 
 -- 频段变更条目 (0x07, 内容 5B)
 f.ent_target_band = ProtoField.uint8 ("nw_2021.beacon.bc.target_band", TA("目标频段", "Target Band"), base.DEC, band_vals)
-f.ent_band_remain = ProtoField.uint32 ("nw_2021.beacon.bc.band_remain", TA("频段切换剩余时间(ms)", "Band Switch Remaining (ms)"), base.DEC)
+f.ent_band_remain = ProtoField.uint32 ("nw_2021.beacon.bc.band_remain", TA("频段切换剩余时间", "Band Switch Remaining"), base.DEC)
 
 -- 万年历同步条目 (0x0B, 内容 8B)
 f.ent_cal_time = ProtoField.uint32 ("nw_2021.beacon.cal.time", TA("CCO万年历(秒,自2000-01-01)", "CCO Calendar (s, since 2000-01-01)"), base.DEC)
 f.ent_cal_ntb = ProtoField.uint32 ("nw_2021.beacon.cal.ntb", TA("CCO万年历NTB(40ns/tick)", "CCO Calendar NTB (40ns/tick)"), base.DEC)
 
 -- 无线路由参数条目 (0x0C, 表152, 内容 2B)
-f.ent_rfp_period = ProtoField.uint8 ("nw_2021.beacon.rfp.period", TA("无线发现列表周期(秒)", "RF Discover Period (s)"), base.DEC)
+f.ent_rfp_period = ProtoField.uint8 ("nw_2021.beacon.rfp.period", TA("无线发现列表周期", "RF Discover Period"), base.DEC)
 f.ent_rfp_aging = ProtoField.uint8 ("nw_2021.beacon.rfp.aging", TA("无线接收率老化周期个数", "RF Aging Cycles"), base.DEC)
 -- 无线信道变更条目 (0x0D, 表153, 内容 6B)
 f.ent_rfc_channel = ProtoField.uint8 ("nw_2021.beacon.rfc.channel", TA("目标信道编号", "Target Channel"), base.DEC)
 f.ent_rfc_option = ProtoField.uint8 ("nw_2021.beacon.rfc.option", TA("目标信道option", "Target Option"), base.DEC, nil, 0x03)
 f.ent_rfc_rsv = ProtoField.uint8 ("nw_2021.beacon.rfc.rsv", TA("保留", "Reserved"), base.HEX, nil, 0xFC)
-f.ent_rfc_remain = ProtoField.uint32 ("nw_2021.beacon.rfc.remain", TA("信道切换剩余时间(毫秒)", "Switch Remain Time (ms)"), base.DEC)
+f.ent_rfc_remain = ProtoField.uint32 ("nw_2021.beacon.rfc.remain", TA("信道切换剩余时间", "Switch Remain Time"), base.DEC)
 -- 精简信标站点信息及时隙条目 (0x0E, 表155, 内容 17B)
 f.ent_lite_tei = ProtoField.uint16 ("nw_2021.beacon.lite.tei", TA("发送信标站点TEI", "Beacon STA TEI"), base.DEC)
 f.ent_lite_pcotei = ProtoField.uint16 ("nw_2021.beacon.lite.pcotei", TA("代理站点TEI", "Proxy TEI"), base.DEC)
@@ -621,7 +621,7 @@ f.ent_lite_hop = ProtoField.uint8 ("nw_2021.beacon.lite.hop", TA("链路RF跳数
 f.ent_lite_band = ProtoField.uint8 ("nw_2021.beacon.lite.band", TA("载波频段", "Carrier Band"), base.DEC, lite_band_vals, 0x30)
 f.ent_lite_rsv = ProtoField.uint8 ("nw_2021.beacon.lite.rsv", TA("保留", "Reserved"), base.HEX, nil, 0xC0)
 f.ent_lite_slot_ntb = ProtoField.uint32 ("nw_2021.beacon.lite.slot_ntb", TA("CSMA时隙开始时间(NTB)", "CSMA Slot Start (NTB)"), base.HEX)
-f.ent_lite_slot_len = ProtoField.uint16 ("nw_2021.beacon.lite.slot_len", TA("CSMA时隙长度(毫秒)", "CSMA Slot Length (ms)"), base.DEC)
+f.ent_lite_slot_len = ProtoField.uint16 ("nw_2021.beacon.lite.slot_len", TA("CSMA时隙长度", "CSMA Slot Length"), base.DEC)
 
 -- 精简信标载荷专用头 (表154, 12B, 仅无线;ReduceBeaconFlag=1)
 f.lite_reduce = ProtoField.bool ("nw_2021.beacon.lite.reduce", TA("精简信标标志", "Reduce Beacon Flag"), 8, nil, 0x10)
@@ -664,10 +664,10 @@ f.rf_attr_proxy = ProtoField.uint16 ("nw_2021.rf.attr.proxy", TA("代理 TEI", "
 f.rf_attr_role = ProtoField.uint8 ("nw_2021.rf.attr.role", TA("角色", "Role"), base.DEC, role_vals, 0xF0)
 f.rf_attr_level = ProtoField.uint8 ("nw_2021.rf.attr.level", TA("层级", "Level"), base.DEC, nil, 0x0F)
 f.rf_attr_hop = ProtoField.uint8 ("nw_2021.rf.attr.hop", TA("链路 RF 跳数", "RF Link Hop"), base.DEC, nil, 0xF0)
-f.rf_attr_up = ProtoField.uint8 ("nw_2021.rf.attr.up", TA("代理上行接收率(%)", "Proxy Up Rate (%)"), base.DEC)
-f.rf_attr_down = ProtoField.uint8 ("nw_2021.rf.attr.down", TA("代理下行接收率(%)", "Proxy Down Rate (%)"), base.DEC)
-f.rf_attr_min = ProtoField.uint8 ("nw_2021.rf.attr.min", TA("链路最小接收率(%)", "Min Link Rate (%)"), base.DEC)
-f.rf_attr_period = ProtoField.uint8 ("nw_2021.rf.attr.period", TA("无线发现列表周期(s)", "RF Discover Period (s)"), base.DEC)
+f.rf_attr_up = ProtoField.uint8 ("nw_2021.rf.attr.up", TA("代理上行接收率", "Proxy Up Rate"), base.DEC)
+f.rf_attr_down = ProtoField.uint8 ("nw_2021.rf.attr.down", TA("代理下行接收率", "Proxy Down Rate"), base.DEC)
+f.rf_attr_min = ProtoField.uint8 ("nw_2021.rf.attr.min", TA("链路最小接收率", "Min Link Rate"), base.DEC)
+f.rf_attr_period = ProtoField.uint8 ("nw_2021.rf.attr.period", TA("无线发现列表周期", "RF Discover Period"), base.DEC)
 f.rf_attr_aging = ProtoField.uint8 ("nw_2021.rf.attr.aging", TA("接收率老化周期个数", "Rate Aging Cycles"), base.DEC)
 -- 站点路由信息(表218): 每条 2B = 下一跳TEI(12b) + 路由类型(4b)
 f.rf_route_next_tei = ProtoField.uint16 ("nw_2021.rf.route.next_tei", TA("下一跳站点TEI", "Next Hop STA TEI"), base.DEC)
@@ -675,7 +675,7 @@ f.rf_route_type = ProtoField.uint8 ("nw_2021.rf.route.type", TA("路由类型", 
 -- 邻居信道信息(表219/220 非位图版, 表226/227 位图版)
 f.rf_ch_combo = ProtoField.uint8 ("nw_2021.rf.ch.combo", TA("组合类型", "Combination Type"), base.DEC, nil, 0x0F)
 f.rf_ch_rsv = ProtoField.uint8 ("nw_2021.rf.ch.rsv", TA("保留", "Reserved"), base.HEX, nil, 0xF0)
-f.rf_ch_rcv = ProtoField.uint8 ("nw_2021.rf.ch.rcv", TA("接收率(%)", "Receive Rate (%)"), base.DEC)
+f.rf_ch_rcv = ProtoField.uint8 ("nw_2021.rf.ch.rcv", TA("接收率", "Receive Rate"), base.DEC)
 f.rf_ch_snr = ProtoField.uint8 ("nw_2021.rf.ch.snr", TA("信噪比", "SNR"), base.DEC)
 f.rf_ch_rssi = ProtoField.uint8 ("nw_2021.rf.ch.rssi", TA("信号强度", "Signal Strength"), base.DEC)
 f.rf_ch_start_tei = ProtoField.uint16 ("nw_2021.rf.ch.start_tei", TA("起始TEI", "Start TEI"), base.DEC)
@@ -746,7 +746,7 @@ f.ac_last_pkg = ProtoField.uint8 ("nw_2021.assoc_cnf.last_pkg", TA("最后一个
 f.ac_link_type = ProtoField.bool ("nw_2021.assoc_cnf.link_type", TA("链路类型(1=无线)", "Link Type (1=RF)"), 8, nil, 0x01)
 f.ac_carrier = ProtoField.uint8 ("nw_2021.assoc_cnf.carrier", TA("载波频段", "Carrier Band"), base.DEC, band_vals, 0x06)
 f.ac_assoc_rand = ProtoField.uint32 ("nw_2021.assoc_cnf.assoc_rand", TA("站点关联随机数", "Association Random Number"), base.DEC)
-f.ac_reassoc_time = ProtoField.uint32 ("nw_2021.assoc_cnf.reassoc_time", TA("重新关联时间(ms)", "Re-association Time (ms)"), base.DEC)
+f.ac_reassoc_time = ProtoField.uint32 ("nw_2021.assoc_cnf.reassoc_time", TA("重新关联时间", "Re-association Time"), base.DEC)
 f.ac_e2e_seq = ProtoField.uint32 ("nw_2021.assoc_cnf.e2e_seq", TA("端到端序列号", "End-to-End Sequence Number"), base.DEC)
 f.ac_path_seq = ProtoField.uint32 ("nw_2021.assoc_cnf.path_seq", TA("路径序号", "Path Sequence Number"), base.DEC)
 f.ac_net_sn = ProtoField.uint8 ("nw_2021.assoc_cnf.net_sn", TA("组网序列号", "Networking Sequence Number"), base.DEC)
@@ -793,7 +793,7 @@ f.ai_pkg_idx = ProtoField.uint8 ("nw_2021.assoc_ind.pkg_idx", TA("分包序号",
 f.ai_last_pkg = ProtoField.uint8 ("nw_2021.assoc_ind.last_pkg", TA("最后一个分包标识", "Last Packet Flag"), base.DEC, last_pkt_vals)
 f.ai_assoc_rand = ProtoField.uint32 ("nw_2021.assoc_ind.assoc_rand", TA("站点关联随机数", "Association Random Number"), base.DEC)
 f.ai_net_sn = ProtoField.uint8 ("nw_2021.assoc_ind.net_sn", TA("组网序列号", "Networking Sequence Number"), base.DEC)
-f.ai_reassoc_time = ProtoField.uint32 ("nw_2021.assoc_ind.reassoc_time", TA("重新关联时间(ms)", "Re-association Time (ms)"), base.DEC)
+f.ai_reassoc_time = ProtoField.uint32 ("nw_2021.assoc_ind.reassoc_time", TA("重新关联时间", "Re-association Time"), base.DEC)
 f.ai_e2e_seq = ProtoField.uint32 ("nw_2021.assoc_ind.e2e_seq", TA("端到端序列号", "End-to-End Sequence Number"), base.DEC)
 
 -- 代理变更确认 MMeChangeProxyCnf (0x0037)
@@ -854,17 +854,17 @@ f.dl_mac = ProtoField.ether ("nw_2021.dl.mac", TA("MAC地址", "MAC Address"))
 f.dl_proxy_tei = ProtoField.uint16 ("nw_2021.dl.proxy_tei", TA("代理TEI", "Proxy TEI"), base.DEC)
 f.dl_rsv = ProtoField.bytes ("nw_2021.dl.rsv", TA("保留", "Reserved"), base.NONE)
 f.dl_rate_finish = ProtoField.uint8 ("nw_2021.dl.rate_finish", TA("通信成功率计算完成标志", "Comm Rate Calc Finish"), base.DEC, rate_calc_vals, 0x80)
-f.dl_proxy_rate = ProtoField.uint32 ("nw_2021.dl.proxy_rate", TA("代理站点通信成功率(%)", "Proxy Comm Rate (%)"), base.DEC)
-f.dl_proxy_dl_rate = ProtoField.uint32 ("nw_2021.dl.proxy_dl_rate", TA("代理站点下行通信成功率(%)", "Proxy Downlink Comm Rate (%)"), base.DEC)
+f.dl_proxy_rate = ProtoField.uint32 ("nw_2021.dl.proxy_rate", TA("代理站点通信成功率", "Proxy Comm Rate"), base.DEC)
+f.dl_proxy_dl_rate = ProtoField.uint32 ("nw_2021.dl.proxy_dl_rate", TA("代理站点下行通信成功率", "Proxy Downlink Comm Rate"), base.DEC)
 f.dl_sta_cnt = ProtoField.uint16 ("nw_2021.dl.sta_cnt", TA("发现站点数", "Discovered STA Count"), base.DEC)
 f.dl_send_cnt = ProtoField.uint16 ("nw_2021.dl.send_cnt", TA("发送发现列表报文个数", "Discovery List TX Count"), base.DEC)
 f.dl_up_route_cnt = ProtoField.uint16 ("nw_2021.dl.up_route_cnt", TA("上行路由条目数", "Uplink Route Entry Count"), base.DEC)
 f.dl_up_route_size = ProtoField.uint8 ("nw_2021.dl.up_route_size", TA("上行路由条目大小(bit)", "Uplink Route Entry Size (bit)"), base.DEC)
-f.dl_route_remain = ProtoField.uint16 ("nw_2021.dl.route_remain", TA("路由周期到期剩余时间(秒)", "Route Period Remaining (s)"), base.DEC)
+f.dl_route_remain = ProtoField.uint16 ("nw_2021.dl.route_remain", TA("路由周期到期剩余时间", "Route Period Remaining"), base.DEC)
 f.dl_phase0 = ProtoField.uint8 ("nw_2021.dl.phase0", TA("相线0(高可信)", "Line 0 (high confidence)"), base.DEC, phase_unk_vals, 0x30)
 f.dl_phase1 = ProtoField.uint8 ("nw_2021.dl.phase1", TA("相线1(中可信)", "Line 1 (medium confidence)"), base.DEC, phase_unk_vals, 0x0C)
 f.dl_phase2 = ProtoField.uint8 ("nw_2021.dl.phase2", TA("相线2(低可信)", "Line 2 (low confidence)"), base.DEC, phase_unk_vals, 0x03)
-f.dl_min_rate = ProtoField.uint8 ("nw_2021.dl.min_rate", TA("最小通信成功率(%)", "Min Comm Rate (%)"), base.DEC)
+f.dl_min_rate = ProtoField.uint8 ("nw_2021.dl.min_rate", TA("最小通信成功率", "Min Comm Rate"), base.DEC)
 f.dl_next_hop_tei = ProtoField.uint16 ("nw_2021.dl.next_hop_tei", TA("下一跳站点TEI", "Next Hop STA TEI"), base.DEC)
 f.dl_route_type = ProtoField.uint8 ("nw_2021.dl.route_type", TA("路由类型", "Route Type"), base.DEC, route_type_vals)
 f.dl_disc_bmp = ProtoField.bytes ("nw_2021.dl.disc_bmp", TA("发现站点列表位图(128B)", "Discovery STA List Bitmap (128B)"), base.NONE)
@@ -874,7 +874,7 @@ f.dl_rcv_item = ProtoField.string ("nw_2021.dl.rcv_item", TA("接收发现列表
 -- 延迟离线指示 MMeDelayLeaveInd (0x005D)
 f.dl2_reason = ProtoField.uint16 ("nw_2021.delay_leave.reason", TA("原因", "Reason"), base.DEC, delay_leave_reason_vals)
 f.dl2_sta_cnt = ProtoField.uint16 ("nw_2021.delay_leave.sta_cnt", TA("站点总数", "STA Count"), base.DEC)
-f.dl2_delay = ProtoField.uint16 ("nw_2021.delay_leave.delay", TA("延迟时间(秒)", "Delay Time (s)"), base.DEC)
+f.dl2_delay = ProtoField.uint16 ("nw_2021.delay_leave.delay", TA("延迟时间", "Delay Time"), base.DEC)
 f.dl2_rsv = ProtoField.bytes ("nw_2021.delay_leave.rsv", TA("保留", "Reserved"), base.NONE)
 f.dl2_sta_mac = ProtoField.ether ("nw_2021.delay_leave.sta_mac", TA("站点MAC地址", "STA MAC Address"))
 
@@ -882,8 +882,8 @@ f.dl2_sta_mac = ProtoField.ether ("nw_2021.delay_leave.sta_mac", TA("站点MAC�
 f.sr_proxy_tei = ProtoField.uint16 ("nw_2021.sr.proxy_tei", TA("代理站点TEI", "Proxy STA TEI"), base.DEC)
 f.sr_sta_cnt = ProtoField.uint16 ("nw_2021.sr.sta_cnt", TA("站点总数", "STA Count"), base.DEC)
 f.sr_sta_tei = ProtoField.uint16 ("nw_2021.sr.sta_tei", TA("站点TEI", "STA TEI"), base.DEC)
-f.sr_down_rate = ProtoField.uint8 ("nw_2021.sr.down_rate", TA("下行通信成功率(%)", "Downlink Comm Rate (%)"), base.DEC)
-f.sr_up_rate = ProtoField.uint8 ("nw_2021.sr.up_rate", TA("上行通信成功率(%)", "Uplink Comm Rate (%)"), base.DEC)
+f.sr_down_rate = ProtoField.uint8 ("nw_2021.sr.down_rate", TA("下行通信成功率", "Downlink Comm Rate"), base.DEC)
+f.sr_up_rate = ProtoField.uint8 ("nw_2021.sr.up_rate", TA("上行通信成功率", "Uplink Comm Rate"), base.DEC)
 
 -- 过零NTB采集指示 MMeZeroCrossNTBCollectInd (0x0062)
 f.zc_quantity = ProtoField.uint8 ("nw_2021.zc.quantity", TA("采集数量", "Collection Count"), base.DEC)
@@ -927,7 +927,7 @@ f.app_business_id = ProtoField.uint8 ("nw_2021.app.business_id", TA("业务标�
 f.app_bid_desc = ProtoField.string ("nw_2021.app.bid_desc", TA("业务标识释义 [8b]", "Business ID Description [8b]"))
 f.app_version = ProtoField.uint8 ("nw_2021.app.version", TA("应用版本号 [8b]", "Application Version [8b]"), base.DEC)
 f.app_packet_sn = ProtoField.uint16 ("nw_2021.app.packet_sn", TA("帧序号 [16b]", "Packet SN [16b]"), base.DEC)
-f.app_packet_len = ProtoField.uint16 ("nw_2021.app.packet_len", TA("帧长 [16b] (字节)", "Packet Length [16b] (bytes)"), base.DEC)
+f.app_packet_len = ProtoField.uint16 ("nw_2021.app.packet_len", TA("帧长 [16b]", "Packet Length [16b]"), base.DEC)
 f.app_payload = ProtoField.bytes ("nw_2021.app.payload", TA("应用层载荷(APP Data)", "Application Payload (APP Data)"), base.NONE)
 
 -- 应用层业务数据单元(透传家族,SPLC 第5部分 表12-16/22-26/90/91)+ 内嵌 645/698 帧校验
@@ -1305,7 +1305,7 @@ local function dissect_beacon_vf(tvb, tree, is_rf)
     local bts_raw = tvb(1, 4):le_uint()
     tree:add(f.beacon_bts, tvb(1, 4), bts_raw)
     -- NTB: 25MHz时钟, 40ns/tick, 换算秒 = NTB / 25e6
-    tree:add(f.beacon_bts_sec, tvb(1, 4), bts_raw / 25000000.0)
+    tree:add(f.beacon_bts_sec, tvb(1, 4), bts_raw / 25000000.0):append_text(" s")
     add_le(tree, f.beacon_bpc, tvb, 5, 4)
     add_tei12(tree, f.beacon_src_tei, tvb, 9)
     if is_rf then
@@ -1424,7 +1424,7 @@ local function dissect_entry_sta_cap(tvb, tree, off)
     -- 记录 TEI ↔ MAC 映射
     record_tei_mac(tei, mac_to_str(tvb, off + 4))
     add_tei12(tree, f.ent_pco_tei, tvb, off + 10)
-    add_le(tree, f.ent_path_rate, tvb, off + 12, 4)
+    add_le(tree, f.ent_path_rate, tvb, off + 12, 4):append_text(" %")
     tree:add(f.ent_cap_rsv, tvb(off + 16, 4))
 end
 
@@ -1474,9 +1474,9 @@ end
 
 -- 路由参数条目 (0x06, 内容 32B)
 local function dissect_entry_route_param(tvb, tree, off)
-    add_le(tree, f.ent_route_period, tvb, off, 2)
+    add_le(tree, f.ent_route_period, tvb, off, 2):append_text(" s")
     add_le(tree, f.ent_rp_rsv0, tvb, off + 2, 2)
-    add_le(tree, f.ent_route_remain, tvb, off + 4, 2)
+    add_le(tree, f.ent_route_remain, tvb, off + 4, 2):append_text(" s")
     tree:add(f.ent_rp_rsv1, tvb(off + 6, 20))
     tree:add(f.ent_rp_cco_mac, tvb(off + 26, 6))
 end
@@ -1484,7 +1484,7 @@ end
 -- 频段变更条目 (0x07, 内容 5B)
 local function dissect_entry_band_change(tvb, tree, off)
     tree:add(f.ent_target_band, tvb(off, 1))
-    add_le(tree, f.ent_band_remain, tvb, off + 1, 4)
+    add_le(tree, f.ent_band_remain, tvb, off + 1, 4):append_text(" ms")
 end
 
 -- 万年历同步条目 (0x0B, 内容 8B)
@@ -1495,7 +1495,7 @@ end
 
 -- 无线路由参数条目 (0x0C, 表152, 内容 2B;表152 头列 0x09 为旧编号残留)
 local function dissect_entry_rf_route_param(tvb, tree, off)
-    add_le(tree, f.ent_rfp_period, tvb, off, 1)
+    add_le(tree, f.ent_rfp_period, tvb, off, 1):append_text(" s")
     add_le(tree, f.ent_rfp_aging, tvb, off + 1, 1)
 end
 
@@ -1504,7 +1504,7 @@ local function dissect_entry_rf_channel_change(tvb, tree, off)
     add_le(tree, f.ent_rfc_channel, tvb, off, 1)
     tree:add(f.ent_rfc_option, tvb(off + 1, 1))
     tree:add(f.ent_rfc_rsv, tvb(off + 1, 1))
-    add_le(tree, f.ent_rfc_remain, tvb, off + 2, 4)
+    add_le(tree, f.ent_rfc_remain, tvb, off + 2, 4):append_text(" ms")
 end
 
 -- 精简信标站点信息及时隙条目 (0x0E, 表155, 内容 17B)
@@ -1519,7 +1519,7 @@ local function dissect_entry_lite_sta_slot(tvb, tree, off)
     tree:add(f.ent_lite_band, tvb(off + 8, 1))
     tree:add(f.ent_lite_rsv, tvb(off + 8, 1))
     add_le(tree, f.ent_lite_slot_ntb, tvb, off + 9, 4)
-    add_le(tree, f.ent_lite_slot_len, tvb, off + 13, 2)
+    add_le(tree, f.ent_lite_slot_len, tvb, off + 13, 2):append_text(" ms")
 end
 
 -- 信标管理信息 (首字节条目数, 随后 头+长度+内容), 返回下一个 offset
@@ -1720,7 +1720,7 @@ local function dissect_mme_assoc_cnf(tvb, tree)
     tree:add(f.ac_link_type, tvb(21, 1))
     tree:add(f.ac_carrier, tvb(21, 1))
     add_le(tree, f.ac_assoc_rand, tvb, 22, 4)
-    add_le(tree, f.ac_reassoc_time, tvb, 26, 4)
+    add_le(tree, f.ac_reassoc_time, tvb, 26, 4):append_text(" ms")
     add_le(tree, f.ac_e2e_seq, tvb, 30, 4)
     add_le(tree, f.ac_path_seq, tvb, 34, 4)
     tree:add(f.ac_net_sn, tvb(38, 1))
@@ -1772,7 +1772,7 @@ local function dissect_mme_assoc_ind(tvb, tree)
     add_le(tree, f.ai_assoc_rand, tvb, 30, 4)
     tree:add(f.ai_net_sn, tvb(51, 1))
     tree:add(f.ai_rsv, tvb(52, 2))
-    add_le(tree, f.ai_reassoc_time, tvb, 54, 4)
+    add_le(tree, f.ai_reassoc_time, tvb, 54, 4):append_text(" ms")
     add_le(tree, f.ai_e2e_seq, tvb, 58, 4)
     tree:add(f.ai_rsv, tvb(62, 8))
     -- 记录 TEI ↔ MAC 映射
@@ -1874,8 +1874,8 @@ local function dissect_mme_disc_list(tvb, tree)
     add_le(tree, f.dl_proxy_tei, tvb, 16, 2)
     tree:add(f.dl_rsv, tvb(18, 3))
     tree:add(f.dl_rate_finish, tvb(21, 1))
-    add_le(tree, f.dl_proxy_rate, tvb, 22, 4)
-    add_le(tree, f.dl_proxy_dl_rate, tvb, 26, 4)
+    add_le(tree, f.dl_proxy_rate, tvb, 22, 4):append_text(" %")
+    add_le(tree, f.dl_proxy_dl_rate, tvb, 26, 4):append_text(" %")
     local node_num = read_bits(tvb, 240, 16)
     add_le(tree, f.dl_sta_cnt, tvb, 30, 2)
     add_le(tree, f.dl_send_cnt, tvb, 32, 2)
@@ -1883,11 +1883,11 @@ local function dissect_mme_disc_list(tvb, tree)
     add_le(tree, f.dl_up_route_cnt, tvb, 34, 2)
     tree:add(f.dl_up_route_size, tvb(36, 1))
     tree:add(f.dl_rsv, tvb(37, 2))
-    add_le(tree, f.dl_route_remain, tvb, 39, 2)
+    add_le(tree, f.dl_route_remain, tvb, 39, 2):append_text(" s")
     tree:add(f.dl_phase0, tvb(41, 1))
     tree:add(f.dl_phase1, tvb(41, 1))
     tree:add(f.dl_phase2, tvb(41, 1))
-    tree:add(f.dl_min_rate, tvb(42, 1))
+    tree:add(f.dl_min_rate, tvb(42, 1)):append_text(" %")
     tree:add(f.dl_rsv, tvb(43, 5))
     -- 记录 TEI ↔ MAC 映射 (发送发现列表报文的站点)
     record_tei_mac(read_bits(tvb, 6 * 8, 16), mac_to_str(tvb, 10))
@@ -1929,7 +1929,7 @@ local function dissect_mme_delay_leave(tvb, tree)
     add_le(tree, f.dl2_reason, tvb, 6, 2)
     local sta_cnt = read_bits(tvb, 64, 16)
     add_le(tree, f.dl2_sta_cnt, tvb, 8, 2)
-    add_le(tree, f.dl2_delay, tvb, 10, 2)
+    add_le(tree, f.dl2_delay, tvb, 10, 2):append_text(" s")
     tree:add(f.dl2_rsv, tvb(12, 10))
     -- 离线站点 MAC (@22): 每条 6 字节
     for i = 0, sta_cnt - 1 do
@@ -1949,8 +1949,8 @@ local function dissect_mme_succ_rate(tvb, tree)
         local p = 10 + i * 4
         if p + 4 > tvb:len() then break end
         add_le(tree, f.sr_sta_tei, tvb, p, 2)
-        tree:add(f.sr_down_rate, tvb(p + 2, 1))
-        tree:add(f.sr_up_rate, tvb(p + 3, 1))
+        tree:add(f.sr_down_rate, tvb(p + 2, 1)):append_text(" %")
+        tree:add(f.sr_up_rate, tvb(p + 3, 1)):append_text(" %")
     end
 end
 
@@ -2156,6 +2156,7 @@ local function dissect_app(tvb, tree, pinfo)
     -- 帧长(表2/6.3.5: 业务报文域 L0 + 业务扩展域 L1 总字节数)及其后各层校验见 hplc_nw_app.lua
     local problems = {}
     local len_item = add_le(tree, f.app_packet_len, tvb, 10, 2)
+    len_item:append_text(" B")
     -- 应用层载荷 (业务报文头之后, 含业务扩展域)
     if tvb:len() > 12 then
         -- 应用层载荷原文带字节数(C++「APP Data [NB]」同口径):按物理块分段,
@@ -2225,7 +2226,7 @@ local function render_ch_entry(tree, tvb, bitpos, snr_bits, rssi_bits, rcv_bits,
     local g = tree:add(nw, tvb(b0, math.floor((bi + total + 7) / 8)), label)
     local o = 0
     if rcv_bits > 0 then
-        add_val(g, f.rf_ch_rcv, tvb, b0, 1, read_bits(tvb, bitpos + o, rcv_bits))
+        add_val(g, f.rf_ch_rcv, tvb, b0, 1, read_bits(tvb, bitpos + o, rcv_bits)):append_text(" %")
         o = o + rcv_bits
     end
     if snr_bits > 0 then
@@ -2381,10 +2382,10 @@ local function dissect_mac_frame(tvb, tree, pinfo, snid, sof_src_tei)
                             itree:add(f.rf_attr_role, tvb(pos+7, 1))
                             itree:add(f.rf_attr_level, tvb(pos+8, 1))
                             itree:add(f.rf_attr_hop, tvb(pos+8, 1))
-                            itree:add(f.rf_attr_up, tvb(pos+9, 1))
-                            itree:add(f.rf_attr_down, tvb(pos+10, 1))
-                            itree:add(f.rf_attr_min, tvb(pos+11, 1))
-                            itree:add(f.rf_attr_period, tvb(pos+12, 1))
+                            itree:add(f.rf_attr_up, tvb(pos+9, 1)):append_text(" %")
+                            itree:add(f.rf_attr_down, tvb(pos+10, 1)):append_text(" %")
+                            itree:add(f.rf_attr_min, tvb(pos+11, 1)):append_text(" %")
+                            itree:add(f.rf_attr_period, tvb(pos+12, 1)):append_text(" s")
                             itree:add(f.rf_attr_aging, tvb(pos+13, 1))
                         elseif ie_type == 1 then
                             -- 站点路由信息(表218)
@@ -2800,7 +2801,7 @@ function nw.dissector(tvb, pinfo, tree)
                 if bstart + pbsize > tvb:len() then break end
                 local blk_tree = root:add(nw, tvb(bstart, pbsize),
                     string.format(TA("物理块 %d", "PB %d"), i))
-                blk_tree:add(f.pb_size, tvb(bstart, pbsize), pbsize)
+                blk_tree:add(f.pb_size, tvb(bstart, pbsize), pbsize):append_text(" B")
                 blk_tree:add(f.pb_hdr, tvb(bstart, 4))
                 blk_tree:add(f.pb_body, tvb(bstart + 4, pbsize - 8))
                 blk_tree:add(f.pb_rsv, tvb(bstart + pbsize - 4, 1))

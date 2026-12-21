@@ -241,7 +241,7 @@ int main(int argc, char** argv) {
         const MsduFieldNode* mt = find_first(m.tree, QStringLiteral("Meter Type"));
         check("t41: 表类型 1-三相表", mt && mt->value == QStringLiteral("1 - 三相表"));
         const MsduFieldNode* cyc = find_first(m.tree, QStringLiteral("Collection Period"));
-        check("t41: 采集周期 15", cyc && cyc->value == QStringLiteral("15"));
+        check("t41: 采集周期 15 min", cyc && cyc->value == QStringLiteral("15 min"));
         QVector<const MsduFieldNode*> items;
         collect(m.tree, QStringLiteral("Data Item ["), items);
         check("t41: 2 数据项", items.size() == 2);
@@ -423,7 +423,7 @@ int main(int argc, char** argv) {
         check("t46: 任务类型 1-主动上报",
               tt && tt->value == QStringLiteral("1 - 主动上报"));
         const MsduFieldNode* cyc = find_first(m.tree, QStringLiteral("Collection Period"));
-        check("t46: 采集周期 20", cyc && cyc->value == QStringLiteral("20"));
+        check("t46: 采集周期 20 ×15s", cyc && cyc->value == QStringLiteral("20 ×15s"));
         QVector<const MsduFieldNode*> items;
         collect(m.tree, QStringLiteral("Data Item ["), items);
         check("t46: 2 数据项", items.size() == 2);
@@ -1403,15 +1403,15 @@ int main(int argc, char** argv) {
                                     && find_exact(m.tree, QStringLiteral("Data Item [0]")) == nullptr);
     }
     {
-        // 0x00E7 设置下行 被动采集:采集周期仍带 [15s]
+        // 0x00E7 设置下行 被动采集:采集周期单位在数值右侧
         QByteArray b(16, 0);
         quint8* p = reinterpret_cast<quint8*>(b.data());
         p[0] = 0x01; set_bits(p, 0, 6, 6, 6);
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E7, b));
         const MsduFieldNode* c = find_first(m.tree, QStringLiteral("Collection Period"));
         check("r8: 被动采集 采集周期保留单位",
-              c && c->name == QStringLiteral("Collection Period [8b] [15s]")
-                && c->value.startsWith(QStringLiteral("0 (")));
+              c && c->name == QStringLiteral("Collection Period [8b]")
+                && c->value.startsWith(QStringLiteral("0 ×15s (")));
     }
     {
         // 0x00E5 聚合帧编号 1 基

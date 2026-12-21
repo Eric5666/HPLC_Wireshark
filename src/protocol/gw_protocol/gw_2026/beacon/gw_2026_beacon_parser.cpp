@@ -643,6 +643,8 @@ MsduInfo GW_2026_BeaconParser::parse_beacon(const QByteArray& payload, bool is_r
                 MsduFieldNode raw;
                 raw.name  = QStringLiteral("Payload");
                 raw.value = QString(it.toHex(' '));
+                raw.rel_start = abs0;
+                raw.rel_len   = item_len;
                 grp.children.append(raw);
                 break;
             }

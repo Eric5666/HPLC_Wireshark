@@ -120,6 +120,22 @@ static QByteArray nw_beacon_payload(int variant) {
     return payload;
 }
 
+// 南网未识别信标条目:厂家自定义头 0x80 + 5B 内容,校验重算后直测字段树范围。
+static QByteArray nw_beacon_unknown_payload() {
+    QByteArray payload = nw_beacon_payload(0);
+    quint8* gb = reinterpret_cast<quint8*>(payload.data()) + 16;
+    gb[7] = 0x80;                                   // 未识别/厂家自定义条目头
+    gb[8] = 7;                                      // len_raw = 内容 5B + 2
+    gb[9] = 0x11; gb[10] = 0x22; gb[11] = 0x33; gb[12] = 0x44; gb[13] = 0x55;
+    put_u32le(gb + 128, crc32_le(gb, 132));         // BPCS 重算
+    gb[132] = 0;
+    gb[133] = gb[134] = gb[135] = 0;
+    const quint32 pb = crc24_lsb(gb, 136);          // PB CRC24 重算
+    gb[133] = quint8(pb & 0xFF); gb[134] = quint8((pb >> 8) & 0xFF);
+    gb[135] = quint8((pb >> 16) & 0xFF);
+    return payload;
+}
+
 // 逐用例断言:期望 state/red/学习口径。want: 0=Ok,1=Fail,2=PB 坏(Ok 但红)。
 static void assert_case(const char* tag, const PacketEntry& e, int want,
                         bool check_learn, bool check_cco) {
@@ -161,6 +177,14 @@ static QString find_value(const QVector<MsduFieldNode>& nodes, const QString& pr
         if (!r.isEmpty()) return r;
     }
     return QString();
+}
+static const MsduFieldNode* find_node_exact(const QVector<MsduFieldNode>& nodes,
+                                            const QString& name) {
+    for (const MsduFieldNode& n : nodes) {
+        if (n.name == name) return &n;
+        if (const MsduFieldNode* r = find_node_exact(n.children, name)) return r;
+    }
+    return nullptr;
 }
 static bool find_name(const QVector<MsduFieldNode>& nodes, const QString& piece) {
     for (const MsduFieldNode& n : nodes) {
@@ -386,6 +410,21 @@ int main(int argc, char** argv) {
             std::snprintf(tag, sizeof tag, "T nw2021 %s: no pairs", vname);
             check(tag, e.beacon.tei_mac_pairs.isEmpty());
         }
+    }
+
+    // NW 未识别信标条目 Content 联动高亮:两侧默认分支均须带内容字节范围。
+    {
+        const QByteArray payload = nw_beacon_unknown_payload();
+        const MsduInfo b26 = NW_2026_BeaconParser::parse_beacon(payload, 136, false);
+        const MsduFieldNode* c26 = find_node_exact(b26.tree, QStringLiteral("Content [5B]"));
+        check("NW2026 unknown item Content range",
+              b26.present && c26 && c26->rel_start == 9 && c26->rel_len == 5
+              && c26->value == QStringLiteral("11 22 33 44 55"));
+        const MsduInfo b21 = NW_2021_BeaconParser::parse_beacon(payload, 136, false);
+        const MsduFieldNode* c21 = find_node_exact(b21.tree, QStringLiteral("Content [5B]"));
+        check("NW2021 unknown item Content range",
+              b21.present && c21 && c21->rel_start == 9 && c21->rel_len == 5
+              && c21->value == QStringLiteral("11 22 33 44 55"));
     }
 
     // H3/H4/H5/H6 条目级 V6 构造测试帧
