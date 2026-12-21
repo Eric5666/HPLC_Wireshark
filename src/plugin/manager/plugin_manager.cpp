@@ -365,7 +365,8 @@ bool is_not_loaded_reason(const QString& reason) {
            reason == QLatin1String(plugin_ipc::kReasonHostExited) ||
            reason == QLatin1String(plugin_ipc::kReasonHostError) ||
            reason == QLatin1String(plugin_ipc::kReasonHeartbeatTimeout) ||
-           reason == QLatin1String(plugin_ipc::kReasonHandshakeFailed);
+           // 握手失败原因带细节后缀("handshake failed: wire_version ...")
+           reason.startsWith(QLatin1String(plugin_ipc::kReasonHandshakeFailed));
 }
 }  // namespace
 
@@ -785,8 +786,6 @@ void PluginManager::handle_message(const QString& plugin_id,
             rt->ready = true;
             m_not_loaded.remove(plugin_id);  // 已重新加载:插件列表徽标随之清除
             emit plugin_status_changed(plugin_id, QString::fromLatin1(plugin_ipc::kStatusReady));
-        } else if (!ok) {
-            disable_plugin(plugin_id, QString::fromLatin1(plugin_ipc::kReasonHandshakeFailed));
         }
         // HelloAck 须在注册之后组装(带注册 id);仍在同一次 handle_message 内
         // 发出,排队到 IPC 线程写出,之后的请求同样排队,FIFO 保证 HelloAck 先发。
@@ -796,8 +795,28 @@ void PluginManager::handle_message(const QString& plugin_id,
         ack.set_registration_id(reg_id.toStdString());
         ack.set_host_wire_version(uint32_t(plugin_ipc::kWireFormatVersion));
         ack.set_host_api_version(uint32_t(plugin_ipc::kApiVersion));
-        post_message(rt, static_cast<quint8>(plugin_ipc::MsgType::HelloAck),
-                     plugin_ipc::serialize_message(ack));
+        if (ok) {
+            post_message(rt, static_cast<quint8>(plugin_ipc::MsgType::HelloAck),
+                         plugin_ipc::serialize_message(ack));
+        } else {
+            // 拒绝:ack 须赶在停用关停之前真正写出(post_message 排队会在
+            // rt 退役后被丢弃),故同步经 IPC 线程发出;状态原因带细节
+            // (双方版本),插件列表可见。
+            const QByteArray ack_payload = plugin_ipc::serialize_message(ack);
+            run_on_ipc_blocking([this, rt, ack_payload]() {
+                if (rt->socket) {
+                    send_message(rt, static_cast<quint8>(plugin_ipc::MsgType::HelloAck),
+                                 ack_payload);
+                    rt->socket->flush();
+                    // 等字节真正进内核:紧接着的停用关停会 disconnect 并
+                    // 销毁 socket,不等则 ack 可能随未写缓冲一起被丢
+                    rt->socket->waitForBytesWritten(1000);
+                }
+            });
+            disable_plugin(plugin_id,
+                           QString::fromLatin1(plugin_ipc::kReasonHandshakeFailed) +
+                               QStringLiteral(": ") + reason);
+        }
         break;
     }
     case plugin_ipc::MsgType::PluginMessage: {
@@ -1269,7 +1288,14 @@ void PluginManager::shutdown_runtime(PluginRuntime* rt) {
                     rt->process = nullptr;
                 }
             });
-    proc->terminate();
+    // 先给 host 一段宽限自己读完 Shutdown(及握手拒绝的 HelloAck)后
+    // 退出:Shutdown 与 terminate 同时发等于没发,拒绝原因 ack 也常在
+    // host 读到前就被 terminate 杀掉。宽限后仍在跑才 terminate,
+    // 再由下面的定时器兜底 kill。
+    QTimer::singleShot(300, this, [rt]() {
+        QProcess* p = rt->process;
+        if (p && p->state() != QProcess::NotRunning) p->terminate();
+    });
     // 定时器挂在管理器上:管理器销毁时自动失效,不会对已析构对象操作
     QTimer::singleShot(kDisableKillTimeoutMs, this, [rt]() {
         QProcess* p = rt->process;

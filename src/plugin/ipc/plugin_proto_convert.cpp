@@ -77,7 +77,7 @@ void fill_value_pairs_from_proto(const ::google::protobuf::RepeatedPtrField<pb::
 
 bool field_node_to_proto(const MsduFieldNode& in, pb::FieldNode* out,
                          int depth, int* budget) {
-    if (depth > kMaxTreeDepth || --(*budget) < 0) return false;
+    if (depth >= kMaxTreeDepth || --(*budget) < 0) return false;
     out->set_name(to_std(in.name));
     out->set_value(to_std(in.value));
     if (in.tmpl) out->set_tmpl(in.tmpl);
@@ -91,7 +91,7 @@ bool field_node_to_proto(const MsduFieldNode& in, pb::FieldNode* out,
 }
 bool field_node_from_proto(const pb::FieldNode& in, MsduFieldNode* out,
                            int depth, int* budget) {
-    if (depth > kMaxTreeDepth || --(*budget) < 0) return false;
+    if (depth >= kMaxTreeDepth || --(*budget) < 0) return false;
     out->name = from_std(in.name());
     out->value = from_std(in.value());
     out->tmpl = intern_tmpl(in.tmpl());
@@ -109,7 +109,7 @@ bool field_node_from_proto(const pb::FieldNode& in, MsduFieldNode* out,
 }
 bool dissect_to_proto(const DissectField& in, pb::DissectField* out,
                       int depth, int* budget) {
-    if (depth > kMaxTreeDepth || --(*budget) < 0) return false;
+    if (depth >= kMaxTreeDepth || --(*budget) < 0) return false;
     out->set_name(to_std(in.name));
     out->set_value(to_std(in.value));
     out->set_start(in.start);
@@ -122,7 +122,7 @@ bool dissect_to_proto(const DissectField& in, pb::DissectField* out,
 }
 bool dissect_from_proto(const pb::DissectField& in, DissectField* out,
                         int depth, int* budget) {
-    if (depth > kMaxTreeDepth || --(*budget) < 0) return false;
+    if (depth >= kMaxTreeDepth || --(*budget) < 0) return false;
     out->name = from_std(in.name());
     out->value = from_std(in.value());
     out->start = in.start();
