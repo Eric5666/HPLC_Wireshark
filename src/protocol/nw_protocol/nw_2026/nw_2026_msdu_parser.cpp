@@ -358,6 +358,9 @@ struct MMeI18nReg {
                          "Network management packet, LID (priority)=0-255 (implementation-defined)");
         trl::register_en("未定义的VLAN/MSDU Type组合", "Undefined VLAN/MSDU Type combination");
         trl::register_en("不支持的MMe版本（仅支持1）", "Unsupported MMe version (only 1 supported)");
+        // 版本回退标记(BPLC 帧的 SPLC 独有 MMe)
+        trl::register_en("（版本号为 BPLC，此消息为 SPLC 协议定义，按 SPLC 解析）",
+                         "(BPLC Version: Message Defined in SPLC, Decoded as SPLC)");
         trl::register_en("校验数据缺失（已有%1/4字节）", "CRC data missing (%1/4 bytes available)");
         trl::register_en("校验数据缺失（载荷长度 0）", "CRC data missing (zero payload length)");
         // 拓扑事件变更说明(TOPO 路由变更表 desc)
@@ -1826,6 +1829,23 @@ MsduInfo NW_2026_MsduParser::parse(const QByteArray& body) {
     return parse(body, -1);
 }
 
+// BPLC(双模第2部分 表158)管理消息类型止于 0x0070(另 0x00A0-0x00A2 物联终端);SPLC(第4部分 表77)
+// 新增 0x0080-0x0085(Bitloading 训练结果更新请求/确认、RU_SNR 信息告知、站点 TEI 列表请求/回复、
+// 扩展网络冲突上报),即「BPLC 保留、SPLC 定义」(见 BPLCvsSPLC.md 管理消息类型行)
+bool NW_2026_MsduParser::is_splc_only_mme(quint16 mm_type) {
+    switch (static_cast<NW_2026_MMeType>(mm_type)) {
+        case NW_2026_MMeType::MME_BITLOAD_UPDATE_REQ:
+        case NW_2026_MMeType::MME_BITLOAD_UPDATE_CNF:
+        case NW_2026_MMeType::MME_RUSNR_INFO_IND:
+        case NW_2026_MMeType::MME_TEI_LIST_REQ:
+        case NW_2026_MMeType::MME_TEI_LIST_CNF:
+        case NW_2026_MMeType::MME_EXT_NETWORK_CONFLICT_RPT:
+            return true;
+        default:
+            return false;
+    }
+}
+
 MsduInfo NW_2026_MsduParser::parse(const QByteArray& body, int std_version) {
     const nw_app_sdu::StdVersionScope ver_scope(std_version);   // 应用层控制域按标准版本号分派
     MsduInfo out;
@@ -1938,6 +1958,18 @@ MsduInfo NW_2026_MsduParser::parse(const QByteArray& body, int std_version) {
                 const int mme_rel_base = mac_hdr_len + 18;
                 append_mme_header(out, mme, mme_rel_base);
                 const quint16 mm_type = out.mme_type;
+                // 版本回退标记(用户需求 2026-12-21):FCH 标准版本号=1(BPLC)的帧承载 BPLC 保留、
+                // SPLC 定义的 MMe(第4部分 表77 0x0080-0x0085,BPLC 第2部分 表158 止于 0x0070)时,
+                // 按 SPLC 解析(nw_2026_parser 版本分派已把此类帧留在本地),MMe 类型行标警告色与说明
+                if (std_version == 1 && mme.size() >= 3 && is_splc_only_mme(mm_type)) {
+                    for (auto& n : out.tree) {
+                        if (!n.name.startsWith(QLatin1String("MMe Type"))) continue;
+                        n.value += QLatin1Char(' ')
+                                 + trl::L("（版本号为 BPLC，此消息为 SPLC 协议定义，按 SPLC 解析）");
+                        n.severity = 2;
+                        break;
+                    }
+                }
                 const quint8 mme_version = mme.isEmpty() ? 0 : (quint8)mme[0];
                 // 版本/长度不合规(表77 管理消息、表76 报文头)时正文不做字段解释,
                 // 但字节必须可见:按原文 hex 呈现并保留 rel 高亮联动。

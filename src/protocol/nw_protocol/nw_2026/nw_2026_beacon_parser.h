@@ -56,7 +56,13 @@ namespace NW_2026_BeaconParser {
 ///                option/信道编号),载波按数据链路层表24
 /// @return MsduInfo.tree 为字段树(相对载荷区起点,即 payload 偏移 16);
 ///         present=false 表示载荷不可解析
-MsduInfo parse_beacon(const QByteArray& payload, int pbsize, bool is_rf);
+/// @param std_version FCH 标准版本号(byte12 bit4-7):1=BPLC 时,BPLC 保留、SPLC 定义的条目
+///                    (is_splc_only_item)仍按 SPLC 解析,并标警告色(severity 2)与说明;-1=未知(不标)
+MsduInfo parse_beacon(const QByteArray& payload, int pbsize, bool is_rf, int std_version = -1);
+
+/// @brief 条目头是否「BPLC 保留、SPLC 定义」(0x0F 信标机制切换 / 0x10 代理角色;
+///        BPLC 第2部分 表142 vs SPLC 第4部分 表59)
+bool is_splc_only_item(quint8 head);
 
 }  // namespace NW_2026_BeaconParser
 
