@@ -21,6 +21,7 @@ HEADERS += \
     $$PWD/ipc/plugin_wire.pb.h \
     $$PWD/ipc/plugin_serialization.h \
     $$PWD/ipc/plugin_feed.h \
+    $$PWD/ipc/plugin_proto_convert.h \
     $$PWD/manager/plugin_manager.h \
     $$PWD/manager/plugin_parser_proxy.h \
     $$PWD/manager/plugin_graphics_view.h
@@ -29,6 +30,7 @@ SOURCES += \
     $$PWD/ipc/plugin_wire.pb.cc \
     $$PWD/ipc/plugin_serialization.cpp \
     $$PWD/ipc/plugin_feed.cpp \
+    $$PWD/ipc/plugin_proto_convert.cpp \
     $$PWD/manager/plugin_manager.cpp \
     $$PWD/manager/plugin_parser_proxy.cpp \
     $$PWD/manager/plugin_graphics_view.cpp

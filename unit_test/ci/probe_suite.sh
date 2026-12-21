@@ -374,6 +374,14 @@ p_plugin_hello_capabilities_probe() {   # A-5: Hello 能力位 + 注册唯一 id
     (cd "$d" && run hello-capabilities 120 ./hello_capabilities_probe) && OUT="$LOGD/hello-capabilities.out" \
         && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
 }
+p_plugin_proto_convert_probe() {   # 统一 protobuf 阶段0:域结构体↔proto 逐字段往返等值(含 QDataStream 旧路径丢字段)
+    build plugin/proto-convert-probe || return 1
+    # detect_container_overflow=0:vendored libprotobuf.a 未以 ASan 插桩构建,
+    # RepeatedField 容量标注与插桩读端不一致会误报 container-overflow
+    ASAN_OPTIONS=detect_container_overflow=0 run proto-convert 60 \
+        "$UT/plugin/proto-convert-probe/build/proto_convert_probe/proto_convert_probe" \
+        && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
+}
 p_plugin_msdu_feed_probe() {   # A-1: MsduInfo feed(manager → 订阅插件,protobuf),逐字段等于直接内置解析(重定向 A-11)
     build plugin/msdu-feed-probe || return 1
     local d; d=$(rundir msdu-feed)

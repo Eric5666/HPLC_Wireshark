@@ -1015,6 +1015,7 @@ jobs:
           plugin/plugin-proxy-fallback-probe
           plugin/hello-capabilities-probe
           plugin/msdu-feed-probe
+          plugin/proto-convert-probe
           plugin/parser-activation-probe
           plugin/dissect-reset-probe
           plugin/host-error-probe
