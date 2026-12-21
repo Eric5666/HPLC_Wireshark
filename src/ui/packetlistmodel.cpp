@@ -26,6 +26,9 @@ struct I18nReg {
     I18nReg() {
         trl::register_en("训练帧(MIMO)", "Training Frame (MIMO)");
         trl::register_en("训练帧(Bitloading)", "Training Frame (Bitloading)");
+        trl::register_en("OFDMA下行", "OFDMA Downlink");
+        trl::register_en("TDA下行", "TDA Downlink");
+        trl::register_en("OFDMA/TDA下行", "OFDMA/TDA Downlink");
         trl::register_en("CRC 不完整（截断）", "CRC incomplete (truncated)");
         trl::register_en("CRC 不完整（重组失败）", "CRC incomplete (reassembly failed)");
         trl::register_en("CRC OK（乱序已重排）", "CRC OK (reordered)");
@@ -533,20 +536,32 @@ QVariant PacketListModel::data(const QModelIndex& idx, int role) const {
                     return info;
                 }
                 if (e.mpdu.frame_type == 1) {
-                    // 多站/训练帧判据**不再依赖 version**:国网 version 只有 0/1
-                    // (GW_2022_Version::THIS_STANDARD=0;GW_2026_Version HDC_1_0=0/HDC_2_0=1),
-                    // 旧判据 version==2 使国网多站成死代码,而 version==2 恰是南网 SPLC
-                    // → 南网 SOF 帧反被误标 DL-OFDMA。现改结构化判据:
-                    //   多站 = 已解析出站点列表(OFDMA/TDA 表10-13);
-                    //   训练帧 = 单站点(无站点列表) + 表23 byte4 bit1。均限国网载波帧。
+                    // 多站/训练帧坐标分协议,不得混套:
+                    //   南网 SPLC(NW_2026 且 version==2,第4部分表23-26):byte4 bit0
+                    //     多站点标识,bit1-2 OFDMA 帧类型;单站点时 bit1 训练帧标识
+                    //     (表24/25),byte5 bit0 训练帧类型(0=MIMO/1=Bitloading)。
+                    //   国网:byte4 是源 TEI 低字节(HDC 4-2 表7 (4,0,12)),bit1 无
+                    //     训练语义——套南网判据会把源 TEI bit1=1 的普通数据帧误标
+                    //     训练帧(MIMO)(实帧:GW_2026 选协议、HDC1.0 版帧 src=2)。
+                    //     国网多站 OFDMA/TDA 下行由 parser 已解析的 sof_data_type
+                    //     (表7 (7,0,3):2=OFDMA下行/3=TDA下行)+ sof_stations 判,
+                    //     不读 byte4 的南网 OFDMA 类型坐标。
                     const quint8 proto = quint8(e.protocol & 0x7F);
                     const bool is_gw = (proto == kProtocolGw2022 || proto == kProtocolGw2026);
-                    const bool is_multi = is_gw && !e.meta.is_rf
-                                          && e.raw_bytes.size() > 5
-                                          && !e.mpdu.sof_stations.isEmpty();
-                    if (is_multi) {
-                        const quint8 ofdma_type = (quint8(e.raw_bytes.at(4)) >> 1) & 0x03;
+                    const bool is_nw_splc = (proto == kProtocolNw2026 && e.mpdu.version == 2
+                                             && !e.meta.is_rf && e.raw_bytes.size() > 5);
+                    const bool is_gw_multi = is_gw && !e.meta.is_rf
+                                             && !e.mpdu.sof_stations.isEmpty();
+                    const bool is_nw_multi = is_nw_splc
+                                             && (quint8(e.raw_bytes.at(4)) & 0x01);
+                    if (is_gw_multi || is_nw_multi) {
                         QString kind;
+                        if (is_gw_multi) {
+                            kind = (e.mpdu.sof_data_type == 3) ? trl::L("TDA下行")
+                                 : (e.mpdu.sof_data_type == 2) ? trl::L("OFDMA下行")
+                                 : trl::L("OFDMA/TDA下行");
+                        } else {
+                        const quint8 ofdma_type = (quint8(e.raw_bytes.at(4)) >> 1) & 0x03;
                         switch (ofdma_type) {
                           // 缺块/截断不由 pb_num 判(多站恒 pb_num=0),统一由逐站
                           // 序列号判定出的 crc_str("缺块 k")表达
@@ -568,6 +583,7 @@ QVariant PacketListModel::data(const QModelIndex& idx, int role) const {
                           case 2: kind = trl::L("UL-OFDMA trigger"); break;
                           default: kind = trl::L("UL-OFDMA SACK"); break;
                         }
+                        }
                         // 逐站按序列号落位判定:CRC 失败 > 缺块(k) > 序号异常 > 乱序已重排 > OK
                         const QString crc_str = multi_station_crc_text(e.mpdu, pb_seq_mask(e));
                         return QStringLiteral("NetID=0x%1 src=%2 dst=%3 %4")
@@ -575,9 +591,10 @@ QVariant PacketListModel::data(const QModelIndex& idx, int role) const {
                                .arg(kind)
                                + (crc_str.isEmpty() ? QString() : QStringLiteral(" ") + crc_str);
                     }
-                    // 训练帧 (DL-OFDMA 单站点)
-                    if (is_gw && !e.meta.is_rf && !is_multi
-                        && e.raw_bytes.size() > 5 && (quint8(e.raw_bytes.at(4)) & 0x02)) {
+                    // 训练帧:仅南网 SPLC 单站点(表24/25 byte4 bit0=0/bit1=1);
+                    // 国网无此判据,不得套用(见上方坐标说明)。
+                    if (is_nw_splc && !(quint8(e.raw_bytes.at(4)) & 0x01)
+                        && (quint8(e.raw_bytes.at(4)) & 0x02)) {
                         const bool bitload = (quint8(e.raw_bytes.at(5)) & 0x01) != 0;
                         // CRC 状态:oks 为空不断言 CRC OK(避免与红行矛盾)。
                         // pb_crc_ok=false 还可能是 PB 序号乱序导致的重组失败，
