@@ -382,6 +382,13 @@ p_plugin_proto_convert_probe() {   # 统一 protobuf 阶段0:域结构体↔prot
         "$UT/plugin/proto-convert-probe/build/proto_convert_probe/proto_convert_probe" \
         && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
 }
+p_plugin_proto_wire_probe() {   # 统一 protobuf 阶段1:wire 11 最小支持拒绝/未来版本接受/未知字段与未知类型容忍/全链往返
+    build plugin/proto-wire-probe || return 1
+    local d; d=$(rundir proto-wire)
+    cp "$UT/plugin/proto-wire-probe/build/proto_wire_probe/proto_wire_probe" "$d/" || return 1
+    (cd "$d" && run proto-wire 120 ./proto_wire_probe) && OUT="$LOGD/proto-wire.out" \
+        && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
+}
 p_plugin_msdu_feed_probe() {   # A-1: MsduInfo feed(manager → 订阅插件,protobuf),逐字段等于直接内置解析(重定向 A-11)
     build plugin/msdu-feed-probe || return 1
     local d; d=$(rundir msdu-feed)
