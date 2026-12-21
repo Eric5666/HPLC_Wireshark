@@ -392,35 +392,35 @@ static void run_ctrl(const char* tag, bool en) {
 
 
 /// 地址序(SPLC 第5部分):透传/并发抄读源/目的为「主节点+实际电表」配对,电表侧
-/// 低字节在前反序显示、主节点侧帧序;站点间通信(表25/26)源/目的均为 STA MAC 不反序;
+/// 应用层地址小端传输:主节点、电表、站点间通信(表25/26)的 STA MAC 一律反序显示;
 /// 停上电地址方式电表地址反序。
 template <typename Parser>
 static void run_addr_order(const char* tag, bool en) {
     trl::set_enabled(en);
     const QString p = QStringLiteral("[%1/%2] 地址序: ").arg(QLatin1String(tag), QLatin1String(en ? "en" : "zh"));
-    {   // 数据透传至设备下行(表12):源=主节点 010203040506 帧序,目的=电表 112233445566 反序
+    {   // 数据透传至设备下行(表12):源=主节点 010203040506、目的=电表 112233445566,均反序
         const MsduInfo m = Parser::parse(make_body(QByteArray::fromHex(
             "1101010001000001010020000102030405061122334455660500100068123456789012681104333334336816")));
         const MsduFieldNode* src = find_node(m.tree, QStringLiteral("Source Address [48b]"));
         const MsduFieldNode* dst = find_node(m.tree, QStringLiteral("Destination Address [48b]"));
-        check(src && src->value == QStringLiteral("01:02:03:04:05:06"), p + "下行源(主节点)不反序");
+        check(src && src->value == QStringLiteral("06:05:04:03:02:01"), p + "下行源(主节点)反序");
         check(dst && dst->value == QStringLiteral("66:55:44:33:22:11"), p + "下行目的(电表)反序");
     }
-    {   // 并发抄读上行(表24,I2 派生):源=电表 112233445566 反序,目的=主节点 010203040506 帧序
+    {   // 并发抄读上行(表24,I2 派生):源=电表 112233445566、目的=主节点 010203040506,均反序
         const MsduInfo m = Parser::parse(make_body(QByteArray::fromHex(
             "11010100018002010100110011223344556601020304050600000000")));
         const MsduFieldNode* src = find_node(m.tree, QStringLiteral("Source Address [48b]"));
         const MsduFieldNode* dst = find_node(m.tree, QStringLiteral("Destination Address [48b]"));
         check(src && src->value == QStringLiteral("66:55:44:33:22:11"), p + "上行源(电表)反序");
-        check(dst && dst->value == QStringLiteral("01:02:03:04:05:06"), p + "上行目的(主节点)不反序");
+        check(dst && dst->value == QStringLiteral("06:05:04:03:02:01"), p + "上行目的(主节点)反序");
     }
-    {   // 站点间通信下行(表25):源/目的均为 STA MAC,两侧帧序不反序
+    {   // 站点间通信下行(表25):源/目的均为 STA MAC,应用层小端,两侧反序
         const MsduInfo m = Parser::parse(make_body(QByteArray::fromHex(
             "13010100010003010100100001020304050611223344556605000000")));
         const MsduFieldNode* src = find_node(m.tree, QStringLiteral("Source Address [48b]"));
         const MsduFieldNode* dst = find_node(m.tree, QStringLiteral("Destination Address [48b]"));
-        check(src && src->value == QStringLiteral("01:02:03:04:05:06"), p + "站点间源(STA MAC)不反序");
-        check(dst && dst->value == QStringLiteral("11:22:33:44:55:66"), p + "站点间目的(STA MAC)不反序");
+        check(src && src->value == QStringLiteral("06:05:04:03:02:01"), p + "站点间源(STA MAC)反序");
+        check(dst && dst->value == QStringLiteral("66:55:44:33:22:11"), p + "站点间目的(STA MAC)反序");
     }
     {   // 停上电地址方式(P2):电表地址 010203040506 反序
         const MsduInfo m = Parser::parse(make_body(QByteArray::fromHex(

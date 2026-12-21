@@ -1533,8 +1533,8 @@ function app_spec.mac(c, off)
     return string.format("%02x:%02x:%02x:%02x:%02x:%02x", app_spec.u8(c, off), app_spec.u8(c, off + 1),
         app_spec.u8(c, off + 2), app_spec.u8(c, off + 3), app_spec.u8(c, off + 4), app_spec.u8(c, off + 5))
 end
--- 应用层电表地址语义字段:帧内低字节在前,显示高字节在前(与 C++ meter_addr_str 同口径);
--- 站点/CCO/模块 MAC 语义字段仍 app_spec.mac 帧序显示(台区 MAC 规约明写大端传输)
+-- 应用层地址字段:应用层小端传输,帧内低字节在前,显示高字节在前(与 C++ meter_addr_str 同口径);
+-- 台区户变关系识别 MAC(规约明写大端传输)与正确隶属 CCO 地址仍 app_spec.mac 帧序显示;设备 ID 非地址
 function app_spec.meter_addr(c, off)
     return string.format("%02x:%02x:%02x:%02x:%02x:%02x", app_spec.u8(c, off + 5), app_spec.u8(c, off + 4),
         app_spec.u8(c, off + 3), app_spec.u8(c, off + 2), app_spec.u8(c, off + 1), app_spec.u8(c, off))
@@ -1917,8 +1917,8 @@ function app_spec.reg_query(out, c)
     if not up then
         A.rsv(out, c, 2, 0, 16)
         A.add(out, c, TA("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 4, 0, 32)), 4, 4)
-        A.add(out, c, TA("源MAC地址", "Source MAC Address"), A.mac(c, 8), 8, 6)
-        A.add(out, c, TA("目的MAC地址", "Destination MAC Address"), A.mac(c, 14), 14, 6)
+        A.add(out, c, TA("源MAC地址", "Source MAC Address"), A.meter_addr(c, 8), 8, 6)
+        A.add(out, c, TA("目的MAC地址", "Destination MAC Address"), A.meter_addr(c, 14), 14, 6)
         A.extra(out, c, 20)
         return true
     end
@@ -1930,8 +1930,8 @@ function app_spec.reg_query(out, c)
     A.add(out, c, TA("设备ID", "Device ID"), A.mac(c, 10), 10, 6)
     A.add(out, c, TA("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 16, 0, 32)), 16, 4)
     A.rsv(out, c, 20, 0, 32)
-    A.add(out, c, TA("源MAC地址", "Source MAC Address"), A.mac(c, 24), 24, 6)
-    A.add(out, c, TA("目的MAC地址", "Destination MAC Address"), A.mac(c, 30), 30, 6)
+    A.add(out, c, TA("源MAC地址", "Source MAC Address"), A.meter_addr(c, 24), 24, 6)
+    A.add(out, c, TA("目的MAC地址", "Destination MAC Address"), A.meter_addr(c, 30), 30, 6)
     if not A.count(out, c, ic, cnt, 36, 8 * cnt, TA("电能表列表", "Meter List")) then return true end
     for i = 0, cnt - 1 do
         local off = 36 + 8 * i
@@ -2704,7 +2704,7 @@ function app_spec.ia_00e2(out, c)
         if c.n < 16 then A.ia_trunc(out, 16, c.n); return true end
         A.ia_f(out, TA("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 2, 0, 32)), 2, 4)
         local cfg = A.ia_g(out, TA("任务配置信息", "Task Config Info")).kids
-        A.ia_f(cfg, TA("目的MAC地址", "Destination MAC Address"), A.mac(c, 6), 6, 6)
+        A.ia_f(cfg, TA("目的MAC地址", "Destination MAC Address"), A.meter_addr(c, 6), 6, 6)
         A.ia_f(cfg, task_n, A.ia_task(A.u8(c, 12)), 12, 1)
         b13 = A.u8(c, 13)
         A.ia_f(cfg, TA("启动/删除标志 [1b]", "Start/Delete Flag [1b]"),
@@ -2735,7 +2735,7 @@ function app_spec.ia_00e2(out, c)
     else
         if c.n < 15 then A.ia_trunc(out, 15, c.n); return true end
         A.ia_f(out, TA("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 2, 0, 32)), 2, 4)
-        A.ia_f(out, TA("源MAC地址", "Source MAC Address"), A.mac(c, 6), 6, 6)
+        A.ia_f(out, TA("源MAC地址", "Source MAC Address"), A.meter_addr(c, 6), 6, 6)
         A.ia_f(out, task_n, A.ia_task(A.u8(c, 12)), 12, 1)
         b13 = A.u8(c, 13)
         A.ia_f(out, TA("启动/删除标志 [1b]", "Start/Delete Flag [1b]"),
@@ -2768,13 +2768,13 @@ function app_spec.ia_00e3(out, c)
     A.ia_f(out, TA("电表类型 [2b]", "Meter Type [2b]"), A.ia_kv(mt, ms), 6, 1)
     if down then
         A.ia_f(out, A.ia_rsvf(3), A.num(math.floor(b6 / 32) % 8), 6, 1)
-        A.ia_f(out, TA("目的MAC地址", "Destination MAC Address"), A.mac(c, 7), 7, 6)
+        A.ia_f(out, TA("目的MAC地址", "Destination MAC Address"), A.meter_addr(c, 7), 7, 6)
     else
         local r = math.floor(b6 / 32) % 8
         local rs = ({ [0] = T("响应成功", "Response OK"), [1] = T("任务不存在", "Task Not Found"),
             [2] = T("无冻结数据", "No Freeze Data"), [3] = T("其他原因", "Other Reason") })[r] or A.ia_rsv()
         A.ia_f(out, TA("响应结果 [3b]", "Response Result [3b]"), A.ia_kv(r, rs), 6, 1)
-        A.ia_f(out, TA("源MAC地址", "Source MAC Address"), A.mac(c, 7), 7, 6)
+        A.ia_f(out, TA("源MAC地址", "Source MAC Address"), A.meter_addr(c, 7), 7, 6)
     end
     A.ia_f(out, TA("任务号", "Task Number"), A.num(A.u8(c, 13)), 13, 1)
     A.ia_f(out, TA("冻结时刻 [BCD]", "Freeze Time [BCD]"), A.ia_bcd_time(c, 14), 14, 6)
@@ -2807,7 +2807,7 @@ function app_spec.ia_00e5(out, c)
     while i < n and off + 8 <= c.n do
         local ag = A.ia_g(out, string.format(TA("聚合帧[%d]", "Aggregate Frame [%d]"), i + 1)).kids
         local L = A.u8(c, off + 6) + A.u8(c, off + 7) * 256
-        A.ia_f(ag, TA("目的地址", "Destination Address"), A.mac(c, off), off, 6)
+        A.ia_f(ag, TA("目的地址", "Destination Address"), A.meter_addr(c, off), off, 6)
         A.ia_f(ag, TA("长度L [16b]", "Length L [16b]"), A.num(L), off + 6, 2)
         if off + 8 + L <= c.n then
             A.ia_fv(ag, TA("DATA", "DATA"), A.hex(c, off + 8, L), off + 8, L)

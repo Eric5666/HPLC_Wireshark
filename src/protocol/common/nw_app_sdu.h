@@ -66,14 +66,13 @@ inline QString hex(const QByteArray& d, int off, int len) {
 }
 
 // ── 透传类业务数据单元字段表 ──
-// 地址序(SPLC 第5部分各表含义):数据透传至设备/至模块/并发抄读的源/目的地址为
-// 「主节点地址 + 实际电表地址」配对(下行源=主节点、目的=电表;上行源=电表、目的=主节点,
-// 表12/13、表14/16、表22/24),电表地址低字节在前 ⇒ 电表侧 Fmt::METER_ADDR 反序显示,
-// 主节点侧按站点 MAC 帧序显示;站点间通信(表25/26)源/目的均为 STA 的 MAC 地址,
-// 两侧均帧序显示,不反序。
+// 地址序:应用层地址按小端(低字节在前)传输,源/目的地址一律 Fmt::METER_ADDR 反序显示,
+// 包括主节点地址与站点间通信(表25/26)的 STA MAC;链路层 MAC(MAC 帧头、MME)按网络字节序
+// (大端)传输,仍帧序显示。各表源/目的含义:透传至设备/至模块/并发抄读为「主节点 + 实际电表」
+// (表12/13、表14/16、表22/24),站点间通信为源/目的 STA(表25/26)。
 // SPLC 第5部分 表12 下行:源地址(主节点)+目的地址(实际电表)+设备超时时间+保留+转发数据长度
 static const FieldSpec kFwdDnSpec[] = {
-    { "Source Address",    0, 0, 48, Fmt::MAC },
+    { "Source Address",    0, 0, 48, Fmt::METER_ADDR },
     { "Destination Address",    6, 0, 48, Fmt::METER_ADDR },
     { "Device Timeout (x100ms)", 12, 0, 8, Fmt::DEC },
     { "RSV0",       13, 0, 8, Fmt::HEX4 },
@@ -82,28 +81,28 @@ static const FieldSpec kFwdDnSpec[] = {
 // SPLC 第5部分 表13 上行:源地址(电表)+目的地址(主节点)+保留(2B)+转发数据长度
 static const FieldSpec kFwdUpSpec[] = {
     { "Source Address", 0, 0, 48, Fmt::METER_ADDR },
-    { "Destination Address", 6, 0, 48, Fmt::MAC },
+    { "Destination Address", 6, 0, 48, Fmt::METER_ADDR },
     { "RSV0",    12, 0, 16, Fmt::HEX4 },
     { "Forward Data Length",  14, 0, 16, Fmt::DEC },
 };
 // SPLC 第5部分 表25 站点间通信下行:源/目的均为 STA MAC 地址 + 设备超时时间+保留+转发数据长度
 static const FieldSpec kStationDnSpec[] = {
-    { "Source Address",    0, 0, 48, Fmt::MAC },
-    { "Destination Address",    6, 0, 48, Fmt::MAC },
+    { "Source Address",    0, 0, 48, Fmt::METER_ADDR },
+    { "Destination Address",    6, 0, 48, Fmt::METER_ADDR },
     { "Device Timeout (x100ms)", 12, 0, 8, Fmt::DEC },
     { "RSV0",       13, 0, 8, Fmt::HEX4 },
     { "Forward Data Length",     14, 0, 16, Fmt::DEC },
 };
 // SPLC 第5部分 表26 站点间通信上行:源/目的均为 STA MAC 地址 + 保留(2B)+转发数据长度
 static const FieldSpec kStationUpSpec[] = {
-    { "Source Address", 0, 0, 48, Fmt::MAC },
-    { "Destination Address", 6, 0, 48, Fmt::MAC },
+    { "Source Address", 0, 0, 48, Fmt::METER_ADDR },
+    { "Destination Address", 6, 0, 48, Fmt::METER_ADDR },
     { "RSV0",    12, 0, 16, Fmt::HEX4 },
     { "Forward Data Length",  14, 0, 16, Fmt::DEC },
 };
 // SPLC 第5部分 表14 透传至模块下行:源地址(主节点)+目的地址(实际电表)+保留+业务代码+转发数据长度
 static const FieldSpec kFwdModDnSpec[] = {
-    { "Source Address", 0, 0, 48, Fmt::MAC },
+    { "Source Address", 0, 0, 48, Fmt::METER_ADDR },
     { "Destination Address", 6, 0, 48, Fmt::METER_ADDR },
     { "RSV0",    12, 0, 8,  Fmt::HEX4 },
     { "Business Code (Table 15)", 13, 0, 8,  Fmt::HEX4 },
@@ -112,14 +111,14 @@ static const FieldSpec kFwdModDnSpec[] = {
 // SPLC 第5部分 表16 透传至模块上行:源地址(电表)+目的地址(主节点)+保留+业务代码+转发数据长度
 static const FieldSpec kFwdModUpSpec[] = {
     { "Source Address", 0, 0, 48, Fmt::METER_ADDR },
-    { "Destination Address", 6, 0, 48, Fmt::MAC },
+    { "Destination Address", 6, 0, 48, Fmt::METER_ADDR },
     { "RSV0",    12, 0, 8,  Fmt::HEX4 },
     { "Business Code (Table 15)", 13, 0, 8,  Fmt::HEX4 },
     { "Forward Data Length",     14, 0, 16, Fmt::DEC },
 };
 // SPLC 第5部分 表22 并发抄读下行:源地址(主节点)+目的地址(实际电表)+配置字 D4 未应答重试 / D5 否认重试 / D6~D7 最大重试次数 / D0~D3 保留
 static const FieldSpec kParaDnSpec[] = {
-    { "Source Address",    0, 0, 48, Fmt::MAC },
+    { "Source Address",    0, 0, 48, Fmt::METER_ADDR },
     { "Destination Address",    6, 0, 48, Fmt::METER_ADDR },
     { "Config Word",    12, 0, 8,  Fmt::HEX4 },
     { "Message Interval (x10ms)",   13, 0, 8,  Fmt::DEC },
@@ -130,7 +129,7 @@ static const FieldSpec kParaDnSpec[] = {
 // SPLC 第5部分 表24 并发抄读上行:源地址(实际电表)+目的地址(主节点)+应答状态 D7~D4 / D0~D3 保留(9.3.2.4:0=正常应答)
 static const FieldSpec kParaUpSpec[] = {
     { "Source Address",   0, 0, 48, Fmt::METER_ADDR },
-    { "Destination Address",   6, 0, 48, Fmt::MAC },
+    { "Destination Address",   6, 0, 48, Fmt::METER_ADDR },
     { "Response State", 12, 0, 8,  Fmt::DEC },
     { "RSV1",      13, 0, 16, Fmt::HEX4 },
     { "Message List Length",   15, 0, 16, Fmt::DEC },
