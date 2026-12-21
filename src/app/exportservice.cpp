@@ -241,12 +241,7 @@ static QStringList csv_row(const PacketEntry& e, const TeiMacMap& macs) {
                         + (crc_str.isEmpty() ? QString() : QStringLiteral(" ") + crc_str);
                 } else if (e.mpdu.sof_kind == SofKind::TrainingMimo
                            || e.mpdu.sof_kind == SofKind::TrainingBitloading) {
-                    int fail_cnt = 0;
-                    for (bool ok : e.mpdu.pb_crc_oks) if (!ok) ++fail_cnt;
-                    const QString crc_str = fail_cnt > 0
-                        ? trl::L("CRC FAIL(%1/%2)").arg(fail_cnt).arg(e.mpdu.pb_crc_oks.size())
-                        : (e.mpdu.pb_crc_oks.isEmpty() ? QString()
-                           : pbcrc::pb_crc_state_text(e.mpdu, pbcrc::pb_seq_mask(e)));
+                    const QString crc_str = pbcrc::single_station_crc_text(e.mpdu, pbcrc::pb_seq_mask(e));
                     s = QStringLiteral("NetID=0x%1 src=%2 dst=%3 %4 PBNum=%5")
                             .arg(nid).arg(e.mpdu.src_tei).arg(e.mpdu.dst_tei)
                             .arg(e.mpdu.sof_kind == SofKind::TrainingBitloading

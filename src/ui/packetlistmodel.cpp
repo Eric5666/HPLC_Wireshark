@@ -449,12 +449,7 @@ QVariant PacketListModel::data(const QModelIndex& idx, int role) const {
                         // CRC 状态:oks 为空不断言 CRC OK(避免与红行矛盾)。
                         // pb_crc_ok=false 还可能是 PB 序号乱序导致的重组失败，
                         // 只有已收块少于声明块时才标记为截断。
-                        int fail_cnt = 0;
-                        for (bool ok : e.mpdu.pb_crc_oks) if (!ok) ++fail_cnt;
-                        QString crc_str = fail_cnt > 0
-                            ? trl::L("CRC FAIL(%1/%2)").arg(fail_cnt).arg(e.mpdu.pb_crc_oks.size())
-                            : (e.mpdu.pb_crc_oks.isEmpty() ? QString()
-                               : pb_crc_state_text(e.mpdu, pb_seq_mask(e)));
+                        const QString crc_str = single_station_crc_text(e.mpdu, pb_seq_mask(e));
                         return QStringLiteral("NetID=0x%1 src=%2 dst=%3 %4 PBNum=%5")
                                .arg(nid).arg(e.mpdu.src_tei).arg(e.mpdu.dst_tei)
                                .arg(e.mpdu.sof_kind == SofKind::TrainingBitloading
@@ -466,12 +461,7 @@ QVariant PacketListModel::data(const QModelIndex& idx, int role) const {
                     // 默认情况 (含其他 SOF 帧)
                     {
                         // CRC 状态:同训练分支，区分载荷截断和 PB 重组失败。
-                        int fail_cnt = 0;
-                        for (bool ok : e.mpdu.pb_crc_oks) if (!ok) ++fail_cnt;
-                        QString crc_str = fail_cnt > 0
-                            ? trl::L("CRC FAIL(%1/%2)").arg(fail_cnt).arg(e.mpdu.pb_crc_oks.size())
-                            : (e.mpdu.pb_crc_oks.isEmpty() ? QString()
-                               : pb_crc_state_text(e.mpdu, pb_seq_mask(e)));
+                        const QString crc_str = single_station_crc_text(e.mpdu, pb_seq_mask(e));
                         QString msdu = e.msdu_body.isEmpty() ? QString() :
                                        QStringLiteral(" MSDU[%1B]").arg(e.msdu_body.size());
                         return QStringLiteral("NetID=0x%1 src=%2 dst=%3 %4=%5 PBNum=%6")

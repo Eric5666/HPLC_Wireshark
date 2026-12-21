@@ -127,4 +127,16 @@ inline QString pb_crc_state_text(const MpduInfo& mpdu, quint8 mask) {
     return r.isEmpty() ? trl::L("CRC OK") : r;
 }
 
+/// 单站帧(训练帧/普通 SOF)CRC 状态文案:有失败块报 FAIL 计数,
+/// oks 为空不断言 CRC OK(避免与红行矛盾),否则走 pb_crc_state_text。
+/// 列表 Info 列与 CSV 导出共用,不得各写一份计数。
+inline QString single_station_crc_text(const MpduInfo& mpdu, quint8 mask) {
+    int fail_cnt = 0;
+    for (bool ok : mpdu.pb_crc_oks) if (!ok) ++fail_cnt;
+    if (fail_cnt > 0)
+        return trl::L("CRC FAIL(%1/%2)").arg(fail_cnt).arg(mpdu.pb_crc_oks.size());
+    if (mpdu.pb_crc_oks.isEmpty()) return QString();
+    return pb_crc_state_text(mpdu, mask);
+}
+
 }  // namespace pbcrc
