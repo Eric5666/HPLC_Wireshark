@@ -4,12 +4,14 @@
 #   - bplcframe.h    帧/元信息/条目定义
 #   - i18n.h/.cpp    运行时中文/英文显示翻译(L()/register_en)
 #   - mac_format.h   48-bit MAC u64 格式化唯一实现(四处旧拷贝委托于此)
+#   - pb_crc_text.h  PB CRC 状态文案唯一实现(列表 Info 列与 CSV 导出共用)
 #
 # 依赖:QtCore(QByteArray/QString/QDateTime)
 
 HEADERS += \
     $$PWD/bplcframe.h \
     $$PWD/mac_format.h \
+    $$PWD/pb_crc_text.h \
     $$PWD/packet_filter.h \
     $$PWD/name_index.h \
     $$PWD/i18n.h

@@ -7,6 +7,7 @@
 #include "playbackwriter.h"
 #include "fieldtools.h"
 #include "i18n.h"
+#include "pb_crc_text.h"  // PB CRC 文案唯一实现(与列表 Info 列共用)
 #include "protocol_tree_builder.h"
 #include "zip_stream.h"
 
@@ -233,17 +234,26 @@ static QStringList csv_row(const PacketEntry& e, const TeiMacMap& macs) {
                     default: break;
                 }
                 if (!kind.isEmpty()) {
+                    const QString crc_str = pbcrc::multi_station_crc_text(e.mpdu, pbcrc::pb_seq_mask(e));
                     s = QStringLiteral("NetID=0x%1 src=%2 dst=%3 %4")
                             .arg(nid).arg(e.mpdu.src_tei).arg(e.mpdu.dst_tei)
-                            .arg(kind);
+                            .arg(kind)
+                        + (crc_str.isEmpty() ? QString() : QStringLiteral(" ") + crc_str);
                 } else if (e.mpdu.sof_kind == SofKind::TrainingMimo
                            || e.mpdu.sof_kind == SofKind::TrainingBitloading) {
+                    int fail_cnt = 0;
+                    for (bool ok : e.mpdu.pb_crc_oks) if (!ok) ++fail_cnt;
+                    const QString crc_str = fail_cnt > 0
+                        ? trl::L("CRC FAIL(%1/%2)").arg(fail_cnt).arg(e.mpdu.pb_crc_oks.size())
+                        : (e.mpdu.pb_crc_oks.isEmpty() ? QString()
+                           : pbcrc::pb_crc_state_text(e.mpdu, pbcrc::pb_seq_mask(e)));
                     s = QStringLiteral("NetID=0x%1 src=%2 dst=%3 %4 PBNum=%5")
                             .arg(nid).arg(e.mpdu.src_tei).arg(e.mpdu.dst_tei)
                             .arg(e.mpdu.sof_kind == SofKind::TrainingBitloading
                                      ? trl::L("训练帧(Bitloading)")
                                      : trl::L("训练帧(MIMO)"))
-                            .arg(e.mpdu.pb_num);
+                            .arg(e.mpdu.pb_num)
+                        + (crc_str.isEmpty() ? QString() : QStringLiteral(" ") + crc_str);
                 } else {
                     // 无线帧无 TMI(南网无线表131 只有 MCS/PBLen),与 packetlistmodel SOF 摘要同口径
                     s = QStringLiteral("NetID=0x%1 src=%2 dst=%3 %4=%5 PBNum=%6%7")

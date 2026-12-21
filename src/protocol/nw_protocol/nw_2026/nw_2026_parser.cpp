@@ -302,20 +302,20 @@ NW_2026_Parser::Result NW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
     {
         const quint8* fch = reinterpret_cast<const quint8*>(r.payload_for_log.constData());
         quint8 snid_high = 0;
-        switch (r.mpdu.frame_type) {
-            case 0:  // 信标帧:载波(12,1,1) 无线(12,0,1)
+        switch (static_cast<NW_2026_FrameType>(r.mpdu.frame_type)) {
+            case NW_2026_FrameType::BEACON:  // 信标帧:载波(12,1,1) 无线(12,0,1)
                 snid_high = (r.meta.is_rf ? ((fch[12] >> 0) & 0x01) : ((fch[12] >> 1) & 0x01));
                 break;
-            case 1: {  // SOF 载波:SPLC(表23)高位在 (12,0,1);BPLC(表20)高位在 (5,0,1);
+            case NW_2026_FrameType::SOF: {  // SOF 载波:SPLC(表23)高位在 (12,0,1);BPLC(表20)高位在 (5,0,1);
                        // 无线两版本:表45 有 (12,0,1)/表131 无高位(本分支本地解析仅载波可达)
                 snid_high = (r.mpdu.version == 2 || r.meta.is_rf)
                                 ? (fch[12] & 0x01) : (fch[5] & 0x01);
                 break;
             }
-            case 2:  // ACK(4,0,1)
+            case NW_2026_FrameType::ACK:  // ACK(4,0,1)
                 snid_high = (fch[4] & 0x01);
                 break;
-            case 3:  // COORD(12,0,1)
+            case NW_2026_FrameType::COORD:  // COORD(12,0,1)
                 snid_high = (fch[12] & 0x01);
                 break;
             default: break;
