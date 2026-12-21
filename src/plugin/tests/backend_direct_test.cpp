@@ -12,7 +12,7 @@
 #include "plugin_backend.h"
 #include "js_backend.h"
 #include "lua_backend.h"
-#include "../plugin_api/plugin_manifest.h"
+#include "../common/plugin_manifest.h"
 
 namespace {
 

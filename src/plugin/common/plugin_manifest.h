@@ -34,22 +34,6 @@
 #include <QVariant>
 #include <cstdint>
 
-// 结构体布局指纹:native 插件 parse 接口涉及的公共结构体(PhysicalMeta/
-// BplcFrame/ParseResult/MsduInfo)若字段增删或类型变化,sizeof 随之改变,
-// 纳入 plugin_host_abi() 以便主程序在加载前拦截 ABI 不匹配的旧 DLL。
-// __has_include 兜底:无这些头文件的编译单元(纯 Qt 工具)退回基础 ABI。
-#if defined(__has_include)
-#  if __has_include("bplcframe.h") && __has_include("iprotocolparser.h")
-#    include "bplcframe.h"
-#    include "iprotocolparser.h"
-#    define BPLC_ABI_HAS_LAYOUT 1
-#  else
-#    define BPLC_ABI_HAS_LAYOUT 0
-#  endif
-#else
-#  define BPLC_ABI_HAS_LAYOUT 0
-#endif
-
 /// @brief 插件可配置项(插件独立设置,见 market 对话框"设置"页)
 /// @details plugin.json 可选 "settings" 数组,每项:
 ///   { "key": "max_nodes",            // 设置键(唯一,写 settings.json 用)
@@ -89,7 +73,7 @@ struct PluginManifest {
     QString name;
     QString version;
     QString runtime;       ///< native | lua | js
-    QString abi;           ///< native 插件的 ABI 标识(如 qt6.10.1-mingw-x64),须与主程序 plugin_host_abi() 一致
+    QString abi;           ///< native 插件 ABI 展示标识(qt/编译器/架构段;不作加载门槛)
     QString entry;         ///< 入口文件名(相对插件目录)
     int     api_version = 0;
     QString protocol_id;   ///< 解析器插件的协议标识
@@ -140,10 +124,10 @@ inline QString plugin_host_platform() {
     return os + QLatin1Char('-') + arch;
 }
 
-/// @brief 主程序 native 插件 ABI 标识(编译器 + Qt 大版本 + 架构)
-/// @details native 插件是编译产物,其二进制 ABI 由「Qt 大版本 + 编译器 + 架构」决定。
-///   Qt 6.x 系列保证二进制兼容(6.10 与 6.11 可互载),故只用大版本号;5↔6 或
-///   MinGW↔MSVC 才真正不兼容。插件 plugin.json 的 "abi" 字段须与此值一致。
+/// @brief 主程序 native 插件 ABI 展示标识(Qt 大版本 + 编译器 + 架构)
+/// @details 统一 protobuf 后 native 接口只传字节、结构体布局指纹退役:
+///   abi 字段保留 qt/编译器/架构段作展示与市场分平台选包参考,
+///   不再作加载门槛(abi 不符/缺失均不拒绝加载;用户 2026-12-21 定)。
 inline QString plugin_host_abi() {
     const char* comp =
 #if defined(Q_CC_MSVC)
@@ -168,23 +152,7 @@ inline QString plugin_host_abi() {
     QString abi = QStringLiteral("qt%1-%2-%3")
         .arg(QString::number(QT_VERSION_MAJOR),
              QString::fromLatin1(comp), QString::fromLatin1(arch));
-#if BPLC_ABI_HAS_LAYOUT
-    // 结构体布局指纹(sizeof 十六进制拼接):字段增删/类型变化 → sizeof 变 → ABI 变,
-    // 主程序加载 native 插件前用 plugin_abi_ok() 比对,布局不一致的旧 DLL 直接拒绝。
-    const quint64 layout =
-        (static_cast<quint64>(sizeof(BplcFrame)) << 48) |
-        (static_cast<quint64>(sizeof(ParseResult)) << 32) |
-        (static_cast<quint64>(sizeof(PhysicalMeta)) << 16) |
-        (static_cast<quint64>(sizeof(MsduInfo)));
-    abi += QStringLiteral("-l%1").arg(QString::number(layout, 16));
-#endif
     return abi;
-}
-
-/// @brief native 插件 ABI 是否与主程序匹配(脚本插件无需 ABI,恒 true)
-inline bool plugin_abi_ok(const PluginManifest& m) {
-    if (m.runtime != QStringLiteral("native")) return true;
-    return !m.abi.isEmpty() && m.abi == plugin_host_abi();
 }
 
 /// @brief native 插件 entry 平台解析

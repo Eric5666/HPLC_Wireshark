@@ -16,9 +16,21 @@
 #include <QString>
 #include <QtGlobal>
 #include "plugin_wire.pb.h"
-#include "../plugin_api/msdu_feed_meta.h"  // SDK 类型,不依赖 protobuf
 
 namespace plugin_ipc {
+
+/// @brief A-1 feed 条目元信息(proto FrameMeta 的宿主内部镜像;
+///        跨插件边界只传 MsduInfoFeed 字节,本结构体不进 SDK)
+struct MsduFeedMeta {
+    qint64  epoch_ms = 0;
+    quint32 ntb_timestamp = 0;
+    qint64  arrival_us = 0;
+    quint32 net_id = 0;
+    quint32 channel = 0;
+    bool    is_rf = false;
+    quint32 protocol = 0;
+    bool    accepted = false;
+};
 
 using Envelope = ::bplc::plugin::ipc::Envelope;
 

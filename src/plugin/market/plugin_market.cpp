@@ -1065,8 +1065,10 @@ bool PluginMarket::version_platform_ok(const MarketVersion& v) {
 }
 
 bool PluginMarket::version_abi_ok(const MarketVersion& v) {
-    if (v.abi.isEmpty()) return true;  // 未标注=脚本插件(ABI 无关)
-    return v.abi == plugin_host_abi();
+    // abi 保留 qt/编译器/架构段作展示与选包参考,不作安装/加载门槛
+    // (统一 protobuf 字节接口,布局指纹退役;用户 2026-12-21 定)。
+    Q_UNUSED(v);
+    return true;
 }
 
 const MarketVersion* MarketPlugin::latest_compatible() const {

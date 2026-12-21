@@ -9,7 +9,7 @@
 ///                       "versions": [
 ///                         { "version", "url", "sha256", "size",
 ///                           "min_app_version", "updated_at" } ] } ] }
-///   插件包为 zip,内含 plugin.json(清单,见 plugin_api/plugin_manifest.h)
+///   插件包为 zip,内含 plugin.json(清单,见 common/plugin_manifest.h)
 ///   与入口脚本。安装目录(插件包总目录):
 ///     <主程序安装目录>/plugins/<name>/
 ///   每个已安装插件目录下有 meta.json: { "enabled": bool, "installed_at",
@@ -26,7 +26,7 @@
 #include <QString>
 #include <functional>
 
-#include "../plugin_api/plugin_manifest.h"
+#include "../common/plugin_manifest.h"
 
 /// @brief 市场 feed 中的单个版本
 struct MarketVersion {

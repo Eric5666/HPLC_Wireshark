@@ -38,7 +38,7 @@
 
 // ===== 本地修改(相对上游):长 changelog 在更新弹窗中裁剪显示 =====
 #include "i18n.h"
-#include "../plugin/plugin_api/plugin_manifest.h"  // plugin_name_is_reserved(保留设备名)
+#include "../plugin/common/plugin_manifest.h"  // plugin_name_is_reserved(保留设备名)
 namespace {
 /// @brief changelog(富文本)裁剪:超过 100 字时按标签闭合点安全截断并追加
 ///        省略提示,完整说明引导到仓库 Releases 页(避免 QMessageBox 无滚动超高)。

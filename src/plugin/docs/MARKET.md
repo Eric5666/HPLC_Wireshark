@@ -59,7 +59,7 @@ Entry point: **Plugins → Plugin marketplace** menu in the main window.
 - `platforms`: optional list of platform IDs this version supports
   (`linux-x86_64`, `linux-arm64`, `windows-x86_64`, `windows-arm64`,
   `macos-arm64`, `macos-x86_64`). The ID is `<os>-<arch>` of the host
-  **build** (`plugin_host_platform()` in `plugin_api/plugin_manifest.h`):
+  **build** (`plugin_host_platform()` in `common/plugin_manifest.h`):
   arch is `x86_64` or `arm64` (other architectures fall back to
   `QSysInfo::buildCpuArchitecture()`), so an x64 build running under
   emulation on Windows on ARM still reports `windows-x86_64`. The same
@@ -112,7 +112,7 @@ Market feed requests use the same `app/mirror_mode` and `app/mirror_list` strate
 The host exposes a fixed set of environment variables to every script
 plugin via `host.getEnv(name)` (see `HOST_API.md` §2); the dialog's
 *Environment* tab lists them with live values. Defined in
-`plugin_api/plugin_env.h`: `BPLC_APP_VERSION`, `BPLC_API_VERSION`,
+`common/plugin_env.h`: `BPLC_APP_VERSION`, `BPLC_API_VERSION`,
 `BPLC_PLUGIN_DIR`, `BPLC_DATA_DIR`, `BPLC_LANG`.
 
 ## Package format
@@ -120,7 +120,7 @@ plugin via `host.getEnv(name)` (see `HOST_API.md` §2); the dialog's
 A plugin package is a zip containing at minimum:
 
 ```
-plugin.json   # manifest, see plugin_api/plugin_manifest.h
+plugin.json   # manifest, see common/plugin_manifest.h
 <entry>       # entry script named by manifest "entry"
 ```
 
@@ -163,32 +163,23 @@ whose real path leaves it.
 effect after plugins are reloaded (dialog close triggers a reload of all
 plugin dirs).
 
-## Native (C++) plugin ABI compatibility
+## Native (C++) plugin ABI (display only)
 
-Native (C++) plugins are compiled binaries linked against a specific Qt
-version + compiler toolchain. Their binary ABI must match the host app's;
-a mismatch (plugin built with a different Qt version, or MSVC vs MinGW)
-corrupts the QMetaObject layout and **crashes the host on load**.
+Native plugins use the byte interface: they export
+`bplc_create_plugin`/`bplc_destroy_plugin` (see `plugin_api/iplugin.h`,
+pure standard library) and exchange only `plugin_wire.proto` protobuf
+bytes with the host — no C++ structs, no Qt types cross the boundary.
+The old struct-interface/QPluginLoader plugins are incompatible and are
+rejected at load with a clear error.
 
-Each native plugin declares its ABI in `plugin.json`, either as a single
-string (single-platform package) or per-platform (multi-platform package):
-
-    "abi": {
-        "windows-x86_64": "qt6-mingw-x64",
-        "linux-x86_64": "qt6-gcc-x64",
-        "linux-arm64": "qt6-gcc-arm64"
-    }
-
-The host computes its own ABI at startup as `qt<major>-<compiler>-<arch>`
-(`plugin_host_abi()` in `plugin_api/plugin_manifest.h`; compiler is
-`msvc`/`mingw`/`gcc`/`clang` — note Linux GCC reports `gcc`, not `mingw`;
-Qt 6.x ABI is stable, so only the major version is checked — 6.10 and 6.11
-are compatible) and filters native plugins whose `abi` is missing or differs —
-marked incompatible in the market and skipped at load. The market feed carries
-the same per-version `abi`; `update_market_json.py` copies it from the
-package's `plugin.json`, and the packager (`make_packages.sh`) injects the
-build's ABI at package time. Script plugins (js/lua) are ABI-independent
-and need no `abi` field.
+The manifest `abi` field (string, or per-platform object) is kept as a
+display/selection hint (`qt<major>-<compiler>-<arch>`, computed by
+`plugin_host_abi()` in `common/plugin_manifest.h`): it is shown in the
+market and may guide per-platform package selection, but it is **not** a
+load/install gate — a missing or differing `abi` no longer filters the
+plugin out. Platform filtering (`platforms`) still applies: a native
+binary only runs on its own OS/arch. Script plugins (js/lua) need no
+`abi` field.
 
 ## Verification chain (current)
 

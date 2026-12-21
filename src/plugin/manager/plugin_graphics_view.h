@@ -16,7 +16,7 @@
 #include <QImage>
 #include <QWidget>
 
-#include "igraphicsplugin.h"
+#include "graphics_event.h"
 
 class PluginManager;
 class QTimer;

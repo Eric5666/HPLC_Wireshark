@@ -12,7 +12,7 @@
 #define BPLC_PLUGIN_PROTO_CONVERT_H
 
 #include "bplcframe.h"
-#include "igraphicsplugin.h"   // GraphicsEvent
+#include "graphics_event.h"   // GraphicsEvent
 #include "iprotocolparser.h"   // ParseResult / ParseFilter / DisplayContext
 #include "plugin_wire.pb.h"
 

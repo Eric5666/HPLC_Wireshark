@@ -179,7 +179,15 @@ int main(int argc, char** argv) {
         CHECK(PluginMarket::version_abi_ok(*cov_compat),
               "cov compat version abi ok");
         CHECK(cov_compat->abi == plugin_host_abi(),
-              "cov compat abi == host abi");
+              "cov compat abi == host abi (display segment)");
+        // abi 布局指纹退役:abi 不符/缺失不再拒绝(字节接口)
+        MarketVersion abi_bogus = *cov_compat;
+        abi_bogus.abi = QStringLiteral("qt6-gcc-x64-ldeadbeef");
+        CHECK(PluginMarket::version_abi_ok(abi_bogus),
+              "abi mismatch no longer gates install");
+        abi_bogus.abi.clear();
+        CHECK(PluginMarket::version_abi_ok(abi_bogus),
+              "missing abi no longer gates install");
     }
     // 不兼容平台被过滤
     MarketVersion win_only = *cov.latest();

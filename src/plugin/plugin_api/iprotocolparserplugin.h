@@ -1,32 +1,41 @@
 /// @file iprotocolparserplugin.h
-/// @brief 协议解析器插件接口(BPLC_STA_Monitor 插件系统 API v1)
-/// @details 插件实现此接口以提供新的协议解析器。插件运行在独立的
-///          bplc-plugin-host 进程中,通过 IPC 接收解析请求。
-///          插件看到的接口语义与主程序内的 IProtocolParser 完全一致。
+/// @brief 协议解析器插件接口(字节传参,纯标准库)
+/// @details 请求/响应均为 plugin_wire.proto 的 protobuf 字节:
+///          parse() 入参是 ParseRequest 序列化字节,出参 resp 填
+///          ParseResponse 序列化字节(seq 须回填请求值,msdu_state
+///          回传更新后的重组状态)。插件用发布 .proto 生成的代码
+///          编解码,宿主不传任何 C++ 结构体。
 #ifndef BPLC_IPROTOCOLPARSERPLUGIN_H
 #define BPLC_IPROTOCOLPARSERPLUGIN_H
 
 #include "iplugin.h"
-#include "iprotocolparser.h"  // IProtocolParser / ParseResult / BplcFrame / MsduState / ParseFilter
 
-/// @brief 协议解析器插件接口 IID
-#define BPLC_PARSER_PLUGIN_IID "com.bplc.monitor.ProtocolParserPlugin/1.0"
+namespace bplc_plugin {
 
-/// @brief 协议解析器插件接口
-/// @note 实现者注意:
-///   - create_parser() 每次调用返回一个独立实例(多帧并发/多状态隔离)
-///   - IProtocolParser::parse() 的语义与主程序内完全一致:
-///     输入 BplcFrame + MsduState(重组状态) + ParseFilter,
-///     返回 ParseResult(字段树 msdu.tree 由插件直接填充)
-///   - 插件崩溃不会影响主进程,PluginManager 会检测并禁用该插件
-class IProtocolParserPlugin : public IPlugin {
+/// @brief 解析器实例(create_parser 每次返回独立实例,调用方拥有)
+class IParserInstance {
 public:
-    /// @brief 协议唯一标识(大写,如 "MYPROTO_2024",用于配置与注册)
-    virtual QString protocol_id() const = 0;
-    /// @brief 创建解析器实例(调用方拥有所有权)
-    virtual IProtocolParser* create_parser() = 0;
+    virtual ~IParserInstance() = default;
+    /// @brief 解析一帧。
+    /// @param request ParseRequest protobuf 字节
+    /// @param response 出参:ParseResponse protobuf 字节
+    /// @param error 出参:失败原因(返回 false 时填)
+    /// @return false=解析失败(宿主按插件错误处理;正常拒帧应在
+    ///         ParseResponse.result.accept=false 里表达)
+    virtual bool parse(const uint8_t* request, size_t request_len,
+                       std::string* response, std::string* error) = 0;
 };
 
-Q_DECLARE_INTERFACE(IProtocolParserPlugin, BPLC_PARSER_PLUGIN_IID)
+/// @brief 协议解析器能力接口(query_interface(InterfaceKind::Parser))
+class IProtocolParserPlugin {
+public:
+    virtual ~IProtocolParserPlugin() = default;
+    /// @brief 协议唯一标识(大写,如 "MYPROTO_2024")
+    virtual std::string protocol_id() const = 0;
+    /// @brief 创建解析器实例(调用方拥有所有权,delete 释放)
+    virtual IParserInstance* create_parser() = 0;
+};
 
-#endif // BPLC_IPROTOCOLPARSERPLUGIN_H
+}  // namespace bplc_plugin
+
+#endif  // BPLC_IPROTOCOLPARSERPLUGIN_H

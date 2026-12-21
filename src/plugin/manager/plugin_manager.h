@@ -36,7 +36,7 @@
 #include <functional>
 
 #include "bplcframe.h"
-#include "igraphicsplugin.h"
+#include "graphics_event.h"
 #include "iprotocolparser.h"
 #include "plugin_ipc.h"
 #include "plugin_manifest.h"

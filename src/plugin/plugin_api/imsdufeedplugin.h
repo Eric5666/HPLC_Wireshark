@@ -1,29 +1,24 @@
 /// @file imsdufeedplugin.h
-/// @brief A-1 MsduInfo feed:native 插件可选接口
-/// @details 插件根实例同时实现此接口时,后端在每次内置解析出完整 MSDU 后
-///          调 on_msdu_info;不实现则静默忽略。清单须声明
-///          subscribe_msdu_info 才会收到 feed(能力位门控在 manager)。
-///          实现者须快速返回(通知,无回复);慢处理会拖慢同进程的解析响应。
-///          本接口独立于 IProtocolParserPlugin(不继承 IPlugin,避免多重
-///          继承的菱形基类);MsduFeedMeta 定义见 msdu_feed_meta.h。
+/// @brief A-1 MsduInfo feed:native 插件可选接口(字节传参)
+/// @details 入参是 plugin_wire.proto MsduInfoFeed 的 protobuf 字节
+///          (含 FrameMeta 关联信息与 MsduInfo,不含字段树/原始体,
+///          A-1 定版)。清单须声明 subscribe_msdu_info 才收到。
+///          通知无回复,实现须快速返回。
 #ifndef BPLC_IMSDUFEEDPLUGIN_H
 #define BPLC_IMSDUFEEDPLUGIN_H
 
-#include "bplcframe.h"  // MsduInfo
-#include "msdu_feed_meta.h"  // plugin_ipc::MsduFeedMeta(SDK,无 protobuf 依赖)
+#include "iplugin.h"
 
-/// @brief MsduInfo feed 插件接口 IID
-#define BPLC_MSDU_FEED_PLUGIN_IID "com.bplc.monitor.MsduFeedPlugin/1.0"
+namespace bplc_plugin {
 
-/// @brief 订阅 A-1 MsduInfo feed 的 native 插件接口(可选)
+/// @brief feed 订阅接口(query_interface(InterfaceKind::MsduFeed))
 class IMsduFeedPlugin {
 public:
     virtual ~IMsduFeedPlugin() = default;
-    /// @brief 内置解析出完整 MSDU 时的通知(meta 为帧关联信息)
-    virtual void on_msdu_info(const MsduInfo& msdu,
-                              const plugin_ipc::MsduFeedMeta& meta) = 0;
+    /// @brief 内置解析出完整 MSDU 时的通知(MsduInfoFeed 字节)
+    virtual void on_msdu_info(const uint8_t* feed, size_t feed_len) = 0;
 };
 
-Q_DECLARE_INTERFACE(IMsduFeedPlugin, BPLC_MSDU_FEED_PLUGIN_IID)
+}  // namespace bplc_plugin
 
-#endif // BPLC_IMSDUFEEDPLUGIN_H
+#endif  // BPLC_IMSDUFEEDPLUGIN_H

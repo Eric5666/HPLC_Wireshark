@@ -36,7 +36,7 @@
 
 #include "../../common/i18n.h"
 #include "../manager/plugin_manager.h"
-#include "../plugin_api/plugin_env.h"
+#include "../common/plugin_env.h"
 
 namespace {
 // 中→英注册(文件级)

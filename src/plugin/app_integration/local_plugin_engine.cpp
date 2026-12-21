@@ -104,15 +104,7 @@ void PluginWorker::start_load(const QString& dir) {
             emit plugin_loaded(info);
             continue;
         }
-        // native 插件 ABI 与主程序不一致(不同 Qt 版本/编译器)会崩,加载前过滤
-        if (!plugin_abi_ok(m)) {
-            info.ok = false;
-            info.error = QStringLiteral("ABI mismatch: plugin %1, host %2")
-                             .arg(m.abi.isEmpty() ? QStringLiteral("(none)") : m.abi,
-                                  plugin_host_abi());
-            emit plugin_loaded(info);
-            continue;
-        }
+        // abi 仅展示不作加载门槛(布局指纹已退役,字节接口)
         info.plugin_id = m.name;
         info.protocol_id = m.protocol_id;
         info.display_name = localized(m.display_name, m.display_name_en);

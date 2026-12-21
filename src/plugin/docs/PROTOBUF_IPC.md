@@ -91,8 +91,12 @@ v36.2 头文件不兼容）：
   视为流失步并断开。
 - 清单 `has_parser` 缺省为 false:未声明的插件不注册外置解析器、
   不进协议下拉框,仍可作面板/二次分析/feed 订阅者。
-- 插件 SDK 头文件(`src/plugin/plugin_api/`)不依赖 Protobuf:
-  `MsduFeedMeta` 定义在 `msdu_feed_meta.h`,信封编解码只在主程序与
-  host 内部使用。
+- 插件 SDK 头文件(`src/plugin/plugin_api/`)纯标准库:只依赖
+  C++ 标准库,不依赖 Qt 与仓内头。native 插件导出
+  `bplc_create_plugin`/`bplc_destroy_plugin` 工厂符号,经
+  `query_interface` 暴露能力接口,parse/feed/图形事件/总线全传
+  本契约的 protobuf 字节(render 回 PNG 字节);旧结构体接口插件
+  无工厂符号,加载时明确拒绝。清单 `abi` 只保留
+  qt/编译器/架构展示段,不作加载门槛。
 - 生效/选中的外置解析器进入任何非 ready 状态时主程序停止采集并
   在状态栏提示(空闲时只提示不可用),不静默回退内置解析器。

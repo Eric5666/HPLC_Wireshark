@@ -20,7 +20,7 @@
 #include "plugin_ipc.h"
 #include "plugin_manifest.h"
 
-#include "../plugin_api/igraphicsplugin.h"
+#include "graphics_event.h"
 
 class IPluginBackend;
 class QThread;

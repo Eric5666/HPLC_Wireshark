@@ -12,7 +12,7 @@
 
 #include "plugin_backend.h"
 #include "js_backend.h"
-#include "../plugin_api/plugin_manifest.h"
+#include "../common/plugin_manifest.h"
 #include "bplcframe.h"  // TopoEvent / TopoEventKind
 
 // MAC u64 约定(与仓库一致):低字节存首个帧内字节
