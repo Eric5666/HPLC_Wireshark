@@ -530,11 +530,11 @@ f.sof_pblen = ProtoField.uint8 ("nw_2026.sof.pblen", TA("载荷PB大小(无线)"
 -- 无线 SOF 表45 byte12 = SNID 高位(1b) + 保留(3b);表131 byte12 低半字节保留、无 SNID 高位语义,
 -- 两表均未定义高半字节(12,4,4),按保留位渲染(不参与 SNID 合并);RF byte12 不用载波 TMI_EXT 语义
 f.sof_rf_snid_hi = ProtoField.uint8 ("nw_2026.sof.rf_snid_hi", TA("短网络标识高位(无线,表45)", "SNID High (RF, Table 45)"), base.DEC, nil, 0x01)
-f.sof_rf_rsv12 = ProtoField.uint8 ("nw_2026.sof.rf_rsv12", TA("保留(无线,表45)", "Reserved (RF, Table 45)"), base.DEC, nil, 0x0E)
+f.sof_rf_rsv12 = ProtoField.uint8 ("nw_2026.sof.rf_rsv12", TA("RSV2 [3b] (byte12 bit1-3)", "RSV2 [3b] (byte12 bit1-3)"), base.DEC, nil, 0x0E)
 -- BPLC(版本≠2)无线 SOF 本地解析(聚合帧 / 承载 SPLC-4 表77 扩展 MMe 的 version=1 帧):BPLC-2 表131
 -- byte12 bit0-3 整段保留、无 SNID 高位,不得按 SPLC-4 表45 渲染为 SNID 高位
-f.sof_rf_rsv12_bplc = ProtoField.uint8 ("nw_2026.sof.rf_rsv12_bplc", TA("保留(无线 BPLC-2 表131 byte12 bit0-3)", "Reserved (RF BPLC, Table 131 byte12 bit0-3)"), base.HEX, nil, 0x0F)
-f.sof_rf_rsv12_hi = ProtoField.uint8 ("nw_2026.sof.rf_rsv12_hi", TA("保留(无线,表45/表131未定义)", "Reserved (RF, undefined in Table 45/131)"), base.DEC, nil, 0xF0)
+f.sof_rf_rsv12_bplc = ProtoField.uint8 ("nw_2026.sof.rf_rsv12_bplc", TA("RSV2 [4b] (byte12 bit0-3)", "RSV2 [4b] (byte12 bit0-3)"), base.HEX, nil, 0x0F)
+f.sof_rf_rsv12_hi = ProtoField.uint8 ("nw_2026.sof.rf_rsv12_hi", TA("RSV3 [4b] (byte12 bit4-7)", "RSV3 [4b] (byte12 bit4-7)"), base.DEC, nil, 0xF0)
 f.sof_mcs = ProtoField.uint8 ("nw_2026.sof.mcs", TA("调制编码方式(MCS,无线)", "MCS (RF)"), base.DEC, mcs_vals, 0x0F)
 f.sof_symbol_cnt = ProtoField.uint16 ("nw_2026.sof.symbol_cnt", TA("符号数(载波)", "Symbol Count (PLC)"), base.DEC)
 f.sof_tei_filter = ProtoField.uint8 ("nw_2026.sof.tei_filter", TA("目的TEI过滤标志", "Destination TEI Filter Flag"), base.DEC)
@@ -545,7 +545,9 @@ f.sof_bplc_snid_hi = ProtoField.uint8 ("nw_2026.sof.bplc.snid_hi", TA("短网络
 f.sof_bplc_rsv = ProtoField.bytes ("nw_2026.sof.bplc.rsv", TA("保留", "Reserved"))
 f.sof_bplc_pbnum = ProtoField.uint8 ("nw_2026.sof.bplc.pbnum", TA("物理块个数(表20)", "PB Count (Table 20)"), base.DEC, nil, 0x0F)
 f.sof_bplc_tmi = ProtoField.uint8 ("nw_2026.sof.bplc.tmi", TA("TMI 编号(表20)", "TMI Index (Table 20)"), base.DEC, nil, 0xF0)
-f.sof_rsv = ProtoField.uint32 ("nw_2026.sof.rsv", TA("保留", "Reserved"), base.HEX)
+-- 无线 SOF 保留位(SPLC-4 表45 / BPLC-2 表131):RSV0 字节7 bit6-7、RSV1 字节8-11、RSV2/RSV3 见 byte12 字段
+f.sof_rsv = ProtoField.uint32 ("nw_2026.sof.rsv", TA("RSV0 [2b] (byte7 bit6-7)", "RSV0 [2b] (byte7 bit6-7)"), base.HEX)
+f.sof_rsv1 = ProtoField.uint32 ("nw_2026.sof.rsv1", TA("RSV1 [32b] (byte8-11)", "RSV1 [32b] (byte8-11)"), base.HEX)
 
 -- DL-OFDMA 增强帧控制 eFC(表27, 16B, 自字节16): 仅解析站点0 关键字段(与 Qt 解析器一致)
 f.efc = ProtoField.bytes ("nw_2026.efc", TA("eFC(DL-OFDMA 增强帧控制,表27)", "eFC (DL-OFDMA Enhanced FC, Table 27)"), base.NONE)
@@ -1357,7 +1359,7 @@ local function dissect_sof_vf(tvb, tree, is_rf)
         add_val(tree, f.sof_tei_filter, tvb, 7, 1, read_bits(tvb, 7 * 8 + 4, 1))
         add_val(tree, f.sof_resend, tvb, 7, 1, read_bits(tvb, 7 * 8 + 5, 1))
         add_val(tree, f.sof_rsv, tvb, 7, 1, read_bits(tvb, 7 * 8 + 6, 2))
-        add_le(tree, f.sof_rsv, tvb, 8, 4)
+        add_le(tree, f.sof_rsv1, tvb, 8, 4)
         if math.floor(band(tvb(12, 1):uint(), 0xF0) / 16) == 2 then
             tree:add(f.sof_rf_snid_hi, tvb(12, 1))   -- SNID 高位(12,0,1,SPLC-4 表45)
             tree:add(f.sof_rf_rsv12, tvb(12, 1))     -- 保留(12,1,3,SPLC-4 表45)
@@ -3122,7 +3124,7 @@ nw.fields = {
     f.sof_frame_len, f.sof_tmi_ext, f.sof_pblen,
     f.sof_rf_snid_hi, f.sof_rf_rsv12, f.sof_rf_rsv12_bplc, f.sof_rf_rsv12_hi,
     f.mme_bl_rsv0, f.mme_bl_rsv1, f.mme_iot_rsv, f.mme_iot_rsv2,
-    f.sof_mcs, f.sof_symbol_cnt, f.sof_tei_filter, f.sof_resend, f.sof_rsv,
+    f.sof_mcs, f.sof_symbol_cnt, f.sof_tei_filter, f.sof_resend, f.sof_rsv, f.sof_rsv1,
     f.sof_bplc_lid, f.sof_bplc_snid_hi, f.sof_bplc_rsv, f.sof_bplc_pbnum, f.sof_bplc_tmi,
     f.ack_ext_type, f.ack_rx_res, f.ack_rx_status, f.ack_dst_tei, f.ack_rx_pb_num,
     f.ack_dst_mac, f.ack_search_tei, f.ack_sync_ts, f.ack_sync_tei,

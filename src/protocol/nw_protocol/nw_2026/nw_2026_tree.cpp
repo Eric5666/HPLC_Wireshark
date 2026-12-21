@@ -286,10 +286,10 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                                     : QStringLiteral("0 - %1").arg(trl::L("非重传报文")),
                 7, 5, 1);
             const quint8 rsv2 = (raw_sz > 7) ? (quint8)((d[7] >> 6) & 0x03) : 0;
-            tree_add_bit_field(sof, "RSV", QStringLiteral("0x%1").arg(rsv2, 1, 16, QChar('0')), 7, 6, 2);
+            tree_add_bit_field(sof, "RSV0", QStringLiteral("0x%1").arg(rsv2, 1, 16, QChar('0')), 7, 6, 2);   // 保留(SPLC-4 表45 / BPLC-2 表131 字节7 bit6-7)
             const quint32 rsv32 = (raw_sz > 11)
                 ? (quint32)d[8] | ((quint32)d[9] << 8) | ((quint32)d[10] << 16) | ((quint32)d[11] << 24) : 0;
-            tree_add_bit_field(sof, "RSV", QStringLiteral("0x%1").arg(rsv32, 8, 16, QChar('0')), 8, 0, 32);
+            tree_add_bit_field(sof, "RSV1", QStringLiteral("0x%1").arg(rsv32, 8, 16, QChar('0')), 8, 0, 32);   // 保留(字节8-11)
             // SPLC 表45(§5.1.3.1.11.2 无线 SOF 帧可变域):短网络标识高位(12,0,1) + 保留(12,1,3)。
             // 注意与 BPLC 表131 不同(那里 byte12 低半字节整段保留、无 SNID 高位语义),
             // 不能沿用载波分支的"整段当 TMI_EXT"。高半字节(12,4,4):表45 与表131 的
@@ -299,15 +299,15 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                 tree_add_bit_field(sof, "SNID High",
                     QString::number(snid_hi_rf) + trl::L(" (SNID 高位)"), 12, 0, 1);
                 const quint8 rsv_12 = (raw_sz > 12) ? (quint8)((d[12] >> 1) & 0x07) : 0;
-                tree_add_bit_field(sof, "RSV", QStringLiteral("0x%1").arg(rsv_12, 1, 16, QChar('0')), 12, 1, 3);
+                tree_add_bit_field(sof, "RSV2", QStringLiteral("0x%1").arg(rsv_12, 1, 16, QChar('0')), 12, 1, 3);   // 保留(SPLC-4 表45 字节12 bit1-3)
             } else {
                 // BPLC(版本≠2)无线 SOF 本地解析(聚合帧 / 承载 SPLC 扩展 MMe):BPLC-2 表131 byte12 bit0-3
                 // 整段保留,无 SNID 高位(不并入 net_id,见 NW_2026_Parser SNID 合并)
                 const quint8 rsv_12 = (raw_sz > 12) ? (quint8)(d[12] & 0x0F) : 0;
-                tree_add_bit_field(sof, "RSV", QStringLiteral("0x%1").arg(rsv_12, 1, 16, QChar('0')), 12, 0, 4);
+                tree_add_bit_field(sof, "RSV2", QStringLiteral("0x%1").arg(rsv_12, 1, 16, QChar('0')), 12, 0, 4);   // 保留(BPLC-2 表131 字节12 bit0-3)
             }
             const quint8 rsv_12_hi = (raw_sz > 12) ? (quint8)((d[12] >> 4) & 0x0F) : 0;
-            tree_add_bit_field(sof, "RSV", QStringLiteral("0x%1").arg(rsv_12_hi, 1, 16, QChar('0')), 12, 4, 4);
+            tree_add_bit_field(sof, "RSV3", QStringLiteral("0x%1").arg(rsv_12_hi, 1, 16, QChar('0')), 12, 4, 4);   // 保留(字节12 bit4-7,两表均无定义)
         } else if (e.mpdu.version != 2) {
             // BPLC 版载波 SOF(表20):聚合 BPLC 帧(用户需求)与承载 SPLC-4 表77 扩展 MMe(0x0080-0x0085)
             // 的 version=1 帧由 NW_2026_Parser 本地解析(其余非聚合 version≠2 整帧委托 NW_2021_Parser)——

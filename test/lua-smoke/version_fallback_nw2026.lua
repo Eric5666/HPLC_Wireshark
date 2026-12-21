@@ -71,12 +71,12 @@ end
 -- 复核意见 2:无线 SOF byte12 低半字节按版本区分(SPLC-4 表45 bit0=SNID 高位 / BPLC-2 表131 整段保留)
 do
     local blob = run(sof_v1(true, 0x0083, tei_req, 1, 0x1), 48)
-    check(blob:find("Table 131 byte12 bit0-3", 1, true) ~= nil and blob:find("SNID High (RF", 1, true) == nil,
+    check(blob:find("RSV2 [4b] (byte12 bit0-3)", 1, true) ~= nil and blob:find("SNID High (RF", 1, true) == nil,
           "R1 无线 BPLC SOF: byte12 bit0-3 渲染为 BPLC-2 表131 保留,不出 SNID 高位")
 end
 do
     local blob = run(sof_v1(true, 0x0083, tei_req, 2, 0x1), 48)
-    check(blob:find("SNID High (RF", 1, true) ~= nil and blob:find("Table 131 byte12 bit0-3", 1, true) == nil,
+    check(blob:find("SNID High (RF", 1, true) ~= nil and blob:find("RSV2 [4b] (byte12 bit0-3)", 1, true) == nil,
           "R2 无线 SPLC SOF: byte12 bit0 渲染为 SPLC-4 表45 SNID 高位")
 end
 print(string.format("VERSION FALLBACK SMOKE RESULT: %d passed, %d failed", pass, fail))
