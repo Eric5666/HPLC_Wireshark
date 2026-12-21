@@ -27,6 +27,15 @@ static void dump(QTreeWidgetItem* it, int depth) {
     for (int i = 0; i < it->childCount(); ++i) dump(it->child(i), depth + 1);
 }
 
+
+static const MsduFieldNode* find_node(const QVector<MsduFieldNode>& nodes, const QString& name) {
+    for (const auto& n : nodes) {
+        if (n.name == name) return &n;
+        if (auto* r = find_node(n.children, name)) return r;
+    }
+    return nullptr;
+}
+
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     int fails = 0;
@@ -164,6 +173,22 @@ int main(int argc, char* argv[]) {
                     rf_lite.mpdu.beacon_netsn, rf_lite.mpdu.beacon_period_cnt,
                     rf_lite.mpdu.beacon_item_num, (int)rf_lite.beacon.tei_mac_pairs.size(),
                     ok ? "PASS" : "FAIL");
+        if (!ok) ++fails;
+    }
+
+    // --- 未识别信标条目 Payload 联动高亮:条目头改厂家自定义 0x80,内容区须带字节范围 ---
+    {
+        QByteArray mpdu = rf_lite_mpdu;
+        mpdu[29] = (char)0x80;   // gb[13] 条目头(原 0x05 精简站点信息)
+        BplcFrame in; in.meta.from_raw = true;
+        in.data = QByteArray(1, (char)1) + mpdu;
+        MsduState st; ParseFilter f;
+        ParseResult r = parser.parse(in, st, f);
+        const MsduFieldNode* pay = find_node(r.beacon.tree, QStringLiteral("Payload"));
+        bool ok = r.accept && pay && pay->rel_start == 15 && pay->rel_len == 17;
+        std::printf("[UNKNOWN ITEM payload range] accept=%d found=%d start=%d len=%d => %s\n",
+                    r.accept, pay != nullptr, pay ? pay->rel_start : -1,
+                    pay ? pay->rel_len : 0, ok ? "PASS" : "FAIL");
         if (!ok) ++fails;
     }
     // --- 树渲染 ---
