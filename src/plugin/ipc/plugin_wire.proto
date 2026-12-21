@@ -123,13 +123,13 @@ message MsduInfo {
   bool cascade = 20;
   sint32 cascade_break_len = 21;    // -1 = none
   string summary = 22;
-  reserved 23;  // tree (MsduFieldNode): excluded from the feed by user decision
+  repeated FieldNode tree = 23;  // filled on ParseResult path; feed leaves empty (user decision)
   repeated TeiMacPair tei_mac_pairs = 24;
   repeated TeiMacPair orig_srcs = 25;
   repeated TeiMacPair orig_dsts = 26;
   TopoEvent topo_event = 27;
   repeated TopoEvent topo_extra_events = 28;
-  reserved 29;  // msdu_body (bytes): excluded from the feed by user decision
+  bytes msdu_body = 29;  // reserved slot enabled; body travels in ParseResult.msdu_body, feed leaves empty
 }
 
 message FrameMeta {  // correlation / context for the feed item
@@ -146,4 +146,321 @@ message FrameMeta {  // correlation / context for the feed item
 message MsduInfoFeed {
   FrameMeta meta = 1;
   MsduInfo msdu = 2;
+}
+
+// =====================================================================
+// Unified plugin contract (stage 0, since wire 11): every plugin
+// (native / js / lua / third-party process) speaks ONLY this published
+// .proto across the plugin boundary. Compatibility rule (user
+// 2026-12-21): minimum supported version only -- a plugin declares the
+// lowest host/wire/api it needs, any newer host loads it; fields are
+// append-only, deleted fields/numbers are reserved, never reused or
+// re-typed. MsgType numbers (Envelope.message_type) are likewise
+// append-only; 40 (former Error) is retired and reserved, never reuse.
+//
+// Type mapping: quint8/16/32 -> uint32 (width/sentinels in comments),
+// quint64 -> uint64, signed-with--1-sentinel -> sint32, qint64 -> int64,
+// QString -> string (UTF-8), QByteArray / QVector<quint8> -> bytes.
+// proto3 scalars have no presence: sentinel values (-1 / 0xFF / 0xFFFF)
+// keep their contract meaning, same as the feed messages above.
+// =====================================================================
+
+// PhysicalMeta (bplcframe.h). NOT in contract: frame_time (rebuilt
+// host-side from epoch_ms), local_rx_ms (reader-local sample, never
+// serialized; plugins get host time via ParseRequest.display_context).
+message PhysicalMeta {
+  uint32 timestamp = 1;       // NTB tick, 25 MHz
+  uint32 phr_mcs = 2;         // quint8
+  uint32 option = 3;          // quint8
+  uint32 channel = 4;         // quint16
+  bool is_rf = 5;
+  bool has_time_tag = 6;
+  int64 epoch_ms = 7;         // sole time field (frame_time equivalent)
+  bool from_raw = 8;
+  bool frame_ts_is_ntb = 9;
+  bool seg_start = 10;
+  bool replay_time_tag = 11;
+}
+
+// MSDU cross-frame reassembly state. reasm_proto is the generation tag
+// (-1 none, 0=HDC1.0 delegate, 1=HDC2.0 native); it MUST round-trip or
+// generation mixing protection is lost for external parsers.
+message MsduState {
+  bytes buffer = 1;
+  sint32 received_count = 2;
+  sint32 expected_len = 3;
+  bool complete = 4;
+  sint32 reasm_proto = 5;
+}
+
+// GW_2026 multi-station PB grouping (OFDMA / TDA).
+message SofStationPb {
+  uint32 tei = 1;             // quint16
+  uint32 copy_mode = 2;       // quint8
+  uint32 pb_num = 3;          // quint8
+  uint32 pb_size = 4;         // quint16
+  sint32 block_base = 5;      // offset of first block in raw frame
+  bytes pb_heads = 6;         // QVector<quint8>
+  repeated bool pb_crc_oks = 7;
+  bytes msdu = 8;
+}
+
+// MpduInfo (bplcframe.h), full field set in declaration order.
+// fch_crc_checked pairs with fch_crc_ok: checked=false means the CRC
+// was never verified and must not be shown as FAIL.
+message MpduInfo {
+  uint32 frame_type = 1;      // quint8: 0=BEACON 1=SOF 2=ACK 3=COORD 5=SEARCH 6=SWITCH
+  uint32 net_type = 2;        // quint8
+  uint32 net_id = 3;          // 24-bit
+  uint32 version = 4;         // quint8 standard version
+  uint32 src_tei = 5;         // quint16
+  uint32 dst_tei = 6;         // quint16
+  uint32 link_id = 7;         // quint8
+  uint32 frame_len = 8;       // quint16
+  uint32 pb_num = 9;          // quint8
+  uint32 pb_num_field = 10;   // quint8 raw PB field
+  uint32 pblen = 11;          // quint8
+  uint32 mcs = 12;           // quint8
+  uint32 symbol_num = 13;     // quint16
+  bool bc_flag = 14;
+  bool re_send_flag = 15;
+  bool encryp_flag = 16;
+  uint32 tmi = 17;            // quint8
+  uint32 tmi_ext = 18;        // quint8
+  uint32 pb_size = 19;        // quint16
+  bool fch_crc_ok = 20;
+  bool fch_crc_checked = 21;
+  bool pb_crc_ok = 22;
+  uint32 pb_head = 23;        // quint8
+  bytes pb_heads = 24;        // QVector<quint8>
+  repeated bool pb_crc_oks = 25;
+  uint32 beacon_timestamp = 26;
+  uint32 beacon_line = 27;    // quint8
+  uint32 beacon_rsv = 28;     // quint16
+  uint32 beacon_type = 29;    // quint8
+  uint32 beacon_netsn = 30;   // quint8
+  uint64 beacon_cco_mac = 31; // 48-bit
+  uint32 beacon_period_cnt = 32;
+  uint32 beacon_rf_channel = 33;  // quint8
+  uint32 beacon_rf_option = 34;   // quint8
+  uint32 beacon_mech_state = 35;  // quint8 GW_2026
+  uint32 beacon_discover_en = 36; // quint8 GW_2026
+  sint32 beacon_item_num = 37;
+  // GW_2026 SOF carrier fields
+  uint32 sof_data_type = 38;      // quint8
+  uint32 sof_tf_symbol_pos = 39;  // quint8
+  uint32 sof_tf_symbol_num = 40;  // quint8
+  uint32 sof_fch_sym_num = 41;    // quint8
+  uint32 sof_mod_mode = 42;       // quint8
+  uint32 sof_mod_param = 43;      // quint8
+  uint32 sof_band = 44;           // quint8
+  uint32 sof_gain = 45;           // quint8
+  uint32 sof_load_table_id = 46;  // quint8
+  uint32 beacon_fch_sym = 47;     // quint8 GW_2026 carrier beacon
+  // GW_2026 ACK carrier fields
+  uint32 ack_bru_snr_flag = 48;   // quint8
+  uint32 ack_sat_id_flag = 49;    // quint8
+  uint32 ack_remain_sta_num = 50; // quint8
+  repeated SofStationPb sof_stations = 51;
+  // COORD
+  uint32 coord_duration = 52;         // quint16
+  uint32 coord_shift = 53;            // quint16
+  uint32 coord_neighbour_nid = 54;
+  uint32 coord_rf_channel = 55;       // quint8
+  uint32 coord_rsv0 = 56;             // quint8
+  uint32 coord_rsv1 = 57;             // quint16
+  uint32 coord_rsv2 = 58;             // quint8
+  uint32 coord_rsv3 = 59;             // quint8
+  uint32 coord_band_end_flag = 60;    // quint8
+  uint32 coord_band_end_offset = 61;  // quint16
+  uint32 coord_band_start_offset = 62;// quint16
+  // ACK extension
+  uint32 ack_ext_type = 63;           // quint8
+  uint32 ack_rx_res = 64;             // quint8
+  uint32 ack_rx_status = 65;          // quint8
+  uint32 ack_rx_pb_num = 66;          // quint8
+  uint32 ack_rsv0 = 67;               // quint8
+  uint32 ack_channel_quality = 68;    // quint8
+  uint32 ack_sta_load = 69;           // quint8
+  uint32 ack_rsv1 = 70;               // quint8
+  uint64 ack_dst_addr = 71;           // 48-bit MAC
+  uint32 ack_search_tei = 72;         // quint16
+  uint32 ack_sync_timestamp = 73;
+  uint32 ack_sync_tei = 74;           // quint16
+}
+
+// MsduFieldNode: rel_start/rel_len are relative to msdu_body.
+// tmpl is the template name text (C++ const char* literal); empty = none.
+message FieldNode {
+  string name = 1;
+  string value = 2;
+  string tmpl = 3;
+  repeated FieldNode children = 4;
+  sint32 rel_start = 5;       // -1 = no byte mapping
+  sint32 rel_len = 6;
+  uint32 severity = 7;        // quint8: 0 none 1 hint 2 warning 3 error
+}
+
+// DissectField: start/len are relative to ParseResult.payload_for_log
+// (raw_bytes), a different coordinate base from FieldNode; not merged.
+message DissectField {
+  string name = 1;
+  string value = 2;
+  sint32 start = 3;           // -1 = no byte mapping
+  sint32 len = 4;
+  uint32 severity = 5;        // quint8, same scale as FieldNode
+  repeated DissectField children = 6;
+}
+
+// BplcFrame: one frame handed to a parser.
+message BplcFrame {
+  PhysicalMeta meta = 1;
+  bytes data = 2;
+  string error_reason = 3;
+  int64 arrival_us = 4;
+  bytes raw_wire = 5;
+  int64 decoded_index = 6;
+  int64 decoded_epoch_ms = 7;
+  TopoEvent topo_event = 8;
+  bool accepted = 9;
+  MpduInfo mpdu = 10;
+  string msdu_summary = 11;
+  bool msdu_present = 12;
+}
+
+message ParseFilter {
+  bool enable_type_filter = 1;
+  bool allow_beacon = 2;
+  bool allow_sof = 3;
+  bool allow_ack = 4;
+  bool allow_coord = 5;
+  bool link_hplc = 6;
+  bool link_hrf = 7;
+  bool nid_filter = 8;
+  uint32 nid_mask = 9;
+  repeated uint32 nid_list = 10;
+  bool tei_filter = 11;
+  repeated uint32 tei_list = 12;  // quint16 values
+}
+
+// ParseResult. protocol: ProtocolVariant value 0-3, plugin bit 0x80
+// preserved; the host sets the plugin bit explicitly on receipt.
+// display_delta_us: -1 = host falls back to the NTB-delta algorithm.
+message ParseResult {
+  uint32 protocol = 1;
+  PhysicalMeta meta = 2;
+  MpduInfo mpdu = 3;
+  bytes msdu_body = 4;
+  MsduInfo msdu = 5;          // includes tree (slot 23) on this path
+  sint32 msdu_raw_base = 6;   // -1 = not in this frame
+  MsduInfo beacon = 7;
+  int64 arrival_us = 8;
+  bytes raw_wire = 9;
+  bool accept = 10;
+  string reject_reason = 11;
+  bytes payload_for_log = 12;
+  repeated DissectField dissect_fields = 13;
+  int64 display_delta_us = 14;
+}
+
+// Values mirror GraphicsEventType in igraphicsplugin.h, in order.
+enum GraphicsEventType {
+  GRAPHICS_EVENT_MOUSE_PRESS = 0;
+  GRAPHICS_EVENT_MOUSE_RELEASE = 1;
+  GRAPHICS_EVENT_MOUSE_MOVE = 2;
+  GRAPHICS_EVENT_WHEEL = 3;
+  GRAPHICS_EVENT_RESIZE = 4;
+  GRAPHICS_EVENT_LEAVE = 5;
+  GRAPHICS_EVENT_MOUSE_DBL_CLICK = 6;
+}
+
+message GraphicsEvent {
+  GraphicsEventType type = 1;
+  sint32 x = 2;
+  sint32 y = 3;
+  sint32 button = 4;          // Qt::MouseButton value
+  sint32 modifiers = 5;       // Qt::KeyboardModifiers value
+  sint32 delta_y = 6;
+  sint32 width = 7;
+  sint32 height = 8;
+}
+
+message DisplayContext {
+  int64 row_index = 1;
+  int64 now_ms = 2;
+}
+
+// ---- Message bodies (Envelope.payload), one per MsgType ----
+// Hello (1, host -> app): api_version / min_host_wire declare the
+// LOWEST host versions this plugin needs; newer hosts always load it.
+message Hello {
+  uint32 api_version = 1;     // minimum host api required
+  string name = 2;
+  string protocol_id = 3;
+  uint32 wire_version = 4;    // wire version the plugin was built against
+  uint32 capabilities = 5;    // capability bitmask; unknown bits ignored
+  uint32 min_host_wire = 6;   // minimum host wire required; 0 = wire_version
+}
+
+// HelloAck (2, app -> host).
+message HelloAck {
+  bool ok = 1;
+  string reason = 2;
+  string registration_id = 3;
+  uint32 host_wire_version = 4;
+  uint32 host_api_version = 5;
+}
+
+// ParseRequest (10, app -> host).
+message ParseRequest {
+  uint64 seq = 1;
+  BplcFrame frame = 2;
+  MsduState msdu_state = 3;
+  ParseFilter filter = 4;
+  DisplayContext display_context = 5;
+}
+
+// ParseResponse (11, host -> app): ok = host answered normally;
+// accept/reject live inside result.
+message ParseResponse {
+  uint64 seq = 1;
+  bool ok = 2;
+  ParseResult result = 3;
+  MsduState msdu_state = 4;
+}
+
+// ParserActivated (13, app -> host).
+message ParserActivated {
+  bool active = 1;
+}
+
+message Ping { uint64 seq = 1; }   // 20
+message Pong { uint64 seq = 1; }   // 21
+message Shutdown {}                // 30
+message ResetDissector {}          // 31
+// 40 retired (former Error), reserved, never reuse.
+message RenderRequest {            // 50
+  uint64 seq = 1;
+  sint32 width = 2;
+  sint32 height = 3;
+}
+message RenderResponse {           // 51
+  uint64 seq = 1;
+  bool ok = 2;
+  bytes image_png = 3;             // explicit PNG bytes
+}
+message GraphicsEventMsg {         // 52
+  uint64 seq = 1;
+  GraphicsEvent event = 2;
+}
+message EventAck {                 // 53
+  uint64 seq = 1;
+  bool needs_redraw = 2;
+}
+message RequestRedraw {}           // 54
+message PluginMessage {            // 60, both directions
+  string from = 1;                 // host overwrites with manifest name
+  string to = 2;                   // addressed by plugin name
+  string topic = 3;
+  bytes payload = 4;
 }

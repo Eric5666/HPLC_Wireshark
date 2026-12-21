@@ -21,6 +21,7 @@
 #include "google/protobuf/io/coded_stream.h"
 #include "google/protobuf/arena.h"
 #include "google/protobuf/arenastring.h"
+#include "google/protobuf/generated_message_bases.h"
 #include "google/protobuf/generated_message_tctable_decl.h"
 #include "google/protobuf/generated_message_util.h"
 #include "google/protobuf/metadata_lite.h"
@@ -48,8 +49,18 @@ extern const ::google::protobuf::internal::DescriptorTable descriptor_table_plug
 namespace bplc {
 namespace plugin {
 namespace ipc {
+enum GraphicsEventType : int;
+extern const uint32_t GraphicsEventType_internal_data_[];
 enum TopoEventKind : int;
 extern const uint32_t TopoEventKind_internal_data_[];
+class BplcFrame;
+struct BplcFrameGlobalsTypeInternal;
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+extern BplcFrameGlobalsTypeInternal BplcFrame_globals_;
+extern const ::google::protobuf::internal::ClassDataFull BplcFrame_class_data_;
+#else
+extern const BplcFrameGlobalsTypeInternal BplcFrame_globals_;
+#endif  // PROTOBUF_MESSAGE_GLOBALS
 class CommRateInfo;
 struct CommRateInfoGlobalsTypeInternal;
 #ifndef PROTOBUF_MESSAGE_GLOBALS
@@ -57,6 +68,22 @@ extern CommRateInfoGlobalsTypeInternal CommRateInfo_globals_;
 extern const ::google::protobuf::internal::ClassDataFull CommRateInfo_class_data_;
 #else
 extern const CommRateInfoGlobalsTypeInternal CommRateInfo_globals_;
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+class DisplayContext;
+struct DisplayContextGlobalsTypeInternal;
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+extern DisplayContextGlobalsTypeInternal DisplayContext_globals_;
+extern const ::google::protobuf::internal::ClassDataFull DisplayContext_class_data_;
+#else
+extern const DisplayContextGlobalsTypeInternal DisplayContext_globals_;
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+class DissectField;
+struct DissectFieldGlobalsTypeInternal;
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+extern DissectFieldGlobalsTypeInternal DissectField_globals_;
+extern const ::google::protobuf::internal::ClassDataFull DissectField_class_data_;
+#else
+extern const DissectFieldGlobalsTypeInternal DissectField_globals_;
 #endif  // PROTOBUF_MESSAGE_GLOBALS
 class Envelope;
 struct EnvelopeGlobalsTypeInternal;
@@ -66,6 +93,22 @@ extern const ::google::protobuf::internal::ClassDataFull Envelope_class_data_;
 #else
 extern const EnvelopeGlobalsTypeInternal Envelope_globals_;
 #endif  // PROTOBUF_MESSAGE_GLOBALS
+class EventAck;
+struct EventAckGlobalsTypeInternal;
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+extern EventAckGlobalsTypeInternal EventAck_globals_;
+extern const ::google::protobuf::internal::ClassDataFull EventAck_class_data_;
+#else
+extern const EventAckGlobalsTypeInternal EventAck_globals_;
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+class FieldNode;
+struct FieldNodeGlobalsTypeInternal;
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+extern FieldNodeGlobalsTypeInternal FieldNode_globals_;
+extern const ::google::protobuf::internal::ClassDataFull FieldNode_class_data_;
+#else
+extern const FieldNodeGlobalsTypeInternal FieldNode_globals_;
+#endif  // PROTOBUF_MESSAGE_GLOBALS
 class FrameMeta;
 struct FrameMetaGlobalsTypeInternal;
 #ifndef PROTOBUF_MESSAGE_GLOBALS
@@ -73,6 +116,46 @@ extern FrameMetaGlobalsTypeInternal FrameMeta_globals_;
 extern const ::google::protobuf::internal::ClassDataFull FrameMeta_class_data_;
 #else
 extern const FrameMetaGlobalsTypeInternal FrameMeta_globals_;
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+class GraphicsEvent;
+struct GraphicsEventGlobalsTypeInternal;
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+extern GraphicsEventGlobalsTypeInternal GraphicsEvent_globals_;
+extern const ::google::protobuf::internal::ClassDataFull GraphicsEvent_class_data_;
+#else
+extern const GraphicsEventGlobalsTypeInternal GraphicsEvent_globals_;
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+class GraphicsEventMsg;
+struct GraphicsEventMsgGlobalsTypeInternal;
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+extern GraphicsEventMsgGlobalsTypeInternal GraphicsEventMsg_globals_;
+extern const ::google::protobuf::internal::ClassDataFull GraphicsEventMsg_class_data_;
+#else
+extern const GraphicsEventMsgGlobalsTypeInternal GraphicsEventMsg_globals_;
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+class Hello;
+struct HelloGlobalsTypeInternal;
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+extern HelloGlobalsTypeInternal Hello_globals_;
+extern const ::google::protobuf::internal::ClassDataFull Hello_class_data_;
+#else
+extern const HelloGlobalsTypeInternal Hello_globals_;
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+class HelloAck;
+struct HelloAckGlobalsTypeInternal;
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+extern HelloAckGlobalsTypeInternal HelloAck_globals_;
+extern const ::google::protobuf::internal::ClassDataFull HelloAck_class_data_;
+#else
+extern const HelloAckGlobalsTypeInternal HelloAck_globals_;
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+class MpduInfo;
+struct MpduInfoGlobalsTypeInternal;
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+extern MpduInfoGlobalsTypeInternal MpduInfo_globals_;
+extern const ::google::protobuf::internal::ClassDataFull MpduInfo_class_data_;
+#else
+extern const MpduInfoGlobalsTypeInternal MpduInfo_globals_;
 #endif  // PROTOBUF_MESSAGE_GLOBALS
 class MsduInfo;
 struct MsduInfoGlobalsTypeInternal;
@@ -89,6 +172,134 @@ extern MsduInfoFeedGlobalsTypeInternal MsduInfoFeed_globals_;
 extern const ::google::protobuf::internal::ClassDataFull MsduInfoFeed_class_data_;
 #else
 extern const MsduInfoFeedGlobalsTypeInternal MsduInfoFeed_globals_;
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+class MsduState;
+struct MsduStateGlobalsTypeInternal;
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+extern MsduStateGlobalsTypeInternal MsduState_globals_;
+extern const ::google::protobuf::internal::ClassDataFull MsduState_class_data_;
+#else
+extern const MsduStateGlobalsTypeInternal MsduState_globals_;
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+class ParseFilter;
+struct ParseFilterGlobalsTypeInternal;
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+extern ParseFilterGlobalsTypeInternal ParseFilter_globals_;
+extern const ::google::protobuf::internal::ClassDataFull ParseFilter_class_data_;
+#else
+extern const ParseFilterGlobalsTypeInternal ParseFilter_globals_;
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+class ParseRequest;
+struct ParseRequestGlobalsTypeInternal;
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+extern ParseRequestGlobalsTypeInternal ParseRequest_globals_;
+extern const ::google::protobuf::internal::ClassDataFull ParseRequest_class_data_;
+#else
+extern const ParseRequestGlobalsTypeInternal ParseRequest_globals_;
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+class ParseResponse;
+struct ParseResponseGlobalsTypeInternal;
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+extern ParseResponseGlobalsTypeInternal ParseResponse_globals_;
+extern const ::google::protobuf::internal::ClassDataFull ParseResponse_class_data_;
+#else
+extern const ParseResponseGlobalsTypeInternal ParseResponse_globals_;
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+class ParseResult;
+struct ParseResultGlobalsTypeInternal;
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+extern ParseResultGlobalsTypeInternal ParseResult_globals_;
+extern const ::google::protobuf::internal::ClassDataFull ParseResult_class_data_;
+#else
+extern const ParseResultGlobalsTypeInternal ParseResult_globals_;
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+class ParserActivated;
+struct ParserActivatedGlobalsTypeInternal;
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+extern ParserActivatedGlobalsTypeInternal ParserActivated_globals_;
+extern const ::google::protobuf::internal::ClassDataFull ParserActivated_class_data_;
+#else
+extern const ParserActivatedGlobalsTypeInternal ParserActivated_globals_;
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+class PhysicalMeta;
+struct PhysicalMetaGlobalsTypeInternal;
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+extern PhysicalMetaGlobalsTypeInternal PhysicalMeta_globals_;
+extern const ::google::protobuf::internal::ClassDataFull PhysicalMeta_class_data_;
+#else
+extern const PhysicalMetaGlobalsTypeInternal PhysicalMeta_globals_;
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+class Ping;
+struct PingGlobalsTypeInternal;
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+extern PingGlobalsTypeInternal Ping_globals_;
+extern const ::google::protobuf::internal::ClassDataFull Ping_class_data_;
+#else
+extern const PingGlobalsTypeInternal Ping_globals_;
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+class PluginMessage;
+struct PluginMessageGlobalsTypeInternal;
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+extern PluginMessageGlobalsTypeInternal PluginMessage_globals_;
+extern const ::google::protobuf::internal::ClassDataFull PluginMessage_class_data_;
+#else
+extern const PluginMessageGlobalsTypeInternal PluginMessage_globals_;
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+class Pong;
+struct PongGlobalsTypeInternal;
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+extern PongGlobalsTypeInternal Pong_globals_;
+extern const ::google::protobuf::internal::ClassDataFull Pong_class_data_;
+#else
+extern const PongGlobalsTypeInternal Pong_globals_;
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+class RenderRequest;
+struct RenderRequestGlobalsTypeInternal;
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+extern RenderRequestGlobalsTypeInternal RenderRequest_globals_;
+extern const ::google::protobuf::internal::ClassDataFull RenderRequest_class_data_;
+#else
+extern const RenderRequestGlobalsTypeInternal RenderRequest_globals_;
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+class RenderResponse;
+struct RenderResponseGlobalsTypeInternal;
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+extern RenderResponseGlobalsTypeInternal RenderResponse_globals_;
+extern const ::google::protobuf::internal::ClassDataFull RenderResponse_class_data_;
+#else
+extern const RenderResponseGlobalsTypeInternal RenderResponse_globals_;
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+class RequestRedraw;
+struct RequestRedrawGlobalsTypeInternal;
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+extern RequestRedrawGlobalsTypeInternal RequestRedraw_globals_;
+extern const ::google::protobuf::internal::ClassDataFull RequestRedraw_class_data_;
+#else
+extern const RequestRedrawGlobalsTypeInternal RequestRedraw_globals_;
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+class ResetDissector;
+struct ResetDissectorGlobalsTypeInternal;
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+extern ResetDissectorGlobalsTypeInternal ResetDissector_globals_;
+extern const ::google::protobuf::internal::ClassDataFull ResetDissector_class_data_;
+#else
+extern const ResetDissectorGlobalsTypeInternal ResetDissector_globals_;
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+class Shutdown;
+struct ShutdownGlobalsTypeInternal;
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+extern ShutdownGlobalsTypeInternal Shutdown_globals_;
+extern const ::google::protobuf::internal::ClassDataFull Shutdown_class_data_;
+#else
+extern const ShutdownGlobalsTypeInternal Shutdown_globals_;
+#endif  // PROTOBUF_MESSAGE_GLOBALS
+class SofStationPb;
+struct SofStationPbGlobalsTypeInternal;
+#ifndef PROTOBUF_MESSAGE_GLOBALS
+extern SofStationPbGlobalsTypeInternal SofStationPb_globals_;
+extern const ::google::protobuf::internal::ClassDataFull SofStationPb_class_data_;
+#else
+extern const SofStationPbGlobalsTypeInternal SofStationPb_globals_;
 #endif  // PROTOBUF_MESSAGE_GLOBALS
 class TeiMacPair;
 struct TeiMacPairGlobalsTypeInternal;
@@ -119,6 +330,9 @@ extern const TopoEventGlobalsTypeInternal TopoEvent_globals_;
 }  // namespace bplc
 namespace google {
 namespace protobuf {
+template <>
+internal::EnumTraitsT<::bplc::plugin::ipc::GraphicsEventType_internal_data_>
+    internal::EnumTraitsImpl::value<::bplc::plugin::ipc::GraphicsEventType>;
 template <>
 internal::EnumTraitsT<::bplc::plugin::ipc::TopoEventKind_internal_data_>
     internal::EnumTraitsImpl::value<::bplc::plugin::ipc::TopoEventKind>;
@@ -179,6 +393,51 @@ template <>
 [[nodiscard]] inline bool TopoEventKind_Parse(
     ::absl::string_view name, TopoEventKind* PROTOBUF_NONNULL value) {
   return ::google::protobuf::internal::ParseNamedEnum<TopoEventKind>(TopoEventKind_descriptor(), name,
+                                           value);
+}
+enum GraphicsEventType : int {
+  GRAPHICS_EVENT_MOUSE_PRESS = 0,
+  GRAPHICS_EVENT_MOUSE_RELEASE = 1,
+  GRAPHICS_EVENT_MOUSE_MOVE = 2,
+  GRAPHICS_EVENT_WHEEL = 3,
+  GRAPHICS_EVENT_RESIZE = 4,
+  GRAPHICS_EVENT_LEAVE = 5,
+  GRAPHICS_EVENT_MOUSE_DBL_CLICK = 6,
+  GraphicsEventType_INT_MIN_SENTINEL_DO_NOT_USE_ =
+      ::std::numeric_limits<::int32_t>::min(),
+  GraphicsEventType_INT_MAX_SENTINEL_DO_NOT_USE_ =
+      ::std::numeric_limits<::int32_t>::max(),
+};
+
+extern const uint32_t GraphicsEventType_internal_data_[];
+inline constexpr GraphicsEventType GraphicsEventType_MIN =
+    static_cast<GraphicsEventType>(0);
+inline constexpr GraphicsEventType GraphicsEventType_MAX =
+    static_cast<GraphicsEventType>(6);
+[[nodiscard]] inline bool GraphicsEventType_IsValid(int value) {
+  return 0 <= value && value <= 6;
+}
+inline constexpr int GraphicsEventType_ARRAYSIZE = 6 + 1;
+[[nodiscard]] const ::google::protobuf::EnumDescriptor* PROTOBUF_NONNULL
+GraphicsEventType_descriptor();
+[[nodiscard]] inline auto ProtobufInternalGetEnumDescriptor(GraphicsEventType) {
+  return GraphicsEventType_descriptor();
+}
+template <typename T>
+[[nodiscard]] const ::std::string& GraphicsEventType_Name(T value) {
+  static_assert(::std::is_same<T, GraphicsEventType>::value ||
+                    ::std::is_integral<T>::value,
+                "Incorrect type passed to GraphicsEventType_Name().");
+  return GraphicsEventType_Name(static_cast<GraphicsEventType>(value));
+}
+template <>
+[[nodiscard]] inline const ::std::string& GraphicsEventType_Name(GraphicsEventType value) {
+  return ::google::protobuf::internal::NameOfDenseEnum<GraphicsEventType_descriptor, 0, 6>(
+      static_cast<int>(value));
+}
+[[nodiscard]] inline bool GraphicsEventType_Parse(
+    ::absl::string_view name, GraphicsEventType* PROTOBUF_NONNULL value) {
+  return ::google::protobuf::internal::ParseNamedEnum<GraphicsEventType>(GraphicsEventType_descriptor(), name,
                                            value);
 }
 using ::google::protobuf::internal::generated_enum::AbslParseFlag;
@@ -615,6 +874,3782 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED TeiMacPair final : public ::google:
 };
 // -------------------------------------------------------------------
 
+class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED SofStationPb final : public ::google::protobuf::Message
+/* @@protoc_insertion_point(class_definition:bplc.plugin.ipc.SofStationPb) */ {
+  using Super_ = ::google::protobuf::Message;
+
+ public:
+  inline SofStationPb() : SofStationPb(nullptr) {}
+  ~SofStationPb() PROTOBUF_FINAL;
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+  void operator delete(SofStationPb* PROTOBUF_NONNULL msg, ::std::destroying_delete_t) {
+    SharedDtor(*msg);
+    ::google::protobuf::internal::SizedDelete(msg, sizeof(SofStationPb));
+  }
+#endif
+
+  template <typename = void>
+  explicit constexpr SofStationPb(::google::protobuf::internal::ConstantInitialized,
+                           const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+                               class_data);
+
+  inline SofStationPb(const SofStationPb& from) : SofStationPb(nullptr, from) {}
+  inline SofStationPb(SofStationPb&& from) noexcept : SofStationPb(nullptr, ::std::move(from)) {}
+  inline SofStationPb& operator=(const SofStationPb& from) {
+    CopyFrom(from);
+    return *this;
+  }
+  inline SofStationPb& operator=(SofStationPb&& from) noexcept {
+    if (this == &from) return *this;
+    if (::google::protobuf::internal::CanMoveWithInternalSwap(GetArena(), from.GetArena())) {
+      InternalSwap(&from);
+    } else {
+      CopyFrom(from);
+    }
+    return *this;
+  }
+
+  [[nodiscard]] inline const ::google::protobuf::UnknownFieldSet& unknown_fields() const
+      ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance);
+  }
+  [[nodiscard]] inline ::google::protobuf::UnknownFieldSet* PROTOBUF_NONNULL
+  mutable_unknown_fields() ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.mutable_unknown_fields<::google::protobuf::UnknownFieldSet>();
+  }
+
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL descriptor() {
+    return GetDescriptor();
+  }
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL
+  GetDescriptor() {
+    return default_instance().GetMetadata().descriptor;
+  }
+  [[nodiscard]] static const ::google::protobuf::Reflection* PROTOBUF_NONNULL GetReflection() {
+    return default_instance().GetMetadata().reflection;
+  }
+  [[nodiscard]] static const SofStationPb& default_instance() {
+    return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<SofStationPb>(&SofStationPb_globals_);
+  }
+  static constexpr int kIndexInFileMessages = 10;
+  friend void swap(SofStationPb& a, SofStationPb& b) { a.Swap(&b); }
+  inline void Swap(SofStationPb* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    if (::google::protobuf::internal::CanUseInternalSwap(GetArena(), other->GetArena())) {
+      InternalSwap(other);
+    } else {
+      ::google::protobuf::internal::GenericSwap(this, other);
+    }
+  }
+  void UnsafeArenaSwap(SofStationPb* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    ABSL_DCHECK(GetArena() == other->GetArena());
+    InternalSwap(other);
+  }
+
+  // implements Message ----------------------------------------------
+
+  [[nodiscard]] SofStationPb* PROTOBUF_NONNULL
+  New(::google::protobuf::Arena* PROTOBUF_NULLABLE arena = nullptr) const {
+    return Super_::DefaultConstruct<SofStationPb>(arena);
+  }
+  using Super_::CopyFrom;
+  void CopyFrom(const SofStationPb& from);
+  using Super_::MergeFrom;
+  void MergeFrom(const SofStationPb& from) { SofStationPb::MergeImpl(*this, from); }
+
+  private:
+  static void MergeImpl(::google::protobuf::MessageLite& to_msg,
+                        const ::google::protobuf::MessageLite& from_msg);
+
+  public:
+  [[nodiscard]] bool IsInitialized() const {
+    return true;
+  }
+  ABSL_ATTRIBUTE_REINITIALIZES void Clear() PROTOBUF_FINAL;
+  #if defined(PROTOBUF_CUSTOM_VTABLE)
+  private:
+  [[nodiscard]] static ::size_t ByteSizeLong(const ::google::protobuf::MessageLite& msg);
+  [[nodiscard]] static ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      const ::google::protobuf::MessageLite& msg, ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream);
+
+  public:
+  [[nodiscard]] ::size_t ByteSizeLong() const { return ByteSizeLong(*this); }
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+    return _InternalSerialize(*this, target, stream);
+  }
+  #else   // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] ::size_t ByteSizeLong() const final;
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const final;
+  #endif  // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] int GetCachedSize() const {
+    return _impl_._cached_size_.Get();
+  }
+
+  private:
+  void SharedCtor(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static void SharedDtor(MessageLite& self);
+  void InternalSwap(SofStationPb* PROTOBUF_NONNULL other);
+ private:
+  static ::absl::string_view FullMessageName() { return "bplc.plugin.ipc.SofStationPb"; }
+
+  explicit SofStationPb(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  SofStationPb(::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const SofStationPb& from);
+  SofStationPb(
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, SofStationPb&& from) noexcept
+      : SofStationPb(arena) {
+    *this = ::std::move(from);
+  }
+  const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL GetClassData() const PROTOBUF_FINAL;
+  static void* PROTOBUF_NONNULL PlacementNew_(
+      const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static constexpr auto InternalNewImpl_();
+
+ public:
+  static constexpr auto InternalGenerateClassData_(
+      const MessageLite& prototype,
+      const ::google::protobuf::internal::TcParseTableBase* PROTOBUF_NULLABLE tc_table = nullptr);
+
+  [[nodiscard]] ::google::protobuf::Metadata GetMetadata() const;
+  // nested types ----------------------------------------------------
+
+  // accessors -------------------------------------------------------
+  enum : int {
+    kPbCrcOksFieldNumber = 7,
+    kPbHeadsFieldNumber = 6,
+    kMsduFieldNumber = 8,
+    kTeiFieldNumber = 1,
+    kCopyModeFieldNumber = 2,
+    kPbNumFieldNumber = 3,
+    kPbSizeFieldNumber = 4,
+    kBlockBaseFieldNumber = 5,
+  };
+  // repeated bool pb_crc_oks = 7;
+  [[nodiscard]] int pb_crc_oks_size() const;
+  private:
+  int _internal_pb_crc_oks_size() const;
+
+  public:
+  void clear_pb_crc_oks() ;
+  [[nodiscard]] bool pb_crc_oks(int index) const;
+  void set_pb_crc_oks(int index, bool value);
+  void add_pb_crc_oks(bool value);
+  [[nodiscard]] const ::google::protobuf::RepeatedField<bool>& pb_crc_oks()
+      const;
+  ::google::protobuf::RepeatedField<bool>* PROTOBUF_NONNULL mutable_pb_crc_oks();
+
+  private:
+  const ::google::protobuf::RepeatedField<bool>& _internal_pb_crc_oks() const;
+  ::google::protobuf::RepeatedField<bool>* PROTOBUF_NONNULL _internal_mutable_pb_crc_oks();
+
+  public:
+  // bytes pb_heads = 6;
+  void clear_pb_heads() ;
+  [[nodiscard]] const ::std::string& pb_heads() const;
+  template <typename Arg_ = const ::std::string&, typename... Args_>
+  void set_pb_heads(Arg_&& arg, Args_... args);
+  ::std::string* PROTOBUF_NONNULL mutable_pb_heads();
+  [[nodiscard]] ::std::string* PROTOBUF_NULLABLE release_pb_heads();
+  void set_allocated_pb_heads(::std::string* PROTOBUF_NULLABLE value);
+
+  private:
+  const ::std::string& _internal_pb_heads() const;
+  PROTOBUF_ALWAYS_INLINE void _internal_set_pb_heads(const ::std::string& value);
+  ::std::string* PROTOBUF_NONNULL _internal_mutable_pb_heads();
+
+  public:
+  // bytes msdu = 8;
+  void clear_msdu() ;
+  [[nodiscard]] const ::std::string& msdu() const;
+  template <typename Arg_ = const ::std::string&, typename... Args_>
+  void set_msdu(Arg_&& arg, Args_... args);
+  ::std::string* PROTOBUF_NONNULL mutable_msdu();
+  [[nodiscard]] ::std::string* PROTOBUF_NULLABLE release_msdu();
+  void set_allocated_msdu(::std::string* PROTOBUF_NULLABLE value);
+
+  private:
+  const ::std::string& _internal_msdu() const;
+  PROTOBUF_ALWAYS_INLINE void _internal_set_msdu(const ::std::string& value);
+  ::std::string* PROTOBUF_NONNULL _internal_mutable_msdu();
+
+  public:
+  // uint32 tei = 1;
+  void clear_tei() ;
+  [[nodiscard]] ::uint32_t tei() const;
+  void set_tei(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_tei() const;
+  void _internal_set_tei(::uint32_t value);
+
+  public:
+  // uint32 copy_mode = 2;
+  void clear_copy_mode() ;
+  [[nodiscard]] ::uint32_t copy_mode() const;
+  void set_copy_mode(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_copy_mode() const;
+  void _internal_set_copy_mode(::uint32_t value);
+
+  public:
+  // uint32 pb_num = 3;
+  void clear_pb_num() ;
+  [[nodiscard]] ::uint32_t pb_num() const;
+  void set_pb_num(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_pb_num() const;
+  void _internal_set_pb_num(::uint32_t value);
+
+  public:
+  // uint32 pb_size = 4;
+  void clear_pb_size() ;
+  [[nodiscard]] ::uint32_t pb_size() const;
+  void set_pb_size(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_pb_size() const;
+  void _internal_set_pb_size(::uint32_t value);
+
+  public:
+  // sint32 block_base = 5;
+  void clear_block_base() ;
+  [[nodiscard]] ::int32_t block_base() const;
+  void set_block_base(::int32_t value);
+
+  private:
+  ::int32_t _internal_block_base() const;
+  void _internal_set_block_base(::int32_t value);
+
+  public:
+  // @@protoc_insertion_point(class_scope:bplc.plugin.ipc.SofStationPb)
+ private:
+  class _Internal;
+  using ParseTableT_ =
+      ::google::protobuf::internal::TcParseTable<3, 8,
+                          0, 0,
+                          2>;
+  static constexpr ParseTableT_ InternalGenerateParseTable_(
+      const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL class_data);
+  friend class ::google::protobuf::internal::TcParser;
+  #ifndef PROTOBUF_MESSAGE_GLOBALS
+  static const ParseTableT_ _table_;
+  #endif
+
+  friend class ::google::protobuf::MessageLite;
+  friend class ::google::protobuf::Arena;
+  friend ::google::protobuf::internal::PrivateAccess;
+  template <typename T>
+  friend class ::google::protobuf::Arena::InternalHelper;
+  using InternalArenaConstructable_ = void;
+  using DestructorSkippable_ = void;
+  struct Impl_ {
+    inline explicit constexpr Impl_(::google::protobuf::internal::InternalVisibility visibility,
+                                    ::google::protobuf::internal::ConstantInitialized) noexcept;
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Impl_& from,
+        const SofStationPb& from_msg);
+    ::google::protobuf::internal::HasBits<1> _has_bits_;
+    ::google::protobuf::internal::CachedSize _cached_size_;
+    ::google::protobuf::RepeatedField<bool> pb_crc_oks_;
+    ::google::protobuf::internal::ArenaStringPtr pb_heads_;
+    ::google::protobuf::internal::ArenaStringPtr msdu_;
+    ::uint32_t tei_;
+    ::uint32_t copy_mode_;
+    ::uint32_t pb_num_;
+    ::uint32_t pb_size_;
+    ::int32_t block_base_;
+    PROTOBUF_TSAN_DECLARE_MEMBER
+  };
+  union { Impl_ _impl_; };
+  friend struct ::TableStruct_plugin_5fwire_2eproto;
+};
+// -------------------------------------------------------------------
+
+class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED Shutdown final : public ::google::protobuf::internal::ZeroFieldsBase
+/* @@protoc_insertion_point(class_definition:bplc.plugin.ipc.Shutdown) */ {
+  using Super_ = ::google::protobuf::internal::ZeroFieldsBase;
+
+ public:
+  inline Shutdown() : Shutdown(nullptr) {}
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+  void operator delete(Shutdown* PROTOBUF_NONNULL msg, ::std::destroying_delete_t) {
+    SharedDtor(*msg);
+    ::google::protobuf::internal::SizedDelete(msg, sizeof(Shutdown));
+  }
+#endif
+
+  template <typename = void>
+  explicit constexpr Shutdown(::google::protobuf::internal::ConstantInitialized,
+                           const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+                               class_data);
+
+  inline Shutdown(const Shutdown& from) : Shutdown(nullptr, from) {}
+  inline Shutdown(Shutdown&& from) noexcept : Shutdown(nullptr, ::std::move(from)) {}
+  inline Shutdown& operator=(const Shutdown& from) {
+    CopyFrom(from);
+    return *this;
+  }
+  inline Shutdown& operator=(Shutdown&& from) noexcept {
+    if (this == &from) return *this;
+    if (::google::protobuf::internal::CanMoveWithInternalSwap(GetArena(), from.GetArena())) {
+      InternalSwap(&from);
+    } else {
+      CopyFrom(from);
+    }
+    return *this;
+  }
+
+  [[nodiscard]] inline const ::google::protobuf::UnknownFieldSet& unknown_fields() const
+      ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance);
+  }
+  [[nodiscard]] inline ::google::protobuf::UnknownFieldSet* PROTOBUF_NONNULL
+  mutable_unknown_fields() ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.mutable_unknown_fields<::google::protobuf::UnknownFieldSet>();
+  }
+
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL descriptor() {
+    return GetDescriptor();
+  }
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL
+  GetDescriptor() {
+    return default_instance().GetMetadata().descriptor;
+  }
+  [[nodiscard]] static const ::google::protobuf::Reflection* PROTOBUF_NONNULL GetReflection() {
+    return default_instance().GetMetadata().reflection;
+  }
+  [[nodiscard]] static const Shutdown& default_instance() {
+    return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<Shutdown>(&Shutdown_globals_);
+  }
+  static constexpr int kIndexInFileMessages = 26;
+  friend void swap(Shutdown& a, Shutdown& b) { a.Swap(&b); }
+  inline void Swap(Shutdown* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    if (::google::protobuf::internal::CanUseInternalSwap(GetArena(), other->GetArena())) {
+      InternalSwap(other);
+    } else {
+      ::google::protobuf::internal::GenericSwap(this, other);
+    }
+  }
+  void UnsafeArenaSwap(Shutdown* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    ABSL_DCHECK(GetArena() == other->GetArena());
+    InternalSwap(other);
+  }
+
+  // implements Message ----------------------------------------------
+
+  [[nodiscard]] Shutdown* PROTOBUF_NONNULL
+  New(::google::protobuf::Arena* PROTOBUF_NULLABLE arena = nullptr) const {
+    return Super_::DefaultConstruct<Shutdown>(arena);
+  }
+  using Super_::CopyFrom;
+  inline void CopyFrom(const Shutdown& from) { Super_::CopyImpl(*this, from); }
+  using Super_::MergeFrom;
+  void MergeFrom(const Shutdown& from) { Super_::MergeImpl(*this, from); }
+
+  public:
+  [[nodiscard]] bool IsInitialized() const {
+    return true;
+  }
+ private:
+  static ::absl::string_view FullMessageName() { return "bplc.plugin.ipc.Shutdown"; }
+
+  explicit Shutdown(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  Shutdown(::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Shutdown& from);
+  Shutdown(
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, Shutdown&& from) noexcept
+      : Shutdown(arena) {
+    *this = ::std::move(from);
+  }
+  const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL GetClassData() const PROTOBUF_FINAL;
+  static void* PROTOBUF_NONNULL PlacementNew_(
+      const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static constexpr auto InternalNewImpl_();
+
+ public:
+  static constexpr auto InternalGenerateClassData_(
+      const MessageLite& prototype,
+      const ::google::protobuf::internal::TcParseTableBase* PROTOBUF_NULLABLE tc_table = nullptr);
+
+  [[nodiscard]] ::google::protobuf::Metadata GetMetadata() const;
+  // nested types ----------------------------------------------------
+
+  // accessors -------------------------------------------------------
+  // @@protoc_insertion_point(class_scope:bplc.plugin.ipc.Shutdown)
+ private:
+  class _Internal;
+  using ParseTableT_ =
+      ::google::protobuf::internal::TcParseTable<0, 0,
+                          0, 0,
+                          2>;
+  static constexpr ParseTableT_ InternalGenerateParseTable_(
+      const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL class_data);
+  friend class ::google::protobuf::internal::TcParser;
+  #ifndef PROTOBUF_MESSAGE_GLOBALS
+  static const ParseTableT_ _table_;
+  #endif
+
+  friend class ::google::protobuf::MessageLite;
+  friend class ::google::protobuf::Arena;
+  friend ::google::protobuf::internal::PrivateAccess;
+  template <typename T>
+  friend class ::google::protobuf::Arena::InternalHelper;
+  using InternalArenaConstructable_ = void;
+  using DestructorSkippable_ = void;
+  friend struct ::TableStruct_plugin_5fwire_2eproto;
+};
+// -------------------------------------------------------------------
+
+class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED ResetDissector final : public ::google::protobuf::internal::ZeroFieldsBase
+/* @@protoc_insertion_point(class_definition:bplc.plugin.ipc.ResetDissector) */ {
+  using Super_ = ::google::protobuf::internal::ZeroFieldsBase;
+
+ public:
+  inline ResetDissector() : ResetDissector(nullptr) {}
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+  void operator delete(ResetDissector* PROTOBUF_NONNULL msg, ::std::destroying_delete_t) {
+    SharedDtor(*msg);
+    ::google::protobuf::internal::SizedDelete(msg, sizeof(ResetDissector));
+  }
+#endif
+
+  template <typename = void>
+  explicit constexpr ResetDissector(::google::protobuf::internal::ConstantInitialized,
+                           const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+                               class_data);
+
+  inline ResetDissector(const ResetDissector& from) : ResetDissector(nullptr, from) {}
+  inline ResetDissector(ResetDissector&& from) noexcept : ResetDissector(nullptr, ::std::move(from)) {}
+  inline ResetDissector& operator=(const ResetDissector& from) {
+    CopyFrom(from);
+    return *this;
+  }
+  inline ResetDissector& operator=(ResetDissector&& from) noexcept {
+    if (this == &from) return *this;
+    if (::google::protobuf::internal::CanMoveWithInternalSwap(GetArena(), from.GetArena())) {
+      InternalSwap(&from);
+    } else {
+      CopyFrom(from);
+    }
+    return *this;
+  }
+
+  [[nodiscard]] inline const ::google::protobuf::UnknownFieldSet& unknown_fields() const
+      ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance);
+  }
+  [[nodiscard]] inline ::google::protobuf::UnknownFieldSet* PROTOBUF_NONNULL
+  mutable_unknown_fields() ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.mutable_unknown_fields<::google::protobuf::UnknownFieldSet>();
+  }
+
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL descriptor() {
+    return GetDescriptor();
+  }
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL
+  GetDescriptor() {
+    return default_instance().GetMetadata().descriptor;
+  }
+  [[nodiscard]] static const ::google::protobuf::Reflection* PROTOBUF_NONNULL GetReflection() {
+    return default_instance().GetMetadata().reflection;
+  }
+  [[nodiscard]] static const ResetDissector& default_instance() {
+    return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<ResetDissector>(&ResetDissector_globals_);
+  }
+  static constexpr int kIndexInFileMessages = 27;
+  friend void swap(ResetDissector& a, ResetDissector& b) { a.Swap(&b); }
+  inline void Swap(ResetDissector* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    if (::google::protobuf::internal::CanUseInternalSwap(GetArena(), other->GetArena())) {
+      InternalSwap(other);
+    } else {
+      ::google::protobuf::internal::GenericSwap(this, other);
+    }
+  }
+  void UnsafeArenaSwap(ResetDissector* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    ABSL_DCHECK(GetArena() == other->GetArena());
+    InternalSwap(other);
+  }
+
+  // implements Message ----------------------------------------------
+
+  [[nodiscard]] ResetDissector* PROTOBUF_NONNULL
+  New(::google::protobuf::Arena* PROTOBUF_NULLABLE arena = nullptr) const {
+    return Super_::DefaultConstruct<ResetDissector>(arena);
+  }
+  using Super_::CopyFrom;
+  inline void CopyFrom(const ResetDissector& from) { Super_::CopyImpl(*this, from); }
+  using Super_::MergeFrom;
+  void MergeFrom(const ResetDissector& from) { Super_::MergeImpl(*this, from); }
+
+  public:
+  [[nodiscard]] bool IsInitialized() const {
+    return true;
+  }
+ private:
+  static ::absl::string_view FullMessageName() { return "bplc.plugin.ipc.ResetDissector"; }
+
+  explicit ResetDissector(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  ResetDissector(::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const ResetDissector& from);
+  ResetDissector(
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, ResetDissector&& from) noexcept
+      : ResetDissector(arena) {
+    *this = ::std::move(from);
+  }
+  const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL GetClassData() const PROTOBUF_FINAL;
+  static void* PROTOBUF_NONNULL PlacementNew_(
+      const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static constexpr auto InternalNewImpl_();
+
+ public:
+  static constexpr auto InternalGenerateClassData_(
+      const MessageLite& prototype,
+      const ::google::protobuf::internal::TcParseTableBase* PROTOBUF_NULLABLE tc_table = nullptr);
+
+  [[nodiscard]] ::google::protobuf::Metadata GetMetadata() const;
+  // nested types ----------------------------------------------------
+
+  // accessors -------------------------------------------------------
+  // @@protoc_insertion_point(class_scope:bplc.plugin.ipc.ResetDissector)
+ private:
+  class _Internal;
+  using ParseTableT_ =
+      ::google::protobuf::internal::TcParseTable<0, 0,
+                          0, 0,
+                          2>;
+  static constexpr ParseTableT_ InternalGenerateParseTable_(
+      const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL class_data);
+  friend class ::google::protobuf::internal::TcParser;
+  #ifndef PROTOBUF_MESSAGE_GLOBALS
+  static const ParseTableT_ _table_;
+  #endif
+
+  friend class ::google::protobuf::MessageLite;
+  friend class ::google::protobuf::Arena;
+  friend ::google::protobuf::internal::PrivateAccess;
+  template <typename T>
+  friend class ::google::protobuf::Arena::InternalHelper;
+  using InternalArenaConstructable_ = void;
+  using DestructorSkippable_ = void;
+  friend struct ::TableStruct_plugin_5fwire_2eproto;
+};
+// -------------------------------------------------------------------
+
+class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED RequestRedraw final : public ::google::protobuf::internal::ZeroFieldsBase
+/* @@protoc_insertion_point(class_definition:bplc.plugin.ipc.RequestRedraw) */ {
+  using Super_ = ::google::protobuf::internal::ZeroFieldsBase;
+
+ public:
+  inline RequestRedraw() : RequestRedraw(nullptr) {}
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+  void operator delete(RequestRedraw* PROTOBUF_NONNULL msg, ::std::destroying_delete_t) {
+    SharedDtor(*msg);
+    ::google::protobuf::internal::SizedDelete(msg, sizeof(RequestRedraw));
+  }
+#endif
+
+  template <typename = void>
+  explicit constexpr RequestRedraw(::google::protobuf::internal::ConstantInitialized,
+                           const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+                               class_data);
+
+  inline RequestRedraw(const RequestRedraw& from) : RequestRedraw(nullptr, from) {}
+  inline RequestRedraw(RequestRedraw&& from) noexcept : RequestRedraw(nullptr, ::std::move(from)) {}
+  inline RequestRedraw& operator=(const RequestRedraw& from) {
+    CopyFrom(from);
+    return *this;
+  }
+  inline RequestRedraw& operator=(RequestRedraw&& from) noexcept {
+    if (this == &from) return *this;
+    if (::google::protobuf::internal::CanMoveWithInternalSwap(GetArena(), from.GetArena())) {
+      InternalSwap(&from);
+    } else {
+      CopyFrom(from);
+    }
+    return *this;
+  }
+
+  [[nodiscard]] inline const ::google::protobuf::UnknownFieldSet& unknown_fields() const
+      ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance);
+  }
+  [[nodiscard]] inline ::google::protobuf::UnknownFieldSet* PROTOBUF_NONNULL
+  mutable_unknown_fields() ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.mutable_unknown_fields<::google::protobuf::UnknownFieldSet>();
+  }
+
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL descriptor() {
+    return GetDescriptor();
+  }
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL
+  GetDescriptor() {
+    return default_instance().GetMetadata().descriptor;
+  }
+  [[nodiscard]] static const ::google::protobuf::Reflection* PROTOBUF_NONNULL GetReflection() {
+    return default_instance().GetMetadata().reflection;
+  }
+  [[nodiscard]] static const RequestRedraw& default_instance() {
+    return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<RequestRedraw>(&RequestRedraw_globals_);
+  }
+  static constexpr int kIndexInFileMessages = 32;
+  friend void swap(RequestRedraw& a, RequestRedraw& b) { a.Swap(&b); }
+  inline void Swap(RequestRedraw* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    if (::google::protobuf::internal::CanUseInternalSwap(GetArena(), other->GetArena())) {
+      InternalSwap(other);
+    } else {
+      ::google::protobuf::internal::GenericSwap(this, other);
+    }
+  }
+  void UnsafeArenaSwap(RequestRedraw* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    ABSL_DCHECK(GetArena() == other->GetArena());
+    InternalSwap(other);
+  }
+
+  // implements Message ----------------------------------------------
+
+  [[nodiscard]] RequestRedraw* PROTOBUF_NONNULL
+  New(::google::protobuf::Arena* PROTOBUF_NULLABLE arena = nullptr) const {
+    return Super_::DefaultConstruct<RequestRedraw>(arena);
+  }
+  using Super_::CopyFrom;
+  inline void CopyFrom(const RequestRedraw& from) { Super_::CopyImpl(*this, from); }
+  using Super_::MergeFrom;
+  void MergeFrom(const RequestRedraw& from) { Super_::MergeImpl(*this, from); }
+
+  public:
+  [[nodiscard]] bool IsInitialized() const {
+    return true;
+  }
+ private:
+  static ::absl::string_view FullMessageName() { return "bplc.plugin.ipc.RequestRedraw"; }
+
+  explicit RequestRedraw(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  RequestRedraw(::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const RequestRedraw& from);
+  RequestRedraw(
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, RequestRedraw&& from) noexcept
+      : RequestRedraw(arena) {
+    *this = ::std::move(from);
+  }
+  const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL GetClassData() const PROTOBUF_FINAL;
+  static void* PROTOBUF_NONNULL PlacementNew_(
+      const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static constexpr auto InternalNewImpl_();
+
+ public:
+  static constexpr auto InternalGenerateClassData_(
+      const MessageLite& prototype,
+      const ::google::protobuf::internal::TcParseTableBase* PROTOBUF_NULLABLE tc_table = nullptr);
+
+  [[nodiscard]] ::google::protobuf::Metadata GetMetadata() const;
+  // nested types ----------------------------------------------------
+
+  // accessors -------------------------------------------------------
+  // @@protoc_insertion_point(class_scope:bplc.plugin.ipc.RequestRedraw)
+ private:
+  class _Internal;
+  using ParseTableT_ =
+      ::google::protobuf::internal::TcParseTable<0, 0,
+                          0, 0,
+                          2>;
+  static constexpr ParseTableT_ InternalGenerateParseTable_(
+      const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL class_data);
+  friend class ::google::protobuf::internal::TcParser;
+  #ifndef PROTOBUF_MESSAGE_GLOBALS
+  static const ParseTableT_ _table_;
+  #endif
+
+  friend class ::google::protobuf::MessageLite;
+  friend class ::google::protobuf::Arena;
+  friend ::google::protobuf::internal::PrivateAccess;
+  template <typename T>
+  friend class ::google::protobuf::Arena::InternalHelper;
+  using InternalArenaConstructable_ = void;
+  using DestructorSkippable_ = void;
+  friend struct ::TableStruct_plugin_5fwire_2eproto;
+};
+// -------------------------------------------------------------------
+
+class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED RenderResponse final : public ::google::protobuf::Message
+/* @@protoc_insertion_point(class_definition:bplc.plugin.ipc.RenderResponse) */ {
+  using Super_ = ::google::protobuf::Message;
+
+ public:
+  inline RenderResponse() : RenderResponse(nullptr) {}
+  ~RenderResponse() PROTOBUF_FINAL;
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+  void operator delete(RenderResponse* PROTOBUF_NONNULL msg, ::std::destroying_delete_t) {
+    SharedDtor(*msg);
+    ::google::protobuf::internal::SizedDelete(msg, sizeof(RenderResponse));
+  }
+#endif
+
+  template <typename = void>
+  explicit constexpr RenderResponse(::google::protobuf::internal::ConstantInitialized,
+                           const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+                               class_data);
+
+  inline RenderResponse(const RenderResponse& from) : RenderResponse(nullptr, from) {}
+  inline RenderResponse(RenderResponse&& from) noexcept : RenderResponse(nullptr, ::std::move(from)) {}
+  inline RenderResponse& operator=(const RenderResponse& from) {
+    CopyFrom(from);
+    return *this;
+  }
+  inline RenderResponse& operator=(RenderResponse&& from) noexcept {
+    if (this == &from) return *this;
+    if (::google::protobuf::internal::CanMoveWithInternalSwap(GetArena(), from.GetArena())) {
+      InternalSwap(&from);
+    } else {
+      CopyFrom(from);
+    }
+    return *this;
+  }
+
+  [[nodiscard]] inline const ::google::protobuf::UnknownFieldSet& unknown_fields() const
+      ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance);
+  }
+  [[nodiscard]] inline ::google::protobuf::UnknownFieldSet* PROTOBUF_NONNULL
+  mutable_unknown_fields() ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.mutable_unknown_fields<::google::protobuf::UnknownFieldSet>();
+  }
+
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL descriptor() {
+    return GetDescriptor();
+  }
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL
+  GetDescriptor() {
+    return default_instance().GetMetadata().descriptor;
+  }
+  [[nodiscard]] static const ::google::protobuf::Reflection* PROTOBUF_NONNULL GetReflection() {
+    return default_instance().GetMetadata().reflection;
+  }
+  [[nodiscard]] static const RenderResponse& default_instance() {
+    return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<RenderResponse>(&RenderResponse_globals_);
+  }
+  static constexpr int kIndexInFileMessages = 29;
+  friend void swap(RenderResponse& a, RenderResponse& b) { a.Swap(&b); }
+  inline void Swap(RenderResponse* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    if (::google::protobuf::internal::CanUseInternalSwap(GetArena(), other->GetArena())) {
+      InternalSwap(other);
+    } else {
+      ::google::protobuf::internal::GenericSwap(this, other);
+    }
+  }
+  void UnsafeArenaSwap(RenderResponse* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    ABSL_DCHECK(GetArena() == other->GetArena());
+    InternalSwap(other);
+  }
+
+  // implements Message ----------------------------------------------
+
+  [[nodiscard]] RenderResponse* PROTOBUF_NONNULL
+  New(::google::protobuf::Arena* PROTOBUF_NULLABLE arena = nullptr) const {
+    return Super_::DefaultConstruct<RenderResponse>(arena);
+  }
+  using Super_::CopyFrom;
+  void CopyFrom(const RenderResponse& from);
+  using Super_::MergeFrom;
+  void MergeFrom(const RenderResponse& from) { RenderResponse::MergeImpl(*this, from); }
+
+  private:
+  static void MergeImpl(::google::protobuf::MessageLite& to_msg,
+                        const ::google::protobuf::MessageLite& from_msg);
+
+  public:
+  [[nodiscard]] bool IsInitialized() const {
+    return true;
+  }
+  ABSL_ATTRIBUTE_REINITIALIZES void Clear() PROTOBUF_FINAL;
+  #if defined(PROTOBUF_CUSTOM_VTABLE)
+  private:
+  [[nodiscard]] static ::size_t ByteSizeLong(const ::google::protobuf::MessageLite& msg);
+  [[nodiscard]] static ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      const ::google::protobuf::MessageLite& msg, ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream);
+
+  public:
+  [[nodiscard]] ::size_t ByteSizeLong() const { return ByteSizeLong(*this); }
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+    return _InternalSerialize(*this, target, stream);
+  }
+  #else   // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] ::size_t ByteSizeLong() const final;
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const final;
+  #endif  // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] int GetCachedSize() const {
+    return _impl_._cached_size_.Get();
+  }
+
+  private:
+  void SharedCtor(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static void SharedDtor(MessageLite& self);
+  void InternalSwap(RenderResponse* PROTOBUF_NONNULL other);
+ private:
+  static ::absl::string_view FullMessageName() { return "bplc.plugin.ipc.RenderResponse"; }
+
+  explicit RenderResponse(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  RenderResponse(::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const RenderResponse& from);
+  RenderResponse(
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, RenderResponse&& from) noexcept
+      : RenderResponse(arena) {
+    *this = ::std::move(from);
+  }
+  const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL GetClassData() const PROTOBUF_FINAL;
+  static void* PROTOBUF_NONNULL PlacementNew_(
+      const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static constexpr auto InternalNewImpl_();
+
+ public:
+  static constexpr auto InternalGenerateClassData_(
+      const MessageLite& prototype,
+      const ::google::protobuf::internal::TcParseTableBase* PROTOBUF_NULLABLE tc_table = nullptr);
+
+  [[nodiscard]] ::google::protobuf::Metadata GetMetadata() const;
+  // nested types ----------------------------------------------------
+
+  // accessors -------------------------------------------------------
+  enum : int {
+    kImagePngFieldNumber = 3,
+    kSeqFieldNumber = 1,
+    kOkFieldNumber = 2,
+  };
+  // bytes image_png = 3;
+  void clear_image_png() ;
+  [[nodiscard]] const ::std::string& image_png() const;
+  template <typename Arg_ = const ::std::string&, typename... Args_>
+  void set_image_png(Arg_&& arg, Args_... args);
+  ::std::string* PROTOBUF_NONNULL mutable_image_png();
+  [[nodiscard]] ::std::string* PROTOBUF_NULLABLE release_image_png();
+  void set_allocated_image_png(::std::string* PROTOBUF_NULLABLE value);
+
+  private:
+  const ::std::string& _internal_image_png() const;
+  PROTOBUF_ALWAYS_INLINE void _internal_set_image_png(const ::std::string& value);
+  ::std::string* PROTOBUF_NONNULL _internal_mutable_image_png();
+
+  public:
+  // uint64 seq = 1;
+  void clear_seq() ;
+  [[nodiscard]] ::uint64_t seq() const;
+  void set_seq(::uint64_t value);
+
+  private:
+  ::uint64_t _internal_seq() const;
+  void _internal_set_seq(::uint64_t value);
+
+  public:
+  // bool ok = 2;
+  void clear_ok() ;
+  [[nodiscard]] bool ok() const;
+  void set_ok(bool value);
+
+  private:
+  bool _internal_ok() const;
+  void _internal_set_ok(bool value);
+
+  public:
+  // @@protoc_insertion_point(class_scope:bplc.plugin.ipc.RenderResponse)
+ private:
+  class _Internal;
+  using ParseTableT_ =
+      ::google::protobuf::internal::TcParseTable<2, 3,
+                          0, 0,
+                          2>;
+  static constexpr ParseTableT_ InternalGenerateParseTable_(
+      const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL class_data);
+  friend class ::google::protobuf::internal::TcParser;
+  #ifndef PROTOBUF_MESSAGE_GLOBALS
+  static const ParseTableT_ _table_;
+  #endif
+
+  friend class ::google::protobuf::MessageLite;
+  friend class ::google::protobuf::Arena;
+  friend ::google::protobuf::internal::PrivateAccess;
+  template <typename T>
+  friend class ::google::protobuf::Arena::InternalHelper;
+  using InternalArenaConstructable_ = void;
+  using DestructorSkippable_ = void;
+  struct Impl_ {
+    inline explicit constexpr Impl_(::google::protobuf::internal::InternalVisibility visibility,
+                                    ::google::protobuf::internal::ConstantInitialized) noexcept;
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Impl_& from,
+        const RenderResponse& from_msg);
+    ::google::protobuf::internal::HasBits<1> _has_bits_;
+    ::google::protobuf::internal::CachedSize _cached_size_;
+    ::google::protobuf::internal::ArenaStringPtr image_png_;
+    ::uint64_t seq_;
+    bool ok_;
+    PROTOBUF_TSAN_DECLARE_MEMBER
+  };
+  union { Impl_ _impl_; };
+  friend struct ::TableStruct_plugin_5fwire_2eproto;
+};
+// -------------------------------------------------------------------
+
+class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED RenderRequest final : public ::google::protobuf::Message
+/* @@protoc_insertion_point(class_definition:bplc.plugin.ipc.RenderRequest) */ {
+  using Super_ = ::google::protobuf::Message;
+
+ public:
+  inline RenderRequest() : RenderRequest(nullptr) {}
+  ~RenderRequest() PROTOBUF_FINAL;
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+  void operator delete(RenderRequest* PROTOBUF_NONNULL msg, ::std::destroying_delete_t) {
+    SharedDtor(*msg);
+    ::google::protobuf::internal::SizedDelete(msg, sizeof(RenderRequest));
+  }
+#endif
+
+  template <typename = void>
+  explicit constexpr RenderRequest(::google::protobuf::internal::ConstantInitialized,
+                           const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+                               class_data);
+
+  inline RenderRequest(const RenderRequest& from) : RenderRequest(nullptr, from) {}
+  inline RenderRequest(RenderRequest&& from) noexcept : RenderRequest(nullptr, ::std::move(from)) {}
+  inline RenderRequest& operator=(const RenderRequest& from) {
+    CopyFrom(from);
+    return *this;
+  }
+  inline RenderRequest& operator=(RenderRequest&& from) noexcept {
+    if (this == &from) return *this;
+    if (::google::protobuf::internal::CanMoveWithInternalSwap(GetArena(), from.GetArena())) {
+      InternalSwap(&from);
+    } else {
+      CopyFrom(from);
+    }
+    return *this;
+  }
+
+  [[nodiscard]] inline const ::google::protobuf::UnknownFieldSet& unknown_fields() const
+      ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance);
+  }
+  [[nodiscard]] inline ::google::protobuf::UnknownFieldSet* PROTOBUF_NONNULL
+  mutable_unknown_fields() ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.mutable_unknown_fields<::google::protobuf::UnknownFieldSet>();
+  }
+
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL descriptor() {
+    return GetDescriptor();
+  }
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL
+  GetDescriptor() {
+    return default_instance().GetMetadata().descriptor;
+  }
+  [[nodiscard]] static const ::google::protobuf::Reflection* PROTOBUF_NONNULL GetReflection() {
+    return default_instance().GetMetadata().reflection;
+  }
+  [[nodiscard]] static const RenderRequest& default_instance() {
+    return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<RenderRequest>(&RenderRequest_globals_);
+  }
+  static constexpr int kIndexInFileMessages = 28;
+  friend void swap(RenderRequest& a, RenderRequest& b) { a.Swap(&b); }
+  inline void Swap(RenderRequest* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    if (::google::protobuf::internal::CanUseInternalSwap(GetArena(), other->GetArena())) {
+      InternalSwap(other);
+    } else {
+      ::google::protobuf::internal::GenericSwap(this, other);
+    }
+  }
+  void UnsafeArenaSwap(RenderRequest* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    ABSL_DCHECK(GetArena() == other->GetArena());
+    InternalSwap(other);
+  }
+
+  // implements Message ----------------------------------------------
+
+  [[nodiscard]] RenderRequest* PROTOBUF_NONNULL
+  New(::google::protobuf::Arena* PROTOBUF_NULLABLE arena = nullptr) const {
+    return Super_::DefaultConstruct<RenderRequest>(arena);
+  }
+  using Super_::CopyFrom;
+  void CopyFrom(const RenderRequest& from);
+  using Super_::MergeFrom;
+  void MergeFrom(const RenderRequest& from) { RenderRequest::MergeImpl(*this, from); }
+
+  private:
+  static void MergeImpl(::google::protobuf::MessageLite& to_msg,
+                        const ::google::protobuf::MessageLite& from_msg);
+
+  public:
+  [[nodiscard]] bool IsInitialized() const {
+    return true;
+  }
+  ABSL_ATTRIBUTE_REINITIALIZES void Clear() PROTOBUF_FINAL;
+  #if defined(PROTOBUF_CUSTOM_VTABLE)
+  private:
+  [[nodiscard]] static ::size_t ByteSizeLong(const ::google::protobuf::MessageLite& msg);
+  [[nodiscard]] static ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      const ::google::protobuf::MessageLite& msg, ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream);
+
+  public:
+  [[nodiscard]] ::size_t ByteSizeLong() const { return ByteSizeLong(*this); }
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+    return _InternalSerialize(*this, target, stream);
+  }
+  #else   // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] ::size_t ByteSizeLong() const final;
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const final;
+  #endif  // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] int GetCachedSize() const {
+    return _impl_._cached_size_.Get();
+  }
+
+  private:
+  void SharedCtor(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static void SharedDtor(MessageLite& self);
+  void InternalSwap(RenderRequest* PROTOBUF_NONNULL other);
+ private:
+  static ::absl::string_view FullMessageName() { return "bplc.plugin.ipc.RenderRequest"; }
+
+  explicit RenderRequest(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  RenderRequest(::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const RenderRequest& from);
+  RenderRequest(
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, RenderRequest&& from) noexcept
+      : RenderRequest(arena) {
+    *this = ::std::move(from);
+  }
+  const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL GetClassData() const PROTOBUF_FINAL;
+  static void* PROTOBUF_NONNULL PlacementNew_(
+      const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static constexpr auto InternalNewImpl_();
+
+ public:
+  static constexpr auto InternalGenerateClassData_(
+      const MessageLite& prototype,
+      const ::google::protobuf::internal::TcParseTableBase* PROTOBUF_NULLABLE tc_table = nullptr);
+
+  [[nodiscard]] ::google::protobuf::Metadata GetMetadata() const;
+  // nested types ----------------------------------------------------
+
+  // accessors -------------------------------------------------------
+  enum : int {
+    kSeqFieldNumber = 1,
+    kWidthFieldNumber = 2,
+    kHeightFieldNumber = 3,
+  };
+  // uint64 seq = 1;
+  void clear_seq() ;
+  [[nodiscard]] ::uint64_t seq() const;
+  void set_seq(::uint64_t value);
+
+  private:
+  ::uint64_t _internal_seq() const;
+  void _internal_set_seq(::uint64_t value);
+
+  public:
+  // sint32 width = 2;
+  void clear_width() ;
+  [[nodiscard]] ::int32_t width() const;
+  void set_width(::int32_t value);
+
+  private:
+  ::int32_t _internal_width() const;
+  void _internal_set_width(::int32_t value);
+
+  public:
+  // sint32 height = 3;
+  void clear_height() ;
+  [[nodiscard]] ::int32_t height() const;
+  void set_height(::int32_t value);
+
+  private:
+  ::int32_t _internal_height() const;
+  void _internal_set_height(::int32_t value);
+
+  public:
+  // @@protoc_insertion_point(class_scope:bplc.plugin.ipc.RenderRequest)
+ private:
+  class _Internal;
+  using ParseTableT_ =
+      ::google::protobuf::internal::TcParseTable<2, 3,
+                          0, 0,
+                          2>;
+  static constexpr ParseTableT_ InternalGenerateParseTable_(
+      const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL class_data);
+  friend class ::google::protobuf::internal::TcParser;
+  #ifndef PROTOBUF_MESSAGE_GLOBALS
+  static const ParseTableT_ _table_;
+  #endif
+
+  friend class ::google::protobuf::MessageLite;
+  friend class ::google::protobuf::Arena;
+  friend ::google::protobuf::internal::PrivateAccess;
+  template <typename T>
+  friend class ::google::protobuf::Arena::InternalHelper;
+  using InternalArenaConstructable_ = void;
+  using DestructorSkippable_ = void;
+  struct Impl_ {
+    inline explicit constexpr Impl_(::google::protobuf::internal::InternalVisibility visibility,
+                                    ::google::protobuf::internal::ConstantInitialized) noexcept;
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Impl_& from,
+        const RenderRequest& from_msg);
+    ::google::protobuf::internal::HasBits<1> _has_bits_;
+    ::google::protobuf::internal::CachedSize _cached_size_;
+    ::uint64_t seq_;
+    ::int32_t width_;
+    ::int32_t height_;
+    PROTOBUF_TSAN_DECLARE_MEMBER
+  };
+  union { Impl_ _impl_; };
+  friend struct ::TableStruct_plugin_5fwire_2eproto;
+};
+// -------------------------------------------------------------------
+
+class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED Pong final : public ::google::protobuf::Message
+/* @@protoc_insertion_point(class_definition:bplc.plugin.ipc.Pong) */ {
+  using Super_ = ::google::protobuf::Message;
+
+ public:
+  inline Pong() : Pong(nullptr) {}
+  ~Pong() PROTOBUF_FINAL;
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+  void operator delete(Pong* PROTOBUF_NONNULL msg, ::std::destroying_delete_t) {
+    SharedDtor(*msg);
+    ::google::protobuf::internal::SizedDelete(msg, sizeof(Pong));
+  }
+#endif
+
+  template <typename = void>
+  explicit constexpr Pong(::google::protobuf::internal::ConstantInitialized,
+                           const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+                               class_data);
+
+  inline Pong(const Pong& from) : Pong(nullptr, from) {}
+  inline Pong(Pong&& from) noexcept : Pong(nullptr, ::std::move(from)) {}
+  inline Pong& operator=(const Pong& from) {
+    CopyFrom(from);
+    return *this;
+  }
+  inline Pong& operator=(Pong&& from) noexcept {
+    if (this == &from) return *this;
+    if (::google::protobuf::internal::CanMoveWithInternalSwap(GetArena(), from.GetArena())) {
+      InternalSwap(&from);
+    } else {
+      CopyFrom(from);
+    }
+    return *this;
+  }
+
+  [[nodiscard]] inline const ::google::protobuf::UnknownFieldSet& unknown_fields() const
+      ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance);
+  }
+  [[nodiscard]] inline ::google::protobuf::UnknownFieldSet* PROTOBUF_NONNULL
+  mutable_unknown_fields() ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.mutable_unknown_fields<::google::protobuf::UnknownFieldSet>();
+  }
+
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL descriptor() {
+    return GetDescriptor();
+  }
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL
+  GetDescriptor() {
+    return default_instance().GetMetadata().descriptor;
+  }
+  [[nodiscard]] static const ::google::protobuf::Reflection* PROTOBUF_NONNULL GetReflection() {
+    return default_instance().GetMetadata().reflection;
+  }
+  [[nodiscard]] static const Pong& default_instance() {
+    return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<Pong>(&Pong_globals_);
+  }
+  static constexpr int kIndexInFileMessages = 25;
+  friend void swap(Pong& a, Pong& b) { a.Swap(&b); }
+  inline void Swap(Pong* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    if (::google::protobuf::internal::CanUseInternalSwap(GetArena(), other->GetArena())) {
+      InternalSwap(other);
+    } else {
+      ::google::protobuf::internal::GenericSwap(this, other);
+    }
+  }
+  void UnsafeArenaSwap(Pong* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    ABSL_DCHECK(GetArena() == other->GetArena());
+    InternalSwap(other);
+  }
+
+  // implements Message ----------------------------------------------
+
+  [[nodiscard]] Pong* PROTOBUF_NONNULL
+  New(::google::protobuf::Arena* PROTOBUF_NULLABLE arena = nullptr) const {
+    return Super_::DefaultConstruct<Pong>(arena);
+  }
+  using Super_::CopyFrom;
+  void CopyFrom(const Pong& from);
+  using Super_::MergeFrom;
+  void MergeFrom(const Pong& from) { Pong::MergeImpl(*this, from); }
+
+  private:
+  static void MergeImpl(::google::protobuf::MessageLite& to_msg,
+                        const ::google::protobuf::MessageLite& from_msg);
+
+  public:
+  [[nodiscard]] bool IsInitialized() const {
+    return true;
+  }
+  ABSL_ATTRIBUTE_REINITIALIZES void Clear() PROTOBUF_FINAL;
+  #if defined(PROTOBUF_CUSTOM_VTABLE)
+  private:
+  [[nodiscard]] static ::size_t ByteSizeLong(const ::google::protobuf::MessageLite& msg);
+  [[nodiscard]] static ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      const ::google::protobuf::MessageLite& msg, ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream);
+
+  public:
+  [[nodiscard]] ::size_t ByteSizeLong() const { return ByteSizeLong(*this); }
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+    return _InternalSerialize(*this, target, stream);
+  }
+  #else   // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] ::size_t ByteSizeLong() const final;
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const final;
+  #endif  // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] int GetCachedSize() const {
+    return _impl_._cached_size_.Get();
+  }
+
+  private:
+  void SharedCtor(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static void SharedDtor(MessageLite& self);
+  void InternalSwap(Pong* PROTOBUF_NONNULL other);
+ private:
+  static ::absl::string_view FullMessageName() { return "bplc.plugin.ipc.Pong"; }
+
+  explicit Pong(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  Pong(::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Pong& from);
+  Pong(
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, Pong&& from) noexcept
+      : Pong(arena) {
+    *this = ::std::move(from);
+  }
+  const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL GetClassData() const PROTOBUF_FINAL;
+  static void* PROTOBUF_NONNULL PlacementNew_(
+      const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static constexpr auto InternalNewImpl_();
+
+ public:
+  static constexpr auto InternalGenerateClassData_(
+      const MessageLite& prototype,
+      const ::google::protobuf::internal::TcParseTableBase* PROTOBUF_NULLABLE tc_table = nullptr);
+
+  [[nodiscard]] ::google::protobuf::Metadata GetMetadata() const;
+  // nested types ----------------------------------------------------
+
+  // accessors -------------------------------------------------------
+  enum : int {
+    kSeqFieldNumber = 1,
+  };
+  // uint64 seq = 1;
+  void clear_seq() ;
+  [[nodiscard]] ::uint64_t seq() const;
+  void set_seq(::uint64_t value);
+
+  private:
+  ::uint64_t _internal_seq() const;
+  void _internal_set_seq(::uint64_t value);
+
+  public:
+  // @@protoc_insertion_point(class_scope:bplc.plugin.ipc.Pong)
+ private:
+  class _Internal;
+  using ParseTableT_ =
+      ::google::protobuf::internal::TcParseTable<0, 1,
+                          0, 0,
+                          2>;
+  static constexpr ParseTableT_ InternalGenerateParseTable_(
+      const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL class_data);
+  friend class ::google::protobuf::internal::TcParser;
+  #ifndef PROTOBUF_MESSAGE_GLOBALS
+  static const ParseTableT_ _table_;
+  #endif
+
+  friend class ::google::protobuf::MessageLite;
+  friend class ::google::protobuf::Arena;
+  friend ::google::protobuf::internal::PrivateAccess;
+  template <typename T>
+  friend class ::google::protobuf::Arena::InternalHelper;
+  using InternalArenaConstructable_ = void;
+  using DestructorSkippable_ = void;
+  struct Impl_ {
+    inline explicit constexpr Impl_(::google::protobuf::internal::InternalVisibility visibility,
+                                    ::google::protobuf::internal::ConstantInitialized) noexcept;
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Impl_& from,
+        const Pong& from_msg);
+    ::google::protobuf::internal::HasBits<1> _has_bits_;
+    ::google::protobuf::internal::CachedSize _cached_size_;
+    ::uint64_t seq_;
+    PROTOBUF_TSAN_DECLARE_MEMBER
+  };
+  union { Impl_ _impl_; };
+  friend struct ::TableStruct_plugin_5fwire_2eproto;
+};
+// -------------------------------------------------------------------
+
+class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED PluginMessage final : public ::google::protobuf::Message
+/* @@protoc_insertion_point(class_definition:bplc.plugin.ipc.PluginMessage) */ {
+  using Super_ = ::google::protobuf::Message;
+
+ public:
+  inline PluginMessage() : PluginMessage(nullptr) {}
+  ~PluginMessage() PROTOBUF_FINAL;
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+  void operator delete(PluginMessage* PROTOBUF_NONNULL msg, ::std::destroying_delete_t) {
+    SharedDtor(*msg);
+    ::google::protobuf::internal::SizedDelete(msg, sizeof(PluginMessage));
+  }
+#endif
+
+  template <typename = void>
+  explicit constexpr PluginMessage(::google::protobuf::internal::ConstantInitialized,
+                           const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+                               class_data);
+
+  inline PluginMessage(const PluginMessage& from) : PluginMessage(nullptr, from) {}
+  inline PluginMessage(PluginMessage&& from) noexcept : PluginMessage(nullptr, ::std::move(from)) {}
+  inline PluginMessage& operator=(const PluginMessage& from) {
+    CopyFrom(from);
+    return *this;
+  }
+  inline PluginMessage& operator=(PluginMessage&& from) noexcept {
+    if (this == &from) return *this;
+    if (::google::protobuf::internal::CanMoveWithInternalSwap(GetArena(), from.GetArena())) {
+      InternalSwap(&from);
+    } else {
+      CopyFrom(from);
+    }
+    return *this;
+  }
+
+  [[nodiscard]] inline const ::google::protobuf::UnknownFieldSet& unknown_fields() const
+      ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance);
+  }
+  [[nodiscard]] inline ::google::protobuf::UnknownFieldSet* PROTOBUF_NONNULL
+  mutable_unknown_fields() ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.mutable_unknown_fields<::google::protobuf::UnknownFieldSet>();
+  }
+
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL descriptor() {
+    return GetDescriptor();
+  }
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL
+  GetDescriptor() {
+    return default_instance().GetMetadata().descriptor;
+  }
+  [[nodiscard]] static const ::google::protobuf::Reflection* PROTOBUF_NONNULL GetReflection() {
+    return default_instance().GetMetadata().reflection;
+  }
+  [[nodiscard]] static const PluginMessage& default_instance() {
+    return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<PluginMessage>(&PluginMessage_globals_);
+  }
+  static constexpr int kIndexInFileMessages = 33;
+  friend void swap(PluginMessage& a, PluginMessage& b) { a.Swap(&b); }
+  inline void Swap(PluginMessage* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    if (::google::protobuf::internal::CanUseInternalSwap(GetArena(), other->GetArena())) {
+      InternalSwap(other);
+    } else {
+      ::google::protobuf::internal::GenericSwap(this, other);
+    }
+  }
+  void UnsafeArenaSwap(PluginMessage* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    ABSL_DCHECK(GetArena() == other->GetArena());
+    InternalSwap(other);
+  }
+
+  // implements Message ----------------------------------------------
+
+  [[nodiscard]] PluginMessage* PROTOBUF_NONNULL
+  New(::google::protobuf::Arena* PROTOBUF_NULLABLE arena = nullptr) const {
+    return Super_::DefaultConstruct<PluginMessage>(arena);
+  }
+  using Super_::CopyFrom;
+  void CopyFrom(const PluginMessage& from);
+  using Super_::MergeFrom;
+  void MergeFrom(const PluginMessage& from) { PluginMessage::MergeImpl(*this, from); }
+
+  private:
+  static void MergeImpl(::google::protobuf::MessageLite& to_msg,
+                        const ::google::protobuf::MessageLite& from_msg);
+
+  public:
+  [[nodiscard]] bool IsInitialized() const {
+    return true;
+  }
+  ABSL_ATTRIBUTE_REINITIALIZES void Clear() PROTOBUF_FINAL;
+  #if defined(PROTOBUF_CUSTOM_VTABLE)
+  private:
+  [[nodiscard]] static ::size_t ByteSizeLong(const ::google::protobuf::MessageLite& msg);
+  [[nodiscard]] static ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      const ::google::protobuf::MessageLite& msg, ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream);
+
+  public:
+  [[nodiscard]] ::size_t ByteSizeLong() const { return ByteSizeLong(*this); }
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+    return _InternalSerialize(*this, target, stream);
+  }
+  #else   // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] ::size_t ByteSizeLong() const final;
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const final;
+  #endif  // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] int GetCachedSize() const {
+    return _impl_._cached_size_.Get();
+  }
+
+  private:
+  void SharedCtor(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static void SharedDtor(MessageLite& self);
+  void InternalSwap(PluginMessage* PROTOBUF_NONNULL other);
+ private:
+  static ::absl::string_view FullMessageName() { return "bplc.plugin.ipc.PluginMessage"; }
+
+  explicit PluginMessage(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  PluginMessage(::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const PluginMessage& from);
+  PluginMessage(
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, PluginMessage&& from) noexcept
+      : PluginMessage(arena) {
+    *this = ::std::move(from);
+  }
+  const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL GetClassData() const PROTOBUF_FINAL;
+  static void* PROTOBUF_NONNULL PlacementNew_(
+      const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static constexpr auto InternalNewImpl_();
+
+ public:
+  static constexpr auto InternalGenerateClassData_(
+      const MessageLite& prototype,
+      const ::google::protobuf::internal::TcParseTableBase* PROTOBUF_NULLABLE tc_table = nullptr);
+
+  [[nodiscard]] ::google::protobuf::Metadata GetMetadata() const;
+  // nested types ----------------------------------------------------
+
+  // accessors -------------------------------------------------------
+  enum : int {
+    kFromFieldNumber = 1,
+    kToFieldNumber = 2,
+    kTopicFieldNumber = 3,
+    kPayloadFieldNumber = 4,
+  };
+  // string from = 1;
+  void clear_from() ;
+  [[nodiscard]] const ::std::string& from() const;
+  template <typename Arg_ = const ::std::string&, typename... Args_>
+  void set_from(Arg_&& arg, Args_... args);
+  ::std::string* PROTOBUF_NONNULL mutable_from();
+  [[nodiscard]] ::std::string* PROTOBUF_NULLABLE release_from();
+  void set_allocated_from(::std::string* PROTOBUF_NULLABLE value);
+
+  private:
+  const ::std::string& _internal_from() const;
+  PROTOBUF_ALWAYS_INLINE void _internal_set_from(const ::std::string& value);
+  ::std::string* PROTOBUF_NONNULL _internal_mutable_from();
+
+  public:
+  // string to = 2;
+  void clear_to() ;
+  [[nodiscard]] const ::std::string& to() const;
+  template <typename Arg_ = const ::std::string&, typename... Args_>
+  void set_to(Arg_&& arg, Args_... args);
+  ::std::string* PROTOBUF_NONNULL mutable_to();
+  [[nodiscard]] ::std::string* PROTOBUF_NULLABLE release_to();
+  void set_allocated_to(::std::string* PROTOBUF_NULLABLE value);
+
+  private:
+  const ::std::string& _internal_to() const;
+  PROTOBUF_ALWAYS_INLINE void _internal_set_to(const ::std::string& value);
+  ::std::string* PROTOBUF_NONNULL _internal_mutable_to();
+
+  public:
+  // string topic = 3;
+  void clear_topic() ;
+  [[nodiscard]] const ::std::string& topic() const;
+  template <typename Arg_ = const ::std::string&, typename... Args_>
+  void set_topic(Arg_&& arg, Args_... args);
+  ::std::string* PROTOBUF_NONNULL mutable_topic();
+  [[nodiscard]] ::std::string* PROTOBUF_NULLABLE release_topic();
+  void set_allocated_topic(::std::string* PROTOBUF_NULLABLE value);
+
+  private:
+  const ::std::string& _internal_topic() const;
+  PROTOBUF_ALWAYS_INLINE void _internal_set_topic(const ::std::string& value);
+  ::std::string* PROTOBUF_NONNULL _internal_mutable_topic();
+
+  public:
+  // bytes payload = 4;
+  void clear_payload() ;
+  [[nodiscard]] const ::std::string& payload() const;
+  template <typename Arg_ = const ::std::string&, typename... Args_>
+  void set_payload(Arg_&& arg, Args_... args);
+  ::std::string* PROTOBUF_NONNULL mutable_payload();
+  [[nodiscard]] ::std::string* PROTOBUF_NULLABLE release_payload();
+  void set_allocated_payload(::std::string* PROTOBUF_NULLABLE value);
+
+  private:
+  const ::std::string& _internal_payload() const;
+  PROTOBUF_ALWAYS_INLINE void _internal_set_payload(const ::std::string& value);
+  ::std::string* PROTOBUF_NONNULL _internal_mutable_payload();
+
+  public:
+  // @@protoc_insertion_point(class_scope:bplc.plugin.ipc.PluginMessage)
+ private:
+  class _Internal;
+  using ParseTableT_ =
+      ::google::protobuf::internal::TcParseTable<2, 4,
+                          0, 49,
+                          2>;
+  static constexpr ParseTableT_ InternalGenerateParseTable_(
+      const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL class_data);
+  friend class ::google::protobuf::internal::TcParser;
+  #ifndef PROTOBUF_MESSAGE_GLOBALS
+  static const ParseTableT_ _table_;
+  #endif
+
+  friend class ::google::protobuf::MessageLite;
+  friend class ::google::protobuf::Arena;
+  friend ::google::protobuf::internal::PrivateAccess;
+  template <typename T>
+  friend class ::google::protobuf::Arena::InternalHelper;
+  using InternalArenaConstructable_ = void;
+  using DestructorSkippable_ = void;
+  struct Impl_ {
+    inline explicit constexpr Impl_(::google::protobuf::internal::InternalVisibility visibility,
+                                    ::google::protobuf::internal::ConstantInitialized) noexcept;
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Impl_& from,
+        const PluginMessage& from_msg);
+    ::google::protobuf::internal::HasBits<1> _has_bits_;
+    ::google::protobuf::internal::CachedSize _cached_size_;
+    ::google::protobuf::internal::ArenaStringPtr from_;
+    ::google::protobuf::internal::ArenaStringPtr to_;
+    ::google::protobuf::internal::ArenaStringPtr topic_;
+    ::google::protobuf::internal::ArenaStringPtr payload_;
+    PROTOBUF_TSAN_DECLARE_MEMBER
+  };
+  union { Impl_ _impl_; };
+  friend struct ::TableStruct_plugin_5fwire_2eproto;
+};
+// -------------------------------------------------------------------
+
+class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED Ping final : public ::google::protobuf::Message
+/* @@protoc_insertion_point(class_definition:bplc.plugin.ipc.Ping) */ {
+  using Super_ = ::google::protobuf::Message;
+
+ public:
+  inline Ping() : Ping(nullptr) {}
+  ~Ping() PROTOBUF_FINAL;
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+  void operator delete(Ping* PROTOBUF_NONNULL msg, ::std::destroying_delete_t) {
+    SharedDtor(*msg);
+    ::google::protobuf::internal::SizedDelete(msg, sizeof(Ping));
+  }
+#endif
+
+  template <typename = void>
+  explicit constexpr Ping(::google::protobuf::internal::ConstantInitialized,
+                           const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+                               class_data);
+
+  inline Ping(const Ping& from) : Ping(nullptr, from) {}
+  inline Ping(Ping&& from) noexcept : Ping(nullptr, ::std::move(from)) {}
+  inline Ping& operator=(const Ping& from) {
+    CopyFrom(from);
+    return *this;
+  }
+  inline Ping& operator=(Ping&& from) noexcept {
+    if (this == &from) return *this;
+    if (::google::protobuf::internal::CanMoveWithInternalSwap(GetArena(), from.GetArena())) {
+      InternalSwap(&from);
+    } else {
+      CopyFrom(from);
+    }
+    return *this;
+  }
+
+  [[nodiscard]] inline const ::google::protobuf::UnknownFieldSet& unknown_fields() const
+      ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance);
+  }
+  [[nodiscard]] inline ::google::protobuf::UnknownFieldSet* PROTOBUF_NONNULL
+  mutable_unknown_fields() ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.mutable_unknown_fields<::google::protobuf::UnknownFieldSet>();
+  }
+
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL descriptor() {
+    return GetDescriptor();
+  }
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL
+  GetDescriptor() {
+    return default_instance().GetMetadata().descriptor;
+  }
+  [[nodiscard]] static const ::google::protobuf::Reflection* PROTOBUF_NONNULL GetReflection() {
+    return default_instance().GetMetadata().reflection;
+  }
+  [[nodiscard]] static const Ping& default_instance() {
+    return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<Ping>(&Ping_globals_);
+  }
+  static constexpr int kIndexInFileMessages = 24;
+  friend void swap(Ping& a, Ping& b) { a.Swap(&b); }
+  inline void Swap(Ping* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    if (::google::protobuf::internal::CanUseInternalSwap(GetArena(), other->GetArena())) {
+      InternalSwap(other);
+    } else {
+      ::google::protobuf::internal::GenericSwap(this, other);
+    }
+  }
+  void UnsafeArenaSwap(Ping* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    ABSL_DCHECK(GetArena() == other->GetArena());
+    InternalSwap(other);
+  }
+
+  // implements Message ----------------------------------------------
+
+  [[nodiscard]] Ping* PROTOBUF_NONNULL
+  New(::google::protobuf::Arena* PROTOBUF_NULLABLE arena = nullptr) const {
+    return Super_::DefaultConstruct<Ping>(arena);
+  }
+  using Super_::CopyFrom;
+  void CopyFrom(const Ping& from);
+  using Super_::MergeFrom;
+  void MergeFrom(const Ping& from) { Ping::MergeImpl(*this, from); }
+
+  private:
+  static void MergeImpl(::google::protobuf::MessageLite& to_msg,
+                        const ::google::protobuf::MessageLite& from_msg);
+
+  public:
+  [[nodiscard]] bool IsInitialized() const {
+    return true;
+  }
+  ABSL_ATTRIBUTE_REINITIALIZES void Clear() PROTOBUF_FINAL;
+  #if defined(PROTOBUF_CUSTOM_VTABLE)
+  private:
+  [[nodiscard]] static ::size_t ByteSizeLong(const ::google::protobuf::MessageLite& msg);
+  [[nodiscard]] static ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      const ::google::protobuf::MessageLite& msg, ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream);
+
+  public:
+  [[nodiscard]] ::size_t ByteSizeLong() const { return ByteSizeLong(*this); }
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+    return _InternalSerialize(*this, target, stream);
+  }
+  #else   // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] ::size_t ByteSizeLong() const final;
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const final;
+  #endif  // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] int GetCachedSize() const {
+    return _impl_._cached_size_.Get();
+  }
+
+  private:
+  void SharedCtor(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static void SharedDtor(MessageLite& self);
+  void InternalSwap(Ping* PROTOBUF_NONNULL other);
+ private:
+  static ::absl::string_view FullMessageName() { return "bplc.plugin.ipc.Ping"; }
+
+  explicit Ping(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  Ping(::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Ping& from);
+  Ping(
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, Ping&& from) noexcept
+      : Ping(arena) {
+    *this = ::std::move(from);
+  }
+  const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL GetClassData() const PROTOBUF_FINAL;
+  static void* PROTOBUF_NONNULL PlacementNew_(
+      const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static constexpr auto InternalNewImpl_();
+
+ public:
+  static constexpr auto InternalGenerateClassData_(
+      const MessageLite& prototype,
+      const ::google::protobuf::internal::TcParseTableBase* PROTOBUF_NULLABLE tc_table = nullptr);
+
+  [[nodiscard]] ::google::protobuf::Metadata GetMetadata() const;
+  // nested types ----------------------------------------------------
+
+  // accessors -------------------------------------------------------
+  enum : int {
+    kSeqFieldNumber = 1,
+  };
+  // uint64 seq = 1;
+  void clear_seq() ;
+  [[nodiscard]] ::uint64_t seq() const;
+  void set_seq(::uint64_t value);
+
+  private:
+  ::uint64_t _internal_seq() const;
+  void _internal_set_seq(::uint64_t value);
+
+  public:
+  // @@protoc_insertion_point(class_scope:bplc.plugin.ipc.Ping)
+ private:
+  class _Internal;
+  using ParseTableT_ =
+      ::google::protobuf::internal::TcParseTable<0, 1,
+                          0, 0,
+                          2>;
+  static constexpr ParseTableT_ InternalGenerateParseTable_(
+      const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL class_data);
+  friend class ::google::protobuf::internal::TcParser;
+  #ifndef PROTOBUF_MESSAGE_GLOBALS
+  static const ParseTableT_ _table_;
+  #endif
+
+  friend class ::google::protobuf::MessageLite;
+  friend class ::google::protobuf::Arena;
+  friend ::google::protobuf::internal::PrivateAccess;
+  template <typename T>
+  friend class ::google::protobuf::Arena::InternalHelper;
+  using InternalArenaConstructable_ = void;
+  using DestructorSkippable_ = void;
+  struct Impl_ {
+    inline explicit constexpr Impl_(::google::protobuf::internal::InternalVisibility visibility,
+                                    ::google::protobuf::internal::ConstantInitialized) noexcept;
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Impl_& from,
+        const Ping& from_msg);
+    ::google::protobuf::internal::HasBits<1> _has_bits_;
+    ::google::protobuf::internal::CachedSize _cached_size_;
+    ::uint64_t seq_;
+    PROTOBUF_TSAN_DECLARE_MEMBER
+  };
+  union { Impl_ _impl_; };
+  friend struct ::TableStruct_plugin_5fwire_2eproto;
+};
+// -------------------------------------------------------------------
+
+class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED PhysicalMeta final : public ::google::protobuf::Message
+/* @@protoc_insertion_point(class_definition:bplc.plugin.ipc.PhysicalMeta) */ {
+  using Super_ = ::google::protobuf::Message;
+
+ public:
+  inline PhysicalMeta() : PhysicalMeta(nullptr) {}
+  ~PhysicalMeta() PROTOBUF_FINAL;
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+  void operator delete(PhysicalMeta* PROTOBUF_NONNULL msg, ::std::destroying_delete_t) {
+    SharedDtor(*msg);
+    ::google::protobuf::internal::SizedDelete(msg, sizeof(PhysicalMeta));
+  }
+#endif
+
+  template <typename = void>
+  explicit constexpr PhysicalMeta(::google::protobuf::internal::ConstantInitialized,
+                           const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+                               class_data);
+
+  inline PhysicalMeta(const PhysicalMeta& from) : PhysicalMeta(nullptr, from) {}
+  inline PhysicalMeta(PhysicalMeta&& from) noexcept : PhysicalMeta(nullptr, ::std::move(from)) {}
+  inline PhysicalMeta& operator=(const PhysicalMeta& from) {
+    CopyFrom(from);
+    return *this;
+  }
+  inline PhysicalMeta& operator=(PhysicalMeta&& from) noexcept {
+    if (this == &from) return *this;
+    if (::google::protobuf::internal::CanMoveWithInternalSwap(GetArena(), from.GetArena())) {
+      InternalSwap(&from);
+    } else {
+      CopyFrom(from);
+    }
+    return *this;
+  }
+
+  [[nodiscard]] inline const ::google::protobuf::UnknownFieldSet& unknown_fields() const
+      ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance);
+  }
+  [[nodiscard]] inline ::google::protobuf::UnknownFieldSet* PROTOBUF_NONNULL
+  mutable_unknown_fields() ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.mutable_unknown_fields<::google::protobuf::UnknownFieldSet>();
+  }
+
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL descriptor() {
+    return GetDescriptor();
+  }
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL
+  GetDescriptor() {
+    return default_instance().GetMetadata().descriptor;
+  }
+  [[nodiscard]] static const ::google::protobuf::Reflection* PROTOBUF_NONNULL GetReflection() {
+    return default_instance().GetMetadata().reflection;
+  }
+  [[nodiscard]] static const PhysicalMeta& default_instance() {
+    return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<PhysicalMeta>(&PhysicalMeta_globals_);
+  }
+  static constexpr int kIndexInFileMessages = 8;
+  friend void swap(PhysicalMeta& a, PhysicalMeta& b) { a.Swap(&b); }
+  inline void Swap(PhysicalMeta* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    if (::google::protobuf::internal::CanUseInternalSwap(GetArena(), other->GetArena())) {
+      InternalSwap(other);
+    } else {
+      ::google::protobuf::internal::GenericSwap(this, other);
+    }
+  }
+  void UnsafeArenaSwap(PhysicalMeta* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    ABSL_DCHECK(GetArena() == other->GetArena());
+    InternalSwap(other);
+  }
+
+  // implements Message ----------------------------------------------
+
+  [[nodiscard]] PhysicalMeta* PROTOBUF_NONNULL
+  New(::google::protobuf::Arena* PROTOBUF_NULLABLE arena = nullptr) const {
+    return Super_::DefaultConstruct<PhysicalMeta>(arena);
+  }
+  using Super_::CopyFrom;
+  void CopyFrom(const PhysicalMeta& from);
+  using Super_::MergeFrom;
+  void MergeFrom(const PhysicalMeta& from) { PhysicalMeta::MergeImpl(*this, from); }
+
+  private:
+  static void MergeImpl(::google::protobuf::MessageLite& to_msg,
+                        const ::google::protobuf::MessageLite& from_msg);
+
+  public:
+  [[nodiscard]] bool IsInitialized() const {
+    return true;
+  }
+  ABSL_ATTRIBUTE_REINITIALIZES void Clear() PROTOBUF_FINAL;
+  #if defined(PROTOBUF_CUSTOM_VTABLE)
+  private:
+  [[nodiscard]] static ::size_t ByteSizeLong(const ::google::protobuf::MessageLite& msg);
+  [[nodiscard]] static ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      const ::google::protobuf::MessageLite& msg, ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream);
+
+  public:
+  [[nodiscard]] ::size_t ByteSizeLong() const { return ByteSizeLong(*this); }
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+    return _InternalSerialize(*this, target, stream);
+  }
+  #else   // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] ::size_t ByteSizeLong() const final;
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const final;
+  #endif  // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] int GetCachedSize() const {
+    return _impl_._cached_size_.Get();
+  }
+
+  private:
+  void SharedCtor(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static void SharedDtor(MessageLite& self);
+  void InternalSwap(PhysicalMeta* PROTOBUF_NONNULL other);
+ private:
+  static ::absl::string_view FullMessageName() { return "bplc.plugin.ipc.PhysicalMeta"; }
+
+  explicit PhysicalMeta(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  PhysicalMeta(::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const PhysicalMeta& from);
+  PhysicalMeta(
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, PhysicalMeta&& from) noexcept
+      : PhysicalMeta(arena) {
+    *this = ::std::move(from);
+  }
+  const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL GetClassData() const PROTOBUF_FINAL;
+  static void* PROTOBUF_NONNULL PlacementNew_(
+      const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static constexpr auto InternalNewImpl_();
+
+ public:
+  static constexpr auto InternalGenerateClassData_(
+      const MessageLite& prototype,
+      const ::google::protobuf::internal::TcParseTableBase* PROTOBUF_NULLABLE tc_table = nullptr);
+
+  [[nodiscard]] ::google::protobuf::Metadata GetMetadata() const;
+  // nested types ----------------------------------------------------
+
+  // accessors -------------------------------------------------------
+  enum : int {
+    kTimestampFieldNumber = 1,
+    kPhrMcsFieldNumber = 2,
+    kOptionFieldNumber = 3,
+    kChannelFieldNumber = 4,
+    kEpochMsFieldNumber = 7,
+    kIsRfFieldNumber = 5,
+    kHasTimeTagFieldNumber = 6,
+    kFromRawFieldNumber = 8,
+    kFrameTsIsNtbFieldNumber = 9,
+    kSegStartFieldNumber = 10,
+    kReplayTimeTagFieldNumber = 11,
+  };
+  // uint32 timestamp = 1;
+  void clear_timestamp() ;
+  [[nodiscard]] ::uint32_t timestamp() const;
+  void set_timestamp(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_timestamp() const;
+  void _internal_set_timestamp(::uint32_t value);
+
+  public:
+  // uint32 phr_mcs = 2;
+  void clear_phr_mcs() ;
+  [[nodiscard]] ::uint32_t phr_mcs() const;
+  void set_phr_mcs(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_phr_mcs() const;
+  void _internal_set_phr_mcs(::uint32_t value);
+
+  public:
+  // uint32 option = 3;
+  void clear_option() ;
+  [[nodiscard]] ::uint32_t option() const;
+  void set_option(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_option() const;
+  void _internal_set_option(::uint32_t value);
+
+  public:
+  // uint32 channel = 4;
+  void clear_channel() ;
+  [[nodiscard]] ::uint32_t channel() const;
+  void set_channel(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_channel() const;
+  void _internal_set_channel(::uint32_t value);
+
+  public:
+  // int64 epoch_ms = 7;
+  void clear_epoch_ms() ;
+  [[nodiscard]] ::int64_t epoch_ms() const;
+  void set_epoch_ms(::int64_t value);
+
+  private:
+  ::int64_t _internal_epoch_ms() const;
+  void _internal_set_epoch_ms(::int64_t value);
+
+  public:
+  // bool is_rf = 5;
+  void clear_is_rf() ;
+  [[nodiscard]] bool is_rf() const;
+  void set_is_rf(bool value);
+
+  private:
+  bool _internal_is_rf() const;
+  void _internal_set_is_rf(bool value);
+
+  public:
+  // bool has_time_tag = 6;
+  void clear_has_time_tag() ;
+  [[nodiscard]] bool has_time_tag() const;
+  void set_has_time_tag(bool value);
+
+  private:
+  bool _internal_has_time_tag() const;
+  void _internal_set_has_time_tag(bool value);
+
+  public:
+  // bool from_raw = 8;
+  void clear_from_raw() ;
+  [[nodiscard]] bool from_raw() const;
+  void set_from_raw(bool value);
+
+  private:
+  bool _internal_from_raw() const;
+  void _internal_set_from_raw(bool value);
+
+  public:
+  // bool frame_ts_is_ntb = 9;
+  void clear_frame_ts_is_ntb() ;
+  [[nodiscard]] bool frame_ts_is_ntb() const;
+  void set_frame_ts_is_ntb(bool value);
+
+  private:
+  bool _internal_frame_ts_is_ntb() const;
+  void _internal_set_frame_ts_is_ntb(bool value);
+
+  public:
+  // bool seg_start = 10;
+  void clear_seg_start() ;
+  [[nodiscard]] bool seg_start() const;
+  void set_seg_start(bool value);
+
+  private:
+  bool _internal_seg_start() const;
+  void _internal_set_seg_start(bool value);
+
+  public:
+  // bool replay_time_tag = 11;
+  void clear_replay_time_tag() ;
+  [[nodiscard]] bool replay_time_tag() const;
+  void set_replay_time_tag(bool value);
+
+  private:
+  bool _internal_replay_time_tag() const;
+  void _internal_set_replay_time_tag(bool value);
+
+  public:
+  // @@protoc_insertion_point(class_scope:bplc.plugin.ipc.PhysicalMeta)
+ private:
+  class _Internal;
+  using ParseTableT_ =
+      ::google::protobuf::internal::TcParseTable<4, 11,
+                          0, 0,
+                          2>;
+  static constexpr ParseTableT_ InternalGenerateParseTable_(
+      const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL class_data);
+  friend class ::google::protobuf::internal::TcParser;
+  #ifndef PROTOBUF_MESSAGE_GLOBALS
+  static const ParseTableT_ _table_;
+  #endif
+
+  friend class ::google::protobuf::MessageLite;
+  friend class ::google::protobuf::Arena;
+  friend ::google::protobuf::internal::PrivateAccess;
+  template <typename T>
+  friend class ::google::protobuf::Arena::InternalHelper;
+  using InternalArenaConstructable_ = void;
+  using DestructorSkippable_ = void;
+  struct Impl_ {
+    inline explicit constexpr Impl_(::google::protobuf::internal::InternalVisibility visibility,
+                                    ::google::protobuf::internal::ConstantInitialized) noexcept;
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Impl_& from,
+        const PhysicalMeta& from_msg);
+    ::google::protobuf::internal::HasBits<1> _has_bits_;
+    ::google::protobuf::internal::CachedSize _cached_size_;
+    ::uint32_t timestamp_;
+    ::uint32_t phr_mcs_;
+    ::uint32_t option_;
+    ::uint32_t channel_;
+    ::int64_t epoch_ms_;
+    bool is_rf_;
+    bool has_time_tag_;
+    bool from_raw_;
+    bool frame_ts_is_ntb_;
+    bool seg_start_;
+    bool replay_time_tag_;
+    PROTOBUF_TSAN_DECLARE_MEMBER
+  };
+  union { Impl_ _impl_; };
+  friend struct ::TableStruct_plugin_5fwire_2eproto;
+};
+// -------------------------------------------------------------------
+
+class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED ParserActivated final : public ::google::protobuf::Message
+/* @@protoc_insertion_point(class_definition:bplc.plugin.ipc.ParserActivated) */ {
+  using Super_ = ::google::protobuf::Message;
+
+ public:
+  inline ParserActivated() : ParserActivated(nullptr) {}
+  ~ParserActivated() PROTOBUF_FINAL;
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+  void operator delete(ParserActivated* PROTOBUF_NONNULL msg, ::std::destroying_delete_t) {
+    SharedDtor(*msg);
+    ::google::protobuf::internal::SizedDelete(msg, sizeof(ParserActivated));
+  }
+#endif
+
+  template <typename = void>
+  explicit constexpr ParserActivated(::google::protobuf::internal::ConstantInitialized,
+                           const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+                               class_data);
+
+  inline ParserActivated(const ParserActivated& from) : ParserActivated(nullptr, from) {}
+  inline ParserActivated(ParserActivated&& from) noexcept : ParserActivated(nullptr, ::std::move(from)) {}
+  inline ParserActivated& operator=(const ParserActivated& from) {
+    CopyFrom(from);
+    return *this;
+  }
+  inline ParserActivated& operator=(ParserActivated&& from) noexcept {
+    if (this == &from) return *this;
+    if (::google::protobuf::internal::CanMoveWithInternalSwap(GetArena(), from.GetArena())) {
+      InternalSwap(&from);
+    } else {
+      CopyFrom(from);
+    }
+    return *this;
+  }
+
+  [[nodiscard]] inline const ::google::protobuf::UnknownFieldSet& unknown_fields() const
+      ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance);
+  }
+  [[nodiscard]] inline ::google::protobuf::UnknownFieldSet* PROTOBUF_NONNULL
+  mutable_unknown_fields() ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.mutable_unknown_fields<::google::protobuf::UnknownFieldSet>();
+  }
+
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL descriptor() {
+    return GetDescriptor();
+  }
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL
+  GetDescriptor() {
+    return default_instance().GetMetadata().descriptor;
+  }
+  [[nodiscard]] static const ::google::protobuf::Reflection* PROTOBUF_NONNULL GetReflection() {
+    return default_instance().GetMetadata().reflection;
+  }
+  [[nodiscard]] static const ParserActivated& default_instance() {
+    return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<ParserActivated>(&ParserActivated_globals_);
+  }
+  static constexpr int kIndexInFileMessages = 23;
+  friend void swap(ParserActivated& a, ParserActivated& b) { a.Swap(&b); }
+  inline void Swap(ParserActivated* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    if (::google::protobuf::internal::CanUseInternalSwap(GetArena(), other->GetArena())) {
+      InternalSwap(other);
+    } else {
+      ::google::protobuf::internal::GenericSwap(this, other);
+    }
+  }
+  void UnsafeArenaSwap(ParserActivated* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    ABSL_DCHECK(GetArena() == other->GetArena());
+    InternalSwap(other);
+  }
+
+  // implements Message ----------------------------------------------
+
+  [[nodiscard]] ParserActivated* PROTOBUF_NONNULL
+  New(::google::protobuf::Arena* PROTOBUF_NULLABLE arena = nullptr) const {
+    return Super_::DefaultConstruct<ParserActivated>(arena);
+  }
+  using Super_::CopyFrom;
+  void CopyFrom(const ParserActivated& from);
+  using Super_::MergeFrom;
+  void MergeFrom(const ParserActivated& from) { ParserActivated::MergeImpl(*this, from); }
+
+  private:
+  static void MergeImpl(::google::protobuf::MessageLite& to_msg,
+                        const ::google::protobuf::MessageLite& from_msg);
+
+  public:
+  [[nodiscard]] bool IsInitialized() const {
+    return true;
+  }
+  ABSL_ATTRIBUTE_REINITIALIZES void Clear() PROTOBUF_FINAL;
+  #if defined(PROTOBUF_CUSTOM_VTABLE)
+  private:
+  [[nodiscard]] static ::size_t ByteSizeLong(const ::google::protobuf::MessageLite& msg);
+  [[nodiscard]] static ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      const ::google::protobuf::MessageLite& msg, ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream);
+
+  public:
+  [[nodiscard]] ::size_t ByteSizeLong() const { return ByteSizeLong(*this); }
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+    return _InternalSerialize(*this, target, stream);
+  }
+  #else   // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] ::size_t ByteSizeLong() const final;
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const final;
+  #endif  // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] int GetCachedSize() const {
+    return _impl_._cached_size_.Get();
+  }
+
+  private:
+  void SharedCtor(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static void SharedDtor(MessageLite& self);
+  void InternalSwap(ParserActivated* PROTOBUF_NONNULL other);
+ private:
+  static ::absl::string_view FullMessageName() { return "bplc.plugin.ipc.ParserActivated"; }
+
+  explicit ParserActivated(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  ParserActivated(::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const ParserActivated& from);
+  ParserActivated(
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, ParserActivated&& from) noexcept
+      : ParserActivated(arena) {
+    *this = ::std::move(from);
+  }
+  const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL GetClassData() const PROTOBUF_FINAL;
+  static void* PROTOBUF_NONNULL PlacementNew_(
+      const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static constexpr auto InternalNewImpl_();
+
+ public:
+  static constexpr auto InternalGenerateClassData_(
+      const MessageLite& prototype,
+      const ::google::protobuf::internal::TcParseTableBase* PROTOBUF_NULLABLE tc_table = nullptr);
+
+  [[nodiscard]] ::google::protobuf::Metadata GetMetadata() const;
+  // nested types ----------------------------------------------------
+
+  // accessors -------------------------------------------------------
+  enum : int {
+    kActiveFieldNumber = 1,
+  };
+  // bool active = 1;
+  void clear_active() ;
+  [[nodiscard]] bool active() const;
+  void set_active(bool value);
+
+  private:
+  bool _internal_active() const;
+  void _internal_set_active(bool value);
+
+  public:
+  // @@protoc_insertion_point(class_scope:bplc.plugin.ipc.ParserActivated)
+ private:
+  class _Internal;
+  using ParseTableT_ =
+      ::google::protobuf::internal::TcParseTable<0, 1,
+                          0, 0,
+                          2>;
+  static constexpr ParseTableT_ InternalGenerateParseTable_(
+      const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL class_data);
+  friend class ::google::protobuf::internal::TcParser;
+  #ifndef PROTOBUF_MESSAGE_GLOBALS
+  static const ParseTableT_ _table_;
+  #endif
+
+  friend class ::google::protobuf::MessageLite;
+  friend class ::google::protobuf::Arena;
+  friend ::google::protobuf::internal::PrivateAccess;
+  template <typename T>
+  friend class ::google::protobuf::Arena::InternalHelper;
+  using InternalArenaConstructable_ = void;
+  using DestructorSkippable_ = void;
+  struct Impl_ {
+    inline explicit constexpr Impl_(::google::protobuf::internal::InternalVisibility visibility,
+                                    ::google::protobuf::internal::ConstantInitialized) noexcept;
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Impl_& from,
+        const ParserActivated& from_msg);
+    ::google::protobuf::internal::HasBits<1> _has_bits_;
+    ::google::protobuf::internal::CachedSize _cached_size_;
+    bool active_;
+    PROTOBUF_TSAN_DECLARE_MEMBER
+  };
+  union { Impl_ _impl_; };
+  friend struct ::TableStruct_plugin_5fwire_2eproto;
+};
+// -------------------------------------------------------------------
+
+class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED ParseFilter final : public ::google::protobuf::Message
+/* @@protoc_insertion_point(class_definition:bplc.plugin.ipc.ParseFilter) */ {
+  using Super_ = ::google::protobuf::Message;
+
+ public:
+  inline ParseFilter() : ParseFilter(nullptr) {}
+  ~ParseFilter() PROTOBUF_FINAL;
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+  void operator delete(ParseFilter* PROTOBUF_NONNULL msg, ::std::destroying_delete_t) {
+    SharedDtor(*msg);
+    ::google::protobuf::internal::SizedDelete(msg, sizeof(ParseFilter));
+  }
+#endif
+
+  template <typename = void>
+  explicit constexpr ParseFilter(::google::protobuf::internal::ConstantInitialized,
+                           const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+                               class_data);
+
+  inline ParseFilter(const ParseFilter& from) : ParseFilter(nullptr, from) {}
+  inline ParseFilter(ParseFilter&& from) noexcept : ParseFilter(nullptr, ::std::move(from)) {}
+  inline ParseFilter& operator=(const ParseFilter& from) {
+    CopyFrom(from);
+    return *this;
+  }
+  inline ParseFilter& operator=(ParseFilter&& from) noexcept {
+    if (this == &from) return *this;
+    if (::google::protobuf::internal::CanMoveWithInternalSwap(GetArena(), from.GetArena())) {
+      InternalSwap(&from);
+    } else {
+      CopyFrom(from);
+    }
+    return *this;
+  }
+
+  [[nodiscard]] inline const ::google::protobuf::UnknownFieldSet& unknown_fields() const
+      ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance);
+  }
+  [[nodiscard]] inline ::google::protobuf::UnknownFieldSet* PROTOBUF_NONNULL
+  mutable_unknown_fields() ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.mutable_unknown_fields<::google::protobuf::UnknownFieldSet>();
+  }
+
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL descriptor() {
+    return GetDescriptor();
+  }
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL
+  GetDescriptor() {
+    return default_instance().GetMetadata().descriptor;
+  }
+  [[nodiscard]] static const ::google::protobuf::Reflection* PROTOBUF_NONNULL GetReflection() {
+    return default_instance().GetMetadata().reflection;
+  }
+  [[nodiscard]] static const ParseFilter& default_instance() {
+    return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<ParseFilter>(&ParseFilter_globals_);
+  }
+  static constexpr int kIndexInFileMessages = 15;
+  friend void swap(ParseFilter& a, ParseFilter& b) { a.Swap(&b); }
+  inline void Swap(ParseFilter* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    if (::google::protobuf::internal::CanUseInternalSwap(GetArena(), other->GetArena())) {
+      InternalSwap(other);
+    } else {
+      ::google::protobuf::internal::GenericSwap(this, other);
+    }
+  }
+  void UnsafeArenaSwap(ParseFilter* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    ABSL_DCHECK(GetArena() == other->GetArena());
+    InternalSwap(other);
+  }
+
+  // implements Message ----------------------------------------------
+
+  [[nodiscard]] ParseFilter* PROTOBUF_NONNULL
+  New(::google::protobuf::Arena* PROTOBUF_NULLABLE arena = nullptr) const {
+    return Super_::DefaultConstruct<ParseFilter>(arena);
+  }
+  using Super_::CopyFrom;
+  void CopyFrom(const ParseFilter& from);
+  using Super_::MergeFrom;
+  void MergeFrom(const ParseFilter& from) { ParseFilter::MergeImpl(*this, from); }
+
+  private:
+  static void MergeImpl(::google::protobuf::MessageLite& to_msg,
+                        const ::google::protobuf::MessageLite& from_msg);
+
+  public:
+  [[nodiscard]] bool IsInitialized() const {
+    return true;
+  }
+  ABSL_ATTRIBUTE_REINITIALIZES void Clear() PROTOBUF_FINAL;
+  #if defined(PROTOBUF_CUSTOM_VTABLE)
+  private:
+  [[nodiscard]] static ::size_t ByteSizeLong(const ::google::protobuf::MessageLite& msg);
+  [[nodiscard]] static ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      const ::google::protobuf::MessageLite& msg, ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream);
+
+  public:
+  [[nodiscard]] ::size_t ByteSizeLong() const { return ByteSizeLong(*this); }
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+    return _InternalSerialize(*this, target, stream);
+  }
+  #else   // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] ::size_t ByteSizeLong() const final;
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const final;
+  #endif  // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] int GetCachedSize() const {
+    return _impl_._cached_size_.Get();
+  }
+
+  private:
+  void SharedCtor(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static void SharedDtor(MessageLite& self);
+  void InternalSwap(ParseFilter* PROTOBUF_NONNULL other);
+ private:
+  static ::absl::string_view FullMessageName() { return "bplc.plugin.ipc.ParseFilter"; }
+
+  explicit ParseFilter(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  ParseFilter(::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const ParseFilter& from);
+  ParseFilter(
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, ParseFilter&& from) noexcept
+      : ParseFilter(arena) {
+    *this = ::std::move(from);
+  }
+  const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL GetClassData() const PROTOBUF_FINAL;
+  static void* PROTOBUF_NONNULL PlacementNew_(
+      const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static constexpr auto InternalNewImpl_();
+
+ public:
+  static constexpr auto InternalGenerateClassData_(
+      const MessageLite& prototype,
+      const ::google::protobuf::internal::TcParseTableBase* PROTOBUF_NULLABLE tc_table = nullptr);
+
+  [[nodiscard]] ::google::protobuf::Metadata GetMetadata() const;
+  // nested types ----------------------------------------------------
+
+  // accessors -------------------------------------------------------
+  enum : int {
+    kNidListFieldNumber = 10,
+    kTeiListFieldNumber = 12,
+    kEnableTypeFilterFieldNumber = 1,
+    kAllowBeaconFieldNumber = 2,
+    kAllowSofFieldNumber = 3,
+    kAllowAckFieldNumber = 4,
+    kAllowCoordFieldNumber = 5,
+    kLinkHplcFieldNumber = 6,
+    kLinkHrfFieldNumber = 7,
+    kNidFilterFieldNumber = 8,
+    kNidMaskFieldNumber = 9,
+    kTeiFilterFieldNumber = 11,
+  };
+  // repeated uint32 nid_list = 10;
+  [[nodiscard]] int nid_list_size() const;
+  private:
+  int _internal_nid_list_size() const;
+
+  public:
+  void clear_nid_list() ;
+  [[nodiscard]] ::uint32_t nid_list(int index) const;
+  void set_nid_list(int index, ::uint32_t value);
+  void add_nid_list(::uint32_t value);
+  [[nodiscard]] const ::google::protobuf::RepeatedField<::uint32_t>& nid_list()
+      const;
+  ::google::protobuf::RepeatedField<::uint32_t>* PROTOBUF_NONNULL mutable_nid_list();
+
+  private:
+  const ::google::protobuf::RepeatedField<::uint32_t>& _internal_nid_list() const;
+  ::google::protobuf::RepeatedField<::uint32_t>* PROTOBUF_NONNULL _internal_mutable_nid_list();
+
+  public:
+  // repeated uint32 tei_list = 12;
+  [[nodiscard]] int tei_list_size() const;
+  private:
+  int _internal_tei_list_size() const;
+
+  public:
+  void clear_tei_list() ;
+  [[nodiscard]] ::uint32_t tei_list(int index) const;
+  void set_tei_list(int index, ::uint32_t value);
+  void add_tei_list(::uint32_t value);
+  [[nodiscard]] const ::google::protobuf::RepeatedField<::uint32_t>& tei_list()
+      const;
+  ::google::protobuf::RepeatedField<::uint32_t>* PROTOBUF_NONNULL mutable_tei_list();
+
+  private:
+  const ::google::protobuf::RepeatedField<::uint32_t>& _internal_tei_list() const;
+  ::google::protobuf::RepeatedField<::uint32_t>* PROTOBUF_NONNULL _internal_mutable_tei_list();
+
+  public:
+  // bool enable_type_filter = 1;
+  void clear_enable_type_filter() ;
+  [[nodiscard]] bool enable_type_filter() const;
+  void set_enable_type_filter(bool value);
+
+  private:
+  bool _internal_enable_type_filter() const;
+  void _internal_set_enable_type_filter(bool value);
+
+  public:
+  // bool allow_beacon = 2;
+  void clear_allow_beacon() ;
+  [[nodiscard]] bool allow_beacon() const;
+  void set_allow_beacon(bool value);
+
+  private:
+  bool _internal_allow_beacon() const;
+  void _internal_set_allow_beacon(bool value);
+
+  public:
+  // bool allow_sof = 3;
+  void clear_allow_sof() ;
+  [[nodiscard]] bool allow_sof() const;
+  void set_allow_sof(bool value);
+
+  private:
+  bool _internal_allow_sof() const;
+  void _internal_set_allow_sof(bool value);
+
+  public:
+  // bool allow_ack = 4;
+  void clear_allow_ack() ;
+  [[nodiscard]] bool allow_ack() const;
+  void set_allow_ack(bool value);
+
+  private:
+  bool _internal_allow_ack() const;
+  void _internal_set_allow_ack(bool value);
+
+  public:
+  // bool allow_coord = 5;
+  void clear_allow_coord() ;
+  [[nodiscard]] bool allow_coord() const;
+  void set_allow_coord(bool value);
+
+  private:
+  bool _internal_allow_coord() const;
+  void _internal_set_allow_coord(bool value);
+
+  public:
+  // bool link_hplc = 6;
+  void clear_link_hplc() ;
+  [[nodiscard]] bool link_hplc() const;
+  void set_link_hplc(bool value);
+
+  private:
+  bool _internal_link_hplc() const;
+  void _internal_set_link_hplc(bool value);
+
+  public:
+  // bool link_hrf = 7;
+  void clear_link_hrf() ;
+  [[nodiscard]] bool link_hrf() const;
+  void set_link_hrf(bool value);
+
+  private:
+  bool _internal_link_hrf() const;
+  void _internal_set_link_hrf(bool value);
+
+  public:
+  // bool nid_filter = 8;
+  void clear_nid_filter() ;
+  [[nodiscard]] bool nid_filter() const;
+  void set_nid_filter(bool value);
+
+  private:
+  bool _internal_nid_filter() const;
+  void _internal_set_nid_filter(bool value);
+
+  public:
+  // uint32 nid_mask = 9;
+  void clear_nid_mask() ;
+  [[nodiscard]] ::uint32_t nid_mask() const;
+  void set_nid_mask(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_nid_mask() const;
+  void _internal_set_nid_mask(::uint32_t value);
+
+  public:
+  // bool tei_filter = 11;
+  void clear_tei_filter() ;
+  [[nodiscard]] bool tei_filter() const;
+  void set_tei_filter(bool value);
+
+  private:
+  bool _internal_tei_filter() const;
+  void _internal_set_tei_filter(bool value);
+
+  public:
+  // @@protoc_insertion_point(class_scope:bplc.plugin.ipc.ParseFilter)
+ private:
+  class _Internal;
+  using ParseTableT_ =
+      ::google::protobuf::internal::TcParseTable<4, 12,
+                          0, 0,
+                          2>;
+  static constexpr ParseTableT_ InternalGenerateParseTable_(
+      const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL class_data);
+  friend class ::google::protobuf::internal::TcParser;
+  #ifndef PROTOBUF_MESSAGE_GLOBALS
+  static const ParseTableT_ _table_;
+  #endif
+
+  friend class ::google::protobuf::MessageLite;
+  friend class ::google::protobuf::Arena;
+  friend ::google::protobuf::internal::PrivateAccess;
+  template <typename T>
+  friend class ::google::protobuf::Arena::InternalHelper;
+  using InternalArenaConstructable_ = void;
+  using DestructorSkippable_ = void;
+  struct Impl_ {
+    inline explicit constexpr Impl_(::google::protobuf::internal::InternalVisibility visibility,
+                                    ::google::protobuf::internal::ConstantInitialized) noexcept;
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Impl_& from,
+        const ParseFilter& from_msg);
+    ::google::protobuf::internal::HasBits<1> _has_bits_;
+    ::google::protobuf::internal::CachedSize _cached_size_;
+    ::google::protobuf::RepeatedField<::uint32_t> nid_list_;
+    ::google::protobuf::RepeatedField<::uint32_t> tei_list_;
+    bool enable_type_filter_;
+    bool allow_beacon_;
+    bool allow_sof_;
+    bool allow_ack_;
+    bool allow_coord_;
+    bool link_hplc_;
+    bool link_hrf_;
+    bool nid_filter_;
+    ::uint32_t nid_mask_;
+    bool tei_filter_;
+    ::google::protobuf::internal::CachedSize _nid_list_cached_byte_size_;
+    ::google::protobuf::internal::CachedSize _tei_list_cached_byte_size_;
+    PROTOBUF_TSAN_DECLARE_MEMBER
+  };
+  union { Impl_ _impl_; };
+  friend struct ::TableStruct_plugin_5fwire_2eproto;
+};
+// -------------------------------------------------------------------
+
+class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED MsduState final : public ::google::protobuf::Message
+/* @@protoc_insertion_point(class_definition:bplc.plugin.ipc.MsduState) */ {
+  using Super_ = ::google::protobuf::Message;
+
+ public:
+  inline MsduState() : MsduState(nullptr) {}
+  ~MsduState() PROTOBUF_FINAL;
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+  void operator delete(MsduState* PROTOBUF_NONNULL msg, ::std::destroying_delete_t) {
+    SharedDtor(*msg);
+    ::google::protobuf::internal::SizedDelete(msg, sizeof(MsduState));
+  }
+#endif
+
+  template <typename = void>
+  explicit constexpr MsduState(::google::protobuf::internal::ConstantInitialized,
+                           const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+                               class_data);
+
+  inline MsduState(const MsduState& from) : MsduState(nullptr, from) {}
+  inline MsduState(MsduState&& from) noexcept : MsduState(nullptr, ::std::move(from)) {}
+  inline MsduState& operator=(const MsduState& from) {
+    CopyFrom(from);
+    return *this;
+  }
+  inline MsduState& operator=(MsduState&& from) noexcept {
+    if (this == &from) return *this;
+    if (::google::protobuf::internal::CanMoveWithInternalSwap(GetArena(), from.GetArena())) {
+      InternalSwap(&from);
+    } else {
+      CopyFrom(from);
+    }
+    return *this;
+  }
+
+  [[nodiscard]] inline const ::google::protobuf::UnknownFieldSet& unknown_fields() const
+      ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance);
+  }
+  [[nodiscard]] inline ::google::protobuf::UnknownFieldSet* PROTOBUF_NONNULL
+  mutable_unknown_fields() ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.mutable_unknown_fields<::google::protobuf::UnknownFieldSet>();
+  }
+
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL descriptor() {
+    return GetDescriptor();
+  }
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL
+  GetDescriptor() {
+    return default_instance().GetMetadata().descriptor;
+  }
+  [[nodiscard]] static const ::google::protobuf::Reflection* PROTOBUF_NONNULL GetReflection() {
+    return default_instance().GetMetadata().reflection;
+  }
+  [[nodiscard]] static const MsduState& default_instance() {
+    return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<MsduState>(&MsduState_globals_);
+  }
+  static constexpr int kIndexInFileMessages = 9;
+  friend void swap(MsduState& a, MsduState& b) { a.Swap(&b); }
+  inline void Swap(MsduState* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    if (::google::protobuf::internal::CanUseInternalSwap(GetArena(), other->GetArena())) {
+      InternalSwap(other);
+    } else {
+      ::google::protobuf::internal::GenericSwap(this, other);
+    }
+  }
+  void UnsafeArenaSwap(MsduState* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    ABSL_DCHECK(GetArena() == other->GetArena());
+    InternalSwap(other);
+  }
+
+  // implements Message ----------------------------------------------
+
+  [[nodiscard]] MsduState* PROTOBUF_NONNULL
+  New(::google::protobuf::Arena* PROTOBUF_NULLABLE arena = nullptr) const {
+    return Super_::DefaultConstruct<MsduState>(arena);
+  }
+  using Super_::CopyFrom;
+  void CopyFrom(const MsduState& from);
+  using Super_::MergeFrom;
+  void MergeFrom(const MsduState& from) { MsduState::MergeImpl(*this, from); }
+
+  private:
+  static void MergeImpl(::google::protobuf::MessageLite& to_msg,
+                        const ::google::protobuf::MessageLite& from_msg);
+
+  public:
+  [[nodiscard]] bool IsInitialized() const {
+    return true;
+  }
+  ABSL_ATTRIBUTE_REINITIALIZES void Clear() PROTOBUF_FINAL;
+  #if defined(PROTOBUF_CUSTOM_VTABLE)
+  private:
+  [[nodiscard]] static ::size_t ByteSizeLong(const ::google::protobuf::MessageLite& msg);
+  [[nodiscard]] static ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      const ::google::protobuf::MessageLite& msg, ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream);
+
+  public:
+  [[nodiscard]] ::size_t ByteSizeLong() const { return ByteSizeLong(*this); }
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+    return _InternalSerialize(*this, target, stream);
+  }
+  #else   // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] ::size_t ByteSizeLong() const final;
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const final;
+  #endif  // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] int GetCachedSize() const {
+    return _impl_._cached_size_.Get();
+  }
+
+  private:
+  void SharedCtor(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static void SharedDtor(MessageLite& self);
+  void InternalSwap(MsduState* PROTOBUF_NONNULL other);
+ private:
+  static ::absl::string_view FullMessageName() { return "bplc.plugin.ipc.MsduState"; }
+
+  explicit MsduState(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  MsduState(::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const MsduState& from);
+  MsduState(
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, MsduState&& from) noexcept
+      : MsduState(arena) {
+    *this = ::std::move(from);
+  }
+  const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL GetClassData() const PROTOBUF_FINAL;
+  static void* PROTOBUF_NONNULL PlacementNew_(
+      const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static constexpr auto InternalNewImpl_();
+
+ public:
+  static constexpr auto InternalGenerateClassData_(
+      const MessageLite& prototype,
+      const ::google::protobuf::internal::TcParseTableBase* PROTOBUF_NULLABLE tc_table = nullptr);
+
+  [[nodiscard]] ::google::protobuf::Metadata GetMetadata() const;
+  // nested types ----------------------------------------------------
+
+  // accessors -------------------------------------------------------
+  enum : int {
+    kBufferFieldNumber = 1,
+    kReceivedCountFieldNumber = 2,
+    kExpectedLenFieldNumber = 3,
+    kCompleteFieldNumber = 4,
+    kReasmProtoFieldNumber = 5,
+  };
+  // bytes buffer = 1;
+  void clear_buffer() ;
+  [[nodiscard]] const ::std::string& buffer() const;
+  template <typename Arg_ = const ::std::string&, typename... Args_>
+  void set_buffer(Arg_&& arg, Args_... args);
+  ::std::string* PROTOBUF_NONNULL mutable_buffer();
+  [[nodiscard]] ::std::string* PROTOBUF_NULLABLE release_buffer();
+  void set_allocated_buffer(::std::string* PROTOBUF_NULLABLE value);
+
+  private:
+  const ::std::string& _internal_buffer() const;
+  PROTOBUF_ALWAYS_INLINE void _internal_set_buffer(const ::std::string& value);
+  ::std::string* PROTOBUF_NONNULL _internal_mutable_buffer();
+
+  public:
+  // sint32 received_count = 2;
+  void clear_received_count() ;
+  [[nodiscard]] ::int32_t received_count() const;
+  void set_received_count(::int32_t value);
+
+  private:
+  ::int32_t _internal_received_count() const;
+  void _internal_set_received_count(::int32_t value);
+
+  public:
+  // sint32 expected_len = 3;
+  void clear_expected_len() ;
+  [[nodiscard]] ::int32_t expected_len() const;
+  void set_expected_len(::int32_t value);
+
+  private:
+  ::int32_t _internal_expected_len() const;
+  void _internal_set_expected_len(::int32_t value);
+
+  public:
+  // bool complete = 4;
+  void clear_complete() ;
+  [[nodiscard]] bool complete() const;
+  void set_complete(bool value);
+
+  private:
+  bool _internal_complete() const;
+  void _internal_set_complete(bool value);
+
+  public:
+  // sint32 reasm_proto = 5;
+  void clear_reasm_proto() ;
+  [[nodiscard]] ::int32_t reasm_proto() const;
+  void set_reasm_proto(::int32_t value);
+
+  private:
+  ::int32_t _internal_reasm_proto() const;
+  void _internal_set_reasm_proto(::int32_t value);
+
+  public:
+  // @@protoc_insertion_point(class_scope:bplc.plugin.ipc.MsduState)
+ private:
+  class _Internal;
+  using ParseTableT_ =
+      ::google::protobuf::internal::TcParseTable<3, 5,
+                          0, 0,
+                          2>;
+  static constexpr ParseTableT_ InternalGenerateParseTable_(
+      const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL class_data);
+  friend class ::google::protobuf::internal::TcParser;
+  #ifndef PROTOBUF_MESSAGE_GLOBALS
+  static const ParseTableT_ _table_;
+  #endif
+
+  friend class ::google::protobuf::MessageLite;
+  friend class ::google::protobuf::Arena;
+  friend ::google::protobuf::internal::PrivateAccess;
+  template <typename T>
+  friend class ::google::protobuf::Arena::InternalHelper;
+  using InternalArenaConstructable_ = void;
+  using DestructorSkippable_ = void;
+  struct Impl_ {
+    inline explicit constexpr Impl_(::google::protobuf::internal::InternalVisibility visibility,
+                                    ::google::protobuf::internal::ConstantInitialized) noexcept;
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Impl_& from,
+        const MsduState& from_msg);
+    ::google::protobuf::internal::HasBits<1> _has_bits_;
+    ::google::protobuf::internal::CachedSize _cached_size_;
+    ::google::protobuf::internal::ArenaStringPtr buffer_;
+    ::int32_t received_count_;
+    ::int32_t expected_len_;
+    bool complete_;
+    ::int32_t reasm_proto_;
+    PROTOBUF_TSAN_DECLARE_MEMBER
+  };
+  union { Impl_ _impl_; };
+  friend struct ::TableStruct_plugin_5fwire_2eproto;
+};
+// -------------------------------------------------------------------
+
+class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED HelloAck final : public ::google::protobuf::Message
+/* @@protoc_insertion_point(class_definition:bplc.plugin.ipc.HelloAck) */ {
+  using Super_ = ::google::protobuf::Message;
+
+ public:
+  inline HelloAck() : HelloAck(nullptr) {}
+  ~HelloAck() PROTOBUF_FINAL;
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+  void operator delete(HelloAck* PROTOBUF_NONNULL msg, ::std::destroying_delete_t) {
+    SharedDtor(*msg);
+    ::google::protobuf::internal::SizedDelete(msg, sizeof(HelloAck));
+  }
+#endif
+
+  template <typename = void>
+  explicit constexpr HelloAck(::google::protobuf::internal::ConstantInitialized,
+                           const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+                               class_data);
+
+  inline HelloAck(const HelloAck& from) : HelloAck(nullptr, from) {}
+  inline HelloAck(HelloAck&& from) noexcept : HelloAck(nullptr, ::std::move(from)) {}
+  inline HelloAck& operator=(const HelloAck& from) {
+    CopyFrom(from);
+    return *this;
+  }
+  inline HelloAck& operator=(HelloAck&& from) noexcept {
+    if (this == &from) return *this;
+    if (::google::protobuf::internal::CanMoveWithInternalSwap(GetArena(), from.GetArena())) {
+      InternalSwap(&from);
+    } else {
+      CopyFrom(from);
+    }
+    return *this;
+  }
+
+  [[nodiscard]] inline const ::google::protobuf::UnknownFieldSet& unknown_fields() const
+      ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance);
+  }
+  [[nodiscard]] inline ::google::protobuf::UnknownFieldSet* PROTOBUF_NONNULL
+  mutable_unknown_fields() ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.mutable_unknown_fields<::google::protobuf::UnknownFieldSet>();
+  }
+
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL descriptor() {
+    return GetDescriptor();
+  }
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL
+  GetDescriptor() {
+    return default_instance().GetMetadata().descriptor;
+  }
+  [[nodiscard]] static const ::google::protobuf::Reflection* PROTOBUF_NONNULL GetReflection() {
+    return default_instance().GetMetadata().reflection;
+  }
+  [[nodiscard]] static const HelloAck& default_instance() {
+    return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<HelloAck>(&HelloAck_globals_);
+  }
+  static constexpr int kIndexInFileMessages = 20;
+  friend void swap(HelloAck& a, HelloAck& b) { a.Swap(&b); }
+  inline void Swap(HelloAck* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    if (::google::protobuf::internal::CanUseInternalSwap(GetArena(), other->GetArena())) {
+      InternalSwap(other);
+    } else {
+      ::google::protobuf::internal::GenericSwap(this, other);
+    }
+  }
+  void UnsafeArenaSwap(HelloAck* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    ABSL_DCHECK(GetArena() == other->GetArena());
+    InternalSwap(other);
+  }
+
+  // implements Message ----------------------------------------------
+
+  [[nodiscard]] HelloAck* PROTOBUF_NONNULL
+  New(::google::protobuf::Arena* PROTOBUF_NULLABLE arena = nullptr) const {
+    return Super_::DefaultConstruct<HelloAck>(arena);
+  }
+  using Super_::CopyFrom;
+  void CopyFrom(const HelloAck& from);
+  using Super_::MergeFrom;
+  void MergeFrom(const HelloAck& from) { HelloAck::MergeImpl(*this, from); }
+
+  private:
+  static void MergeImpl(::google::protobuf::MessageLite& to_msg,
+                        const ::google::protobuf::MessageLite& from_msg);
+
+  public:
+  [[nodiscard]] bool IsInitialized() const {
+    return true;
+  }
+  ABSL_ATTRIBUTE_REINITIALIZES void Clear() PROTOBUF_FINAL;
+  #if defined(PROTOBUF_CUSTOM_VTABLE)
+  private:
+  [[nodiscard]] static ::size_t ByteSizeLong(const ::google::protobuf::MessageLite& msg);
+  [[nodiscard]] static ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      const ::google::protobuf::MessageLite& msg, ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream);
+
+  public:
+  [[nodiscard]] ::size_t ByteSizeLong() const { return ByteSizeLong(*this); }
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+    return _InternalSerialize(*this, target, stream);
+  }
+  #else   // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] ::size_t ByteSizeLong() const final;
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const final;
+  #endif  // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] int GetCachedSize() const {
+    return _impl_._cached_size_.Get();
+  }
+
+  private:
+  void SharedCtor(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static void SharedDtor(MessageLite& self);
+  void InternalSwap(HelloAck* PROTOBUF_NONNULL other);
+ private:
+  static ::absl::string_view FullMessageName() { return "bplc.plugin.ipc.HelloAck"; }
+
+  explicit HelloAck(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  HelloAck(::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const HelloAck& from);
+  HelloAck(
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, HelloAck&& from) noexcept
+      : HelloAck(arena) {
+    *this = ::std::move(from);
+  }
+  const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL GetClassData() const PROTOBUF_FINAL;
+  static void* PROTOBUF_NONNULL PlacementNew_(
+      const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static constexpr auto InternalNewImpl_();
+
+ public:
+  static constexpr auto InternalGenerateClassData_(
+      const MessageLite& prototype,
+      const ::google::protobuf::internal::TcParseTableBase* PROTOBUF_NULLABLE tc_table = nullptr);
+
+  [[nodiscard]] ::google::protobuf::Metadata GetMetadata() const;
+  // nested types ----------------------------------------------------
+
+  // accessors -------------------------------------------------------
+  enum : int {
+    kReasonFieldNumber = 2,
+    kRegistrationIdFieldNumber = 3,
+    kOkFieldNumber = 1,
+    kHostWireVersionFieldNumber = 4,
+    kHostApiVersionFieldNumber = 5,
+  };
+  // string reason = 2;
+  void clear_reason() ;
+  [[nodiscard]] const ::std::string& reason() const;
+  template <typename Arg_ = const ::std::string&, typename... Args_>
+  void set_reason(Arg_&& arg, Args_... args);
+  ::std::string* PROTOBUF_NONNULL mutable_reason();
+  [[nodiscard]] ::std::string* PROTOBUF_NULLABLE release_reason();
+  void set_allocated_reason(::std::string* PROTOBUF_NULLABLE value);
+
+  private:
+  const ::std::string& _internal_reason() const;
+  PROTOBUF_ALWAYS_INLINE void _internal_set_reason(const ::std::string& value);
+  ::std::string* PROTOBUF_NONNULL _internal_mutable_reason();
+
+  public:
+  // string registration_id = 3;
+  void clear_registration_id() ;
+  [[nodiscard]] const ::std::string& registration_id() const;
+  template <typename Arg_ = const ::std::string&, typename... Args_>
+  void set_registration_id(Arg_&& arg, Args_... args);
+  ::std::string* PROTOBUF_NONNULL mutable_registration_id();
+  [[nodiscard]] ::std::string* PROTOBUF_NULLABLE release_registration_id();
+  void set_allocated_registration_id(::std::string* PROTOBUF_NULLABLE value);
+
+  private:
+  const ::std::string& _internal_registration_id() const;
+  PROTOBUF_ALWAYS_INLINE void _internal_set_registration_id(const ::std::string& value);
+  ::std::string* PROTOBUF_NONNULL _internal_mutable_registration_id();
+
+  public:
+  // bool ok = 1;
+  void clear_ok() ;
+  [[nodiscard]] bool ok() const;
+  void set_ok(bool value);
+
+  private:
+  bool _internal_ok() const;
+  void _internal_set_ok(bool value);
+
+  public:
+  // uint32 host_wire_version = 4;
+  void clear_host_wire_version() ;
+  [[nodiscard]] ::uint32_t host_wire_version() const;
+  void set_host_wire_version(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_host_wire_version() const;
+  void _internal_set_host_wire_version(::uint32_t value);
+
+  public:
+  // uint32 host_api_version = 5;
+  void clear_host_api_version() ;
+  [[nodiscard]] ::uint32_t host_api_version() const;
+  void set_host_api_version(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_host_api_version() const;
+  void _internal_set_host_api_version(::uint32_t value);
+
+  public:
+  // @@protoc_insertion_point(class_scope:bplc.plugin.ipc.HelloAck)
+ private:
+  class _Internal;
+  using ParseTableT_ =
+      ::google::protobuf::internal::TcParseTable<3, 5,
+                          0, 54,
+                          2>;
+  static constexpr ParseTableT_ InternalGenerateParseTable_(
+      const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL class_data);
+  friend class ::google::protobuf::internal::TcParser;
+  #ifndef PROTOBUF_MESSAGE_GLOBALS
+  static const ParseTableT_ _table_;
+  #endif
+
+  friend class ::google::protobuf::MessageLite;
+  friend class ::google::protobuf::Arena;
+  friend ::google::protobuf::internal::PrivateAccess;
+  template <typename T>
+  friend class ::google::protobuf::Arena::InternalHelper;
+  using InternalArenaConstructable_ = void;
+  using DestructorSkippable_ = void;
+  struct Impl_ {
+    inline explicit constexpr Impl_(::google::protobuf::internal::InternalVisibility visibility,
+                                    ::google::protobuf::internal::ConstantInitialized) noexcept;
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Impl_& from,
+        const HelloAck& from_msg);
+    ::google::protobuf::internal::HasBits<1> _has_bits_;
+    ::google::protobuf::internal::CachedSize _cached_size_;
+    ::google::protobuf::internal::ArenaStringPtr reason_;
+    ::google::protobuf::internal::ArenaStringPtr registration_id_;
+    bool ok_;
+    ::uint32_t host_wire_version_;
+    ::uint32_t host_api_version_;
+    PROTOBUF_TSAN_DECLARE_MEMBER
+  };
+  union { Impl_ _impl_; };
+  friend struct ::TableStruct_plugin_5fwire_2eproto;
+};
+// -------------------------------------------------------------------
+
+class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED Hello final : public ::google::protobuf::Message
+/* @@protoc_insertion_point(class_definition:bplc.plugin.ipc.Hello) */ {
+  using Super_ = ::google::protobuf::Message;
+
+ public:
+  inline Hello() : Hello(nullptr) {}
+  ~Hello() PROTOBUF_FINAL;
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+  void operator delete(Hello* PROTOBUF_NONNULL msg, ::std::destroying_delete_t) {
+    SharedDtor(*msg);
+    ::google::protobuf::internal::SizedDelete(msg, sizeof(Hello));
+  }
+#endif
+
+  template <typename = void>
+  explicit constexpr Hello(::google::protobuf::internal::ConstantInitialized,
+                           const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+                               class_data);
+
+  inline Hello(const Hello& from) : Hello(nullptr, from) {}
+  inline Hello(Hello&& from) noexcept : Hello(nullptr, ::std::move(from)) {}
+  inline Hello& operator=(const Hello& from) {
+    CopyFrom(from);
+    return *this;
+  }
+  inline Hello& operator=(Hello&& from) noexcept {
+    if (this == &from) return *this;
+    if (::google::protobuf::internal::CanMoveWithInternalSwap(GetArena(), from.GetArena())) {
+      InternalSwap(&from);
+    } else {
+      CopyFrom(from);
+    }
+    return *this;
+  }
+
+  [[nodiscard]] inline const ::google::protobuf::UnknownFieldSet& unknown_fields() const
+      ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance);
+  }
+  [[nodiscard]] inline ::google::protobuf::UnknownFieldSet* PROTOBUF_NONNULL
+  mutable_unknown_fields() ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.mutable_unknown_fields<::google::protobuf::UnknownFieldSet>();
+  }
+
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL descriptor() {
+    return GetDescriptor();
+  }
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL
+  GetDescriptor() {
+    return default_instance().GetMetadata().descriptor;
+  }
+  [[nodiscard]] static const ::google::protobuf::Reflection* PROTOBUF_NONNULL GetReflection() {
+    return default_instance().GetMetadata().reflection;
+  }
+  [[nodiscard]] static const Hello& default_instance() {
+    return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<Hello>(&Hello_globals_);
+  }
+  static constexpr int kIndexInFileMessages = 19;
+  friend void swap(Hello& a, Hello& b) { a.Swap(&b); }
+  inline void Swap(Hello* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    if (::google::protobuf::internal::CanUseInternalSwap(GetArena(), other->GetArena())) {
+      InternalSwap(other);
+    } else {
+      ::google::protobuf::internal::GenericSwap(this, other);
+    }
+  }
+  void UnsafeArenaSwap(Hello* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    ABSL_DCHECK(GetArena() == other->GetArena());
+    InternalSwap(other);
+  }
+
+  // implements Message ----------------------------------------------
+
+  [[nodiscard]] Hello* PROTOBUF_NONNULL
+  New(::google::protobuf::Arena* PROTOBUF_NULLABLE arena = nullptr) const {
+    return Super_::DefaultConstruct<Hello>(arena);
+  }
+  using Super_::CopyFrom;
+  void CopyFrom(const Hello& from);
+  using Super_::MergeFrom;
+  void MergeFrom(const Hello& from) { Hello::MergeImpl(*this, from); }
+
+  private:
+  static void MergeImpl(::google::protobuf::MessageLite& to_msg,
+                        const ::google::protobuf::MessageLite& from_msg);
+
+  public:
+  [[nodiscard]] bool IsInitialized() const {
+    return true;
+  }
+  ABSL_ATTRIBUTE_REINITIALIZES void Clear() PROTOBUF_FINAL;
+  #if defined(PROTOBUF_CUSTOM_VTABLE)
+  private:
+  [[nodiscard]] static ::size_t ByteSizeLong(const ::google::protobuf::MessageLite& msg);
+  [[nodiscard]] static ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      const ::google::protobuf::MessageLite& msg, ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream);
+
+  public:
+  [[nodiscard]] ::size_t ByteSizeLong() const { return ByteSizeLong(*this); }
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+    return _InternalSerialize(*this, target, stream);
+  }
+  #else   // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] ::size_t ByteSizeLong() const final;
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const final;
+  #endif  // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] int GetCachedSize() const {
+    return _impl_._cached_size_.Get();
+  }
+
+  private:
+  void SharedCtor(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static void SharedDtor(MessageLite& self);
+  void InternalSwap(Hello* PROTOBUF_NONNULL other);
+ private:
+  static ::absl::string_view FullMessageName() { return "bplc.plugin.ipc.Hello"; }
+
+  explicit Hello(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  Hello(::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Hello& from);
+  Hello(
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, Hello&& from) noexcept
+      : Hello(arena) {
+    *this = ::std::move(from);
+  }
+  const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL GetClassData() const PROTOBUF_FINAL;
+  static void* PROTOBUF_NONNULL PlacementNew_(
+      const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static constexpr auto InternalNewImpl_();
+
+ public:
+  static constexpr auto InternalGenerateClassData_(
+      const MessageLite& prototype,
+      const ::google::protobuf::internal::TcParseTableBase* PROTOBUF_NULLABLE tc_table = nullptr);
+
+  [[nodiscard]] ::google::protobuf::Metadata GetMetadata() const;
+  // nested types ----------------------------------------------------
+
+  // accessors -------------------------------------------------------
+  enum : int {
+    kNameFieldNumber = 2,
+    kProtocolIdFieldNumber = 3,
+    kApiVersionFieldNumber = 1,
+    kWireVersionFieldNumber = 4,
+    kCapabilitiesFieldNumber = 5,
+    kMinHostWireFieldNumber = 6,
+  };
+  // string name = 2;
+  void clear_name() ;
+  [[nodiscard]] const ::std::string& name() const;
+  template <typename Arg_ = const ::std::string&, typename... Args_>
+  void set_name(Arg_&& arg, Args_... args);
+  ::std::string* PROTOBUF_NONNULL mutable_name();
+  [[nodiscard]] ::std::string* PROTOBUF_NULLABLE release_name();
+  void set_allocated_name(::std::string* PROTOBUF_NULLABLE value);
+
+  private:
+  const ::std::string& _internal_name() const;
+  PROTOBUF_ALWAYS_INLINE void _internal_set_name(const ::std::string& value);
+  ::std::string* PROTOBUF_NONNULL _internal_mutable_name();
+
+  public:
+  // string protocol_id = 3;
+  void clear_protocol_id() ;
+  [[nodiscard]] const ::std::string& protocol_id() const;
+  template <typename Arg_ = const ::std::string&, typename... Args_>
+  void set_protocol_id(Arg_&& arg, Args_... args);
+  ::std::string* PROTOBUF_NONNULL mutable_protocol_id();
+  [[nodiscard]] ::std::string* PROTOBUF_NULLABLE release_protocol_id();
+  void set_allocated_protocol_id(::std::string* PROTOBUF_NULLABLE value);
+
+  private:
+  const ::std::string& _internal_protocol_id() const;
+  PROTOBUF_ALWAYS_INLINE void _internal_set_protocol_id(const ::std::string& value);
+  ::std::string* PROTOBUF_NONNULL _internal_mutable_protocol_id();
+
+  public:
+  // uint32 api_version = 1;
+  void clear_api_version() ;
+  [[nodiscard]] ::uint32_t api_version() const;
+  void set_api_version(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_api_version() const;
+  void _internal_set_api_version(::uint32_t value);
+
+  public:
+  // uint32 wire_version = 4;
+  void clear_wire_version() ;
+  [[nodiscard]] ::uint32_t wire_version() const;
+  void set_wire_version(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_wire_version() const;
+  void _internal_set_wire_version(::uint32_t value);
+
+  public:
+  // uint32 capabilities = 5;
+  void clear_capabilities() ;
+  [[nodiscard]] ::uint32_t capabilities() const;
+  void set_capabilities(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_capabilities() const;
+  void _internal_set_capabilities(::uint32_t value);
+
+  public:
+  // uint32 min_host_wire = 6;
+  void clear_min_host_wire() ;
+  [[nodiscard]] ::uint32_t min_host_wire() const;
+  void set_min_host_wire(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_min_host_wire() const;
+  void _internal_set_min_host_wire(::uint32_t value);
+
+  public:
+  // @@protoc_insertion_point(class_scope:bplc.plugin.ipc.Hello)
+ private:
+  class _Internal;
+  using ParseTableT_ =
+      ::google::protobuf::internal::TcParseTable<3, 6,
+                          0, 45,
+                          2>;
+  static constexpr ParseTableT_ InternalGenerateParseTable_(
+      const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL class_data);
+  friend class ::google::protobuf::internal::TcParser;
+  #ifndef PROTOBUF_MESSAGE_GLOBALS
+  static const ParseTableT_ _table_;
+  #endif
+
+  friend class ::google::protobuf::MessageLite;
+  friend class ::google::protobuf::Arena;
+  friend ::google::protobuf::internal::PrivateAccess;
+  template <typename T>
+  friend class ::google::protobuf::Arena::InternalHelper;
+  using InternalArenaConstructable_ = void;
+  using DestructorSkippable_ = void;
+  struct Impl_ {
+    inline explicit constexpr Impl_(::google::protobuf::internal::InternalVisibility visibility,
+                                    ::google::protobuf::internal::ConstantInitialized) noexcept;
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Impl_& from,
+        const Hello& from_msg);
+    ::google::protobuf::internal::HasBits<1> _has_bits_;
+    ::google::protobuf::internal::CachedSize _cached_size_;
+    ::google::protobuf::internal::ArenaStringPtr name_;
+    ::google::protobuf::internal::ArenaStringPtr protocol_id_;
+    ::uint32_t api_version_;
+    ::uint32_t wire_version_;
+    ::uint32_t capabilities_;
+    ::uint32_t min_host_wire_;
+    PROTOBUF_TSAN_DECLARE_MEMBER
+  };
+  union { Impl_ _impl_; };
+  friend struct ::TableStruct_plugin_5fwire_2eproto;
+};
+// -------------------------------------------------------------------
+
+class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED GraphicsEvent final : public ::google::protobuf::Message
+/* @@protoc_insertion_point(class_definition:bplc.plugin.ipc.GraphicsEvent) */ {
+  using Super_ = ::google::protobuf::Message;
+
+ public:
+  inline GraphicsEvent() : GraphicsEvent(nullptr) {}
+  ~GraphicsEvent() PROTOBUF_FINAL;
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+  void operator delete(GraphicsEvent* PROTOBUF_NONNULL msg, ::std::destroying_delete_t) {
+    SharedDtor(*msg);
+    ::google::protobuf::internal::SizedDelete(msg, sizeof(GraphicsEvent));
+  }
+#endif
+
+  template <typename = void>
+  explicit constexpr GraphicsEvent(::google::protobuf::internal::ConstantInitialized,
+                           const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+                               class_data);
+
+  inline GraphicsEvent(const GraphicsEvent& from) : GraphicsEvent(nullptr, from) {}
+  inline GraphicsEvent(GraphicsEvent&& from) noexcept : GraphicsEvent(nullptr, ::std::move(from)) {}
+  inline GraphicsEvent& operator=(const GraphicsEvent& from) {
+    CopyFrom(from);
+    return *this;
+  }
+  inline GraphicsEvent& operator=(GraphicsEvent&& from) noexcept {
+    if (this == &from) return *this;
+    if (::google::protobuf::internal::CanMoveWithInternalSwap(GetArena(), from.GetArena())) {
+      InternalSwap(&from);
+    } else {
+      CopyFrom(from);
+    }
+    return *this;
+  }
+
+  [[nodiscard]] inline const ::google::protobuf::UnknownFieldSet& unknown_fields() const
+      ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance);
+  }
+  [[nodiscard]] inline ::google::protobuf::UnknownFieldSet* PROTOBUF_NONNULL
+  mutable_unknown_fields() ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.mutable_unknown_fields<::google::protobuf::UnknownFieldSet>();
+  }
+
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL descriptor() {
+    return GetDescriptor();
+  }
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL
+  GetDescriptor() {
+    return default_instance().GetMetadata().descriptor;
+  }
+  [[nodiscard]] static const ::google::protobuf::Reflection* PROTOBUF_NONNULL GetReflection() {
+    return default_instance().GetMetadata().reflection;
+  }
+  [[nodiscard]] static const GraphicsEvent& default_instance() {
+    return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<GraphicsEvent>(&GraphicsEvent_globals_);
+  }
+  static constexpr int kIndexInFileMessages = 17;
+  friend void swap(GraphicsEvent& a, GraphicsEvent& b) { a.Swap(&b); }
+  inline void Swap(GraphicsEvent* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    if (::google::protobuf::internal::CanUseInternalSwap(GetArena(), other->GetArena())) {
+      InternalSwap(other);
+    } else {
+      ::google::protobuf::internal::GenericSwap(this, other);
+    }
+  }
+  void UnsafeArenaSwap(GraphicsEvent* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    ABSL_DCHECK(GetArena() == other->GetArena());
+    InternalSwap(other);
+  }
+
+  // implements Message ----------------------------------------------
+
+  [[nodiscard]] GraphicsEvent* PROTOBUF_NONNULL
+  New(::google::protobuf::Arena* PROTOBUF_NULLABLE arena = nullptr) const {
+    return Super_::DefaultConstruct<GraphicsEvent>(arena);
+  }
+  using Super_::CopyFrom;
+  void CopyFrom(const GraphicsEvent& from);
+  using Super_::MergeFrom;
+  void MergeFrom(const GraphicsEvent& from) { GraphicsEvent::MergeImpl(*this, from); }
+
+  private:
+  static void MergeImpl(::google::protobuf::MessageLite& to_msg,
+                        const ::google::protobuf::MessageLite& from_msg);
+
+  public:
+  [[nodiscard]] bool IsInitialized() const {
+    return true;
+  }
+  ABSL_ATTRIBUTE_REINITIALIZES void Clear() PROTOBUF_FINAL;
+  #if defined(PROTOBUF_CUSTOM_VTABLE)
+  private:
+  [[nodiscard]] static ::size_t ByteSizeLong(const ::google::protobuf::MessageLite& msg);
+  [[nodiscard]] static ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      const ::google::protobuf::MessageLite& msg, ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream);
+
+  public:
+  [[nodiscard]] ::size_t ByteSizeLong() const { return ByteSizeLong(*this); }
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+    return _InternalSerialize(*this, target, stream);
+  }
+  #else   // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] ::size_t ByteSizeLong() const final;
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const final;
+  #endif  // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] int GetCachedSize() const {
+    return _impl_._cached_size_.Get();
+  }
+
+  private:
+  void SharedCtor(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static void SharedDtor(MessageLite& self);
+  void InternalSwap(GraphicsEvent* PROTOBUF_NONNULL other);
+ private:
+  static ::absl::string_view FullMessageName() { return "bplc.plugin.ipc.GraphicsEvent"; }
+
+  explicit GraphicsEvent(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  GraphicsEvent(::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const GraphicsEvent& from);
+  GraphicsEvent(
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, GraphicsEvent&& from) noexcept
+      : GraphicsEvent(arena) {
+    *this = ::std::move(from);
+  }
+  const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL GetClassData() const PROTOBUF_FINAL;
+  static void* PROTOBUF_NONNULL PlacementNew_(
+      const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static constexpr auto InternalNewImpl_();
+
+ public:
+  static constexpr auto InternalGenerateClassData_(
+      const MessageLite& prototype,
+      const ::google::protobuf::internal::TcParseTableBase* PROTOBUF_NULLABLE tc_table = nullptr);
+
+  [[nodiscard]] ::google::protobuf::Metadata GetMetadata() const;
+  // nested types ----------------------------------------------------
+
+  // accessors -------------------------------------------------------
+  enum : int {
+    kTypeFieldNumber = 1,
+    kXFieldNumber = 2,
+    kYFieldNumber = 3,
+    kButtonFieldNumber = 4,
+    kModifiersFieldNumber = 5,
+    kDeltaYFieldNumber = 6,
+    kWidthFieldNumber = 7,
+    kHeightFieldNumber = 8,
+  };
+  // .bplc.plugin.ipc.GraphicsEventType type = 1;
+  void clear_type() ;
+  [[nodiscard]] ::bplc::plugin::ipc::GraphicsEventType type() const;
+  void set_type(::bplc::plugin::ipc::GraphicsEventType value);
+
+  private:
+  ::bplc::plugin::ipc::GraphicsEventType _internal_type() const;
+  void _internal_set_type(::bplc::plugin::ipc::GraphicsEventType value);
+
+  public:
+  // sint32 x = 2;
+  void clear_x() ;
+  [[nodiscard]] ::int32_t x() const;
+  void set_x(::int32_t value);
+
+  private:
+  ::int32_t _internal_x() const;
+  void _internal_set_x(::int32_t value);
+
+  public:
+  // sint32 y = 3;
+  void clear_y() ;
+  [[nodiscard]] ::int32_t y() const;
+  void set_y(::int32_t value);
+
+  private:
+  ::int32_t _internal_y() const;
+  void _internal_set_y(::int32_t value);
+
+  public:
+  // sint32 button = 4;
+  void clear_button() ;
+  [[nodiscard]] ::int32_t button() const;
+  void set_button(::int32_t value);
+
+  private:
+  ::int32_t _internal_button() const;
+  void _internal_set_button(::int32_t value);
+
+  public:
+  // sint32 modifiers = 5;
+  void clear_modifiers() ;
+  [[nodiscard]] ::int32_t modifiers() const;
+  void set_modifiers(::int32_t value);
+
+  private:
+  ::int32_t _internal_modifiers() const;
+  void _internal_set_modifiers(::int32_t value);
+
+  public:
+  // sint32 delta_y = 6;
+  void clear_delta_y() ;
+  [[nodiscard]] ::int32_t delta_y() const;
+  void set_delta_y(::int32_t value);
+
+  private:
+  ::int32_t _internal_delta_y() const;
+  void _internal_set_delta_y(::int32_t value);
+
+  public:
+  // sint32 width = 7;
+  void clear_width() ;
+  [[nodiscard]] ::int32_t width() const;
+  void set_width(::int32_t value);
+
+  private:
+  ::int32_t _internal_width() const;
+  void _internal_set_width(::int32_t value);
+
+  public:
+  // sint32 height = 8;
+  void clear_height() ;
+  [[nodiscard]] ::int32_t height() const;
+  void set_height(::int32_t value);
+
+  private:
+  ::int32_t _internal_height() const;
+  void _internal_set_height(::int32_t value);
+
+  public:
+  // @@protoc_insertion_point(class_scope:bplc.plugin.ipc.GraphicsEvent)
+ private:
+  class _Internal;
+  using ParseTableT_ =
+      ::google::protobuf::internal::TcParseTable<3, 8,
+                          0, 0,
+                          2>;
+  static constexpr ParseTableT_ InternalGenerateParseTable_(
+      const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL class_data);
+  friend class ::google::protobuf::internal::TcParser;
+  #ifndef PROTOBUF_MESSAGE_GLOBALS
+  static const ParseTableT_ _table_;
+  #endif
+
+  friend class ::google::protobuf::MessageLite;
+  friend class ::google::protobuf::Arena;
+  friend ::google::protobuf::internal::PrivateAccess;
+  template <typename T>
+  friend class ::google::protobuf::Arena::InternalHelper;
+  using InternalArenaConstructable_ = void;
+  using DestructorSkippable_ = void;
+  struct Impl_ {
+    inline explicit constexpr Impl_(::google::protobuf::internal::InternalVisibility visibility,
+                                    ::google::protobuf::internal::ConstantInitialized) noexcept;
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Impl_& from,
+        const GraphicsEvent& from_msg);
+    ::google::protobuf::internal::HasBits<1> _has_bits_;
+    ::google::protobuf::internal::CachedSize _cached_size_;
+    int type_;
+    ::int32_t x_;
+    ::int32_t y_;
+    ::int32_t button_;
+    ::int32_t modifiers_;
+    ::int32_t delta_y_;
+    ::int32_t width_;
+    ::int32_t height_;
+    PROTOBUF_TSAN_DECLARE_MEMBER
+  };
+  union { Impl_ _impl_; };
+  friend struct ::TableStruct_plugin_5fwire_2eproto;
+};
+// -------------------------------------------------------------------
+
 class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED FrameMeta final : public ::google::protobuf::Message
 /* @@protoc_insertion_point(class_definition:bplc.plugin.ipc.FrameMeta) */ {
   using Super_ = ::google::protobuf::Message;
@@ -900,6 +4935,517 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED FrameMeta final : public ::google::
 };
 // -------------------------------------------------------------------
 
+class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED FieldNode final : public ::google::protobuf::Message
+/* @@protoc_insertion_point(class_definition:bplc.plugin.ipc.FieldNode) */ {
+  using Super_ = ::google::protobuf::Message;
+
+ public:
+  inline FieldNode() : FieldNode(nullptr) {}
+  ~FieldNode() PROTOBUF_FINAL;
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+  void operator delete(FieldNode* PROTOBUF_NONNULL msg, ::std::destroying_delete_t) {
+    SharedDtor(*msg);
+    ::google::protobuf::internal::SizedDelete(msg, sizeof(FieldNode));
+  }
+#endif
+
+  template <typename = void>
+  explicit constexpr FieldNode(::google::protobuf::internal::ConstantInitialized,
+                           const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+                               class_data);
+
+  inline FieldNode(const FieldNode& from) : FieldNode(nullptr, from) {}
+  inline FieldNode(FieldNode&& from) noexcept : FieldNode(nullptr, ::std::move(from)) {}
+  inline FieldNode& operator=(const FieldNode& from) {
+    CopyFrom(from);
+    return *this;
+  }
+  inline FieldNode& operator=(FieldNode&& from) noexcept {
+    if (this == &from) return *this;
+    if (::google::protobuf::internal::CanMoveWithInternalSwap(GetArena(), from.GetArena())) {
+      InternalSwap(&from);
+    } else {
+      CopyFrom(from);
+    }
+    return *this;
+  }
+
+  [[nodiscard]] inline const ::google::protobuf::UnknownFieldSet& unknown_fields() const
+      ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance);
+  }
+  [[nodiscard]] inline ::google::protobuf::UnknownFieldSet* PROTOBUF_NONNULL
+  mutable_unknown_fields() ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.mutable_unknown_fields<::google::protobuf::UnknownFieldSet>();
+  }
+
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL descriptor() {
+    return GetDescriptor();
+  }
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL
+  GetDescriptor() {
+    return default_instance().GetMetadata().descriptor;
+  }
+  [[nodiscard]] static const ::google::protobuf::Reflection* PROTOBUF_NONNULL GetReflection() {
+    return default_instance().GetMetadata().reflection;
+  }
+  [[nodiscard]] static const FieldNode& default_instance() {
+    return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<FieldNode>(&FieldNode_globals_);
+  }
+  static constexpr int kIndexInFileMessages = 12;
+  friend void swap(FieldNode& a, FieldNode& b) { a.Swap(&b); }
+  inline void Swap(FieldNode* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    if (::google::protobuf::internal::CanUseInternalSwap(GetArena(), other->GetArena())) {
+      InternalSwap(other);
+    } else {
+      ::google::protobuf::internal::GenericSwap(this, other);
+    }
+  }
+  void UnsafeArenaSwap(FieldNode* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    ABSL_DCHECK(GetArena() == other->GetArena());
+    InternalSwap(other);
+  }
+
+  // implements Message ----------------------------------------------
+
+  [[nodiscard]] FieldNode* PROTOBUF_NONNULL
+  New(::google::protobuf::Arena* PROTOBUF_NULLABLE arena = nullptr) const {
+    return Super_::DefaultConstruct<FieldNode>(arena);
+  }
+  using Super_::CopyFrom;
+  void CopyFrom(const FieldNode& from);
+  using Super_::MergeFrom;
+  void MergeFrom(const FieldNode& from) { FieldNode::MergeImpl(*this, from); }
+
+  private:
+  static void MergeImpl(::google::protobuf::MessageLite& to_msg,
+                        const ::google::protobuf::MessageLite& from_msg);
+
+  public:
+  [[nodiscard]] bool IsInitialized() const {
+    return true;
+  }
+  ABSL_ATTRIBUTE_REINITIALIZES void Clear() PROTOBUF_FINAL;
+  #if defined(PROTOBUF_CUSTOM_VTABLE)
+  private:
+  [[nodiscard]] static ::size_t ByteSizeLong(const ::google::protobuf::MessageLite& msg);
+  [[nodiscard]] static ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      const ::google::protobuf::MessageLite& msg, ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream);
+
+  public:
+  [[nodiscard]] ::size_t ByteSizeLong() const { return ByteSizeLong(*this); }
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+    return _InternalSerialize(*this, target, stream);
+  }
+  #else   // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] ::size_t ByteSizeLong() const final;
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const final;
+  #endif  // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] int GetCachedSize() const {
+    return _impl_._cached_size_.Get();
+  }
+
+  private:
+  void SharedCtor(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static void SharedDtor(MessageLite& self);
+  void InternalSwap(FieldNode* PROTOBUF_NONNULL other);
+ private:
+  static ::absl::string_view FullMessageName() { return "bplc.plugin.ipc.FieldNode"; }
+
+  explicit FieldNode(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  FieldNode(::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const FieldNode& from);
+  FieldNode(
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, FieldNode&& from) noexcept
+      : FieldNode(arena) {
+    *this = ::std::move(from);
+  }
+  const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL GetClassData() const PROTOBUF_FINAL;
+  static void* PROTOBUF_NONNULL PlacementNew_(
+      const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static constexpr auto InternalNewImpl_();
+
+ public:
+  static constexpr auto InternalGenerateClassData_(
+      const MessageLite& prototype,
+      const ::google::protobuf::internal::TcParseTableBase* PROTOBUF_NULLABLE tc_table = nullptr);
+
+  [[nodiscard]] ::google::protobuf::Metadata GetMetadata() const;
+  // nested types ----------------------------------------------------
+
+  // accessors -------------------------------------------------------
+  enum : int {
+    kChildrenFieldNumber = 4,
+    kNameFieldNumber = 1,
+    kValueFieldNumber = 2,
+    kTmplFieldNumber = 3,
+    kRelStartFieldNumber = 5,
+    kRelLenFieldNumber = 6,
+    kSeverityFieldNumber = 7,
+  };
+  // repeated .bplc.plugin.ipc.FieldNode children = 4;
+  [[nodiscard]] int children_size() const;
+  private:
+  int _internal_children_size() const;
+
+  public:
+  void clear_children() ;
+  [[nodiscard]] const ::bplc::plugin::ipc::FieldNode& children(int index) const;
+  [[nodiscard]] ::bplc::plugin::ipc::FieldNode* PROTOBUF_NONNULL mutable_children(int index);
+  ::bplc::plugin::ipc::FieldNode* PROTOBUF_NONNULL add_children();
+  [[nodiscard]] const ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::FieldNode>&
+  children() const;
+  [[nodiscard]] ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::FieldNode>* PROTOBUF_NONNULL
+  mutable_children();
+
+  private:
+  const ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::FieldNode>& _internal_children() const;
+  ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::FieldNode>* PROTOBUF_NONNULL _internal_mutable_children();
+
+  public:
+  // string name = 1;
+  void clear_name() ;
+  [[nodiscard]] const ::std::string& name() const;
+  template <typename Arg_ = const ::std::string&, typename... Args_>
+  void set_name(Arg_&& arg, Args_... args);
+  ::std::string* PROTOBUF_NONNULL mutable_name();
+  [[nodiscard]] ::std::string* PROTOBUF_NULLABLE release_name();
+  void set_allocated_name(::std::string* PROTOBUF_NULLABLE value);
+
+  private:
+  const ::std::string& _internal_name() const;
+  PROTOBUF_ALWAYS_INLINE void _internal_set_name(const ::std::string& value);
+  ::std::string* PROTOBUF_NONNULL _internal_mutable_name();
+
+  public:
+  // string value = 2;
+  void clear_value() ;
+  [[nodiscard]] const ::std::string& value() const;
+  template <typename Arg_ = const ::std::string&, typename... Args_>
+  void set_value(Arg_&& arg, Args_... args);
+  ::std::string* PROTOBUF_NONNULL mutable_value();
+  [[nodiscard]] ::std::string* PROTOBUF_NULLABLE release_value();
+  void set_allocated_value(::std::string* PROTOBUF_NULLABLE value);
+
+  private:
+  const ::std::string& _internal_value() const;
+  PROTOBUF_ALWAYS_INLINE void _internal_set_value(const ::std::string& value);
+  ::std::string* PROTOBUF_NONNULL _internal_mutable_value();
+
+  public:
+  // string tmpl = 3;
+  void clear_tmpl() ;
+  [[nodiscard]] const ::std::string& tmpl() const;
+  template <typename Arg_ = const ::std::string&, typename... Args_>
+  void set_tmpl(Arg_&& arg, Args_... args);
+  ::std::string* PROTOBUF_NONNULL mutable_tmpl();
+  [[nodiscard]] ::std::string* PROTOBUF_NULLABLE release_tmpl();
+  void set_allocated_tmpl(::std::string* PROTOBUF_NULLABLE value);
+
+  private:
+  const ::std::string& _internal_tmpl() const;
+  PROTOBUF_ALWAYS_INLINE void _internal_set_tmpl(const ::std::string& value);
+  ::std::string* PROTOBUF_NONNULL _internal_mutable_tmpl();
+
+  public:
+  // sint32 rel_start = 5;
+  void clear_rel_start() ;
+  [[nodiscard]] ::int32_t rel_start() const;
+  void set_rel_start(::int32_t value);
+
+  private:
+  ::int32_t _internal_rel_start() const;
+  void _internal_set_rel_start(::int32_t value);
+
+  public:
+  // sint32 rel_len = 6;
+  void clear_rel_len() ;
+  [[nodiscard]] ::int32_t rel_len() const;
+  void set_rel_len(::int32_t value);
+
+  private:
+  ::int32_t _internal_rel_len() const;
+  void _internal_set_rel_len(::int32_t value);
+
+  public:
+  // uint32 severity = 7;
+  void clear_severity() ;
+  [[nodiscard]] ::uint32_t severity() const;
+  void set_severity(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_severity() const;
+  void _internal_set_severity(::uint32_t value);
+
+  public:
+  // @@protoc_insertion_point(class_scope:bplc.plugin.ipc.FieldNode)
+ private:
+  class _Internal;
+  using ParseTableT_ =
+      ::google::protobuf::internal::TcParseTable<3, 7,
+                          1, 47,
+                          2>;
+  static constexpr ParseTableT_ InternalGenerateParseTable_(
+      const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL class_data);
+  friend class ::google::protobuf::internal::TcParser;
+  #ifndef PROTOBUF_MESSAGE_GLOBALS
+  static const ParseTableT_ _table_;
+  #endif
+
+  friend class ::google::protobuf::MessageLite;
+  friend class ::google::protobuf::Arena;
+  friend ::google::protobuf::internal::PrivateAccess;
+  template <typename T>
+  friend class ::google::protobuf::Arena::InternalHelper;
+  using InternalArenaConstructable_ = void;
+  using DestructorSkippable_ = void;
+  struct Impl_ {
+    inline explicit constexpr Impl_(::google::protobuf::internal::InternalVisibility visibility,
+                                    ::google::protobuf::internal::ConstantInitialized) noexcept;
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Impl_& from,
+        const FieldNode& from_msg);
+    ::google::protobuf::internal::HasBits<1> _has_bits_;
+    ::google::protobuf::internal::CachedSize _cached_size_;
+    ::google::protobuf::RepeatedPtrField< ::bplc::plugin::ipc::FieldNode > children_;
+    ::google::protobuf::internal::ArenaStringPtr name_;
+    ::google::protobuf::internal::ArenaStringPtr value_;
+    ::google::protobuf::internal::ArenaStringPtr tmpl_;
+    ::int32_t rel_start_;
+    ::int32_t rel_len_;
+    ::uint32_t severity_;
+    PROTOBUF_TSAN_DECLARE_MEMBER
+  };
+  union { Impl_ _impl_; };
+  friend struct ::TableStruct_plugin_5fwire_2eproto;
+};
+// -------------------------------------------------------------------
+
+class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED EventAck final : public ::google::protobuf::Message
+/* @@protoc_insertion_point(class_definition:bplc.plugin.ipc.EventAck) */ {
+  using Super_ = ::google::protobuf::Message;
+
+ public:
+  inline EventAck() : EventAck(nullptr) {}
+  ~EventAck() PROTOBUF_FINAL;
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+  void operator delete(EventAck* PROTOBUF_NONNULL msg, ::std::destroying_delete_t) {
+    SharedDtor(*msg);
+    ::google::protobuf::internal::SizedDelete(msg, sizeof(EventAck));
+  }
+#endif
+
+  template <typename = void>
+  explicit constexpr EventAck(::google::protobuf::internal::ConstantInitialized,
+                           const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+                               class_data);
+
+  inline EventAck(const EventAck& from) : EventAck(nullptr, from) {}
+  inline EventAck(EventAck&& from) noexcept : EventAck(nullptr, ::std::move(from)) {}
+  inline EventAck& operator=(const EventAck& from) {
+    CopyFrom(from);
+    return *this;
+  }
+  inline EventAck& operator=(EventAck&& from) noexcept {
+    if (this == &from) return *this;
+    if (::google::protobuf::internal::CanMoveWithInternalSwap(GetArena(), from.GetArena())) {
+      InternalSwap(&from);
+    } else {
+      CopyFrom(from);
+    }
+    return *this;
+  }
+
+  [[nodiscard]] inline const ::google::protobuf::UnknownFieldSet& unknown_fields() const
+      ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance);
+  }
+  [[nodiscard]] inline ::google::protobuf::UnknownFieldSet* PROTOBUF_NONNULL
+  mutable_unknown_fields() ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.mutable_unknown_fields<::google::protobuf::UnknownFieldSet>();
+  }
+
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL descriptor() {
+    return GetDescriptor();
+  }
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL
+  GetDescriptor() {
+    return default_instance().GetMetadata().descriptor;
+  }
+  [[nodiscard]] static const ::google::protobuf::Reflection* PROTOBUF_NONNULL GetReflection() {
+    return default_instance().GetMetadata().reflection;
+  }
+  [[nodiscard]] static const EventAck& default_instance() {
+    return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<EventAck>(&EventAck_globals_);
+  }
+  static constexpr int kIndexInFileMessages = 31;
+  friend void swap(EventAck& a, EventAck& b) { a.Swap(&b); }
+  inline void Swap(EventAck* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    if (::google::protobuf::internal::CanUseInternalSwap(GetArena(), other->GetArena())) {
+      InternalSwap(other);
+    } else {
+      ::google::protobuf::internal::GenericSwap(this, other);
+    }
+  }
+  void UnsafeArenaSwap(EventAck* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    ABSL_DCHECK(GetArena() == other->GetArena());
+    InternalSwap(other);
+  }
+
+  // implements Message ----------------------------------------------
+
+  [[nodiscard]] EventAck* PROTOBUF_NONNULL
+  New(::google::protobuf::Arena* PROTOBUF_NULLABLE arena = nullptr) const {
+    return Super_::DefaultConstruct<EventAck>(arena);
+  }
+  using Super_::CopyFrom;
+  void CopyFrom(const EventAck& from);
+  using Super_::MergeFrom;
+  void MergeFrom(const EventAck& from) { EventAck::MergeImpl(*this, from); }
+
+  private:
+  static void MergeImpl(::google::protobuf::MessageLite& to_msg,
+                        const ::google::protobuf::MessageLite& from_msg);
+
+  public:
+  [[nodiscard]] bool IsInitialized() const {
+    return true;
+  }
+  ABSL_ATTRIBUTE_REINITIALIZES void Clear() PROTOBUF_FINAL;
+  #if defined(PROTOBUF_CUSTOM_VTABLE)
+  private:
+  [[nodiscard]] static ::size_t ByteSizeLong(const ::google::protobuf::MessageLite& msg);
+  [[nodiscard]] static ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      const ::google::protobuf::MessageLite& msg, ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream);
+
+  public:
+  [[nodiscard]] ::size_t ByteSizeLong() const { return ByteSizeLong(*this); }
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+    return _InternalSerialize(*this, target, stream);
+  }
+  #else   // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] ::size_t ByteSizeLong() const final;
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const final;
+  #endif  // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] int GetCachedSize() const {
+    return _impl_._cached_size_.Get();
+  }
+
+  private:
+  void SharedCtor(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static void SharedDtor(MessageLite& self);
+  void InternalSwap(EventAck* PROTOBUF_NONNULL other);
+ private:
+  static ::absl::string_view FullMessageName() { return "bplc.plugin.ipc.EventAck"; }
+
+  explicit EventAck(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  EventAck(::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const EventAck& from);
+  EventAck(
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, EventAck&& from) noexcept
+      : EventAck(arena) {
+    *this = ::std::move(from);
+  }
+  const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL GetClassData() const PROTOBUF_FINAL;
+  static void* PROTOBUF_NONNULL PlacementNew_(
+      const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static constexpr auto InternalNewImpl_();
+
+ public:
+  static constexpr auto InternalGenerateClassData_(
+      const MessageLite& prototype,
+      const ::google::protobuf::internal::TcParseTableBase* PROTOBUF_NULLABLE tc_table = nullptr);
+
+  [[nodiscard]] ::google::protobuf::Metadata GetMetadata() const;
+  // nested types ----------------------------------------------------
+
+  // accessors -------------------------------------------------------
+  enum : int {
+    kSeqFieldNumber = 1,
+    kNeedsRedrawFieldNumber = 2,
+  };
+  // uint64 seq = 1;
+  void clear_seq() ;
+  [[nodiscard]] ::uint64_t seq() const;
+  void set_seq(::uint64_t value);
+
+  private:
+  ::uint64_t _internal_seq() const;
+  void _internal_set_seq(::uint64_t value);
+
+  public:
+  // bool needs_redraw = 2;
+  void clear_needs_redraw() ;
+  [[nodiscard]] bool needs_redraw() const;
+  void set_needs_redraw(bool value);
+
+  private:
+  bool _internal_needs_redraw() const;
+  void _internal_set_needs_redraw(bool value);
+
+  public:
+  // @@protoc_insertion_point(class_scope:bplc.plugin.ipc.EventAck)
+ private:
+  class _Internal;
+  using ParseTableT_ =
+      ::google::protobuf::internal::TcParseTable<1, 2,
+                          0, 0,
+                          2>;
+  static constexpr ParseTableT_ InternalGenerateParseTable_(
+      const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL class_data);
+  friend class ::google::protobuf::internal::TcParser;
+  #ifndef PROTOBUF_MESSAGE_GLOBALS
+  static const ParseTableT_ _table_;
+  #endif
+
+  friend class ::google::protobuf::MessageLite;
+  friend class ::google::protobuf::Arena;
+  friend ::google::protobuf::internal::PrivateAccess;
+  template <typename T>
+  friend class ::google::protobuf::Arena::InternalHelper;
+  using InternalArenaConstructable_ = void;
+  using DestructorSkippable_ = void;
+  struct Impl_ {
+    inline explicit constexpr Impl_(::google::protobuf::internal::InternalVisibility visibility,
+                                    ::google::protobuf::internal::ConstantInitialized) noexcept;
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Impl_& from,
+        const EventAck& from_msg);
+    ::google::protobuf::internal::HasBits<1> _has_bits_;
+    ::google::protobuf::internal::CachedSize _cached_size_;
+    ::uint64_t seq_;
+    bool needs_redraw_;
+    PROTOBUF_TSAN_DECLARE_MEMBER
+  };
+  union { Impl_ _impl_; };
+  friend struct ::TableStruct_plugin_5fwire_2eproto;
+};
+// -------------------------------------------------------------------
+
 class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED Envelope final : public ::google::protobuf::Message
 /* @@protoc_insertion_point(class_definition:bplc.plugin.ipc.Envelope) */ {
   using Super_ = ::google::protobuf::Message;
@@ -1123,6 +5669,500 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED Envelope final : public ::google::p
     ::google::protobuf::internal::ArenaStringPtr payload_;
     ::uint32_t wire_format_version_;
     ::uint32_t message_type_;
+    PROTOBUF_TSAN_DECLARE_MEMBER
+  };
+  union { Impl_ _impl_; };
+  friend struct ::TableStruct_plugin_5fwire_2eproto;
+};
+// -------------------------------------------------------------------
+
+class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED DissectField final : public ::google::protobuf::Message
+/* @@protoc_insertion_point(class_definition:bplc.plugin.ipc.DissectField) */ {
+  using Super_ = ::google::protobuf::Message;
+
+ public:
+  inline DissectField() : DissectField(nullptr) {}
+  ~DissectField() PROTOBUF_FINAL;
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+  void operator delete(DissectField* PROTOBUF_NONNULL msg, ::std::destroying_delete_t) {
+    SharedDtor(*msg);
+    ::google::protobuf::internal::SizedDelete(msg, sizeof(DissectField));
+  }
+#endif
+
+  template <typename = void>
+  explicit constexpr DissectField(::google::protobuf::internal::ConstantInitialized,
+                           const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+                               class_data);
+
+  inline DissectField(const DissectField& from) : DissectField(nullptr, from) {}
+  inline DissectField(DissectField&& from) noexcept : DissectField(nullptr, ::std::move(from)) {}
+  inline DissectField& operator=(const DissectField& from) {
+    CopyFrom(from);
+    return *this;
+  }
+  inline DissectField& operator=(DissectField&& from) noexcept {
+    if (this == &from) return *this;
+    if (::google::protobuf::internal::CanMoveWithInternalSwap(GetArena(), from.GetArena())) {
+      InternalSwap(&from);
+    } else {
+      CopyFrom(from);
+    }
+    return *this;
+  }
+
+  [[nodiscard]] inline const ::google::protobuf::UnknownFieldSet& unknown_fields() const
+      ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance);
+  }
+  [[nodiscard]] inline ::google::protobuf::UnknownFieldSet* PROTOBUF_NONNULL
+  mutable_unknown_fields() ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.mutable_unknown_fields<::google::protobuf::UnknownFieldSet>();
+  }
+
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL descriptor() {
+    return GetDescriptor();
+  }
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL
+  GetDescriptor() {
+    return default_instance().GetMetadata().descriptor;
+  }
+  [[nodiscard]] static const ::google::protobuf::Reflection* PROTOBUF_NONNULL GetReflection() {
+    return default_instance().GetMetadata().reflection;
+  }
+  [[nodiscard]] static const DissectField& default_instance() {
+    return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<DissectField>(&DissectField_globals_);
+  }
+  static constexpr int kIndexInFileMessages = 13;
+  friend void swap(DissectField& a, DissectField& b) { a.Swap(&b); }
+  inline void Swap(DissectField* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    if (::google::protobuf::internal::CanUseInternalSwap(GetArena(), other->GetArena())) {
+      InternalSwap(other);
+    } else {
+      ::google::protobuf::internal::GenericSwap(this, other);
+    }
+  }
+  void UnsafeArenaSwap(DissectField* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    ABSL_DCHECK(GetArena() == other->GetArena());
+    InternalSwap(other);
+  }
+
+  // implements Message ----------------------------------------------
+
+  [[nodiscard]] DissectField* PROTOBUF_NONNULL
+  New(::google::protobuf::Arena* PROTOBUF_NULLABLE arena = nullptr) const {
+    return Super_::DefaultConstruct<DissectField>(arena);
+  }
+  using Super_::CopyFrom;
+  void CopyFrom(const DissectField& from);
+  using Super_::MergeFrom;
+  void MergeFrom(const DissectField& from) { DissectField::MergeImpl(*this, from); }
+
+  private:
+  static void MergeImpl(::google::protobuf::MessageLite& to_msg,
+                        const ::google::protobuf::MessageLite& from_msg);
+
+  public:
+  [[nodiscard]] bool IsInitialized() const {
+    return true;
+  }
+  ABSL_ATTRIBUTE_REINITIALIZES void Clear() PROTOBUF_FINAL;
+  #if defined(PROTOBUF_CUSTOM_VTABLE)
+  private:
+  [[nodiscard]] static ::size_t ByteSizeLong(const ::google::protobuf::MessageLite& msg);
+  [[nodiscard]] static ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      const ::google::protobuf::MessageLite& msg, ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream);
+
+  public:
+  [[nodiscard]] ::size_t ByteSizeLong() const { return ByteSizeLong(*this); }
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+    return _InternalSerialize(*this, target, stream);
+  }
+  #else   // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] ::size_t ByteSizeLong() const final;
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const final;
+  #endif  // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] int GetCachedSize() const {
+    return _impl_._cached_size_.Get();
+  }
+
+  private:
+  void SharedCtor(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static void SharedDtor(MessageLite& self);
+  void InternalSwap(DissectField* PROTOBUF_NONNULL other);
+ private:
+  static ::absl::string_view FullMessageName() { return "bplc.plugin.ipc.DissectField"; }
+
+  explicit DissectField(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  DissectField(::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const DissectField& from);
+  DissectField(
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, DissectField&& from) noexcept
+      : DissectField(arena) {
+    *this = ::std::move(from);
+  }
+  const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL GetClassData() const PROTOBUF_FINAL;
+  static void* PROTOBUF_NONNULL PlacementNew_(
+      const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static constexpr auto InternalNewImpl_();
+
+ public:
+  static constexpr auto InternalGenerateClassData_(
+      const MessageLite& prototype,
+      const ::google::protobuf::internal::TcParseTableBase* PROTOBUF_NULLABLE tc_table = nullptr);
+
+  [[nodiscard]] ::google::protobuf::Metadata GetMetadata() const;
+  // nested types ----------------------------------------------------
+
+  // accessors -------------------------------------------------------
+  enum : int {
+    kChildrenFieldNumber = 6,
+    kNameFieldNumber = 1,
+    kValueFieldNumber = 2,
+    kStartFieldNumber = 3,
+    kLenFieldNumber = 4,
+    kSeverityFieldNumber = 5,
+  };
+  // repeated .bplc.plugin.ipc.DissectField children = 6;
+  [[nodiscard]] int children_size() const;
+  private:
+  int _internal_children_size() const;
+
+  public:
+  void clear_children() ;
+  [[nodiscard]] const ::bplc::plugin::ipc::DissectField& children(int index) const;
+  [[nodiscard]] ::bplc::plugin::ipc::DissectField* PROTOBUF_NONNULL mutable_children(int index);
+  ::bplc::plugin::ipc::DissectField* PROTOBUF_NONNULL add_children();
+  [[nodiscard]] const ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::DissectField>&
+  children() const;
+  [[nodiscard]] ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::DissectField>* PROTOBUF_NONNULL
+  mutable_children();
+
+  private:
+  const ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::DissectField>& _internal_children() const;
+  ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::DissectField>* PROTOBUF_NONNULL _internal_mutable_children();
+
+  public:
+  // string name = 1;
+  void clear_name() ;
+  [[nodiscard]] const ::std::string& name() const;
+  template <typename Arg_ = const ::std::string&, typename... Args_>
+  void set_name(Arg_&& arg, Args_... args);
+  ::std::string* PROTOBUF_NONNULL mutable_name();
+  [[nodiscard]] ::std::string* PROTOBUF_NULLABLE release_name();
+  void set_allocated_name(::std::string* PROTOBUF_NULLABLE value);
+
+  private:
+  const ::std::string& _internal_name() const;
+  PROTOBUF_ALWAYS_INLINE void _internal_set_name(const ::std::string& value);
+  ::std::string* PROTOBUF_NONNULL _internal_mutable_name();
+
+  public:
+  // string value = 2;
+  void clear_value() ;
+  [[nodiscard]] const ::std::string& value() const;
+  template <typename Arg_ = const ::std::string&, typename... Args_>
+  void set_value(Arg_&& arg, Args_... args);
+  ::std::string* PROTOBUF_NONNULL mutable_value();
+  [[nodiscard]] ::std::string* PROTOBUF_NULLABLE release_value();
+  void set_allocated_value(::std::string* PROTOBUF_NULLABLE value);
+
+  private:
+  const ::std::string& _internal_value() const;
+  PROTOBUF_ALWAYS_INLINE void _internal_set_value(const ::std::string& value);
+  ::std::string* PROTOBUF_NONNULL _internal_mutable_value();
+
+  public:
+  // sint32 start = 3;
+  void clear_start() ;
+  [[nodiscard]] ::int32_t start() const;
+  void set_start(::int32_t value);
+
+  private:
+  ::int32_t _internal_start() const;
+  void _internal_set_start(::int32_t value);
+
+  public:
+  // sint32 len = 4;
+  void clear_len() ;
+  [[nodiscard]] ::int32_t len() const;
+  void set_len(::int32_t value);
+
+  private:
+  ::int32_t _internal_len() const;
+  void _internal_set_len(::int32_t value);
+
+  public:
+  // uint32 severity = 5;
+  void clear_severity() ;
+  [[nodiscard]] ::uint32_t severity() const;
+  void set_severity(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_severity() const;
+  void _internal_set_severity(::uint32_t value);
+
+  public:
+  // @@protoc_insertion_point(class_scope:bplc.plugin.ipc.DissectField)
+ private:
+  class _Internal;
+  using ParseTableT_ =
+      ::google::protobuf::internal::TcParseTable<3, 6,
+                          1, 46,
+                          2>;
+  static constexpr ParseTableT_ InternalGenerateParseTable_(
+      const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL class_data);
+  friend class ::google::protobuf::internal::TcParser;
+  #ifndef PROTOBUF_MESSAGE_GLOBALS
+  static const ParseTableT_ _table_;
+  #endif
+
+  friend class ::google::protobuf::MessageLite;
+  friend class ::google::protobuf::Arena;
+  friend ::google::protobuf::internal::PrivateAccess;
+  template <typename T>
+  friend class ::google::protobuf::Arena::InternalHelper;
+  using InternalArenaConstructable_ = void;
+  using DestructorSkippable_ = void;
+  struct Impl_ {
+    inline explicit constexpr Impl_(::google::protobuf::internal::InternalVisibility visibility,
+                                    ::google::protobuf::internal::ConstantInitialized) noexcept;
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Impl_& from,
+        const DissectField& from_msg);
+    ::google::protobuf::internal::HasBits<1> _has_bits_;
+    ::google::protobuf::internal::CachedSize _cached_size_;
+    ::google::protobuf::RepeatedPtrField< ::bplc::plugin::ipc::DissectField > children_;
+    ::google::protobuf::internal::ArenaStringPtr name_;
+    ::google::protobuf::internal::ArenaStringPtr value_;
+    ::int32_t start_;
+    ::int32_t len_;
+    ::uint32_t severity_;
+    PROTOBUF_TSAN_DECLARE_MEMBER
+  };
+  union { Impl_ _impl_; };
+  friend struct ::TableStruct_plugin_5fwire_2eproto;
+};
+// -------------------------------------------------------------------
+
+class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED DisplayContext final : public ::google::protobuf::Message
+/* @@protoc_insertion_point(class_definition:bplc.plugin.ipc.DisplayContext) */ {
+  using Super_ = ::google::protobuf::Message;
+
+ public:
+  inline DisplayContext() : DisplayContext(nullptr) {}
+  ~DisplayContext() PROTOBUF_FINAL;
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+  void operator delete(DisplayContext* PROTOBUF_NONNULL msg, ::std::destroying_delete_t) {
+    SharedDtor(*msg);
+    ::google::protobuf::internal::SizedDelete(msg, sizeof(DisplayContext));
+  }
+#endif
+
+  template <typename = void>
+  explicit constexpr DisplayContext(::google::protobuf::internal::ConstantInitialized,
+                           const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+                               class_data);
+
+  inline DisplayContext(const DisplayContext& from) : DisplayContext(nullptr, from) {}
+  inline DisplayContext(DisplayContext&& from) noexcept : DisplayContext(nullptr, ::std::move(from)) {}
+  inline DisplayContext& operator=(const DisplayContext& from) {
+    CopyFrom(from);
+    return *this;
+  }
+  inline DisplayContext& operator=(DisplayContext&& from) noexcept {
+    if (this == &from) return *this;
+    if (::google::protobuf::internal::CanMoveWithInternalSwap(GetArena(), from.GetArena())) {
+      InternalSwap(&from);
+    } else {
+      CopyFrom(from);
+    }
+    return *this;
+  }
+
+  [[nodiscard]] inline const ::google::protobuf::UnknownFieldSet& unknown_fields() const
+      ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance);
+  }
+  [[nodiscard]] inline ::google::protobuf::UnknownFieldSet* PROTOBUF_NONNULL
+  mutable_unknown_fields() ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.mutable_unknown_fields<::google::protobuf::UnknownFieldSet>();
+  }
+
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL descriptor() {
+    return GetDescriptor();
+  }
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL
+  GetDescriptor() {
+    return default_instance().GetMetadata().descriptor;
+  }
+  [[nodiscard]] static const ::google::protobuf::Reflection* PROTOBUF_NONNULL GetReflection() {
+    return default_instance().GetMetadata().reflection;
+  }
+  [[nodiscard]] static const DisplayContext& default_instance() {
+    return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<DisplayContext>(&DisplayContext_globals_);
+  }
+  static constexpr int kIndexInFileMessages = 18;
+  friend void swap(DisplayContext& a, DisplayContext& b) { a.Swap(&b); }
+  inline void Swap(DisplayContext* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    if (::google::protobuf::internal::CanUseInternalSwap(GetArena(), other->GetArena())) {
+      InternalSwap(other);
+    } else {
+      ::google::protobuf::internal::GenericSwap(this, other);
+    }
+  }
+  void UnsafeArenaSwap(DisplayContext* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    ABSL_DCHECK(GetArena() == other->GetArena());
+    InternalSwap(other);
+  }
+
+  // implements Message ----------------------------------------------
+
+  [[nodiscard]] DisplayContext* PROTOBUF_NONNULL
+  New(::google::protobuf::Arena* PROTOBUF_NULLABLE arena = nullptr) const {
+    return Super_::DefaultConstruct<DisplayContext>(arena);
+  }
+  using Super_::CopyFrom;
+  void CopyFrom(const DisplayContext& from);
+  using Super_::MergeFrom;
+  void MergeFrom(const DisplayContext& from) { DisplayContext::MergeImpl(*this, from); }
+
+  private:
+  static void MergeImpl(::google::protobuf::MessageLite& to_msg,
+                        const ::google::protobuf::MessageLite& from_msg);
+
+  public:
+  [[nodiscard]] bool IsInitialized() const {
+    return true;
+  }
+  ABSL_ATTRIBUTE_REINITIALIZES void Clear() PROTOBUF_FINAL;
+  #if defined(PROTOBUF_CUSTOM_VTABLE)
+  private:
+  [[nodiscard]] static ::size_t ByteSizeLong(const ::google::protobuf::MessageLite& msg);
+  [[nodiscard]] static ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      const ::google::protobuf::MessageLite& msg, ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream);
+
+  public:
+  [[nodiscard]] ::size_t ByteSizeLong() const { return ByteSizeLong(*this); }
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+    return _InternalSerialize(*this, target, stream);
+  }
+  #else   // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] ::size_t ByteSizeLong() const final;
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const final;
+  #endif  // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] int GetCachedSize() const {
+    return _impl_._cached_size_.Get();
+  }
+
+  private:
+  void SharedCtor(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static void SharedDtor(MessageLite& self);
+  void InternalSwap(DisplayContext* PROTOBUF_NONNULL other);
+ private:
+  static ::absl::string_view FullMessageName() { return "bplc.plugin.ipc.DisplayContext"; }
+
+  explicit DisplayContext(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  DisplayContext(::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const DisplayContext& from);
+  DisplayContext(
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, DisplayContext&& from) noexcept
+      : DisplayContext(arena) {
+    *this = ::std::move(from);
+  }
+  const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL GetClassData() const PROTOBUF_FINAL;
+  static void* PROTOBUF_NONNULL PlacementNew_(
+      const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static constexpr auto InternalNewImpl_();
+
+ public:
+  static constexpr auto InternalGenerateClassData_(
+      const MessageLite& prototype,
+      const ::google::protobuf::internal::TcParseTableBase* PROTOBUF_NULLABLE tc_table = nullptr);
+
+  [[nodiscard]] ::google::protobuf::Metadata GetMetadata() const;
+  // nested types ----------------------------------------------------
+
+  // accessors -------------------------------------------------------
+  enum : int {
+    kRowIndexFieldNumber = 1,
+    kNowMsFieldNumber = 2,
+  };
+  // int64 row_index = 1;
+  void clear_row_index() ;
+  [[nodiscard]] ::int64_t row_index() const;
+  void set_row_index(::int64_t value);
+
+  private:
+  ::int64_t _internal_row_index() const;
+  void _internal_set_row_index(::int64_t value);
+
+  public:
+  // int64 now_ms = 2;
+  void clear_now_ms() ;
+  [[nodiscard]] ::int64_t now_ms() const;
+  void set_now_ms(::int64_t value);
+
+  private:
+  ::int64_t _internal_now_ms() const;
+  void _internal_set_now_ms(::int64_t value);
+
+  public:
+  // @@protoc_insertion_point(class_scope:bplc.plugin.ipc.DisplayContext)
+ private:
+  class _Internal;
+  using ParseTableT_ =
+      ::google::protobuf::internal::TcParseTable<1, 2,
+                          0, 0,
+                          2>;
+  static constexpr ParseTableT_ InternalGenerateParseTable_(
+      const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL class_data);
+  friend class ::google::protobuf::internal::TcParser;
+  #ifndef PROTOBUF_MESSAGE_GLOBALS
+  static const ParseTableT_ _table_;
+  #endif
+
+  friend class ::google::protobuf::MessageLite;
+  friend class ::google::protobuf::Arena;
+  friend ::google::protobuf::internal::PrivateAccess;
+  template <typename T>
+  friend class ::google::protobuf::Arena::InternalHelper;
+  using InternalArenaConstructable_ = void;
+  using DestructorSkippable_ = void;
+  struct Impl_ {
+    inline explicit constexpr Impl_(::google::protobuf::internal::InternalVisibility visibility,
+                                    ::google::protobuf::internal::ConstantInitialized) noexcept;
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Impl_& from,
+        const DisplayContext& from_msg);
+    ::google::protobuf::internal::HasBits<1> _has_bits_;
+    ::google::protobuf::internal::CachedSize _cached_size_;
+    ::int64_t row_index_;
+    ::int64_t now_ms_;
     PROTOBUF_TSAN_DECLARE_MEMBER
   };
   union { Impl_ _impl_; };
@@ -2067,6 +7107,1325 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED TopoEvent final : public ::google::
 };
 // -------------------------------------------------------------------
 
+class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED MpduInfo final : public ::google::protobuf::Message
+/* @@protoc_insertion_point(class_definition:bplc.plugin.ipc.MpduInfo) */ {
+  using Super_ = ::google::protobuf::Message;
+
+ public:
+  inline MpduInfo() : MpduInfo(nullptr) {}
+  ~MpduInfo() PROTOBUF_FINAL;
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+  void operator delete(MpduInfo* PROTOBUF_NONNULL msg, ::std::destroying_delete_t) {
+    SharedDtor(*msg);
+    ::google::protobuf::internal::SizedDelete(msg, sizeof(MpduInfo));
+  }
+#endif
+
+  template <typename = void>
+  explicit constexpr MpduInfo(::google::protobuf::internal::ConstantInitialized,
+                           const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+                               class_data);
+
+  inline MpduInfo(const MpduInfo& from) : MpduInfo(nullptr, from) {}
+  inline MpduInfo(MpduInfo&& from) noexcept : MpduInfo(nullptr, ::std::move(from)) {}
+  inline MpduInfo& operator=(const MpduInfo& from) {
+    CopyFrom(from);
+    return *this;
+  }
+  inline MpduInfo& operator=(MpduInfo&& from) noexcept {
+    if (this == &from) return *this;
+    if (::google::protobuf::internal::CanMoveWithInternalSwap(GetArena(), from.GetArena())) {
+      InternalSwap(&from);
+    } else {
+      CopyFrom(from);
+    }
+    return *this;
+  }
+
+  [[nodiscard]] inline const ::google::protobuf::UnknownFieldSet& unknown_fields() const
+      ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance);
+  }
+  [[nodiscard]] inline ::google::protobuf::UnknownFieldSet* PROTOBUF_NONNULL
+  mutable_unknown_fields() ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.mutable_unknown_fields<::google::protobuf::UnknownFieldSet>();
+  }
+
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL descriptor() {
+    return GetDescriptor();
+  }
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL
+  GetDescriptor() {
+    return default_instance().GetMetadata().descriptor;
+  }
+  [[nodiscard]] static const ::google::protobuf::Reflection* PROTOBUF_NONNULL GetReflection() {
+    return default_instance().GetMetadata().reflection;
+  }
+  [[nodiscard]] static const MpduInfo& default_instance() {
+    return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<MpduInfo>(&MpduInfo_globals_);
+  }
+  static constexpr int kIndexInFileMessages = 11;
+  friend void swap(MpduInfo& a, MpduInfo& b) { a.Swap(&b); }
+  inline void Swap(MpduInfo* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    if (::google::protobuf::internal::CanUseInternalSwap(GetArena(), other->GetArena())) {
+      InternalSwap(other);
+    } else {
+      ::google::protobuf::internal::GenericSwap(this, other);
+    }
+  }
+  void UnsafeArenaSwap(MpduInfo* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    ABSL_DCHECK(GetArena() == other->GetArena());
+    InternalSwap(other);
+  }
+
+  // implements Message ----------------------------------------------
+
+  [[nodiscard]] MpduInfo* PROTOBUF_NONNULL
+  New(::google::protobuf::Arena* PROTOBUF_NULLABLE arena = nullptr) const {
+    return Super_::DefaultConstruct<MpduInfo>(arena);
+  }
+  using Super_::CopyFrom;
+  void CopyFrom(const MpduInfo& from);
+  using Super_::MergeFrom;
+  void MergeFrom(const MpduInfo& from) { MpduInfo::MergeImpl(*this, from); }
+
+  private:
+  static void MergeImpl(::google::protobuf::MessageLite& to_msg,
+                        const ::google::protobuf::MessageLite& from_msg);
+
+  public:
+  [[nodiscard]] bool IsInitialized() const {
+    return true;
+  }
+  ABSL_ATTRIBUTE_REINITIALIZES void Clear() PROTOBUF_FINAL;
+  #if defined(PROTOBUF_CUSTOM_VTABLE)
+  private:
+  [[nodiscard]] static ::size_t ByteSizeLong(const ::google::protobuf::MessageLite& msg);
+  [[nodiscard]] static ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      const ::google::protobuf::MessageLite& msg, ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream);
+
+  public:
+  [[nodiscard]] ::size_t ByteSizeLong() const { return ByteSizeLong(*this); }
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+    return _InternalSerialize(*this, target, stream);
+  }
+  #else   // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] ::size_t ByteSizeLong() const final;
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const final;
+  #endif  // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] int GetCachedSize() const {
+    return _impl_._cached_size_.Get();
+  }
+
+  private:
+  void SharedCtor(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static void SharedDtor(MessageLite& self);
+  void InternalSwap(MpduInfo* PROTOBUF_NONNULL other);
+ private:
+  static ::absl::string_view FullMessageName() { return "bplc.plugin.ipc.MpduInfo"; }
+
+  explicit MpduInfo(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  MpduInfo(::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const MpduInfo& from);
+  MpduInfo(
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, MpduInfo&& from) noexcept
+      : MpduInfo(arena) {
+    *this = ::std::move(from);
+  }
+  const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL GetClassData() const PROTOBUF_FINAL;
+  static void* PROTOBUF_NONNULL PlacementNew_(
+      const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static constexpr auto InternalNewImpl_();
+
+ public:
+  static constexpr auto InternalGenerateClassData_(
+      const MessageLite& prototype,
+      const ::google::protobuf::internal::TcParseTableBase* PROTOBUF_NULLABLE tc_table = nullptr);
+
+  [[nodiscard]] ::google::protobuf::Metadata GetMetadata() const;
+  // nested types ----------------------------------------------------
+
+  // accessors -------------------------------------------------------
+  enum : int {
+    kPbCrcOksFieldNumber = 25,
+    kPbHeadsFieldNumber = 24,
+    kFrameTypeFieldNumber = 1,
+    kNetTypeFieldNumber = 2,
+    kNetIdFieldNumber = 3,
+    kVersionFieldNumber = 4,
+    kSrcTeiFieldNumber = 5,
+    kDstTeiFieldNumber = 6,
+    kLinkIdFieldNumber = 7,
+    kFrameLenFieldNumber = 8,
+    kPbNumFieldNumber = 9,
+    kPbNumFieldFieldNumber = 10,
+    kPblenFieldNumber = 11,
+    kMcsFieldNumber = 12,
+    kSymbolNumFieldNumber = 13,
+    kBcFlagFieldNumber = 14,
+    kReSendFlagFieldNumber = 15,
+    kEncrypFlagFieldNumber = 16,
+    kFchCrcOkFieldNumber = 20,
+    kTmiFieldNumber = 17,
+    kTmiExtFieldNumber = 18,
+    kPbSizeFieldNumber = 19,
+    kFchCrcCheckedFieldNumber = 21,
+    kPbCrcOkFieldNumber = 22,
+    kPbHeadFieldNumber = 23,
+    kBeaconTimestampFieldNumber = 26,
+    kBeaconLineFieldNumber = 27,
+    kBeaconRsvFieldNumber = 28,
+    kBeaconTypeFieldNumber = 29,
+    kBeaconNetsnFieldNumber = 30,
+    kBeaconCcoMacFieldNumber = 31,
+    kSofStationsFieldNumber = 51,
+    kBeaconPeriodCntFieldNumber = 32,
+    kBeaconRfChannelFieldNumber = 33,
+    kBeaconRfOptionFieldNumber = 34,
+    kBeaconMechStateFieldNumber = 35,
+    kBeaconDiscoverEnFieldNumber = 36,
+    kBeaconItemNumFieldNumber = 37,
+    kSofDataTypeFieldNumber = 38,
+    kSofTfSymbolPosFieldNumber = 39,
+    kSofTfSymbolNumFieldNumber = 40,
+    kSofFchSymNumFieldNumber = 41,
+    kSofModModeFieldNumber = 42,
+    kSofModParamFieldNumber = 43,
+    kSofBandFieldNumber = 44,
+    kSofGainFieldNumber = 45,
+    kSofLoadTableIdFieldNumber = 46,
+    kBeaconFchSymFieldNumber = 47,
+    kAckBruSnrFlagFieldNumber = 48,
+    kAckSatIdFlagFieldNumber = 49,
+    kAckRemainStaNumFieldNumber = 50,
+    kCoordDurationFieldNumber = 52,
+    kCoordShiftFieldNumber = 53,
+    kCoordNeighbourNidFieldNumber = 54,
+    kCoordRfChannelFieldNumber = 55,
+    kCoordRsv0FieldNumber = 56,
+    kCoordRsv1FieldNumber = 57,
+    kCoordRsv2FieldNumber = 58,
+    kCoordRsv3FieldNumber = 59,
+    kCoordBandEndFlagFieldNumber = 60,
+    kCoordBandEndOffsetFieldNumber = 61,
+    kCoordBandStartOffsetFieldNumber = 62,
+    kAckExtTypeFieldNumber = 63,
+    kAckRxResFieldNumber = 64,
+    kAckRxStatusFieldNumber = 65,
+    kAckRxPbNumFieldNumber = 66,
+    kAckRsv0FieldNumber = 67,
+    kAckChannelQualityFieldNumber = 68,
+    kAckStaLoadFieldNumber = 69,
+    kAckRsv1FieldNumber = 70,
+    kAckDstAddrFieldNumber = 71,
+    kAckSearchTeiFieldNumber = 72,
+    kAckSyncTimestampFieldNumber = 73,
+    kAckSyncTeiFieldNumber = 74,
+  };
+  // repeated bool pb_crc_oks = 25;
+  [[nodiscard]] int pb_crc_oks_size() const;
+  private:
+  int _internal_pb_crc_oks_size() const;
+
+  public:
+  void clear_pb_crc_oks() ;
+  [[nodiscard]] bool pb_crc_oks(int index) const;
+  void set_pb_crc_oks(int index, bool value);
+  void add_pb_crc_oks(bool value);
+  [[nodiscard]] const ::google::protobuf::RepeatedField<bool>& pb_crc_oks()
+      const;
+  ::google::protobuf::RepeatedField<bool>* PROTOBUF_NONNULL mutable_pb_crc_oks();
+
+  private:
+  const ::google::protobuf::RepeatedField<bool>& _internal_pb_crc_oks() const;
+  ::google::protobuf::RepeatedField<bool>* PROTOBUF_NONNULL _internal_mutable_pb_crc_oks();
+
+  public:
+  // bytes pb_heads = 24;
+  void clear_pb_heads() ;
+  [[nodiscard]] const ::std::string& pb_heads() const;
+  template <typename Arg_ = const ::std::string&, typename... Args_>
+  void set_pb_heads(Arg_&& arg, Args_... args);
+  ::std::string* PROTOBUF_NONNULL mutable_pb_heads();
+  [[nodiscard]] ::std::string* PROTOBUF_NULLABLE release_pb_heads();
+  void set_allocated_pb_heads(::std::string* PROTOBUF_NULLABLE value);
+
+  private:
+  const ::std::string& _internal_pb_heads() const;
+  PROTOBUF_ALWAYS_INLINE void _internal_set_pb_heads(const ::std::string& value);
+  ::std::string* PROTOBUF_NONNULL _internal_mutable_pb_heads();
+
+  public:
+  // uint32 frame_type = 1;
+  void clear_frame_type() ;
+  [[nodiscard]] ::uint32_t frame_type() const;
+  void set_frame_type(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_frame_type() const;
+  void _internal_set_frame_type(::uint32_t value);
+
+  public:
+  // uint32 net_type = 2;
+  void clear_net_type() ;
+  [[nodiscard]] ::uint32_t net_type() const;
+  void set_net_type(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_net_type() const;
+  void _internal_set_net_type(::uint32_t value);
+
+  public:
+  // uint32 net_id = 3;
+  void clear_net_id() ;
+  [[nodiscard]] ::uint32_t net_id() const;
+  void set_net_id(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_net_id() const;
+  void _internal_set_net_id(::uint32_t value);
+
+  public:
+  // uint32 version = 4;
+  void clear_version() ;
+  [[nodiscard]] ::uint32_t version() const;
+  void set_version(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_version() const;
+  void _internal_set_version(::uint32_t value);
+
+  public:
+  // uint32 src_tei = 5;
+  void clear_src_tei() ;
+  [[nodiscard]] ::uint32_t src_tei() const;
+  void set_src_tei(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_src_tei() const;
+  void _internal_set_src_tei(::uint32_t value);
+
+  public:
+  // uint32 dst_tei = 6;
+  void clear_dst_tei() ;
+  [[nodiscard]] ::uint32_t dst_tei() const;
+  void set_dst_tei(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_dst_tei() const;
+  void _internal_set_dst_tei(::uint32_t value);
+
+  public:
+  // uint32 link_id = 7;
+  void clear_link_id() ;
+  [[nodiscard]] ::uint32_t link_id() const;
+  void set_link_id(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_link_id() const;
+  void _internal_set_link_id(::uint32_t value);
+
+  public:
+  // uint32 frame_len = 8;
+  void clear_frame_len() ;
+  [[nodiscard]] ::uint32_t frame_len() const;
+  void set_frame_len(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_frame_len() const;
+  void _internal_set_frame_len(::uint32_t value);
+
+  public:
+  // uint32 pb_num = 9;
+  void clear_pb_num() ;
+  [[nodiscard]] ::uint32_t pb_num() const;
+  void set_pb_num(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_pb_num() const;
+  void _internal_set_pb_num(::uint32_t value);
+
+  public:
+  // uint32 pb_num_field = 10;
+  void clear_pb_num_field() ;
+  [[nodiscard]] ::uint32_t pb_num_field() const;
+  void set_pb_num_field(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_pb_num_field() const;
+  void _internal_set_pb_num_field(::uint32_t value);
+
+  public:
+  // uint32 pblen = 11;
+  void clear_pblen() ;
+  [[nodiscard]] ::uint32_t pblen() const;
+  void set_pblen(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_pblen() const;
+  void _internal_set_pblen(::uint32_t value);
+
+  public:
+  // uint32 mcs = 12;
+  void clear_mcs() ;
+  [[nodiscard]] ::uint32_t mcs() const;
+  void set_mcs(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_mcs() const;
+  void _internal_set_mcs(::uint32_t value);
+
+  public:
+  // uint32 symbol_num = 13;
+  void clear_symbol_num() ;
+  [[nodiscard]] ::uint32_t symbol_num() const;
+  void set_symbol_num(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_symbol_num() const;
+  void _internal_set_symbol_num(::uint32_t value);
+
+  public:
+  // bool bc_flag = 14;
+  void clear_bc_flag() ;
+  [[nodiscard]] bool bc_flag() const;
+  void set_bc_flag(bool value);
+
+  private:
+  bool _internal_bc_flag() const;
+  void _internal_set_bc_flag(bool value);
+
+  public:
+  // bool re_send_flag = 15;
+  void clear_re_send_flag() ;
+  [[nodiscard]] bool re_send_flag() const;
+  void set_re_send_flag(bool value);
+
+  private:
+  bool _internal_re_send_flag() const;
+  void _internal_set_re_send_flag(bool value);
+
+  public:
+  // bool encryp_flag = 16;
+  void clear_encryp_flag() ;
+  [[nodiscard]] bool encryp_flag() const;
+  void set_encryp_flag(bool value);
+
+  private:
+  bool _internal_encryp_flag() const;
+  void _internal_set_encryp_flag(bool value);
+
+  public:
+  // bool fch_crc_ok = 20;
+  void clear_fch_crc_ok() ;
+  [[nodiscard]] bool fch_crc_ok() const;
+  void set_fch_crc_ok(bool value);
+
+  private:
+  bool _internal_fch_crc_ok() const;
+  void _internal_set_fch_crc_ok(bool value);
+
+  public:
+  // uint32 tmi = 17;
+  void clear_tmi() ;
+  [[nodiscard]] ::uint32_t tmi() const;
+  void set_tmi(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_tmi() const;
+  void _internal_set_tmi(::uint32_t value);
+
+  public:
+  // uint32 tmi_ext = 18;
+  void clear_tmi_ext() ;
+  [[nodiscard]] ::uint32_t tmi_ext() const;
+  void set_tmi_ext(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_tmi_ext() const;
+  void _internal_set_tmi_ext(::uint32_t value);
+
+  public:
+  // uint32 pb_size = 19;
+  void clear_pb_size() ;
+  [[nodiscard]] ::uint32_t pb_size() const;
+  void set_pb_size(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_pb_size() const;
+  void _internal_set_pb_size(::uint32_t value);
+
+  public:
+  // bool fch_crc_checked = 21;
+  void clear_fch_crc_checked() ;
+  [[nodiscard]] bool fch_crc_checked() const;
+  void set_fch_crc_checked(bool value);
+
+  private:
+  bool _internal_fch_crc_checked() const;
+  void _internal_set_fch_crc_checked(bool value);
+
+  public:
+  // bool pb_crc_ok = 22;
+  void clear_pb_crc_ok() ;
+  [[nodiscard]] bool pb_crc_ok() const;
+  void set_pb_crc_ok(bool value);
+
+  private:
+  bool _internal_pb_crc_ok() const;
+  void _internal_set_pb_crc_ok(bool value);
+
+  public:
+  // uint32 pb_head = 23;
+  void clear_pb_head() ;
+  [[nodiscard]] ::uint32_t pb_head() const;
+  void set_pb_head(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_pb_head() const;
+  void _internal_set_pb_head(::uint32_t value);
+
+  public:
+  // uint32 beacon_timestamp = 26;
+  void clear_beacon_timestamp() ;
+  [[nodiscard]] ::uint32_t beacon_timestamp() const;
+  void set_beacon_timestamp(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_beacon_timestamp() const;
+  void _internal_set_beacon_timestamp(::uint32_t value);
+
+  public:
+  // uint32 beacon_line = 27;
+  void clear_beacon_line() ;
+  [[nodiscard]] ::uint32_t beacon_line() const;
+  void set_beacon_line(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_beacon_line() const;
+  void _internal_set_beacon_line(::uint32_t value);
+
+  public:
+  // uint32 beacon_rsv = 28;
+  void clear_beacon_rsv() ;
+  [[nodiscard]] ::uint32_t beacon_rsv() const;
+  void set_beacon_rsv(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_beacon_rsv() const;
+  void _internal_set_beacon_rsv(::uint32_t value);
+
+  public:
+  // uint32 beacon_type = 29;
+  void clear_beacon_type() ;
+  [[nodiscard]] ::uint32_t beacon_type() const;
+  void set_beacon_type(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_beacon_type() const;
+  void _internal_set_beacon_type(::uint32_t value);
+
+  public:
+  // uint32 beacon_netsn = 30;
+  void clear_beacon_netsn() ;
+  [[nodiscard]] ::uint32_t beacon_netsn() const;
+  void set_beacon_netsn(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_beacon_netsn() const;
+  void _internal_set_beacon_netsn(::uint32_t value);
+
+  public:
+  // uint64 beacon_cco_mac = 31;
+  void clear_beacon_cco_mac() ;
+  [[nodiscard]] ::uint64_t beacon_cco_mac() const;
+  void set_beacon_cco_mac(::uint64_t value);
+
+  private:
+  ::uint64_t _internal_beacon_cco_mac() const;
+  void _internal_set_beacon_cco_mac(::uint64_t value);
+
+  public:
+  // repeated .bplc.plugin.ipc.SofStationPb sof_stations = 51;
+  [[nodiscard]] int sof_stations_size() const;
+  private:
+  int _internal_sof_stations_size() const;
+
+  public:
+  void clear_sof_stations() ;
+  [[nodiscard]] const ::bplc::plugin::ipc::SofStationPb& sof_stations(int index) const;
+  [[nodiscard]] ::bplc::plugin::ipc::SofStationPb* PROTOBUF_NONNULL mutable_sof_stations(int index);
+  ::bplc::plugin::ipc::SofStationPb* PROTOBUF_NONNULL add_sof_stations();
+  [[nodiscard]] const ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::SofStationPb>&
+  sof_stations() const;
+  [[nodiscard]] ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::SofStationPb>* PROTOBUF_NONNULL
+  mutable_sof_stations();
+
+  private:
+  const ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::SofStationPb>& _internal_sof_stations() const;
+  ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::SofStationPb>* PROTOBUF_NONNULL _internal_mutable_sof_stations();
+
+  public:
+  // uint32 beacon_period_cnt = 32;
+  void clear_beacon_period_cnt() ;
+  [[nodiscard]] ::uint32_t beacon_period_cnt() const;
+  void set_beacon_period_cnt(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_beacon_period_cnt() const;
+  void _internal_set_beacon_period_cnt(::uint32_t value);
+
+  public:
+  // uint32 beacon_rf_channel = 33;
+  void clear_beacon_rf_channel() ;
+  [[nodiscard]] ::uint32_t beacon_rf_channel() const;
+  void set_beacon_rf_channel(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_beacon_rf_channel() const;
+  void _internal_set_beacon_rf_channel(::uint32_t value);
+
+  public:
+  // uint32 beacon_rf_option = 34;
+  void clear_beacon_rf_option() ;
+  [[nodiscard]] ::uint32_t beacon_rf_option() const;
+  void set_beacon_rf_option(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_beacon_rf_option() const;
+  void _internal_set_beacon_rf_option(::uint32_t value);
+
+  public:
+  // uint32 beacon_mech_state = 35;
+  void clear_beacon_mech_state() ;
+  [[nodiscard]] ::uint32_t beacon_mech_state() const;
+  void set_beacon_mech_state(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_beacon_mech_state() const;
+  void _internal_set_beacon_mech_state(::uint32_t value);
+
+  public:
+  // uint32 beacon_discover_en = 36;
+  void clear_beacon_discover_en() ;
+  [[nodiscard]] ::uint32_t beacon_discover_en() const;
+  void set_beacon_discover_en(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_beacon_discover_en() const;
+  void _internal_set_beacon_discover_en(::uint32_t value);
+
+  public:
+  // sint32 beacon_item_num = 37;
+  void clear_beacon_item_num() ;
+  [[nodiscard]] ::int32_t beacon_item_num() const;
+  void set_beacon_item_num(::int32_t value);
+
+  private:
+  ::int32_t _internal_beacon_item_num() const;
+  void _internal_set_beacon_item_num(::int32_t value);
+
+  public:
+  // uint32 sof_data_type = 38;
+  void clear_sof_data_type() ;
+  [[nodiscard]] ::uint32_t sof_data_type() const;
+  void set_sof_data_type(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_sof_data_type() const;
+  void _internal_set_sof_data_type(::uint32_t value);
+
+  public:
+  // uint32 sof_tf_symbol_pos = 39;
+  void clear_sof_tf_symbol_pos() ;
+  [[nodiscard]] ::uint32_t sof_tf_symbol_pos() const;
+  void set_sof_tf_symbol_pos(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_sof_tf_symbol_pos() const;
+  void _internal_set_sof_tf_symbol_pos(::uint32_t value);
+
+  public:
+  // uint32 sof_tf_symbol_num = 40;
+  void clear_sof_tf_symbol_num() ;
+  [[nodiscard]] ::uint32_t sof_tf_symbol_num() const;
+  void set_sof_tf_symbol_num(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_sof_tf_symbol_num() const;
+  void _internal_set_sof_tf_symbol_num(::uint32_t value);
+
+  public:
+  // uint32 sof_fch_sym_num = 41;
+  void clear_sof_fch_sym_num() ;
+  [[nodiscard]] ::uint32_t sof_fch_sym_num() const;
+  void set_sof_fch_sym_num(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_sof_fch_sym_num() const;
+  void _internal_set_sof_fch_sym_num(::uint32_t value);
+
+  public:
+  // uint32 sof_mod_mode = 42;
+  void clear_sof_mod_mode() ;
+  [[nodiscard]] ::uint32_t sof_mod_mode() const;
+  void set_sof_mod_mode(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_sof_mod_mode() const;
+  void _internal_set_sof_mod_mode(::uint32_t value);
+
+  public:
+  // uint32 sof_mod_param = 43;
+  void clear_sof_mod_param() ;
+  [[nodiscard]] ::uint32_t sof_mod_param() const;
+  void set_sof_mod_param(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_sof_mod_param() const;
+  void _internal_set_sof_mod_param(::uint32_t value);
+
+  public:
+  // uint32 sof_band = 44;
+  void clear_sof_band() ;
+  [[nodiscard]] ::uint32_t sof_band() const;
+  void set_sof_band(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_sof_band() const;
+  void _internal_set_sof_band(::uint32_t value);
+
+  public:
+  // uint32 sof_gain = 45;
+  void clear_sof_gain() ;
+  [[nodiscard]] ::uint32_t sof_gain() const;
+  void set_sof_gain(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_sof_gain() const;
+  void _internal_set_sof_gain(::uint32_t value);
+
+  public:
+  // uint32 sof_load_table_id = 46;
+  void clear_sof_load_table_id() ;
+  [[nodiscard]] ::uint32_t sof_load_table_id() const;
+  void set_sof_load_table_id(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_sof_load_table_id() const;
+  void _internal_set_sof_load_table_id(::uint32_t value);
+
+  public:
+  // uint32 beacon_fch_sym = 47;
+  void clear_beacon_fch_sym() ;
+  [[nodiscard]] ::uint32_t beacon_fch_sym() const;
+  void set_beacon_fch_sym(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_beacon_fch_sym() const;
+  void _internal_set_beacon_fch_sym(::uint32_t value);
+
+  public:
+  // uint32 ack_bru_snr_flag = 48;
+  void clear_ack_bru_snr_flag() ;
+  [[nodiscard]] ::uint32_t ack_bru_snr_flag() const;
+  void set_ack_bru_snr_flag(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_ack_bru_snr_flag() const;
+  void _internal_set_ack_bru_snr_flag(::uint32_t value);
+
+  public:
+  // uint32 ack_sat_id_flag = 49;
+  void clear_ack_sat_id_flag() ;
+  [[nodiscard]] ::uint32_t ack_sat_id_flag() const;
+  void set_ack_sat_id_flag(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_ack_sat_id_flag() const;
+  void _internal_set_ack_sat_id_flag(::uint32_t value);
+
+  public:
+  // uint32 ack_remain_sta_num = 50;
+  void clear_ack_remain_sta_num() ;
+  [[nodiscard]] ::uint32_t ack_remain_sta_num() const;
+  void set_ack_remain_sta_num(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_ack_remain_sta_num() const;
+  void _internal_set_ack_remain_sta_num(::uint32_t value);
+
+  public:
+  // uint32 coord_duration = 52;
+  void clear_coord_duration() ;
+  [[nodiscard]] ::uint32_t coord_duration() const;
+  void set_coord_duration(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_coord_duration() const;
+  void _internal_set_coord_duration(::uint32_t value);
+
+  public:
+  // uint32 coord_shift = 53;
+  void clear_coord_shift() ;
+  [[nodiscard]] ::uint32_t coord_shift() const;
+  void set_coord_shift(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_coord_shift() const;
+  void _internal_set_coord_shift(::uint32_t value);
+
+  public:
+  // uint32 coord_neighbour_nid = 54;
+  void clear_coord_neighbour_nid() ;
+  [[nodiscard]] ::uint32_t coord_neighbour_nid() const;
+  void set_coord_neighbour_nid(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_coord_neighbour_nid() const;
+  void _internal_set_coord_neighbour_nid(::uint32_t value);
+
+  public:
+  // uint32 coord_rf_channel = 55;
+  void clear_coord_rf_channel() ;
+  [[nodiscard]] ::uint32_t coord_rf_channel() const;
+  void set_coord_rf_channel(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_coord_rf_channel() const;
+  void _internal_set_coord_rf_channel(::uint32_t value);
+
+  public:
+  // uint32 coord_rsv0 = 56;
+  void clear_coord_rsv0() ;
+  [[nodiscard]] ::uint32_t coord_rsv0() const;
+  void set_coord_rsv0(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_coord_rsv0() const;
+  void _internal_set_coord_rsv0(::uint32_t value);
+
+  public:
+  // uint32 coord_rsv1 = 57;
+  void clear_coord_rsv1() ;
+  [[nodiscard]] ::uint32_t coord_rsv1() const;
+  void set_coord_rsv1(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_coord_rsv1() const;
+  void _internal_set_coord_rsv1(::uint32_t value);
+
+  public:
+  // uint32 coord_rsv2 = 58;
+  void clear_coord_rsv2() ;
+  [[nodiscard]] ::uint32_t coord_rsv2() const;
+  void set_coord_rsv2(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_coord_rsv2() const;
+  void _internal_set_coord_rsv2(::uint32_t value);
+
+  public:
+  // uint32 coord_rsv3 = 59;
+  void clear_coord_rsv3() ;
+  [[nodiscard]] ::uint32_t coord_rsv3() const;
+  void set_coord_rsv3(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_coord_rsv3() const;
+  void _internal_set_coord_rsv3(::uint32_t value);
+
+  public:
+  // uint32 coord_band_end_flag = 60;
+  void clear_coord_band_end_flag() ;
+  [[nodiscard]] ::uint32_t coord_band_end_flag() const;
+  void set_coord_band_end_flag(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_coord_band_end_flag() const;
+  void _internal_set_coord_band_end_flag(::uint32_t value);
+
+  public:
+  // uint32 coord_band_end_offset = 61;
+  void clear_coord_band_end_offset() ;
+  [[nodiscard]] ::uint32_t coord_band_end_offset() const;
+  void set_coord_band_end_offset(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_coord_band_end_offset() const;
+  void _internal_set_coord_band_end_offset(::uint32_t value);
+
+  public:
+  // uint32 coord_band_start_offset = 62;
+  void clear_coord_band_start_offset() ;
+  [[nodiscard]] ::uint32_t coord_band_start_offset() const;
+  void set_coord_band_start_offset(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_coord_band_start_offset() const;
+  void _internal_set_coord_band_start_offset(::uint32_t value);
+
+  public:
+  // uint32 ack_ext_type = 63;
+  void clear_ack_ext_type() ;
+  [[nodiscard]] ::uint32_t ack_ext_type() const;
+  void set_ack_ext_type(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_ack_ext_type() const;
+  void _internal_set_ack_ext_type(::uint32_t value);
+
+  public:
+  // uint32 ack_rx_res = 64;
+  void clear_ack_rx_res() ;
+  [[nodiscard]] ::uint32_t ack_rx_res() const;
+  void set_ack_rx_res(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_ack_rx_res() const;
+  void _internal_set_ack_rx_res(::uint32_t value);
+
+  public:
+  // uint32 ack_rx_status = 65;
+  void clear_ack_rx_status() ;
+  [[nodiscard]] ::uint32_t ack_rx_status() const;
+  void set_ack_rx_status(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_ack_rx_status() const;
+  void _internal_set_ack_rx_status(::uint32_t value);
+
+  public:
+  // uint32 ack_rx_pb_num = 66;
+  void clear_ack_rx_pb_num() ;
+  [[nodiscard]] ::uint32_t ack_rx_pb_num() const;
+  void set_ack_rx_pb_num(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_ack_rx_pb_num() const;
+  void _internal_set_ack_rx_pb_num(::uint32_t value);
+
+  public:
+  // uint32 ack_rsv0 = 67;
+  void clear_ack_rsv0() ;
+  [[nodiscard]] ::uint32_t ack_rsv0() const;
+  void set_ack_rsv0(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_ack_rsv0() const;
+  void _internal_set_ack_rsv0(::uint32_t value);
+
+  public:
+  // uint32 ack_channel_quality = 68;
+  void clear_ack_channel_quality() ;
+  [[nodiscard]] ::uint32_t ack_channel_quality() const;
+  void set_ack_channel_quality(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_ack_channel_quality() const;
+  void _internal_set_ack_channel_quality(::uint32_t value);
+
+  public:
+  // uint32 ack_sta_load = 69;
+  void clear_ack_sta_load() ;
+  [[nodiscard]] ::uint32_t ack_sta_load() const;
+  void set_ack_sta_load(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_ack_sta_load() const;
+  void _internal_set_ack_sta_load(::uint32_t value);
+
+  public:
+  // uint32 ack_rsv1 = 70;
+  void clear_ack_rsv1() ;
+  [[nodiscard]] ::uint32_t ack_rsv1() const;
+  void set_ack_rsv1(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_ack_rsv1() const;
+  void _internal_set_ack_rsv1(::uint32_t value);
+
+  public:
+  // uint64 ack_dst_addr = 71;
+  void clear_ack_dst_addr() ;
+  [[nodiscard]] ::uint64_t ack_dst_addr() const;
+  void set_ack_dst_addr(::uint64_t value);
+
+  private:
+  ::uint64_t _internal_ack_dst_addr() const;
+  void _internal_set_ack_dst_addr(::uint64_t value);
+
+  public:
+  // uint32 ack_search_tei = 72;
+  void clear_ack_search_tei() ;
+  [[nodiscard]] ::uint32_t ack_search_tei() const;
+  void set_ack_search_tei(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_ack_search_tei() const;
+  void _internal_set_ack_search_tei(::uint32_t value);
+
+  public:
+  // uint32 ack_sync_timestamp = 73;
+  void clear_ack_sync_timestamp() ;
+  [[nodiscard]] ::uint32_t ack_sync_timestamp() const;
+  void set_ack_sync_timestamp(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_ack_sync_timestamp() const;
+  void _internal_set_ack_sync_timestamp(::uint32_t value);
+
+  public:
+  // uint32 ack_sync_tei = 74;
+  void clear_ack_sync_tei() ;
+  [[nodiscard]] ::uint32_t ack_sync_tei() const;
+  void set_ack_sync_tei(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_ack_sync_tei() const;
+  void _internal_set_ack_sync_tei(::uint32_t value);
+
+  public:
+  // @@protoc_insertion_point(class_scope:bplc.plugin.ipc.MpduInfo)
+ private:
+  class _Internal;
+  using ParseTableT_ =
+      ::google::protobuf::internal::TcParseTable<5, 74,
+                          1, 0,
+                          11>;
+  static constexpr ParseTableT_ InternalGenerateParseTable_(
+      const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL class_data);
+  friend class ::google::protobuf::internal::TcParser;
+  #ifndef PROTOBUF_MESSAGE_GLOBALS
+  static const ParseTableT_ _table_;
+  #endif
+
+  friend class ::google::protobuf::MessageLite;
+  friend class ::google::protobuf::Arena;
+  friend ::google::protobuf::internal::PrivateAccess;
+  template <typename T>
+  friend class ::google::protobuf::Arena::InternalHelper;
+  using InternalArenaConstructable_ = void;
+  using DestructorSkippable_ = void;
+  struct Impl_ {
+    inline explicit constexpr Impl_(::google::protobuf::internal::InternalVisibility visibility,
+                                    ::google::protobuf::internal::ConstantInitialized) noexcept;
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Impl_& from,
+        const MpduInfo& from_msg);
+    ::google::protobuf::internal::HasBits<3> _has_bits_;
+    ::google::protobuf::internal::CachedSize _cached_size_;
+    ::google::protobuf::RepeatedField<bool> pb_crc_oks_;
+    ::google::protobuf::internal::ArenaStringPtr pb_heads_;
+    ::uint32_t frame_type_;
+    ::uint32_t net_type_;
+    ::uint32_t net_id_;
+    ::uint32_t version_;
+    ::uint32_t src_tei_;
+    ::uint32_t dst_tei_;
+    ::uint32_t link_id_;
+    ::uint32_t frame_len_;
+    ::uint32_t pb_num_;
+    ::uint32_t pb_num_field_;
+    ::uint32_t pblen_;
+    ::uint32_t mcs_;
+    ::uint32_t symbol_num_;
+    bool bc_flag_;
+    bool re_send_flag_;
+    bool encryp_flag_;
+    bool fch_crc_ok_;
+    ::uint32_t tmi_;
+    ::uint32_t tmi_ext_;
+    ::uint32_t pb_size_;
+    bool fch_crc_checked_;
+    bool pb_crc_ok_;
+    ::uint32_t pb_head_;
+    ::uint32_t beacon_timestamp_;
+    ::uint32_t beacon_line_;
+    ::uint32_t beacon_rsv_;
+    ::uint32_t beacon_type_;
+    ::uint32_t beacon_netsn_;
+    ::uint64_t beacon_cco_mac_;
+    ::google::protobuf::RepeatedPtrField< ::bplc::plugin::ipc::SofStationPb > sof_stations_;
+    ::uint32_t beacon_period_cnt_;
+    ::uint32_t beacon_rf_channel_;
+    ::uint32_t beacon_rf_option_;
+    ::uint32_t beacon_mech_state_;
+    ::uint32_t beacon_discover_en_;
+    ::int32_t beacon_item_num_;
+    ::uint32_t sof_data_type_;
+    ::uint32_t sof_tf_symbol_pos_;
+    ::uint32_t sof_tf_symbol_num_;
+    ::uint32_t sof_fch_sym_num_;
+    ::uint32_t sof_mod_mode_;
+    ::uint32_t sof_mod_param_;
+    ::uint32_t sof_band_;
+    ::uint32_t sof_gain_;
+    ::uint32_t sof_load_table_id_;
+    ::uint32_t beacon_fch_sym_;
+    ::uint32_t ack_bru_snr_flag_;
+    ::uint32_t ack_sat_id_flag_;
+    ::uint32_t ack_remain_sta_num_;
+    ::uint32_t coord_duration_;
+    ::uint32_t coord_shift_;
+    ::uint32_t coord_neighbour_nid_;
+    ::uint32_t coord_rf_channel_;
+    ::uint32_t coord_rsv0_;
+    ::uint32_t coord_rsv1_;
+    ::uint32_t coord_rsv2_;
+    ::uint32_t coord_rsv3_;
+    ::uint32_t coord_band_end_flag_;
+    ::uint32_t coord_band_end_offset_;
+    ::uint32_t coord_band_start_offset_;
+    ::uint32_t ack_ext_type_;
+    ::uint32_t ack_rx_res_;
+    ::uint32_t ack_rx_status_;
+    ::uint32_t ack_rx_pb_num_;
+    ::uint32_t ack_rsv0_;
+    ::uint32_t ack_channel_quality_;
+    ::uint32_t ack_sta_load_;
+    ::uint32_t ack_rsv1_;
+    ::uint64_t ack_dst_addr_;
+    ::uint32_t ack_search_tei_;
+    ::uint32_t ack_sync_timestamp_;
+    ::uint32_t ack_sync_tei_;
+    PROTOBUF_TSAN_DECLARE_MEMBER
+  };
+  union { Impl_ _impl_; };
+  friend struct ::TableStruct_plugin_5fwire_2eproto;
+};
+// -------------------------------------------------------------------
+
+class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED GraphicsEventMsg final : public ::google::protobuf::Message
+/* @@protoc_insertion_point(class_definition:bplc.plugin.ipc.GraphicsEventMsg) */ {
+  using Super_ = ::google::protobuf::Message;
+
+ public:
+  inline GraphicsEventMsg() : GraphicsEventMsg(nullptr) {}
+  ~GraphicsEventMsg() PROTOBUF_FINAL;
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+  void operator delete(GraphicsEventMsg* PROTOBUF_NONNULL msg, ::std::destroying_delete_t) {
+    SharedDtor(*msg);
+    ::google::protobuf::internal::SizedDelete(msg, sizeof(GraphicsEventMsg));
+  }
+#endif
+
+  template <typename = void>
+  explicit constexpr GraphicsEventMsg(::google::protobuf::internal::ConstantInitialized,
+                           const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+                               class_data);
+
+  inline GraphicsEventMsg(const GraphicsEventMsg& from) : GraphicsEventMsg(nullptr, from) {}
+  inline GraphicsEventMsg(GraphicsEventMsg&& from) noexcept : GraphicsEventMsg(nullptr, ::std::move(from)) {}
+  inline GraphicsEventMsg& operator=(const GraphicsEventMsg& from) {
+    CopyFrom(from);
+    return *this;
+  }
+  inline GraphicsEventMsg& operator=(GraphicsEventMsg&& from) noexcept {
+    if (this == &from) return *this;
+    if (::google::protobuf::internal::CanMoveWithInternalSwap(GetArena(), from.GetArena())) {
+      InternalSwap(&from);
+    } else {
+      CopyFrom(from);
+    }
+    return *this;
+  }
+
+  [[nodiscard]] inline const ::google::protobuf::UnknownFieldSet& unknown_fields() const
+      ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance);
+  }
+  [[nodiscard]] inline ::google::protobuf::UnknownFieldSet* PROTOBUF_NONNULL
+  mutable_unknown_fields() ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.mutable_unknown_fields<::google::protobuf::UnknownFieldSet>();
+  }
+
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL descriptor() {
+    return GetDescriptor();
+  }
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL
+  GetDescriptor() {
+    return default_instance().GetMetadata().descriptor;
+  }
+  [[nodiscard]] static const ::google::protobuf::Reflection* PROTOBUF_NONNULL GetReflection() {
+    return default_instance().GetMetadata().reflection;
+  }
+  [[nodiscard]] static const GraphicsEventMsg& default_instance() {
+    return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<GraphicsEventMsg>(&GraphicsEventMsg_globals_);
+  }
+  static constexpr int kIndexInFileMessages = 30;
+  friend void swap(GraphicsEventMsg& a, GraphicsEventMsg& b) { a.Swap(&b); }
+  inline void Swap(GraphicsEventMsg* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    if (::google::protobuf::internal::CanUseInternalSwap(GetArena(), other->GetArena())) {
+      InternalSwap(other);
+    } else {
+      ::google::protobuf::internal::GenericSwap(this, other);
+    }
+  }
+  void UnsafeArenaSwap(GraphicsEventMsg* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    ABSL_DCHECK(GetArena() == other->GetArena());
+    InternalSwap(other);
+  }
+
+  // implements Message ----------------------------------------------
+
+  [[nodiscard]] GraphicsEventMsg* PROTOBUF_NONNULL
+  New(::google::protobuf::Arena* PROTOBUF_NULLABLE arena = nullptr) const {
+    return Super_::DefaultConstruct<GraphicsEventMsg>(arena);
+  }
+  using Super_::CopyFrom;
+  void CopyFrom(const GraphicsEventMsg& from);
+  using Super_::MergeFrom;
+  void MergeFrom(const GraphicsEventMsg& from) { GraphicsEventMsg::MergeImpl(*this, from); }
+
+  private:
+  static void MergeImpl(::google::protobuf::MessageLite& to_msg,
+                        const ::google::protobuf::MessageLite& from_msg);
+
+  public:
+  [[nodiscard]] bool IsInitialized() const {
+    return true;
+  }
+  ABSL_ATTRIBUTE_REINITIALIZES void Clear() PROTOBUF_FINAL;
+  #if defined(PROTOBUF_CUSTOM_VTABLE)
+  private:
+  [[nodiscard]] static ::size_t ByteSizeLong(const ::google::protobuf::MessageLite& msg);
+  [[nodiscard]] static ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      const ::google::protobuf::MessageLite& msg, ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream);
+
+  public:
+  [[nodiscard]] ::size_t ByteSizeLong() const { return ByteSizeLong(*this); }
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+    return _InternalSerialize(*this, target, stream);
+  }
+  #else   // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] ::size_t ByteSizeLong() const final;
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const final;
+  #endif  // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] int GetCachedSize() const {
+    return _impl_._cached_size_.Get();
+  }
+
+  private:
+  void SharedCtor(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static void SharedDtor(MessageLite& self);
+  void InternalSwap(GraphicsEventMsg* PROTOBUF_NONNULL other);
+ private:
+  static ::absl::string_view FullMessageName() { return "bplc.plugin.ipc.GraphicsEventMsg"; }
+
+  explicit GraphicsEventMsg(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  GraphicsEventMsg(::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const GraphicsEventMsg& from);
+  GraphicsEventMsg(
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, GraphicsEventMsg&& from) noexcept
+      : GraphicsEventMsg(arena) {
+    *this = ::std::move(from);
+  }
+  const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL GetClassData() const PROTOBUF_FINAL;
+  static void* PROTOBUF_NONNULL PlacementNew_(
+      const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static constexpr auto InternalNewImpl_();
+
+ public:
+  static constexpr auto InternalGenerateClassData_(
+      const MessageLite& prototype,
+      const ::google::protobuf::internal::TcParseTableBase* PROTOBUF_NULLABLE tc_table = nullptr);
+
+  [[nodiscard]] ::google::protobuf::Metadata GetMetadata() const;
+  // nested types ----------------------------------------------------
+
+  // accessors -------------------------------------------------------
+  enum : int {
+    kEventFieldNumber = 2,
+    kSeqFieldNumber = 1,
+  };
+  // .bplc.plugin.ipc.GraphicsEvent event = 2;
+  [[nodiscard]] bool has_event() const;
+  void clear_event() ;
+  [[nodiscard]] const ::bplc::plugin::ipc::GraphicsEvent& event() const;
+  [[nodiscard]] ::bplc::plugin::ipc::GraphicsEvent* PROTOBUF_NULLABLE release_event();
+  ::bplc::plugin::ipc::GraphicsEvent* PROTOBUF_NONNULL mutable_event();
+  void set_allocated_event(::bplc::plugin::ipc::GraphicsEvent* PROTOBUF_NULLABLE value);
+  void unsafe_arena_set_allocated_event(::bplc::plugin::ipc::GraphicsEvent* PROTOBUF_NULLABLE value);
+  ::bplc::plugin::ipc::GraphicsEvent* PROTOBUF_NULLABLE unsafe_arena_release_event();
+
+  private:
+  const ::bplc::plugin::ipc::GraphicsEvent& _internal_event() const;
+  ::bplc::plugin::ipc::GraphicsEvent* PROTOBUF_NONNULL _internal_mutable_event();
+
+  public:
+  // uint64 seq = 1;
+  void clear_seq() ;
+  [[nodiscard]] ::uint64_t seq() const;
+  void set_seq(::uint64_t value);
+
+  private:
+  ::uint64_t _internal_seq() const;
+  void _internal_set_seq(::uint64_t value);
+
+  public:
+  // @@protoc_insertion_point(class_scope:bplc.plugin.ipc.GraphicsEventMsg)
+ private:
+  class _Internal;
+  using ParseTableT_ =
+      ::google::protobuf::internal::TcParseTable<1, 2,
+                          1, 0,
+                          2>;
+  static constexpr ParseTableT_ InternalGenerateParseTable_(
+      const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL class_data);
+  friend class ::google::protobuf::internal::TcParser;
+  #ifndef PROTOBUF_MESSAGE_GLOBALS
+  static const ParseTableT_ _table_;
+  #endif
+
+  friend class ::google::protobuf::MessageLite;
+  friend class ::google::protobuf::Arena;
+  friend ::google::protobuf::internal::PrivateAccess;
+  template <typename T>
+  friend class ::google::protobuf::Arena::InternalHelper;
+  using InternalArenaConstructable_ = void;
+  using DestructorSkippable_ = void;
+  struct Impl_ {
+    inline explicit constexpr Impl_(::google::protobuf::internal::InternalVisibility visibility,
+                                    ::google::protobuf::internal::ConstantInitialized) noexcept;
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Impl_& from,
+        const GraphicsEventMsg& from_msg);
+    ::google::protobuf::internal::HasBits<1> _has_bits_;
+    ::google::protobuf::internal::CachedSize _cached_size_;
+    ::bplc::plugin::ipc::GraphicsEvent* PROTOBUF_NULLABLE event_;
+    ::uint64_t seq_;
+    PROTOBUF_TSAN_DECLARE_MEMBER
+  };
+  union { Impl_ _impl_; };
+  friend struct ::TableStruct_plugin_5fwire_2eproto;
+};
+// -------------------------------------------------------------------
+
 class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED MsduInfo final : public ::google::protobuf::Message
 /* @@protoc_insertion_point(class_definition:bplc.plugin.ipc.MsduInfo) */ {
   using Super_ = ::google::protobuf::Message;
@@ -2215,11 +8574,13 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED MsduInfo final : public ::google::p
 
   // accessors -------------------------------------------------------
   enum : int {
+    kTreeFieldNumber = 23,
     kTeiMacPairsFieldNumber = 24,
     kOrigSrcsFieldNumber = 25,
     kOrigDstsFieldNumber = 26,
     kTopoExtraEventsFieldNumber = 28,
     kSummaryFieldNumber = 22,
+    kMsduBodyFieldNumber = 29,
     kTopoEventFieldNumber = 27,
     kMsduSeqFieldNumber = 3,
     kMsduSrcTeiFieldNumber = 4,
@@ -2243,6 +8604,26 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED MsduInfo final : public ::google::p
     kTotalLenFieldNumber = 19,
     kCascadeBreakLenFieldNumber = 21,
   };
+  // repeated .bplc.plugin.ipc.FieldNode tree = 23;
+  [[nodiscard]] int tree_size() const;
+  private:
+  int _internal_tree_size() const;
+
+  public:
+  void clear_tree() ;
+  [[nodiscard]] const ::bplc::plugin::ipc::FieldNode& tree(int index) const;
+  [[nodiscard]] ::bplc::plugin::ipc::FieldNode* PROTOBUF_NONNULL mutable_tree(int index);
+  ::bplc::plugin::ipc::FieldNode* PROTOBUF_NONNULL add_tree();
+  [[nodiscard]] const ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::FieldNode>&
+  tree() const;
+  [[nodiscard]] ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::FieldNode>* PROTOBUF_NONNULL
+  mutable_tree();
+
+  private:
+  const ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::FieldNode>& _internal_tree() const;
+  ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::FieldNode>* PROTOBUF_NONNULL _internal_mutable_tree();
+
+  public:
   // repeated .bplc.plugin.ipc.TeiMacPair tei_mac_pairs = 24;
   [[nodiscard]] int tei_mac_pairs_size() const;
   private:
@@ -2336,6 +8717,21 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED MsduInfo final : public ::google::p
   const ::std::string& _internal_summary() const;
   PROTOBUF_ALWAYS_INLINE void _internal_set_summary(const ::std::string& value);
   ::std::string* PROTOBUF_NONNULL _internal_mutable_summary();
+
+  public:
+  // bytes msdu_body = 29;
+  void clear_msdu_body() ;
+  [[nodiscard]] const ::std::string& msdu_body() const;
+  template <typename Arg_ = const ::std::string&, typename... Args_>
+  void set_msdu_body(Arg_&& arg, Args_... args);
+  ::std::string* PROTOBUF_NONNULL mutable_msdu_body();
+  [[nodiscard]] ::std::string* PROTOBUF_NULLABLE release_msdu_body();
+  void set_allocated_msdu_body(::std::string* PROTOBUF_NULLABLE value);
+
+  private:
+  const ::std::string& _internal_msdu_body() const;
+  PROTOBUF_ALWAYS_INLINE void _internal_set_msdu_body(const ::std::string& value);
+  ::std::string* PROTOBUF_NONNULL _internal_mutable_msdu_body();
 
   public:
   // .bplc.plugin.ipc.TopoEvent topo_event = 27;
@@ -2567,8 +8963,8 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED MsduInfo final : public ::google::p
  private:
   class _Internal;
   using ParseTableT_ =
-      ::google::protobuf::internal::TcParseTable<5, 27,
-                          5, 64,
+      ::google::protobuf::internal::TcParseTable<5, 29,
+                          6, 64,
                           2>;
   static constexpr ParseTableT_ InternalGenerateParseTable_(
       const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL class_data);
@@ -2596,11 +8992,13 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED MsduInfo final : public ::google::p
         const MsduInfo& from_msg);
     ::google::protobuf::internal::HasBits<1> _has_bits_;
     ::google::protobuf::internal::CachedSize _cached_size_;
+    ::google::protobuf::RepeatedPtrField< ::bplc::plugin::ipc::FieldNode > tree_;
     ::google::protobuf::RepeatedPtrField< ::bplc::plugin::ipc::TeiMacPair > tei_mac_pairs_;
     ::google::protobuf::RepeatedPtrField< ::bplc::plugin::ipc::TeiMacPair > orig_srcs_;
     ::google::protobuf::RepeatedPtrField< ::bplc::plugin::ipc::TeiMacPair > orig_dsts_;
     ::google::protobuf::RepeatedPtrField< ::bplc::plugin::ipc::TopoEvent > topo_extra_events_;
     ::google::protobuf::internal::ArenaStringPtr summary_;
+    ::google::protobuf::internal::ArenaStringPtr msdu_body_;
     ::bplc::plugin::ipc::TopoEvent* PROTOBUF_NULLABLE topo_event_;
     ::uint32_t msdu_seq_;
     ::int32_t msdu_src_tei_;
@@ -2623,6 +9021,1050 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED MsduInfo final : public ::google::p
     ::uint32_t trans_direction_flag_;
     ::int32_t total_len_;
     ::int32_t cascade_break_len_;
+    PROTOBUF_TSAN_DECLARE_MEMBER
+  };
+  union { Impl_ _impl_; };
+  friend struct ::TableStruct_plugin_5fwire_2eproto;
+};
+// -------------------------------------------------------------------
+
+class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED BplcFrame final : public ::google::protobuf::Message
+/* @@protoc_insertion_point(class_definition:bplc.plugin.ipc.BplcFrame) */ {
+  using Super_ = ::google::protobuf::Message;
+
+ public:
+  inline BplcFrame() : BplcFrame(nullptr) {}
+  ~BplcFrame() PROTOBUF_FINAL;
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+  void operator delete(BplcFrame* PROTOBUF_NONNULL msg, ::std::destroying_delete_t) {
+    SharedDtor(*msg);
+    ::google::protobuf::internal::SizedDelete(msg, sizeof(BplcFrame));
+  }
+#endif
+
+  template <typename = void>
+  explicit constexpr BplcFrame(::google::protobuf::internal::ConstantInitialized,
+                           const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+                               class_data);
+
+  inline BplcFrame(const BplcFrame& from) : BplcFrame(nullptr, from) {}
+  inline BplcFrame(BplcFrame&& from) noexcept : BplcFrame(nullptr, ::std::move(from)) {}
+  inline BplcFrame& operator=(const BplcFrame& from) {
+    CopyFrom(from);
+    return *this;
+  }
+  inline BplcFrame& operator=(BplcFrame&& from) noexcept {
+    if (this == &from) return *this;
+    if (::google::protobuf::internal::CanMoveWithInternalSwap(GetArena(), from.GetArena())) {
+      InternalSwap(&from);
+    } else {
+      CopyFrom(from);
+    }
+    return *this;
+  }
+
+  [[nodiscard]] inline const ::google::protobuf::UnknownFieldSet& unknown_fields() const
+      ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance);
+  }
+  [[nodiscard]] inline ::google::protobuf::UnknownFieldSet* PROTOBUF_NONNULL
+  mutable_unknown_fields() ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.mutable_unknown_fields<::google::protobuf::UnknownFieldSet>();
+  }
+
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL descriptor() {
+    return GetDescriptor();
+  }
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL
+  GetDescriptor() {
+    return default_instance().GetMetadata().descriptor;
+  }
+  [[nodiscard]] static const ::google::protobuf::Reflection* PROTOBUF_NONNULL GetReflection() {
+    return default_instance().GetMetadata().reflection;
+  }
+  [[nodiscard]] static const BplcFrame& default_instance() {
+    return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<BplcFrame>(&BplcFrame_globals_);
+  }
+  static constexpr int kIndexInFileMessages = 14;
+  friend void swap(BplcFrame& a, BplcFrame& b) { a.Swap(&b); }
+  inline void Swap(BplcFrame* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    if (::google::protobuf::internal::CanUseInternalSwap(GetArena(), other->GetArena())) {
+      InternalSwap(other);
+    } else {
+      ::google::protobuf::internal::GenericSwap(this, other);
+    }
+  }
+  void UnsafeArenaSwap(BplcFrame* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    ABSL_DCHECK(GetArena() == other->GetArena());
+    InternalSwap(other);
+  }
+
+  // implements Message ----------------------------------------------
+
+  [[nodiscard]] BplcFrame* PROTOBUF_NONNULL
+  New(::google::protobuf::Arena* PROTOBUF_NULLABLE arena = nullptr) const {
+    return Super_::DefaultConstruct<BplcFrame>(arena);
+  }
+  using Super_::CopyFrom;
+  void CopyFrom(const BplcFrame& from);
+  using Super_::MergeFrom;
+  void MergeFrom(const BplcFrame& from) { BplcFrame::MergeImpl(*this, from); }
+
+  private:
+  static void MergeImpl(::google::protobuf::MessageLite& to_msg,
+                        const ::google::protobuf::MessageLite& from_msg);
+
+  public:
+  [[nodiscard]] bool IsInitialized() const {
+    return true;
+  }
+  ABSL_ATTRIBUTE_REINITIALIZES void Clear() PROTOBUF_FINAL;
+  #if defined(PROTOBUF_CUSTOM_VTABLE)
+  private:
+  [[nodiscard]] static ::size_t ByteSizeLong(const ::google::protobuf::MessageLite& msg);
+  [[nodiscard]] static ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      const ::google::protobuf::MessageLite& msg, ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream);
+
+  public:
+  [[nodiscard]] ::size_t ByteSizeLong() const { return ByteSizeLong(*this); }
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+    return _InternalSerialize(*this, target, stream);
+  }
+  #else   // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] ::size_t ByteSizeLong() const final;
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const final;
+  #endif  // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] int GetCachedSize() const {
+    return _impl_._cached_size_.Get();
+  }
+
+  private:
+  void SharedCtor(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static void SharedDtor(MessageLite& self);
+  void InternalSwap(BplcFrame* PROTOBUF_NONNULL other);
+ private:
+  static ::absl::string_view FullMessageName() { return "bplc.plugin.ipc.BplcFrame"; }
+
+  explicit BplcFrame(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  BplcFrame(::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const BplcFrame& from);
+  BplcFrame(
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, BplcFrame&& from) noexcept
+      : BplcFrame(arena) {
+    *this = ::std::move(from);
+  }
+  const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL GetClassData() const PROTOBUF_FINAL;
+  static void* PROTOBUF_NONNULL PlacementNew_(
+      const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static constexpr auto InternalNewImpl_();
+
+ public:
+  static constexpr auto InternalGenerateClassData_(
+      const MessageLite& prototype,
+      const ::google::protobuf::internal::TcParseTableBase* PROTOBUF_NULLABLE tc_table = nullptr);
+
+  [[nodiscard]] ::google::protobuf::Metadata GetMetadata() const;
+  // nested types ----------------------------------------------------
+
+  // accessors -------------------------------------------------------
+  enum : int {
+    kDataFieldNumber = 2,
+    kErrorReasonFieldNumber = 3,
+    kRawWireFieldNumber = 5,
+    kMsduSummaryFieldNumber = 11,
+    kMetaFieldNumber = 1,
+    kTopoEventFieldNumber = 8,
+    kMpduFieldNumber = 10,
+    kArrivalUsFieldNumber = 4,
+    kDecodedIndexFieldNumber = 6,
+    kDecodedEpochMsFieldNumber = 7,
+    kAcceptedFieldNumber = 9,
+    kMsduPresentFieldNumber = 12,
+  };
+  // bytes data = 2;
+  void clear_data() ;
+  [[nodiscard]] const ::std::string& data() const;
+  template <typename Arg_ = const ::std::string&, typename... Args_>
+  void set_data(Arg_&& arg, Args_... args);
+  ::std::string* PROTOBUF_NONNULL mutable_data();
+  [[nodiscard]] ::std::string* PROTOBUF_NULLABLE release_data();
+  void set_allocated_data(::std::string* PROTOBUF_NULLABLE value);
+
+  private:
+  const ::std::string& _internal_data() const;
+  PROTOBUF_ALWAYS_INLINE void _internal_set_data(const ::std::string& value);
+  ::std::string* PROTOBUF_NONNULL _internal_mutable_data();
+
+  public:
+  // string error_reason = 3;
+  void clear_error_reason() ;
+  [[nodiscard]] const ::std::string& error_reason() const;
+  template <typename Arg_ = const ::std::string&, typename... Args_>
+  void set_error_reason(Arg_&& arg, Args_... args);
+  ::std::string* PROTOBUF_NONNULL mutable_error_reason();
+  [[nodiscard]] ::std::string* PROTOBUF_NULLABLE release_error_reason();
+  void set_allocated_error_reason(::std::string* PROTOBUF_NULLABLE value);
+
+  private:
+  const ::std::string& _internal_error_reason() const;
+  PROTOBUF_ALWAYS_INLINE void _internal_set_error_reason(const ::std::string& value);
+  ::std::string* PROTOBUF_NONNULL _internal_mutable_error_reason();
+
+  public:
+  // bytes raw_wire = 5;
+  void clear_raw_wire() ;
+  [[nodiscard]] const ::std::string& raw_wire() const;
+  template <typename Arg_ = const ::std::string&, typename... Args_>
+  void set_raw_wire(Arg_&& arg, Args_... args);
+  ::std::string* PROTOBUF_NONNULL mutable_raw_wire();
+  [[nodiscard]] ::std::string* PROTOBUF_NULLABLE release_raw_wire();
+  void set_allocated_raw_wire(::std::string* PROTOBUF_NULLABLE value);
+
+  private:
+  const ::std::string& _internal_raw_wire() const;
+  PROTOBUF_ALWAYS_INLINE void _internal_set_raw_wire(const ::std::string& value);
+  ::std::string* PROTOBUF_NONNULL _internal_mutable_raw_wire();
+
+  public:
+  // string msdu_summary = 11;
+  void clear_msdu_summary() ;
+  [[nodiscard]] const ::std::string& msdu_summary() const;
+  template <typename Arg_ = const ::std::string&, typename... Args_>
+  void set_msdu_summary(Arg_&& arg, Args_... args);
+  ::std::string* PROTOBUF_NONNULL mutable_msdu_summary();
+  [[nodiscard]] ::std::string* PROTOBUF_NULLABLE release_msdu_summary();
+  void set_allocated_msdu_summary(::std::string* PROTOBUF_NULLABLE value);
+
+  private:
+  const ::std::string& _internal_msdu_summary() const;
+  PROTOBUF_ALWAYS_INLINE void _internal_set_msdu_summary(const ::std::string& value);
+  ::std::string* PROTOBUF_NONNULL _internal_mutable_msdu_summary();
+
+  public:
+  // .bplc.plugin.ipc.PhysicalMeta meta = 1;
+  [[nodiscard]] bool has_meta() const;
+  void clear_meta() ;
+  [[nodiscard]] const ::bplc::plugin::ipc::PhysicalMeta& meta() const;
+  [[nodiscard]] ::bplc::plugin::ipc::PhysicalMeta* PROTOBUF_NULLABLE release_meta();
+  ::bplc::plugin::ipc::PhysicalMeta* PROTOBUF_NONNULL mutable_meta();
+  void set_allocated_meta(::bplc::plugin::ipc::PhysicalMeta* PROTOBUF_NULLABLE value);
+  void unsafe_arena_set_allocated_meta(::bplc::plugin::ipc::PhysicalMeta* PROTOBUF_NULLABLE value);
+  ::bplc::plugin::ipc::PhysicalMeta* PROTOBUF_NULLABLE unsafe_arena_release_meta();
+
+  private:
+  const ::bplc::plugin::ipc::PhysicalMeta& _internal_meta() const;
+  ::bplc::plugin::ipc::PhysicalMeta* PROTOBUF_NONNULL _internal_mutable_meta();
+
+  public:
+  // .bplc.plugin.ipc.TopoEvent topo_event = 8;
+  [[nodiscard]] bool has_topo_event() const;
+  void clear_topo_event() ;
+  [[nodiscard]] const ::bplc::plugin::ipc::TopoEvent& topo_event() const;
+  [[nodiscard]] ::bplc::plugin::ipc::TopoEvent* PROTOBUF_NULLABLE release_topo_event();
+  ::bplc::plugin::ipc::TopoEvent* PROTOBUF_NONNULL mutable_topo_event();
+  void set_allocated_topo_event(::bplc::plugin::ipc::TopoEvent* PROTOBUF_NULLABLE value);
+  void unsafe_arena_set_allocated_topo_event(::bplc::plugin::ipc::TopoEvent* PROTOBUF_NULLABLE value);
+  ::bplc::plugin::ipc::TopoEvent* PROTOBUF_NULLABLE unsafe_arena_release_topo_event();
+
+  private:
+  const ::bplc::plugin::ipc::TopoEvent& _internal_topo_event() const;
+  ::bplc::plugin::ipc::TopoEvent* PROTOBUF_NONNULL _internal_mutable_topo_event();
+
+  public:
+  // .bplc.plugin.ipc.MpduInfo mpdu = 10;
+  [[nodiscard]] bool has_mpdu() const;
+  void clear_mpdu() ;
+  [[nodiscard]] const ::bplc::plugin::ipc::MpduInfo& mpdu() const;
+  [[nodiscard]] ::bplc::plugin::ipc::MpduInfo* PROTOBUF_NULLABLE release_mpdu();
+  ::bplc::plugin::ipc::MpduInfo* PROTOBUF_NONNULL mutable_mpdu();
+  void set_allocated_mpdu(::bplc::plugin::ipc::MpduInfo* PROTOBUF_NULLABLE value);
+  void unsafe_arena_set_allocated_mpdu(::bplc::plugin::ipc::MpduInfo* PROTOBUF_NULLABLE value);
+  ::bplc::plugin::ipc::MpduInfo* PROTOBUF_NULLABLE unsafe_arena_release_mpdu();
+
+  private:
+  const ::bplc::plugin::ipc::MpduInfo& _internal_mpdu() const;
+  ::bplc::plugin::ipc::MpduInfo* PROTOBUF_NONNULL _internal_mutable_mpdu();
+
+  public:
+  // int64 arrival_us = 4;
+  void clear_arrival_us() ;
+  [[nodiscard]] ::int64_t arrival_us() const;
+  void set_arrival_us(::int64_t value);
+
+  private:
+  ::int64_t _internal_arrival_us() const;
+  void _internal_set_arrival_us(::int64_t value);
+
+  public:
+  // int64 decoded_index = 6;
+  void clear_decoded_index() ;
+  [[nodiscard]] ::int64_t decoded_index() const;
+  void set_decoded_index(::int64_t value);
+
+  private:
+  ::int64_t _internal_decoded_index() const;
+  void _internal_set_decoded_index(::int64_t value);
+
+  public:
+  // int64 decoded_epoch_ms = 7;
+  void clear_decoded_epoch_ms() ;
+  [[nodiscard]] ::int64_t decoded_epoch_ms() const;
+  void set_decoded_epoch_ms(::int64_t value);
+
+  private:
+  ::int64_t _internal_decoded_epoch_ms() const;
+  void _internal_set_decoded_epoch_ms(::int64_t value);
+
+  public:
+  // bool accepted = 9;
+  void clear_accepted() ;
+  [[nodiscard]] bool accepted() const;
+  void set_accepted(bool value);
+
+  private:
+  bool _internal_accepted() const;
+  void _internal_set_accepted(bool value);
+
+  public:
+  // bool msdu_present = 12;
+  void clear_msdu_present() ;
+  [[nodiscard]] bool msdu_present() const;
+  void set_msdu_present(bool value);
+
+  private:
+  bool _internal_msdu_present() const;
+  void _internal_set_msdu_present(bool value);
+
+  public:
+  // @@protoc_insertion_point(class_scope:bplc.plugin.ipc.BplcFrame)
+ private:
+  class _Internal;
+  using ParseTableT_ =
+      ::google::protobuf::internal::TcParseTable<4, 12,
+                          3, 66,
+                          2>;
+  static constexpr ParseTableT_ InternalGenerateParseTable_(
+      const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL class_data);
+  friend class ::google::protobuf::internal::TcParser;
+  #ifndef PROTOBUF_MESSAGE_GLOBALS
+  static const ParseTableT_ _table_;
+  #endif
+
+  friend class ::google::protobuf::MessageLite;
+  friend class ::google::protobuf::Arena;
+  friend ::google::protobuf::internal::PrivateAccess;
+  template <typename T>
+  friend class ::google::protobuf::Arena::InternalHelper;
+  using InternalArenaConstructable_ = void;
+  using DestructorSkippable_ = void;
+  struct Impl_ {
+    inline explicit constexpr Impl_(::google::protobuf::internal::InternalVisibility visibility,
+                                    ::google::protobuf::internal::ConstantInitialized) noexcept;
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Impl_& from,
+        const BplcFrame& from_msg);
+    ::google::protobuf::internal::HasBits<1> _has_bits_;
+    ::google::protobuf::internal::CachedSize _cached_size_;
+    ::google::protobuf::internal::ArenaStringPtr data_;
+    ::google::protobuf::internal::ArenaStringPtr error_reason_;
+    ::google::protobuf::internal::ArenaStringPtr raw_wire_;
+    ::google::protobuf::internal::ArenaStringPtr msdu_summary_;
+    ::bplc::plugin::ipc::PhysicalMeta* PROTOBUF_NULLABLE meta_;
+    ::bplc::plugin::ipc::TopoEvent* PROTOBUF_NULLABLE topo_event_;
+    ::bplc::plugin::ipc::MpduInfo* PROTOBUF_NULLABLE mpdu_;
+    ::int64_t arrival_us_;
+    ::int64_t decoded_index_;
+    ::int64_t decoded_epoch_ms_;
+    bool accepted_;
+    bool msdu_present_;
+    PROTOBUF_TSAN_DECLARE_MEMBER
+  };
+  union { Impl_ _impl_; };
+  friend struct ::TableStruct_plugin_5fwire_2eproto;
+};
+// -------------------------------------------------------------------
+
+class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED ParseResult final : public ::google::protobuf::Message
+/* @@protoc_insertion_point(class_definition:bplc.plugin.ipc.ParseResult) */ {
+  using Super_ = ::google::protobuf::Message;
+
+ public:
+  inline ParseResult() : ParseResult(nullptr) {}
+  ~ParseResult() PROTOBUF_FINAL;
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+  void operator delete(ParseResult* PROTOBUF_NONNULL msg, ::std::destroying_delete_t) {
+    SharedDtor(*msg);
+    ::google::protobuf::internal::SizedDelete(msg, sizeof(ParseResult));
+  }
+#endif
+
+  template <typename = void>
+  explicit constexpr ParseResult(::google::protobuf::internal::ConstantInitialized,
+                           const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+                               class_data);
+
+  inline ParseResult(const ParseResult& from) : ParseResult(nullptr, from) {}
+  inline ParseResult(ParseResult&& from) noexcept : ParseResult(nullptr, ::std::move(from)) {}
+  inline ParseResult& operator=(const ParseResult& from) {
+    CopyFrom(from);
+    return *this;
+  }
+  inline ParseResult& operator=(ParseResult&& from) noexcept {
+    if (this == &from) return *this;
+    if (::google::protobuf::internal::CanMoveWithInternalSwap(GetArena(), from.GetArena())) {
+      InternalSwap(&from);
+    } else {
+      CopyFrom(from);
+    }
+    return *this;
+  }
+
+  [[nodiscard]] inline const ::google::protobuf::UnknownFieldSet& unknown_fields() const
+      ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance);
+  }
+  [[nodiscard]] inline ::google::protobuf::UnknownFieldSet* PROTOBUF_NONNULL
+  mutable_unknown_fields() ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.mutable_unknown_fields<::google::protobuf::UnknownFieldSet>();
+  }
+
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL descriptor() {
+    return GetDescriptor();
+  }
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL
+  GetDescriptor() {
+    return default_instance().GetMetadata().descriptor;
+  }
+  [[nodiscard]] static const ::google::protobuf::Reflection* PROTOBUF_NONNULL GetReflection() {
+    return default_instance().GetMetadata().reflection;
+  }
+  [[nodiscard]] static const ParseResult& default_instance() {
+    return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<ParseResult>(&ParseResult_globals_);
+  }
+  static constexpr int kIndexInFileMessages = 16;
+  friend void swap(ParseResult& a, ParseResult& b) { a.Swap(&b); }
+  inline void Swap(ParseResult* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    if (::google::protobuf::internal::CanUseInternalSwap(GetArena(), other->GetArena())) {
+      InternalSwap(other);
+    } else {
+      ::google::protobuf::internal::GenericSwap(this, other);
+    }
+  }
+  void UnsafeArenaSwap(ParseResult* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    ABSL_DCHECK(GetArena() == other->GetArena());
+    InternalSwap(other);
+  }
+
+  // implements Message ----------------------------------------------
+
+  [[nodiscard]] ParseResult* PROTOBUF_NONNULL
+  New(::google::protobuf::Arena* PROTOBUF_NULLABLE arena = nullptr) const {
+    return Super_::DefaultConstruct<ParseResult>(arena);
+  }
+  using Super_::CopyFrom;
+  void CopyFrom(const ParseResult& from);
+  using Super_::MergeFrom;
+  void MergeFrom(const ParseResult& from) { ParseResult::MergeImpl(*this, from); }
+
+  private:
+  static void MergeImpl(::google::protobuf::MessageLite& to_msg,
+                        const ::google::protobuf::MessageLite& from_msg);
+
+  public:
+  [[nodiscard]] bool IsInitialized() const {
+    return true;
+  }
+  ABSL_ATTRIBUTE_REINITIALIZES void Clear() PROTOBUF_FINAL;
+  #if defined(PROTOBUF_CUSTOM_VTABLE)
+  private:
+  [[nodiscard]] static ::size_t ByteSizeLong(const ::google::protobuf::MessageLite& msg);
+  [[nodiscard]] static ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      const ::google::protobuf::MessageLite& msg, ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream);
+
+  public:
+  [[nodiscard]] ::size_t ByteSizeLong() const { return ByteSizeLong(*this); }
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+    return _InternalSerialize(*this, target, stream);
+  }
+  #else   // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] ::size_t ByteSizeLong() const final;
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const final;
+  #endif  // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] int GetCachedSize() const {
+    return _impl_._cached_size_.Get();
+  }
+
+  private:
+  void SharedCtor(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static void SharedDtor(MessageLite& self);
+  void InternalSwap(ParseResult* PROTOBUF_NONNULL other);
+ private:
+  static ::absl::string_view FullMessageName() { return "bplc.plugin.ipc.ParseResult"; }
+
+  explicit ParseResult(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  ParseResult(::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const ParseResult& from);
+  ParseResult(
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, ParseResult&& from) noexcept
+      : ParseResult(arena) {
+    *this = ::std::move(from);
+  }
+  const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL GetClassData() const PROTOBUF_FINAL;
+  static void* PROTOBUF_NONNULL PlacementNew_(
+      const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static constexpr auto InternalNewImpl_();
+
+ public:
+  static constexpr auto InternalGenerateClassData_(
+      const MessageLite& prototype,
+      const ::google::protobuf::internal::TcParseTableBase* PROTOBUF_NULLABLE tc_table = nullptr);
+
+  [[nodiscard]] ::google::protobuf::Metadata GetMetadata() const;
+  // nested types ----------------------------------------------------
+
+  // accessors -------------------------------------------------------
+  enum : int {
+    kDissectFieldsFieldNumber = 13,
+    kMsduBodyFieldNumber = 4,
+    kRawWireFieldNumber = 9,
+    kRejectReasonFieldNumber = 11,
+    kPayloadForLogFieldNumber = 12,
+    kMetaFieldNumber = 2,
+    kMpduFieldNumber = 3,
+    kMsduFieldNumber = 5,
+    kBeaconFieldNumber = 7,
+    kProtocolFieldNumber = 1,
+    kMsduRawBaseFieldNumber = 6,
+    kArrivalUsFieldNumber = 8,
+    kDisplayDeltaUsFieldNumber = 14,
+    kAcceptFieldNumber = 10,
+  };
+  // repeated .bplc.plugin.ipc.DissectField dissect_fields = 13;
+  [[nodiscard]] int dissect_fields_size() const;
+  private:
+  int _internal_dissect_fields_size() const;
+
+  public:
+  void clear_dissect_fields() ;
+  [[nodiscard]] const ::bplc::plugin::ipc::DissectField& dissect_fields(int index) const;
+  [[nodiscard]] ::bplc::plugin::ipc::DissectField* PROTOBUF_NONNULL mutable_dissect_fields(int index);
+  ::bplc::plugin::ipc::DissectField* PROTOBUF_NONNULL add_dissect_fields();
+  [[nodiscard]] const ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::DissectField>&
+  dissect_fields() const;
+  [[nodiscard]] ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::DissectField>* PROTOBUF_NONNULL
+  mutable_dissect_fields();
+
+  private:
+  const ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::DissectField>& _internal_dissect_fields() const;
+  ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::DissectField>* PROTOBUF_NONNULL _internal_mutable_dissect_fields();
+
+  public:
+  // bytes msdu_body = 4;
+  void clear_msdu_body() ;
+  [[nodiscard]] const ::std::string& msdu_body() const;
+  template <typename Arg_ = const ::std::string&, typename... Args_>
+  void set_msdu_body(Arg_&& arg, Args_... args);
+  ::std::string* PROTOBUF_NONNULL mutable_msdu_body();
+  [[nodiscard]] ::std::string* PROTOBUF_NULLABLE release_msdu_body();
+  void set_allocated_msdu_body(::std::string* PROTOBUF_NULLABLE value);
+
+  private:
+  const ::std::string& _internal_msdu_body() const;
+  PROTOBUF_ALWAYS_INLINE void _internal_set_msdu_body(const ::std::string& value);
+  ::std::string* PROTOBUF_NONNULL _internal_mutable_msdu_body();
+
+  public:
+  // bytes raw_wire = 9;
+  void clear_raw_wire() ;
+  [[nodiscard]] const ::std::string& raw_wire() const;
+  template <typename Arg_ = const ::std::string&, typename... Args_>
+  void set_raw_wire(Arg_&& arg, Args_... args);
+  ::std::string* PROTOBUF_NONNULL mutable_raw_wire();
+  [[nodiscard]] ::std::string* PROTOBUF_NULLABLE release_raw_wire();
+  void set_allocated_raw_wire(::std::string* PROTOBUF_NULLABLE value);
+
+  private:
+  const ::std::string& _internal_raw_wire() const;
+  PROTOBUF_ALWAYS_INLINE void _internal_set_raw_wire(const ::std::string& value);
+  ::std::string* PROTOBUF_NONNULL _internal_mutable_raw_wire();
+
+  public:
+  // string reject_reason = 11;
+  void clear_reject_reason() ;
+  [[nodiscard]] const ::std::string& reject_reason() const;
+  template <typename Arg_ = const ::std::string&, typename... Args_>
+  void set_reject_reason(Arg_&& arg, Args_... args);
+  ::std::string* PROTOBUF_NONNULL mutable_reject_reason();
+  [[nodiscard]] ::std::string* PROTOBUF_NULLABLE release_reject_reason();
+  void set_allocated_reject_reason(::std::string* PROTOBUF_NULLABLE value);
+
+  private:
+  const ::std::string& _internal_reject_reason() const;
+  PROTOBUF_ALWAYS_INLINE void _internal_set_reject_reason(const ::std::string& value);
+  ::std::string* PROTOBUF_NONNULL _internal_mutable_reject_reason();
+
+  public:
+  // bytes payload_for_log = 12;
+  void clear_payload_for_log() ;
+  [[nodiscard]] const ::std::string& payload_for_log() const;
+  template <typename Arg_ = const ::std::string&, typename... Args_>
+  void set_payload_for_log(Arg_&& arg, Args_... args);
+  ::std::string* PROTOBUF_NONNULL mutable_payload_for_log();
+  [[nodiscard]] ::std::string* PROTOBUF_NULLABLE release_payload_for_log();
+  void set_allocated_payload_for_log(::std::string* PROTOBUF_NULLABLE value);
+
+  private:
+  const ::std::string& _internal_payload_for_log() const;
+  PROTOBUF_ALWAYS_INLINE void _internal_set_payload_for_log(const ::std::string& value);
+  ::std::string* PROTOBUF_NONNULL _internal_mutable_payload_for_log();
+
+  public:
+  // .bplc.plugin.ipc.PhysicalMeta meta = 2;
+  [[nodiscard]] bool has_meta() const;
+  void clear_meta() ;
+  [[nodiscard]] const ::bplc::plugin::ipc::PhysicalMeta& meta() const;
+  [[nodiscard]] ::bplc::plugin::ipc::PhysicalMeta* PROTOBUF_NULLABLE release_meta();
+  ::bplc::plugin::ipc::PhysicalMeta* PROTOBUF_NONNULL mutable_meta();
+  void set_allocated_meta(::bplc::plugin::ipc::PhysicalMeta* PROTOBUF_NULLABLE value);
+  void unsafe_arena_set_allocated_meta(::bplc::plugin::ipc::PhysicalMeta* PROTOBUF_NULLABLE value);
+  ::bplc::plugin::ipc::PhysicalMeta* PROTOBUF_NULLABLE unsafe_arena_release_meta();
+
+  private:
+  const ::bplc::plugin::ipc::PhysicalMeta& _internal_meta() const;
+  ::bplc::plugin::ipc::PhysicalMeta* PROTOBUF_NONNULL _internal_mutable_meta();
+
+  public:
+  // .bplc.plugin.ipc.MpduInfo mpdu = 3;
+  [[nodiscard]] bool has_mpdu() const;
+  void clear_mpdu() ;
+  [[nodiscard]] const ::bplc::plugin::ipc::MpduInfo& mpdu() const;
+  [[nodiscard]] ::bplc::plugin::ipc::MpduInfo* PROTOBUF_NULLABLE release_mpdu();
+  ::bplc::plugin::ipc::MpduInfo* PROTOBUF_NONNULL mutable_mpdu();
+  void set_allocated_mpdu(::bplc::plugin::ipc::MpduInfo* PROTOBUF_NULLABLE value);
+  void unsafe_arena_set_allocated_mpdu(::bplc::plugin::ipc::MpduInfo* PROTOBUF_NULLABLE value);
+  ::bplc::plugin::ipc::MpduInfo* PROTOBUF_NULLABLE unsafe_arena_release_mpdu();
+
+  private:
+  const ::bplc::plugin::ipc::MpduInfo& _internal_mpdu() const;
+  ::bplc::plugin::ipc::MpduInfo* PROTOBUF_NONNULL _internal_mutable_mpdu();
+
+  public:
+  // .bplc.plugin.ipc.MsduInfo msdu = 5;
+  [[nodiscard]] bool has_msdu() const;
+  void clear_msdu() ;
+  [[nodiscard]] const ::bplc::plugin::ipc::MsduInfo& msdu() const;
+  [[nodiscard]] ::bplc::plugin::ipc::MsduInfo* PROTOBUF_NULLABLE release_msdu();
+  ::bplc::plugin::ipc::MsduInfo* PROTOBUF_NONNULL mutable_msdu();
+  void set_allocated_msdu(::bplc::plugin::ipc::MsduInfo* PROTOBUF_NULLABLE value);
+  void unsafe_arena_set_allocated_msdu(::bplc::plugin::ipc::MsduInfo* PROTOBUF_NULLABLE value);
+  ::bplc::plugin::ipc::MsduInfo* PROTOBUF_NULLABLE unsafe_arena_release_msdu();
+
+  private:
+  const ::bplc::plugin::ipc::MsduInfo& _internal_msdu() const;
+  ::bplc::plugin::ipc::MsduInfo* PROTOBUF_NONNULL _internal_mutable_msdu();
+
+  public:
+  // .bplc.plugin.ipc.MsduInfo beacon = 7;
+  [[nodiscard]] bool has_beacon() const;
+  void clear_beacon() ;
+  [[nodiscard]] const ::bplc::plugin::ipc::MsduInfo& beacon() const;
+  [[nodiscard]] ::bplc::plugin::ipc::MsduInfo* PROTOBUF_NULLABLE release_beacon();
+  ::bplc::plugin::ipc::MsduInfo* PROTOBUF_NONNULL mutable_beacon();
+  void set_allocated_beacon(::bplc::plugin::ipc::MsduInfo* PROTOBUF_NULLABLE value);
+  void unsafe_arena_set_allocated_beacon(::bplc::plugin::ipc::MsduInfo* PROTOBUF_NULLABLE value);
+  ::bplc::plugin::ipc::MsduInfo* PROTOBUF_NULLABLE unsafe_arena_release_beacon();
+
+  private:
+  const ::bplc::plugin::ipc::MsduInfo& _internal_beacon() const;
+  ::bplc::plugin::ipc::MsduInfo* PROTOBUF_NONNULL _internal_mutable_beacon();
+
+  public:
+  // uint32 protocol = 1;
+  void clear_protocol() ;
+  [[nodiscard]] ::uint32_t protocol() const;
+  void set_protocol(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_protocol() const;
+  void _internal_set_protocol(::uint32_t value);
+
+  public:
+  // sint32 msdu_raw_base = 6;
+  void clear_msdu_raw_base() ;
+  [[nodiscard]] ::int32_t msdu_raw_base() const;
+  void set_msdu_raw_base(::int32_t value);
+
+  private:
+  ::int32_t _internal_msdu_raw_base() const;
+  void _internal_set_msdu_raw_base(::int32_t value);
+
+  public:
+  // int64 arrival_us = 8;
+  void clear_arrival_us() ;
+  [[nodiscard]] ::int64_t arrival_us() const;
+  void set_arrival_us(::int64_t value);
+
+  private:
+  ::int64_t _internal_arrival_us() const;
+  void _internal_set_arrival_us(::int64_t value);
+
+  public:
+  // int64 display_delta_us = 14;
+  void clear_display_delta_us() ;
+  [[nodiscard]] ::int64_t display_delta_us() const;
+  void set_display_delta_us(::int64_t value);
+
+  private:
+  ::int64_t _internal_display_delta_us() const;
+  void _internal_set_display_delta_us(::int64_t value);
+
+  public:
+  // bool accept = 10;
+  void clear_accept() ;
+  [[nodiscard]] bool accept() const;
+  void set_accept(bool value);
+
+  private:
+  bool _internal_accept() const;
+  void _internal_set_accept(bool value);
+
+  public:
+  // @@protoc_insertion_point(class_scope:bplc.plugin.ipc.ParseResult)
+ private:
+  class _Internal;
+  using ParseTableT_ =
+      ::google::protobuf::internal::TcParseTable<4, 14,
+                          5, 57,
+                          2>;
+  static constexpr ParseTableT_ InternalGenerateParseTable_(
+      const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL class_data);
+  friend class ::google::protobuf::internal::TcParser;
+  #ifndef PROTOBUF_MESSAGE_GLOBALS
+  static const ParseTableT_ _table_;
+  #endif
+
+  friend class ::google::protobuf::MessageLite;
+  friend class ::google::protobuf::Arena;
+  friend ::google::protobuf::internal::PrivateAccess;
+  template <typename T>
+  friend class ::google::protobuf::Arena::InternalHelper;
+  using InternalArenaConstructable_ = void;
+  using DestructorSkippable_ = void;
+  struct Impl_ {
+    inline explicit constexpr Impl_(::google::protobuf::internal::InternalVisibility visibility,
+                                    ::google::protobuf::internal::ConstantInitialized) noexcept;
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Impl_& from,
+        const ParseResult& from_msg);
+    ::google::protobuf::internal::HasBits<1> _has_bits_;
+    ::google::protobuf::internal::CachedSize _cached_size_;
+    ::google::protobuf::RepeatedPtrField< ::bplc::plugin::ipc::DissectField > dissect_fields_;
+    ::google::protobuf::internal::ArenaStringPtr msdu_body_;
+    ::google::protobuf::internal::ArenaStringPtr raw_wire_;
+    ::google::protobuf::internal::ArenaStringPtr reject_reason_;
+    ::google::protobuf::internal::ArenaStringPtr payload_for_log_;
+    ::bplc::plugin::ipc::PhysicalMeta* PROTOBUF_NULLABLE meta_;
+    ::bplc::plugin::ipc::MpduInfo* PROTOBUF_NULLABLE mpdu_;
+    ::bplc::plugin::ipc::MsduInfo* PROTOBUF_NULLABLE msdu_;
+    ::bplc::plugin::ipc::MsduInfo* PROTOBUF_NULLABLE beacon_;
+    ::uint32_t protocol_;
+    ::int32_t msdu_raw_base_;
+    ::int64_t arrival_us_;
+    ::int64_t display_delta_us_;
+    bool accept_;
+    PROTOBUF_TSAN_DECLARE_MEMBER
+  };
+  union { Impl_ _impl_; };
+  friend struct ::TableStruct_plugin_5fwire_2eproto;
+};
+// -------------------------------------------------------------------
+
+class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED ParseRequest final : public ::google::protobuf::Message
+/* @@protoc_insertion_point(class_definition:bplc.plugin.ipc.ParseRequest) */ {
+  using Super_ = ::google::protobuf::Message;
+
+ public:
+  inline ParseRequest() : ParseRequest(nullptr) {}
+  ~ParseRequest() PROTOBUF_FINAL;
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+  void operator delete(ParseRequest* PROTOBUF_NONNULL msg, ::std::destroying_delete_t) {
+    SharedDtor(*msg);
+    ::google::protobuf::internal::SizedDelete(msg, sizeof(ParseRequest));
+  }
+#endif
+
+  template <typename = void>
+  explicit constexpr ParseRequest(::google::protobuf::internal::ConstantInitialized,
+                           const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+                               class_data);
+
+  inline ParseRequest(const ParseRequest& from) : ParseRequest(nullptr, from) {}
+  inline ParseRequest(ParseRequest&& from) noexcept : ParseRequest(nullptr, ::std::move(from)) {}
+  inline ParseRequest& operator=(const ParseRequest& from) {
+    CopyFrom(from);
+    return *this;
+  }
+  inline ParseRequest& operator=(ParseRequest&& from) noexcept {
+    if (this == &from) return *this;
+    if (::google::protobuf::internal::CanMoveWithInternalSwap(GetArena(), from.GetArena())) {
+      InternalSwap(&from);
+    } else {
+      CopyFrom(from);
+    }
+    return *this;
+  }
+
+  [[nodiscard]] inline const ::google::protobuf::UnknownFieldSet& unknown_fields() const
+      ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance);
+  }
+  [[nodiscard]] inline ::google::protobuf::UnknownFieldSet* PROTOBUF_NONNULL
+  mutable_unknown_fields() ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.mutable_unknown_fields<::google::protobuf::UnknownFieldSet>();
+  }
+
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL descriptor() {
+    return GetDescriptor();
+  }
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL
+  GetDescriptor() {
+    return default_instance().GetMetadata().descriptor;
+  }
+  [[nodiscard]] static const ::google::protobuf::Reflection* PROTOBUF_NONNULL GetReflection() {
+    return default_instance().GetMetadata().reflection;
+  }
+  [[nodiscard]] static const ParseRequest& default_instance() {
+    return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<ParseRequest>(&ParseRequest_globals_);
+  }
+  static constexpr int kIndexInFileMessages = 21;
+  friend void swap(ParseRequest& a, ParseRequest& b) { a.Swap(&b); }
+  inline void Swap(ParseRequest* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    if (::google::protobuf::internal::CanUseInternalSwap(GetArena(), other->GetArena())) {
+      InternalSwap(other);
+    } else {
+      ::google::protobuf::internal::GenericSwap(this, other);
+    }
+  }
+  void UnsafeArenaSwap(ParseRequest* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    ABSL_DCHECK(GetArena() == other->GetArena());
+    InternalSwap(other);
+  }
+
+  // implements Message ----------------------------------------------
+
+  [[nodiscard]] ParseRequest* PROTOBUF_NONNULL
+  New(::google::protobuf::Arena* PROTOBUF_NULLABLE arena = nullptr) const {
+    return Super_::DefaultConstruct<ParseRequest>(arena);
+  }
+  using Super_::CopyFrom;
+  void CopyFrom(const ParseRequest& from);
+  using Super_::MergeFrom;
+  void MergeFrom(const ParseRequest& from) { ParseRequest::MergeImpl(*this, from); }
+
+  private:
+  static void MergeImpl(::google::protobuf::MessageLite& to_msg,
+                        const ::google::protobuf::MessageLite& from_msg);
+
+  public:
+  [[nodiscard]] bool IsInitialized() const {
+    return true;
+  }
+  ABSL_ATTRIBUTE_REINITIALIZES void Clear() PROTOBUF_FINAL;
+  #if defined(PROTOBUF_CUSTOM_VTABLE)
+  private:
+  [[nodiscard]] static ::size_t ByteSizeLong(const ::google::protobuf::MessageLite& msg);
+  [[nodiscard]] static ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      const ::google::protobuf::MessageLite& msg, ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream);
+
+  public:
+  [[nodiscard]] ::size_t ByteSizeLong() const { return ByteSizeLong(*this); }
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+    return _InternalSerialize(*this, target, stream);
+  }
+  #else   // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] ::size_t ByteSizeLong() const final;
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const final;
+  #endif  // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] int GetCachedSize() const {
+    return _impl_._cached_size_.Get();
+  }
+
+  private:
+  void SharedCtor(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static void SharedDtor(MessageLite& self);
+  void InternalSwap(ParseRequest* PROTOBUF_NONNULL other);
+ private:
+  static ::absl::string_view FullMessageName() { return "bplc.plugin.ipc.ParseRequest"; }
+
+  explicit ParseRequest(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  ParseRequest(::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const ParseRequest& from);
+  ParseRequest(
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, ParseRequest&& from) noexcept
+      : ParseRequest(arena) {
+    *this = ::std::move(from);
+  }
+  const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL GetClassData() const PROTOBUF_FINAL;
+  static void* PROTOBUF_NONNULL PlacementNew_(
+      const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static constexpr auto InternalNewImpl_();
+
+ public:
+  static constexpr auto InternalGenerateClassData_(
+      const MessageLite& prototype,
+      const ::google::protobuf::internal::TcParseTableBase* PROTOBUF_NULLABLE tc_table = nullptr);
+
+  [[nodiscard]] ::google::protobuf::Metadata GetMetadata() const;
+  // nested types ----------------------------------------------------
+
+  // accessors -------------------------------------------------------
+  enum : int {
+    kFrameFieldNumber = 2,
+    kMsduStateFieldNumber = 3,
+    kFilterFieldNumber = 4,
+    kDisplayContextFieldNumber = 5,
+    kSeqFieldNumber = 1,
+  };
+  // .bplc.plugin.ipc.BplcFrame frame = 2;
+  [[nodiscard]] bool has_frame() const;
+  void clear_frame() ;
+  [[nodiscard]] const ::bplc::plugin::ipc::BplcFrame& frame() const;
+  [[nodiscard]] ::bplc::plugin::ipc::BplcFrame* PROTOBUF_NULLABLE release_frame();
+  ::bplc::plugin::ipc::BplcFrame* PROTOBUF_NONNULL mutable_frame();
+  void set_allocated_frame(::bplc::plugin::ipc::BplcFrame* PROTOBUF_NULLABLE value);
+  void unsafe_arena_set_allocated_frame(::bplc::plugin::ipc::BplcFrame* PROTOBUF_NULLABLE value);
+  ::bplc::plugin::ipc::BplcFrame* PROTOBUF_NULLABLE unsafe_arena_release_frame();
+
+  private:
+  const ::bplc::plugin::ipc::BplcFrame& _internal_frame() const;
+  ::bplc::plugin::ipc::BplcFrame* PROTOBUF_NONNULL _internal_mutable_frame();
+
+  public:
+  // .bplc.plugin.ipc.MsduState msdu_state = 3;
+  [[nodiscard]] bool has_msdu_state() const;
+  void clear_msdu_state() ;
+  [[nodiscard]] const ::bplc::plugin::ipc::MsduState& msdu_state() const;
+  [[nodiscard]] ::bplc::plugin::ipc::MsduState* PROTOBUF_NULLABLE release_msdu_state();
+  ::bplc::plugin::ipc::MsduState* PROTOBUF_NONNULL mutable_msdu_state();
+  void set_allocated_msdu_state(::bplc::plugin::ipc::MsduState* PROTOBUF_NULLABLE value);
+  void unsafe_arena_set_allocated_msdu_state(::bplc::plugin::ipc::MsduState* PROTOBUF_NULLABLE value);
+  ::bplc::plugin::ipc::MsduState* PROTOBUF_NULLABLE unsafe_arena_release_msdu_state();
+
+  private:
+  const ::bplc::plugin::ipc::MsduState& _internal_msdu_state() const;
+  ::bplc::plugin::ipc::MsduState* PROTOBUF_NONNULL _internal_mutable_msdu_state();
+
+  public:
+  // .bplc.plugin.ipc.ParseFilter filter = 4;
+  [[nodiscard]] bool has_filter() const;
+  void clear_filter() ;
+  [[nodiscard]] const ::bplc::plugin::ipc::ParseFilter& filter() const;
+  [[nodiscard]] ::bplc::plugin::ipc::ParseFilter* PROTOBUF_NULLABLE release_filter();
+  ::bplc::plugin::ipc::ParseFilter* PROTOBUF_NONNULL mutable_filter();
+  void set_allocated_filter(::bplc::plugin::ipc::ParseFilter* PROTOBUF_NULLABLE value);
+  void unsafe_arena_set_allocated_filter(::bplc::plugin::ipc::ParseFilter* PROTOBUF_NULLABLE value);
+  ::bplc::plugin::ipc::ParseFilter* PROTOBUF_NULLABLE unsafe_arena_release_filter();
+
+  private:
+  const ::bplc::plugin::ipc::ParseFilter& _internal_filter() const;
+  ::bplc::plugin::ipc::ParseFilter* PROTOBUF_NONNULL _internal_mutable_filter();
+
+  public:
+  // .bplc.plugin.ipc.DisplayContext display_context = 5;
+  [[nodiscard]] bool has_display_context() const;
+  void clear_display_context() ;
+  [[nodiscard]] const ::bplc::plugin::ipc::DisplayContext& display_context() const;
+  [[nodiscard]] ::bplc::plugin::ipc::DisplayContext* PROTOBUF_NULLABLE release_display_context();
+  ::bplc::plugin::ipc::DisplayContext* PROTOBUF_NONNULL mutable_display_context();
+  void set_allocated_display_context(::bplc::plugin::ipc::DisplayContext* PROTOBUF_NULLABLE value);
+  void unsafe_arena_set_allocated_display_context(::bplc::plugin::ipc::DisplayContext* PROTOBUF_NULLABLE value);
+  ::bplc::plugin::ipc::DisplayContext* PROTOBUF_NULLABLE unsafe_arena_release_display_context();
+
+  private:
+  const ::bplc::plugin::ipc::DisplayContext& _internal_display_context() const;
+  ::bplc::plugin::ipc::DisplayContext* PROTOBUF_NONNULL _internal_mutable_display_context();
+
+  public:
+  // uint64 seq = 1;
+  void clear_seq() ;
+  [[nodiscard]] ::uint64_t seq() const;
+  void set_seq(::uint64_t value);
+
+  private:
+  ::uint64_t _internal_seq() const;
+  void _internal_set_seq(::uint64_t value);
+
+  public:
+  // @@protoc_insertion_point(class_scope:bplc.plugin.ipc.ParseRequest)
+ private:
+  class _Internal;
+  using ParseTableT_ =
+      ::google::protobuf::internal::TcParseTable<3, 5,
+                          4, 0,
+                          2>;
+  static constexpr ParseTableT_ InternalGenerateParseTable_(
+      const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL class_data);
+  friend class ::google::protobuf::internal::TcParser;
+  #ifndef PROTOBUF_MESSAGE_GLOBALS
+  static const ParseTableT_ _table_;
+  #endif
+
+  friend class ::google::protobuf::MessageLite;
+  friend class ::google::protobuf::Arena;
+  friend ::google::protobuf::internal::PrivateAccess;
+  template <typename T>
+  friend class ::google::protobuf::Arena::InternalHelper;
+  using InternalArenaConstructable_ = void;
+  using DestructorSkippable_ = void;
+  struct Impl_ {
+    inline explicit constexpr Impl_(::google::protobuf::internal::InternalVisibility visibility,
+                                    ::google::protobuf::internal::ConstantInitialized) noexcept;
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Impl_& from,
+        const ParseRequest& from_msg);
+    ::google::protobuf::internal::HasBits<1> _has_bits_;
+    ::google::protobuf::internal::CachedSize _cached_size_;
+    ::bplc::plugin::ipc::BplcFrame* PROTOBUF_NULLABLE frame_;
+    ::bplc::plugin::ipc::MsduState* PROTOBUF_NULLABLE msdu_state_;
+    ::bplc::plugin::ipc::ParseFilter* PROTOBUF_NULLABLE filter_;
+    ::bplc::plugin::ipc::DisplayContext* PROTOBUF_NULLABLE display_context_;
+    ::uint64_t seq_;
     PROTOBUF_TSAN_DECLARE_MEMBER
   };
   union { Impl_ _impl_; };
@@ -2846,6 +10288,253 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED MsduInfoFeed final : public ::googl
     ::google::protobuf::internal::CachedSize _cached_size_;
     ::bplc::plugin::ipc::FrameMeta* PROTOBUF_NULLABLE meta_;
     ::bplc::plugin::ipc::MsduInfo* PROTOBUF_NULLABLE msdu_;
+    PROTOBUF_TSAN_DECLARE_MEMBER
+  };
+  union { Impl_ _impl_; };
+  friend struct ::TableStruct_plugin_5fwire_2eproto;
+};
+// -------------------------------------------------------------------
+
+class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED ParseResponse final : public ::google::protobuf::Message
+/* @@protoc_insertion_point(class_definition:bplc.plugin.ipc.ParseResponse) */ {
+  using Super_ = ::google::protobuf::Message;
+
+ public:
+  inline ParseResponse() : ParseResponse(nullptr) {}
+  ~ParseResponse() PROTOBUF_FINAL;
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+  void operator delete(ParseResponse* PROTOBUF_NONNULL msg, ::std::destroying_delete_t) {
+    SharedDtor(*msg);
+    ::google::protobuf::internal::SizedDelete(msg, sizeof(ParseResponse));
+  }
+#endif
+
+  template <typename = void>
+  explicit constexpr ParseResponse(::google::protobuf::internal::ConstantInitialized,
+                           const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+                               class_data);
+
+  inline ParseResponse(const ParseResponse& from) : ParseResponse(nullptr, from) {}
+  inline ParseResponse(ParseResponse&& from) noexcept : ParseResponse(nullptr, ::std::move(from)) {}
+  inline ParseResponse& operator=(const ParseResponse& from) {
+    CopyFrom(from);
+    return *this;
+  }
+  inline ParseResponse& operator=(ParseResponse&& from) noexcept {
+    if (this == &from) return *this;
+    if (::google::protobuf::internal::CanMoveWithInternalSwap(GetArena(), from.GetArena())) {
+      InternalSwap(&from);
+    } else {
+      CopyFrom(from);
+    }
+    return *this;
+  }
+
+  [[nodiscard]] inline const ::google::protobuf::UnknownFieldSet& unknown_fields() const
+      ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance);
+  }
+  [[nodiscard]] inline ::google::protobuf::UnknownFieldSet* PROTOBUF_NONNULL
+  mutable_unknown_fields() ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.mutable_unknown_fields<::google::protobuf::UnknownFieldSet>();
+  }
+
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL descriptor() {
+    return GetDescriptor();
+  }
+  [[nodiscard]] static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL
+  GetDescriptor() {
+    return default_instance().GetMetadata().descriptor;
+  }
+  [[nodiscard]] static const ::google::protobuf::Reflection* PROTOBUF_NONNULL GetReflection() {
+    return default_instance().GetMetadata().reflection;
+  }
+  [[nodiscard]] static const ParseResponse& default_instance() {
+    return *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<ParseResponse>(&ParseResponse_globals_);
+  }
+  static constexpr int kIndexInFileMessages = 22;
+  friend void swap(ParseResponse& a, ParseResponse& b) { a.Swap(&b); }
+  inline void Swap(ParseResponse* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    if (::google::protobuf::internal::CanUseInternalSwap(GetArena(), other->GetArena())) {
+      InternalSwap(other);
+    } else {
+      ::google::protobuf::internal::GenericSwap(this, other);
+    }
+  }
+  void UnsafeArenaSwap(ParseResponse* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    ABSL_DCHECK(GetArena() == other->GetArena());
+    InternalSwap(other);
+  }
+
+  // implements Message ----------------------------------------------
+
+  [[nodiscard]] ParseResponse* PROTOBUF_NONNULL
+  New(::google::protobuf::Arena* PROTOBUF_NULLABLE arena = nullptr) const {
+    return Super_::DefaultConstruct<ParseResponse>(arena);
+  }
+  using Super_::CopyFrom;
+  void CopyFrom(const ParseResponse& from);
+  using Super_::MergeFrom;
+  void MergeFrom(const ParseResponse& from) { ParseResponse::MergeImpl(*this, from); }
+
+  private:
+  static void MergeImpl(::google::protobuf::MessageLite& to_msg,
+                        const ::google::protobuf::MessageLite& from_msg);
+
+  public:
+  [[nodiscard]] bool IsInitialized() const {
+    return true;
+  }
+  ABSL_ATTRIBUTE_REINITIALIZES void Clear() PROTOBUF_FINAL;
+  #if defined(PROTOBUF_CUSTOM_VTABLE)
+  private:
+  [[nodiscard]] static ::size_t ByteSizeLong(const ::google::protobuf::MessageLite& msg);
+  [[nodiscard]] static ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      const ::google::protobuf::MessageLite& msg, ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream);
+
+  public:
+  [[nodiscard]] ::size_t ByteSizeLong() const { return ByteSizeLong(*this); }
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+    return _InternalSerialize(*this, target, stream);
+  }
+  #else   // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] ::size_t ByteSizeLong() const final;
+  [[nodiscard]] ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const final;
+  #endif  // PROTOBUF_CUSTOM_VTABLE
+  [[nodiscard]] int GetCachedSize() const {
+    return _impl_._cached_size_.Get();
+  }
+
+  private:
+  void SharedCtor(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static void SharedDtor(MessageLite& self);
+  void InternalSwap(ParseResponse* PROTOBUF_NONNULL other);
+ private:
+  static ::absl::string_view FullMessageName() { return "bplc.plugin.ipc.ParseResponse"; }
+
+  explicit ParseResponse(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  ParseResponse(::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const ParseResponse& from);
+  ParseResponse(
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, ParseResponse&& from) noexcept
+      : ParseResponse(arena) {
+    *this = ::std::move(from);
+  }
+  const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL GetClassData() const PROTOBUF_FINAL;
+  static void* PROTOBUF_NONNULL PlacementNew_(
+      const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static constexpr auto InternalNewImpl_();
+
+ public:
+  static constexpr auto InternalGenerateClassData_(
+      const MessageLite& prototype,
+      const ::google::protobuf::internal::TcParseTableBase* PROTOBUF_NULLABLE tc_table = nullptr);
+
+  [[nodiscard]] ::google::protobuf::Metadata GetMetadata() const;
+  // nested types ----------------------------------------------------
+
+  // accessors -------------------------------------------------------
+  enum : int {
+    kResultFieldNumber = 3,
+    kMsduStateFieldNumber = 4,
+    kSeqFieldNumber = 1,
+    kOkFieldNumber = 2,
+  };
+  // .bplc.plugin.ipc.ParseResult result = 3;
+  [[nodiscard]] bool has_result() const;
+  void clear_result() ;
+  [[nodiscard]] const ::bplc::plugin::ipc::ParseResult& result() const;
+  [[nodiscard]] ::bplc::plugin::ipc::ParseResult* PROTOBUF_NULLABLE release_result();
+  ::bplc::plugin::ipc::ParseResult* PROTOBUF_NONNULL mutable_result();
+  void set_allocated_result(::bplc::plugin::ipc::ParseResult* PROTOBUF_NULLABLE value);
+  void unsafe_arena_set_allocated_result(::bplc::plugin::ipc::ParseResult* PROTOBUF_NULLABLE value);
+  ::bplc::plugin::ipc::ParseResult* PROTOBUF_NULLABLE unsafe_arena_release_result();
+
+  private:
+  const ::bplc::plugin::ipc::ParseResult& _internal_result() const;
+  ::bplc::plugin::ipc::ParseResult* PROTOBUF_NONNULL _internal_mutable_result();
+
+  public:
+  // .bplc.plugin.ipc.MsduState msdu_state = 4;
+  [[nodiscard]] bool has_msdu_state() const;
+  void clear_msdu_state() ;
+  [[nodiscard]] const ::bplc::plugin::ipc::MsduState& msdu_state() const;
+  [[nodiscard]] ::bplc::plugin::ipc::MsduState* PROTOBUF_NULLABLE release_msdu_state();
+  ::bplc::plugin::ipc::MsduState* PROTOBUF_NONNULL mutable_msdu_state();
+  void set_allocated_msdu_state(::bplc::plugin::ipc::MsduState* PROTOBUF_NULLABLE value);
+  void unsafe_arena_set_allocated_msdu_state(::bplc::plugin::ipc::MsduState* PROTOBUF_NULLABLE value);
+  ::bplc::plugin::ipc::MsduState* PROTOBUF_NULLABLE unsafe_arena_release_msdu_state();
+
+  private:
+  const ::bplc::plugin::ipc::MsduState& _internal_msdu_state() const;
+  ::bplc::plugin::ipc::MsduState* PROTOBUF_NONNULL _internal_mutable_msdu_state();
+
+  public:
+  // uint64 seq = 1;
+  void clear_seq() ;
+  [[nodiscard]] ::uint64_t seq() const;
+  void set_seq(::uint64_t value);
+
+  private:
+  ::uint64_t _internal_seq() const;
+  void _internal_set_seq(::uint64_t value);
+
+  public:
+  // bool ok = 2;
+  void clear_ok() ;
+  [[nodiscard]] bool ok() const;
+  void set_ok(bool value);
+
+  private:
+  bool _internal_ok() const;
+  void _internal_set_ok(bool value);
+
+  public:
+  // @@protoc_insertion_point(class_scope:bplc.plugin.ipc.ParseResponse)
+ private:
+  class _Internal;
+  using ParseTableT_ =
+      ::google::protobuf::internal::TcParseTable<2, 4,
+                          2, 0,
+                          2>;
+  static constexpr ParseTableT_ InternalGenerateParseTable_(
+      const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL class_data);
+  friend class ::google::protobuf::internal::TcParser;
+  #ifndef PROTOBUF_MESSAGE_GLOBALS
+  static const ParseTableT_ _table_;
+  #endif
+
+  friend class ::google::protobuf::MessageLite;
+  friend class ::google::protobuf::Arena;
+  friend ::google::protobuf::internal::PrivateAccess;
+  template <typename T>
+  friend class ::google::protobuf::Arena::InternalHelper;
+  using InternalArenaConstructable_ = void;
+  using DestructorSkippable_ = void;
+  struct Impl_ {
+    inline explicit constexpr Impl_(::google::protobuf::internal::InternalVisibility visibility,
+                                    ::google::protobuf::internal::ConstantInitialized) noexcept;
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Impl_& from,
+        const ParseResponse& from_msg);
+    ::google::protobuf::internal::HasBits<1> _has_bits_;
+    ::google::protobuf::internal::CachedSize _cached_size_;
+    ::bplc::plugin::ipc::ParseResult* PROTOBUF_NULLABLE result_;
+    ::bplc::plugin::ipc::MsduState* PROTOBUF_NULLABLE msdu_state_;
+    ::uint64_t seq_;
+    bool ok_;
     PROTOBUF_TSAN_DECLARE_MEMBER
   };
   union { Impl_ _impl_; };
@@ -4357,7 +12046,7 @@ inline void TopoEvent::_internal_set_frame_index(::int64_t value) {
 inline void MsduInfo::clear_present() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.present_ = false;
-  ClearHasBit(_impl_._has_bits_[0], 0x00001000U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00004000U);
 }
 inline bool MsduInfo::present() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.present)
@@ -4365,7 +12054,7 @@ inline bool MsduInfo::present() const {
 }
 inline void MsduInfo::set_present(bool value) {
   _internal_set_present(value);
-  SetHasBit(_impl_._has_bits_[0], 0x00001000U);
+  SetHasBit(_impl_._has_bits_[0], 0x00004000U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.present)
 }
 inline bool MsduInfo::_internal_present() const {
@@ -4381,7 +12070,7 @@ inline void MsduInfo::_internal_set_present(bool value) {
 inline void MsduInfo::clear_simple_head() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.simple_head_ = false;
-  ClearHasBit(_impl_._has_bits_[0], 0x00002000U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00008000U);
 }
 inline bool MsduInfo::simple_head() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.simple_head)
@@ -4389,7 +12078,7 @@ inline bool MsduInfo::simple_head() const {
 }
 inline void MsduInfo::set_simple_head(bool value) {
   _internal_set_simple_head(value);
-  SetHasBit(_impl_._has_bits_[0], 0x00002000U);
+  SetHasBit(_impl_._has_bits_[0], 0x00008000U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.simple_head)
 }
 inline bool MsduInfo::_internal_simple_head() const {
@@ -4405,7 +12094,7 @@ inline void MsduInfo::_internal_set_simple_head(bool value) {
 inline void MsduInfo::clear_msdu_seq() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.msdu_seq_ = 0u;
-  ClearHasBit(_impl_._has_bits_[0], 0x00000040U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00000100U);
 }
 inline ::uint32_t MsduInfo::msdu_seq() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.msdu_seq)
@@ -4413,7 +12102,7 @@ inline ::uint32_t MsduInfo::msdu_seq() const {
 }
 inline void MsduInfo::set_msdu_seq(::uint32_t value) {
   _internal_set_msdu_seq(value);
-  SetHasBit(_impl_._has_bits_[0], 0x00000040U);
+  SetHasBit(_impl_._has_bits_[0], 0x00000100U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.msdu_seq)
 }
 inline ::uint32_t MsduInfo::_internal_msdu_seq() const {
@@ -4429,7 +12118,7 @@ inline void MsduInfo::_internal_set_msdu_seq(::uint32_t value) {
 inline void MsduInfo::clear_msdu_src_tei() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.msdu_src_tei_ = 0;
-  ClearHasBit(_impl_._has_bits_[0], 0x00000080U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00000200U);
 }
 inline ::int32_t MsduInfo::msdu_src_tei() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.msdu_src_tei)
@@ -4437,7 +12126,7 @@ inline ::int32_t MsduInfo::msdu_src_tei() const {
 }
 inline void MsduInfo::set_msdu_src_tei(::int32_t value) {
   _internal_set_msdu_src_tei(value);
-  SetHasBit(_impl_._has_bits_[0], 0x00000080U);
+  SetHasBit(_impl_._has_bits_[0], 0x00000200U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.msdu_src_tei)
 }
 inline ::int32_t MsduInfo::_internal_msdu_src_tei() const {
@@ -4453,7 +12142,7 @@ inline void MsduInfo::_internal_set_msdu_src_tei(::int32_t value) {
 inline void MsduInfo::clear_msdu_dst_tei() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.msdu_dst_tei_ = 0;
-  ClearHasBit(_impl_._has_bits_[0], 0x00000100U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00000400U);
 }
 inline ::int32_t MsduInfo::msdu_dst_tei() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.msdu_dst_tei)
@@ -4461,7 +12150,7 @@ inline ::int32_t MsduInfo::msdu_dst_tei() const {
 }
 inline void MsduInfo::set_msdu_dst_tei(::int32_t value) {
   _internal_set_msdu_dst_tei(value);
-  SetHasBit(_impl_._has_bits_[0], 0x00000100U);
+  SetHasBit(_impl_._has_bits_[0], 0x00000400U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.msdu_dst_tei)
 }
 inline ::int32_t MsduInfo::_internal_msdu_dst_tei() const {
@@ -4477,7 +12166,7 @@ inline void MsduInfo::_internal_set_msdu_dst_tei(::int32_t value) {
 inline void MsduInfo::clear_msdu_send_type() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.msdu_send_type_ = 0;
-  ClearHasBit(_impl_._has_bits_[0], 0x00000200U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00000800U);
 }
 inline ::int32_t MsduInfo::msdu_send_type() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.msdu_send_type)
@@ -4485,7 +12174,7 @@ inline ::int32_t MsduInfo::msdu_send_type() const {
 }
 inline void MsduInfo::set_msdu_send_type(::int32_t value) {
   _internal_set_msdu_send_type(value);
-  SetHasBit(_impl_._has_bits_[0], 0x00000200U);
+  SetHasBit(_impl_._has_bits_[0], 0x00000800U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.msdu_send_type)
 }
 inline ::int32_t MsduInfo::_internal_msdu_send_type() const {
@@ -4501,7 +12190,7 @@ inline void MsduInfo::_internal_set_msdu_send_type(::int32_t value) {
 inline void MsduInfo::clear_msdu_src_mac() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.msdu_src_mac_ = ::uint64_t{0u};
-  ClearHasBit(_impl_._has_bits_[0], 0x00000400U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00001000U);
 }
 inline ::uint64_t MsduInfo::msdu_src_mac() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.msdu_src_mac)
@@ -4509,7 +12198,7 @@ inline ::uint64_t MsduInfo::msdu_src_mac() const {
 }
 inline void MsduInfo::set_msdu_src_mac(::uint64_t value) {
   _internal_set_msdu_src_mac(value);
-  SetHasBit(_impl_._has_bits_[0], 0x00000400U);
+  SetHasBit(_impl_._has_bits_[0], 0x00001000U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.msdu_src_mac)
 }
 inline ::uint64_t MsduInfo::_internal_msdu_src_mac() const {
@@ -4525,7 +12214,7 @@ inline void MsduInfo::_internal_set_msdu_src_mac(::uint64_t value) {
 inline void MsduInfo::clear_msdu_dst_mac() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.msdu_dst_mac_ = ::uint64_t{0u};
-  ClearHasBit(_impl_._has_bits_[0], 0x00000800U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00002000U);
 }
 inline ::uint64_t MsduInfo::msdu_dst_mac() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.msdu_dst_mac)
@@ -4533,7 +12222,7 @@ inline ::uint64_t MsduInfo::msdu_dst_mac() const {
 }
 inline void MsduInfo::set_msdu_dst_mac(::uint64_t value) {
   _internal_set_msdu_dst_mac(value);
-  SetHasBit(_impl_._has_bits_[0], 0x00000800U);
+  SetHasBit(_impl_._has_bits_[0], 0x00002000U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.msdu_dst_mac)
 }
 inline ::uint64_t MsduInfo::_internal_msdu_dst_mac() const {
@@ -4549,7 +12238,7 @@ inline void MsduInfo::_internal_set_msdu_dst_mac(::uint64_t value) {
 inline void MsduInfo::clear_sta_mac() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.sta_mac_ = ::uint64_t{0u};
-  ClearHasBit(_impl_._has_bits_[0], 0x00010000U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00040000U);
 }
 inline ::uint64_t MsduInfo::sta_mac() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.sta_mac)
@@ -4557,7 +12246,7 @@ inline ::uint64_t MsduInfo::sta_mac() const {
 }
 inline void MsduInfo::set_sta_mac(::uint64_t value) {
   _internal_set_sta_mac(value);
-  SetHasBit(_impl_._has_bits_[0], 0x00010000U);
+  SetHasBit(_impl_._has_bits_[0], 0x00040000U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.sta_mac)
 }
 inline ::uint64_t MsduInfo::_internal_sta_mac() const {
@@ -4573,7 +12262,7 @@ inline void MsduInfo::_internal_set_sta_mac(::uint64_t value) {
 inline void MsduInfo::clear_vlan_tag() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.vlan_tag_ = 0u;
-  ClearHasBit(_impl_._has_bits_[0], 0x00008000U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00020000U);
 }
 inline ::uint32_t MsduInfo::vlan_tag() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.vlan_tag)
@@ -4581,7 +12270,7 @@ inline ::uint32_t MsduInfo::vlan_tag() const {
 }
 inline void MsduInfo::set_vlan_tag(::uint32_t value) {
   _internal_set_vlan_tag(value);
-  SetHasBit(_impl_._has_bits_[0], 0x00008000U);
+  SetHasBit(_impl_._has_bits_[0], 0x00020000U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.vlan_tag)
 }
 inline ::uint32_t MsduInfo::_internal_vlan_tag() const {
@@ -4597,7 +12286,7 @@ inline void MsduInfo::_internal_set_vlan_tag(::uint32_t value) {
 inline void MsduInfo::clear_msdu_type() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.msdu_type_ = 0u;
-  ClearHasBit(_impl_._has_bits_[0], 0x00020000U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00080000U);
 }
 inline ::uint32_t MsduInfo::msdu_type() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.msdu_type)
@@ -4605,7 +12294,7 @@ inline ::uint32_t MsduInfo::msdu_type() const {
 }
 inline void MsduInfo::set_msdu_type(::uint32_t value) {
   _internal_set_msdu_type(value);
-  SetHasBit(_impl_._has_bits_[0], 0x00020000U);
+  SetHasBit(_impl_._has_bits_[0], 0x00080000U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.msdu_type)
 }
 inline ::uint32_t MsduInfo::_internal_msdu_type() const {
@@ -4621,7 +12310,7 @@ inline void MsduInfo::_internal_set_msdu_type(::uint32_t value) {
 inline void MsduInfo::clear_restart_count() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.restart_count_ = 0u;
-  ClearHasBit(_impl_._has_bits_[0], 0x00040000U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00100000U);
 }
 inline ::uint32_t MsduInfo::restart_count() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.restart_count)
@@ -4629,7 +12318,7 @@ inline ::uint32_t MsduInfo::restart_count() const {
 }
 inline void MsduInfo::set_restart_count(::uint32_t value) {
   _internal_set_restart_count(value);
-  SetHasBit(_impl_._has_bits_[0], 0x00040000U);
+  SetHasBit(_impl_._has_bits_[0], 0x00100000U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.restart_count)
 }
 inline ::uint32_t MsduInfo::_internal_restart_count() const {
@@ -4645,7 +12334,7 @@ inline void MsduInfo::_internal_set_restart_count(::uint32_t value) {
 inline void MsduInfo::clear_broadcast_direction() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.broadcast_direction_ = 0u;
-  ClearHasBit(_impl_._has_bits_[0], 0x00080000U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00200000U);
 }
 inline ::uint32_t MsduInfo::broadcast_direction() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.broadcast_direction)
@@ -4653,7 +12342,7 @@ inline ::uint32_t MsduInfo::broadcast_direction() const {
 }
 inline void MsduInfo::set_broadcast_direction(::uint32_t value) {
   _internal_set_broadcast_direction(value);
-  SetHasBit(_impl_._has_bits_[0], 0x00080000U);
+  SetHasBit(_impl_._has_bits_[0], 0x00200000U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.broadcast_direction)
 }
 inline ::uint32_t MsduInfo::_internal_broadcast_direction() const {
@@ -4669,7 +12358,7 @@ inline void MsduInfo::_internal_set_broadcast_direction(::uint32_t value) {
 inline void MsduInfo::clear_route_hops_left() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.route_hops_left_ = 0u;
-  ClearHasBit(_impl_._has_bits_[0], 0x00100000U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00400000U);
 }
 inline ::uint32_t MsduInfo::route_hops_left() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.route_hops_left)
@@ -4677,7 +12366,7 @@ inline ::uint32_t MsduInfo::route_hops_left() const {
 }
 inline void MsduInfo::set_route_hops_left(::uint32_t value) {
   _internal_set_route_hops_left(value);
-  SetHasBit(_impl_._has_bits_[0], 0x00100000U);
+  SetHasBit(_impl_._has_bits_[0], 0x00400000U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.route_hops_left)
 }
 inline ::uint32_t MsduInfo::_internal_route_hops_left() const {
@@ -4693,7 +12382,7 @@ inline void MsduInfo::_internal_set_route_hops_left(::uint32_t value) {
 inline void MsduInfo::clear_business_id() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.business_id_ = 0u;
-  ClearHasBit(_impl_._has_bits_[0], 0x00200000U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00800000U);
 }
 inline ::uint32_t MsduInfo::business_id() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.business_id)
@@ -4701,7 +12390,7 @@ inline ::uint32_t MsduInfo::business_id() const {
 }
 inline void MsduInfo::set_business_id(::uint32_t value) {
   _internal_set_business_id(value);
-  SetHasBit(_impl_._has_bits_[0], 0x00200000U);
+  SetHasBit(_impl_._has_bits_[0], 0x00800000U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.business_id)
 }
 inline ::uint32_t MsduInfo::_internal_business_id() const {
@@ -4717,7 +12406,7 @@ inline void MsduInfo::_internal_set_business_id(::uint32_t value) {
 inline void MsduInfo::clear_app_packet_type() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.app_packet_type_ = 0u;
-  ClearHasBit(_impl_._has_bits_[0], 0x00400000U);
+  ClearHasBit(_impl_._has_bits_[0], 0x01000000U);
 }
 inline ::uint32_t MsduInfo::app_packet_type() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.app_packet_type)
@@ -4725,7 +12414,7 @@ inline ::uint32_t MsduInfo::app_packet_type() const {
 }
 inline void MsduInfo::set_app_packet_type(::uint32_t value) {
   _internal_set_app_packet_type(value);
-  SetHasBit(_impl_._has_bits_[0], 0x00400000U);
+  SetHasBit(_impl_._has_bits_[0], 0x01000000U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.app_packet_type)
 }
 inline ::uint32_t MsduInfo::_internal_app_packet_type() const {
@@ -4741,7 +12430,7 @@ inline void MsduInfo::_internal_set_app_packet_type(::uint32_t value) {
 inline void MsduInfo::clear_mme_type() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.mme_type_ = 0u;
-  ClearHasBit(_impl_._has_bits_[0], 0x00800000U);
+  ClearHasBit(_impl_._has_bits_[0], 0x02000000U);
 }
 inline ::uint32_t MsduInfo::mme_type() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.mme_type)
@@ -4749,7 +12438,7 @@ inline ::uint32_t MsduInfo::mme_type() const {
 }
 inline void MsduInfo::set_mme_type(::uint32_t value) {
   _internal_set_mme_type(value);
-  SetHasBit(_impl_._has_bits_[0], 0x00800000U);
+  SetHasBit(_impl_._has_bits_[0], 0x02000000U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.mme_type)
 }
 inline ::uint32_t MsduInfo::_internal_mme_type() const {
@@ -4765,7 +12454,7 @@ inline void MsduInfo::_internal_set_mme_type(::uint32_t value) {
 inline void MsduInfo::clear_trans_direction_flag() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.trans_direction_flag_ = 0u;
-  ClearHasBit(_impl_._has_bits_[0], 0x01000000U);
+  ClearHasBit(_impl_._has_bits_[0], 0x04000000U);
 }
 inline ::uint32_t MsduInfo::trans_direction_flag() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.trans_direction_flag)
@@ -4773,7 +12462,7 @@ inline ::uint32_t MsduInfo::trans_direction_flag() const {
 }
 inline void MsduInfo::set_trans_direction_flag(::uint32_t value) {
   _internal_set_trans_direction_flag(value);
-  SetHasBit(_impl_._has_bits_[0], 0x01000000U);
+  SetHasBit(_impl_._has_bits_[0], 0x04000000U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.trans_direction_flag)
 }
 inline ::uint32_t MsduInfo::_internal_trans_direction_flag() const {
@@ -4789,7 +12478,7 @@ inline void MsduInfo::_internal_set_trans_direction_flag(::uint32_t value) {
 inline void MsduInfo::clear_total_len() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.total_len_ = 0;
-  ClearHasBit(_impl_._has_bits_[0], 0x02000000U);
+  ClearHasBit(_impl_._has_bits_[0], 0x08000000U);
 }
 inline ::int32_t MsduInfo::total_len() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.total_len)
@@ -4797,7 +12486,7 @@ inline ::int32_t MsduInfo::total_len() const {
 }
 inline void MsduInfo::set_total_len(::int32_t value) {
   _internal_set_total_len(value);
-  SetHasBit(_impl_._has_bits_[0], 0x02000000U);
+  SetHasBit(_impl_._has_bits_[0], 0x08000000U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.total_len)
 }
 inline ::int32_t MsduInfo::_internal_total_len() const {
@@ -4813,7 +12502,7 @@ inline void MsduInfo::_internal_set_total_len(::int32_t value) {
 inline void MsduInfo::clear_cascade() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.cascade_ = false;
-  ClearHasBit(_impl_._has_bits_[0], 0x00004000U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00010000U);
 }
 inline bool MsduInfo::cascade() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.cascade)
@@ -4821,7 +12510,7 @@ inline bool MsduInfo::cascade() const {
 }
 inline void MsduInfo::set_cascade(bool value) {
   _internal_set_cascade(value);
-  SetHasBit(_impl_._has_bits_[0], 0x00004000U);
+  SetHasBit(_impl_._has_bits_[0], 0x00010000U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.cascade)
 }
 inline bool MsduInfo::_internal_cascade() const {
@@ -4837,7 +12526,7 @@ inline void MsduInfo::_internal_set_cascade(bool value) {
 inline void MsduInfo::clear_cascade_break_len() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.cascade_break_len_ = 0;
-  ClearHasBit(_impl_._has_bits_[0], 0x04000000U);
+  ClearHasBit(_impl_._has_bits_[0], 0x10000000U);
 }
 inline ::int32_t MsduInfo::cascade_break_len() const {
   // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.cascade_break_len)
@@ -4845,7 +12534,7 @@ inline ::int32_t MsduInfo::cascade_break_len() const {
 }
 inline void MsduInfo::set_cascade_break_len(::int32_t value) {
   _internal_set_cascade_break_len(value);
-  SetHasBit(_impl_._has_bits_[0], 0x04000000U);
+  SetHasBit(_impl_._has_bits_[0], 0x10000000U);
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.cascade_break_len)
 }
 inline ::int32_t MsduInfo::_internal_cascade_break_len() const {
@@ -4861,7 +12550,7 @@ inline void MsduInfo::_internal_set_cascade_break_len(::int32_t value) {
 inline void MsduInfo::clear_summary() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.summary_.ClearToEmpty();
-  ClearHasBit(_impl_._has_bits_[0], 0x00000010U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00000020U);
 }
 inline const ::std::string& MsduInfo::summary() const
     ABSL_ATTRIBUTE_LIFETIME_BOUND {
@@ -4871,13 +12560,13 @@ inline const ::std::string& MsduInfo::summary() const
 template <typename Arg_, typename... Args_>
 PROTOBUF_ALWAYS_INLINE void MsduInfo::set_summary(Arg_&& arg, Args_... args) {
   ::google::protobuf::internal::TSanWrite(&_impl_);
-  SetHasBit(_impl_._has_bits_[0], 0x00000010U);
+  SetHasBit(_impl_._has_bits_[0], 0x00000020U);
   _impl_.summary_.Set(static_cast<Arg_&&>(arg), args..., GetArena());
   // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.summary)
 }
 inline ::std::string* PROTOBUF_NONNULL MsduInfo::mutable_summary()
     ABSL_ATTRIBUTE_LIFETIME_BOUND {
-  SetHasBit(_impl_._has_bits_[0], 0x00000010U);
+  SetHasBit(_impl_._has_bits_[0], 0x00000020U);
   ::std::string* _s = _internal_mutable_summary();
   // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.MsduInfo.summary)
   return _s;
@@ -4897,10 +12586,10 @@ inline ::std::string* PROTOBUF_NONNULL MsduInfo::_internal_mutable_summary() {
 inline ::std::string* PROTOBUF_NULLABLE MsduInfo::release_summary() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   // @@protoc_insertion_point(field_release:bplc.plugin.ipc.MsduInfo.summary)
-  if (!CheckHasBit(_impl_._has_bits_[0], 0x00000010U)) {
+  if (!CheckHasBit(_impl_._has_bits_[0], 0x00000020U)) {
     return nullptr;
   }
-  ClearHasBit(_impl_._has_bits_[0], 0x00000010U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00000020U);
   auto* released = _impl_.summary_.Release();
   if (::google::protobuf::internal::DebugHardenForceCopyDefaultString()) {
     _impl_.summary_.Set("", GetArena());
@@ -4910,15 +12599,70 @@ inline ::std::string* PROTOBUF_NULLABLE MsduInfo::release_summary() {
 inline void MsduInfo::set_allocated_summary(::std::string* PROTOBUF_NULLABLE value) {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   if (value != nullptr) {
-    SetHasBit(_impl_._has_bits_[0], 0x00000010U);
+    SetHasBit(_impl_._has_bits_[0], 0x00000020U);
   } else {
-    ClearHasBit(_impl_._has_bits_[0], 0x00000010U);
+    ClearHasBit(_impl_._has_bits_[0], 0x00000020U);
   }
   _impl_.summary_.SetAllocated(value, GetArena());
   if (::google::protobuf::internal::DebugHardenForceCopyDefaultString() && _impl_.summary_.IsDefault()) {
     _impl_.summary_.Set("", GetArena());
   }
   // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.MsduInfo.summary)
+}
+
+// repeated .bplc.plugin.ipc.FieldNode tree = 23;
+inline int MsduInfo::_internal_tree_size() const {
+  return _internal_tree().size();
+}
+inline int MsduInfo::tree_size() const {
+  return _internal_tree_size();
+}
+inline void MsduInfo::clear_tree() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.tree_.Clear();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+}
+inline const ::bplc::plugin::ipc::FieldNode& MsduInfo::tree(int index) const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.tree)
+  return _internal_tree().Get(index);
+}
+inline ::bplc::plugin::ipc::FieldNode* PROTOBUF_NONNULL MsduInfo::mutable_tree(int index)
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.MsduInfo.tree)
+  return _internal_mutable_tree()->Mutable(index);
+}
+inline ::bplc::plugin::ipc::FieldNode* PROTOBUF_NONNULL MsduInfo::add_tree()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  ::bplc::plugin::ipc::FieldNode* _add =
+      _internal_mutable_tree()->InternalAddWithArena(
+          ::google::protobuf::MessageLite::internal_visibility(), GetArena());
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  // @@protoc_insertion_point(field_add:bplc.plugin.ipc.MsduInfo.tree)
+  return _add;
+}
+inline const ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::FieldNode>& MsduInfo::tree() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_list:bplc.plugin.ipc.MsduInfo.tree)
+  return _internal_tree();
+}
+inline ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::FieldNode>* PROTOBUF_NONNULL
+MsduInfo::mutable_tree() ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  // @@protoc_insertion_point(field_mutable_list:bplc.plugin.ipc.MsduInfo.tree)
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _internal_mutable_tree();
+}
+inline const ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::FieldNode>&
+MsduInfo::_internal_tree() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.tree_;
+}
+inline ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::FieldNode>* PROTOBUF_NONNULL
+MsduInfo::_internal_mutable_tree() {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return &_impl_.tree_;
 }
 
 // repeated .bplc.plugin.ipc.TeiMacPair tei_mac_pairs = 24;
@@ -4931,7 +12675,7 @@ inline int MsduInfo::tei_mac_pairs_size() const {
 inline void MsduInfo::clear_tei_mac_pairs() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.tei_mac_pairs_.Clear();
-  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
 }
 inline const ::bplc::plugin::ipc::TeiMacPair& MsduInfo::tei_mac_pairs(int index) const
     ABSL_ATTRIBUTE_LIFETIME_BOUND {
@@ -4949,7 +12693,7 @@ inline ::bplc::plugin::ipc::TeiMacPair* PROTOBUF_NONNULL MsduInfo::add_tei_mac_p
   ::bplc::plugin::ipc::TeiMacPair* _add =
       _internal_mutable_tei_mac_pairs()->InternalAddWithArena(
           ::google::protobuf::MessageLite::internal_visibility(), GetArena());
-  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  SetHasBit(_impl_._has_bits_[0], 0x00000002U);
   // @@protoc_insertion_point(field_add:bplc.plugin.ipc.MsduInfo.tei_mac_pairs)
   return _add;
 }
@@ -4960,7 +12704,7 @@ inline const ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::TeiMacPai
 }
 inline ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::TeiMacPair>* PROTOBUF_NONNULL
 MsduInfo::mutable_tei_mac_pairs() ABSL_ATTRIBUTE_LIFETIME_BOUND {
-  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  SetHasBit(_impl_._has_bits_[0], 0x00000002U);
   // @@protoc_insertion_point(field_mutable_list:bplc.plugin.ipc.MsduInfo.tei_mac_pairs)
   ::google::protobuf::internal::TSanWrite(&_impl_);
   return _internal_mutable_tei_mac_pairs();
@@ -4986,7 +12730,7 @@ inline int MsduInfo::orig_srcs_size() const {
 inline void MsduInfo::clear_orig_srcs() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.orig_srcs_.Clear();
-  ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00000004U);
 }
 inline const ::bplc::plugin::ipc::TeiMacPair& MsduInfo::orig_srcs(int index) const
     ABSL_ATTRIBUTE_LIFETIME_BOUND {
@@ -5004,7 +12748,7 @@ inline ::bplc::plugin::ipc::TeiMacPair* PROTOBUF_NONNULL MsduInfo::add_orig_srcs
   ::bplc::plugin::ipc::TeiMacPair* _add =
       _internal_mutable_orig_srcs()->InternalAddWithArena(
           ::google::protobuf::MessageLite::internal_visibility(), GetArena());
-  SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  SetHasBit(_impl_._has_bits_[0], 0x00000004U);
   // @@protoc_insertion_point(field_add:bplc.plugin.ipc.MsduInfo.orig_srcs)
   return _add;
 }
@@ -5015,7 +12759,7 @@ inline const ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::TeiMacPai
 }
 inline ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::TeiMacPair>* PROTOBUF_NONNULL
 MsduInfo::mutable_orig_srcs() ABSL_ATTRIBUTE_LIFETIME_BOUND {
-  SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  SetHasBit(_impl_._has_bits_[0], 0x00000004U);
   // @@protoc_insertion_point(field_mutable_list:bplc.plugin.ipc.MsduInfo.orig_srcs)
   ::google::protobuf::internal::TSanWrite(&_impl_);
   return _internal_mutable_orig_srcs();
@@ -5041,7 +12785,7 @@ inline int MsduInfo::orig_dsts_size() const {
 inline void MsduInfo::clear_orig_dsts() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.orig_dsts_.Clear();
-  ClearHasBit(_impl_._has_bits_[0], 0x00000004U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00000008U);
 }
 inline const ::bplc::plugin::ipc::TeiMacPair& MsduInfo::orig_dsts(int index) const
     ABSL_ATTRIBUTE_LIFETIME_BOUND {
@@ -5059,7 +12803,7 @@ inline ::bplc::plugin::ipc::TeiMacPair* PROTOBUF_NONNULL MsduInfo::add_orig_dsts
   ::bplc::plugin::ipc::TeiMacPair* _add =
       _internal_mutable_orig_dsts()->InternalAddWithArena(
           ::google::protobuf::MessageLite::internal_visibility(), GetArena());
-  SetHasBit(_impl_._has_bits_[0], 0x00000004U);
+  SetHasBit(_impl_._has_bits_[0], 0x00000008U);
   // @@protoc_insertion_point(field_add:bplc.plugin.ipc.MsduInfo.orig_dsts)
   return _add;
 }
@@ -5070,7 +12814,7 @@ inline const ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::TeiMacPai
 }
 inline ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::TeiMacPair>* PROTOBUF_NONNULL
 MsduInfo::mutable_orig_dsts() ABSL_ATTRIBUTE_LIFETIME_BOUND {
-  SetHasBit(_impl_._has_bits_[0], 0x00000004U);
+  SetHasBit(_impl_._has_bits_[0], 0x00000008U);
   // @@protoc_insertion_point(field_mutable_list:bplc.plugin.ipc.MsduInfo.orig_dsts)
   ::google::protobuf::internal::TSanWrite(&_impl_);
   return _internal_mutable_orig_dsts();
@@ -5088,14 +12832,14 @@ MsduInfo::_internal_mutable_orig_dsts() {
 
 // .bplc.plugin.ipc.TopoEvent topo_event = 27;
 inline bool MsduInfo::has_topo_event() const {
-  bool value = CheckHasBit(_impl_._has_bits_[0], 0x00000020U);
+  bool value = CheckHasBit(_impl_._has_bits_[0], 0x00000080U);
   PROTOBUF_ASSUME(!value || _impl_.topo_event_ != nullptr);
   return value;
 }
 inline void MsduInfo::clear_topo_event() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   if (_impl_.topo_event_ != nullptr) _impl_.topo_event_->Clear();
-  ClearHasBit(_impl_._has_bits_[0], 0x00000020U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00000080U);
 }
 inline const ::bplc::plugin::ipc::TopoEvent& MsduInfo::_internal_topo_event() const {
   ::google::protobuf::internal::TSanRead(&_impl_);
@@ -5114,16 +12858,16 @@ inline void MsduInfo::unsafe_arena_set_allocated_topo_event(
   }
   _impl_.topo_event_ = reinterpret_cast<::bplc::plugin::ipc::TopoEvent*>(value);
   if (value != nullptr) {
-    SetHasBit(_impl_._has_bits_[0], 0x00000020U);
+    SetHasBit(_impl_._has_bits_[0], 0x00000080U);
   } else {
-    ClearHasBit(_impl_._has_bits_[0], 0x00000020U);
+    ClearHasBit(_impl_._has_bits_[0], 0x00000080U);
   }
   // @@protoc_insertion_point(field_unsafe_arena_set_allocated:bplc.plugin.ipc.MsduInfo.topo_event)
 }
 inline ::bplc::plugin::ipc::TopoEvent* PROTOBUF_NULLABLE MsduInfo::release_topo_event() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
 
-  ClearHasBit(_impl_._has_bits_[0], 0x00000020U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00000080U);
   ::bplc::plugin::ipc::TopoEvent* released = _impl_.topo_event_;
   _impl_.topo_event_ = nullptr;
   if (::google::protobuf::internal::DebugHardenForceCopyInRelease()) {
@@ -5143,7 +12887,7 @@ inline ::bplc::plugin::ipc::TopoEvent* PROTOBUF_NULLABLE MsduInfo::unsafe_arena_
   ::google::protobuf::internal::TSanWrite(&_impl_);
   // @@protoc_insertion_point(field_release:bplc.plugin.ipc.MsduInfo.topo_event)
 
-  ClearHasBit(_impl_._has_bits_[0], 0x00000020U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00000080U);
   ::bplc::plugin::ipc::TopoEvent* temp = _impl_.topo_event_;
   _impl_.topo_event_ = nullptr;
   return temp;
@@ -5158,7 +12902,7 @@ inline ::bplc::plugin::ipc::TopoEvent* PROTOBUF_NONNULL MsduInfo::_internal_muta
 }
 inline ::bplc::plugin::ipc::TopoEvent* PROTOBUF_NONNULL MsduInfo::mutable_topo_event()
     ABSL_ATTRIBUTE_LIFETIME_BOUND {
-  SetHasBit(_impl_._has_bits_[0], 0x00000020U);
+  SetHasBit(_impl_._has_bits_[0], 0x00000080U);
   ::bplc::plugin::ipc::TopoEvent* _msg = _internal_mutable_topo_event();
   // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.MsduInfo.topo_event)
   return _msg;
@@ -5175,9 +12919,9 @@ inline void MsduInfo::set_allocated_topo_event(::bplc::plugin::ipc::TopoEvent* P
     if (message_arena != submessage_arena) {
       value = ::google::protobuf::internal::GetOwnedMessage(message_arena, value, submessage_arena);
     }
-    SetHasBit(_impl_._has_bits_[0], 0x00000020U);
+    SetHasBit(_impl_._has_bits_[0], 0x00000080U);
   } else {
-    ClearHasBit(_impl_._has_bits_[0], 0x00000020U);
+    ClearHasBit(_impl_._has_bits_[0], 0x00000080U);
   }
 
   _impl_.topo_event_ = reinterpret_cast<::bplc::plugin::ipc::TopoEvent*>(value);
@@ -5194,7 +12938,7 @@ inline int MsduInfo::topo_extra_events_size() const {
 inline void MsduInfo::clear_topo_extra_events() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.topo_extra_events_.Clear();
-  ClearHasBit(_impl_._has_bits_[0], 0x00000008U);
+  ClearHasBit(_impl_._has_bits_[0], 0x00000010U);
 }
 inline const ::bplc::plugin::ipc::TopoEvent& MsduInfo::topo_extra_events(int index) const
     ABSL_ATTRIBUTE_LIFETIME_BOUND {
@@ -5212,7 +12956,7 @@ inline ::bplc::plugin::ipc::TopoEvent* PROTOBUF_NONNULL MsduInfo::add_topo_extra
   ::bplc::plugin::ipc::TopoEvent* _add =
       _internal_mutable_topo_extra_events()->InternalAddWithArena(
           ::google::protobuf::MessageLite::internal_visibility(), GetArena());
-  SetHasBit(_impl_._has_bits_[0], 0x00000008U);
+  SetHasBit(_impl_._has_bits_[0], 0x00000010U);
   // @@protoc_insertion_point(field_add:bplc.plugin.ipc.MsduInfo.topo_extra_events)
   return _add;
 }
@@ -5223,7 +12967,7 @@ inline const ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::TopoEvent
 }
 inline ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::TopoEvent>* PROTOBUF_NONNULL
 MsduInfo::mutable_topo_extra_events() ABSL_ATTRIBUTE_LIFETIME_BOUND {
-  SetHasBit(_impl_._has_bits_[0], 0x00000008U);
+  SetHasBit(_impl_._has_bits_[0], 0x00000010U);
   // @@protoc_insertion_point(field_mutable_list:bplc.plugin.ipc.MsduInfo.topo_extra_events)
   ::google::protobuf::internal::TSanWrite(&_impl_);
   return _internal_mutable_topo_extra_events();
@@ -5237,6 +12981,70 @@ inline ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::TopoEvent>* PRO
 MsduInfo::_internal_mutable_topo_extra_events() {
   ::google::protobuf::internal::TSanRead(&_impl_);
   return &_impl_.topo_extra_events_;
+}
+
+// bytes msdu_body = 29;
+inline void MsduInfo::clear_msdu_body() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.msdu_body_.ClearToEmpty();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000040U);
+}
+inline const ::std::string& MsduInfo::msdu_body() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduInfo.msdu_body)
+  return _internal_msdu_body();
+}
+template <typename Arg_, typename... Args_>
+PROTOBUF_ALWAYS_INLINE void MsduInfo::set_msdu_body(Arg_&& arg, Args_... args) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  SetHasBit(_impl_._has_bits_[0], 0x00000040U);
+  _impl_.msdu_body_.SetBytes(static_cast<Arg_&&>(arg), args..., GetArena());
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduInfo.msdu_body)
+}
+inline ::std::string* PROTOBUF_NONNULL MsduInfo::mutable_msdu_body()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000040U);
+  ::std::string* _s = _internal_mutable_msdu_body();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.MsduInfo.msdu_body)
+  return _s;
+}
+inline const ::std::string& MsduInfo::_internal_msdu_body() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.msdu_body_.Get();
+}
+inline void MsduInfo::_internal_set_msdu_body(const ::std::string& value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.msdu_body_.Set(value, GetArena());
+}
+inline ::std::string* PROTOBUF_NONNULL MsduInfo::_internal_mutable_msdu_body() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _impl_.msdu_body_.Mutable( GetArena());
+}
+inline ::std::string* PROTOBUF_NULLABLE MsduInfo::release_msdu_body() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.MsduInfo.msdu_body)
+  if (!CheckHasBit(_impl_._has_bits_[0], 0x00000040U)) {
+    return nullptr;
+  }
+  ClearHasBit(_impl_._has_bits_[0], 0x00000040U);
+  auto* released = _impl_.msdu_body_.Release();
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString()) {
+    _impl_.msdu_body_.Set("", GetArena());
+  }
+  return released;
+}
+inline void MsduInfo::set_allocated_msdu_body(::std::string* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000040U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000040U);
+  }
+  _impl_.msdu_body_.SetAllocated(value, GetArena());
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString() && _impl_.msdu_body_.IsDefault()) {
+    _impl_.msdu_body_.Set("", GetArena());
+  }
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.MsduInfo.msdu_body)
 }
 
 // -------------------------------------------------------------------
@@ -5635,6 +13443,7122 @@ inline void MsduInfoFeed::set_allocated_msdu(::bplc::plugin::ipc::MsduInfo* PROT
   // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.MsduInfoFeed.msdu)
 }
 
+// -------------------------------------------------------------------
+
+// PhysicalMeta
+
+// uint32 timestamp = 1;
+inline void PhysicalMeta::clear_timestamp() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.timestamp_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+}
+inline ::uint32_t PhysicalMeta::timestamp() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.PhysicalMeta.timestamp)
+  return _internal_timestamp();
+}
+inline void PhysicalMeta::set_timestamp(::uint32_t value) {
+  _internal_set_timestamp(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.PhysicalMeta.timestamp)
+}
+inline ::uint32_t PhysicalMeta::_internal_timestamp() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.timestamp_;
+}
+inline void PhysicalMeta::_internal_set_timestamp(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.timestamp_ = value;
+}
+
+// uint32 phr_mcs = 2;
+inline void PhysicalMeta::clear_phr_mcs() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.phr_mcs_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+}
+inline ::uint32_t PhysicalMeta::phr_mcs() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.PhysicalMeta.phr_mcs)
+  return _internal_phr_mcs();
+}
+inline void PhysicalMeta::set_phr_mcs(::uint32_t value) {
+  _internal_set_phr_mcs(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.PhysicalMeta.phr_mcs)
+}
+inline ::uint32_t PhysicalMeta::_internal_phr_mcs() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.phr_mcs_;
+}
+inline void PhysicalMeta::_internal_set_phr_mcs(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.phr_mcs_ = value;
+}
+
+// uint32 option = 3;
+inline void PhysicalMeta::clear_option() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.option_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000004U);
+}
+inline ::uint32_t PhysicalMeta::option() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.PhysicalMeta.option)
+  return _internal_option();
+}
+inline void PhysicalMeta::set_option(::uint32_t value) {
+  _internal_set_option(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000004U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.PhysicalMeta.option)
+}
+inline ::uint32_t PhysicalMeta::_internal_option() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.option_;
+}
+inline void PhysicalMeta::_internal_set_option(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.option_ = value;
+}
+
+// uint32 channel = 4;
+inline void PhysicalMeta::clear_channel() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.channel_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000008U);
+}
+inline ::uint32_t PhysicalMeta::channel() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.PhysicalMeta.channel)
+  return _internal_channel();
+}
+inline void PhysicalMeta::set_channel(::uint32_t value) {
+  _internal_set_channel(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000008U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.PhysicalMeta.channel)
+}
+inline ::uint32_t PhysicalMeta::_internal_channel() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.channel_;
+}
+inline void PhysicalMeta::_internal_set_channel(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.channel_ = value;
+}
+
+// bool is_rf = 5;
+inline void PhysicalMeta::clear_is_rf() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.is_rf_ = false;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000020U);
+}
+inline bool PhysicalMeta::is_rf() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.PhysicalMeta.is_rf)
+  return _internal_is_rf();
+}
+inline void PhysicalMeta::set_is_rf(bool value) {
+  _internal_set_is_rf(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000020U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.PhysicalMeta.is_rf)
+}
+inline bool PhysicalMeta::_internal_is_rf() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.is_rf_;
+}
+inline void PhysicalMeta::_internal_set_is_rf(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.is_rf_ = value;
+}
+
+// bool has_time_tag = 6;
+inline void PhysicalMeta::clear_has_time_tag() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.has_time_tag_ = false;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000040U);
+}
+inline bool PhysicalMeta::has_time_tag() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.PhysicalMeta.has_time_tag)
+  return _internal_has_time_tag();
+}
+inline void PhysicalMeta::set_has_time_tag(bool value) {
+  _internal_set_has_time_tag(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000040U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.PhysicalMeta.has_time_tag)
+}
+inline bool PhysicalMeta::_internal_has_time_tag() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.has_time_tag_;
+}
+inline void PhysicalMeta::_internal_set_has_time_tag(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.has_time_tag_ = value;
+}
+
+// int64 epoch_ms = 7;
+inline void PhysicalMeta::clear_epoch_ms() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.epoch_ms_ = ::int64_t{0};
+  ClearHasBit(_impl_._has_bits_[0], 0x00000010U);
+}
+inline ::int64_t PhysicalMeta::epoch_ms() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.PhysicalMeta.epoch_ms)
+  return _internal_epoch_ms();
+}
+inline void PhysicalMeta::set_epoch_ms(::int64_t value) {
+  _internal_set_epoch_ms(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000010U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.PhysicalMeta.epoch_ms)
+}
+inline ::int64_t PhysicalMeta::_internal_epoch_ms() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.epoch_ms_;
+}
+inline void PhysicalMeta::_internal_set_epoch_ms(::int64_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.epoch_ms_ = value;
+}
+
+// bool from_raw = 8;
+inline void PhysicalMeta::clear_from_raw() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.from_raw_ = false;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000080U);
+}
+inline bool PhysicalMeta::from_raw() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.PhysicalMeta.from_raw)
+  return _internal_from_raw();
+}
+inline void PhysicalMeta::set_from_raw(bool value) {
+  _internal_set_from_raw(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000080U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.PhysicalMeta.from_raw)
+}
+inline bool PhysicalMeta::_internal_from_raw() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.from_raw_;
+}
+inline void PhysicalMeta::_internal_set_from_raw(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.from_raw_ = value;
+}
+
+// bool frame_ts_is_ntb = 9;
+inline void PhysicalMeta::clear_frame_ts_is_ntb() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.frame_ts_is_ntb_ = false;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000100U);
+}
+inline bool PhysicalMeta::frame_ts_is_ntb() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.PhysicalMeta.frame_ts_is_ntb)
+  return _internal_frame_ts_is_ntb();
+}
+inline void PhysicalMeta::set_frame_ts_is_ntb(bool value) {
+  _internal_set_frame_ts_is_ntb(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000100U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.PhysicalMeta.frame_ts_is_ntb)
+}
+inline bool PhysicalMeta::_internal_frame_ts_is_ntb() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.frame_ts_is_ntb_;
+}
+inline void PhysicalMeta::_internal_set_frame_ts_is_ntb(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.frame_ts_is_ntb_ = value;
+}
+
+// bool seg_start = 10;
+inline void PhysicalMeta::clear_seg_start() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.seg_start_ = false;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000200U);
+}
+inline bool PhysicalMeta::seg_start() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.PhysicalMeta.seg_start)
+  return _internal_seg_start();
+}
+inline void PhysicalMeta::set_seg_start(bool value) {
+  _internal_set_seg_start(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000200U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.PhysicalMeta.seg_start)
+}
+inline bool PhysicalMeta::_internal_seg_start() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.seg_start_;
+}
+inline void PhysicalMeta::_internal_set_seg_start(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.seg_start_ = value;
+}
+
+// bool replay_time_tag = 11;
+inline void PhysicalMeta::clear_replay_time_tag() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.replay_time_tag_ = false;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000400U);
+}
+inline bool PhysicalMeta::replay_time_tag() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.PhysicalMeta.replay_time_tag)
+  return _internal_replay_time_tag();
+}
+inline void PhysicalMeta::set_replay_time_tag(bool value) {
+  _internal_set_replay_time_tag(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000400U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.PhysicalMeta.replay_time_tag)
+}
+inline bool PhysicalMeta::_internal_replay_time_tag() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.replay_time_tag_;
+}
+inline void PhysicalMeta::_internal_set_replay_time_tag(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.replay_time_tag_ = value;
+}
+
+// -------------------------------------------------------------------
+
+// MsduState
+
+// bytes buffer = 1;
+inline void MsduState::clear_buffer() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.buffer_.ClearToEmpty();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+}
+inline const ::std::string& MsduState::buffer() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduState.buffer)
+  return _internal_buffer();
+}
+template <typename Arg_, typename... Args_>
+PROTOBUF_ALWAYS_INLINE void MsduState::set_buffer(Arg_&& arg, Args_... args) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  _impl_.buffer_.SetBytes(static_cast<Arg_&&>(arg), args..., GetArena());
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduState.buffer)
+}
+inline ::std::string* PROTOBUF_NONNULL MsduState::mutable_buffer()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  ::std::string* _s = _internal_mutable_buffer();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.MsduState.buffer)
+  return _s;
+}
+inline const ::std::string& MsduState::_internal_buffer() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.buffer_.Get();
+}
+inline void MsduState::_internal_set_buffer(const ::std::string& value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.buffer_.Set(value, GetArena());
+}
+inline ::std::string* PROTOBUF_NONNULL MsduState::_internal_mutable_buffer() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _impl_.buffer_.Mutable( GetArena());
+}
+inline ::std::string* PROTOBUF_NULLABLE MsduState::release_buffer() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.MsduState.buffer)
+  if (!CheckHasBit(_impl_._has_bits_[0], 0x00000001U)) {
+    return nullptr;
+  }
+  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+  auto* released = _impl_.buffer_.Release();
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString()) {
+    _impl_.buffer_.Set("", GetArena());
+  }
+  return released;
+}
+inline void MsduState::set_allocated_buffer(::std::string* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+  }
+  _impl_.buffer_.SetAllocated(value, GetArena());
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString() && _impl_.buffer_.IsDefault()) {
+    _impl_.buffer_.Set("", GetArena());
+  }
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.MsduState.buffer)
+}
+
+// sint32 received_count = 2;
+inline void MsduState::clear_received_count() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.received_count_ = 0;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+}
+inline ::int32_t MsduState::received_count() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduState.received_count)
+  return _internal_received_count();
+}
+inline void MsduState::set_received_count(::int32_t value) {
+  _internal_set_received_count(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduState.received_count)
+}
+inline ::int32_t MsduState::_internal_received_count() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.received_count_;
+}
+inline void MsduState::_internal_set_received_count(::int32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.received_count_ = value;
+}
+
+// sint32 expected_len = 3;
+inline void MsduState::clear_expected_len() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.expected_len_ = 0;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000004U);
+}
+inline ::int32_t MsduState::expected_len() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduState.expected_len)
+  return _internal_expected_len();
+}
+inline void MsduState::set_expected_len(::int32_t value) {
+  _internal_set_expected_len(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000004U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduState.expected_len)
+}
+inline ::int32_t MsduState::_internal_expected_len() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.expected_len_;
+}
+inline void MsduState::_internal_set_expected_len(::int32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.expected_len_ = value;
+}
+
+// bool complete = 4;
+inline void MsduState::clear_complete() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.complete_ = false;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000008U);
+}
+inline bool MsduState::complete() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduState.complete)
+  return _internal_complete();
+}
+inline void MsduState::set_complete(bool value) {
+  _internal_set_complete(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000008U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduState.complete)
+}
+inline bool MsduState::_internal_complete() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.complete_;
+}
+inline void MsduState::_internal_set_complete(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.complete_ = value;
+}
+
+// sint32 reasm_proto = 5;
+inline void MsduState::clear_reasm_proto() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.reasm_proto_ = 0;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000010U);
+}
+inline ::int32_t MsduState::reasm_proto() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MsduState.reasm_proto)
+  return _internal_reasm_proto();
+}
+inline void MsduState::set_reasm_proto(::int32_t value) {
+  _internal_set_reasm_proto(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000010U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MsduState.reasm_proto)
+}
+inline ::int32_t MsduState::_internal_reasm_proto() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.reasm_proto_;
+}
+inline void MsduState::_internal_set_reasm_proto(::int32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.reasm_proto_ = value;
+}
+
+// -------------------------------------------------------------------
+
+// SofStationPb
+
+// uint32 tei = 1;
+inline void SofStationPb::clear_tei() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.tei_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000008U);
+}
+inline ::uint32_t SofStationPb::tei() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.SofStationPb.tei)
+  return _internal_tei();
+}
+inline void SofStationPb::set_tei(::uint32_t value) {
+  _internal_set_tei(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000008U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.SofStationPb.tei)
+}
+inline ::uint32_t SofStationPb::_internal_tei() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.tei_;
+}
+inline void SofStationPb::_internal_set_tei(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.tei_ = value;
+}
+
+// uint32 copy_mode = 2;
+inline void SofStationPb::clear_copy_mode() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.copy_mode_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000010U);
+}
+inline ::uint32_t SofStationPb::copy_mode() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.SofStationPb.copy_mode)
+  return _internal_copy_mode();
+}
+inline void SofStationPb::set_copy_mode(::uint32_t value) {
+  _internal_set_copy_mode(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000010U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.SofStationPb.copy_mode)
+}
+inline ::uint32_t SofStationPb::_internal_copy_mode() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.copy_mode_;
+}
+inline void SofStationPb::_internal_set_copy_mode(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.copy_mode_ = value;
+}
+
+// uint32 pb_num = 3;
+inline void SofStationPb::clear_pb_num() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.pb_num_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000020U);
+}
+inline ::uint32_t SofStationPb::pb_num() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.SofStationPb.pb_num)
+  return _internal_pb_num();
+}
+inline void SofStationPb::set_pb_num(::uint32_t value) {
+  _internal_set_pb_num(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000020U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.SofStationPb.pb_num)
+}
+inline ::uint32_t SofStationPb::_internal_pb_num() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.pb_num_;
+}
+inline void SofStationPb::_internal_set_pb_num(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.pb_num_ = value;
+}
+
+// uint32 pb_size = 4;
+inline void SofStationPb::clear_pb_size() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.pb_size_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000040U);
+}
+inline ::uint32_t SofStationPb::pb_size() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.SofStationPb.pb_size)
+  return _internal_pb_size();
+}
+inline void SofStationPb::set_pb_size(::uint32_t value) {
+  _internal_set_pb_size(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000040U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.SofStationPb.pb_size)
+}
+inline ::uint32_t SofStationPb::_internal_pb_size() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.pb_size_;
+}
+inline void SofStationPb::_internal_set_pb_size(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.pb_size_ = value;
+}
+
+// sint32 block_base = 5;
+inline void SofStationPb::clear_block_base() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.block_base_ = 0;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000080U);
+}
+inline ::int32_t SofStationPb::block_base() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.SofStationPb.block_base)
+  return _internal_block_base();
+}
+inline void SofStationPb::set_block_base(::int32_t value) {
+  _internal_set_block_base(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000080U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.SofStationPb.block_base)
+}
+inline ::int32_t SofStationPb::_internal_block_base() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.block_base_;
+}
+inline void SofStationPb::_internal_set_block_base(::int32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.block_base_ = value;
+}
+
+// bytes pb_heads = 6;
+inline void SofStationPb::clear_pb_heads() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.pb_heads_.ClearToEmpty();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+}
+inline const ::std::string& SofStationPb::pb_heads() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.SofStationPb.pb_heads)
+  return _internal_pb_heads();
+}
+template <typename Arg_, typename... Args_>
+PROTOBUF_ALWAYS_INLINE void SofStationPb::set_pb_heads(Arg_&& arg, Args_... args) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  _impl_.pb_heads_.SetBytes(static_cast<Arg_&&>(arg), args..., GetArena());
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.SofStationPb.pb_heads)
+}
+inline ::std::string* PROTOBUF_NONNULL SofStationPb::mutable_pb_heads()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  ::std::string* _s = _internal_mutable_pb_heads();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.SofStationPb.pb_heads)
+  return _s;
+}
+inline const ::std::string& SofStationPb::_internal_pb_heads() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.pb_heads_.Get();
+}
+inline void SofStationPb::_internal_set_pb_heads(const ::std::string& value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.pb_heads_.Set(value, GetArena());
+}
+inline ::std::string* PROTOBUF_NONNULL SofStationPb::_internal_mutable_pb_heads() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _impl_.pb_heads_.Mutable( GetArena());
+}
+inline ::std::string* PROTOBUF_NULLABLE SofStationPb::release_pb_heads() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.SofStationPb.pb_heads)
+  if (!CheckHasBit(_impl_._has_bits_[0], 0x00000002U)) {
+    return nullptr;
+  }
+  ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+  auto* released = _impl_.pb_heads_.Release();
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString()) {
+    _impl_.pb_heads_.Set("", GetArena());
+  }
+  return released;
+}
+inline void SofStationPb::set_allocated_pb_heads(::std::string* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+  }
+  _impl_.pb_heads_.SetAllocated(value, GetArena());
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString() && _impl_.pb_heads_.IsDefault()) {
+    _impl_.pb_heads_.Set("", GetArena());
+  }
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.SofStationPb.pb_heads)
+}
+
+// repeated bool pb_crc_oks = 7;
+inline int SofStationPb::_internal_pb_crc_oks_size() const {
+  return _internal_pb_crc_oks().size();
+}
+inline int SofStationPb::pb_crc_oks_size() const {
+  return _internal_pb_crc_oks_size();
+}
+inline void SofStationPb::clear_pb_crc_oks() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.pb_crc_oks_.Clear();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+}
+inline bool SofStationPb::pb_crc_oks(int index) const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.SofStationPb.pb_crc_oks)
+  return _internal_pb_crc_oks().Get(index);
+}
+inline void SofStationPb::set_pb_crc_oks(int index, bool value) {
+  _internal_mutable_pb_crc_oks()->Set(index, value);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.SofStationPb.pb_crc_oks)
+}
+inline void SofStationPb::add_pb_crc_oks(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _internal_mutable_pb_crc_oks()
+      ->InternalAddWithArena<const ::google::protobuf::MessageLite*>(
+          internal_visibility(), this, value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  // @@protoc_insertion_point(field_add:bplc.plugin.ipc.SofStationPb.pb_crc_oks)
+}
+inline const ::google::protobuf::RepeatedField<bool>& SofStationPb::pb_crc_oks() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_list:bplc.plugin.ipc.SofStationPb.pb_crc_oks)
+  return _internal_pb_crc_oks();
+}
+inline ::google::protobuf::RepeatedField<bool>* PROTOBUF_NONNULL SofStationPb::mutable_pb_crc_oks()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  // @@protoc_insertion_point(field_mutable_list:bplc.plugin.ipc.SofStationPb.pb_crc_oks)
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _internal_mutable_pb_crc_oks();
+}
+inline const ::google::protobuf::RepeatedField<bool>&
+SofStationPb::_internal_pb_crc_oks() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.pb_crc_oks_;
+}
+inline ::google::protobuf::RepeatedField<bool>* PROTOBUF_NONNULL
+SofStationPb::_internal_mutable_pb_crc_oks() {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return &_impl_.pb_crc_oks_;
+}
+
+// bytes msdu = 8;
+inline void SofStationPb::clear_msdu() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.msdu_.ClearToEmpty();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000004U);
+}
+inline const ::std::string& SofStationPb::msdu() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.SofStationPb.msdu)
+  return _internal_msdu();
+}
+template <typename Arg_, typename... Args_>
+PROTOBUF_ALWAYS_INLINE void SofStationPb::set_msdu(Arg_&& arg, Args_... args) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  SetHasBit(_impl_._has_bits_[0], 0x00000004U);
+  _impl_.msdu_.SetBytes(static_cast<Arg_&&>(arg), args..., GetArena());
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.SofStationPb.msdu)
+}
+inline ::std::string* PROTOBUF_NONNULL SofStationPb::mutable_msdu()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000004U);
+  ::std::string* _s = _internal_mutable_msdu();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.SofStationPb.msdu)
+  return _s;
+}
+inline const ::std::string& SofStationPb::_internal_msdu() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.msdu_.Get();
+}
+inline void SofStationPb::_internal_set_msdu(const ::std::string& value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.msdu_.Set(value, GetArena());
+}
+inline ::std::string* PROTOBUF_NONNULL SofStationPb::_internal_mutable_msdu() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _impl_.msdu_.Mutable( GetArena());
+}
+inline ::std::string* PROTOBUF_NULLABLE SofStationPb::release_msdu() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.SofStationPb.msdu)
+  if (!CheckHasBit(_impl_._has_bits_[0], 0x00000004U)) {
+    return nullptr;
+  }
+  ClearHasBit(_impl_._has_bits_[0], 0x00000004U);
+  auto* released = _impl_.msdu_.Release();
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString()) {
+    _impl_.msdu_.Set("", GetArena());
+  }
+  return released;
+}
+inline void SofStationPb::set_allocated_msdu(::std::string* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000004U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000004U);
+  }
+  _impl_.msdu_.SetAllocated(value, GetArena());
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString() && _impl_.msdu_.IsDefault()) {
+    _impl_.msdu_.Set("", GetArena());
+  }
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.SofStationPb.msdu)
+}
+
+// -------------------------------------------------------------------
+
+// MpduInfo
+
+// uint32 frame_type = 1;
+inline void MpduInfo::clear_frame_type() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.frame_type_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000004U);
+}
+inline ::uint32_t MpduInfo::frame_type() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.frame_type)
+  return _internal_frame_type();
+}
+inline void MpduInfo::set_frame_type(::uint32_t value) {
+  _internal_set_frame_type(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000004U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.frame_type)
+}
+inline ::uint32_t MpduInfo::_internal_frame_type() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.frame_type_;
+}
+inline void MpduInfo::_internal_set_frame_type(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.frame_type_ = value;
+}
+
+// uint32 net_type = 2;
+inline void MpduInfo::clear_net_type() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.net_type_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000008U);
+}
+inline ::uint32_t MpduInfo::net_type() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.net_type)
+  return _internal_net_type();
+}
+inline void MpduInfo::set_net_type(::uint32_t value) {
+  _internal_set_net_type(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000008U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.net_type)
+}
+inline ::uint32_t MpduInfo::_internal_net_type() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.net_type_;
+}
+inline void MpduInfo::_internal_set_net_type(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.net_type_ = value;
+}
+
+// uint32 net_id = 3;
+inline void MpduInfo::clear_net_id() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.net_id_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000010U);
+}
+inline ::uint32_t MpduInfo::net_id() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.net_id)
+  return _internal_net_id();
+}
+inline void MpduInfo::set_net_id(::uint32_t value) {
+  _internal_set_net_id(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000010U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.net_id)
+}
+inline ::uint32_t MpduInfo::_internal_net_id() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.net_id_;
+}
+inline void MpduInfo::_internal_set_net_id(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.net_id_ = value;
+}
+
+// uint32 version = 4;
+inline void MpduInfo::clear_version() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.version_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000020U);
+}
+inline ::uint32_t MpduInfo::version() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.version)
+  return _internal_version();
+}
+inline void MpduInfo::set_version(::uint32_t value) {
+  _internal_set_version(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000020U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.version)
+}
+inline ::uint32_t MpduInfo::_internal_version() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.version_;
+}
+inline void MpduInfo::_internal_set_version(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.version_ = value;
+}
+
+// uint32 src_tei = 5;
+inline void MpduInfo::clear_src_tei() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.src_tei_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000040U);
+}
+inline ::uint32_t MpduInfo::src_tei() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.src_tei)
+  return _internal_src_tei();
+}
+inline void MpduInfo::set_src_tei(::uint32_t value) {
+  _internal_set_src_tei(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000040U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.src_tei)
+}
+inline ::uint32_t MpduInfo::_internal_src_tei() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.src_tei_;
+}
+inline void MpduInfo::_internal_set_src_tei(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.src_tei_ = value;
+}
+
+// uint32 dst_tei = 6;
+inline void MpduInfo::clear_dst_tei() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.dst_tei_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000080U);
+}
+inline ::uint32_t MpduInfo::dst_tei() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.dst_tei)
+  return _internal_dst_tei();
+}
+inline void MpduInfo::set_dst_tei(::uint32_t value) {
+  _internal_set_dst_tei(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000080U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.dst_tei)
+}
+inline ::uint32_t MpduInfo::_internal_dst_tei() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.dst_tei_;
+}
+inline void MpduInfo::_internal_set_dst_tei(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.dst_tei_ = value;
+}
+
+// uint32 link_id = 7;
+inline void MpduInfo::clear_link_id() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.link_id_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000100U);
+}
+inline ::uint32_t MpduInfo::link_id() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.link_id)
+  return _internal_link_id();
+}
+inline void MpduInfo::set_link_id(::uint32_t value) {
+  _internal_set_link_id(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000100U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.link_id)
+}
+inline ::uint32_t MpduInfo::_internal_link_id() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.link_id_;
+}
+inline void MpduInfo::_internal_set_link_id(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.link_id_ = value;
+}
+
+// uint32 frame_len = 8;
+inline void MpduInfo::clear_frame_len() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.frame_len_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000200U);
+}
+inline ::uint32_t MpduInfo::frame_len() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.frame_len)
+  return _internal_frame_len();
+}
+inline void MpduInfo::set_frame_len(::uint32_t value) {
+  _internal_set_frame_len(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000200U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.frame_len)
+}
+inline ::uint32_t MpduInfo::_internal_frame_len() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.frame_len_;
+}
+inline void MpduInfo::_internal_set_frame_len(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.frame_len_ = value;
+}
+
+// uint32 pb_num = 9;
+inline void MpduInfo::clear_pb_num() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.pb_num_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000400U);
+}
+inline ::uint32_t MpduInfo::pb_num() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.pb_num)
+  return _internal_pb_num();
+}
+inline void MpduInfo::set_pb_num(::uint32_t value) {
+  _internal_set_pb_num(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000400U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.pb_num)
+}
+inline ::uint32_t MpduInfo::_internal_pb_num() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.pb_num_;
+}
+inline void MpduInfo::_internal_set_pb_num(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.pb_num_ = value;
+}
+
+// uint32 pb_num_field = 10;
+inline void MpduInfo::clear_pb_num_field() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.pb_num_field_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000800U);
+}
+inline ::uint32_t MpduInfo::pb_num_field() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.pb_num_field)
+  return _internal_pb_num_field();
+}
+inline void MpduInfo::set_pb_num_field(::uint32_t value) {
+  _internal_set_pb_num_field(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000800U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.pb_num_field)
+}
+inline ::uint32_t MpduInfo::_internal_pb_num_field() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.pb_num_field_;
+}
+inline void MpduInfo::_internal_set_pb_num_field(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.pb_num_field_ = value;
+}
+
+// uint32 pblen = 11;
+inline void MpduInfo::clear_pblen() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.pblen_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00001000U);
+}
+inline ::uint32_t MpduInfo::pblen() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.pblen)
+  return _internal_pblen();
+}
+inline void MpduInfo::set_pblen(::uint32_t value) {
+  _internal_set_pblen(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00001000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.pblen)
+}
+inline ::uint32_t MpduInfo::_internal_pblen() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.pblen_;
+}
+inline void MpduInfo::_internal_set_pblen(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.pblen_ = value;
+}
+
+// uint32 mcs = 12;
+inline void MpduInfo::clear_mcs() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.mcs_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00002000U);
+}
+inline ::uint32_t MpduInfo::mcs() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.mcs)
+  return _internal_mcs();
+}
+inline void MpduInfo::set_mcs(::uint32_t value) {
+  _internal_set_mcs(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00002000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.mcs)
+}
+inline ::uint32_t MpduInfo::_internal_mcs() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.mcs_;
+}
+inline void MpduInfo::_internal_set_mcs(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.mcs_ = value;
+}
+
+// uint32 symbol_num = 13;
+inline void MpduInfo::clear_symbol_num() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.symbol_num_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00004000U);
+}
+inline ::uint32_t MpduInfo::symbol_num() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.symbol_num)
+  return _internal_symbol_num();
+}
+inline void MpduInfo::set_symbol_num(::uint32_t value) {
+  _internal_set_symbol_num(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00004000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.symbol_num)
+}
+inline ::uint32_t MpduInfo::_internal_symbol_num() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.symbol_num_;
+}
+inline void MpduInfo::_internal_set_symbol_num(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.symbol_num_ = value;
+}
+
+// bool bc_flag = 14;
+inline void MpduInfo::clear_bc_flag() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.bc_flag_ = false;
+  ClearHasBit(_impl_._has_bits_[0], 0x00008000U);
+}
+inline bool MpduInfo::bc_flag() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.bc_flag)
+  return _internal_bc_flag();
+}
+inline void MpduInfo::set_bc_flag(bool value) {
+  _internal_set_bc_flag(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00008000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.bc_flag)
+}
+inline bool MpduInfo::_internal_bc_flag() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.bc_flag_;
+}
+inline void MpduInfo::_internal_set_bc_flag(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.bc_flag_ = value;
+}
+
+// bool re_send_flag = 15;
+inline void MpduInfo::clear_re_send_flag() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.re_send_flag_ = false;
+  ClearHasBit(_impl_._has_bits_[0], 0x00010000U);
+}
+inline bool MpduInfo::re_send_flag() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.re_send_flag)
+  return _internal_re_send_flag();
+}
+inline void MpduInfo::set_re_send_flag(bool value) {
+  _internal_set_re_send_flag(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00010000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.re_send_flag)
+}
+inline bool MpduInfo::_internal_re_send_flag() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.re_send_flag_;
+}
+inline void MpduInfo::_internal_set_re_send_flag(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.re_send_flag_ = value;
+}
+
+// bool encryp_flag = 16;
+inline void MpduInfo::clear_encryp_flag() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.encryp_flag_ = false;
+  ClearHasBit(_impl_._has_bits_[0], 0x00020000U);
+}
+inline bool MpduInfo::encryp_flag() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.encryp_flag)
+  return _internal_encryp_flag();
+}
+inline void MpduInfo::set_encryp_flag(bool value) {
+  _internal_set_encryp_flag(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00020000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.encryp_flag)
+}
+inline bool MpduInfo::_internal_encryp_flag() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.encryp_flag_;
+}
+inline void MpduInfo::_internal_set_encryp_flag(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.encryp_flag_ = value;
+}
+
+// uint32 tmi = 17;
+inline void MpduInfo::clear_tmi() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.tmi_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00080000U);
+}
+inline ::uint32_t MpduInfo::tmi() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.tmi)
+  return _internal_tmi();
+}
+inline void MpduInfo::set_tmi(::uint32_t value) {
+  _internal_set_tmi(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00080000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.tmi)
+}
+inline ::uint32_t MpduInfo::_internal_tmi() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.tmi_;
+}
+inline void MpduInfo::_internal_set_tmi(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.tmi_ = value;
+}
+
+// uint32 tmi_ext = 18;
+inline void MpduInfo::clear_tmi_ext() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.tmi_ext_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00100000U);
+}
+inline ::uint32_t MpduInfo::tmi_ext() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.tmi_ext)
+  return _internal_tmi_ext();
+}
+inline void MpduInfo::set_tmi_ext(::uint32_t value) {
+  _internal_set_tmi_ext(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00100000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.tmi_ext)
+}
+inline ::uint32_t MpduInfo::_internal_tmi_ext() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.tmi_ext_;
+}
+inline void MpduInfo::_internal_set_tmi_ext(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.tmi_ext_ = value;
+}
+
+// uint32 pb_size = 19;
+inline void MpduInfo::clear_pb_size() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.pb_size_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00200000U);
+}
+inline ::uint32_t MpduInfo::pb_size() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.pb_size)
+  return _internal_pb_size();
+}
+inline void MpduInfo::set_pb_size(::uint32_t value) {
+  _internal_set_pb_size(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00200000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.pb_size)
+}
+inline ::uint32_t MpduInfo::_internal_pb_size() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.pb_size_;
+}
+inline void MpduInfo::_internal_set_pb_size(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.pb_size_ = value;
+}
+
+// bool fch_crc_ok = 20;
+inline void MpduInfo::clear_fch_crc_ok() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.fch_crc_ok_ = false;
+  ClearHasBit(_impl_._has_bits_[0], 0x00040000U);
+}
+inline bool MpduInfo::fch_crc_ok() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.fch_crc_ok)
+  return _internal_fch_crc_ok();
+}
+inline void MpduInfo::set_fch_crc_ok(bool value) {
+  _internal_set_fch_crc_ok(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00040000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.fch_crc_ok)
+}
+inline bool MpduInfo::_internal_fch_crc_ok() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.fch_crc_ok_;
+}
+inline void MpduInfo::_internal_set_fch_crc_ok(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.fch_crc_ok_ = value;
+}
+
+// bool fch_crc_checked = 21;
+inline void MpduInfo::clear_fch_crc_checked() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.fch_crc_checked_ = false;
+  ClearHasBit(_impl_._has_bits_[0], 0x00400000U);
+}
+inline bool MpduInfo::fch_crc_checked() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.fch_crc_checked)
+  return _internal_fch_crc_checked();
+}
+inline void MpduInfo::set_fch_crc_checked(bool value) {
+  _internal_set_fch_crc_checked(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00400000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.fch_crc_checked)
+}
+inline bool MpduInfo::_internal_fch_crc_checked() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.fch_crc_checked_;
+}
+inline void MpduInfo::_internal_set_fch_crc_checked(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.fch_crc_checked_ = value;
+}
+
+// bool pb_crc_ok = 22;
+inline void MpduInfo::clear_pb_crc_ok() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.pb_crc_ok_ = false;
+  ClearHasBit(_impl_._has_bits_[0], 0x00800000U);
+}
+inline bool MpduInfo::pb_crc_ok() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.pb_crc_ok)
+  return _internal_pb_crc_ok();
+}
+inline void MpduInfo::set_pb_crc_ok(bool value) {
+  _internal_set_pb_crc_ok(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00800000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.pb_crc_ok)
+}
+inline bool MpduInfo::_internal_pb_crc_ok() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.pb_crc_ok_;
+}
+inline void MpduInfo::_internal_set_pb_crc_ok(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.pb_crc_ok_ = value;
+}
+
+// uint32 pb_head = 23;
+inline void MpduInfo::clear_pb_head() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.pb_head_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x01000000U);
+}
+inline ::uint32_t MpduInfo::pb_head() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.pb_head)
+  return _internal_pb_head();
+}
+inline void MpduInfo::set_pb_head(::uint32_t value) {
+  _internal_set_pb_head(value);
+  SetHasBit(_impl_._has_bits_[0], 0x01000000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.pb_head)
+}
+inline ::uint32_t MpduInfo::_internal_pb_head() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.pb_head_;
+}
+inline void MpduInfo::_internal_set_pb_head(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.pb_head_ = value;
+}
+
+// bytes pb_heads = 24;
+inline void MpduInfo::clear_pb_heads() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.pb_heads_.ClearToEmpty();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+}
+inline const ::std::string& MpduInfo::pb_heads() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.pb_heads)
+  return _internal_pb_heads();
+}
+template <typename Arg_, typename... Args_>
+PROTOBUF_ALWAYS_INLINE void MpduInfo::set_pb_heads(Arg_&& arg, Args_... args) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  _impl_.pb_heads_.SetBytes(static_cast<Arg_&&>(arg), args..., GetArena());
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.pb_heads)
+}
+inline ::std::string* PROTOBUF_NONNULL MpduInfo::mutable_pb_heads()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  ::std::string* _s = _internal_mutable_pb_heads();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.MpduInfo.pb_heads)
+  return _s;
+}
+inline const ::std::string& MpduInfo::_internal_pb_heads() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.pb_heads_.Get();
+}
+inline void MpduInfo::_internal_set_pb_heads(const ::std::string& value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.pb_heads_.Set(value, GetArena());
+}
+inline ::std::string* PROTOBUF_NONNULL MpduInfo::_internal_mutable_pb_heads() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _impl_.pb_heads_.Mutable( GetArena());
+}
+inline ::std::string* PROTOBUF_NULLABLE MpduInfo::release_pb_heads() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.MpduInfo.pb_heads)
+  if (!CheckHasBit(_impl_._has_bits_[0], 0x00000002U)) {
+    return nullptr;
+  }
+  ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+  auto* released = _impl_.pb_heads_.Release();
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString()) {
+    _impl_.pb_heads_.Set("", GetArena());
+  }
+  return released;
+}
+inline void MpduInfo::set_allocated_pb_heads(::std::string* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+  }
+  _impl_.pb_heads_.SetAllocated(value, GetArena());
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString() && _impl_.pb_heads_.IsDefault()) {
+    _impl_.pb_heads_.Set("", GetArena());
+  }
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.MpduInfo.pb_heads)
+}
+
+// repeated bool pb_crc_oks = 25;
+inline int MpduInfo::_internal_pb_crc_oks_size() const {
+  return _internal_pb_crc_oks().size();
+}
+inline int MpduInfo::pb_crc_oks_size() const {
+  return _internal_pb_crc_oks_size();
+}
+inline void MpduInfo::clear_pb_crc_oks() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.pb_crc_oks_.Clear();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+}
+inline bool MpduInfo::pb_crc_oks(int index) const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.pb_crc_oks)
+  return _internal_pb_crc_oks().Get(index);
+}
+inline void MpduInfo::set_pb_crc_oks(int index, bool value) {
+  _internal_mutable_pb_crc_oks()->Set(index, value);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.pb_crc_oks)
+}
+inline void MpduInfo::add_pb_crc_oks(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _internal_mutable_pb_crc_oks()
+      ->InternalAddWithArena<const ::google::protobuf::MessageLite*>(
+          internal_visibility(), this, value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  // @@protoc_insertion_point(field_add:bplc.plugin.ipc.MpduInfo.pb_crc_oks)
+}
+inline const ::google::protobuf::RepeatedField<bool>& MpduInfo::pb_crc_oks() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_list:bplc.plugin.ipc.MpduInfo.pb_crc_oks)
+  return _internal_pb_crc_oks();
+}
+inline ::google::protobuf::RepeatedField<bool>* PROTOBUF_NONNULL MpduInfo::mutable_pb_crc_oks()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  // @@protoc_insertion_point(field_mutable_list:bplc.plugin.ipc.MpduInfo.pb_crc_oks)
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _internal_mutable_pb_crc_oks();
+}
+inline const ::google::protobuf::RepeatedField<bool>&
+MpduInfo::_internal_pb_crc_oks() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.pb_crc_oks_;
+}
+inline ::google::protobuf::RepeatedField<bool>* PROTOBUF_NONNULL
+MpduInfo::_internal_mutable_pb_crc_oks() {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return &_impl_.pb_crc_oks_;
+}
+
+// uint32 beacon_timestamp = 26;
+inline void MpduInfo::clear_beacon_timestamp() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.beacon_timestamp_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x02000000U);
+}
+inline ::uint32_t MpduInfo::beacon_timestamp() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.beacon_timestamp)
+  return _internal_beacon_timestamp();
+}
+inline void MpduInfo::set_beacon_timestamp(::uint32_t value) {
+  _internal_set_beacon_timestamp(value);
+  SetHasBit(_impl_._has_bits_[0], 0x02000000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.beacon_timestamp)
+}
+inline ::uint32_t MpduInfo::_internal_beacon_timestamp() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.beacon_timestamp_;
+}
+inline void MpduInfo::_internal_set_beacon_timestamp(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.beacon_timestamp_ = value;
+}
+
+// uint32 beacon_line = 27;
+inline void MpduInfo::clear_beacon_line() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.beacon_line_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x04000000U);
+}
+inline ::uint32_t MpduInfo::beacon_line() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.beacon_line)
+  return _internal_beacon_line();
+}
+inline void MpduInfo::set_beacon_line(::uint32_t value) {
+  _internal_set_beacon_line(value);
+  SetHasBit(_impl_._has_bits_[0], 0x04000000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.beacon_line)
+}
+inline ::uint32_t MpduInfo::_internal_beacon_line() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.beacon_line_;
+}
+inline void MpduInfo::_internal_set_beacon_line(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.beacon_line_ = value;
+}
+
+// uint32 beacon_rsv = 28;
+inline void MpduInfo::clear_beacon_rsv() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.beacon_rsv_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x08000000U);
+}
+inline ::uint32_t MpduInfo::beacon_rsv() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.beacon_rsv)
+  return _internal_beacon_rsv();
+}
+inline void MpduInfo::set_beacon_rsv(::uint32_t value) {
+  _internal_set_beacon_rsv(value);
+  SetHasBit(_impl_._has_bits_[0], 0x08000000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.beacon_rsv)
+}
+inline ::uint32_t MpduInfo::_internal_beacon_rsv() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.beacon_rsv_;
+}
+inline void MpduInfo::_internal_set_beacon_rsv(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.beacon_rsv_ = value;
+}
+
+// uint32 beacon_type = 29;
+inline void MpduInfo::clear_beacon_type() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.beacon_type_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x10000000U);
+}
+inline ::uint32_t MpduInfo::beacon_type() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.beacon_type)
+  return _internal_beacon_type();
+}
+inline void MpduInfo::set_beacon_type(::uint32_t value) {
+  _internal_set_beacon_type(value);
+  SetHasBit(_impl_._has_bits_[0], 0x10000000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.beacon_type)
+}
+inline ::uint32_t MpduInfo::_internal_beacon_type() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.beacon_type_;
+}
+inline void MpduInfo::_internal_set_beacon_type(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.beacon_type_ = value;
+}
+
+// uint32 beacon_netsn = 30;
+inline void MpduInfo::clear_beacon_netsn() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.beacon_netsn_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x20000000U);
+}
+inline ::uint32_t MpduInfo::beacon_netsn() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.beacon_netsn)
+  return _internal_beacon_netsn();
+}
+inline void MpduInfo::set_beacon_netsn(::uint32_t value) {
+  _internal_set_beacon_netsn(value);
+  SetHasBit(_impl_._has_bits_[0], 0x20000000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.beacon_netsn)
+}
+inline ::uint32_t MpduInfo::_internal_beacon_netsn() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.beacon_netsn_;
+}
+inline void MpduInfo::_internal_set_beacon_netsn(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.beacon_netsn_ = value;
+}
+
+// uint64 beacon_cco_mac = 31;
+inline void MpduInfo::clear_beacon_cco_mac() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.beacon_cco_mac_ = ::uint64_t{0u};
+  ClearHasBit(_impl_._has_bits_[0], 0x40000000U);
+}
+inline ::uint64_t MpduInfo::beacon_cco_mac() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.beacon_cco_mac)
+  return _internal_beacon_cco_mac();
+}
+inline void MpduInfo::set_beacon_cco_mac(::uint64_t value) {
+  _internal_set_beacon_cco_mac(value);
+  SetHasBit(_impl_._has_bits_[0], 0x40000000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.beacon_cco_mac)
+}
+inline ::uint64_t MpduInfo::_internal_beacon_cco_mac() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.beacon_cco_mac_;
+}
+inline void MpduInfo::_internal_set_beacon_cco_mac(::uint64_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.beacon_cco_mac_ = value;
+}
+
+// uint32 beacon_period_cnt = 32;
+inline void MpduInfo::clear_beacon_period_cnt() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.beacon_period_cnt_ = 0u;
+  ClearHasBit(_impl_._has_bits_[1], 0x00000001U);
+}
+inline ::uint32_t MpduInfo::beacon_period_cnt() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.beacon_period_cnt)
+  return _internal_beacon_period_cnt();
+}
+inline void MpduInfo::set_beacon_period_cnt(::uint32_t value) {
+  _internal_set_beacon_period_cnt(value);
+  SetHasBit(_impl_._has_bits_[1], 0x00000001U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.beacon_period_cnt)
+}
+inline ::uint32_t MpduInfo::_internal_beacon_period_cnt() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.beacon_period_cnt_;
+}
+inline void MpduInfo::_internal_set_beacon_period_cnt(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.beacon_period_cnt_ = value;
+}
+
+// uint32 beacon_rf_channel = 33;
+inline void MpduInfo::clear_beacon_rf_channel() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.beacon_rf_channel_ = 0u;
+  ClearHasBit(_impl_._has_bits_[1], 0x00000002U);
+}
+inline ::uint32_t MpduInfo::beacon_rf_channel() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.beacon_rf_channel)
+  return _internal_beacon_rf_channel();
+}
+inline void MpduInfo::set_beacon_rf_channel(::uint32_t value) {
+  _internal_set_beacon_rf_channel(value);
+  SetHasBit(_impl_._has_bits_[1], 0x00000002U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.beacon_rf_channel)
+}
+inline ::uint32_t MpduInfo::_internal_beacon_rf_channel() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.beacon_rf_channel_;
+}
+inline void MpduInfo::_internal_set_beacon_rf_channel(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.beacon_rf_channel_ = value;
+}
+
+// uint32 beacon_rf_option = 34;
+inline void MpduInfo::clear_beacon_rf_option() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.beacon_rf_option_ = 0u;
+  ClearHasBit(_impl_._has_bits_[1], 0x00000004U);
+}
+inline ::uint32_t MpduInfo::beacon_rf_option() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.beacon_rf_option)
+  return _internal_beacon_rf_option();
+}
+inline void MpduInfo::set_beacon_rf_option(::uint32_t value) {
+  _internal_set_beacon_rf_option(value);
+  SetHasBit(_impl_._has_bits_[1], 0x00000004U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.beacon_rf_option)
+}
+inline ::uint32_t MpduInfo::_internal_beacon_rf_option() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.beacon_rf_option_;
+}
+inline void MpduInfo::_internal_set_beacon_rf_option(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.beacon_rf_option_ = value;
+}
+
+// uint32 beacon_mech_state = 35;
+inline void MpduInfo::clear_beacon_mech_state() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.beacon_mech_state_ = 0u;
+  ClearHasBit(_impl_._has_bits_[1], 0x00000008U);
+}
+inline ::uint32_t MpduInfo::beacon_mech_state() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.beacon_mech_state)
+  return _internal_beacon_mech_state();
+}
+inline void MpduInfo::set_beacon_mech_state(::uint32_t value) {
+  _internal_set_beacon_mech_state(value);
+  SetHasBit(_impl_._has_bits_[1], 0x00000008U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.beacon_mech_state)
+}
+inline ::uint32_t MpduInfo::_internal_beacon_mech_state() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.beacon_mech_state_;
+}
+inline void MpduInfo::_internal_set_beacon_mech_state(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.beacon_mech_state_ = value;
+}
+
+// uint32 beacon_discover_en = 36;
+inline void MpduInfo::clear_beacon_discover_en() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.beacon_discover_en_ = 0u;
+  ClearHasBit(_impl_._has_bits_[1], 0x00000010U);
+}
+inline ::uint32_t MpduInfo::beacon_discover_en() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.beacon_discover_en)
+  return _internal_beacon_discover_en();
+}
+inline void MpduInfo::set_beacon_discover_en(::uint32_t value) {
+  _internal_set_beacon_discover_en(value);
+  SetHasBit(_impl_._has_bits_[1], 0x00000010U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.beacon_discover_en)
+}
+inline ::uint32_t MpduInfo::_internal_beacon_discover_en() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.beacon_discover_en_;
+}
+inline void MpduInfo::_internal_set_beacon_discover_en(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.beacon_discover_en_ = value;
+}
+
+// sint32 beacon_item_num = 37;
+inline void MpduInfo::clear_beacon_item_num() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.beacon_item_num_ = 0;
+  ClearHasBit(_impl_._has_bits_[1], 0x00000020U);
+}
+inline ::int32_t MpduInfo::beacon_item_num() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.beacon_item_num)
+  return _internal_beacon_item_num();
+}
+inline void MpduInfo::set_beacon_item_num(::int32_t value) {
+  _internal_set_beacon_item_num(value);
+  SetHasBit(_impl_._has_bits_[1], 0x00000020U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.beacon_item_num)
+}
+inline ::int32_t MpduInfo::_internal_beacon_item_num() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.beacon_item_num_;
+}
+inline void MpduInfo::_internal_set_beacon_item_num(::int32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.beacon_item_num_ = value;
+}
+
+// uint32 sof_data_type = 38;
+inline void MpduInfo::clear_sof_data_type() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.sof_data_type_ = 0u;
+  ClearHasBit(_impl_._has_bits_[1], 0x00000040U);
+}
+inline ::uint32_t MpduInfo::sof_data_type() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.sof_data_type)
+  return _internal_sof_data_type();
+}
+inline void MpduInfo::set_sof_data_type(::uint32_t value) {
+  _internal_set_sof_data_type(value);
+  SetHasBit(_impl_._has_bits_[1], 0x00000040U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.sof_data_type)
+}
+inline ::uint32_t MpduInfo::_internal_sof_data_type() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.sof_data_type_;
+}
+inline void MpduInfo::_internal_set_sof_data_type(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.sof_data_type_ = value;
+}
+
+// uint32 sof_tf_symbol_pos = 39;
+inline void MpduInfo::clear_sof_tf_symbol_pos() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.sof_tf_symbol_pos_ = 0u;
+  ClearHasBit(_impl_._has_bits_[1], 0x00000080U);
+}
+inline ::uint32_t MpduInfo::sof_tf_symbol_pos() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.sof_tf_symbol_pos)
+  return _internal_sof_tf_symbol_pos();
+}
+inline void MpduInfo::set_sof_tf_symbol_pos(::uint32_t value) {
+  _internal_set_sof_tf_symbol_pos(value);
+  SetHasBit(_impl_._has_bits_[1], 0x00000080U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.sof_tf_symbol_pos)
+}
+inline ::uint32_t MpduInfo::_internal_sof_tf_symbol_pos() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.sof_tf_symbol_pos_;
+}
+inline void MpduInfo::_internal_set_sof_tf_symbol_pos(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.sof_tf_symbol_pos_ = value;
+}
+
+// uint32 sof_tf_symbol_num = 40;
+inline void MpduInfo::clear_sof_tf_symbol_num() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.sof_tf_symbol_num_ = 0u;
+  ClearHasBit(_impl_._has_bits_[1], 0x00000100U);
+}
+inline ::uint32_t MpduInfo::sof_tf_symbol_num() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.sof_tf_symbol_num)
+  return _internal_sof_tf_symbol_num();
+}
+inline void MpduInfo::set_sof_tf_symbol_num(::uint32_t value) {
+  _internal_set_sof_tf_symbol_num(value);
+  SetHasBit(_impl_._has_bits_[1], 0x00000100U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.sof_tf_symbol_num)
+}
+inline ::uint32_t MpduInfo::_internal_sof_tf_symbol_num() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.sof_tf_symbol_num_;
+}
+inline void MpduInfo::_internal_set_sof_tf_symbol_num(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.sof_tf_symbol_num_ = value;
+}
+
+// uint32 sof_fch_sym_num = 41;
+inline void MpduInfo::clear_sof_fch_sym_num() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.sof_fch_sym_num_ = 0u;
+  ClearHasBit(_impl_._has_bits_[1], 0x00000200U);
+}
+inline ::uint32_t MpduInfo::sof_fch_sym_num() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.sof_fch_sym_num)
+  return _internal_sof_fch_sym_num();
+}
+inline void MpduInfo::set_sof_fch_sym_num(::uint32_t value) {
+  _internal_set_sof_fch_sym_num(value);
+  SetHasBit(_impl_._has_bits_[1], 0x00000200U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.sof_fch_sym_num)
+}
+inline ::uint32_t MpduInfo::_internal_sof_fch_sym_num() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.sof_fch_sym_num_;
+}
+inline void MpduInfo::_internal_set_sof_fch_sym_num(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.sof_fch_sym_num_ = value;
+}
+
+// uint32 sof_mod_mode = 42;
+inline void MpduInfo::clear_sof_mod_mode() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.sof_mod_mode_ = 0u;
+  ClearHasBit(_impl_._has_bits_[1], 0x00000400U);
+}
+inline ::uint32_t MpduInfo::sof_mod_mode() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.sof_mod_mode)
+  return _internal_sof_mod_mode();
+}
+inline void MpduInfo::set_sof_mod_mode(::uint32_t value) {
+  _internal_set_sof_mod_mode(value);
+  SetHasBit(_impl_._has_bits_[1], 0x00000400U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.sof_mod_mode)
+}
+inline ::uint32_t MpduInfo::_internal_sof_mod_mode() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.sof_mod_mode_;
+}
+inline void MpduInfo::_internal_set_sof_mod_mode(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.sof_mod_mode_ = value;
+}
+
+// uint32 sof_mod_param = 43;
+inline void MpduInfo::clear_sof_mod_param() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.sof_mod_param_ = 0u;
+  ClearHasBit(_impl_._has_bits_[1], 0x00000800U);
+}
+inline ::uint32_t MpduInfo::sof_mod_param() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.sof_mod_param)
+  return _internal_sof_mod_param();
+}
+inline void MpduInfo::set_sof_mod_param(::uint32_t value) {
+  _internal_set_sof_mod_param(value);
+  SetHasBit(_impl_._has_bits_[1], 0x00000800U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.sof_mod_param)
+}
+inline ::uint32_t MpduInfo::_internal_sof_mod_param() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.sof_mod_param_;
+}
+inline void MpduInfo::_internal_set_sof_mod_param(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.sof_mod_param_ = value;
+}
+
+// uint32 sof_band = 44;
+inline void MpduInfo::clear_sof_band() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.sof_band_ = 0u;
+  ClearHasBit(_impl_._has_bits_[1], 0x00001000U);
+}
+inline ::uint32_t MpduInfo::sof_band() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.sof_band)
+  return _internal_sof_band();
+}
+inline void MpduInfo::set_sof_band(::uint32_t value) {
+  _internal_set_sof_band(value);
+  SetHasBit(_impl_._has_bits_[1], 0x00001000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.sof_band)
+}
+inline ::uint32_t MpduInfo::_internal_sof_band() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.sof_band_;
+}
+inline void MpduInfo::_internal_set_sof_band(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.sof_band_ = value;
+}
+
+// uint32 sof_gain = 45;
+inline void MpduInfo::clear_sof_gain() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.sof_gain_ = 0u;
+  ClearHasBit(_impl_._has_bits_[1], 0x00002000U);
+}
+inline ::uint32_t MpduInfo::sof_gain() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.sof_gain)
+  return _internal_sof_gain();
+}
+inline void MpduInfo::set_sof_gain(::uint32_t value) {
+  _internal_set_sof_gain(value);
+  SetHasBit(_impl_._has_bits_[1], 0x00002000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.sof_gain)
+}
+inline ::uint32_t MpduInfo::_internal_sof_gain() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.sof_gain_;
+}
+inline void MpduInfo::_internal_set_sof_gain(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.sof_gain_ = value;
+}
+
+// uint32 sof_load_table_id = 46;
+inline void MpduInfo::clear_sof_load_table_id() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.sof_load_table_id_ = 0u;
+  ClearHasBit(_impl_._has_bits_[1], 0x00004000U);
+}
+inline ::uint32_t MpduInfo::sof_load_table_id() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.sof_load_table_id)
+  return _internal_sof_load_table_id();
+}
+inline void MpduInfo::set_sof_load_table_id(::uint32_t value) {
+  _internal_set_sof_load_table_id(value);
+  SetHasBit(_impl_._has_bits_[1], 0x00004000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.sof_load_table_id)
+}
+inline ::uint32_t MpduInfo::_internal_sof_load_table_id() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.sof_load_table_id_;
+}
+inline void MpduInfo::_internal_set_sof_load_table_id(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.sof_load_table_id_ = value;
+}
+
+// uint32 beacon_fch_sym = 47;
+inline void MpduInfo::clear_beacon_fch_sym() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.beacon_fch_sym_ = 0u;
+  ClearHasBit(_impl_._has_bits_[1], 0x00008000U);
+}
+inline ::uint32_t MpduInfo::beacon_fch_sym() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.beacon_fch_sym)
+  return _internal_beacon_fch_sym();
+}
+inline void MpduInfo::set_beacon_fch_sym(::uint32_t value) {
+  _internal_set_beacon_fch_sym(value);
+  SetHasBit(_impl_._has_bits_[1], 0x00008000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.beacon_fch_sym)
+}
+inline ::uint32_t MpduInfo::_internal_beacon_fch_sym() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.beacon_fch_sym_;
+}
+inline void MpduInfo::_internal_set_beacon_fch_sym(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.beacon_fch_sym_ = value;
+}
+
+// uint32 ack_bru_snr_flag = 48;
+inline void MpduInfo::clear_ack_bru_snr_flag() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.ack_bru_snr_flag_ = 0u;
+  ClearHasBit(_impl_._has_bits_[1], 0x00010000U);
+}
+inline ::uint32_t MpduInfo::ack_bru_snr_flag() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.ack_bru_snr_flag)
+  return _internal_ack_bru_snr_flag();
+}
+inline void MpduInfo::set_ack_bru_snr_flag(::uint32_t value) {
+  _internal_set_ack_bru_snr_flag(value);
+  SetHasBit(_impl_._has_bits_[1], 0x00010000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.ack_bru_snr_flag)
+}
+inline ::uint32_t MpduInfo::_internal_ack_bru_snr_flag() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.ack_bru_snr_flag_;
+}
+inline void MpduInfo::_internal_set_ack_bru_snr_flag(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.ack_bru_snr_flag_ = value;
+}
+
+// uint32 ack_sat_id_flag = 49;
+inline void MpduInfo::clear_ack_sat_id_flag() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.ack_sat_id_flag_ = 0u;
+  ClearHasBit(_impl_._has_bits_[1], 0x00020000U);
+}
+inline ::uint32_t MpduInfo::ack_sat_id_flag() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.ack_sat_id_flag)
+  return _internal_ack_sat_id_flag();
+}
+inline void MpduInfo::set_ack_sat_id_flag(::uint32_t value) {
+  _internal_set_ack_sat_id_flag(value);
+  SetHasBit(_impl_._has_bits_[1], 0x00020000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.ack_sat_id_flag)
+}
+inline ::uint32_t MpduInfo::_internal_ack_sat_id_flag() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.ack_sat_id_flag_;
+}
+inline void MpduInfo::_internal_set_ack_sat_id_flag(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.ack_sat_id_flag_ = value;
+}
+
+// uint32 ack_remain_sta_num = 50;
+inline void MpduInfo::clear_ack_remain_sta_num() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.ack_remain_sta_num_ = 0u;
+  ClearHasBit(_impl_._has_bits_[1], 0x00040000U);
+}
+inline ::uint32_t MpduInfo::ack_remain_sta_num() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.ack_remain_sta_num)
+  return _internal_ack_remain_sta_num();
+}
+inline void MpduInfo::set_ack_remain_sta_num(::uint32_t value) {
+  _internal_set_ack_remain_sta_num(value);
+  SetHasBit(_impl_._has_bits_[1], 0x00040000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.ack_remain_sta_num)
+}
+inline ::uint32_t MpduInfo::_internal_ack_remain_sta_num() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.ack_remain_sta_num_;
+}
+inline void MpduInfo::_internal_set_ack_remain_sta_num(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.ack_remain_sta_num_ = value;
+}
+
+// repeated .bplc.plugin.ipc.SofStationPb sof_stations = 51;
+inline int MpduInfo::_internal_sof_stations_size() const {
+  return _internal_sof_stations().size();
+}
+inline int MpduInfo::sof_stations_size() const {
+  return _internal_sof_stations_size();
+}
+inline void MpduInfo::clear_sof_stations() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.sof_stations_.Clear();
+  ClearHasBit(_impl_._has_bits_[0], 0x80000000U);
+}
+inline const ::bplc::plugin::ipc::SofStationPb& MpduInfo::sof_stations(int index) const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.sof_stations)
+  return _internal_sof_stations().Get(index);
+}
+inline ::bplc::plugin::ipc::SofStationPb* PROTOBUF_NONNULL MpduInfo::mutable_sof_stations(int index)
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.MpduInfo.sof_stations)
+  return _internal_mutable_sof_stations()->Mutable(index);
+}
+inline ::bplc::plugin::ipc::SofStationPb* PROTOBUF_NONNULL MpduInfo::add_sof_stations()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  ::bplc::plugin::ipc::SofStationPb* _add =
+      _internal_mutable_sof_stations()->InternalAddWithArena(
+          ::google::protobuf::MessageLite::internal_visibility(), GetArena());
+  SetHasBit(_impl_._has_bits_[0], 0x80000000U);
+  // @@protoc_insertion_point(field_add:bplc.plugin.ipc.MpduInfo.sof_stations)
+  return _add;
+}
+inline const ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::SofStationPb>& MpduInfo::sof_stations() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_list:bplc.plugin.ipc.MpduInfo.sof_stations)
+  return _internal_sof_stations();
+}
+inline ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::SofStationPb>* PROTOBUF_NONNULL
+MpduInfo::mutable_sof_stations() ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x80000000U);
+  // @@protoc_insertion_point(field_mutable_list:bplc.plugin.ipc.MpduInfo.sof_stations)
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _internal_mutable_sof_stations();
+}
+inline const ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::SofStationPb>&
+MpduInfo::_internal_sof_stations() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.sof_stations_;
+}
+inline ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::SofStationPb>* PROTOBUF_NONNULL
+MpduInfo::_internal_mutable_sof_stations() {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return &_impl_.sof_stations_;
+}
+
+// uint32 coord_duration = 52;
+inline void MpduInfo::clear_coord_duration() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.coord_duration_ = 0u;
+  ClearHasBit(_impl_._has_bits_[1], 0x00080000U);
+}
+inline ::uint32_t MpduInfo::coord_duration() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.coord_duration)
+  return _internal_coord_duration();
+}
+inline void MpduInfo::set_coord_duration(::uint32_t value) {
+  _internal_set_coord_duration(value);
+  SetHasBit(_impl_._has_bits_[1], 0x00080000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.coord_duration)
+}
+inline ::uint32_t MpduInfo::_internal_coord_duration() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.coord_duration_;
+}
+inline void MpduInfo::_internal_set_coord_duration(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.coord_duration_ = value;
+}
+
+// uint32 coord_shift = 53;
+inline void MpduInfo::clear_coord_shift() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.coord_shift_ = 0u;
+  ClearHasBit(_impl_._has_bits_[1], 0x00100000U);
+}
+inline ::uint32_t MpduInfo::coord_shift() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.coord_shift)
+  return _internal_coord_shift();
+}
+inline void MpduInfo::set_coord_shift(::uint32_t value) {
+  _internal_set_coord_shift(value);
+  SetHasBit(_impl_._has_bits_[1], 0x00100000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.coord_shift)
+}
+inline ::uint32_t MpduInfo::_internal_coord_shift() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.coord_shift_;
+}
+inline void MpduInfo::_internal_set_coord_shift(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.coord_shift_ = value;
+}
+
+// uint32 coord_neighbour_nid = 54;
+inline void MpduInfo::clear_coord_neighbour_nid() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.coord_neighbour_nid_ = 0u;
+  ClearHasBit(_impl_._has_bits_[1], 0x00200000U);
+}
+inline ::uint32_t MpduInfo::coord_neighbour_nid() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.coord_neighbour_nid)
+  return _internal_coord_neighbour_nid();
+}
+inline void MpduInfo::set_coord_neighbour_nid(::uint32_t value) {
+  _internal_set_coord_neighbour_nid(value);
+  SetHasBit(_impl_._has_bits_[1], 0x00200000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.coord_neighbour_nid)
+}
+inline ::uint32_t MpduInfo::_internal_coord_neighbour_nid() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.coord_neighbour_nid_;
+}
+inline void MpduInfo::_internal_set_coord_neighbour_nid(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.coord_neighbour_nid_ = value;
+}
+
+// uint32 coord_rf_channel = 55;
+inline void MpduInfo::clear_coord_rf_channel() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.coord_rf_channel_ = 0u;
+  ClearHasBit(_impl_._has_bits_[1], 0x00400000U);
+}
+inline ::uint32_t MpduInfo::coord_rf_channel() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.coord_rf_channel)
+  return _internal_coord_rf_channel();
+}
+inline void MpduInfo::set_coord_rf_channel(::uint32_t value) {
+  _internal_set_coord_rf_channel(value);
+  SetHasBit(_impl_._has_bits_[1], 0x00400000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.coord_rf_channel)
+}
+inline ::uint32_t MpduInfo::_internal_coord_rf_channel() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.coord_rf_channel_;
+}
+inline void MpduInfo::_internal_set_coord_rf_channel(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.coord_rf_channel_ = value;
+}
+
+// uint32 coord_rsv0 = 56;
+inline void MpduInfo::clear_coord_rsv0() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.coord_rsv0_ = 0u;
+  ClearHasBit(_impl_._has_bits_[1], 0x00800000U);
+}
+inline ::uint32_t MpduInfo::coord_rsv0() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.coord_rsv0)
+  return _internal_coord_rsv0();
+}
+inline void MpduInfo::set_coord_rsv0(::uint32_t value) {
+  _internal_set_coord_rsv0(value);
+  SetHasBit(_impl_._has_bits_[1], 0x00800000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.coord_rsv0)
+}
+inline ::uint32_t MpduInfo::_internal_coord_rsv0() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.coord_rsv0_;
+}
+inline void MpduInfo::_internal_set_coord_rsv0(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.coord_rsv0_ = value;
+}
+
+// uint32 coord_rsv1 = 57;
+inline void MpduInfo::clear_coord_rsv1() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.coord_rsv1_ = 0u;
+  ClearHasBit(_impl_._has_bits_[1], 0x01000000U);
+}
+inline ::uint32_t MpduInfo::coord_rsv1() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.coord_rsv1)
+  return _internal_coord_rsv1();
+}
+inline void MpduInfo::set_coord_rsv1(::uint32_t value) {
+  _internal_set_coord_rsv1(value);
+  SetHasBit(_impl_._has_bits_[1], 0x01000000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.coord_rsv1)
+}
+inline ::uint32_t MpduInfo::_internal_coord_rsv1() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.coord_rsv1_;
+}
+inline void MpduInfo::_internal_set_coord_rsv1(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.coord_rsv1_ = value;
+}
+
+// uint32 coord_rsv2 = 58;
+inline void MpduInfo::clear_coord_rsv2() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.coord_rsv2_ = 0u;
+  ClearHasBit(_impl_._has_bits_[1], 0x02000000U);
+}
+inline ::uint32_t MpduInfo::coord_rsv2() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.coord_rsv2)
+  return _internal_coord_rsv2();
+}
+inline void MpduInfo::set_coord_rsv2(::uint32_t value) {
+  _internal_set_coord_rsv2(value);
+  SetHasBit(_impl_._has_bits_[1], 0x02000000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.coord_rsv2)
+}
+inline ::uint32_t MpduInfo::_internal_coord_rsv2() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.coord_rsv2_;
+}
+inline void MpduInfo::_internal_set_coord_rsv2(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.coord_rsv2_ = value;
+}
+
+// uint32 coord_rsv3 = 59;
+inline void MpduInfo::clear_coord_rsv3() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.coord_rsv3_ = 0u;
+  ClearHasBit(_impl_._has_bits_[1], 0x04000000U);
+}
+inline ::uint32_t MpduInfo::coord_rsv3() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.coord_rsv3)
+  return _internal_coord_rsv3();
+}
+inline void MpduInfo::set_coord_rsv3(::uint32_t value) {
+  _internal_set_coord_rsv3(value);
+  SetHasBit(_impl_._has_bits_[1], 0x04000000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.coord_rsv3)
+}
+inline ::uint32_t MpduInfo::_internal_coord_rsv3() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.coord_rsv3_;
+}
+inline void MpduInfo::_internal_set_coord_rsv3(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.coord_rsv3_ = value;
+}
+
+// uint32 coord_band_end_flag = 60;
+inline void MpduInfo::clear_coord_band_end_flag() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.coord_band_end_flag_ = 0u;
+  ClearHasBit(_impl_._has_bits_[1], 0x08000000U);
+}
+inline ::uint32_t MpduInfo::coord_band_end_flag() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.coord_band_end_flag)
+  return _internal_coord_band_end_flag();
+}
+inline void MpduInfo::set_coord_band_end_flag(::uint32_t value) {
+  _internal_set_coord_band_end_flag(value);
+  SetHasBit(_impl_._has_bits_[1], 0x08000000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.coord_band_end_flag)
+}
+inline ::uint32_t MpduInfo::_internal_coord_band_end_flag() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.coord_band_end_flag_;
+}
+inline void MpduInfo::_internal_set_coord_band_end_flag(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.coord_band_end_flag_ = value;
+}
+
+// uint32 coord_band_end_offset = 61;
+inline void MpduInfo::clear_coord_band_end_offset() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.coord_band_end_offset_ = 0u;
+  ClearHasBit(_impl_._has_bits_[1], 0x10000000U);
+}
+inline ::uint32_t MpduInfo::coord_band_end_offset() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.coord_band_end_offset)
+  return _internal_coord_band_end_offset();
+}
+inline void MpduInfo::set_coord_band_end_offset(::uint32_t value) {
+  _internal_set_coord_band_end_offset(value);
+  SetHasBit(_impl_._has_bits_[1], 0x10000000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.coord_band_end_offset)
+}
+inline ::uint32_t MpduInfo::_internal_coord_band_end_offset() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.coord_band_end_offset_;
+}
+inline void MpduInfo::_internal_set_coord_band_end_offset(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.coord_band_end_offset_ = value;
+}
+
+// uint32 coord_band_start_offset = 62;
+inline void MpduInfo::clear_coord_band_start_offset() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.coord_band_start_offset_ = 0u;
+  ClearHasBit(_impl_._has_bits_[1], 0x20000000U);
+}
+inline ::uint32_t MpduInfo::coord_band_start_offset() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.coord_band_start_offset)
+  return _internal_coord_band_start_offset();
+}
+inline void MpduInfo::set_coord_band_start_offset(::uint32_t value) {
+  _internal_set_coord_band_start_offset(value);
+  SetHasBit(_impl_._has_bits_[1], 0x20000000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.coord_band_start_offset)
+}
+inline ::uint32_t MpduInfo::_internal_coord_band_start_offset() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.coord_band_start_offset_;
+}
+inline void MpduInfo::_internal_set_coord_band_start_offset(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.coord_band_start_offset_ = value;
+}
+
+// uint32 ack_ext_type = 63;
+inline void MpduInfo::clear_ack_ext_type() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.ack_ext_type_ = 0u;
+  ClearHasBit(_impl_._has_bits_[1], 0x40000000U);
+}
+inline ::uint32_t MpduInfo::ack_ext_type() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.ack_ext_type)
+  return _internal_ack_ext_type();
+}
+inline void MpduInfo::set_ack_ext_type(::uint32_t value) {
+  _internal_set_ack_ext_type(value);
+  SetHasBit(_impl_._has_bits_[1], 0x40000000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.ack_ext_type)
+}
+inline ::uint32_t MpduInfo::_internal_ack_ext_type() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.ack_ext_type_;
+}
+inline void MpduInfo::_internal_set_ack_ext_type(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.ack_ext_type_ = value;
+}
+
+// uint32 ack_rx_res = 64;
+inline void MpduInfo::clear_ack_rx_res() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.ack_rx_res_ = 0u;
+  ClearHasBit(_impl_._has_bits_[1], 0x80000000U);
+}
+inline ::uint32_t MpduInfo::ack_rx_res() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.ack_rx_res)
+  return _internal_ack_rx_res();
+}
+inline void MpduInfo::set_ack_rx_res(::uint32_t value) {
+  _internal_set_ack_rx_res(value);
+  SetHasBit(_impl_._has_bits_[1], 0x80000000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.ack_rx_res)
+}
+inline ::uint32_t MpduInfo::_internal_ack_rx_res() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.ack_rx_res_;
+}
+inline void MpduInfo::_internal_set_ack_rx_res(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.ack_rx_res_ = value;
+}
+
+// uint32 ack_rx_status = 65;
+inline void MpduInfo::clear_ack_rx_status() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.ack_rx_status_ = 0u;
+  ClearHasBit(_impl_._has_bits_[2], 0x00000001U);
+}
+inline ::uint32_t MpduInfo::ack_rx_status() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.ack_rx_status)
+  return _internal_ack_rx_status();
+}
+inline void MpduInfo::set_ack_rx_status(::uint32_t value) {
+  _internal_set_ack_rx_status(value);
+  SetHasBit(_impl_._has_bits_[2], 0x00000001U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.ack_rx_status)
+}
+inline ::uint32_t MpduInfo::_internal_ack_rx_status() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.ack_rx_status_;
+}
+inline void MpduInfo::_internal_set_ack_rx_status(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.ack_rx_status_ = value;
+}
+
+// uint32 ack_rx_pb_num = 66;
+inline void MpduInfo::clear_ack_rx_pb_num() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.ack_rx_pb_num_ = 0u;
+  ClearHasBit(_impl_._has_bits_[2], 0x00000002U);
+}
+inline ::uint32_t MpduInfo::ack_rx_pb_num() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.ack_rx_pb_num)
+  return _internal_ack_rx_pb_num();
+}
+inline void MpduInfo::set_ack_rx_pb_num(::uint32_t value) {
+  _internal_set_ack_rx_pb_num(value);
+  SetHasBit(_impl_._has_bits_[2], 0x00000002U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.ack_rx_pb_num)
+}
+inline ::uint32_t MpduInfo::_internal_ack_rx_pb_num() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.ack_rx_pb_num_;
+}
+inline void MpduInfo::_internal_set_ack_rx_pb_num(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.ack_rx_pb_num_ = value;
+}
+
+// uint32 ack_rsv0 = 67;
+inline void MpduInfo::clear_ack_rsv0() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.ack_rsv0_ = 0u;
+  ClearHasBit(_impl_._has_bits_[2], 0x00000004U);
+}
+inline ::uint32_t MpduInfo::ack_rsv0() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.ack_rsv0)
+  return _internal_ack_rsv0();
+}
+inline void MpduInfo::set_ack_rsv0(::uint32_t value) {
+  _internal_set_ack_rsv0(value);
+  SetHasBit(_impl_._has_bits_[2], 0x00000004U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.ack_rsv0)
+}
+inline ::uint32_t MpduInfo::_internal_ack_rsv0() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.ack_rsv0_;
+}
+inline void MpduInfo::_internal_set_ack_rsv0(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.ack_rsv0_ = value;
+}
+
+// uint32 ack_channel_quality = 68;
+inline void MpduInfo::clear_ack_channel_quality() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.ack_channel_quality_ = 0u;
+  ClearHasBit(_impl_._has_bits_[2], 0x00000008U);
+}
+inline ::uint32_t MpduInfo::ack_channel_quality() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.ack_channel_quality)
+  return _internal_ack_channel_quality();
+}
+inline void MpduInfo::set_ack_channel_quality(::uint32_t value) {
+  _internal_set_ack_channel_quality(value);
+  SetHasBit(_impl_._has_bits_[2], 0x00000008U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.ack_channel_quality)
+}
+inline ::uint32_t MpduInfo::_internal_ack_channel_quality() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.ack_channel_quality_;
+}
+inline void MpduInfo::_internal_set_ack_channel_quality(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.ack_channel_quality_ = value;
+}
+
+// uint32 ack_sta_load = 69;
+inline void MpduInfo::clear_ack_sta_load() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.ack_sta_load_ = 0u;
+  ClearHasBit(_impl_._has_bits_[2], 0x00000010U);
+}
+inline ::uint32_t MpduInfo::ack_sta_load() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.ack_sta_load)
+  return _internal_ack_sta_load();
+}
+inline void MpduInfo::set_ack_sta_load(::uint32_t value) {
+  _internal_set_ack_sta_load(value);
+  SetHasBit(_impl_._has_bits_[2], 0x00000010U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.ack_sta_load)
+}
+inline ::uint32_t MpduInfo::_internal_ack_sta_load() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.ack_sta_load_;
+}
+inline void MpduInfo::_internal_set_ack_sta_load(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.ack_sta_load_ = value;
+}
+
+// uint32 ack_rsv1 = 70;
+inline void MpduInfo::clear_ack_rsv1() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.ack_rsv1_ = 0u;
+  ClearHasBit(_impl_._has_bits_[2], 0x00000020U);
+}
+inline ::uint32_t MpduInfo::ack_rsv1() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.ack_rsv1)
+  return _internal_ack_rsv1();
+}
+inline void MpduInfo::set_ack_rsv1(::uint32_t value) {
+  _internal_set_ack_rsv1(value);
+  SetHasBit(_impl_._has_bits_[2], 0x00000020U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.ack_rsv1)
+}
+inline ::uint32_t MpduInfo::_internal_ack_rsv1() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.ack_rsv1_;
+}
+inline void MpduInfo::_internal_set_ack_rsv1(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.ack_rsv1_ = value;
+}
+
+// uint64 ack_dst_addr = 71;
+inline void MpduInfo::clear_ack_dst_addr() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.ack_dst_addr_ = ::uint64_t{0u};
+  ClearHasBit(_impl_._has_bits_[2], 0x00000040U);
+}
+inline ::uint64_t MpduInfo::ack_dst_addr() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.ack_dst_addr)
+  return _internal_ack_dst_addr();
+}
+inline void MpduInfo::set_ack_dst_addr(::uint64_t value) {
+  _internal_set_ack_dst_addr(value);
+  SetHasBit(_impl_._has_bits_[2], 0x00000040U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.ack_dst_addr)
+}
+inline ::uint64_t MpduInfo::_internal_ack_dst_addr() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.ack_dst_addr_;
+}
+inline void MpduInfo::_internal_set_ack_dst_addr(::uint64_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.ack_dst_addr_ = value;
+}
+
+// uint32 ack_search_tei = 72;
+inline void MpduInfo::clear_ack_search_tei() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.ack_search_tei_ = 0u;
+  ClearHasBit(_impl_._has_bits_[2], 0x00000080U);
+}
+inline ::uint32_t MpduInfo::ack_search_tei() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.ack_search_tei)
+  return _internal_ack_search_tei();
+}
+inline void MpduInfo::set_ack_search_tei(::uint32_t value) {
+  _internal_set_ack_search_tei(value);
+  SetHasBit(_impl_._has_bits_[2], 0x00000080U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.ack_search_tei)
+}
+inline ::uint32_t MpduInfo::_internal_ack_search_tei() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.ack_search_tei_;
+}
+inline void MpduInfo::_internal_set_ack_search_tei(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.ack_search_tei_ = value;
+}
+
+// uint32 ack_sync_timestamp = 73;
+inline void MpduInfo::clear_ack_sync_timestamp() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.ack_sync_timestamp_ = 0u;
+  ClearHasBit(_impl_._has_bits_[2], 0x00000100U);
+}
+inline ::uint32_t MpduInfo::ack_sync_timestamp() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.ack_sync_timestamp)
+  return _internal_ack_sync_timestamp();
+}
+inline void MpduInfo::set_ack_sync_timestamp(::uint32_t value) {
+  _internal_set_ack_sync_timestamp(value);
+  SetHasBit(_impl_._has_bits_[2], 0x00000100U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.ack_sync_timestamp)
+}
+inline ::uint32_t MpduInfo::_internal_ack_sync_timestamp() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.ack_sync_timestamp_;
+}
+inline void MpduInfo::_internal_set_ack_sync_timestamp(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.ack_sync_timestamp_ = value;
+}
+
+// uint32 ack_sync_tei = 74;
+inline void MpduInfo::clear_ack_sync_tei() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.ack_sync_tei_ = 0u;
+  ClearHasBit(_impl_._has_bits_[2], 0x00000200U);
+}
+inline ::uint32_t MpduInfo::ack_sync_tei() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.MpduInfo.ack_sync_tei)
+  return _internal_ack_sync_tei();
+}
+inline void MpduInfo::set_ack_sync_tei(::uint32_t value) {
+  _internal_set_ack_sync_tei(value);
+  SetHasBit(_impl_._has_bits_[2], 0x00000200U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.MpduInfo.ack_sync_tei)
+}
+inline ::uint32_t MpduInfo::_internal_ack_sync_tei() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.ack_sync_tei_;
+}
+inline void MpduInfo::_internal_set_ack_sync_tei(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.ack_sync_tei_ = value;
+}
+
+// -------------------------------------------------------------------
+
+// FieldNode
+
+// string name = 1;
+inline void FieldNode::clear_name() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.name_.ClearToEmpty();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+}
+inline const ::std::string& FieldNode::name() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.FieldNode.name)
+  return _internal_name();
+}
+template <typename Arg_, typename... Args_>
+PROTOBUF_ALWAYS_INLINE void FieldNode::set_name(Arg_&& arg, Args_... args) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  _impl_.name_.Set(static_cast<Arg_&&>(arg), args..., GetArena());
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.FieldNode.name)
+}
+inline ::std::string* PROTOBUF_NONNULL FieldNode::mutable_name()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  ::std::string* _s = _internal_mutable_name();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.FieldNode.name)
+  return _s;
+}
+inline const ::std::string& FieldNode::_internal_name() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.name_.Get();
+}
+inline void FieldNode::_internal_set_name(const ::std::string& value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.name_.Set(value, GetArena());
+}
+inline ::std::string* PROTOBUF_NONNULL FieldNode::_internal_mutable_name() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _impl_.name_.Mutable( GetArena());
+}
+inline ::std::string* PROTOBUF_NULLABLE FieldNode::release_name() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.FieldNode.name)
+  if (!CheckHasBit(_impl_._has_bits_[0], 0x00000002U)) {
+    return nullptr;
+  }
+  ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+  auto* released = _impl_.name_.Release();
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString()) {
+    _impl_.name_.Set("", GetArena());
+  }
+  return released;
+}
+inline void FieldNode::set_allocated_name(::std::string* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+  }
+  _impl_.name_.SetAllocated(value, GetArena());
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString() && _impl_.name_.IsDefault()) {
+    _impl_.name_.Set("", GetArena());
+  }
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.FieldNode.name)
+}
+
+// string value = 2;
+inline void FieldNode::clear_value() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.value_.ClearToEmpty();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000004U);
+}
+inline const ::std::string& FieldNode::value() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.FieldNode.value)
+  return _internal_value();
+}
+template <typename Arg_, typename... Args_>
+PROTOBUF_ALWAYS_INLINE void FieldNode::set_value(Arg_&& arg, Args_... args) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  SetHasBit(_impl_._has_bits_[0], 0x00000004U);
+  _impl_.value_.Set(static_cast<Arg_&&>(arg), args..., GetArena());
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.FieldNode.value)
+}
+inline ::std::string* PROTOBUF_NONNULL FieldNode::mutable_value()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000004U);
+  ::std::string* _s = _internal_mutable_value();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.FieldNode.value)
+  return _s;
+}
+inline const ::std::string& FieldNode::_internal_value() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.value_.Get();
+}
+inline void FieldNode::_internal_set_value(const ::std::string& value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.value_.Set(value, GetArena());
+}
+inline ::std::string* PROTOBUF_NONNULL FieldNode::_internal_mutable_value() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _impl_.value_.Mutable( GetArena());
+}
+inline ::std::string* PROTOBUF_NULLABLE FieldNode::release_value() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.FieldNode.value)
+  if (!CheckHasBit(_impl_._has_bits_[0], 0x00000004U)) {
+    return nullptr;
+  }
+  ClearHasBit(_impl_._has_bits_[0], 0x00000004U);
+  auto* released = _impl_.value_.Release();
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString()) {
+    _impl_.value_.Set("", GetArena());
+  }
+  return released;
+}
+inline void FieldNode::set_allocated_value(::std::string* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000004U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000004U);
+  }
+  _impl_.value_.SetAllocated(value, GetArena());
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString() && _impl_.value_.IsDefault()) {
+    _impl_.value_.Set("", GetArena());
+  }
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.FieldNode.value)
+}
+
+// string tmpl = 3;
+inline void FieldNode::clear_tmpl() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.tmpl_.ClearToEmpty();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000008U);
+}
+inline const ::std::string& FieldNode::tmpl() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.FieldNode.tmpl)
+  return _internal_tmpl();
+}
+template <typename Arg_, typename... Args_>
+PROTOBUF_ALWAYS_INLINE void FieldNode::set_tmpl(Arg_&& arg, Args_... args) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  SetHasBit(_impl_._has_bits_[0], 0x00000008U);
+  _impl_.tmpl_.Set(static_cast<Arg_&&>(arg), args..., GetArena());
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.FieldNode.tmpl)
+}
+inline ::std::string* PROTOBUF_NONNULL FieldNode::mutable_tmpl()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000008U);
+  ::std::string* _s = _internal_mutable_tmpl();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.FieldNode.tmpl)
+  return _s;
+}
+inline const ::std::string& FieldNode::_internal_tmpl() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.tmpl_.Get();
+}
+inline void FieldNode::_internal_set_tmpl(const ::std::string& value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.tmpl_.Set(value, GetArena());
+}
+inline ::std::string* PROTOBUF_NONNULL FieldNode::_internal_mutable_tmpl() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _impl_.tmpl_.Mutable( GetArena());
+}
+inline ::std::string* PROTOBUF_NULLABLE FieldNode::release_tmpl() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.FieldNode.tmpl)
+  if (!CheckHasBit(_impl_._has_bits_[0], 0x00000008U)) {
+    return nullptr;
+  }
+  ClearHasBit(_impl_._has_bits_[0], 0x00000008U);
+  auto* released = _impl_.tmpl_.Release();
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString()) {
+    _impl_.tmpl_.Set("", GetArena());
+  }
+  return released;
+}
+inline void FieldNode::set_allocated_tmpl(::std::string* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000008U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000008U);
+  }
+  _impl_.tmpl_.SetAllocated(value, GetArena());
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString() && _impl_.tmpl_.IsDefault()) {
+    _impl_.tmpl_.Set("", GetArena());
+  }
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.FieldNode.tmpl)
+}
+
+// repeated .bplc.plugin.ipc.FieldNode children = 4;
+inline int FieldNode::_internal_children_size() const {
+  return _internal_children().size();
+}
+inline int FieldNode::children_size() const {
+  return _internal_children_size();
+}
+inline void FieldNode::clear_children() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.children_.Clear();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+}
+inline const ::bplc::plugin::ipc::FieldNode& FieldNode::children(int index) const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.FieldNode.children)
+  return _internal_children().Get(index);
+}
+inline ::bplc::plugin::ipc::FieldNode* PROTOBUF_NONNULL FieldNode::mutable_children(int index)
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.FieldNode.children)
+  return _internal_mutable_children()->Mutable(index);
+}
+inline ::bplc::plugin::ipc::FieldNode* PROTOBUF_NONNULL FieldNode::add_children()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  ::bplc::plugin::ipc::FieldNode* _add =
+      _internal_mutable_children()->InternalAddWithArena(
+          ::google::protobuf::MessageLite::internal_visibility(), GetArena());
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  // @@protoc_insertion_point(field_add:bplc.plugin.ipc.FieldNode.children)
+  return _add;
+}
+inline const ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::FieldNode>& FieldNode::children() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_list:bplc.plugin.ipc.FieldNode.children)
+  return _internal_children();
+}
+inline ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::FieldNode>* PROTOBUF_NONNULL
+FieldNode::mutable_children() ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  // @@protoc_insertion_point(field_mutable_list:bplc.plugin.ipc.FieldNode.children)
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _internal_mutable_children();
+}
+inline const ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::FieldNode>&
+FieldNode::_internal_children() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.children_;
+}
+inline ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::FieldNode>* PROTOBUF_NONNULL
+FieldNode::_internal_mutable_children() {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return &_impl_.children_;
+}
+
+// sint32 rel_start = 5;
+inline void FieldNode::clear_rel_start() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.rel_start_ = 0;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000010U);
+}
+inline ::int32_t FieldNode::rel_start() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.FieldNode.rel_start)
+  return _internal_rel_start();
+}
+inline void FieldNode::set_rel_start(::int32_t value) {
+  _internal_set_rel_start(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000010U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.FieldNode.rel_start)
+}
+inline ::int32_t FieldNode::_internal_rel_start() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.rel_start_;
+}
+inline void FieldNode::_internal_set_rel_start(::int32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.rel_start_ = value;
+}
+
+// sint32 rel_len = 6;
+inline void FieldNode::clear_rel_len() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.rel_len_ = 0;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000020U);
+}
+inline ::int32_t FieldNode::rel_len() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.FieldNode.rel_len)
+  return _internal_rel_len();
+}
+inline void FieldNode::set_rel_len(::int32_t value) {
+  _internal_set_rel_len(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000020U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.FieldNode.rel_len)
+}
+inline ::int32_t FieldNode::_internal_rel_len() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.rel_len_;
+}
+inline void FieldNode::_internal_set_rel_len(::int32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.rel_len_ = value;
+}
+
+// uint32 severity = 7;
+inline void FieldNode::clear_severity() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.severity_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000040U);
+}
+inline ::uint32_t FieldNode::severity() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.FieldNode.severity)
+  return _internal_severity();
+}
+inline void FieldNode::set_severity(::uint32_t value) {
+  _internal_set_severity(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000040U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.FieldNode.severity)
+}
+inline ::uint32_t FieldNode::_internal_severity() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.severity_;
+}
+inline void FieldNode::_internal_set_severity(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.severity_ = value;
+}
+
+// -------------------------------------------------------------------
+
+// DissectField
+
+// string name = 1;
+inline void DissectField::clear_name() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.name_.ClearToEmpty();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+}
+inline const ::std::string& DissectField::name() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.DissectField.name)
+  return _internal_name();
+}
+template <typename Arg_, typename... Args_>
+PROTOBUF_ALWAYS_INLINE void DissectField::set_name(Arg_&& arg, Args_... args) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  _impl_.name_.Set(static_cast<Arg_&&>(arg), args..., GetArena());
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.DissectField.name)
+}
+inline ::std::string* PROTOBUF_NONNULL DissectField::mutable_name()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  ::std::string* _s = _internal_mutable_name();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.DissectField.name)
+  return _s;
+}
+inline const ::std::string& DissectField::_internal_name() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.name_.Get();
+}
+inline void DissectField::_internal_set_name(const ::std::string& value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.name_.Set(value, GetArena());
+}
+inline ::std::string* PROTOBUF_NONNULL DissectField::_internal_mutable_name() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _impl_.name_.Mutable( GetArena());
+}
+inline ::std::string* PROTOBUF_NULLABLE DissectField::release_name() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.DissectField.name)
+  if (!CheckHasBit(_impl_._has_bits_[0], 0x00000002U)) {
+    return nullptr;
+  }
+  ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+  auto* released = _impl_.name_.Release();
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString()) {
+    _impl_.name_.Set("", GetArena());
+  }
+  return released;
+}
+inline void DissectField::set_allocated_name(::std::string* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+  }
+  _impl_.name_.SetAllocated(value, GetArena());
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString() && _impl_.name_.IsDefault()) {
+    _impl_.name_.Set("", GetArena());
+  }
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.DissectField.name)
+}
+
+// string value = 2;
+inline void DissectField::clear_value() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.value_.ClearToEmpty();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000004U);
+}
+inline const ::std::string& DissectField::value() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.DissectField.value)
+  return _internal_value();
+}
+template <typename Arg_, typename... Args_>
+PROTOBUF_ALWAYS_INLINE void DissectField::set_value(Arg_&& arg, Args_... args) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  SetHasBit(_impl_._has_bits_[0], 0x00000004U);
+  _impl_.value_.Set(static_cast<Arg_&&>(arg), args..., GetArena());
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.DissectField.value)
+}
+inline ::std::string* PROTOBUF_NONNULL DissectField::mutable_value()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000004U);
+  ::std::string* _s = _internal_mutable_value();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.DissectField.value)
+  return _s;
+}
+inline const ::std::string& DissectField::_internal_value() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.value_.Get();
+}
+inline void DissectField::_internal_set_value(const ::std::string& value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.value_.Set(value, GetArena());
+}
+inline ::std::string* PROTOBUF_NONNULL DissectField::_internal_mutable_value() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _impl_.value_.Mutable( GetArena());
+}
+inline ::std::string* PROTOBUF_NULLABLE DissectField::release_value() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.DissectField.value)
+  if (!CheckHasBit(_impl_._has_bits_[0], 0x00000004U)) {
+    return nullptr;
+  }
+  ClearHasBit(_impl_._has_bits_[0], 0x00000004U);
+  auto* released = _impl_.value_.Release();
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString()) {
+    _impl_.value_.Set("", GetArena());
+  }
+  return released;
+}
+inline void DissectField::set_allocated_value(::std::string* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000004U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000004U);
+  }
+  _impl_.value_.SetAllocated(value, GetArena());
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString() && _impl_.value_.IsDefault()) {
+    _impl_.value_.Set("", GetArena());
+  }
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.DissectField.value)
+}
+
+// sint32 start = 3;
+inline void DissectField::clear_start() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.start_ = 0;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000008U);
+}
+inline ::int32_t DissectField::start() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.DissectField.start)
+  return _internal_start();
+}
+inline void DissectField::set_start(::int32_t value) {
+  _internal_set_start(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000008U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.DissectField.start)
+}
+inline ::int32_t DissectField::_internal_start() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.start_;
+}
+inline void DissectField::_internal_set_start(::int32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.start_ = value;
+}
+
+// sint32 len = 4;
+inline void DissectField::clear_len() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.len_ = 0;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000010U);
+}
+inline ::int32_t DissectField::len() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.DissectField.len)
+  return _internal_len();
+}
+inline void DissectField::set_len(::int32_t value) {
+  _internal_set_len(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000010U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.DissectField.len)
+}
+inline ::int32_t DissectField::_internal_len() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.len_;
+}
+inline void DissectField::_internal_set_len(::int32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.len_ = value;
+}
+
+// uint32 severity = 5;
+inline void DissectField::clear_severity() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.severity_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000020U);
+}
+inline ::uint32_t DissectField::severity() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.DissectField.severity)
+  return _internal_severity();
+}
+inline void DissectField::set_severity(::uint32_t value) {
+  _internal_set_severity(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000020U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.DissectField.severity)
+}
+inline ::uint32_t DissectField::_internal_severity() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.severity_;
+}
+inline void DissectField::_internal_set_severity(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.severity_ = value;
+}
+
+// repeated .bplc.plugin.ipc.DissectField children = 6;
+inline int DissectField::_internal_children_size() const {
+  return _internal_children().size();
+}
+inline int DissectField::children_size() const {
+  return _internal_children_size();
+}
+inline void DissectField::clear_children() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.children_.Clear();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+}
+inline const ::bplc::plugin::ipc::DissectField& DissectField::children(int index) const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.DissectField.children)
+  return _internal_children().Get(index);
+}
+inline ::bplc::plugin::ipc::DissectField* PROTOBUF_NONNULL DissectField::mutable_children(int index)
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.DissectField.children)
+  return _internal_mutable_children()->Mutable(index);
+}
+inline ::bplc::plugin::ipc::DissectField* PROTOBUF_NONNULL DissectField::add_children()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  ::bplc::plugin::ipc::DissectField* _add =
+      _internal_mutable_children()->InternalAddWithArena(
+          ::google::protobuf::MessageLite::internal_visibility(), GetArena());
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  // @@protoc_insertion_point(field_add:bplc.plugin.ipc.DissectField.children)
+  return _add;
+}
+inline const ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::DissectField>& DissectField::children() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_list:bplc.plugin.ipc.DissectField.children)
+  return _internal_children();
+}
+inline ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::DissectField>* PROTOBUF_NONNULL
+DissectField::mutable_children() ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  // @@protoc_insertion_point(field_mutable_list:bplc.plugin.ipc.DissectField.children)
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _internal_mutable_children();
+}
+inline const ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::DissectField>&
+DissectField::_internal_children() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.children_;
+}
+inline ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::DissectField>* PROTOBUF_NONNULL
+DissectField::_internal_mutable_children() {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return &_impl_.children_;
+}
+
+// -------------------------------------------------------------------
+
+// BplcFrame
+
+// .bplc.plugin.ipc.PhysicalMeta meta = 1;
+inline bool BplcFrame::has_meta() const {
+  bool value = CheckHasBit(_impl_._has_bits_[0], 0x00000010U);
+  PROTOBUF_ASSUME(!value || _impl_.meta_ != nullptr);
+  return value;
+}
+inline void BplcFrame::clear_meta() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (_impl_.meta_ != nullptr) _impl_.meta_->Clear();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000010U);
+}
+inline const ::bplc::plugin::ipc::PhysicalMeta& BplcFrame::_internal_meta() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  const ::bplc::plugin::ipc::PhysicalMeta* p = _impl_.meta_;
+  return p != nullptr ? *p : *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<::bplc::plugin::ipc::PhysicalMeta>(&::bplc::plugin::ipc::PhysicalMeta_globals_);
+}
+inline const ::bplc::plugin::ipc::PhysicalMeta& BplcFrame::meta() const ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.BplcFrame.meta)
+  return _internal_meta();
+}
+inline void BplcFrame::unsafe_arena_set_allocated_meta(
+    ::bplc::plugin::ipc::PhysicalMeta* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (GetArena() == nullptr) {
+    delete reinterpret_cast<::google::protobuf::MessageLite*>(_impl_.meta_);
+  }
+  _impl_.meta_ = reinterpret_cast<::bplc::plugin::ipc::PhysicalMeta*>(value);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000010U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000010U);
+  }
+  // @@protoc_insertion_point(field_unsafe_arena_set_allocated:bplc.plugin.ipc.BplcFrame.meta)
+}
+inline ::bplc::plugin::ipc::PhysicalMeta* PROTOBUF_NULLABLE BplcFrame::release_meta() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+
+  ClearHasBit(_impl_._has_bits_[0], 0x00000010U);
+  ::bplc::plugin::ipc::PhysicalMeta* released = _impl_.meta_;
+  _impl_.meta_ = nullptr;
+  if (::google::protobuf::internal::DebugHardenForceCopyInRelease()) {
+    auto* old = reinterpret_cast<::google::protobuf::MessageLite*>(released);
+    released = ::google::protobuf::internal::DuplicateIfNonNull(released);
+    if (GetArena() == nullptr) {
+      delete old;
+    }
+  } else {
+    if (GetArena() != nullptr) {
+      released = ::google::protobuf::internal::DuplicateIfNonNull(released);
+    }
+  }
+  return released;
+}
+inline ::bplc::plugin::ipc::PhysicalMeta* PROTOBUF_NULLABLE BplcFrame::unsafe_arena_release_meta() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.BplcFrame.meta)
+
+  ClearHasBit(_impl_._has_bits_[0], 0x00000010U);
+  ::bplc::plugin::ipc::PhysicalMeta* temp = _impl_.meta_;
+  _impl_.meta_ = nullptr;
+  return temp;
+}
+inline ::bplc::plugin::ipc::PhysicalMeta* PROTOBUF_NONNULL BplcFrame::_internal_mutable_meta() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (_impl_.meta_ == nullptr) {
+    auto* p = Super_::DefaultConstruct<::bplc::plugin::ipc::PhysicalMeta>(GetArena());
+    _impl_.meta_ = reinterpret_cast<::bplc::plugin::ipc::PhysicalMeta*>(p);
+  }
+  return _impl_.meta_;
+}
+inline ::bplc::plugin::ipc::PhysicalMeta* PROTOBUF_NONNULL BplcFrame::mutable_meta()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000010U);
+  ::bplc::plugin::ipc::PhysicalMeta* _msg = _internal_mutable_meta();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.BplcFrame.meta)
+  return _msg;
+}
+inline void BplcFrame::set_allocated_meta(::bplc::plugin::ipc::PhysicalMeta* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::Arena* message_arena = GetArena();
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (message_arena == nullptr) {
+    delete reinterpret_cast<::google::protobuf::MessageLite*>(_impl_.meta_);
+  }
+
+  if (value != nullptr) {
+    ::google::protobuf::Arena* submessage_arena = value->GetArena();
+    if (message_arena != submessage_arena) {
+      value = ::google::protobuf::internal::GetOwnedMessage(message_arena, value, submessage_arena);
+    }
+    SetHasBit(_impl_._has_bits_[0], 0x00000010U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000010U);
+  }
+
+  _impl_.meta_ = reinterpret_cast<::bplc::plugin::ipc::PhysicalMeta*>(value);
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.BplcFrame.meta)
+}
+
+// bytes data = 2;
+inline void BplcFrame::clear_data() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.data_.ClearToEmpty();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+}
+inline const ::std::string& BplcFrame::data() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.BplcFrame.data)
+  return _internal_data();
+}
+template <typename Arg_, typename... Args_>
+PROTOBUF_ALWAYS_INLINE void BplcFrame::set_data(Arg_&& arg, Args_... args) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  _impl_.data_.SetBytes(static_cast<Arg_&&>(arg), args..., GetArena());
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.BplcFrame.data)
+}
+inline ::std::string* PROTOBUF_NONNULL BplcFrame::mutable_data()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  ::std::string* _s = _internal_mutable_data();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.BplcFrame.data)
+  return _s;
+}
+inline const ::std::string& BplcFrame::_internal_data() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.data_.Get();
+}
+inline void BplcFrame::_internal_set_data(const ::std::string& value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.data_.Set(value, GetArena());
+}
+inline ::std::string* PROTOBUF_NONNULL BplcFrame::_internal_mutable_data() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _impl_.data_.Mutable( GetArena());
+}
+inline ::std::string* PROTOBUF_NULLABLE BplcFrame::release_data() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.BplcFrame.data)
+  if (!CheckHasBit(_impl_._has_bits_[0], 0x00000001U)) {
+    return nullptr;
+  }
+  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+  auto* released = _impl_.data_.Release();
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString()) {
+    _impl_.data_.Set("", GetArena());
+  }
+  return released;
+}
+inline void BplcFrame::set_allocated_data(::std::string* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+  }
+  _impl_.data_.SetAllocated(value, GetArena());
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString() && _impl_.data_.IsDefault()) {
+    _impl_.data_.Set("", GetArena());
+  }
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.BplcFrame.data)
+}
+
+// string error_reason = 3;
+inline void BplcFrame::clear_error_reason() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.error_reason_.ClearToEmpty();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+}
+inline const ::std::string& BplcFrame::error_reason() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.BplcFrame.error_reason)
+  return _internal_error_reason();
+}
+template <typename Arg_, typename... Args_>
+PROTOBUF_ALWAYS_INLINE void BplcFrame::set_error_reason(Arg_&& arg, Args_... args) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  _impl_.error_reason_.Set(static_cast<Arg_&&>(arg), args..., GetArena());
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.BplcFrame.error_reason)
+}
+inline ::std::string* PROTOBUF_NONNULL BplcFrame::mutable_error_reason()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  ::std::string* _s = _internal_mutable_error_reason();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.BplcFrame.error_reason)
+  return _s;
+}
+inline const ::std::string& BplcFrame::_internal_error_reason() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.error_reason_.Get();
+}
+inline void BplcFrame::_internal_set_error_reason(const ::std::string& value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.error_reason_.Set(value, GetArena());
+}
+inline ::std::string* PROTOBUF_NONNULL BplcFrame::_internal_mutable_error_reason() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _impl_.error_reason_.Mutable( GetArena());
+}
+inline ::std::string* PROTOBUF_NULLABLE BplcFrame::release_error_reason() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.BplcFrame.error_reason)
+  if (!CheckHasBit(_impl_._has_bits_[0], 0x00000002U)) {
+    return nullptr;
+  }
+  ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+  auto* released = _impl_.error_reason_.Release();
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString()) {
+    _impl_.error_reason_.Set("", GetArena());
+  }
+  return released;
+}
+inline void BplcFrame::set_allocated_error_reason(::std::string* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+  }
+  _impl_.error_reason_.SetAllocated(value, GetArena());
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString() && _impl_.error_reason_.IsDefault()) {
+    _impl_.error_reason_.Set("", GetArena());
+  }
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.BplcFrame.error_reason)
+}
+
+// int64 arrival_us = 4;
+inline void BplcFrame::clear_arrival_us() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.arrival_us_ = ::int64_t{0};
+  ClearHasBit(_impl_._has_bits_[0], 0x00000080U);
+}
+inline ::int64_t BplcFrame::arrival_us() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.BplcFrame.arrival_us)
+  return _internal_arrival_us();
+}
+inline void BplcFrame::set_arrival_us(::int64_t value) {
+  _internal_set_arrival_us(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000080U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.BplcFrame.arrival_us)
+}
+inline ::int64_t BplcFrame::_internal_arrival_us() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.arrival_us_;
+}
+inline void BplcFrame::_internal_set_arrival_us(::int64_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.arrival_us_ = value;
+}
+
+// bytes raw_wire = 5;
+inline void BplcFrame::clear_raw_wire() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.raw_wire_.ClearToEmpty();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000004U);
+}
+inline const ::std::string& BplcFrame::raw_wire() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.BplcFrame.raw_wire)
+  return _internal_raw_wire();
+}
+template <typename Arg_, typename... Args_>
+PROTOBUF_ALWAYS_INLINE void BplcFrame::set_raw_wire(Arg_&& arg, Args_... args) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  SetHasBit(_impl_._has_bits_[0], 0x00000004U);
+  _impl_.raw_wire_.SetBytes(static_cast<Arg_&&>(arg), args..., GetArena());
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.BplcFrame.raw_wire)
+}
+inline ::std::string* PROTOBUF_NONNULL BplcFrame::mutable_raw_wire()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000004U);
+  ::std::string* _s = _internal_mutable_raw_wire();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.BplcFrame.raw_wire)
+  return _s;
+}
+inline const ::std::string& BplcFrame::_internal_raw_wire() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.raw_wire_.Get();
+}
+inline void BplcFrame::_internal_set_raw_wire(const ::std::string& value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.raw_wire_.Set(value, GetArena());
+}
+inline ::std::string* PROTOBUF_NONNULL BplcFrame::_internal_mutable_raw_wire() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _impl_.raw_wire_.Mutable( GetArena());
+}
+inline ::std::string* PROTOBUF_NULLABLE BplcFrame::release_raw_wire() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.BplcFrame.raw_wire)
+  if (!CheckHasBit(_impl_._has_bits_[0], 0x00000004U)) {
+    return nullptr;
+  }
+  ClearHasBit(_impl_._has_bits_[0], 0x00000004U);
+  auto* released = _impl_.raw_wire_.Release();
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString()) {
+    _impl_.raw_wire_.Set("", GetArena());
+  }
+  return released;
+}
+inline void BplcFrame::set_allocated_raw_wire(::std::string* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000004U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000004U);
+  }
+  _impl_.raw_wire_.SetAllocated(value, GetArena());
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString() && _impl_.raw_wire_.IsDefault()) {
+    _impl_.raw_wire_.Set("", GetArena());
+  }
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.BplcFrame.raw_wire)
+}
+
+// int64 decoded_index = 6;
+inline void BplcFrame::clear_decoded_index() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.decoded_index_ = ::int64_t{0};
+  ClearHasBit(_impl_._has_bits_[0], 0x00000100U);
+}
+inline ::int64_t BplcFrame::decoded_index() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.BplcFrame.decoded_index)
+  return _internal_decoded_index();
+}
+inline void BplcFrame::set_decoded_index(::int64_t value) {
+  _internal_set_decoded_index(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000100U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.BplcFrame.decoded_index)
+}
+inline ::int64_t BplcFrame::_internal_decoded_index() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.decoded_index_;
+}
+inline void BplcFrame::_internal_set_decoded_index(::int64_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.decoded_index_ = value;
+}
+
+// int64 decoded_epoch_ms = 7;
+inline void BplcFrame::clear_decoded_epoch_ms() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.decoded_epoch_ms_ = ::int64_t{0};
+  ClearHasBit(_impl_._has_bits_[0], 0x00000200U);
+}
+inline ::int64_t BplcFrame::decoded_epoch_ms() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.BplcFrame.decoded_epoch_ms)
+  return _internal_decoded_epoch_ms();
+}
+inline void BplcFrame::set_decoded_epoch_ms(::int64_t value) {
+  _internal_set_decoded_epoch_ms(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000200U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.BplcFrame.decoded_epoch_ms)
+}
+inline ::int64_t BplcFrame::_internal_decoded_epoch_ms() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.decoded_epoch_ms_;
+}
+inline void BplcFrame::_internal_set_decoded_epoch_ms(::int64_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.decoded_epoch_ms_ = value;
+}
+
+// .bplc.plugin.ipc.TopoEvent topo_event = 8;
+inline bool BplcFrame::has_topo_event() const {
+  bool value = CheckHasBit(_impl_._has_bits_[0], 0x00000020U);
+  PROTOBUF_ASSUME(!value || _impl_.topo_event_ != nullptr);
+  return value;
+}
+inline void BplcFrame::clear_topo_event() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (_impl_.topo_event_ != nullptr) _impl_.topo_event_->Clear();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000020U);
+}
+inline const ::bplc::plugin::ipc::TopoEvent& BplcFrame::_internal_topo_event() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  const ::bplc::plugin::ipc::TopoEvent* p = _impl_.topo_event_;
+  return p != nullptr ? *p : *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<::bplc::plugin::ipc::TopoEvent>(&::bplc::plugin::ipc::TopoEvent_globals_);
+}
+inline const ::bplc::plugin::ipc::TopoEvent& BplcFrame::topo_event() const ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.BplcFrame.topo_event)
+  return _internal_topo_event();
+}
+inline void BplcFrame::unsafe_arena_set_allocated_topo_event(
+    ::bplc::plugin::ipc::TopoEvent* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (GetArena() == nullptr) {
+    delete reinterpret_cast<::google::protobuf::MessageLite*>(_impl_.topo_event_);
+  }
+  _impl_.topo_event_ = reinterpret_cast<::bplc::plugin::ipc::TopoEvent*>(value);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000020U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000020U);
+  }
+  // @@protoc_insertion_point(field_unsafe_arena_set_allocated:bplc.plugin.ipc.BplcFrame.topo_event)
+}
+inline ::bplc::plugin::ipc::TopoEvent* PROTOBUF_NULLABLE BplcFrame::release_topo_event() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+
+  ClearHasBit(_impl_._has_bits_[0], 0x00000020U);
+  ::bplc::plugin::ipc::TopoEvent* released = _impl_.topo_event_;
+  _impl_.topo_event_ = nullptr;
+  if (::google::protobuf::internal::DebugHardenForceCopyInRelease()) {
+    auto* old = reinterpret_cast<::google::protobuf::MessageLite*>(released);
+    released = ::google::protobuf::internal::DuplicateIfNonNull(released);
+    if (GetArena() == nullptr) {
+      delete old;
+    }
+  } else {
+    if (GetArena() != nullptr) {
+      released = ::google::protobuf::internal::DuplicateIfNonNull(released);
+    }
+  }
+  return released;
+}
+inline ::bplc::plugin::ipc::TopoEvent* PROTOBUF_NULLABLE BplcFrame::unsafe_arena_release_topo_event() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.BplcFrame.topo_event)
+
+  ClearHasBit(_impl_._has_bits_[0], 0x00000020U);
+  ::bplc::plugin::ipc::TopoEvent* temp = _impl_.topo_event_;
+  _impl_.topo_event_ = nullptr;
+  return temp;
+}
+inline ::bplc::plugin::ipc::TopoEvent* PROTOBUF_NONNULL BplcFrame::_internal_mutable_topo_event() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (_impl_.topo_event_ == nullptr) {
+    auto* p = Super_::DefaultConstruct<::bplc::plugin::ipc::TopoEvent>(GetArena());
+    _impl_.topo_event_ = reinterpret_cast<::bplc::plugin::ipc::TopoEvent*>(p);
+  }
+  return _impl_.topo_event_;
+}
+inline ::bplc::plugin::ipc::TopoEvent* PROTOBUF_NONNULL BplcFrame::mutable_topo_event()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000020U);
+  ::bplc::plugin::ipc::TopoEvent* _msg = _internal_mutable_topo_event();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.BplcFrame.topo_event)
+  return _msg;
+}
+inline void BplcFrame::set_allocated_topo_event(::bplc::plugin::ipc::TopoEvent* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::Arena* message_arena = GetArena();
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (message_arena == nullptr) {
+    delete reinterpret_cast<::google::protobuf::MessageLite*>(_impl_.topo_event_);
+  }
+
+  if (value != nullptr) {
+    ::google::protobuf::Arena* submessage_arena = value->GetArena();
+    if (message_arena != submessage_arena) {
+      value = ::google::protobuf::internal::GetOwnedMessage(message_arena, value, submessage_arena);
+    }
+    SetHasBit(_impl_._has_bits_[0], 0x00000020U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000020U);
+  }
+
+  _impl_.topo_event_ = reinterpret_cast<::bplc::plugin::ipc::TopoEvent*>(value);
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.BplcFrame.topo_event)
+}
+
+// bool accepted = 9;
+inline void BplcFrame::clear_accepted() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.accepted_ = false;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000400U);
+}
+inline bool BplcFrame::accepted() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.BplcFrame.accepted)
+  return _internal_accepted();
+}
+inline void BplcFrame::set_accepted(bool value) {
+  _internal_set_accepted(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000400U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.BplcFrame.accepted)
+}
+inline bool BplcFrame::_internal_accepted() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.accepted_;
+}
+inline void BplcFrame::_internal_set_accepted(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.accepted_ = value;
+}
+
+// .bplc.plugin.ipc.MpduInfo mpdu = 10;
+inline bool BplcFrame::has_mpdu() const {
+  bool value = CheckHasBit(_impl_._has_bits_[0], 0x00000040U);
+  PROTOBUF_ASSUME(!value || _impl_.mpdu_ != nullptr);
+  return value;
+}
+inline void BplcFrame::clear_mpdu() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (_impl_.mpdu_ != nullptr) _impl_.mpdu_->Clear();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000040U);
+}
+inline const ::bplc::plugin::ipc::MpduInfo& BplcFrame::_internal_mpdu() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  const ::bplc::plugin::ipc::MpduInfo* p = _impl_.mpdu_;
+  return p != nullptr ? *p : *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<::bplc::plugin::ipc::MpduInfo>(&::bplc::plugin::ipc::MpduInfo_globals_);
+}
+inline const ::bplc::plugin::ipc::MpduInfo& BplcFrame::mpdu() const ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.BplcFrame.mpdu)
+  return _internal_mpdu();
+}
+inline void BplcFrame::unsafe_arena_set_allocated_mpdu(
+    ::bplc::plugin::ipc::MpduInfo* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (GetArena() == nullptr) {
+    delete reinterpret_cast<::google::protobuf::MessageLite*>(_impl_.mpdu_);
+  }
+  _impl_.mpdu_ = reinterpret_cast<::bplc::plugin::ipc::MpduInfo*>(value);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000040U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000040U);
+  }
+  // @@protoc_insertion_point(field_unsafe_arena_set_allocated:bplc.plugin.ipc.BplcFrame.mpdu)
+}
+inline ::bplc::plugin::ipc::MpduInfo* PROTOBUF_NULLABLE BplcFrame::release_mpdu() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+
+  ClearHasBit(_impl_._has_bits_[0], 0x00000040U);
+  ::bplc::plugin::ipc::MpduInfo* released = _impl_.mpdu_;
+  _impl_.mpdu_ = nullptr;
+  if (::google::protobuf::internal::DebugHardenForceCopyInRelease()) {
+    auto* old = reinterpret_cast<::google::protobuf::MessageLite*>(released);
+    released = ::google::protobuf::internal::DuplicateIfNonNull(released);
+    if (GetArena() == nullptr) {
+      delete old;
+    }
+  } else {
+    if (GetArena() != nullptr) {
+      released = ::google::protobuf::internal::DuplicateIfNonNull(released);
+    }
+  }
+  return released;
+}
+inline ::bplc::plugin::ipc::MpduInfo* PROTOBUF_NULLABLE BplcFrame::unsafe_arena_release_mpdu() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.BplcFrame.mpdu)
+
+  ClearHasBit(_impl_._has_bits_[0], 0x00000040U);
+  ::bplc::plugin::ipc::MpduInfo* temp = _impl_.mpdu_;
+  _impl_.mpdu_ = nullptr;
+  return temp;
+}
+inline ::bplc::plugin::ipc::MpduInfo* PROTOBUF_NONNULL BplcFrame::_internal_mutable_mpdu() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (_impl_.mpdu_ == nullptr) {
+    auto* p = Super_::DefaultConstruct<::bplc::plugin::ipc::MpduInfo>(GetArena());
+    _impl_.mpdu_ = reinterpret_cast<::bplc::plugin::ipc::MpduInfo*>(p);
+  }
+  return _impl_.mpdu_;
+}
+inline ::bplc::plugin::ipc::MpduInfo* PROTOBUF_NONNULL BplcFrame::mutable_mpdu()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000040U);
+  ::bplc::plugin::ipc::MpduInfo* _msg = _internal_mutable_mpdu();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.BplcFrame.mpdu)
+  return _msg;
+}
+inline void BplcFrame::set_allocated_mpdu(::bplc::plugin::ipc::MpduInfo* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::Arena* message_arena = GetArena();
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (message_arena == nullptr) {
+    delete reinterpret_cast<::google::protobuf::MessageLite*>(_impl_.mpdu_);
+  }
+
+  if (value != nullptr) {
+    ::google::protobuf::Arena* submessage_arena = value->GetArena();
+    if (message_arena != submessage_arena) {
+      value = ::google::protobuf::internal::GetOwnedMessage(message_arena, value, submessage_arena);
+    }
+    SetHasBit(_impl_._has_bits_[0], 0x00000040U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000040U);
+  }
+
+  _impl_.mpdu_ = reinterpret_cast<::bplc::plugin::ipc::MpduInfo*>(value);
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.BplcFrame.mpdu)
+}
+
+// string msdu_summary = 11;
+inline void BplcFrame::clear_msdu_summary() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.msdu_summary_.ClearToEmpty();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000008U);
+}
+inline const ::std::string& BplcFrame::msdu_summary() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.BplcFrame.msdu_summary)
+  return _internal_msdu_summary();
+}
+template <typename Arg_, typename... Args_>
+PROTOBUF_ALWAYS_INLINE void BplcFrame::set_msdu_summary(Arg_&& arg, Args_... args) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  SetHasBit(_impl_._has_bits_[0], 0x00000008U);
+  _impl_.msdu_summary_.Set(static_cast<Arg_&&>(arg), args..., GetArena());
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.BplcFrame.msdu_summary)
+}
+inline ::std::string* PROTOBUF_NONNULL BplcFrame::mutable_msdu_summary()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000008U);
+  ::std::string* _s = _internal_mutable_msdu_summary();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.BplcFrame.msdu_summary)
+  return _s;
+}
+inline const ::std::string& BplcFrame::_internal_msdu_summary() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.msdu_summary_.Get();
+}
+inline void BplcFrame::_internal_set_msdu_summary(const ::std::string& value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.msdu_summary_.Set(value, GetArena());
+}
+inline ::std::string* PROTOBUF_NONNULL BplcFrame::_internal_mutable_msdu_summary() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _impl_.msdu_summary_.Mutable( GetArena());
+}
+inline ::std::string* PROTOBUF_NULLABLE BplcFrame::release_msdu_summary() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.BplcFrame.msdu_summary)
+  if (!CheckHasBit(_impl_._has_bits_[0], 0x00000008U)) {
+    return nullptr;
+  }
+  ClearHasBit(_impl_._has_bits_[0], 0x00000008U);
+  auto* released = _impl_.msdu_summary_.Release();
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString()) {
+    _impl_.msdu_summary_.Set("", GetArena());
+  }
+  return released;
+}
+inline void BplcFrame::set_allocated_msdu_summary(::std::string* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000008U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000008U);
+  }
+  _impl_.msdu_summary_.SetAllocated(value, GetArena());
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString() && _impl_.msdu_summary_.IsDefault()) {
+    _impl_.msdu_summary_.Set("", GetArena());
+  }
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.BplcFrame.msdu_summary)
+}
+
+// bool msdu_present = 12;
+inline void BplcFrame::clear_msdu_present() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.msdu_present_ = false;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000800U);
+}
+inline bool BplcFrame::msdu_present() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.BplcFrame.msdu_present)
+  return _internal_msdu_present();
+}
+inline void BplcFrame::set_msdu_present(bool value) {
+  _internal_set_msdu_present(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000800U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.BplcFrame.msdu_present)
+}
+inline bool BplcFrame::_internal_msdu_present() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.msdu_present_;
+}
+inline void BplcFrame::_internal_set_msdu_present(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.msdu_present_ = value;
+}
+
+// -------------------------------------------------------------------
+
+// ParseFilter
+
+// bool enable_type_filter = 1;
+inline void ParseFilter::clear_enable_type_filter() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.enable_type_filter_ = false;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000004U);
+}
+inline bool ParseFilter::enable_type_filter() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.ParseFilter.enable_type_filter)
+  return _internal_enable_type_filter();
+}
+inline void ParseFilter::set_enable_type_filter(bool value) {
+  _internal_set_enable_type_filter(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000004U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.ParseFilter.enable_type_filter)
+}
+inline bool ParseFilter::_internal_enable_type_filter() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.enable_type_filter_;
+}
+inline void ParseFilter::_internal_set_enable_type_filter(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.enable_type_filter_ = value;
+}
+
+// bool allow_beacon = 2;
+inline void ParseFilter::clear_allow_beacon() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.allow_beacon_ = false;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000008U);
+}
+inline bool ParseFilter::allow_beacon() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.ParseFilter.allow_beacon)
+  return _internal_allow_beacon();
+}
+inline void ParseFilter::set_allow_beacon(bool value) {
+  _internal_set_allow_beacon(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000008U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.ParseFilter.allow_beacon)
+}
+inline bool ParseFilter::_internal_allow_beacon() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.allow_beacon_;
+}
+inline void ParseFilter::_internal_set_allow_beacon(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.allow_beacon_ = value;
+}
+
+// bool allow_sof = 3;
+inline void ParseFilter::clear_allow_sof() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.allow_sof_ = false;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000010U);
+}
+inline bool ParseFilter::allow_sof() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.ParseFilter.allow_sof)
+  return _internal_allow_sof();
+}
+inline void ParseFilter::set_allow_sof(bool value) {
+  _internal_set_allow_sof(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000010U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.ParseFilter.allow_sof)
+}
+inline bool ParseFilter::_internal_allow_sof() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.allow_sof_;
+}
+inline void ParseFilter::_internal_set_allow_sof(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.allow_sof_ = value;
+}
+
+// bool allow_ack = 4;
+inline void ParseFilter::clear_allow_ack() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.allow_ack_ = false;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000020U);
+}
+inline bool ParseFilter::allow_ack() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.ParseFilter.allow_ack)
+  return _internal_allow_ack();
+}
+inline void ParseFilter::set_allow_ack(bool value) {
+  _internal_set_allow_ack(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000020U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.ParseFilter.allow_ack)
+}
+inline bool ParseFilter::_internal_allow_ack() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.allow_ack_;
+}
+inline void ParseFilter::_internal_set_allow_ack(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.allow_ack_ = value;
+}
+
+// bool allow_coord = 5;
+inline void ParseFilter::clear_allow_coord() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.allow_coord_ = false;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000040U);
+}
+inline bool ParseFilter::allow_coord() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.ParseFilter.allow_coord)
+  return _internal_allow_coord();
+}
+inline void ParseFilter::set_allow_coord(bool value) {
+  _internal_set_allow_coord(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000040U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.ParseFilter.allow_coord)
+}
+inline bool ParseFilter::_internal_allow_coord() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.allow_coord_;
+}
+inline void ParseFilter::_internal_set_allow_coord(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.allow_coord_ = value;
+}
+
+// bool link_hplc = 6;
+inline void ParseFilter::clear_link_hplc() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.link_hplc_ = false;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000080U);
+}
+inline bool ParseFilter::link_hplc() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.ParseFilter.link_hplc)
+  return _internal_link_hplc();
+}
+inline void ParseFilter::set_link_hplc(bool value) {
+  _internal_set_link_hplc(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000080U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.ParseFilter.link_hplc)
+}
+inline bool ParseFilter::_internal_link_hplc() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.link_hplc_;
+}
+inline void ParseFilter::_internal_set_link_hplc(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.link_hplc_ = value;
+}
+
+// bool link_hrf = 7;
+inline void ParseFilter::clear_link_hrf() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.link_hrf_ = false;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000100U);
+}
+inline bool ParseFilter::link_hrf() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.ParseFilter.link_hrf)
+  return _internal_link_hrf();
+}
+inline void ParseFilter::set_link_hrf(bool value) {
+  _internal_set_link_hrf(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000100U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.ParseFilter.link_hrf)
+}
+inline bool ParseFilter::_internal_link_hrf() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.link_hrf_;
+}
+inline void ParseFilter::_internal_set_link_hrf(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.link_hrf_ = value;
+}
+
+// bool nid_filter = 8;
+inline void ParseFilter::clear_nid_filter() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.nid_filter_ = false;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000200U);
+}
+inline bool ParseFilter::nid_filter() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.ParseFilter.nid_filter)
+  return _internal_nid_filter();
+}
+inline void ParseFilter::set_nid_filter(bool value) {
+  _internal_set_nid_filter(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000200U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.ParseFilter.nid_filter)
+}
+inline bool ParseFilter::_internal_nid_filter() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.nid_filter_;
+}
+inline void ParseFilter::_internal_set_nid_filter(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.nid_filter_ = value;
+}
+
+// uint32 nid_mask = 9;
+inline void ParseFilter::clear_nid_mask() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.nid_mask_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000400U);
+}
+inline ::uint32_t ParseFilter::nid_mask() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.ParseFilter.nid_mask)
+  return _internal_nid_mask();
+}
+inline void ParseFilter::set_nid_mask(::uint32_t value) {
+  _internal_set_nid_mask(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000400U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.ParseFilter.nid_mask)
+}
+inline ::uint32_t ParseFilter::_internal_nid_mask() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.nid_mask_;
+}
+inline void ParseFilter::_internal_set_nid_mask(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.nid_mask_ = value;
+}
+
+// repeated uint32 nid_list = 10;
+inline int ParseFilter::_internal_nid_list_size() const {
+  return _internal_nid_list().size();
+}
+inline int ParseFilter::nid_list_size() const {
+  return _internal_nid_list_size();
+}
+inline void ParseFilter::clear_nid_list() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.nid_list_.Clear();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+}
+inline ::uint32_t ParseFilter::nid_list(int index) const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.ParseFilter.nid_list)
+  return _internal_nid_list().Get(index);
+}
+inline void ParseFilter::set_nid_list(int index, ::uint32_t value) {
+  _internal_mutable_nid_list()->Set(index, value);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.ParseFilter.nid_list)
+}
+inline void ParseFilter::add_nid_list(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _internal_mutable_nid_list()
+      ->InternalAddWithArena<const ::google::protobuf::MessageLite*>(
+          internal_visibility(), this, value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  // @@protoc_insertion_point(field_add:bplc.plugin.ipc.ParseFilter.nid_list)
+}
+inline const ::google::protobuf::RepeatedField<::uint32_t>& ParseFilter::nid_list() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_list:bplc.plugin.ipc.ParseFilter.nid_list)
+  return _internal_nid_list();
+}
+inline ::google::protobuf::RepeatedField<::uint32_t>* PROTOBUF_NONNULL ParseFilter::mutable_nid_list()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  // @@protoc_insertion_point(field_mutable_list:bplc.plugin.ipc.ParseFilter.nid_list)
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _internal_mutable_nid_list();
+}
+inline const ::google::protobuf::RepeatedField<::uint32_t>&
+ParseFilter::_internal_nid_list() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.nid_list_;
+}
+inline ::google::protobuf::RepeatedField<::uint32_t>* PROTOBUF_NONNULL
+ParseFilter::_internal_mutable_nid_list() {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return &_impl_.nid_list_;
+}
+
+// bool tei_filter = 11;
+inline void ParseFilter::clear_tei_filter() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.tei_filter_ = false;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000800U);
+}
+inline bool ParseFilter::tei_filter() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.ParseFilter.tei_filter)
+  return _internal_tei_filter();
+}
+inline void ParseFilter::set_tei_filter(bool value) {
+  _internal_set_tei_filter(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000800U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.ParseFilter.tei_filter)
+}
+inline bool ParseFilter::_internal_tei_filter() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.tei_filter_;
+}
+inline void ParseFilter::_internal_set_tei_filter(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.tei_filter_ = value;
+}
+
+// repeated uint32 tei_list = 12;
+inline int ParseFilter::_internal_tei_list_size() const {
+  return _internal_tei_list().size();
+}
+inline int ParseFilter::tei_list_size() const {
+  return _internal_tei_list_size();
+}
+inline void ParseFilter::clear_tei_list() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.tei_list_.Clear();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+}
+inline ::uint32_t ParseFilter::tei_list(int index) const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.ParseFilter.tei_list)
+  return _internal_tei_list().Get(index);
+}
+inline void ParseFilter::set_tei_list(int index, ::uint32_t value) {
+  _internal_mutable_tei_list()->Set(index, value);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.ParseFilter.tei_list)
+}
+inline void ParseFilter::add_tei_list(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _internal_mutable_tei_list()
+      ->InternalAddWithArena<const ::google::protobuf::MessageLite*>(
+          internal_visibility(), this, value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  // @@protoc_insertion_point(field_add:bplc.plugin.ipc.ParseFilter.tei_list)
+}
+inline const ::google::protobuf::RepeatedField<::uint32_t>& ParseFilter::tei_list() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_list:bplc.plugin.ipc.ParseFilter.tei_list)
+  return _internal_tei_list();
+}
+inline ::google::protobuf::RepeatedField<::uint32_t>* PROTOBUF_NONNULL ParseFilter::mutable_tei_list()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  // @@protoc_insertion_point(field_mutable_list:bplc.plugin.ipc.ParseFilter.tei_list)
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _internal_mutable_tei_list();
+}
+inline const ::google::protobuf::RepeatedField<::uint32_t>&
+ParseFilter::_internal_tei_list() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.tei_list_;
+}
+inline ::google::protobuf::RepeatedField<::uint32_t>* PROTOBUF_NONNULL
+ParseFilter::_internal_mutable_tei_list() {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return &_impl_.tei_list_;
+}
+
+// -------------------------------------------------------------------
+
+// ParseResult
+
+// uint32 protocol = 1;
+inline void ParseResult::clear_protocol() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.protocol_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000200U);
+}
+inline ::uint32_t ParseResult::protocol() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.ParseResult.protocol)
+  return _internal_protocol();
+}
+inline void ParseResult::set_protocol(::uint32_t value) {
+  _internal_set_protocol(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000200U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.ParseResult.protocol)
+}
+inline ::uint32_t ParseResult::_internal_protocol() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.protocol_;
+}
+inline void ParseResult::_internal_set_protocol(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.protocol_ = value;
+}
+
+// .bplc.plugin.ipc.PhysicalMeta meta = 2;
+inline bool ParseResult::has_meta() const {
+  bool value = CheckHasBit(_impl_._has_bits_[0], 0x00000020U);
+  PROTOBUF_ASSUME(!value || _impl_.meta_ != nullptr);
+  return value;
+}
+inline void ParseResult::clear_meta() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (_impl_.meta_ != nullptr) _impl_.meta_->Clear();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000020U);
+}
+inline const ::bplc::plugin::ipc::PhysicalMeta& ParseResult::_internal_meta() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  const ::bplc::plugin::ipc::PhysicalMeta* p = _impl_.meta_;
+  return p != nullptr ? *p : *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<::bplc::plugin::ipc::PhysicalMeta>(&::bplc::plugin::ipc::PhysicalMeta_globals_);
+}
+inline const ::bplc::plugin::ipc::PhysicalMeta& ParseResult::meta() const ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.ParseResult.meta)
+  return _internal_meta();
+}
+inline void ParseResult::unsafe_arena_set_allocated_meta(
+    ::bplc::plugin::ipc::PhysicalMeta* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (GetArena() == nullptr) {
+    delete reinterpret_cast<::google::protobuf::MessageLite*>(_impl_.meta_);
+  }
+  _impl_.meta_ = reinterpret_cast<::bplc::plugin::ipc::PhysicalMeta*>(value);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000020U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000020U);
+  }
+  // @@protoc_insertion_point(field_unsafe_arena_set_allocated:bplc.plugin.ipc.ParseResult.meta)
+}
+inline ::bplc::plugin::ipc::PhysicalMeta* PROTOBUF_NULLABLE ParseResult::release_meta() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+
+  ClearHasBit(_impl_._has_bits_[0], 0x00000020U);
+  ::bplc::plugin::ipc::PhysicalMeta* released = _impl_.meta_;
+  _impl_.meta_ = nullptr;
+  if (::google::protobuf::internal::DebugHardenForceCopyInRelease()) {
+    auto* old = reinterpret_cast<::google::protobuf::MessageLite*>(released);
+    released = ::google::protobuf::internal::DuplicateIfNonNull(released);
+    if (GetArena() == nullptr) {
+      delete old;
+    }
+  } else {
+    if (GetArena() != nullptr) {
+      released = ::google::protobuf::internal::DuplicateIfNonNull(released);
+    }
+  }
+  return released;
+}
+inline ::bplc::plugin::ipc::PhysicalMeta* PROTOBUF_NULLABLE ParseResult::unsafe_arena_release_meta() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.ParseResult.meta)
+
+  ClearHasBit(_impl_._has_bits_[0], 0x00000020U);
+  ::bplc::plugin::ipc::PhysicalMeta* temp = _impl_.meta_;
+  _impl_.meta_ = nullptr;
+  return temp;
+}
+inline ::bplc::plugin::ipc::PhysicalMeta* PROTOBUF_NONNULL ParseResult::_internal_mutable_meta() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (_impl_.meta_ == nullptr) {
+    auto* p = Super_::DefaultConstruct<::bplc::plugin::ipc::PhysicalMeta>(GetArena());
+    _impl_.meta_ = reinterpret_cast<::bplc::plugin::ipc::PhysicalMeta*>(p);
+  }
+  return _impl_.meta_;
+}
+inline ::bplc::plugin::ipc::PhysicalMeta* PROTOBUF_NONNULL ParseResult::mutable_meta()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000020U);
+  ::bplc::plugin::ipc::PhysicalMeta* _msg = _internal_mutable_meta();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.ParseResult.meta)
+  return _msg;
+}
+inline void ParseResult::set_allocated_meta(::bplc::plugin::ipc::PhysicalMeta* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::Arena* message_arena = GetArena();
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (message_arena == nullptr) {
+    delete reinterpret_cast<::google::protobuf::MessageLite*>(_impl_.meta_);
+  }
+
+  if (value != nullptr) {
+    ::google::protobuf::Arena* submessage_arena = value->GetArena();
+    if (message_arena != submessage_arena) {
+      value = ::google::protobuf::internal::GetOwnedMessage(message_arena, value, submessage_arena);
+    }
+    SetHasBit(_impl_._has_bits_[0], 0x00000020U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000020U);
+  }
+
+  _impl_.meta_ = reinterpret_cast<::bplc::plugin::ipc::PhysicalMeta*>(value);
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.ParseResult.meta)
+}
+
+// .bplc.plugin.ipc.MpduInfo mpdu = 3;
+inline bool ParseResult::has_mpdu() const {
+  bool value = CheckHasBit(_impl_._has_bits_[0], 0x00000040U);
+  PROTOBUF_ASSUME(!value || _impl_.mpdu_ != nullptr);
+  return value;
+}
+inline void ParseResult::clear_mpdu() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (_impl_.mpdu_ != nullptr) _impl_.mpdu_->Clear();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000040U);
+}
+inline const ::bplc::plugin::ipc::MpduInfo& ParseResult::_internal_mpdu() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  const ::bplc::plugin::ipc::MpduInfo* p = _impl_.mpdu_;
+  return p != nullptr ? *p : *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<::bplc::plugin::ipc::MpduInfo>(&::bplc::plugin::ipc::MpduInfo_globals_);
+}
+inline const ::bplc::plugin::ipc::MpduInfo& ParseResult::mpdu() const ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.ParseResult.mpdu)
+  return _internal_mpdu();
+}
+inline void ParseResult::unsafe_arena_set_allocated_mpdu(
+    ::bplc::plugin::ipc::MpduInfo* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (GetArena() == nullptr) {
+    delete reinterpret_cast<::google::protobuf::MessageLite*>(_impl_.mpdu_);
+  }
+  _impl_.mpdu_ = reinterpret_cast<::bplc::plugin::ipc::MpduInfo*>(value);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000040U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000040U);
+  }
+  // @@protoc_insertion_point(field_unsafe_arena_set_allocated:bplc.plugin.ipc.ParseResult.mpdu)
+}
+inline ::bplc::plugin::ipc::MpduInfo* PROTOBUF_NULLABLE ParseResult::release_mpdu() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+
+  ClearHasBit(_impl_._has_bits_[0], 0x00000040U);
+  ::bplc::plugin::ipc::MpduInfo* released = _impl_.mpdu_;
+  _impl_.mpdu_ = nullptr;
+  if (::google::protobuf::internal::DebugHardenForceCopyInRelease()) {
+    auto* old = reinterpret_cast<::google::protobuf::MessageLite*>(released);
+    released = ::google::protobuf::internal::DuplicateIfNonNull(released);
+    if (GetArena() == nullptr) {
+      delete old;
+    }
+  } else {
+    if (GetArena() != nullptr) {
+      released = ::google::protobuf::internal::DuplicateIfNonNull(released);
+    }
+  }
+  return released;
+}
+inline ::bplc::plugin::ipc::MpduInfo* PROTOBUF_NULLABLE ParseResult::unsafe_arena_release_mpdu() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.ParseResult.mpdu)
+
+  ClearHasBit(_impl_._has_bits_[0], 0x00000040U);
+  ::bplc::plugin::ipc::MpduInfo* temp = _impl_.mpdu_;
+  _impl_.mpdu_ = nullptr;
+  return temp;
+}
+inline ::bplc::plugin::ipc::MpduInfo* PROTOBUF_NONNULL ParseResult::_internal_mutable_mpdu() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (_impl_.mpdu_ == nullptr) {
+    auto* p = Super_::DefaultConstruct<::bplc::plugin::ipc::MpduInfo>(GetArena());
+    _impl_.mpdu_ = reinterpret_cast<::bplc::plugin::ipc::MpduInfo*>(p);
+  }
+  return _impl_.mpdu_;
+}
+inline ::bplc::plugin::ipc::MpduInfo* PROTOBUF_NONNULL ParseResult::mutable_mpdu()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000040U);
+  ::bplc::plugin::ipc::MpduInfo* _msg = _internal_mutable_mpdu();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.ParseResult.mpdu)
+  return _msg;
+}
+inline void ParseResult::set_allocated_mpdu(::bplc::plugin::ipc::MpduInfo* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::Arena* message_arena = GetArena();
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (message_arena == nullptr) {
+    delete reinterpret_cast<::google::protobuf::MessageLite*>(_impl_.mpdu_);
+  }
+
+  if (value != nullptr) {
+    ::google::protobuf::Arena* submessage_arena = value->GetArena();
+    if (message_arena != submessage_arena) {
+      value = ::google::protobuf::internal::GetOwnedMessage(message_arena, value, submessage_arena);
+    }
+    SetHasBit(_impl_._has_bits_[0], 0x00000040U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000040U);
+  }
+
+  _impl_.mpdu_ = reinterpret_cast<::bplc::plugin::ipc::MpduInfo*>(value);
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.ParseResult.mpdu)
+}
+
+// bytes msdu_body = 4;
+inline void ParseResult::clear_msdu_body() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.msdu_body_.ClearToEmpty();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+}
+inline const ::std::string& ParseResult::msdu_body() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.ParseResult.msdu_body)
+  return _internal_msdu_body();
+}
+template <typename Arg_, typename... Args_>
+PROTOBUF_ALWAYS_INLINE void ParseResult::set_msdu_body(Arg_&& arg, Args_... args) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  _impl_.msdu_body_.SetBytes(static_cast<Arg_&&>(arg), args..., GetArena());
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.ParseResult.msdu_body)
+}
+inline ::std::string* PROTOBUF_NONNULL ParseResult::mutable_msdu_body()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  ::std::string* _s = _internal_mutable_msdu_body();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.ParseResult.msdu_body)
+  return _s;
+}
+inline const ::std::string& ParseResult::_internal_msdu_body() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.msdu_body_.Get();
+}
+inline void ParseResult::_internal_set_msdu_body(const ::std::string& value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.msdu_body_.Set(value, GetArena());
+}
+inline ::std::string* PROTOBUF_NONNULL ParseResult::_internal_mutable_msdu_body() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _impl_.msdu_body_.Mutable( GetArena());
+}
+inline ::std::string* PROTOBUF_NULLABLE ParseResult::release_msdu_body() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.ParseResult.msdu_body)
+  if (!CheckHasBit(_impl_._has_bits_[0], 0x00000002U)) {
+    return nullptr;
+  }
+  ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+  auto* released = _impl_.msdu_body_.Release();
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString()) {
+    _impl_.msdu_body_.Set("", GetArena());
+  }
+  return released;
+}
+inline void ParseResult::set_allocated_msdu_body(::std::string* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+  }
+  _impl_.msdu_body_.SetAllocated(value, GetArena());
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString() && _impl_.msdu_body_.IsDefault()) {
+    _impl_.msdu_body_.Set("", GetArena());
+  }
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.ParseResult.msdu_body)
+}
+
+// .bplc.plugin.ipc.MsduInfo msdu = 5;
+inline bool ParseResult::has_msdu() const {
+  bool value = CheckHasBit(_impl_._has_bits_[0], 0x00000080U);
+  PROTOBUF_ASSUME(!value || _impl_.msdu_ != nullptr);
+  return value;
+}
+inline void ParseResult::clear_msdu() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (_impl_.msdu_ != nullptr) _impl_.msdu_->Clear();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000080U);
+}
+inline const ::bplc::plugin::ipc::MsduInfo& ParseResult::_internal_msdu() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  const ::bplc::plugin::ipc::MsduInfo* p = _impl_.msdu_;
+  return p != nullptr ? *p : *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<::bplc::plugin::ipc::MsduInfo>(&::bplc::plugin::ipc::MsduInfo_globals_);
+}
+inline const ::bplc::plugin::ipc::MsduInfo& ParseResult::msdu() const ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.ParseResult.msdu)
+  return _internal_msdu();
+}
+inline void ParseResult::unsafe_arena_set_allocated_msdu(
+    ::bplc::plugin::ipc::MsduInfo* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (GetArena() == nullptr) {
+    delete reinterpret_cast<::google::protobuf::MessageLite*>(_impl_.msdu_);
+  }
+  _impl_.msdu_ = reinterpret_cast<::bplc::plugin::ipc::MsduInfo*>(value);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000080U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000080U);
+  }
+  // @@protoc_insertion_point(field_unsafe_arena_set_allocated:bplc.plugin.ipc.ParseResult.msdu)
+}
+inline ::bplc::plugin::ipc::MsduInfo* PROTOBUF_NULLABLE ParseResult::release_msdu() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+
+  ClearHasBit(_impl_._has_bits_[0], 0x00000080U);
+  ::bplc::plugin::ipc::MsduInfo* released = _impl_.msdu_;
+  _impl_.msdu_ = nullptr;
+  if (::google::protobuf::internal::DebugHardenForceCopyInRelease()) {
+    auto* old = reinterpret_cast<::google::protobuf::MessageLite*>(released);
+    released = ::google::protobuf::internal::DuplicateIfNonNull(released);
+    if (GetArena() == nullptr) {
+      delete old;
+    }
+  } else {
+    if (GetArena() != nullptr) {
+      released = ::google::protobuf::internal::DuplicateIfNonNull(released);
+    }
+  }
+  return released;
+}
+inline ::bplc::plugin::ipc::MsduInfo* PROTOBUF_NULLABLE ParseResult::unsafe_arena_release_msdu() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.ParseResult.msdu)
+
+  ClearHasBit(_impl_._has_bits_[0], 0x00000080U);
+  ::bplc::plugin::ipc::MsduInfo* temp = _impl_.msdu_;
+  _impl_.msdu_ = nullptr;
+  return temp;
+}
+inline ::bplc::plugin::ipc::MsduInfo* PROTOBUF_NONNULL ParseResult::_internal_mutable_msdu() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (_impl_.msdu_ == nullptr) {
+    auto* p = Super_::DefaultConstruct<::bplc::plugin::ipc::MsduInfo>(GetArena());
+    _impl_.msdu_ = reinterpret_cast<::bplc::plugin::ipc::MsduInfo*>(p);
+  }
+  return _impl_.msdu_;
+}
+inline ::bplc::plugin::ipc::MsduInfo* PROTOBUF_NONNULL ParseResult::mutable_msdu()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000080U);
+  ::bplc::plugin::ipc::MsduInfo* _msg = _internal_mutable_msdu();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.ParseResult.msdu)
+  return _msg;
+}
+inline void ParseResult::set_allocated_msdu(::bplc::plugin::ipc::MsduInfo* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::Arena* message_arena = GetArena();
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (message_arena == nullptr) {
+    delete reinterpret_cast<::google::protobuf::MessageLite*>(_impl_.msdu_);
+  }
+
+  if (value != nullptr) {
+    ::google::protobuf::Arena* submessage_arena = value->GetArena();
+    if (message_arena != submessage_arena) {
+      value = ::google::protobuf::internal::GetOwnedMessage(message_arena, value, submessage_arena);
+    }
+    SetHasBit(_impl_._has_bits_[0], 0x00000080U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000080U);
+  }
+
+  _impl_.msdu_ = reinterpret_cast<::bplc::plugin::ipc::MsduInfo*>(value);
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.ParseResult.msdu)
+}
+
+// sint32 msdu_raw_base = 6;
+inline void ParseResult::clear_msdu_raw_base() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.msdu_raw_base_ = 0;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000400U);
+}
+inline ::int32_t ParseResult::msdu_raw_base() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.ParseResult.msdu_raw_base)
+  return _internal_msdu_raw_base();
+}
+inline void ParseResult::set_msdu_raw_base(::int32_t value) {
+  _internal_set_msdu_raw_base(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000400U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.ParseResult.msdu_raw_base)
+}
+inline ::int32_t ParseResult::_internal_msdu_raw_base() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.msdu_raw_base_;
+}
+inline void ParseResult::_internal_set_msdu_raw_base(::int32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.msdu_raw_base_ = value;
+}
+
+// .bplc.plugin.ipc.MsduInfo beacon = 7;
+inline bool ParseResult::has_beacon() const {
+  bool value = CheckHasBit(_impl_._has_bits_[0], 0x00000100U);
+  PROTOBUF_ASSUME(!value || _impl_.beacon_ != nullptr);
+  return value;
+}
+inline void ParseResult::clear_beacon() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (_impl_.beacon_ != nullptr) _impl_.beacon_->Clear();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000100U);
+}
+inline const ::bplc::plugin::ipc::MsduInfo& ParseResult::_internal_beacon() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  const ::bplc::plugin::ipc::MsduInfo* p = _impl_.beacon_;
+  return p != nullptr ? *p : *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<::bplc::plugin::ipc::MsduInfo>(&::bplc::plugin::ipc::MsduInfo_globals_);
+}
+inline const ::bplc::plugin::ipc::MsduInfo& ParseResult::beacon() const ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.ParseResult.beacon)
+  return _internal_beacon();
+}
+inline void ParseResult::unsafe_arena_set_allocated_beacon(
+    ::bplc::plugin::ipc::MsduInfo* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (GetArena() == nullptr) {
+    delete reinterpret_cast<::google::protobuf::MessageLite*>(_impl_.beacon_);
+  }
+  _impl_.beacon_ = reinterpret_cast<::bplc::plugin::ipc::MsduInfo*>(value);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000100U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000100U);
+  }
+  // @@protoc_insertion_point(field_unsafe_arena_set_allocated:bplc.plugin.ipc.ParseResult.beacon)
+}
+inline ::bplc::plugin::ipc::MsduInfo* PROTOBUF_NULLABLE ParseResult::release_beacon() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+
+  ClearHasBit(_impl_._has_bits_[0], 0x00000100U);
+  ::bplc::plugin::ipc::MsduInfo* released = _impl_.beacon_;
+  _impl_.beacon_ = nullptr;
+  if (::google::protobuf::internal::DebugHardenForceCopyInRelease()) {
+    auto* old = reinterpret_cast<::google::protobuf::MessageLite*>(released);
+    released = ::google::protobuf::internal::DuplicateIfNonNull(released);
+    if (GetArena() == nullptr) {
+      delete old;
+    }
+  } else {
+    if (GetArena() != nullptr) {
+      released = ::google::protobuf::internal::DuplicateIfNonNull(released);
+    }
+  }
+  return released;
+}
+inline ::bplc::plugin::ipc::MsduInfo* PROTOBUF_NULLABLE ParseResult::unsafe_arena_release_beacon() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.ParseResult.beacon)
+
+  ClearHasBit(_impl_._has_bits_[0], 0x00000100U);
+  ::bplc::plugin::ipc::MsduInfo* temp = _impl_.beacon_;
+  _impl_.beacon_ = nullptr;
+  return temp;
+}
+inline ::bplc::plugin::ipc::MsduInfo* PROTOBUF_NONNULL ParseResult::_internal_mutable_beacon() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (_impl_.beacon_ == nullptr) {
+    auto* p = Super_::DefaultConstruct<::bplc::plugin::ipc::MsduInfo>(GetArena());
+    _impl_.beacon_ = reinterpret_cast<::bplc::plugin::ipc::MsduInfo*>(p);
+  }
+  return _impl_.beacon_;
+}
+inline ::bplc::plugin::ipc::MsduInfo* PROTOBUF_NONNULL ParseResult::mutable_beacon()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000100U);
+  ::bplc::plugin::ipc::MsduInfo* _msg = _internal_mutable_beacon();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.ParseResult.beacon)
+  return _msg;
+}
+inline void ParseResult::set_allocated_beacon(::bplc::plugin::ipc::MsduInfo* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::Arena* message_arena = GetArena();
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (message_arena == nullptr) {
+    delete reinterpret_cast<::google::protobuf::MessageLite*>(_impl_.beacon_);
+  }
+
+  if (value != nullptr) {
+    ::google::protobuf::Arena* submessage_arena = value->GetArena();
+    if (message_arena != submessage_arena) {
+      value = ::google::protobuf::internal::GetOwnedMessage(message_arena, value, submessage_arena);
+    }
+    SetHasBit(_impl_._has_bits_[0], 0x00000100U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000100U);
+  }
+
+  _impl_.beacon_ = reinterpret_cast<::bplc::plugin::ipc::MsduInfo*>(value);
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.ParseResult.beacon)
+}
+
+// int64 arrival_us = 8;
+inline void ParseResult::clear_arrival_us() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.arrival_us_ = ::int64_t{0};
+  ClearHasBit(_impl_._has_bits_[0], 0x00000800U);
+}
+inline ::int64_t ParseResult::arrival_us() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.ParseResult.arrival_us)
+  return _internal_arrival_us();
+}
+inline void ParseResult::set_arrival_us(::int64_t value) {
+  _internal_set_arrival_us(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000800U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.ParseResult.arrival_us)
+}
+inline ::int64_t ParseResult::_internal_arrival_us() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.arrival_us_;
+}
+inline void ParseResult::_internal_set_arrival_us(::int64_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.arrival_us_ = value;
+}
+
+// bytes raw_wire = 9;
+inline void ParseResult::clear_raw_wire() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.raw_wire_.ClearToEmpty();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000004U);
+}
+inline const ::std::string& ParseResult::raw_wire() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.ParseResult.raw_wire)
+  return _internal_raw_wire();
+}
+template <typename Arg_, typename... Args_>
+PROTOBUF_ALWAYS_INLINE void ParseResult::set_raw_wire(Arg_&& arg, Args_... args) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  SetHasBit(_impl_._has_bits_[0], 0x00000004U);
+  _impl_.raw_wire_.SetBytes(static_cast<Arg_&&>(arg), args..., GetArena());
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.ParseResult.raw_wire)
+}
+inline ::std::string* PROTOBUF_NONNULL ParseResult::mutable_raw_wire()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000004U);
+  ::std::string* _s = _internal_mutable_raw_wire();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.ParseResult.raw_wire)
+  return _s;
+}
+inline const ::std::string& ParseResult::_internal_raw_wire() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.raw_wire_.Get();
+}
+inline void ParseResult::_internal_set_raw_wire(const ::std::string& value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.raw_wire_.Set(value, GetArena());
+}
+inline ::std::string* PROTOBUF_NONNULL ParseResult::_internal_mutable_raw_wire() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _impl_.raw_wire_.Mutable( GetArena());
+}
+inline ::std::string* PROTOBUF_NULLABLE ParseResult::release_raw_wire() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.ParseResult.raw_wire)
+  if (!CheckHasBit(_impl_._has_bits_[0], 0x00000004U)) {
+    return nullptr;
+  }
+  ClearHasBit(_impl_._has_bits_[0], 0x00000004U);
+  auto* released = _impl_.raw_wire_.Release();
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString()) {
+    _impl_.raw_wire_.Set("", GetArena());
+  }
+  return released;
+}
+inline void ParseResult::set_allocated_raw_wire(::std::string* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000004U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000004U);
+  }
+  _impl_.raw_wire_.SetAllocated(value, GetArena());
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString() && _impl_.raw_wire_.IsDefault()) {
+    _impl_.raw_wire_.Set("", GetArena());
+  }
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.ParseResult.raw_wire)
+}
+
+// bool accept = 10;
+inline void ParseResult::clear_accept() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.accept_ = false;
+  ClearHasBit(_impl_._has_bits_[0], 0x00002000U);
+}
+inline bool ParseResult::accept() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.ParseResult.accept)
+  return _internal_accept();
+}
+inline void ParseResult::set_accept(bool value) {
+  _internal_set_accept(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00002000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.ParseResult.accept)
+}
+inline bool ParseResult::_internal_accept() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.accept_;
+}
+inline void ParseResult::_internal_set_accept(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.accept_ = value;
+}
+
+// string reject_reason = 11;
+inline void ParseResult::clear_reject_reason() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.reject_reason_.ClearToEmpty();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000008U);
+}
+inline const ::std::string& ParseResult::reject_reason() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.ParseResult.reject_reason)
+  return _internal_reject_reason();
+}
+template <typename Arg_, typename... Args_>
+PROTOBUF_ALWAYS_INLINE void ParseResult::set_reject_reason(Arg_&& arg, Args_... args) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  SetHasBit(_impl_._has_bits_[0], 0x00000008U);
+  _impl_.reject_reason_.Set(static_cast<Arg_&&>(arg), args..., GetArena());
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.ParseResult.reject_reason)
+}
+inline ::std::string* PROTOBUF_NONNULL ParseResult::mutable_reject_reason()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000008U);
+  ::std::string* _s = _internal_mutable_reject_reason();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.ParseResult.reject_reason)
+  return _s;
+}
+inline const ::std::string& ParseResult::_internal_reject_reason() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.reject_reason_.Get();
+}
+inline void ParseResult::_internal_set_reject_reason(const ::std::string& value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.reject_reason_.Set(value, GetArena());
+}
+inline ::std::string* PROTOBUF_NONNULL ParseResult::_internal_mutable_reject_reason() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _impl_.reject_reason_.Mutable( GetArena());
+}
+inline ::std::string* PROTOBUF_NULLABLE ParseResult::release_reject_reason() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.ParseResult.reject_reason)
+  if (!CheckHasBit(_impl_._has_bits_[0], 0x00000008U)) {
+    return nullptr;
+  }
+  ClearHasBit(_impl_._has_bits_[0], 0x00000008U);
+  auto* released = _impl_.reject_reason_.Release();
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString()) {
+    _impl_.reject_reason_.Set("", GetArena());
+  }
+  return released;
+}
+inline void ParseResult::set_allocated_reject_reason(::std::string* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000008U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000008U);
+  }
+  _impl_.reject_reason_.SetAllocated(value, GetArena());
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString() && _impl_.reject_reason_.IsDefault()) {
+    _impl_.reject_reason_.Set("", GetArena());
+  }
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.ParseResult.reject_reason)
+}
+
+// bytes payload_for_log = 12;
+inline void ParseResult::clear_payload_for_log() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.payload_for_log_.ClearToEmpty();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000010U);
+}
+inline const ::std::string& ParseResult::payload_for_log() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.ParseResult.payload_for_log)
+  return _internal_payload_for_log();
+}
+template <typename Arg_, typename... Args_>
+PROTOBUF_ALWAYS_INLINE void ParseResult::set_payload_for_log(Arg_&& arg, Args_... args) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  SetHasBit(_impl_._has_bits_[0], 0x00000010U);
+  _impl_.payload_for_log_.SetBytes(static_cast<Arg_&&>(arg), args..., GetArena());
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.ParseResult.payload_for_log)
+}
+inline ::std::string* PROTOBUF_NONNULL ParseResult::mutable_payload_for_log()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000010U);
+  ::std::string* _s = _internal_mutable_payload_for_log();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.ParseResult.payload_for_log)
+  return _s;
+}
+inline const ::std::string& ParseResult::_internal_payload_for_log() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.payload_for_log_.Get();
+}
+inline void ParseResult::_internal_set_payload_for_log(const ::std::string& value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.payload_for_log_.Set(value, GetArena());
+}
+inline ::std::string* PROTOBUF_NONNULL ParseResult::_internal_mutable_payload_for_log() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _impl_.payload_for_log_.Mutable( GetArena());
+}
+inline ::std::string* PROTOBUF_NULLABLE ParseResult::release_payload_for_log() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.ParseResult.payload_for_log)
+  if (!CheckHasBit(_impl_._has_bits_[0], 0x00000010U)) {
+    return nullptr;
+  }
+  ClearHasBit(_impl_._has_bits_[0], 0x00000010U);
+  auto* released = _impl_.payload_for_log_.Release();
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString()) {
+    _impl_.payload_for_log_.Set("", GetArena());
+  }
+  return released;
+}
+inline void ParseResult::set_allocated_payload_for_log(::std::string* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000010U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000010U);
+  }
+  _impl_.payload_for_log_.SetAllocated(value, GetArena());
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString() && _impl_.payload_for_log_.IsDefault()) {
+    _impl_.payload_for_log_.Set("", GetArena());
+  }
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.ParseResult.payload_for_log)
+}
+
+// repeated .bplc.plugin.ipc.DissectField dissect_fields = 13;
+inline int ParseResult::_internal_dissect_fields_size() const {
+  return _internal_dissect_fields().size();
+}
+inline int ParseResult::dissect_fields_size() const {
+  return _internal_dissect_fields_size();
+}
+inline void ParseResult::clear_dissect_fields() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.dissect_fields_.Clear();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+}
+inline const ::bplc::plugin::ipc::DissectField& ParseResult::dissect_fields(int index) const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.ParseResult.dissect_fields)
+  return _internal_dissect_fields().Get(index);
+}
+inline ::bplc::plugin::ipc::DissectField* PROTOBUF_NONNULL ParseResult::mutable_dissect_fields(int index)
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.ParseResult.dissect_fields)
+  return _internal_mutable_dissect_fields()->Mutable(index);
+}
+inline ::bplc::plugin::ipc::DissectField* PROTOBUF_NONNULL ParseResult::add_dissect_fields()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  ::bplc::plugin::ipc::DissectField* _add =
+      _internal_mutable_dissect_fields()->InternalAddWithArena(
+          ::google::protobuf::MessageLite::internal_visibility(), GetArena());
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  // @@protoc_insertion_point(field_add:bplc.plugin.ipc.ParseResult.dissect_fields)
+  return _add;
+}
+inline const ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::DissectField>& ParseResult::dissect_fields() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_list:bplc.plugin.ipc.ParseResult.dissect_fields)
+  return _internal_dissect_fields();
+}
+inline ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::DissectField>* PROTOBUF_NONNULL
+ParseResult::mutable_dissect_fields() ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  // @@protoc_insertion_point(field_mutable_list:bplc.plugin.ipc.ParseResult.dissect_fields)
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _internal_mutable_dissect_fields();
+}
+inline const ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::DissectField>&
+ParseResult::_internal_dissect_fields() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.dissect_fields_;
+}
+inline ::google::protobuf::RepeatedPtrField<::bplc::plugin::ipc::DissectField>* PROTOBUF_NONNULL
+ParseResult::_internal_mutable_dissect_fields() {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return &_impl_.dissect_fields_;
+}
+
+// int64 display_delta_us = 14;
+inline void ParseResult::clear_display_delta_us() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.display_delta_us_ = ::int64_t{0};
+  ClearHasBit(_impl_._has_bits_[0], 0x00001000U);
+}
+inline ::int64_t ParseResult::display_delta_us() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.ParseResult.display_delta_us)
+  return _internal_display_delta_us();
+}
+inline void ParseResult::set_display_delta_us(::int64_t value) {
+  _internal_set_display_delta_us(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00001000U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.ParseResult.display_delta_us)
+}
+inline ::int64_t ParseResult::_internal_display_delta_us() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.display_delta_us_;
+}
+inline void ParseResult::_internal_set_display_delta_us(::int64_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.display_delta_us_ = value;
+}
+
+// -------------------------------------------------------------------
+
+// GraphicsEvent
+
+// .bplc.plugin.ipc.GraphicsEventType type = 1;
+inline void GraphicsEvent::clear_type() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.type_ = 0;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+}
+inline ::bplc::plugin::ipc::GraphicsEventType GraphicsEvent::type() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.GraphicsEvent.type)
+  return _internal_type();
+}
+inline void GraphicsEvent::set_type(::bplc::plugin::ipc::GraphicsEventType value) {
+  _internal_set_type(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.GraphicsEvent.type)
+}
+inline ::bplc::plugin::ipc::GraphicsEventType GraphicsEvent::_internal_type() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return static_cast<::bplc::plugin::ipc::GraphicsEventType>(_impl_.type_);
+}
+inline void GraphicsEvent::_internal_set_type(::bplc::plugin::ipc::GraphicsEventType value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.type_ = value;
+}
+
+// sint32 x = 2;
+inline void GraphicsEvent::clear_x() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.x_ = 0;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+}
+inline ::int32_t GraphicsEvent::x() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.GraphicsEvent.x)
+  return _internal_x();
+}
+inline void GraphicsEvent::set_x(::int32_t value) {
+  _internal_set_x(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.GraphicsEvent.x)
+}
+inline ::int32_t GraphicsEvent::_internal_x() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.x_;
+}
+inline void GraphicsEvent::_internal_set_x(::int32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.x_ = value;
+}
+
+// sint32 y = 3;
+inline void GraphicsEvent::clear_y() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.y_ = 0;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000004U);
+}
+inline ::int32_t GraphicsEvent::y() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.GraphicsEvent.y)
+  return _internal_y();
+}
+inline void GraphicsEvent::set_y(::int32_t value) {
+  _internal_set_y(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000004U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.GraphicsEvent.y)
+}
+inline ::int32_t GraphicsEvent::_internal_y() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.y_;
+}
+inline void GraphicsEvent::_internal_set_y(::int32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.y_ = value;
+}
+
+// sint32 button = 4;
+inline void GraphicsEvent::clear_button() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.button_ = 0;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000008U);
+}
+inline ::int32_t GraphicsEvent::button() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.GraphicsEvent.button)
+  return _internal_button();
+}
+inline void GraphicsEvent::set_button(::int32_t value) {
+  _internal_set_button(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000008U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.GraphicsEvent.button)
+}
+inline ::int32_t GraphicsEvent::_internal_button() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.button_;
+}
+inline void GraphicsEvent::_internal_set_button(::int32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.button_ = value;
+}
+
+// sint32 modifiers = 5;
+inline void GraphicsEvent::clear_modifiers() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.modifiers_ = 0;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000010U);
+}
+inline ::int32_t GraphicsEvent::modifiers() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.GraphicsEvent.modifiers)
+  return _internal_modifiers();
+}
+inline void GraphicsEvent::set_modifiers(::int32_t value) {
+  _internal_set_modifiers(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000010U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.GraphicsEvent.modifiers)
+}
+inline ::int32_t GraphicsEvent::_internal_modifiers() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.modifiers_;
+}
+inline void GraphicsEvent::_internal_set_modifiers(::int32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.modifiers_ = value;
+}
+
+// sint32 delta_y = 6;
+inline void GraphicsEvent::clear_delta_y() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.delta_y_ = 0;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000020U);
+}
+inline ::int32_t GraphicsEvent::delta_y() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.GraphicsEvent.delta_y)
+  return _internal_delta_y();
+}
+inline void GraphicsEvent::set_delta_y(::int32_t value) {
+  _internal_set_delta_y(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000020U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.GraphicsEvent.delta_y)
+}
+inline ::int32_t GraphicsEvent::_internal_delta_y() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.delta_y_;
+}
+inline void GraphicsEvent::_internal_set_delta_y(::int32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.delta_y_ = value;
+}
+
+// sint32 width = 7;
+inline void GraphicsEvent::clear_width() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.width_ = 0;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000040U);
+}
+inline ::int32_t GraphicsEvent::width() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.GraphicsEvent.width)
+  return _internal_width();
+}
+inline void GraphicsEvent::set_width(::int32_t value) {
+  _internal_set_width(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000040U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.GraphicsEvent.width)
+}
+inline ::int32_t GraphicsEvent::_internal_width() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.width_;
+}
+inline void GraphicsEvent::_internal_set_width(::int32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.width_ = value;
+}
+
+// sint32 height = 8;
+inline void GraphicsEvent::clear_height() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.height_ = 0;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000080U);
+}
+inline ::int32_t GraphicsEvent::height() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.GraphicsEvent.height)
+  return _internal_height();
+}
+inline void GraphicsEvent::set_height(::int32_t value) {
+  _internal_set_height(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000080U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.GraphicsEvent.height)
+}
+inline ::int32_t GraphicsEvent::_internal_height() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.height_;
+}
+inline void GraphicsEvent::_internal_set_height(::int32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.height_ = value;
+}
+
+// -------------------------------------------------------------------
+
+// DisplayContext
+
+// int64 row_index = 1;
+inline void DisplayContext::clear_row_index() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.row_index_ = ::int64_t{0};
+  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+}
+inline ::int64_t DisplayContext::row_index() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.DisplayContext.row_index)
+  return _internal_row_index();
+}
+inline void DisplayContext::set_row_index(::int64_t value) {
+  _internal_set_row_index(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.DisplayContext.row_index)
+}
+inline ::int64_t DisplayContext::_internal_row_index() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.row_index_;
+}
+inline void DisplayContext::_internal_set_row_index(::int64_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.row_index_ = value;
+}
+
+// int64 now_ms = 2;
+inline void DisplayContext::clear_now_ms() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.now_ms_ = ::int64_t{0};
+  ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+}
+inline ::int64_t DisplayContext::now_ms() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.DisplayContext.now_ms)
+  return _internal_now_ms();
+}
+inline void DisplayContext::set_now_ms(::int64_t value) {
+  _internal_set_now_ms(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.DisplayContext.now_ms)
+}
+inline ::int64_t DisplayContext::_internal_now_ms() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.now_ms_;
+}
+inline void DisplayContext::_internal_set_now_ms(::int64_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.now_ms_ = value;
+}
+
+// -------------------------------------------------------------------
+
+// Hello
+
+// uint32 api_version = 1;
+inline void Hello::clear_api_version() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.api_version_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000004U);
+}
+inline ::uint32_t Hello::api_version() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.Hello.api_version)
+  return _internal_api_version();
+}
+inline void Hello::set_api_version(::uint32_t value) {
+  _internal_set_api_version(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000004U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.Hello.api_version)
+}
+inline ::uint32_t Hello::_internal_api_version() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.api_version_;
+}
+inline void Hello::_internal_set_api_version(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.api_version_ = value;
+}
+
+// string name = 2;
+inline void Hello::clear_name() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.name_.ClearToEmpty();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+}
+inline const ::std::string& Hello::name() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.Hello.name)
+  return _internal_name();
+}
+template <typename Arg_, typename... Args_>
+PROTOBUF_ALWAYS_INLINE void Hello::set_name(Arg_&& arg, Args_... args) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  _impl_.name_.Set(static_cast<Arg_&&>(arg), args..., GetArena());
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.Hello.name)
+}
+inline ::std::string* PROTOBUF_NONNULL Hello::mutable_name()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  ::std::string* _s = _internal_mutable_name();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.Hello.name)
+  return _s;
+}
+inline const ::std::string& Hello::_internal_name() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.name_.Get();
+}
+inline void Hello::_internal_set_name(const ::std::string& value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.name_.Set(value, GetArena());
+}
+inline ::std::string* PROTOBUF_NONNULL Hello::_internal_mutable_name() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _impl_.name_.Mutable( GetArena());
+}
+inline ::std::string* PROTOBUF_NULLABLE Hello::release_name() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.Hello.name)
+  if (!CheckHasBit(_impl_._has_bits_[0], 0x00000001U)) {
+    return nullptr;
+  }
+  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+  auto* released = _impl_.name_.Release();
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString()) {
+    _impl_.name_.Set("", GetArena());
+  }
+  return released;
+}
+inline void Hello::set_allocated_name(::std::string* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+  }
+  _impl_.name_.SetAllocated(value, GetArena());
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString() && _impl_.name_.IsDefault()) {
+    _impl_.name_.Set("", GetArena());
+  }
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.Hello.name)
+}
+
+// string protocol_id = 3;
+inline void Hello::clear_protocol_id() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.protocol_id_.ClearToEmpty();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+}
+inline const ::std::string& Hello::protocol_id() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.Hello.protocol_id)
+  return _internal_protocol_id();
+}
+template <typename Arg_, typename... Args_>
+PROTOBUF_ALWAYS_INLINE void Hello::set_protocol_id(Arg_&& arg, Args_... args) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  _impl_.protocol_id_.Set(static_cast<Arg_&&>(arg), args..., GetArena());
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.Hello.protocol_id)
+}
+inline ::std::string* PROTOBUF_NONNULL Hello::mutable_protocol_id()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  ::std::string* _s = _internal_mutable_protocol_id();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.Hello.protocol_id)
+  return _s;
+}
+inline const ::std::string& Hello::_internal_protocol_id() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.protocol_id_.Get();
+}
+inline void Hello::_internal_set_protocol_id(const ::std::string& value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.protocol_id_.Set(value, GetArena());
+}
+inline ::std::string* PROTOBUF_NONNULL Hello::_internal_mutable_protocol_id() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _impl_.protocol_id_.Mutable( GetArena());
+}
+inline ::std::string* PROTOBUF_NULLABLE Hello::release_protocol_id() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.Hello.protocol_id)
+  if (!CheckHasBit(_impl_._has_bits_[0], 0x00000002U)) {
+    return nullptr;
+  }
+  ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+  auto* released = _impl_.protocol_id_.Release();
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString()) {
+    _impl_.protocol_id_.Set("", GetArena());
+  }
+  return released;
+}
+inline void Hello::set_allocated_protocol_id(::std::string* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+  }
+  _impl_.protocol_id_.SetAllocated(value, GetArena());
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString() && _impl_.protocol_id_.IsDefault()) {
+    _impl_.protocol_id_.Set("", GetArena());
+  }
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.Hello.protocol_id)
+}
+
+// uint32 wire_version = 4;
+inline void Hello::clear_wire_version() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.wire_version_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000008U);
+}
+inline ::uint32_t Hello::wire_version() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.Hello.wire_version)
+  return _internal_wire_version();
+}
+inline void Hello::set_wire_version(::uint32_t value) {
+  _internal_set_wire_version(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000008U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.Hello.wire_version)
+}
+inline ::uint32_t Hello::_internal_wire_version() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.wire_version_;
+}
+inline void Hello::_internal_set_wire_version(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.wire_version_ = value;
+}
+
+// uint32 capabilities = 5;
+inline void Hello::clear_capabilities() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.capabilities_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000010U);
+}
+inline ::uint32_t Hello::capabilities() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.Hello.capabilities)
+  return _internal_capabilities();
+}
+inline void Hello::set_capabilities(::uint32_t value) {
+  _internal_set_capabilities(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000010U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.Hello.capabilities)
+}
+inline ::uint32_t Hello::_internal_capabilities() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.capabilities_;
+}
+inline void Hello::_internal_set_capabilities(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.capabilities_ = value;
+}
+
+// uint32 min_host_wire = 6;
+inline void Hello::clear_min_host_wire() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.min_host_wire_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000020U);
+}
+inline ::uint32_t Hello::min_host_wire() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.Hello.min_host_wire)
+  return _internal_min_host_wire();
+}
+inline void Hello::set_min_host_wire(::uint32_t value) {
+  _internal_set_min_host_wire(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000020U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.Hello.min_host_wire)
+}
+inline ::uint32_t Hello::_internal_min_host_wire() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.min_host_wire_;
+}
+inline void Hello::_internal_set_min_host_wire(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.min_host_wire_ = value;
+}
+
+// -------------------------------------------------------------------
+
+// HelloAck
+
+// bool ok = 1;
+inline void HelloAck::clear_ok() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.ok_ = false;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000004U);
+}
+inline bool HelloAck::ok() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.HelloAck.ok)
+  return _internal_ok();
+}
+inline void HelloAck::set_ok(bool value) {
+  _internal_set_ok(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000004U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.HelloAck.ok)
+}
+inline bool HelloAck::_internal_ok() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.ok_;
+}
+inline void HelloAck::_internal_set_ok(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.ok_ = value;
+}
+
+// string reason = 2;
+inline void HelloAck::clear_reason() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.reason_.ClearToEmpty();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+}
+inline const ::std::string& HelloAck::reason() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.HelloAck.reason)
+  return _internal_reason();
+}
+template <typename Arg_, typename... Args_>
+PROTOBUF_ALWAYS_INLINE void HelloAck::set_reason(Arg_&& arg, Args_... args) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  _impl_.reason_.Set(static_cast<Arg_&&>(arg), args..., GetArena());
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.HelloAck.reason)
+}
+inline ::std::string* PROTOBUF_NONNULL HelloAck::mutable_reason()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  ::std::string* _s = _internal_mutable_reason();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.HelloAck.reason)
+  return _s;
+}
+inline const ::std::string& HelloAck::_internal_reason() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.reason_.Get();
+}
+inline void HelloAck::_internal_set_reason(const ::std::string& value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.reason_.Set(value, GetArena());
+}
+inline ::std::string* PROTOBUF_NONNULL HelloAck::_internal_mutable_reason() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _impl_.reason_.Mutable( GetArena());
+}
+inline ::std::string* PROTOBUF_NULLABLE HelloAck::release_reason() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.HelloAck.reason)
+  if (!CheckHasBit(_impl_._has_bits_[0], 0x00000001U)) {
+    return nullptr;
+  }
+  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+  auto* released = _impl_.reason_.Release();
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString()) {
+    _impl_.reason_.Set("", GetArena());
+  }
+  return released;
+}
+inline void HelloAck::set_allocated_reason(::std::string* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+  }
+  _impl_.reason_.SetAllocated(value, GetArena());
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString() && _impl_.reason_.IsDefault()) {
+    _impl_.reason_.Set("", GetArena());
+  }
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.HelloAck.reason)
+}
+
+// string registration_id = 3;
+inline void HelloAck::clear_registration_id() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.registration_id_.ClearToEmpty();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+}
+inline const ::std::string& HelloAck::registration_id() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.HelloAck.registration_id)
+  return _internal_registration_id();
+}
+template <typename Arg_, typename... Args_>
+PROTOBUF_ALWAYS_INLINE void HelloAck::set_registration_id(Arg_&& arg, Args_... args) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  _impl_.registration_id_.Set(static_cast<Arg_&&>(arg), args..., GetArena());
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.HelloAck.registration_id)
+}
+inline ::std::string* PROTOBUF_NONNULL HelloAck::mutable_registration_id()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  ::std::string* _s = _internal_mutable_registration_id();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.HelloAck.registration_id)
+  return _s;
+}
+inline const ::std::string& HelloAck::_internal_registration_id() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.registration_id_.Get();
+}
+inline void HelloAck::_internal_set_registration_id(const ::std::string& value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.registration_id_.Set(value, GetArena());
+}
+inline ::std::string* PROTOBUF_NONNULL HelloAck::_internal_mutable_registration_id() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _impl_.registration_id_.Mutable( GetArena());
+}
+inline ::std::string* PROTOBUF_NULLABLE HelloAck::release_registration_id() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.HelloAck.registration_id)
+  if (!CheckHasBit(_impl_._has_bits_[0], 0x00000002U)) {
+    return nullptr;
+  }
+  ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+  auto* released = _impl_.registration_id_.Release();
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString()) {
+    _impl_.registration_id_.Set("", GetArena());
+  }
+  return released;
+}
+inline void HelloAck::set_allocated_registration_id(::std::string* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+  }
+  _impl_.registration_id_.SetAllocated(value, GetArena());
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString() && _impl_.registration_id_.IsDefault()) {
+    _impl_.registration_id_.Set("", GetArena());
+  }
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.HelloAck.registration_id)
+}
+
+// uint32 host_wire_version = 4;
+inline void HelloAck::clear_host_wire_version() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.host_wire_version_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000008U);
+}
+inline ::uint32_t HelloAck::host_wire_version() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.HelloAck.host_wire_version)
+  return _internal_host_wire_version();
+}
+inline void HelloAck::set_host_wire_version(::uint32_t value) {
+  _internal_set_host_wire_version(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000008U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.HelloAck.host_wire_version)
+}
+inline ::uint32_t HelloAck::_internal_host_wire_version() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.host_wire_version_;
+}
+inline void HelloAck::_internal_set_host_wire_version(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.host_wire_version_ = value;
+}
+
+// uint32 host_api_version = 5;
+inline void HelloAck::clear_host_api_version() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.host_api_version_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000010U);
+}
+inline ::uint32_t HelloAck::host_api_version() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.HelloAck.host_api_version)
+  return _internal_host_api_version();
+}
+inline void HelloAck::set_host_api_version(::uint32_t value) {
+  _internal_set_host_api_version(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000010U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.HelloAck.host_api_version)
+}
+inline ::uint32_t HelloAck::_internal_host_api_version() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.host_api_version_;
+}
+inline void HelloAck::_internal_set_host_api_version(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.host_api_version_ = value;
+}
+
+// -------------------------------------------------------------------
+
+// ParseRequest
+
+// uint64 seq = 1;
+inline void ParseRequest::clear_seq() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.seq_ = ::uint64_t{0u};
+  ClearHasBit(_impl_._has_bits_[0], 0x00000010U);
+}
+inline ::uint64_t ParseRequest::seq() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.ParseRequest.seq)
+  return _internal_seq();
+}
+inline void ParseRequest::set_seq(::uint64_t value) {
+  _internal_set_seq(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000010U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.ParseRequest.seq)
+}
+inline ::uint64_t ParseRequest::_internal_seq() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.seq_;
+}
+inline void ParseRequest::_internal_set_seq(::uint64_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.seq_ = value;
+}
+
+// .bplc.plugin.ipc.BplcFrame frame = 2;
+inline bool ParseRequest::has_frame() const {
+  bool value = CheckHasBit(_impl_._has_bits_[0], 0x00000001U);
+  PROTOBUF_ASSUME(!value || _impl_.frame_ != nullptr);
+  return value;
+}
+inline void ParseRequest::clear_frame() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (_impl_.frame_ != nullptr) _impl_.frame_->Clear();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+}
+inline const ::bplc::plugin::ipc::BplcFrame& ParseRequest::_internal_frame() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  const ::bplc::plugin::ipc::BplcFrame* p = _impl_.frame_;
+  return p != nullptr ? *p : *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<::bplc::plugin::ipc::BplcFrame>(&::bplc::plugin::ipc::BplcFrame_globals_);
+}
+inline const ::bplc::plugin::ipc::BplcFrame& ParseRequest::frame() const ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.ParseRequest.frame)
+  return _internal_frame();
+}
+inline void ParseRequest::unsafe_arena_set_allocated_frame(
+    ::bplc::plugin::ipc::BplcFrame* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (GetArena() == nullptr) {
+    delete reinterpret_cast<::google::protobuf::MessageLite*>(_impl_.frame_);
+  }
+  _impl_.frame_ = reinterpret_cast<::bplc::plugin::ipc::BplcFrame*>(value);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+  }
+  // @@protoc_insertion_point(field_unsafe_arena_set_allocated:bplc.plugin.ipc.ParseRequest.frame)
+}
+inline ::bplc::plugin::ipc::BplcFrame* PROTOBUF_NULLABLE ParseRequest::release_frame() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+
+  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+  ::bplc::plugin::ipc::BplcFrame* released = _impl_.frame_;
+  _impl_.frame_ = nullptr;
+  if (::google::protobuf::internal::DebugHardenForceCopyInRelease()) {
+    auto* old = reinterpret_cast<::google::protobuf::MessageLite*>(released);
+    released = ::google::protobuf::internal::DuplicateIfNonNull(released);
+    if (GetArena() == nullptr) {
+      delete old;
+    }
+  } else {
+    if (GetArena() != nullptr) {
+      released = ::google::protobuf::internal::DuplicateIfNonNull(released);
+    }
+  }
+  return released;
+}
+inline ::bplc::plugin::ipc::BplcFrame* PROTOBUF_NULLABLE ParseRequest::unsafe_arena_release_frame() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.ParseRequest.frame)
+
+  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+  ::bplc::plugin::ipc::BplcFrame* temp = _impl_.frame_;
+  _impl_.frame_ = nullptr;
+  return temp;
+}
+inline ::bplc::plugin::ipc::BplcFrame* PROTOBUF_NONNULL ParseRequest::_internal_mutable_frame() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (_impl_.frame_ == nullptr) {
+    auto* p = Super_::DefaultConstruct<::bplc::plugin::ipc::BplcFrame>(GetArena());
+    _impl_.frame_ = reinterpret_cast<::bplc::plugin::ipc::BplcFrame*>(p);
+  }
+  return _impl_.frame_;
+}
+inline ::bplc::plugin::ipc::BplcFrame* PROTOBUF_NONNULL ParseRequest::mutable_frame()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  ::bplc::plugin::ipc::BplcFrame* _msg = _internal_mutable_frame();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.ParseRequest.frame)
+  return _msg;
+}
+inline void ParseRequest::set_allocated_frame(::bplc::plugin::ipc::BplcFrame* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::Arena* message_arena = GetArena();
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (message_arena == nullptr) {
+    delete reinterpret_cast<::google::protobuf::MessageLite*>(_impl_.frame_);
+  }
+
+  if (value != nullptr) {
+    ::google::protobuf::Arena* submessage_arena = value->GetArena();
+    if (message_arena != submessage_arena) {
+      value = ::google::protobuf::internal::GetOwnedMessage(message_arena, value, submessage_arena);
+    }
+    SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+  }
+
+  _impl_.frame_ = reinterpret_cast<::bplc::plugin::ipc::BplcFrame*>(value);
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.ParseRequest.frame)
+}
+
+// .bplc.plugin.ipc.MsduState msdu_state = 3;
+inline bool ParseRequest::has_msdu_state() const {
+  bool value = CheckHasBit(_impl_._has_bits_[0], 0x00000002U);
+  PROTOBUF_ASSUME(!value || _impl_.msdu_state_ != nullptr);
+  return value;
+}
+inline void ParseRequest::clear_msdu_state() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (_impl_.msdu_state_ != nullptr) _impl_.msdu_state_->Clear();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+}
+inline const ::bplc::plugin::ipc::MsduState& ParseRequest::_internal_msdu_state() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  const ::bplc::plugin::ipc::MsduState* p = _impl_.msdu_state_;
+  return p != nullptr ? *p : *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<::bplc::plugin::ipc::MsduState>(&::bplc::plugin::ipc::MsduState_globals_);
+}
+inline const ::bplc::plugin::ipc::MsduState& ParseRequest::msdu_state() const ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.ParseRequest.msdu_state)
+  return _internal_msdu_state();
+}
+inline void ParseRequest::unsafe_arena_set_allocated_msdu_state(
+    ::bplc::plugin::ipc::MsduState* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (GetArena() == nullptr) {
+    delete reinterpret_cast<::google::protobuf::MessageLite*>(_impl_.msdu_state_);
+  }
+  _impl_.msdu_state_ = reinterpret_cast<::bplc::plugin::ipc::MsduState*>(value);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+  }
+  // @@protoc_insertion_point(field_unsafe_arena_set_allocated:bplc.plugin.ipc.ParseRequest.msdu_state)
+}
+inline ::bplc::plugin::ipc::MsduState* PROTOBUF_NULLABLE ParseRequest::release_msdu_state() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+
+  ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+  ::bplc::plugin::ipc::MsduState* released = _impl_.msdu_state_;
+  _impl_.msdu_state_ = nullptr;
+  if (::google::protobuf::internal::DebugHardenForceCopyInRelease()) {
+    auto* old = reinterpret_cast<::google::protobuf::MessageLite*>(released);
+    released = ::google::protobuf::internal::DuplicateIfNonNull(released);
+    if (GetArena() == nullptr) {
+      delete old;
+    }
+  } else {
+    if (GetArena() != nullptr) {
+      released = ::google::protobuf::internal::DuplicateIfNonNull(released);
+    }
+  }
+  return released;
+}
+inline ::bplc::plugin::ipc::MsduState* PROTOBUF_NULLABLE ParseRequest::unsafe_arena_release_msdu_state() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.ParseRequest.msdu_state)
+
+  ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+  ::bplc::plugin::ipc::MsduState* temp = _impl_.msdu_state_;
+  _impl_.msdu_state_ = nullptr;
+  return temp;
+}
+inline ::bplc::plugin::ipc::MsduState* PROTOBUF_NONNULL ParseRequest::_internal_mutable_msdu_state() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (_impl_.msdu_state_ == nullptr) {
+    auto* p = Super_::DefaultConstruct<::bplc::plugin::ipc::MsduState>(GetArena());
+    _impl_.msdu_state_ = reinterpret_cast<::bplc::plugin::ipc::MsduState*>(p);
+  }
+  return _impl_.msdu_state_;
+}
+inline ::bplc::plugin::ipc::MsduState* PROTOBUF_NONNULL ParseRequest::mutable_msdu_state()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  ::bplc::plugin::ipc::MsduState* _msg = _internal_mutable_msdu_state();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.ParseRequest.msdu_state)
+  return _msg;
+}
+inline void ParseRequest::set_allocated_msdu_state(::bplc::plugin::ipc::MsduState* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::Arena* message_arena = GetArena();
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (message_arena == nullptr) {
+    delete reinterpret_cast<::google::protobuf::MessageLite*>(_impl_.msdu_state_);
+  }
+
+  if (value != nullptr) {
+    ::google::protobuf::Arena* submessage_arena = value->GetArena();
+    if (message_arena != submessage_arena) {
+      value = ::google::protobuf::internal::GetOwnedMessage(message_arena, value, submessage_arena);
+    }
+    SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+  }
+
+  _impl_.msdu_state_ = reinterpret_cast<::bplc::plugin::ipc::MsduState*>(value);
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.ParseRequest.msdu_state)
+}
+
+// .bplc.plugin.ipc.ParseFilter filter = 4;
+inline bool ParseRequest::has_filter() const {
+  bool value = CheckHasBit(_impl_._has_bits_[0], 0x00000004U);
+  PROTOBUF_ASSUME(!value || _impl_.filter_ != nullptr);
+  return value;
+}
+inline void ParseRequest::clear_filter() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (_impl_.filter_ != nullptr) _impl_.filter_->Clear();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000004U);
+}
+inline const ::bplc::plugin::ipc::ParseFilter& ParseRequest::_internal_filter() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  const ::bplc::plugin::ipc::ParseFilter* p = _impl_.filter_;
+  return p != nullptr ? *p : *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<::bplc::plugin::ipc::ParseFilter>(&::bplc::plugin::ipc::ParseFilter_globals_);
+}
+inline const ::bplc::plugin::ipc::ParseFilter& ParseRequest::filter() const ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.ParseRequest.filter)
+  return _internal_filter();
+}
+inline void ParseRequest::unsafe_arena_set_allocated_filter(
+    ::bplc::plugin::ipc::ParseFilter* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (GetArena() == nullptr) {
+    delete reinterpret_cast<::google::protobuf::MessageLite*>(_impl_.filter_);
+  }
+  _impl_.filter_ = reinterpret_cast<::bplc::plugin::ipc::ParseFilter*>(value);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000004U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000004U);
+  }
+  // @@protoc_insertion_point(field_unsafe_arena_set_allocated:bplc.plugin.ipc.ParseRequest.filter)
+}
+inline ::bplc::plugin::ipc::ParseFilter* PROTOBUF_NULLABLE ParseRequest::release_filter() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+
+  ClearHasBit(_impl_._has_bits_[0], 0x00000004U);
+  ::bplc::plugin::ipc::ParseFilter* released = _impl_.filter_;
+  _impl_.filter_ = nullptr;
+  if (::google::protobuf::internal::DebugHardenForceCopyInRelease()) {
+    auto* old = reinterpret_cast<::google::protobuf::MessageLite*>(released);
+    released = ::google::protobuf::internal::DuplicateIfNonNull(released);
+    if (GetArena() == nullptr) {
+      delete old;
+    }
+  } else {
+    if (GetArena() != nullptr) {
+      released = ::google::protobuf::internal::DuplicateIfNonNull(released);
+    }
+  }
+  return released;
+}
+inline ::bplc::plugin::ipc::ParseFilter* PROTOBUF_NULLABLE ParseRequest::unsafe_arena_release_filter() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.ParseRequest.filter)
+
+  ClearHasBit(_impl_._has_bits_[0], 0x00000004U);
+  ::bplc::plugin::ipc::ParseFilter* temp = _impl_.filter_;
+  _impl_.filter_ = nullptr;
+  return temp;
+}
+inline ::bplc::plugin::ipc::ParseFilter* PROTOBUF_NONNULL ParseRequest::_internal_mutable_filter() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (_impl_.filter_ == nullptr) {
+    auto* p = Super_::DefaultConstruct<::bplc::plugin::ipc::ParseFilter>(GetArena());
+    _impl_.filter_ = reinterpret_cast<::bplc::plugin::ipc::ParseFilter*>(p);
+  }
+  return _impl_.filter_;
+}
+inline ::bplc::plugin::ipc::ParseFilter* PROTOBUF_NONNULL ParseRequest::mutable_filter()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000004U);
+  ::bplc::plugin::ipc::ParseFilter* _msg = _internal_mutable_filter();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.ParseRequest.filter)
+  return _msg;
+}
+inline void ParseRequest::set_allocated_filter(::bplc::plugin::ipc::ParseFilter* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::Arena* message_arena = GetArena();
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (message_arena == nullptr) {
+    delete reinterpret_cast<::google::protobuf::MessageLite*>(_impl_.filter_);
+  }
+
+  if (value != nullptr) {
+    ::google::protobuf::Arena* submessage_arena = value->GetArena();
+    if (message_arena != submessage_arena) {
+      value = ::google::protobuf::internal::GetOwnedMessage(message_arena, value, submessage_arena);
+    }
+    SetHasBit(_impl_._has_bits_[0], 0x00000004U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000004U);
+  }
+
+  _impl_.filter_ = reinterpret_cast<::bplc::plugin::ipc::ParseFilter*>(value);
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.ParseRequest.filter)
+}
+
+// .bplc.plugin.ipc.DisplayContext display_context = 5;
+inline bool ParseRequest::has_display_context() const {
+  bool value = CheckHasBit(_impl_._has_bits_[0], 0x00000008U);
+  PROTOBUF_ASSUME(!value || _impl_.display_context_ != nullptr);
+  return value;
+}
+inline void ParseRequest::clear_display_context() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (_impl_.display_context_ != nullptr) _impl_.display_context_->Clear();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000008U);
+}
+inline const ::bplc::plugin::ipc::DisplayContext& ParseRequest::_internal_display_context() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  const ::bplc::plugin::ipc::DisplayContext* p = _impl_.display_context_;
+  return p != nullptr ? *p : *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<::bplc::plugin::ipc::DisplayContext>(&::bplc::plugin::ipc::DisplayContext_globals_);
+}
+inline const ::bplc::plugin::ipc::DisplayContext& ParseRequest::display_context() const ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.ParseRequest.display_context)
+  return _internal_display_context();
+}
+inline void ParseRequest::unsafe_arena_set_allocated_display_context(
+    ::bplc::plugin::ipc::DisplayContext* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (GetArena() == nullptr) {
+    delete reinterpret_cast<::google::protobuf::MessageLite*>(_impl_.display_context_);
+  }
+  _impl_.display_context_ = reinterpret_cast<::bplc::plugin::ipc::DisplayContext*>(value);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000008U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000008U);
+  }
+  // @@protoc_insertion_point(field_unsafe_arena_set_allocated:bplc.plugin.ipc.ParseRequest.display_context)
+}
+inline ::bplc::plugin::ipc::DisplayContext* PROTOBUF_NULLABLE ParseRequest::release_display_context() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+
+  ClearHasBit(_impl_._has_bits_[0], 0x00000008U);
+  ::bplc::plugin::ipc::DisplayContext* released = _impl_.display_context_;
+  _impl_.display_context_ = nullptr;
+  if (::google::protobuf::internal::DebugHardenForceCopyInRelease()) {
+    auto* old = reinterpret_cast<::google::protobuf::MessageLite*>(released);
+    released = ::google::protobuf::internal::DuplicateIfNonNull(released);
+    if (GetArena() == nullptr) {
+      delete old;
+    }
+  } else {
+    if (GetArena() != nullptr) {
+      released = ::google::protobuf::internal::DuplicateIfNonNull(released);
+    }
+  }
+  return released;
+}
+inline ::bplc::plugin::ipc::DisplayContext* PROTOBUF_NULLABLE ParseRequest::unsafe_arena_release_display_context() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.ParseRequest.display_context)
+
+  ClearHasBit(_impl_._has_bits_[0], 0x00000008U);
+  ::bplc::plugin::ipc::DisplayContext* temp = _impl_.display_context_;
+  _impl_.display_context_ = nullptr;
+  return temp;
+}
+inline ::bplc::plugin::ipc::DisplayContext* PROTOBUF_NONNULL ParseRequest::_internal_mutable_display_context() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (_impl_.display_context_ == nullptr) {
+    auto* p = Super_::DefaultConstruct<::bplc::plugin::ipc::DisplayContext>(GetArena());
+    _impl_.display_context_ = reinterpret_cast<::bplc::plugin::ipc::DisplayContext*>(p);
+  }
+  return _impl_.display_context_;
+}
+inline ::bplc::plugin::ipc::DisplayContext* PROTOBUF_NONNULL ParseRequest::mutable_display_context()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000008U);
+  ::bplc::plugin::ipc::DisplayContext* _msg = _internal_mutable_display_context();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.ParseRequest.display_context)
+  return _msg;
+}
+inline void ParseRequest::set_allocated_display_context(::bplc::plugin::ipc::DisplayContext* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::Arena* message_arena = GetArena();
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (message_arena == nullptr) {
+    delete reinterpret_cast<::google::protobuf::MessageLite*>(_impl_.display_context_);
+  }
+
+  if (value != nullptr) {
+    ::google::protobuf::Arena* submessage_arena = value->GetArena();
+    if (message_arena != submessage_arena) {
+      value = ::google::protobuf::internal::GetOwnedMessage(message_arena, value, submessage_arena);
+    }
+    SetHasBit(_impl_._has_bits_[0], 0x00000008U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000008U);
+  }
+
+  _impl_.display_context_ = reinterpret_cast<::bplc::plugin::ipc::DisplayContext*>(value);
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.ParseRequest.display_context)
+}
+
+// -------------------------------------------------------------------
+
+// ParseResponse
+
+// uint64 seq = 1;
+inline void ParseResponse::clear_seq() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.seq_ = ::uint64_t{0u};
+  ClearHasBit(_impl_._has_bits_[0], 0x00000004U);
+}
+inline ::uint64_t ParseResponse::seq() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.ParseResponse.seq)
+  return _internal_seq();
+}
+inline void ParseResponse::set_seq(::uint64_t value) {
+  _internal_set_seq(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000004U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.ParseResponse.seq)
+}
+inline ::uint64_t ParseResponse::_internal_seq() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.seq_;
+}
+inline void ParseResponse::_internal_set_seq(::uint64_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.seq_ = value;
+}
+
+// bool ok = 2;
+inline void ParseResponse::clear_ok() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.ok_ = false;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000008U);
+}
+inline bool ParseResponse::ok() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.ParseResponse.ok)
+  return _internal_ok();
+}
+inline void ParseResponse::set_ok(bool value) {
+  _internal_set_ok(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000008U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.ParseResponse.ok)
+}
+inline bool ParseResponse::_internal_ok() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.ok_;
+}
+inline void ParseResponse::_internal_set_ok(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.ok_ = value;
+}
+
+// .bplc.plugin.ipc.ParseResult result = 3;
+inline bool ParseResponse::has_result() const {
+  bool value = CheckHasBit(_impl_._has_bits_[0], 0x00000001U);
+  PROTOBUF_ASSUME(!value || _impl_.result_ != nullptr);
+  return value;
+}
+inline void ParseResponse::clear_result() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (_impl_.result_ != nullptr) _impl_.result_->Clear();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+}
+inline const ::bplc::plugin::ipc::ParseResult& ParseResponse::_internal_result() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  const ::bplc::plugin::ipc::ParseResult* p = _impl_.result_;
+  return p != nullptr ? *p : *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<::bplc::plugin::ipc::ParseResult>(&::bplc::plugin::ipc::ParseResult_globals_);
+}
+inline const ::bplc::plugin::ipc::ParseResult& ParseResponse::result() const ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.ParseResponse.result)
+  return _internal_result();
+}
+inline void ParseResponse::unsafe_arena_set_allocated_result(
+    ::bplc::plugin::ipc::ParseResult* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (GetArena() == nullptr) {
+    delete reinterpret_cast<::google::protobuf::MessageLite*>(_impl_.result_);
+  }
+  _impl_.result_ = reinterpret_cast<::bplc::plugin::ipc::ParseResult*>(value);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+  }
+  // @@protoc_insertion_point(field_unsafe_arena_set_allocated:bplc.plugin.ipc.ParseResponse.result)
+}
+inline ::bplc::plugin::ipc::ParseResult* PROTOBUF_NULLABLE ParseResponse::release_result() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+
+  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+  ::bplc::plugin::ipc::ParseResult* released = _impl_.result_;
+  _impl_.result_ = nullptr;
+  if (::google::protobuf::internal::DebugHardenForceCopyInRelease()) {
+    auto* old = reinterpret_cast<::google::protobuf::MessageLite*>(released);
+    released = ::google::protobuf::internal::DuplicateIfNonNull(released);
+    if (GetArena() == nullptr) {
+      delete old;
+    }
+  } else {
+    if (GetArena() != nullptr) {
+      released = ::google::protobuf::internal::DuplicateIfNonNull(released);
+    }
+  }
+  return released;
+}
+inline ::bplc::plugin::ipc::ParseResult* PROTOBUF_NULLABLE ParseResponse::unsafe_arena_release_result() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.ParseResponse.result)
+
+  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+  ::bplc::plugin::ipc::ParseResult* temp = _impl_.result_;
+  _impl_.result_ = nullptr;
+  return temp;
+}
+inline ::bplc::plugin::ipc::ParseResult* PROTOBUF_NONNULL ParseResponse::_internal_mutable_result() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (_impl_.result_ == nullptr) {
+    auto* p = Super_::DefaultConstruct<::bplc::plugin::ipc::ParseResult>(GetArena());
+    _impl_.result_ = reinterpret_cast<::bplc::plugin::ipc::ParseResult*>(p);
+  }
+  return _impl_.result_;
+}
+inline ::bplc::plugin::ipc::ParseResult* PROTOBUF_NONNULL ParseResponse::mutable_result()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  ::bplc::plugin::ipc::ParseResult* _msg = _internal_mutable_result();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.ParseResponse.result)
+  return _msg;
+}
+inline void ParseResponse::set_allocated_result(::bplc::plugin::ipc::ParseResult* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::Arena* message_arena = GetArena();
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (message_arena == nullptr) {
+    delete reinterpret_cast<::google::protobuf::MessageLite*>(_impl_.result_);
+  }
+
+  if (value != nullptr) {
+    ::google::protobuf::Arena* submessage_arena = value->GetArena();
+    if (message_arena != submessage_arena) {
+      value = ::google::protobuf::internal::GetOwnedMessage(message_arena, value, submessage_arena);
+    }
+    SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+  }
+
+  _impl_.result_ = reinterpret_cast<::bplc::plugin::ipc::ParseResult*>(value);
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.ParseResponse.result)
+}
+
+// .bplc.plugin.ipc.MsduState msdu_state = 4;
+inline bool ParseResponse::has_msdu_state() const {
+  bool value = CheckHasBit(_impl_._has_bits_[0], 0x00000002U);
+  PROTOBUF_ASSUME(!value || _impl_.msdu_state_ != nullptr);
+  return value;
+}
+inline void ParseResponse::clear_msdu_state() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (_impl_.msdu_state_ != nullptr) _impl_.msdu_state_->Clear();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+}
+inline const ::bplc::plugin::ipc::MsduState& ParseResponse::_internal_msdu_state() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  const ::bplc::plugin::ipc::MsduState* p = _impl_.msdu_state_;
+  return p != nullptr ? *p : *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<::bplc::plugin::ipc::MsduState>(&::bplc::plugin::ipc::MsduState_globals_);
+}
+inline const ::bplc::plugin::ipc::MsduState& ParseResponse::msdu_state() const ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.ParseResponse.msdu_state)
+  return _internal_msdu_state();
+}
+inline void ParseResponse::unsafe_arena_set_allocated_msdu_state(
+    ::bplc::plugin::ipc::MsduState* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (GetArena() == nullptr) {
+    delete reinterpret_cast<::google::protobuf::MessageLite*>(_impl_.msdu_state_);
+  }
+  _impl_.msdu_state_ = reinterpret_cast<::bplc::plugin::ipc::MsduState*>(value);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+  }
+  // @@protoc_insertion_point(field_unsafe_arena_set_allocated:bplc.plugin.ipc.ParseResponse.msdu_state)
+}
+inline ::bplc::plugin::ipc::MsduState* PROTOBUF_NULLABLE ParseResponse::release_msdu_state() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+
+  ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+  ::bplc::plugin::ipc::MsduState* released = _impl_.msdu_state_;
+  _impl_.msdu_state_ = nullptr;
+  if (::google::protobuf::internal::DebugHardenForceCopyInRelease()) {
+    auto* old = reinterpret_cast<::google::protobuf::MessageLite*>(released);
+    released = ::google::protobuf::internal::DuplicateIfNonNull(released);
+    if (GetArena() == nullptr) {
+      delete old;
+    }
+  } else {
+    if (GetArena() != nullptr) {
+      released = ::google::protobuf::internal::DuplicateIfNonNull(released);
+    }
+  }
+  return released;
+}
+inline ::bplc::plugin::ipc::MsduState* PROTOBUF_NULLABLE ParseResponse::unsafe_arena_release_msdu_state() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.ParseResponse.msdu_state)
+
+  ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+  ::bplc::plugin::ipc::MsduState* temp = _impl_.msdu_state_;
+  _impl_.msdu_state_ = nullptr;
+  return temp;
+}
+inline ::bplc::plugin::ipc::MsduState* PROTOBUF_NONNULL ParseResponse::_internal_mutable_msdu_state() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (_impl_.msdu_state_ == nullptr) {
+    auto* p = Super_::DefaultConstruct<::bplc::plugin::ipc::MsduState>(GetArena());
+    _impl_.msdu_state_ = reinterpret_cast<::bplc::plugin::ipc::MsduState*>(p);
+  }
+  return _impl_.msdu_state_;
+}
+inline ::bplc::plugin::ipc::MsduState* PROTOBUF_NONNULL ParseResponse::mutable_msdu_state()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  ::bplc::plugin::ipc::MsduState* _msg = _internal_mutable_msdu_state();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.ParseResponse.msdu_state)
+  return _msg;
+}
+inline void ParseResponse::set_allocated_msdu_state(::bplc::plugin::ipc::MsduState* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::Arena* message_arena = GetArena();
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (message_arena == nullptr) {
+    delete reinterpret_cast<::google::protobuf::MessageLite*>(_impl_.msdu_state_);
+  }
+
+  if (value != nullptr) {
+    ::google::protobuf::Arena* submessage_arena = value->GetArena();
+    if (message_arena != submessage_arena) {
+      value = ::google::protobuf::internal::GetOwnedMessage(message_arena, value, submessage_arena);
+    }
+    SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+  }
+
+  _impl_.msdu_state_ = reinterpret_cast<::bplc::plugin::ipc::MsduState*>(value);
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.ParseResponse.msdu_state)
+}
+
+// -------------------------------------------------------------------
+
+// ParserActivated
+
+// bool active = 1;
+inline void ParserActivated::clear_active() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.active_ = false;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+}
+inline bool ParserActivated::active() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.ParserActivated.active)
+  return _internal_active();
+}
+inline void ParserActivated::set_active(bool value) {
+  _internal_set_active(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.ParserActivated.active)
+}
+inline bool ParserActivated::_internal_active() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.active_;
+}
+inline void ParserActivated::_internal_set_active(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.active_ = value;
+}
+
+// -------------------------------------------------------------------
+
+// Ping
+
+// uint64 seq = 1;
+inline void Ping::clear_seq() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.seq_ = ::uint64_t{0u};
+  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+}
+inline ::uint64_t Ping::seq() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.Ping.seq)
+  return _internal_seq();
+}
+inline void Ping::set_seq(::uint64_t value) {
+  _internal_set_seq(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.Ping.seq)
+}
+inline ::uint64_t Ping::_internal_seq() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.seq_;
+}
+inline void Ping::_internal_set_seq(::uint64_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.seq_ = value;
+}
+
+// -------------------------------------------------------------------
+
+// Pong
+
+// uint64 seq = 1;
+inline void Pong::clear_seq() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.seq_ = ::uint64_t{0u};
+  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+}
+inline ::uint64_t Pong::seq() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.Pong.seq)
+  return _internal_seq();
+}
+inline void Pong::set_seq(::uint64_t value) {
+  _internal_set_seq(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.Pong.seq)
+}
+inline ::uint64_t Pong::_internal_seq() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.seq_;
+}
+inline void Pong::_internal_set_seq(::uint64_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.seq_ = value;
+}
+
+// -------------------------------------------------------------------
+
+// Shutdown
+
+// -------------------------------------------------------------------
+
+// ResetDissector
+
+// -------------------------------------------------------------------
+
+// RenderRequest
+
+// uint64 seq = 1;
+inline void RenderRequest::clear_seq() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.seq_ = ::uint64_t{0u};
+  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+}
+inline ::uint64_t RenderRequest::seq() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.RenderRequest.seq)
+  return _internal_seq();
+}
+inline void RenderRequest::set_seq(::uint64_t value) {
+  _internal_set_seq(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.RenderRequest.seq)
+}
+inline ::uint64_t RenderRequest::_internal_seq() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.seq_;
+}
+inline void RenderRequest::_internal_set_seq(::uint64_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.seq_ = value;
+}
+
+// sint32 width = 2;
+inline void RenderRequest::clear_width() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.width_ = 0;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+}
+inline ::int32_t RenderRequest::width() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.RenderRequest.width)
+  return _internal_width();
+}
+inline void RenderRequest::set_width(::int32_t value) {
+  _internal_set_width(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.RenderRequest.width)
+}
+inline ::int32_t RenderRequest::_internal_width() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.width_;
+}
+inline void RenderRequest::_internal_set_width(::int32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.width_ = value;
+}
+
+// sint32 height = 3;
+inline void RenderRequest::clear_height() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.height_ = 0;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000004U);
+}
+inline ::int32_t RenderRequest::height() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.RenderRequest.height)
+  return _internal_height();
+}
+inline void RenderRequest::set_height(::int32_t value) {
+  _internal_set_height(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000004U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.RenderRequest.height)
+}
+inline ::int32_t RenderRequest::_internal_height() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.height_;
+}
+inline void RenderRequest::_internal_set_height(::int32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.height_ = value;
+}
+
+// -------------------------------------------------------------------
+
+// RenderResponse
+
+// uint64 seq = 1;
+inline void RenderResponse::clear_seq() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.seq_ = ::uint64_t{0u};
+  ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+}
+inline ::uint64_t RenderResponse::seq() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.RenderResponse.seq)
+  return _internal_seq();
+}
+inline void RenderResponse::set_seq(::uint64_t value) {
+  _internal_set_seq(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.RenderResponse.seq)
+}
+inline ::uint64_t RenderResponse::_internal_seq() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.seq_;
+}
+inline void RenderResponse::_internal_set_seq(::uint64_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.seq_ = value;
+}
+
+// bool ok = 2;
+inline void RenderResponse::clear_ok() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.ok_ = false;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000004U);
+}
+inline bool RenderResponse::ok() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.RenderResponse.ok)
+  return _internal_ok();
+}
+inline void RenderResponse::set_ok(bool value) {
+  _internal_set_ok(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000004U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.RenderResponse.ok)
+}
+inline bool RenderResponse::_internal_ok() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.ok_;
+}
+inline void RenderResponse::_internal_set_ok(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.ok_ = value;
+}
+
+// bytes image_png = 3;
+inline void RenderResponse::clear_image_png() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.image_png_.ClearToEmpty();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+}
+inline const ::std::string& RenderResponse::image_png() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.RenderResponse.image_png)
+  return _internal_image_png();
+}
+template <typename Arg_, typename... Args_>
+PROTOBUF_ALWAYS_INLINE void RenderResponse::set_image_png(Arg_&& arg, Args_... args) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  _impl_.image_png_.SetBytes(static_cast<Arg_&&>(arg), args..., GetArena());
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.RenderResponse.image_png)
+}
+inline ::std::string* PROTOBUF_NONNULL RenderResponse::mutable_image_png()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  ::std::string* _s = _internal_mutable_image_png();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.RenderResponse.image_png)
+  return _s;
+}
+inline const ::std::string& RenderResponse::_internal_image_png() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.image_png_.Get();
+}
+inline void RenderResponse::_internal_set_image_png(const ::std::string& value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.image_png_.Set(value, GetArena());
+}
+inline ::std::string* PROTOBUF_NONNULL RenderResponse::_internal_mutable_image_png() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _impl_.image_png_.Mutable( GetArena());
+}
+inline ::std::string* PROTOBUF_NULLABLE RenderResponse::release_image_png() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.RenderResponse.image_png)
+  if (!CheckHasBit(_impl_._has_bits_[0], 0x00000001U)) {
+    return nullptr;
+  }
+  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+  auto* released = _impl_.image_png_.Release();
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString()) {
+    _impl_.image_png_.Set("", GetArena());
+  }
+  return released;
+}
+inline void RenderResponse::set_allocated_image_png(::std::string* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+  }
+  _impl_.image_png_.SetAllocated(value, GetArena());
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString() && _impl_.image_png_.IsDefault()) {
+    _impl_.image_png_.Set("", GetArena());
+  }
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.RenderResponse.image_png)
+}
+
+// -------------------------------------------------------------------
+
+// GraphicsEventMsg
+
+// uint64 seq = 1;
+inline void GraphicsEventMsg::clear_seq() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.seq_ = ::uint64_t{0u};
+  ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+}
+inline ::uint64_t GraphicsEventMsg::seq() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.GraphicsEventMsg.seq)
+  return _internal_seq();
+}
+inline void GraphicsEventMsg::set_seq(::uint64_t value) {
+  _internal_set_seq(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.GraphicsEventMsg.seq)
+}
+inline ::uint64_t GraphicsEventMsg::_internal_seq() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.seq_;
+}
+inline void GraphicsEventMsg::_internal_set_seq(::uint64_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.seq_ = value;
+}
+
+// .bplc.plugin.ipc.GraphicsEvent event = 2;
+inline bool GraphicsEventMsg::has_event() const {
+  bool value = CheckHasBit(_impl_._has_bits_[0], 0x00000001U);
+  PROTOBUF_ASSUME(!value || _impl_.event_ != nullptr);
+  return value;
+}
+inline void GraphicsEventMsg::clear_event() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (_impl_.event_ != nullptr) _impl_.event_->Clear();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+}
+inline const ::bplc::plugin::ipc::GraphicsEvent& GraphicsEventMsg::_internal_event() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  const ::bplc::plugin::ipc::GraphicsEvent* p = _impl_.event_;
+  return p != nullptr ? *p : *::google::protobuf::internal::MessageGlobalsBase::ToDefaultInstance<::bplc::plugin::ipc::GraphicsEvent>(&::bplc::plugin::ipc::GraphicsEvent_globals_);
+}
+inline const ::bplc::plugin::ipc::GraphicsEvent& GraphicsEventMsg::event() const ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.GraphicsEventMsg.event)
+  return _internal_event();
+}
+inline void GraphicsEventMsg::unsafe_arena_set_allocated_event(
+    ::bplc::plugin::ipc::GraphicsEvent* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (GetArena() == nullptr) {
+    delete reinterpret_cast<::google::protobuf::MessageLite*>(_impl_.event_);
+  }
+  _impl_.event_ = reinterpret_cast<::bplc::plugin::ipc::GraphicsEvent*>(value);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+  }
+  // @@protoc_insertion_point(field_unsafe_arena_set_allocated:bplc.plugin.ipc.GraphicsEventMsg.event)
+}
+inline ::bplc::plugin::ipc::GraphicsEvent* PROTOBUF_NULLABLE GraphicsEventMsg::release_event() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+
+  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+  ::bplc::plugin::ipc::GraphicsEvent* released = _impl_.event_;
+  _impl_.event_ = nullptr;
+  if (::google::protobuf::internal::DebugHardenForceCopyInRelease()) {
+    auto* old = reinterpret_cast<::google::protobuf::MessageLite*>(released);
+    released = ::google::protobuf::internal::DuplicateIfNonNull(released);
+    if (GetArena() == nullptr) {
+      delete old;
+    }
+  } else {
+    if (GetArena() != nullptr) {
+      released = ::google::protobuf::internal::DuplicateIfNonNull(released);
+    }
+  }
+  return released;
+}
+inline ::bplc::plugin::ipc::GraphicsEvent* PROTOBUF_NULLABLE GraphicsEventMsg::unsafe_arena_release_event() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.GraphicsEventMsg.event)
+
+  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+  ::bplc::plugin::ipc::GraphicsEvent* temp = _impl_.event_;
+  _impl_.event_ = nullptr;
+  return temp;
+}
+inline ::bplc::plugin::ipc::GraphicsEvent* PROTOBUF_NONNULL GraphicsEventMsg::_internal_mutable_event() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (_impl_.event_ == nullptr) {
+    auto* p = Super_::DefaultConstruct<::bplc::plugin::ipc::GraphicsEvent>(GetArena());
+    _impl_.event_ = reinterpret_cast<::bplc::plugin::ipc::GraphicsEvent*>(p);
+  }
+  return _impl_.event_;
+}
+inline ::bplc::plugin::ipc::GraphicsEvent* PROTOBUF_NONNULL GraphicsEventMsg::mutable_event()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  ::bplc::plugin::ipc::GraphicsEvent* _msg = _internal_mutable_event();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.GraphicsEventMsg.event)
+  return _msg;
+}
+inline void GraphicsEventMsg::set_allocated_event(::bplc::plugin::ipc::GraphicsEvent* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::Arena* message_arena = GetArena();
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (message_arena == nullptr) {
+    delete reinterpret_cast<::google::protobuf::MessageLite*>(_impl_.event_);
+  }
+
+  if (value != nullptr) {
+    ::google::protobuf::Arena* submessage_arena = value->GetArena();
+    if (message_arena != submessage_arena) {
+      value = ::google::protobuf::internal::GetOwnedMessage(message_arena, value, submessage_arena);
+    }
+    SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+  }
+
+  _impl_.event_ = reinterpret_cast<::bplc::plugin::ipc::GraphicsEvent*>(value);
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.GraphicsEventMsg.event)
+}
+
+// -------------------------------------------------------------------
+
+// EventAck
+
+// uint64 seq = 1;
+inline void EventAck::clear_seq() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.seq_ = ::uint64_t{0u};
+  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+}
+inline ::uint64_t EventAck::seq() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.EventAck.seq)
+  return _internal_seq();
+}
+inline void EventAck::set_seq(::uint64_t value) {
+  _internal_set_seq(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.EventAck.seq)
+}
+inline ::uint64_t EventAck::_internal_seq() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.seq_;
+}
+inline void EventAck::_internal_set_seq(::uint64_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.seq_ = value;
+}
+
+// bool needs_redraw = 2;
+inline void EventAck::clear_needs_redraw() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.needs_redraw_ = false;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+}
+inline bool EventAck::needs_redraw() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.EventAck.needs_redraw)
+  return _internal_needs_redraw();
+}
+inline void EventAck::set_needs_redraw(bool value) {
+  _internal_set_needs_redraw(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.EventAck.needs_redraw)
+}
+inline bool EventAck::_internal_needs_redraw() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.needs_redraw_;
+}
+inline void EventAck::_internal_set_needs_redraw(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.needs_redraw_ = value;
+}
+
+// -------------------------------------------------------------------
+
+// RequestRedraw
+
+// -------------------------------------------------------------------
+
+// PluginMessage
+
+// string from = 1;
+inline void PluginMessage::clear_from() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.from_.ClearToEmpty();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+}
+inline const ::std::string& PluginMessage::from() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.PluginMessage.from)
+  return _internal_from();
+}
+template <typename Arg_, typename... Args_>
+PROTOBUF_ALWAYS_INLINE void PluginMessage::set_from(Arg_&& arg, Args_... args) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  _impl_.from_.Set(static_cast<Arg_&&>(arg), args..., GetArena());
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.PluginMessage.from)
+}
+inline ::std::string* PROTOBUF_NONNULL PluginMessage::mutable_from()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  ::std::string* _s = _internal_mutable_from();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.PluginMessage.from)
+  return _s;
+}
+inline const ::std::string& PluginMessage::_internal_from() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.from_.Get();
+}
+inline void PluginMessage::_internal_set_from(const ::std::string& value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.from_.Set(value, GetArena());
+}
+inline ::std::string* PROTOBUF_NONNULL PluginMessage::_internal_mutable_from() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _impl_.from_.Mutable( GetArena());
+}
+inline ::std::string* PROTOBUF_NULLABLE PluginMessage::release_from() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.PluginMessage.from)
+  if (!CheckHasBit(_impl_._has_bits_[0], 0x00000001U)) {
+    return nullptr;
+  }
+  ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+  auto* released = _impl_.from_.Release();
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString()) {
+    _impl_.from_.Set("", GetArena());
+  }
+  return released;
+}
+inline void PluginMessage::set_allocated_from(::std::string* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000001U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000001U);
+  }
+  _impl_.from_.SetAllocated(value, GetArena());
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString() && _impl_.from_.IsDefault()) {
+    _impl_.from_.Set("", GetArena());
+  }
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.PluginMessage.from)
+}
+
+// string to = 2;
+inline void PluginMessage::clear_to() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.to_.ClearToEmpty();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+}
+inline const ::std::string& PluginMessage::to() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.PluginMessage.to)
+  return _internal_to();
+}
+template <typename Arg_, typename... Args_>
+PROTOBUF_ALWAYS_INLINE void PluginMessage::set_to(Arg_&& arg, Args_... args) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  _impl_.to_.Set(static_cast<Arg_&&>(arg), args..., GetArena());
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.PluginMessage.to)
+}
+inline ::std::string* PROTOBUF_NONNULL PluginMessage::mutable_to()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  ::std::string* _s = _internal_mutable_to();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.PluginMessage.to)
+  return _s;
+}
+inline const ::std::string& PluginMessage::_internal_to() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.to_.Get();
+}
+inline void PluginMessage::_internal_set_to(const ::std::string& value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.to_.Set(value, GetArena());
+}
+inline ::std::string* PROTOBUF_NONNULL PluginMessage::_internal_mutable_to() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _impl_.to_.Mutable( GetArena());
+}
+inline ::std::string* PROTOBUF_NULLABLE PluginMessage::release_to() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.PluginMessage.to)
+  if (!CheckHasBit(_impl_._has_bits_[0], 0x00000002U)) {
+    return nullptr;
+  }
+  ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+  auto* released = _impl_.to_.Release();
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString()) {
+    _impl_.to_.Set("", GetArena());
+  }
+  return released;
+}
+inline void PluginMessage::set_allocated_to(::std::string* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000002U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000002U);
+  }
+  _impl_.to_.SetAllocated(value, GetArena());
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString() && _impl_.to_.IsDefault()) {
+    _impl_.to_.Set("", GetArena());
+  }
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.PluginMessage.to)
+}
+
+// string topic = 3;
+inline void PluginMessage::clear_topic() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.topic_.ClearToEmpty();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000004U);
+}
+inline const ::std::string& PluginMessage::topic() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.PluginMessage.topic)
+  return _internal_topic();
+}
+template <typename Arg_, typename... Args_>
+PROTOBUF_ALWAYS_INLINE void PluginMessage::set_topic(Arg_&& arg, Args_... args) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  SetHasBit(_impl_._has_bits_[0], 0x00000004U);
+  _impl_.topic_.Set(static_cast<Arg_&&>(arg), args..., GetArena());
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.PluginMessage.topic)
+}
+inline ::std::string* PROTOBUF_NONNULL PluginMessage::mutable_topic()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000004U);
+  ::std::string* _s = _internal_mutable_topic();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.PluginMessage.topic)
+  return _s;
+}
+inline const ::std::string& PluginMessage::_internal_topic() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.topic_.Get();
+}
+inline void PluginMessage::_internal_set_topic(const ::std::string& value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.topic_.Set(value, GetArena());
+}
+inline ::std::string* PROTOBUF_NONNULL PluginMessage::_internal_mutable_topic() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _impl_.topic_.Mutable( GetArena());
+}
+inline ::std::string* PROTOBUF_NULLABLE PluginMessage::release_topic() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.PluginMessage.topic)
+  if (!CheckHasBit(_impl_._has_bits_[0], 0x00000004U)) {
+    return nullptr;
+  }
+  ClearHasBit(_impl_._has_bits_[0], 0x00000004U);
+  auto* released = _impl_.topic_.Release();
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString()) {
+    _impl_.topic_.Set("", GetArena());
+  }
+  return released;
+}
+inline void PluginMessage::set_allocated_topic(::std::string* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000004U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000004U);
+  }
+  _impl_.topic_.SetAllocated(value, GetArena());
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString() && _impl_.topic_.IsDefault()) {
+    _impl_.topic_.Set("", GetArena());
+  }
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.PluginMessage.topic)
+}
+
+// bytes payload = 4;
+inline void PluginMessage::clear_payload() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.payload_.ClearToEmpty();
+  ClearHasBit(_impl_._has_bits_[0], 0x00000008U);
+}
+inline const ::std::string& PluginMessage::payload() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.PluginMessage.payload)
+  return _internal_payload();
+}
+template <typename Arg_, typename... Args_>
+PROTOBUF_ALWAYS_INLINE void PluginMessage::set_payload(Arg_&& arg, Args_... args) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  SetHasBit(_impl_._has_bits_[0], 0x00000008U);
+  _impl_.payload_.SetBytes(static_cast<Arg_&&>(arg), args..., GetArena());
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.PluginMessage.payload)
+}
+inline ::std::string* PROTOBUF_NONNULL PluginMessage::mutable_payload()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  SetHasBit(_impl_._has_bits_[0], 0x00000008U);
+  ::std::string* _s = _internal_mutable_payload();
+  // @@protoc_insertion_point(field_mutable:bplc.plugin.ipc.PluginMessage.payload)
+  return _s;
+}
+inline const ::std::string& PluginMessage::_internal_payload() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.payload_.Get();
+}
+inline void PluginMessage::_internal_set_payload(const ::std::string& value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.payload_.Set(value, GetArena());
+}
+inline ::std::string* PROTOBUF_NONNULL PluginMessage::_internal_mutable_payload() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _impl_.payload_.Mutable( GetArena());
+}
+inline ::std::string* PROTOBUF_NULLABLE PluginMessage::release_payload() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:bplc.plugin.ipc.PluginMessage.payload)
+  if (!CheckHasBit(_impl_._has_bits_[0], 0x00000008U)) {
+    return nullptr;
+  }
+  ClearHasBit(_impl_._has_bits_[0], 0x00000008U);
+  auto* released = _impl_.payload_.Release();
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString()) {
+    _impl_.payload_.Set("", GetArena());
+  }
+  return released;
+}
+inline void PluginMessage::set_allocated_payload(::std::string* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (value != nullptr) {
+    SetHasBit(_impl_._has_bits_[0], 0x00000008U);
+  } else {
+    ClearHasBit(_impl_._has_bits_[0], 0x00000008U);
+  }
+  _impl_.payload_.SetAllocated(value, GetArena());
+  if (::google::protobuf::internal::DebugHardenForceCopyDefaultString() && _impl_.payload_.IsDefault()) {
+    _impl_.payload_.Set("", GetArena());
+  }
+  // @@protoc_insertion_point(field_set_allocated:bplc.plugin.ipc.PluginMessage.payload)
+}
+
 #ifdef __GNUC__
 #pragma GCC diagnostic pop
 #endif  // __GNUC__
@@ -5653,6 +20577,12 @@ struct is_proto_enum<::bplc::plugin::ipc::TopoEventKind> : std::true_type {};
 template <>
 inline const EnumDescriptor* PROTOBUF_NONNULL GetEnumDescriptor<::bplc::plugin::ipc::TopoEventKind>() {
   return ::bplc::plugin::ipc::TopoEventKind_descriptor();
+}
+template <>
+struct is_proto_enum<::bplc::plugin::ipc::GraphicsEventType> : std::true_type {};
+template <>
+inline const EnumDescriptor* PROTOBUF_NONNULL GetEnumDescriptor<::bplc::plugin::ipc::GraphicsEventType>() {
+  return ::bplc::plugin::ipc::GraphicsEventType_descriptor();
 }
 
 }  // namespace protobuf
