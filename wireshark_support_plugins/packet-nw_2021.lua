@@ -2628,8 +2628,11 @@ function nw.dissector(tvb, pinfo, tree)
             local agg = (band(tvb(fch_off + 16 + 2, 1):uint(), 0x01) == 1)
             if agg then
                 want_2026 = true
-            elseif (not is_rf) and tvb:len() >= fch_off + 20 + 32 + 16 + 5 then
-                -- SPLC 扩展 MMe 例外(用户需求,与 C++ 同构):载波 SOF version!=2 非聚合帧
+            elseif tvb:len() >= fch_off + 20 + 32 + 16 + 5 then
+                -- 版本回退(用户需求 2026-12-21,与 C++ NW_2026_Parser 同构):无线同样适用,
+                -- 去掉原 not is_rf 门控(PB 头 4B 与聚合判别同坐标,媒介无关)。nw_2026 侧对
+                -- version=1 帧的此类 MMe 挂 expert PI_WARN「按 SPLC 解析」。
+                -- SPLC 扩展 MMe 例外(用户需求,与 C++ 同构):SOF version!=2 非聚合帧
                 -- 承载 SPLC 表77 扩展 MMe(0x0080-0x0085,BPLC 无定义)→ 委托 nw_2026(表158 等)。
                 -- 预读: PB 体自 fch_off+20;MACHeadFlag=体0 bit0(0=长 32B/1=短 12B,与
                 -- nw_2021_msdu_parser LONG_HEAD=0x0 同口径);MSDU 帧类型 16b LE 长头

@@ -3113,6 +3113,54 @@ local function dissect_entry_simple_beacon(tvb, tree, off)
     add_le(tree, f.ent_sb_csma_len, tvb, off+15, 2):append_text(" ms")
 end
 
+-- =========================================================================
+-- 版本回退(用户需求 2026-12-21,与上位机 GW_2026_Parser::apply_hdc1_fallback 同口径):
+-- 本文件就地解析的是 HDC 1.0(版本=0)帧。1.0 保留的信标条目头 / 管理消息类型若在 HDC 2.0
+-- 已定义,且 packet-gw_2026.lua 已加载(选用 GW_2026;它导出 _G.HPLC_GW2026_HDC20 钩子),
+-- 则按 2.0 解析并挂 expert PI_WARN 警告;两版都保留、或 gw_2026 未加载(仅 GW_2022)时保持原状。
+-- 钩子在解剖时取(Wireshark 按文件名序加载,本文件先于 gw_2026 加载)。
+-- =========================================================================
+local function hdc20_hook()
+    local h = rawget(_G, "HPLC_GW2026_HDC20")
+    if type(h) == "table" and rawget(h, "API_VERSION") == 1 then return h end
+    return nil
+end
+
+-- 信标条目:返回 true 表示已按 2.0 解析
+local function hdc20_beacon_fallback(tvb, tree, etype, pos, item_len)
+    local h = hdc20_hook()
+    local nm = h and h.beacon_item_name(etype)
+    if not nm then return false end
+    local note = T("版本号为 HDC 1.0，此条目为 HDC 2.0 协议定义，按 HDC 2.0 解析",
+                   "HDC 1.0 Version: Item Defined in HDC 2.0, Decoded as HDC 2.0")
+    local sub = tree:add(gw, tvb(pos, item_len),
+        string.format("%s (0x%02X) [%s]", nm, etype, note))
+    sub:add_expert_info(PI_PROTOCOL, PI_WARN, note)
+    local ok, err = pcall(h.dissect_beacon_item, tvb, sub, etype, pos, item_len)
+    if not ok then
+        sub:add_expert_info(PI_MALFORMED, PI_WARN,
+            T("HDC 2.0 条目解析失败: ", "HDC 2.0 Item Parse Failed: ") .. tostring(err))
+    end
+    return true
+end
+
+-- 管理消息:返回 HDC 2.0 名称(已按 2.0 解析)或 nil
+local function hdc20_mme_fallback(tvb, tree, off, mmtype)
+    local h = hdc20_hook()
+    local nm = h and h.mme_name(mmtype)
+    if not nm then return nil end
+    local note = T("版本号为 HDC 1.0，此消息为 HDC 2.0 协议定义，按 HDC 2.0 解析",
+                   "HDC 1.0 Version: Message Defined in HDC 2.0, Decoded as HDC 2.0")
+    local sub = tree:add(gw, tvb(off), string.format("%s (0x%04X) [%s]", nm, mmtype, note))
+    sub:add_expert_info(PI_PROTOCOL, PI_WARN, note)
+    local ok, err = pcall(h.dissect_mme, tvb, sub, off, mmtype)
+    if not ok then
+        sub:add_expert_info(PI_MALFORMED, PI_WARN,
+            T("HDC 2.0 管理消息解析失败: ", "HDC 2.0 MMe Parse Failed: ") .. tostring(err))
+    end
+    return nm
+end
+
 -- 信标管理信息 (表44), 返回下一个 offset (填充区前位置)
 -- 条目长度语义(与 Qt beaconparser 一致):
 --   长度字段值 len_raw = 头(1B) + 长度字段(1B/2B) + 内容
@@ -3153,6 +3201,8 @@ local function dissect_beacon_mgmt_info(tvb, tree, off)
             dissect_entry_simple_beacon(tvb, tree, pos)
         elseif etype == 0xC0 then
             dissect_entry_slot_alloc(tvb, tree, pos)
+        else
+            hdc20_beacon_fallback(tvb, tree, etype, pos, item_len)
         end
         pos = pos + item_len
     end
@@ -3974,6 +4024,7 @@ local function dissect_mgmt_body(tvb, tree, off, mmtype)
     elseif mmtype == 0x0054 then dissect_lcreq(tvb, tree, off)
     elseif mmtype == 0x0055 then dissect_lcrsp(tvb, tree, off)
     elseif mmtype == 0x0080 then dissect_rfccr(tvb, tree, off)
+    else hdc20_mme_fallback(tvb, tree, off, mmtype)
     end
 end
 
@@ -4300,6 +4351,12 @@ function gw.dissector(tvb, pinfo, tree)
                 local mmtype = dissect_mgmt_hdr(mac_tvb, mgmt_tree, msdu_off)
                 -- info 列追加管理消息类型
                 local mt_name = mgmt_type_vals[mmtype] or ""
+                if mt_name == "" then
+                    -- 版本回退:1.0 保留、2.0 定义的 MMe 在 Info 列显示 2.0 名称并标注
+                    local h = hdc20_hook()
+                    local nm = h and h.mme_name(mmtype)
+                    if nm then mt_name = nm .. " (HDC 2.0)" end
+                end
                 local cur_info = tostring(pinfo.cols.info)
                 if mt_name ~= "" then
                     pinfo.cols.info = cur_info .. string.format(" %s", mt_name)

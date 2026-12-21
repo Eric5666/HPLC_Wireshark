@@ -246,7 +246,7 @@ local function load_plugin(plugin_name)
     return function(tvb, pinfo, tree, encap)
         G.test_encap = encap or 45
         return dissector_fn(tvb, pinfo, tree)
-    end, nil
+    end, nil, G   -- 第三返回值:插件环境(R19 跨插件共享 _G 钩子用)
 end
 
 -- =========================================================================
@@ -2138,6 +2138,103 @@ do
         check("R18 载波 接收物理块个数=3", vp("sack.pb_count")[1], 3)
         check("R18 载波 信噪比=60", vp("sack.chan_qual")[1], 60)
         check("R18 载波 不呈现无线信号强度", #vp("sack.rf_sig"), 0)
+    end
+end
+
+print("\n== R19 版本回退: HDC 1.0 帧中 2.0 独有信标条目/MMe(gw_2022 入口 + gw_2026 钩子) ==")
+do
+    -- 用户需求 2026-12-21(与 C++ gw2026-version-fallback-probe 同帧同口径):版本=0 帧由
+    -- packet-gw_2022.lua 就地解析;packet-gw_2026.lua 已加载(选用 GW_2026)时经
+    -- _G.HPLC_GW2026_HDC20 钩子把 1.0 保留、2.0 定义的条目/MMe 按 2.0 解析并挂 expert 警告。
+    -- 真实 Wireshark 各插件共享 _G;桩内各插件环境独立,按真实语义把钩子拷进 gw_2022 环境。
+    local _, e26, G26 = load_plugin("packet-gw_2026.lua")
+    local dis22, e22, G22 = load_plugin("packet-gw_2022.lua")
+    check("R19 插件加载", (e26 == nil) and (e22 == nil), true)
+    local hook = G26 and rawget(G26, "HPLC_GW2026_HDC20")
+    check("R19 gw_2026 导出钩子 API_VERSION=1", hook and hook.API_VERSION, 1)
+    local function warn_n(rec, zh, en)
+        local n = 0
+        for _, r in ipairs(rec) do
+            if r.name == "expert" and (tostring(r.value):find(zh, 1, true) or tostring(r.value):find(en, 1, true)) then
+                n = n + 1
+            end
+        end
+        return n
+    end
+    local W_ITEM = { "此条目为 HDC 2.0 协议定义", "Item Defined in HDC 2.0" }
+    local W_MME = { "此消息为 HDC 2.0 协议定义", "Message Defined in HDC 2.0" }
+
+    -- HDC 1.0 载波标准信标(51242 表38):TMI=2 → 136B;固定头 20B,条目数在载荷 byte20
+    local function beacon10(entries)
+        local f = {}
+        for i = 1, 16 + 136 do f[i] = 0 end
+        f[10] = 0x20                       -- byte9 bit4-7 TMI=2
+        local p = 16 + 20                  -- 0-based 条目数偏移
+        f[p + 1] = #entries
+        p = p + 1
+        for _, e in ipairs(entries) do
+            local lb = (e[1] >= 0xC0) and 2 or 1
+            local lr = 1 + lb + #e[2]
+            f[p + 1] = e[1]
+            f[p + 2] = lr % 256
+            if lb == 2 then f[p + 3] = math.floor(lr / 256) end
+            for i, b in ipairs(e[2]) do f[p + 1 + lb + i] = b end
+            p = p + 1 + lb + #e[2]
+        end
+        return f
+    end
+    local bcn = beacon10({
+        { 0x06, hex("78563412 f0debc9a") },   -- 万年历(2.0 表32)
+        { 0xC1, hex("02 236145") },           -- 代理角色(2.0 表34)
+        { 0x09, hex("aabb") },                -- 两版均保留
+        { 0x03, hex("0a03") },                -- 1.0 无线路由参数(1.0 已定义)
+    })
+    -- HDC 1.0 无线 SOF(表30):载荷 PB 大小码 3 → 136B;PB 头 c0 + MSDU 头 16B + MMe 头 4B + 体
+    local function sof10(mmtype, body)
+        local f = {}
+        for i = 1, 16 + 136 do f[i] = 0 end
+        f[1] = 0x01; f[5] = 0x05; f[6] = 0x10
+        f[10] = 0x30                       -- byte9 bit4-7 载荷 PB 大小码 3
+        f[17] = 0xC0
+        local m = 17                       -- MSDU 头 0-based 起点
+        local mlen = 4 + #body
+        f[m + 1] = 0x50                    -- 版本 0 / 源 TEI 低 4 位
+        f[m + 8] = 0x00                    -- MSDU 类型 0 = 管理消息
+        f[m + 9] = mlen % 256
+        f[m + 10] = math.floor(mlen / 256) % 8
+        f[m + 17] = mmtype % 256
+        f[m + 18] = math.floor(mmtype / 256)
+        for i, b in ipairs(body) do f[m + 20 + i] = b end
+        return f
+    end
+    local s14 = sof10(0x0014, hex("070000 0000000000 01 0900"))
+    local s30 = sof10(0x0030, hex("0102"))
+
+    -- 仅 GW_2022(未加载 gw_2026,无钩子):不回退
+    if dis22 then
+        local rec = run_dissector(dis22, bcn, 45)
+        check("R19 仅 GW_2022: 信标无回退警告", warn_n(rec, W_ITEM[1], W_ITEM[2]), 0)
+        check("R19 仅 GW_2022: 不出 2.0 万年历字段", #field_vals(rec, "gw_2026.beacon.cal_sec"), 0)
+        local rm = run_dissector(dis22, s14, 46)
+        check("R19 仅 GW_2022: 0x0014 无回退警告", warn_n(rm, W_MME[1], W_MME[2]), 0)
+    end
+    -- 选用 GW_2026(钩子可见)
+    if dis22 and hook then
+        rawset(G22, "HPLC_GW2026_HDC20", hook)
+        local rec = run_dissector(dis22, bcn, 45)
+        check("R19 信标: 0x06/0xC1 各一条回退警告(共 2)", warn_n(rec, W_ITEM[1], W_ITEM[2]), 2)
+        check("R19 信标: 0x06 万年历秒数=305419896", field_vals(rec, "gw_2026.beacon.cal_sec")[1], 305419896)
+        local tei = field_vals(rec, "gw_2026.beacon.proxy_tei")
+        check("R19 信标: 0xC1 代理 TEI[1]=291", tei[1], 291)
+        check("R19 信标: 0xC1 代理 TEI[2]=1110", tei[2], 1110)
+        check("R19 信标: 0x03(1.0 已定义)仍按 1.0 解析 无线发现列表周期=10", field_vals(rec, "gw_2022.beacon.rfp.dl_period")[1], 10)
+        local rm = run_dissector(dis22, s14, 46)
+        check("R19 MMe 0x0014: 一条回退警告", warn_n(rm, W_MME[1], W_MME[2]), 1)
+        check("R19 MMe 0x0014: 组代理 TEI=7", field_vals(rm, "gw_2026.mme.gc.proxy_tei")[1], 7)
+        check("R19 MMe 0x0014: 组员 TEI=9", field_vals(rm, "gw_2026.mme.gc.tei")[1], 9)
+        local r30 = run_dissector(dis22, s30, 46)
+        check("R19 MMe 0x0030(两版均保留): 无回退警告", warn_n(r30, W_MME[1], W_MME[2]), 0)
+        rawset(G22, "HPLC_GW2026_HDC20", nil)
     end
 end
 

@@ -173,6 +173,12 @@ p_protocol_gw_gw2026_app_fieldtrees_probe() {   # GW_2026 应用层字段树(7 �
     [ -x "$B" ] || B="$B.exe"
     run gw2026-app-fieldtrees 120 "$B" && has "RESULT: ALL PASS"
 }
+p_protocol_gw_gw2026_version_fallback_probe() {   # GW_2026 会话 HDC 1.0 帧:1.0 保留、2.0 定义的信标条目/MMe 按 2.0 解析 + 警告色(中英 golden)
+    local D="$UT/protocol-gw/gw2026-version-fallback-probe"
+    build protocol-gw/gw2026-version-fallback-probe && run gw2026-version-fallback 30 \
+        "$D/build/probe/gw2026_version_fallback_probe" "$D/golden.txt" "$D/golden_en.txt" \
+        && has "RESULT: ALL PASS" && lacks "FAIL"
+}
 p_protocol_gw_gw2026_app_payload_probe() {   # HDC2.0-4.3 §5.2-§5.12 按规约解析 + 非法字段标红/局部 hex + 645/698 转发帧校验(与 Lua 共用 golden)
     build protocol-gw/gw2026-app-payload-probe || return 1
     local D="$UT/protocol-gw/gw2026-app-payload-probe"
@@ -256,6 +262,12 @@ p_protocol_nw_nw_rf_harness_mg() {
 p_protocol_nw_nw2026_frame_test() {
     build protocol-nw/nw2026-frame-test && run nw2026-frame 30 "$UT/protocol-nw/nw2026-frame-test/build/probe/frame_test" \
         "$UT/topo/topo-route-verify/user_frame_container.bin" 0 && has "frame 1 accept=1 fch_ok=1" "msdu_present=1"
+}
+p_protocol_nw_nw2026_version_fallback_probe() {   # NW_2026 会话 BPLC(v1)帧:BPLC 保留、SPLC 定义的信标条目/MMe 按 SPLC 解析 + 警告色(中英 golden)
+    local D="$UT/protocol-nw/nw2026-version-fallback-probe"
+    build protocol-nw/nw2026-version-fallback-probe && run nw2026-version-fallback 30 \
+        "$D/build/probe/nw2026_version_fallback_probe" "$D/golden.txt" "$D/golden_en.txt" \
+        && has "RESULT: ALL PASS" && lacks "FAIL"
 }
 p_protocol_nw_nw2026_ul_probe() {
     build protocol-nw/nw2026-ul-probe && run nw2026-ul 30 "$UT/protocol-nw/nw2026-ul-probe/build/probe/nw2026_ul_probe" \
