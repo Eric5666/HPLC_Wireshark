@@ -1184,10 +1184,10 @@ static QString gw2022_app_spec_hex(const Gw2022AppSpecCtx& c, int off, int len) 
 static QString gw2022_app_spec_hexnum(quint64 v, int digits) {
     return QStringLiteral("0x%1").arg(v, digits, 16, QChar('0'));
 }
-/// 应用层地址序:应用层地址按小端传输,meter_addr_str 反序显示(电能表/电表地址、设备地址、
-/// 发生事件站点地址、电表 MAC、抄读表 MAC、分钟采集源/目的 MAC、聚合帧目的地址、搜表与注册
-/// 查询源/目的 MAC);台区户变关系识别的 MAC 地址规约明写大端传输,与同组正确隶属 CCO 地址
-/// 一并 mac_str 帧序显示;设备 ID 非地址,原样帧序。
+/// 应用层地址序:电表/设备类地址小端传输,meter_addr_str 反序显示(电能表/电表地址、设备地址、
+/// 发生事件站点地址、电表 MAC、抄读表 MAC、聚合帧目的地址);源/目的 MAC 地址大端传输
+/// (注册查询表6/表7、分钟采集),mac_str 帧序显示;台区户变关系识别的 MAC 地址规约明写大端
+/// 传输(HDC2.0-4.3 表28),与同组正确隶属 CCO 地址一并帧序;设备 ID 为站点 MAC 身份,大端帧序。
 /// 倒序 hex(645/698 地址:低字节在前,显示高字节在前)
 static QString gw2022_app_spec_rhex(const Gw2022AppSpecCtx& c, int off, int len) {
     QString s;
@@ -1565,8 +1565,8 @@ static bool gw2022_app_spec_reg_query(QVector<MsduFieldNode>& out, Gw2022AppSpec
     if (!up) {
         gw2022_app_spec_rsv(out, c, 2, 0, 16);
         gw2022_app_spec_add(out, c, trl::L_en("报文序号 [32b]"), QString::number(c.bits(4, 0, 32)), 4, 4);
-        gw2022_app_spec_add(out, c, trl::L_en("源MAC地址"), meter_addr_str(c.bits(8, 0, 48)), 8, 6);
-        gw2022_app_spec_add(out, c, trl::L_en("目的MAC地址"), meter_addr_str(c.bits(14, 0, 48)), 14, 6);
+        gw2022_app_spec_add(out, c, trl::L_en("源MAC地址"), mac_str(c.bits(8, 0, 48)), 8, 6);
+        gw2022_app_spec_add(out, c, trl::L_en("目的MAC地址"), mac_str(c.bits(14, 0, 48)), 14, 6);
         gw2022_app_spec_extra(out, c, 20);
         return true;
     }
@@ -1578,8 +1578,8 @@ static bool gw2022_app_spec_reg_query(QVector<MsduFieldNode>& out, Gw2022AppSpec
     gw2022_app_spec_add(out, c, trl::L_en("设备ID"), mac_str(c.bits(10, 0, 48)), 10, 6);
     gw2022_app_spec_add(out, c, trl::L_en("报文序号 [32b]"), QString::number(c.bits(16, 0, 32)), 16, 4);
     gw2022_app_spec_rsv(out, c, 20, 0, 32);
-    gw2022_app_spec_add(out, c, trl::L_en("源MAC地址"), meter_addr_str(c.bits(24, 0, 48)), 24, 6);
-    gw2022_app_spec_add(out, c, trl::L_en("目的MAC地址"), meter_addr_str(c.bits(30, 0, 48)), 30, 6);
+    gw2022_app_spec_add(out, c, trl::L_en("源MAC地址"), mac_str(c.bits(24, 0, 48)), 24, 6);
+    gw2022_app_spec_add(out, c, trl::L_en("目的MAC地址"), mac_str(c.bits(30, 0, 48)), 30, 6);
     // 图11:每只电能表 8B = 电能表地址 6B + 规约类型 1B(表22)+ 模块类型 4bit(表23)+ 保留 4bit
     if (!gw2022_app_spec_count(out, c, ic, cnt, 36, 8 * cnt, trl::L_en("电能表列表"))) return true;
     for (int i = 0; i < cnt; ++i) {
@@ -2482,7 +2482,7 @@ static bool gw2022_app_hdc20_parse(QVector<MsduFieldNode>& out, const QByteArray
             {
                 MsduFieldNode f;
                 f.name = trl::L_en("目的MAC地址");
-                f.value = meter_addr_str(get_bits(b, 6, 0, 48));
+                f.value = mac_str(get_bits(b, 6, 0, 48));
                 f.rel_start = app_base + 6; f.rel_len = 6;
                 cfg.children.append(f);
                 f.name = trl::L_en("任务号");
@@ -2565,7 +2565,7 @@ static bool gw2022_app_hdc20_parse(QVector<MsduFieldNode>& out, const QByteArray
                 f.rel_start = app_base + 2; f.rel_len = 4;
                 out.append(f);
                 f.name = trl::L_en("源MAC地址");
-                f.value = meter_addr_str(get_bits(b, 6, 0, 48));
+                f.value = mac_str(get_bits(b, 6, 0, 48));
                 f.rel_start = app_base + 6; f.rel_len = 6;
                 out.append(f);
                 f.name = trl::L_en("任务号");
@@ -2643,7 +2643,7 @@ static bool gw2022_app_hdc20_parse(QVector<MsduFieldNode>& out, const QByteArray
             f.rel_start = app_base + 6; f.rel_len = 1;
             out.append(f);
             f.name = trl::L_en("目的MAC地址");
-            f.value = meter_addr_str(get_bits(b, 7, 0, 48));
+            f.value = mac_str(get_bits(b, 7, 0, 48));
             f.rel_start = app_base + 7; f.rel_len = 6;
             out.append(f);
             f.name = trl::L_en("任务号");
@@ -2690,7 +2690,7 @@ static bool gw2022_app_hdc20_parse(QVector<MsduFieldNode>& out, const QByteArray
             f.rel_start = app_base + 6; f.rel_len = 1;
             out.append(f);
             f.name = trl::L_en("源MAC地址");
-            f.value = meter_addr_str(get_bits(b, 7, 0, 48));
+            f.value = mac_str(get_bits(b, 7, 0, 48));
             f.rel_start = app_base + 7; f.rel_len = 6;
             out.append(f);
             f.name = trl::L_en("任务号");

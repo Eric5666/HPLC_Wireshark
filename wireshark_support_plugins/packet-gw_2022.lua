@@ -1217,8 +1217,8 @@ function gw2022_app_spec.mac(c, off)
     return string.format("%02x:%02x:%02x:%02x:%02x:%02x", gw2022_app_spec.u8(c, off), gw2022_app_spec.u8(c, off + 1),
         gw2022_app_spec.u8(c, off + 2), gw2022_app_spec.u8(c, off + 3), gw2022_app_spec.u8(c, off + 4), gw2022_app_spec.u8(c, off + 5))
 end
--- 应用层地址字段:应用层小端传输,帧内低字节在前,显示高字节在前(与 C++ meter_addr_str 同口径);
--- 台区户变关系识别 MAC(规约明写大端传输)与正确隶属 CCO 地址仍 gw2022_app_spec.mac 帧序显示;设备 ID 非地址
+-- 应用层地址字段:电表/设备类地址小端传输,帧内低字节在前,显示高字节在前(与 C++ meter_addr_str 同口径);
+-- 源/目的 MAC 地址大端传输,台区户变关系识别 MAC(规约明写大端)与正确隶属 CCO 地址、设备 ID(站点 MAC 身份)仍 gw2022_app_spec.mac 帧序显示
 function gw2022_app_spec.meter_addr(c, off)
     return string.format("%02x:%02x:%02x:%02x:%02x:%02x", gw2022_app_spec.u8(c, off + 5), gw2022_app_spec.u8(c, off + 4),
         gw2022_app_spec.u8(c, off + 3), gw2022_app_spec.u8(c, off + 2), gw2022_app_spec.u8(c, off + 1), gw2022_app_spec.u8(c, off))
@@ -1609,8 +1609,8 @@ function gw2022_app_spec.reg_query(out, c)
     if not up then
         A.rsv(out, c, 2, 0, 16)
         A.add(out, c, TA("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 4, 0, 32)), 4, 4)
-        A.add(out, c, TA("源MAC地址", "Source MAC Address"), A.meter_addr(c, 8), 8, 6)
-        A.add(out, c, TA("目的MAC地址", "Destination MAC Address"), A.meter_addr(c, 14), 14, 6)
+        A.add(out, c, TA("源MAC地址", "Source MAC Address"), A.mac(c, 8), 8, 6)
+        A.add(out, c, TA("目的MAC地址", "Destination MAC Address"), A.mac(c, 14), 14, 6)
         A.extra(out, c, 20)
         return true
     end
@@ -1622,8 +1622,8 @@ function gw2022_app_spec.reg_query(out, c)
     A.add(out, c, TA("设备ID", "Device ID"), A.mac(c, 10), 10, 6)
     A.add(out, c, TA("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 16, 0, 32)), 16, 4)
     A.rsv(out, c, 20, 0, 32)
-    A.add(out, c, TA("源MAC地址", "Source MAC Address"), A.meter_addr(c, 24), 24, 6)
-    A.add(out, c, TA("目的MAC地址", "Destination MAC Address"), A.meter_addr(c, 30), 30, 6)
+    A.add(out, c, TA("源MAC地址", "Source MAC Address"), A.mac(c, 24), 24, 6)
+    A.add(out, c, TA("目的MAC地址", "Destination MAC Address"), A.mac(c, 30), 30, 6)
     if not A.count(out, c, ic, cnt, 36, 8 * cnt, TA("电能表列表", "Meter List")) then return true end
     for i = 0, cnt - 1 do
         local off = 36 + 8 * i
@@ -2376,7 +2376,7 @@ function gw2022_app_spec.hdc20_00e2(out, c)
         if c.n < 16 then A.hdc20_trunc(out, 16, c.n); return true end
         A.hdc20_f(out, TA("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 2, 0, 32)), 2, 4)
         local cfg = A.hdc20_g(out, TA("任务配置信息", "Task Config Info")).kids
-        A.hdc20_f(cfg, TA("目的MAC地址", "Destination MAC Address"), A.meter_addr(c, 6), 6, 6)
+        A.hdc20_f(cfg, TA("目的MAC地址", "Destination MAC Address"), A.mac(c, 6), 6, 6)
         A.hdc20_f(cfg, task_n, A.hdc20_task(A.u8(c, 12)), 12, 1)
         b13 = A.u8(c, 13)
         A.hdc20_f(cfg, TA("启动/删除标志 [1b]", "Start/Delete Flag [1b]"),
@@ -2407,7 +2407,7 @@ function gw2022_app_spec.hdc20_00e2(out, c)
     else
         if c.n < 15 then A.hdc20_trunc(out, 15, c.n); return true end
         A.hdc20_f(out, TA("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 2, 0, 32)), 2, 4)
-        A.hdc20_f(out, TA("源MAC地址", "Source MAC Address"), A.meter_addr(c, 6), 6, 6)
+        A.hdc20_f(out, TA("源MAC地址", "Source MAC Address"), A.mac(c, 6), 6, 6)
         A.hdc20_f(out, task_n, A.hdc20_task(A.u8(c, 12)), 12, 1)
         b13 = A.u8(c, 13)
         A.hdc20_f(out, TA("启动/删除标志 [1b]", "Start/Delete Flag [1b]"),
@@ -2440,13 +2440,13 @@ function gw2022_app_spec.hdc20_00e3(out, c)
     A.hdc20_f(out, TA("电表类型 [2b]", "Meter Type [2b]"), A.hdc20_kv(mt, ms), 6, 1)
     if down then
         A.hdc20_f(out, A.hdc20_rsvf(3), A.num(math.floor(b6 / 32) % 8), 6, 1)
-        A.hdc20_f(out, TA("目的MAC地址", "Destination MAC Address"), A.meter_addr(c, 7), 7, 6)
+        A.hdc20_f(out, TA("目的MAC地址", "Destination MAC Address"), A.mac(c, 7), 7, 6)
     else
         local r = math.floor(b6 / 32) % 8
         local rs = ({ [0] = T("响应成功", "Response OK"), [1] = T("任务不存在", "Task Not Found"),
             [2] = T("无冻结数据", "No Freeze Data"), [3] = T("其他原因", "Other Reason") })[r] or A.hdc20_rsv()
         A.hdc20_f(out, TA("响应结果 [3b]", "Response Result [3b]"), A.hdc20_kv(r, rs), 6, 1)
-        A.hdc20_f(out, TA("源MAC地址", "Source MAC Address"), A.meter_addr(c, 7), 7, 6)
+        A.hdc20_f(out, TA("源MAC地址", "Source MAC Address"), A.mac(c, 7), 7, 6)
     end
     A.hdc20_f(out, TA("任务号", "Task Number"), A.num(A.u8(c, 13)), 13, 1)
     A.hdc20_f(out, TA("冻结时刻 [BCD]", "Freeze Time [BCD]"), A.hdc20_bcd_time(c, 14), 14, 6)

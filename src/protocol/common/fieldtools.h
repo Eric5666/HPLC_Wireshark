@@ -61,10 +61,11 @@ inline QString hex4(quint64 v)  { return QString("0x%1").arg(v, 4, 16, QChar('0'
 /// 48-bit MAC:帧内原始字节序显示(低字节在前);唯一实现见 common/mac_format.h
 inline QString mac_str(quint64 v) { return format_mac_u64(v); }
 
-/// 应用层地址字段:应用层按小端(低字节在前)传输,如 01 00 00 00 00 00 为地址 1,
+/// 应用层电表/设备类地址字段:小端(低字节在前)传输,如 01 00 00 00 00 00 为地址 1,
 /// 显示高字节在前(00:00:00:00:00:01),与 DL/T 645 地址域同口径。
 /// 链路层 MAC(MAC 帧头、管理消息)按网络字节序(大端)传输,走 mac_str 帧序显示;
-/// 应用层中规约明写大端传输的(HDC2.0-4.3 台区户变关系识别 MAC 地址,见表28)同样走 mac_str。
+/// 应用层源/目的 MAC 地址大端传输,台区户变关系识别 MAC 地址规约明写大端(HDC2.0-4.3 表28),
+/// 设备 ID 为站点 MAC 身份,均走 mac_str 帧序显示。
 inline QString meter_addr_str(quint64 v) {
     QString s;
     for (int i = 5; i >= 0; --i) {
