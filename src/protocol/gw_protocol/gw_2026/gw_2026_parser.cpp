@@ -208,6 +208,18 @@ bool GW_2026_Parser::parse_mpdu_base(const QByteArray& body, MpduInfo& info, QSt
     return true;
 }
 
+// 版本回退:HDC 1.0(版本=0)委托帧上,1.0 保留、HDC 2.0 4-2 定义的信标条目(表23)/
+// 管理消息(表40)按 2.0 解析并标警告色(severity 2)。协议身份/字段树仍为 GW_2022,
+// 仅替换命中的条目分组或 MMe 子树(见 GW_2026_BeaconParser/GW_2026_MsduParser::apply_hdc1_fallback)。
+void GW_2026_Parser::apply_hdc1_fallback(Result& r) {
+    const auto ft = static_cast<GW_2026_FrameType>(r.mpdu.frame_type);
+    if (ft == GW_2026_FrameType::BEACON) {
+        GW_2026_BeaconParser::apply_hdc1_fallback(r.beacon, r.payload_for_log);
+    } else if (ft == GW_2026_FrameType::SOF && !r.msdu_body.isEmpty()) {
+        GW_2026_MsduParser::apply_hdc1_fallback(r.msdu, r.msdu_body);
+    }
+}
+
 // 主入口:帧分发
 GW_2026_Parser::Result GW_2026_Parser::parse(const BplcFrame& in, MsduState& msdu, const Filter& f) {
     Result r = parse_inner(in, msdu, f);
@@ -255,7 +267,11 @@ GW_2026_Parser::Result GW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
                     // (不做显示时间判定,外层 parse() 统一用本解析器锚点做)
                     const qint64 us_del = pt.nsecsElapsed() / 1000 - us_env;
                     stats_account(us_env, us_del, 0);
-                    return m_legacy.parse_inner(in, msdu, f);
+                    Result lr = m_legacy.parse_inner(in, msdu, f);
+                    // 版本回退(用户需求 2026-12-21,只在 GW_2026 会话;GW_2022 会话不走此处):
+                    // 1.0 保留、2.0 定义的信标条目/MMe 改按 HDC 2.0 解析并标警告色,其余不变
+                    if (lr.accept) apply_hdc1_fallback(lr);
+                    return lr;
                 }
                 case GW_2026_Version::HDC_2_0:
                     break;  // 新协议,继续走 GW_2026 解析

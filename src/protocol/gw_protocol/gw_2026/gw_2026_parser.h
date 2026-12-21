@@ -31,6 +31,8 @@ private:
     Result parse_inner(const BplcFrame& in, MsduState& msdu, const Filter& f);
     bool decode_envelope(const BplcFrame& in, Result& r);
     bool parse_mpdu_base(const QByteArray& body, MpduInfo& info, QString& err);
+    /// @brief 版本回退:HDC 1.0 委托帧中 1.0 保留、2.0 定义的信标条目/MMe 按 HDC 2.0 解析并标警告色
+    static void apply_hdc1_fallback(Result& r);
 
     DisplayTimeAnchor m_time_anchor;  ///< 显示时间锚点(上一个好帧,含委托的 GW_2022 帧)
     DisplayContext m_display_ctx;     ///< 分发器给的行序号 + 本地时间
