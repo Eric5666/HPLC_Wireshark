@@ -61,4 +61,17 @@ inline QString hex4(quint64 v)  { return QString("0x%1").arg(v, 4, 16, QChar('0'
 /// 48-bit MAC:帧内原始字节序显示(低字节在前);唯一实现见 common/mac_format.h
 inline QString mac_str(quint64 v) { return format_mac_u64(v); }
 
+/// 应用层电表地址语义字段:帧内低字节在前(如 01 00 00 00 00 00 为表地址 1),
+/// 显示高字节在前(00:00:00:00:00:01),与 DL/T 645 地址域同口径。
+/// 站点/CCO/模块 MAC 语义字段不走此函数,仍 mac_str 帧序显示
+/// (台区户变关系识别 MAC 地址规约明写大端传输,见 HDC2.0-4.3 表28)。
+inline QString meter_addr_str(quint64 v) {
+    QString s;
+    for (int i = 5; i >= 0; --i) {
+        s += QStringLiteral("%1").arg((v >> (8 * i)) & 0xFF, 2, 16, QChar('0'));
+        if (i > 0) s += QLatin1Char(':');
+    }
+    return s;
+}
+
 #endif  // BPLC_FIELDTOOLS_H

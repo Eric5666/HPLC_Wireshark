@@ -1184,6 +1184,10 @@ static QString gw2022_app_spec_hex(const Gw2022AppSpecCtx& c, int off, int len) 
 static QString gw2022_app_spec_hexnum(quint64 v, int digits) {
     return QStringLiteral("0x%1").arg(v, digits, 16, QChar('0'));
 }
+/// 应用层地址序:电表地址语义字段(电能表/电表地址、设备地址、聚合目的地址、电表 MAC、
+/// 抄读表 MAC)帧内低字节在前,meter_addr_str 反序显示;站点/CCO/模块 MAC 语义字段
+/// (源/目的 MAC、发生事件站点地址、设备 ID、台区 MAC 地址、正确隶属 CCO 地址)
+/// mac_str 帧序显示不反序(台区 MAC 规约明写大端传输)。
 /// 倒序 hex(645/698 地址:低字节在前,显示高字节在前)
 static QString gw2022_app_spec_rhex(const Gw2022AppSpecCtx& c, int off, int len) {
     QString s;
@@ -1446,7 +1450,7 @@ static bool gw2022_app_spec_event(QVector<MsduFieldNode>& out, Gw2022AppSpecCtx&
     if (!func_ok) gw2022_app_spec_err(out, ifn, gw2022_app_spec_req(dir ? QStringLiteral("1-3") : QStringLiteral("1-4")));
     const int il = gw2022_app_spec_add(out, c, trl::L_en("转发数据长度 [12b]"), QString::number(dlen), 2, 2);
     gw2022_app_spec_add(out, c, trl::L_en("报文序号 [16b]"), QString::number(c.bits(4, 0, 16)), 4, 2);
-    gw2022_app_spec_add(out, c, trl::L_en("电能表地址"), mac_str(c.bits(6, 0, 48)), 6, 6);
+    gw2022_app_spec_add(out, c, trl::L_en("电能表地址"), meter_addr_str(c.bits(6, 0, 48)), 6, 6);
     if (h == 0) { gw2022_app_spec_tail(out, c, gw2022_app_spec_unparsed(), 12); return true; }
     const int avail = c.n - 12;
     if (dlen != avail)
@@ -1507,7 +1511,7 @@ static bool gw2022_app_spec_event(QVector<MsduFieldNode>& out, Gw2022AppSpecCtx&
                         const int off = 15 + 7 * i;
                         const int m = gw2022_app_spec_grp(g, trl::L_en("电表[%1]").arg(i + 1) + QStringLiteral(" [7B]"));
                         QVector<MsduFieldNode> mk;
-                        gw2022_app_spec_add(mk, c, trl::L_en("电表地址"), mac_str(c.bits(off, 0, 48)), off, 6, lim);
+                        gw2022_app_spec_add(mk, c, trl::L_en("电表地址"), meter_addr_str(c.bits(off, 0, 48)), off, 6, lim);
                         gw2022_app_spec_add(mk, c, trl::L_en("带电状态"),
                                      gw2022_app_spec_enum(c.u8(off + 6), {{0, trl::L("停电")}, {1, trl::L("未停电")}}), off + 6, 1, lim);
                         g[m].children = mk;
@@ -1570,7 +1574,7 @@ static bool gw2022_app_spec_reg_query(QVector<MsduFieldNode>& out, Gw2022AppSpec
     const int ic = gw2022_app_spec_add(out, c, trl::L_en("电能表数量"), QString::number(cnt), 2, 1);
     gw2022_app_spec_add(out, c, trl::L_en("产品类型"),
                  gw2022_app_spec_enum(c.u8(3), {{0, trl::L("电能表")}, {1, trl::L("I型采集器")}, {2, trl::L("II型采集器")}}), 3, 1);
-    gw2022_app_spec_add(out, c, trl::L_en("设备地址"), mac_str(c.bits(4, 0, 48)), 4, 6);
+    gw2022_app_spec_add(out, c, trl::L_en("设备地址"), meter_addr_str(c.bits(4, 0, 48)), 4, 6);
     gw2022_app_spec_add(out, c, trl::L_en("设备ID"), mac_str(c.bits(10, 0, 48)), 10, 6);
     gw2022_app_spec_add(out, c, trl::L_en("报文序号 [32b]"), QString::number(c.bits(16, 0, 32)), 16, 4);
     gw2022_app_spec_rsv(out, c, 20, 0, 32);
@@ -1582,7 +1586,7 @@ static bool gw2022_app_spec_reg_query(QVector<MsduFieldNode>& out, Gw2022AppSpec
         const int off = 36 + 8 * i;
         const int m = gw2022_app_spec_grp(out, trl::L_en("电能表[%1]").arg(i + 1));
         QVector<MsduFieldNode> mk;
-        gw2022_app_spec_add(mk, c, trl::L_en("电能表地址"), mac_str(c.bits(off, 0, 48)), off, 6);
+        gw2022_app_spec_add(mk, c, trl::L_en("电能表地址"), meter_addr_str(c.bits(off, 0, 48)), off, 6);
         gw2022_app_spec_add(mk, c, trl::L_en("规约类型"), gw2022_app_spec_proto(c.u8(off + 6)), off + 6, 1);
         gw2022_app_spec_add(mk, c, trl::L_en("模块类型 [4b]"),
                      gw2022_app_spec_enum((int)c.bits(off + 7, 0, 4), {{0, trl::L("电能表通信模块")},
@@ -2749,7 +2753,7 @@ static bool gw2022_app_hdc20_parse(QVector<MsduFieldNode>& out, const QByteArray
             const int L = (int)((quint16)((quint8)b[off + 6] | ((quint16)(quint8)b[off + 7] << 8)));
             MsduFieldNode f2;
             f2.name = trl::L_en("目的地址");
-            f2.value = mac_str(get_bits(b, off, 0, 48));
+            f2.value = meter_addr_str(get_bits(b, off, 0, 48));
             f2.rel_start = app_base + off; f2.rel_len = 6;
             ag.children.append(f2);
             f2.name = trl::L_en("长度L [16b]");
@@ -2814,7 +2818,7 @@ static bool gw2022_app_hdc20_parse(QVector<MsduFieldNode>& out, const QByteArray
             f.rel_start = app_base + 2; f.rel_len = 4;
             out.append(f);
             f.name = trl::L_en("电表MAC地址");
-            f.value = mac_str(get_bits(b, 6, 0, 48));
+            f.value = meter_addr_str(get_bits(b, 6, 0, 48));
             f.rel_start = app_base + 6; f.rel_len = 6;
             out.append(f);
             f.name = trl::L_en("任务号");
@@ -2917,7 +2921,7 @@ static bool gw2022_app_hdc20_parse(QVector<MsduFieldNode>& out, const QByteArray
                 auto& mg = group(out, trl::L_en("抄读表[%1]").arg(i + 1));
                 MsduFieldNode f2;
                 f2.name = trl::L_en("MAC地址");
-                f2.value = mac_str(get_bits(b, off, 0, 48));
+                f2.value = meter_addr_str(get_bits(b, off, 0, 48));
                 f2.rel_start = app_base + off; f2.rel_len = 6;
                 mg.children.append(f2);
                 const int tcnt = (quint8)b[off + 6];
@@ -2962,7 +2966,7 @@ static bool gw2022_app_hdc20_parse(QVector<MsduFieldNode>& out, const QByteArray
             f.rel_start = app_base + 2; f.rel_len = 4;
             out.append(f);
             f.name = trl::L_en("电表MAC地址");
-            f.value = mac_str(get_bits(b, 6, 0, 48));
+            f.value = meter_addr_str(get_bits(b, 6, 0, 48));
             f.rel_start = app_base + 6; f.rel_len = 6;
             out.append(f);
             f.name = trl::L_en("任务号");
@@ -3065,7 +3069,7 @@ static bool gw2022_app_hdc20_parse(QVector<MsduFieldNode>& out, const QByteArray
                     f2.rel_start = app_base + off; f2.rel_len = 1;
                     mg.children.append(f2);
                     f2.name = trl::L_en("电表MAC地址");
-                    f2.value = mac_str(get_bits(b, off + 1, 0, 48));
+                    f2.value = meter_addr_str(get_bits(b, off + 1, 0, 48));
                     f2.rel_start = app_base + off + 1; f2.rel_len = 6;
                     mg.children.append(f2);
                     const int tcnt = (quint8)b[off + 7];
@@ -3230,7 +3234,7 @@ static bool gw2022_app_hdc20_parse(QVector<MsduFieldNode>& out, const QByteArray
                 auto& mg = group(out, trl::L_en("抄读表[%1]").arg(i + 1));
                 MsduFieldNode f2;
                 f2.name = trl::L_en("MAC地址");
-                f2.value = mac_str(get_bits(b, off, 0, 48));
+                f2.value = meter_addr_str(get_bits(b, off, 0, 48));
                 f2.rel_start = app_base + off; f2.rel_len = 6;
                 mg.children.append(f2);
                 const int icnt = (quint8)b[off + 6];
@@ -3326,7 +3330,7 @@ static bool gw2022_app_hdc20_parse(QVector<MsduFieldNode>& out, const QByteArray
                     f2.rel_start = app_base + off; f2.rel_len = 1;
                     mg.children.append(f2);
                     f2.name = trl::L_en("电表MAC地址");
-                    f2.value = mac_str(get_bits(b, off + 1, 0, 48));
+                    f2.value = meter_addr_str(get_bits(b, off + 1, 0, 48));
                     f2.rel_start = app_base + off + 1; f2.rel_len = 6;
                     mg.children.append(f2);
                     const int icnt = (quint8)b[off + 7];

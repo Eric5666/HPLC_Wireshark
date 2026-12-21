@@ -1533,6 +1533,12 @@ function app_spec.mac(c, off)
     return string.format("%02x:%02x:%02x:%02x:%02x:%02x", app_spec.u8(c, off), app_spec.u8(c, off + 1),
         app_spec.u8(c, off + 2), app_spec.u8(c, off + 3), app_spec.u8(c, off + 4), app_spec.u8(c, off + 5))
 end
+-- 应用层电表地址语义字段:帧内低字节在前,显示高字节在前(与 C++ meter_addr_str 同口径);
+-- 站点/CCO/模块 MAC 语义字段仍 app_spec.mac 帧序显示(台区 MAC 规约明写大端传输)
+function app_spec.meter_addr(c, off)
+    return string.format("%02x:%02x:%02x:%02x:%02x:%02x", app_spec.u8(c, off + 5), app_spec.u8(c, off + 4),
+        app_spec.u8(c, off + 3), app_spec.u8(c, off + 2), app_spec.u8(c, off + 1), app_spec.u8(c, off))
+end
 -- 保留字段 RSV<序号> [Nb]
 function app_spec.rsv(list, c, byte, bit, len)
     local nb = math.floor((bit + len + 7) / 8)
@@ -1799,7 +1805,7 @@ function app_spec.event(out, c)
     if not func_ok then A.err(out, ifn, A.req((dir == 1) and "1-3" or "1-4")) end
     local il = A.add(out, c, TA("转发数据长度 [12b]", "Forward Data Length [12b]"), A.num(dlen), 2, 2)
     A.add(out, c, TA("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 4, 0, 16)), 4, 2)
-    A.add(out, c, TA("电能表地址", "Meter MAC Address"), A.mac(c, 6), 6, 6)
+    A.add(out, c, TA("电能表地址", "Meter MAC Address"), A.meter_addr(c, 6), 6, 6)
     if h == 0 then A.tail(out, c, A.unparsed(), 12); return true end
     local avail = c.n - 12
     if dlen ~= avail then A.err(out, il, A.dlen_why(dlen, avail)) end
@@ -1857,7 +1863,7 @@ function app_spec.event(out, c)
                         local off = 15 + 7 * i
                         local m = A.grp(g, string.format(TA("电表[%d]", "Meter[%d]"), i + 1) .. " [7B]")
                         local mk = {}
-                        A.add(mk, c, TA("电表地址", "Meter Address"), A.mac(c, off), off, 6, lim)
+                        A.add(mk, c, TA("电表地址", "Meter Address"), A.meter_addr(c, off), off, 6, lim)
                         A.add(mk, c, TA("带电状态", "Power State"),
                             A.enum(A.u8(c, off + 6), { [0] = T("停电", "Power Off"), [1] = T("未停电", "Powered") }), off + 6, 1, lim)
                         g[m].kids = mk
@@ -1920,7 +1926,7 @@ function app_spec.reg_query(out, c)
     local ic = A.add(out, c, TA("电能表数量", "Meter Count"), A.num(cnt), 2, 1)
     A.add(out, c, TA("产品类型", "Product Type"), A.enum(A.u8(c, 3), { [0] = T("电能表", "Electricity Meter"),
         [1] = T("I型采集器", "Type I Data Collector"), [2] = T("II型采集器", "Type II Data Collector") }), 3, 1)
-    A.add(out, c, TA("设备地址", "Device Address"), A.mac(c, 4), 4, 6)
+    A.add(out, c, TA("设备地址", "Device Address"), A.meter_addr(c, 4), 4, 6)
     A.add(out, c, TA("设备ID", "Device ID"), A.mac(c, 10), 10, 6)
     A.add(out, c, TA("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 16, 0, 32)), 16, 4)
     A.rsv(out, c, 20, 0, 32)
@@ -1931,7 +1937,7 @@ function app_spec.reg_query(out, c)
         local off = 36 + 8 * i
         local m = A.grp(out, string.format(TA("电能表[%d]", "Meter[%d]"), i + 1))
         local mk = {}
-        A.add(mk, c, TA("电能表地址", "Meter MAC Address"), A.mac(c, off), off, 6)
+        A.add(mk, c, TA("电能表地址", "Meter MAC Address"), A.meter_addr(c, off), off, 6)
         -- 规约类型按表3 取值名称显示(与 C++ 同口径);模块类型 HDC2.0 无取值表,保持原值
         A.add(mk, c, TA("规约类型", "Protocol Type"), A.proto(A.u8(c, off + 6)), off + 6, 1)
         A.add(mk, c, TA("模块类型 [4b]", "Module Type [4b]"), A.num(A.bits(c, off + 7, 0, 4)), off + 7, 1)
@@ -2650,7 +2656,7 @@ function app_spec.ia_meter_b0(mg, c, off)
     local dt = math.floor(b0 / 16) % 2
     A.ia_f(mg, TA("设备类型 [1b]", "Device Type [1b]"), A.ia_kv(dt, dt == 1 and T("模块", "Module") or T("电表", "Meter")), off, 1)
     A.ia_f(mg, A.ia_rsvf(3), A.num(math.floor(b0 / 32) % 8), off, 1)
-    A.ia_f(mg, TA("电表MAC地址", "Meter MAC Address"), A.mac(c, off + 1), off + 1, 6)
+    A.ia_f(mg, TA("电表MAC地址", "Meter MAC Address"), A.meter_addr(c, off + 1), off + 1, 6)
 end
 function app_spec.ia_compressed(out, c, comp)
     local A = app_spec
@@ -2801,7 +2807,7 @@ function app_spec.ia_00e5(out, c)
     while i < n and off + 8 <= c.n do
         local ag = A.ia_g(out, string.format(TA("聚合帧[%d]", "Aggregate Frame [%d]"), i + 1)).kids
         local L = A.u8(c, off + 6) + A.u8(c, off + 7) * 256
-        A.ia_f(ag, TA("目的地址", "Destination Address"), A.mac(c, off), off, 6)
+        A.ia_f(ag, TA("目的地址", "Destination Address"), A.meter_addr(c, off), off, 6)
         A.ia_f(ag, TA("长度L [16b]", "Length L [16b]"), A.num(L), off + 6, 2)
         if off + 8 + L <= c.n then
             A.ia_fv(ag, TA("DATA", "DATA"), A.hex(c, off + 8, L), off + 8, L)
@@ -2828,7 +2834,7 @@ function app_spec.ia_00e7(out, c)
         if c.n < 16 then A.ia_trunc(out, 16, c.n); return true end
         A.ia_f(out, A.ia_rsvf(4), A.num(A.bits(c, 1, 4, 4)), 1, 1)
         A.ia_f(out, TA("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 2, 0, 32)), 2, 4)
-        A.ia_f(out, TA("电表MAC地址", "Meter MAC Address"), A.mac(c, 6), 6, 6)
+        A.ia_f(out, TA("电表MAC地址", "Meter MAC Address"), A.meter_addr(c, 6), 6, 6)
         A.ia_f(out, TA("任务号", "Task Number"), A.ia_task(A.u8(c, 12)), 12, 1)
         local b13 = A.u8(c, 13)
         A.ia_f(out, TA("添加/删除标志 [1b]", "Add/Delete Flag [1b]"),
@@ -2866,7 +2872,7 @@ function app_spec.ia_00e7(out, c)
         local off, i, inner = 11, 0, false
         while i < n and off + 7 <= c.n do
             local mg = A.ia_g(out, string.format(TA("抄读表[%d]", "Read Meter [%d]"), i + 1)).kids
-            A.ia_f(mg, TA("MAC地址", "MAC Address"), A.mac(c, off), off, 6)
+            A.ia_f(mg, TA("MAC地址", "MAC Address"), A.meter_addr(c, off), off, 6)
             local tc = A.u8(c, off + 6)
             A.ia_f(mg, TA("任务个数", "Task Count"), A.num(tc), off + 6, 1)
             off = off + 7
@@ -2887,7 +2893,7 @@ function app_spec.ia_00e7(out, c)
         if c.n < 15 then A.ia_trunc(out, 15, c.n); return true end
         A.ia_f(out, A.ia_rsvf(4), A.num(A.bits(c, 1, 4, 4)), 1, 1)
         A.ia_f(out, TA("报文序号 [32b]", "Message Sequence [32b]"), A.num(A.bits(c, 2, 0, 32)), 2, 4)
-        A.ia_f(out, TA("电表MAC地址", "Meter MAC Address"), A.mac(c, 6), 6, 6)
+        A.ia_f(out, TA("电表MAC地址", "Meter MAC Address"), A.meter_addr(c, 6), 6, 6)
         A.ia_f(out, TA("任务号", "Task Number"), A.ia_task(A.u8(c, 12)), 12, 1)
         local b13 = A.u8(c, 13)
         A.ia_f(out, TA("添加/删除标志 [1b]", "Add/Delete Flag [1b]"),
@@ -2989,7 +2995,7 @@ function app_spec.ia_00e8(out, c)
         local off, i, inner = 11, 0, false
         while i < n and off + 7 <= c.n do
             local mg = A.ia_g(out, string.format(TA("抄读表[%d]", "Read Meter [%d]"), i + 1)).kids
-            A.ia_f(mg, TA("MAC地址", "MAC Address"), A.mac(c, off), off, 6)
+            A.ia_f(mg, TA("MAC地址", "MAC Address"), A.meter_addr(c, off), off, 6)
             local ic = A.u8(c, off + 6)
             A.ia_f(mg, TA("数据项个数", "Data Item Count"), A.num(ic), off + 6, 1)
             off = off + 7

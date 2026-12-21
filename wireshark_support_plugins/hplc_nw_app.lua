@@ -36,6 +36,13 @@ function M.new(ctx)
     local f, T, MF = ctx.f, ctx.T, ctx.MF
     local function TA(zh, en) return en end  -- 字段树节点名恒英文,中文留作注释
     local mac_to_str = ctx.mac_to_str
+    -- 应用层电表地址语义字段:帧内低字节在前,显示高字节在前(与 C++ meter_addr_str 同口径);
+    -- 主节点/STA MAC 语义字段仍 mac_to_str 帧序显示
+    local function meter_addr_to_str(tvb, off)
+        return string.format("%02x:%02x:%02x:%02x:%02x:%02x",
+            tvb(off + 5, 1):uint(), tvb(off + 4, 1):uint(), tvb(off + 3, 1):uint(),
+            tvb(off + 2, 1):uint(), tvb(off + 1, 1):uint(), tvb(off, 1):uint())
+    end
     -- 字节型字段跨物理块时按块分段添加(值与高亮都不含块间 PB 头/CRC);缺省退化为普通添加
     local add_span = ctx.add_span or function(tree, field, tvb, off, len) return tree:add(field, tvb(off, len)) end
     local span_segs = ctx.span_segs or function(_, off, len) return { { off, len } } end
@@ -295,8 +302,13 @@ function M.new(ctx)
             du:add(f.app_reader_seq, tvb(r + 6, 1), string.format("%d", u8t(tvb, r + 6)))
             add_rsv(du, tvb, r + 7, 3, hex_txt(tvb, r + 7, 3))
         else
-            du:add(f.app_fwd_src, tvb(r, 6), mac_to_str(tvb, r))
-            du:add(f.app_fwd_dst, tvb(r + 6, 6), mac_to_str(tvb, r + 6))
+            -- 地址序(SPLC 第5部分):透传至设备/至模块/并发抄读为「主节点+实际电表」配对
+            -- (下行目的=电表、上行源=电表),电表侧反序;站点间通信(bid 0x03,表25/26)
+            -- 源/目的均为 STA MAC 地址,两侧帧序不反序
+            local src_fmt = (bid ~= 0x03 and dir ~= 0) and meter_addr_to_str or mac_to_str
+            local dst_fmt = (bid ~= 0x03 and dir == 0) and meter_addr_to_str or mac_to_str
+            du:add(f.app_fwd_src, tvb(r, 6), src_fmt(tvb, r))
+            du:add(f.app_fwd_dst, tvb(r + 6, 6), dst_fmt(tvb, r + 6))
             if ptype == 1 and bid == 0x02 then
                 -- 配置字(SPLC 第5部分 表22)/应答状态(SPLC 第5部分 表24):保留原始字节父节点,并将有定义字段与低 4 位保留位独立展开。
                 local b12 = u8t(tvb, r + 12)
@@ -603,7 +615,7 @@ function M.new(ctx)
             local p = off + 3 + 7 * i
             local m = add_val_span(g, f.app_pe_meter, tvb, p, 7, string.format("[%d]", i))
             m:set_text(string.format("%s[%d] [7B]", TA("电表", "Meter"), i))   -- C++「Meter[i] [7B]」同口径
-            m:add(f.app_pe_addr, tvb(p, 6), mac_to_str(tvb, p))
+            m:add(f.app_pe_addr, tvb(p, 6), meter_addr_to_str(tvb, p))  -- 电表地址低字节在前,反序显示
             m:add(f.app_pe_state, tvb(p + 6, 1), u8t(tvb, p + 6))
         end
     end
