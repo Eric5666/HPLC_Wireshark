@@ -1,13 +1,16 @@
 // nw2026-version-fallback-probe
 // NW_2026 会话的 BPLC 版本回退(用户需求 2026-12-21):
-//   FCH 标准版本号=1(BPLC)的帧中,信标条目(BPLC 第2部分 表142 / SPLC 第4部分 表59)与管理消息
-//   (BPLC 表158 / SPLC 表77)在 BPLC 为保留值、SPLC 已定义时,按 SPLC 解析;SPLC 向下兼容 BPLC,
+//   FCH 标准版本号=1(BPLC)的帧中,信标条目(BPLC-2 表142 / SPLC-4 表59)与管理消息
+//   (BPLC-2 表158 / SPLC-4 表77)在 BPLC 为保留值、SPLC 已定义时,按 SPLC 解析;SPLC 向下兼容 BPLC,
 //   不标警告(用户 2026-12-22)。整棵字段树均不得出现 severity=2。
-//   无线 version=1 SOF 承载 SPLC 扩展 MMe 现与载波同样留在 NW_2026 本地解析(原仅载波)。
+//   无线 version=1 SOF 承载 SPLC 扩展 MMe 现与载波同样留在 NW_2026 本地解析(原仅载波);
+//   仅标准版本号 == 1 回退,版本 0/3-15(保留)不回退;无线 BPLC SOF byte12 bit0-3 按 BPLC-2 表131
+//   保留解读,不当 SNID 高位并入 net_id(SPLC-4 表45 才有)。
 // 全部为合成帧(真实 FCCS / PB CRC24 / BPCS / MAC 帧 CRC32)。
 // 命中子树中英各一遍与 golden.txt / golden_en.txt 逐行比对(--write-golden 重生成)。
 #include <cstdio>
 #include <cstring>
+#include <functional>
 #include <QCoreApplication>
 #include <QByteArray>
 #include <QFile>
@@ -20,6 +23,8 @@
 #include "i18n.h"
 #include "nw_2026_parser.h"
 #include "nw_2026_msdu_parser.h"
+#include "nw_2026_tree.h"
+#include <QTreeWidgetItem>
 
 static int g_fails = 0;
 static int g_total = 0;
@@ -38,7 +43,7 @@ static void seal_fch(QByteArray& mpdu) {
     put_crc24(mpdu, 13, crc24_lsb(reinterpret_cast<const quint8*>(mpdu.constData()), 16));
 }
 
-// ---- 载波信标:TMI=2(FCH byte10 bit4-7)→ PB 136B;固定头 6B(表51),ItemNum@gb[6] ----
+// ---- 载波信标:TMI=2(FCH byte10 bit4-7)→ PB 136B;固定头 6B(SPLC-4 表51),ItemNum@gb[6] ----
 struct Item { quint8 head; QByteArray data; };
 static QByteArray nw_beacon(int version, const QVector<Item>& items) {
     const int pbsize = 136;
@@ -92,9 +97,10 @@ static QByteArray nw_mac_mme(quint16 mm_type, const QByteArray& body) {
     return f;
 }
 
-// ---- version=1 SOF 单块 136B:载波按 BPLC 表20(PBNum(7,0,4)=1/TMI(7,4,4)=2),
-//      无线按表45/表131(载荷 PB 大小(6,4,4)=3)。PB = 头 4B + 体 128B + 保留 1B + CRC24 3B ----
-static QByteArray nw_sof_v1(const QByteArray& mac, bool is_rf) {
+// ---- SOF 单块 136B(缺省 version=1):载波按 BPLC 表20(PBNum(7,0,4)=1/TMI(7,4,4)=2),
+//      无线按 SPLC-4 表45 / BPLC-2 表131(载荷 PB 大小(6,4,4)=3)。PB = 头 4B + 体 128B + 保留 1B + CRC24 3B。
+//      b12lo = FCH byte12 低半字节(无线:SPLC-4 表45 bit0=SNID 高位 / BPLC-2 表131 整段保留)----
+static QByteArray nw_sof_v1(const QByteArray& mac, bool is_rf, int version = 1, quint8 b12lo = 0) {
     const int pbsize = 136;
     QByteArray mpdu(16 + pbsize, '\0');
     mpdu[0] = 0x01;                                   // SOF
@@ -102,7 +108,7 @@ static QByteArray nw_sof_v1(const QByteArray& mac, bool is_rf) {
     mpdu[3] = 0x05;                                   // 目的 TEI(2,4,12)高 8 位
     if (is_rf) mpdu[6] = 0x30;                        // 载荷 PB 大小 3 → 136B
     else       mpdu[7] = 0x21;                        // PBNum=1 / TMI=2 → 136B
-    mpdu[12] = 0x10;                                  // 标准版本号 = 1(BPLC)
+    mpdu[12] = char((version << 4) | (b12lo & 0x0F)); // 标准版本号(缺省 1 = BPLC)
     seal_fch(mpdu);
     QByteArray blk(pbsize, '\0');
     blk[0] = 0x00; blk[1] = 0x00;                     // 序列号 0
@@ -156,14 +162,14 @@ int main(int argc, char** argv) {
     const QString ge = (argc > a0 + 1) ? QString(argv[a0 + 1]) : QStringLiteral("golden_en.txt");
 
     const QVector<Item> items = {
-        {0x0F, QByteArray::fromHex("01" "04030201")},   // 信标机制切换(SPLC 表71):分散机制 / NTB
-        {0x10, QByteArray::fromHex("236145")},          // 代理角色(SPLC 表72):TEI 0x123 / 0x456
+        {0x0F, QByteArray::fromHex("01" "04030201")},   // 信标机制切换(SPLC-4 表71):分散机制 / NTB
+        {0x10, QByteArray::fromHex("236145")},          // 代理角色(SPLC-4 表72):TEI 0x123 / 0x456
         {0x20, QByteArray::fromHex("aabb")},            // BPLC/SPLC 均保留
         {0x07, QByteArray::fromHex("01" "e8030000")},   // 频段变更(BPLC 已定义)
     };
     const QByteArray b1 = nw_beacon(1, items);
     const QByteArray b2 = nw_beacon(2, items);
-    // 0x0083 站点TEI列表请求(SPLC 表160):请求序号 9 / 源 MAC / 1 个站点 MAC
+    // 0x0083 站点TEI列表请求(SPLC-4 表160):请求序号 9 / 源 MAC / 1 个站点 MAC
     const QByteArray mac83 = nw_mac_mme(0x0083, QByteArray::fromHex("09" "112233445566" "01" "aabbccddeeff"));
     const QByteArray s83_plc = nw_sof_v1(mac83, false);
     const QByteArray s83_rf  = nw_sof_v1(mac83, true);
@@ -186,7 +192,7 @@ int main(int argc, char** argv) {
             const MsduFieldNode* i0 = &mg->children[1];
             check("B: 0x0F 信标机制切换 按 SPLC 解析,无警告",
                   i0->severity == 0 && !any_warn(i0->children) && !i0->value.contains(QLatin1String("SPLC")));
-            check("B: 0x0F MechID=1(按 SPLC 表71 解析)",
+            check("B: 0x0F MechID=1(按 SPLC-4 表71 解析)",
                   child(i0, "MechID") && child(i0, "MechID")->value.startsWith(QLatin1String("1 - ")));
             const MsduFieldNode* i1 = &mg->children[2];
             check("B: 0x10 代理角色 无警告,TEI 291/1110",
@@ -214,7 +220,7 @@ int main(int argc, char** argv) {
             const MsduFieldNode* mt = find_first(r.msdu.tree, QStringLiteral("MMe Type"));
             check("M: 载波 0x0083 MMe Type 无警告",
                   mt && mt->severity == 0 && !mt->value.contains(QLatin1String("SPLC")) && !any_warn(r.msdu.tree));
-            check("M: 载波 0x0083 按 SPLC 表160 解析 RequestSeq=9 StationNum=1",
+            check("M: 载波 0x0083 按 SPLC-4 表160 解析 RequestSeq=9 StationNum=1",
                   find_first(r.msdu.tree, QStringLiteral("RequestSeq"))
                   && find_first(r.msdu.tree, QStringLiteral("RequestSeq"))->value == QLatin1String("9")
                   && find_first(r.msdu.tree, QStringLiteral("Station[0] MAC")));
@@ -228,6 +234,36 @@ int main(int argc, char** argv) {
             const MsduFieldNode* mtr = find_first(rr.msdu.tree, QStringLiteral("MMe Type"));
             check("M: 无线 v1 SOF 0x0083 也留本地按 SPLC 解析,无警告",
                   rr.accept && rr.protocol == ProtocolVariant::NW_2026 && mtr && !any_warn(rr.msdu.tree));
+
+            // 复核意见 2:无线 BPLC SOF byte12 bit0=1(BPLC-2 表131 保留)不得并入 SNID 高位;字段树不出 SNID High
+            {
+                const ParseResult rh = parse26(nw_sof_v1(mac83, true, 1, 0x1), true);
+                bool has_snid_hi = false;
+                if (rh.accept) {
+                    PacketEntry e;
+                    e.accepted = rh.accept; e.raw_bytes = rh.payload_for_log; e.meta = rh.meta;
+                    e.mpdu = rh.mpdu; e.msdu = rh.msdu; e.protocol = kProtocolNw2026;
+                    e.msdu_body = rh.msdu_body; e.msdu_raw_base = rh.msdu_raw_base;
+                    QTreeWidgetItem root;
+                    NW_2026_TreeBuilder().build(&root, e);
+                    std::function<void(QTreeWidgetItem*)> walk = [&](QTreeWidgetItem* it) {
+                        for (int i = 0; i < it->childCount(); ++i) {
+                            if (it->child(i)->text(0).startsWith(QLatin1String("SNID High"))) has_snid_hi = true;
+                            walk(it->child(i));
+                        }
+                    };
+                    walk(&root);
+                }
+                check("M: 无线 BPLC SOF byte12 bit0=1 → net_id 无高位(<16),树无 SNID High",
+                      rh.accept && rh.protocol == ProtocolVariant::NW_2026 && rh.mpdu.net_id < 16 && !has_snid_hi);
+            }
+            // 复核意见 5:标准版本号 0 / 3(保留)承载 0x0083 → 不回退,整帧委托 NW_2021
+            for (int v : {0, 3}) {
+                const ParseResult r0 = parse26(nw_sof_v1(mac83, false, v), false);
+                check(v == 0 ? "M: 版本 0(保留)载波 SOF 0x0083 → 不回退(委托 NW_2021)"
+                             : "M: 版本 3(保留)载波 SOF 0x0083 → 不回退(委托 NW_2021)",
+                      r0.protocol != ProtocolVariant::NW_2026);
+            }
 
             // 直测 MSDU 解析器:SPLC(版本 2)不标;BPLC 已定义的 0x0030 不标
             const MsduInfo v2 = NW_2026_MsduParser::parse(mac83, 2);

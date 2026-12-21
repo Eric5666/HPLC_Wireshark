@@ -294,16 +294,23 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
             // 注意与 BPLC 表131 不同(那里 byte12 低半字节整段保留、无 SNID 高位语义),
             // 不能沿用载波分支的"整段当 TMI_EXT"。高半字节(12,4,4):表45 与表131 的
             // 可变域表均止于 byte12 bit3,两表皆无定义,按保留位渲染,不参与 SNID/net_id 合并。
-            const quint8 snid_hi_rf = (raw_sz > 12) ? (quint8)(d[12] & 0x01) : 0;
-            tree_add_bit_field(sof, "SNID High",
-                QString::number(snid_hi_rf) + trl::L(" (SNID 高位)"), 12, 0, 1);
-            const quint8 rsv_12 = (raw_sz > 12) ? (quint8)((d[12] >> 1) & 0x07) : 0;
-            tree_add_bit_field(sof, "RSV", QStringLiteral("0x%1").arg(rsv_12, 1, 16, QChar('0')), 12, 1, 3);
+            if (e.mpdu.version == 2) {
+                const quint8 snid_hi_rf = (raw_sz > 12) ? (quint8)(d[12] & 0x01) : 0;
+                tree_add_bit_field(sof, "SNID High",
+                    QString::number(snid_hi_rf) + trl::L(" (SNID 高位)"), 12, 0, 1);
+                const quint8 rsv_12 = (raw_sz > 12) ? (quint8)((d[12] >> 1) & 0x07) : 0;
+                tree_add_bit_field(sof, "RSV", QStringLiteral("0x%1").arg(rsv_12, 1, 16, QChar('0')), 12, 1, 3);
+            } else {
+                // BPLC(版本≠2)无线 SOF 本地解析(聚合帧 / 承载 SPLC 扩展 MMe):BPLC-2 表131 byte12 bit0-3
+                // 整段保留,无 SNID 高位(不并入 net_id,见 NW_2026_Parser SNID 合并)
+                const quint8 rsv_12 = (raw_sz > 12) ? (quint8)(d[12] & 0x0F) : 0;
+                tree_add_bit_field(sof, "RSV", QStringLiteral("0x%1").arg(rsv_12, 1, 16, QChar('0')), 12, 0, 4);
+            }
             const quint8 rsv_12_hi = (raw_sz > 12) ? (quint8)((d[12] >> 4) & 0x0F) : 0;
             tree_add_bit_field(sof, "RSV", QStringLiteral("0x%1").arg(rsv_12_hi, 1, 16, QChar('0')), 12, 4, 4);
         } else if (e.mpdu.version != 2) {
-            // BPLC 版载波 SOF(表20):聚合 BPLC 帧(用户需求)由 NW_2026_Parser 本地解析
-            // (非聚合 version=1 仍整帧委托 NW_2021_Parser,不会走到本分支)——
+            // BPLC 版载波 SOF(表20):聚合 BPLC 帧(用户需求)与承载 SPLC-4 表77 扩展 MMe(0x0080-0x0085)
+            // 的 version=1 帧由 NW_2026_Parser 本地解析(其余非聚合 version≠2 整帧委托 NW_2021_Parser)——
             // 字段坐标与 nw_2021_tree.cpp 载波 SOF 分支同源(LID/源目的 TEI 已在上方共用渲染)
             const quint8 snid_hi1 = (raw_sz > 5) ? (d[5] & 0x01) : 0;
             tree_add_bit_field(sof, "SNID High",

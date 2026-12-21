@@ -151,7 +151,7 @@ public:
     ///        决定应用层控制域 D11~D8 按 SPLC 表3 任务优先级还是 BPLC 表274 保留解(见 nw_app_sdu.h)
     static MsduInfo parse(const QByteArray& body, int std_version);
 
-    /// @brief MMe 类型是否「BPLC 保留、SPLC 定义」(0x0080-0x0085;BPLC 第2部分 表158 vs SPLC 第4部分 表77)
+    /// @brief MMe 类型是否「BPLC 保留、SPLC 定义」(0x0080-0x0085;BPLC-2 表158 vs SPLC-4 表77)
     ///        用于 BPLC 版本帧的本地分派(SPLC 向下兼容,按 SPLC 解析,不标警告)
     static bool is_splc_only_mme(quint16 mm_type);
 };

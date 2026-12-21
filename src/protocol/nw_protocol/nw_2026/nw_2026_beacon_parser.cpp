@@ -363,8 +363,8 @@ MsduInfo NW_2026_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
                 for (int k = 0; k < len_bytes; ++k)
                     len_raw |= (quint32)(quint8)gb[pos + k] << (8 * k);
                 pos += len_bytes;
-                // 条目内容长 = 条目总长度 - (头1B + 长度字段 len_bytes):时隙分配(表62)/代理角色
-                // (表72,TEI 自字节3起)长度字段 2B → len-3,其余 len-2(与 packet-nw_2026.lua 同口径)
+                // 条目内容长 = 条目总长度 - (头1B + 长度字段 len_bytes):时隙分配(SPLC-4 表62)/代理角色
+                // (SPLC-4 表72,TEI 自字节3起)长度字段 2B → len-3,其余 len-2(与 packet-nw_2026.lua 同口径)
                 const int item_len = int(len_raw) - (1 + len_bytes);
                 if (item_len < 0 || pos + item_len > mgmt_end) break;
                 const QByteArray it = gb.mid(pos, item_len);

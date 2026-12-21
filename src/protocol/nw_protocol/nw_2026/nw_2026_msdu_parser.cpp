@@ -1826,7 +1826,7 @@ MsduInfo NW_2026_MsduParser::parse(const QByteArray& body) {
     return parse(body, -1);
 }
 
-// BPLC(双模第2部分 表158)管理消息类型止于 0x0070(另 0x00A0-0x00A2 物联终端);SPLC(第4部分 表77)
+// BPLC(BPLC-2 表158)管理消息类型止于 0x0070(另 0x00A0-0x00A2 物联终端);SPLC(SPLC-4 表77)
 // 新增 0x0080-0x0085(Bitloading 训练结果更新请求/确认、RU_SNR 信息告知、站点 TEI 列表请求/回复、
 // 扩展网络冲突上报),即「BPLC 保留、SPLC 定义」(见 BPLCvsSPLC.md 管理消息类型行)
 bool NW_2026_MsduParser::is_splc_only_mme(quint16 mm_type) {
