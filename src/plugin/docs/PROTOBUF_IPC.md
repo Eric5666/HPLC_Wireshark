@@ -11,42 +11,46 @@
 
 | 字段 | 含义 |
 |---|---|
-| `wire_format_version` | IPC 格式版本；当前为 10，与握手严格校验 |
+| `wire_format_version` | IPC 格式版本；当前为 11，最小支持 11（低于拒绝、高于照常接受） |
 | `message_type` | `plugin_ipc::MsgType` 的数值，沿用既有类型编号 |
-| `payload` | 当前各消息的消息体字节 |
+| `payload` | `plugin_wire.proto` 中对应具名 message 的序列化字节 |
 
 Envelope 由 `plugin_ipc::encode_frame` / `decode_frame` 统一编码和校验。
-非法 Protobuf、未知格式版本或超出消息类型范围的帧会按协议错误断开，
-既有长度上限仍用于限制不可信对端输入。
+非法 Protobuf、wire 版本低于最小支持（11）或超出消息类型范围的帧会按
+协议错误断开，拒绝文案写明双方版本；高于宿主的 wire 版本照常接受
+（未知字段由 protobuf 容忍）。既有长度上限仍用于限制不可信对端输入。
+未知 `message_type` 只忽略计数、不停用插件。
 
 消息类型（`plugin_ipc::MsgType`，数值稳定、只增不改）：
 
 | 值 | 名称 | 方向 | 说明 |
 |---|---|---|---|
-| 1 | `Hello` | host→app | 握手：api_version、name、protocol_id、wire_format_version、capabilities 能力位 |
-| 2 | `HelloAck` | app→host | 握手应答：ok、reason、registration_id |
+| 1 | `Hello` | host→app | 握手：api_version（最低要求）、name、protocol_id、wire_version、capabilities 能力位、min_host_wire |
+| 2 | `HelloAck` | app→host | 握手应答：ok、reason、registration_id、host_wire_version、host_api_version |
 | 10 | `ParseRequest` | app→host | 解析请求 |
-| 11 | `ParseResponse` | host→app | 解析应答（统一布局 `{seq, ok, r, msdu}`） |
+| 11 | `ParseResponse` | host→app | 解析应答（`{seq, ok, result, msdu_state}`） |
 | 12 | `MsduInfoFeed` | app→host | A-1 MsduInfo feed，best-effort，只发声明 `subscribe_msdu_info` 的插件 |
 | 13 | `ParserActivated` | app→host | A-2 外置解析器激活/切回通知，best-effort |
 | 20 / 21 | `Ping` / `Pong` | 双向 | 心跳 |
 | 30 | `Shutdown` | app→host | 优雅退出 |
 | 31 | `ResetDissector` | app→host | A-9 解剖重置广播，best-effort |
-| 40 | `Error` | host→app | 解析异常等 |
+| 40 | （退役 reserved） | — | 原 Error 死类型已退役，编号永不复用 |
 | 50–54 | `RenderRequest` 等 | 双向 | 图形插件渲染/事件/请求重绘 |
 | 60 | `PluginMessage` | 双向 | 插件总线：`{from, to, topic, payload}`，主程序中转、按插件名寻址，payload 上限 1 MiB、每发送方 100 条/秒，超限丢弃计数 |
 
 ## 消息体与兼容性
 
-此次迁移将消息类型、传输版本及封帧从“长度 + 类型字节”替换为 Protobuf
-Envelope；既有 `plugin_serialization` 中复杂的帧、解析树、状态和 `QImage`
-消息体仍由项目现有 Qt 编解码器承载在 Envelope `payload` 中。这样不改变
-插件后端/解析 API，且保留已有字段树深度与容器反序列化防护。消息体后续
-逐项迁移到具名 Protobuf message 时，应继续复用稳定的 `message_type` 编号，
-使用新增字段号，提升 IPC 格式版本，并更新 IPC 集成测试。
+消息体已全切 `plugin_wire.proto` 具名 message（wire 11）：帧、解析树、
+状态、图形（`RenderResponse.image_png` 为 PNG 字节）一律 protobuf，
+发布的 `.proto` 是唯一契约，native/js/lua/第三方自带进程都按它编解码；
+宿主内部 C++ 结构体经 `plugin_proto_convert` 转换，字段树深度 64 /
+节点 10000 预算在转换层执行，超限按损坏响应停用插件。旧 Qt
+`QDataStream` 编解码（`plugin_serialization`）已删除。
 
-格式握手仍拒绝不匹配的主程序/宿主版本，不承诺跨版本兼容；旧版本二进制
-需与同版本程序配套。插件清单的 `api_version` 不变。
+兼容只设最小支持版本：插件在 Hello 声明最低要求的 api/wire
+（`min_host_wire`），宿主 ≥ 即加载、无上限，宿主演进有义务保持兼容；
+wire 低于 11 拒绝，文案写明双方版本。新增字段只用新字段号，
+`message_type` 编号稳定、只增不改。
 
 ## 构建
 

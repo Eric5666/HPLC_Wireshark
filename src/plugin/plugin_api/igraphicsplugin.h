@@ -26,7 +26,7 @@ enum class GraphicsEventType : quint8 {
     MouseDblClick = 6   ///< 鼠标双击(供帧记录双击联动主界面等)
 };
 
-/// @brief 图形事件(可 IPC 序列化,见 plugin_serialization)
+/// @brief 图形事件(经 plugin_wire.proto 跨进程传输)
 struct GraphicsEvent {
     GraphicsEventType type = GraphicsEventType::MouseMove;
     int x = 0;            ///< 逻辑像素

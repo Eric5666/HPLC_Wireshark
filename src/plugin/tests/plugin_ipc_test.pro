@@ -11,8 +11,8 @@ INCLUDEPATH += $$PWD/.. $$PWD/../../common $$PWD/../../protocol $$PWD/../plugin_
 
 SOURCES += plugin_ipc_test.cpp \
     ../ipc/plugin_wire.pb.cc \
-    ../ipc/plugin_serialization.cpp
+    ../ipc/plugin_proto_convert.cpp
 
 HEADERS += ../ipc/plugin_ipc.h \
     ../ipc/plugin_wire.pb.h \
-    ../ipc/plugin_serialization.h
+    ../ipc/plugin_proto_convert.h

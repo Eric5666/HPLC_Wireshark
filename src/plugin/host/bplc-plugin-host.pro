@@ -40,7 +40,6 @@ HEADERS += \
     ../ipc/plugin_wire.pb.h \
     ../ipc/plugin_feed.h \
     ../ipc/plugin_proto_convert.h \
-    ../ipc/plugin_serialization.h
 
 # 节点图标(与主程序 TopoWindow 同源),供 ScriptPainter::draw_icon
 RESOURCES += plugin_icons.qrc
@@ -56,4 +55,3 @@ SOURCES += \
     ../ipc/plugin_wire.pb.cc \
     ../ipc/plugin_feed.cpp \
     ../ipc/plugin_proto_convert.cpp \
-    ../ipc/plugin_serialization.cpp
