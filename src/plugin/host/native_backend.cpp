@@ -1,5 +1,6 @@
 /// @file native_backend.cpp
 #include "native_backend.h"
+#include "plugin_ipc.h"
 #include <QDir>
 #include <QImage>
 #include <QPainter>
@@ -9,8 +10,10 @@ NativeBackend::~NativeBackend() {
 }
 
 bool NativeBackend::initialize(const PluginManifest& m, QString* err) {
-    if (m.api_version != 1) {
-        *err = QStringLiteral("api_version mismatch");
+    // api_version 是插件要求的最低宿主 api:宿主 >= 声明值即加载
+    if (m.api_version > plugin_ipc::kApiVersion) {
+        *err = QStringLiteral("api_version too new: plugin requires >= %1, host api %2")
+                   .arg(m.api_version).arg(plugin_ipc::kApiVersion);
         return false;
     }
     const QString lib_path = plugin_contained_entry_path(m.dir_path, m.runtime, m.entry);
@@ -99,6 +102,10 @@ void NativeBackend::shutdown() {
 
 QString NativeBackend::protocol_id() const {
     return m_protocol_id;
+}
+
+void NativeBackend::set_display_context(const DisplayContext& ctx) {
+    if (m_parser) m_parser->set_display_context(ctx);
 }
 
 ParseResult NativeBackend::parse(const BplcFrame& frame, MsduState& msdu,

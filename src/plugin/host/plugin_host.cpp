@@ -2,8 +2,8 @@
 /// @brief bplc-plugin-host 实现(多 backend)
 #include "plugin_host.h"
 
+#include <QBuffer>
 #include <QCoreApplication>
-#include <QDataStream>
 #include <QTimer>
 #include <QThread>
 
@@ -11,7 +11,9 @@
 
 #include "plugin_backend.h"
 #include "plugin_feed.h"
-#include "plugin_serialization.h"
+#include "plugin_proto_convert.h"
+
+namespace pbmsg = ::bplc::plugin::ipc;
 
 namespace {
 
@@ -50,8 +52,9 @@ bool PluginHost::start(QString* err) {
         *err = QStringLiteral("bad manifest: %1").arg(m_manifest.error);
         return false;
     }
-    if (m_manifest.api_version != plugin_ipc::kApiVersion) {
-        *err = QStringLiteral("api_version mismatch: plugin=%1 host=%2")
+    // api_version 是插件要求的最低宿主 api:宿主 >= 声明值即加载
+    if (m_manifest.api_version > plugin_ipc::kApiVersion) {
+        *err = QStringLiteral("api_version too new: plugin requires >= %1, host api %2")
                    .arg(m_manifest.api_version).arg(plugin_ipc::kApiVersion);
         return false;
     }
@@ -87,11 +90,13 @@ bool PluginHost::start(QString* err) {
                            << "bytes does not fit IPC frame, dropped";
                 return;
             }
-            QByteArray p;
-            QDataStream ds(&p, QIODevice::WriteOnly);
-            ds.setVersion(plugin_ipc::kStreamVersion);
-            ds << self->m_manifest.name << to << topic << payload;
-            self->send_message(plugin_ipc::MsgType::PluginMessage, p);
+            pbmsg::PluginMessage msg;
+            msg.set_from(self->m_manifest.name.toStdString());
+            msg.set_to(to.toStdString());
+            msg.set_topic(topic.toStdString());
+            msg.set_payload(payload.constData(), size_t(payload.size()));
+            self->send_message(plugin_ipc::MsgType::PluginMessage,
+                               plugin_ipc::serialize_message(msg));
         });
     // 后端协议 id 须与清单一致
     if (m_backend->protocol_id() != m_manifest.protocol_id) {
@@ -122,18 +127,21 @@ int PluginHost::exec() {
 }
 
 void PluginHost::on_connected() {
-    // 握手:第 5 字段为能力位(见 plugin_ipc::kCapability*),由清单声明;
-    // 老版主程序只读前 4 个字段,多余字段忽略,兼容。
+    // 握手:api_version/min_host_wire 声明本插件要求的最低宿主版本,
+    // 宿主 >= 声明值即加载(最小支持口径);能力位由清单声明。
     quint32 caps = 0;
     if (m_manifest.has_parser) caps |= plugin_ipc::kCapabilityHasParser;
     if (m_manifest.subscribe_msdu_info) caps |= plugin_ipc::kCapabilitySubscribeMsduInfo;
     if (m_manifest.provides_windows) caps |= plugin_ipc::kCapabilityProvidesWindows;
-    QByteArray p;
-    QDataStream ds(&p, QIODevice::WriteOnly);
-    ds.setVersion(plugin_ipc::kStreamVersion);
-    ds << plugin_ipc::kApiVersion << m_manifest.name << m_manifest.protocol_id
-       << plugin_ipc::kWireFormatVersion << caps;
-    send_message(plugin_ipc::MsgType::Hello, p);
+    pbmsg::Hello hello;
+    hello.set_api_version(uint32_t(m_manifest.api_version));
+    hello.set_name(m_manifest.name.toStdString());
+    hello.set_protocol_id(m_manifest.protocol_id.toStdString());
+    hello.set_wire_version(uint32_t(plugin_ipc::kWireFormatVersion));
+    hello.set_capabilities(caps);
+    hello.set_min_host_wire(uint32_t(plugin_ipc::kMinSupportedWireVersion));
+    send_message(plugin_ipc::MsgType::Hello,
+                 plugin_ipc::serialize_message(hello));
 }
 
 void PluginHost::on_ready_read() {
@@ -178,9 +186,7 @@ void PluginHost::on_ready_read() {
             QCoreApplication::exit(3);
             return;
         }
-        QDataStream ds(payload);
-        ds.setVersion(plugin_ipc::kStreamVersion);
-        handle_message(static_cast<plugin_ipc::MsgType>(t), ds, payload);
+        handle_message(static_cast<plugin_ipc::MsgType>(t), payload);
     }
 }
 
@@ -220,7 +226,7 @@ void PluginHost::send_message(plugin_ipc::MsgType t, const QByteArray& payload) 
     m_socket.flush();
 }
 
-void PluginHost::handle_message(plugin_ipc::MsgType t, QDataStream& ds,
+void PluginHost::handle_message(plugin_ipc::MsgType t,
                                 const QByteArray& payload) {
     switch (t) {
     case plugin_ipc::MsgType::MsduInfoFeed:
@@ -230,15 +236,14 @@ void PluginHost::handle_message(plugin_ipc::MsgType t, QDataStream& ds,
         // A-2:窗口显示在选择协议并应用时确定,不等首帧。只发给已完成
         // 握手的插件;与 HelloAck 同 socket 按序到达,正常情况下
         // m_hello_done 恒真。载荷损坏时丢弃 + 告警(不误关窗口)。
-        bool active = false;
-        ds >> active;
-        if (ds.status() != QDataStream::Ok) {
+        pbmsg::ParserActivated msg;
+        if (!plugin_ipc::parse_message(payload, &msg)) {
             qWarning() << "PluginHost: dropping malformed ParserActivated";
             break;
         }
         if (m_hello_done && m_backend)
             guard_backend("on_parser_activated",
-                          [&] { m_backend->on_parser_activated(active); });
+                          [&] { m_backend->on_parser_activated(msg.active()); });
         break;
     }
     case plugin_ipc::MsgType::ResetDissector:
@@ -251,48 +256,63 @@ void PluginHost::handle_message(plugin_ipc::MsgType t, QDataStream& ds,
     case plugin_ipc::MsgType::PluginMessage: {
         // 总线投递:主进程中转来的其他插件消息。载荷损坏丢弃 + 告警;
         // 后端回调异常经 guard_backend 隔离(A-10),不杀 host。
-        QString from, to, topic; QByteArray mp;
-        ds >> from >> to >> topic >> mp;
-        if (ds.status() != QDataStream::Ok) {
+        pbmsg::PluginMessage msg;
+        if (!plugin_ipc::parse_message(payload, &msg)) {
             qWarning() << "PluginHost: dropping malformed PluginMessage";
             break;
         }
         if (m_hello_done && m_backend)
             guard_backend("on_plugin_message", [&] {
-                m_backend->on_plugin_message(from, topic, mp);
+                m_backend->on_plugin_message(
+                    QString::fromStdString(msg.from()),
+                    QString::fromStdString(msg.topic()),
+                    QByteArray(msg.payload().data(),
+                               int(msg.payload().size())));
             });
         break;
     }
     case plugin_ipc::MsgType::HelloAck: {
-        bool ok = false; QString reason;
-        ds >> ok >> reason;
-        // 第 3 字段:注册唯一 id(manager 握手时赋予;空 = 未注册外置解析器)。
-        // 老版主程序只发 2 个字段,无 id,按空对待。
-        if (!ds.atEnd()) ds >> m_registration_id;
-        m_hello_done = ok;
-        if (!ok) QCoreApplication::exit(3);
+        pbmsg::HelloAck ack;
+        if (!plugin_ipc::parse_message(payload, &ack)) {
+            qWarning() << "PluginHost: malformed HelloAck";
+            QCoreApplication::exit(3);
+            break;
+        }
+        // registration_id:manager 握手时赋予的注册唯一 id(空 = 未注册)
+        m_registration_id = QString::fromStdString(ack.registration_id());
+        m_hello_done = ack.ok();
+        if (!ack.ok()) {
+            qWarning() << "PluginHost: handshake rejected:"
+                       << QString::fromStdString(ack.reason());
+            QCoreApplication::exit(3);
+        }
         break;
     }
     case plugin_ipc::MsgType::ParseRequest:
-        handle_parse_request(ds);
+        handle_parse_request(payload);
         break;
     case plugin_ipc::MsgType::RenderRequest:
-        handle_render_request(ds);
+        handle_render_request(payload);
         break;
     case plugin_ipc::MsgType::GraphicsEventMsg:
-        handle_graphics_event(ds);
+        handle_graphics_event(payload);
         break;
     case plugin_ipc::MsgType::Ping: {
-        quint64 seq = 0; ds >> seq;
-        QByteArray p; QDataStream o(&p, QIODevice::WriteOnly);
-        o.setVersion(plugin_ipc::kStreamVersion); o << seq;
-        send_message(plugin_ipc::MsgType::Pong, p);
+        pbmsg::Ping ping;
+        if (!plugin_ipc::parse_message(payload, &ping)) break;
+        pbmsg::Pong pong;
+        pong.set_seq(ping.seq());
+        send_message(plugin_ipc::MsgType::Pong,
+                     plugin_ipc::serialize_message(pong));
         break;
     }
     case plugin_ipc::MsgType::Shutdown:
         QCoreApplication::quit();
         break;
     default:
+        // 未知类型(新宿主的新消息):忽略并计数,不停用插件
+        ++m_unknown_message;
+        qWarning() << "PluginHost: ignoring unknown message type" << int(t);
         break;
     }
 }
@@ -314,17 +334,27 @@ void PluginHost::handle_msdu_feed(const QByteArray& payload) {
                   [&] { m_backend->on_msdu_info(msdu, meta); });
 }
 
-void PluginHost::handle_parse_request(QDataStream& ds) {
-    quint64 seq = 0;
-    BplcFrame frame; MsduState msdu; ParseFilter filter;
-    ds >> seq >> frame >> msdu >> filter;
+void PluginHost::handle_parse_request(const QByteArray& payload) {
+    pbmsg::ParseRequest req;
+    if (!plugin_ipc::parse_message(payload, &req)) {
+        // 请求载荷损坏是宿主(manager)侧问题:无 seq 可回,丢弃告警,
+        // manager 侧按超时处理,不杀 host。
+        qWarning() << "PluginHost: dropping malformed ParseRequest";
+        return;
+    }
+    BplcFrame frame;
+    MsduState msdu;
+    ParseFilter filter;
+    DisplayContext display;
+    plugin_proto::from_proto(req.frame(), &frame);
+    plugin_proto::from_proto(req.msdu_state(), &msdu);
+    plugin_proto::from_proto(req.filter(), &filter);
+    plugin_proto::from_proto(req.display_context(), &display);
 
-    // 统一布局 {seq, ok, r, msdu}:ok 只表示 host 正常应答(正常拒帧
-    // accept=false 也 ok=true,accept/reject_reason 在 r 内);异常/
-    // 未就绪 ok=false 且 r 带原因、msdu 回传输入状态。旧布局正常
-    // 路径写 {seq, accept, r, msdu}、异常路径写 {seq, false, QString},
-    // manager 按 ok=false 读 QString,正常拒帧被读成乱码并误判协议
-    // 错误停用插件。布局变更已升 wire version 至 10,旧 host 握手即拒。
+    // ParseResponse{seq, ok, result, msdu_state}:ok 只表示 host 正常
+    // 应答(正常拒帧 accept=false 也 ok=true,accept/reject_reason 在
+    // result 内);异常/未就绪 ok=false 且 result 带原因、msdu_state
+    // 回传输入状态。
     bool ok = true;
     ParseResult r;
     if (!m_hello_done || !m_backend) {
@@ -339,6 +369,7 @@ void PluginHost::handle_parse_request(QDataStream& ds) {
         // 本层一处覆盖全部后端。
         try {
             QString err;
+            m_backend->set_display_context(display);
             r = m_backend->parse(frame, msdu, filter, &err);
             // JS 等脚本后端可能置 err:accept=false 时 reject_reason 已填
             Q_UNUSED(err);
@@ -357,90 +388,92 @@ void PluginHost::handle_parse_request(QDataStream& ds) {
             r.reject_reason = QStringLiteral("plugin exception: unknown");
         }
     }
-    // 先序列化到临时缓冲,成功再拼 seq:序列化中途失败不发出半截
-    // 响应让 manager 误判损坏停用。
-    QByteArray body;
-    {
-        QDataStream bo(&body, QIODevice::WriteOnly);
-        bo.setVersion(plugin_ipc::kStreamVersion);
-        bo << ok << r << msdu;
-        if (bo.status() != QDataStream::Ok) {
-            qWarning() << "PluginHost: ParseResponse serialize failed";
-            body.clear();
-            QDataStream fo(&body, QIODevice::WriteOnly);
-            fo.setVersion(plugin_ipc::kStreamVersion);
-            ParseResult fr;
-            fr.accept = false;
-            fr.reject_reason = QStringLiteral("plugin response serialize failed");
-            fo << false << fr << MsduState();
-        }
+    pbmsg::ParseResponse resp;
+    resp.set_seq(req.seq());
+    resp.set_ok(ok);
+    if (!plugin_proto::to_proto(r, resp.mutable_result())) {
+        // 字段树超预算等转换失败:回失败响应,不发出半截帧让 manager
+        // 误判损坏停用。
+        qWarning() << "PluginHost: ParseResponse convert failed";
+        resp.Clear();
+        resp.set_seq(req.seq());
+        resp.set_ok(false);
+        ParseResult fr;
+        fr.accept = false;
+        fr.reject_reason = QStringLiteral("plugin response serialize failed");
+        plugin_proto::to_proto(fr, resp.mutable_result());
+        plugin_proto::to_proto(MsduState(), resp.mutable_msdu_state());
+    } else {
+        plugin_proto::to_proto(msdu, resp.mutable_msdu_state());
     }
-    QByteArray resp;
-    QDataStream o(&resp, QIODevice::WriteOnly);
-    o.setVersion(plugin_ipc::kStreamVersion);
-    o << seq;
-    resp.append(body);
-    send_message(plugin_ipc::MsgType::ParseResponse, resp);
+    send_message(plugin_ipc::MsgType::ParseResponse,
+                 plugin_ipc::serialize_message(resp));
 }
 
-void PluginHost::handle_render_request(QDataStream& ds) {
-    quint64 seq = 0; int w = 0, h = 0;
-    ds >> seq >> w >> h;
-
-    QByteArray resp;
-    QDataStream o(&resp, QIODevice::WriteOnly);
-    o.setVersion(plugin_ipc::kStreamVersion);
-    o << seq;
+void PluginHost::handle_render_request(const QByteArray& payload) {
+    pbmsg::RenderRequest req;
+    if (!plugin_ipc::parse_message(payload, &req)) {
+        qWarning() << "PluginHost: dropping malformed RenderRequest";
+        return;
+    }
+    pbmsg::RenderResponse resp;
+    resp.set_seq(req.seq());
     // A-10:has_graphics/render_graphics 同 parse 一样隔离异常,
     // 以失败回复代替杀 host。
     bool graphics = false;
     guard_backend("has_graphics",
                   [&] { graphics = m_backend && m_backend->has_graphics(); });
-    if (!m_hello_done || !m_backend || !graphics) {
-        o << false << QImage();
-    } else {
+    if (m_hello_done && m_backend && graphics) {
         try {
             QString err;
-            const QImage img = m_backend->render_graphics(w, h, &err);
-            o << !img.isNull() << img;
+            const QImage img =
+                m_backend->render_graphics(req.width(), req.height(), &err);
             Q_UNUSED(err);
+            if (!img.isNull()) {
+                // 显式 PNG 字节(契约 image_png),替代 QDataStream<<QImage
+                // 私有布局。
+                QByteArray png;
+                QBuffer buf(&png);
+                if (buf.open(QIODevice::WriteOnly) && img.save(&buf, "PNG")) {
+                    resp.set_ok(true);
+                    resp.set_image_png(png.constData(), size_t(png.size()));
+                }
+            }
         } catch (const std::exception& e) {
             qWarning() << "PluginHost: render_graphics threw:" << e.what();
-            o << false << QImage();
         } catch (...) {
             qWarning() << "PluginHost: render_graphics threw unknown exception";
-            o << false << QImage();
         }
     }
-    send_message(plugin_ipc::MsgType::RenderResponse, resp);
+    send_message(plugin_ipc::MsgType::RenderResponse,
+                 plugin_ipc::serialize_message(resp));
 }
 
-void PluginHost::handle_graphics_event(QDataStream& ds) {
-    quint64 seq = 0; GraphicsEvent e;
-    ds >> seq >> e;
-
-    QByteArray resp;
-    QDataStream o(&resp, QIODevice::WriteOnly);
-    o.setVersion(plugin_ipc::kStreamVersion);
-    o << seq;
+void PluginHost::handle_graphics_event(const QByteArray& payload) {
+    pbmsg::GraphicsEventMsg msg;
+    if (!plugin_ipc::parse_message(payload, &msg)) {
+        qWarning() << "PluginHost: dropping malformed GraphicsEventMsg";
+        return;
+    }
+    GraphicsEvent e;
+    plugin_proto::from_proto(msg.event(), &e);
+    pbmsg::EventAck ack;
+    ack.set_seq(msg.seq());
     // A-10:同 render,异常隔离后以 false 回复。
     bool graphics = false;
     guard_backend("has_graphics",
                   [&] { graphics = m_backend && m_backend->has_graphics(); });
-    if (!m_hello_done || !m_backend || !graphics) {
-        o << false;
-    } else {
+    if (m_hello_done && m_backend && graphics) {
         try {
             QString err;
-            o << m_backend->handle_graphics_event(e, &err);
+            ack.set_needs_redraw(m_backend->handle_graphics_event(e, &err));
             Q_UNUSED(err);
         } catch (const std::exception& ex) {
             qWarning() << "PluginHost: handle_graphics_event threw:" << ex.what();
-            o << false;
         } catch (...) {
             qWarning() << "PluginHost: handle_graphics_event threw unknown exception";
-            o << false;
         }
     }
-    send_message(plugin_ipc::MsgType::EventAck, resp);
+    send_message(plugin_ipc::MsgType::EventAck,
+                 plugin_ipc::serialize_message(ack));
 }

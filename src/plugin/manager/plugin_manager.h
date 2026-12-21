@@ -14,7 +14,7 @@
 ///     到 GUI 线程执行回调,超时由 GUI 线程的扫描定时器判定。GUI 线程
 ///     从不阻塞等待插件 IPC。任何线程的
 ///     写请求都经排队调用交给 IPC 线程写出(QLocalSocket 非线程安全)。
-///     Pong 在 IPC 线程只更新原子时间戳;其余非响应消息(Hello/Error/
+///     Pong 在 IPC 线程只更新原子时间戳;其余非响应消息(Hello/
 ///     RequestRedraw)与断线通知排队到 GUI 线程处理(注册协议、发信号、
 ///     触碰视图)。QProcess、心跳定时器留在 GUI 线程。m_plugins 由读写锁保护。
 ///   - 心跳 + 崩溃检测(进程退出/心跳超时 → 禁用插件并通知)
@@ -75,6 +75,7 @@ struct PluginRuntime {
     QByteArray    rx_buf;             ///< 收包缓冲(仅 IPC 线程)
     qint64        rx_discard_remaining = 0;  ///< 超帧上限帧待丢弃字节(仅 IPC 线程;流式丢弃不缓冲)
     std::atomic<bool> oversize_parse_response{false};  ///< 超限 ParseResponse 已丢弃:等待方按协议错误醒来,不等超时
+    std::atomic<bool> corrupt_parse_response{false};  ///< ParseResponse proto 解析失败(seq 不可知):等待方按协议错误醒来
     std::atomic<qint64> queued_best_effort_bytes{0};  ///< 已排队未写 feed/总线字节(入队前预留,防队列无界)
     QMutex        ipc_mutex;          ///< 保护 waiting/responses(请求线程 ↔ IPC 收包)
     QWaitCondition resp_cv;           ///< 响应到达/插件停用时唤醒等待中的请求
@@ -112,6 +113,8 @@ struct PluginRuntime {
     std::atomic<qint64> last_ping_ms{0};
     /// @brief 已发 Ping 数(测试/诊断用)
     std::atomic<quint64> ping_count{0};
+    /// @brief 最近一枚 Ping 的 seq(Pong 校验:seq 为 0 或大于此值即伪造/错位)
+    std::atomic<quint64> last_ping_seq{0};
 };
 
 /// @brief restart_all() 的返回:一键重加载的计数口径
@@ -198,7 +201,8 @@ public:
     /// @return ok=false 时 result.accept=false 且 reject_reason 置错误信息
     bool parse_via_plugin(const QString& protocol_id,
                         const BplcFrame& frame, MsduState& msdu,
-                        const ParseFilter& filter, ParseResult* result);
+                        const ParseFilter& filter, ParseResult* result,
+                        const DisplayContext& display = DisplayContext());
 
     /// @brief A-1 MsduInfo feed:把一次内置解析结果广播给订阅者(任意线程
     ///        调用,典型是解析 worker 线程;best-effort,永不阻塞)
@@ -295,6 +299,14 @@ public:
     /// @brief feed 背压丢弃数(排队预留/写缓冲超限;测试/诊断用)
     quint64 feed_dropped_count() const {
         return m_feed_dropped.load();
+    }
+    /// @brief 未知 MsgType 忽略数(通知类未知类型不停用插件;测试/诊断用)
+    quint64 unknown_message_count() const {
+        return m_unknown_message.load();
+    }
+    /// @brief Pong seq 校验失败数(0/超前 seq,不清未应答起点;测试/诊断用)
+    quint64 pong_mismatch_count() const {
+        return m_pong_mismatch.load();
     }
     /// @brief 注册图形视图(收 RequestRedraw 时通知重绘)
     void register_graphics_view(const QString& protocol_id,
@@ -422,6 +434,8 @@ private:
     std::atomic<quint64> m_bus_framefit_dropped{0};  ///< 整帧装不下丢弃数(诊断)
     std::atomic<quint64> m_oversize_frame_dropped{0};  ///< 超帧上限丢弃数(诊断)
     std::atomic<quint64> m_feed_dropped{0};  ///< feed 背压丢弃数(诊断)
+    std::atomic<quint64> m_unknown_message{0};  ///< 未知 MsgType 忽略数(诊断)
+    std::atomic<quint64> m_pong_mismatch{0};  ///< Pong seq 校验失败数(诊断)
     std::atomic<qint64> m_bus_delivery_warn_ms{0};   ///< 投递丢弃告警节流时刻
     QThread* m_ipc_thread = nullptr;  ///< "PluginIpc" 线程
     QObject* m_ipc_ctx = nullptr;     ///< 住在 IPC 线程的上下文对象:server 的父对象、

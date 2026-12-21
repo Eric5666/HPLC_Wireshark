@@ -24,6 +24,7 @@ public:
     QString protocol_id() const override;
     ParseResult parse(const BplcFrame& frame, MsduState& msdu,
                       const ParseFilter& filter, QString* err) override;
+    void set_display_context(const DisplayContext& ctx) override;
 
     /// @brief A-1 feed:转发给实现 IMsduFeedPlugin 的插件实例;未实现则忽略
     void on_msdu_info(const MsduInfo& msdu,

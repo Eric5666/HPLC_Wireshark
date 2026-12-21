@@ -1,7 +1,8 @@
 /// @file plugin_ipc.h
 /// @brief 插件 IPC 协议定义(主程序 ↔ bplc-plugin-host)
-/// @details 传输:QLocalSocket;帧格式:[quint32 总长][Protobuf Envelope];Envelope 内载荷暂保留 QDataStream 域对象布局
-///          QDataStream 版本固定为 Qt_6_5,保证主程序与 host 一致。
+/// @details 传输:QLocalSocket;帧格式:[quint32 总长][Protobuf Envelope];
+///          Envelope 内载荷为 plugin_wire.proto 对应 message 的 protobuf
+///          字节(发布的 .proto 是唯一契约,跨插件边界不传结构体)。
 #ifndef BPLC_PLUGIN_IPC_H
 #define BPLC_PLUGIN_IPC_H
 
@@ -21,13 +22,18 @@ namespace plugin_ipc {
 
 using Envelope = ::bplc::plugin::ipc::Envelope;
 
-/// @brief 插件 API 版本(主程序与 host 握手时校验,不一致则拒绝)
+/// @brief 宿主插件 API 版本。兼容口径(用户 2026-12-21 定):只设最小
+///        支持版本——插件清单/Hello 的 api_version 是其要求的最低宿主
+///        api,宿主 api >= 声明值即加载、无上限,往后版本自动兼容旧插件;
+///        声明高于宿主才拒绝(文案写明双方版本)。
 constexpr int kApiVersion = 1;
 
 /// @brief IPC Protobuf Envelope / 载荷格式版本。
 /// @details 与 kApiVersion 分开:kApiVersion 是插件清单声明的 API 级别;本项
-///          标识 Protobuf 信封及其承载的 app↔host 消息体布局。版本不匹配
-///          即拒绝连接,不允许新旧消息体静默错位。
+///          标识 Protobuf 信封及其承载的 app↔host 消息体布局。兼容口径:
+///          只设最小支持版本 kMinSupportedWireVersion,插件 wire >= 最小值
+///          即接受(新功能靠 capabilities 能力位区分,不靠版本号猜);
+///          低于最小值(旧架构)拒绝并写明双方版本,不静默错位。
 ///          v1:旧布局(MsduInfo 无 route_hops_left、ParseResult 无 protocol)
 ///          v2:MsduInfo 增 route_hops_left、ParseResult 增 protocol
 ///          v3:三线合流并集,MpduInfo 增 pb_num_field(GW 线载波块数/无线大小码)
@@ -38,10 +44,14 @@ constexpr int kApiVersion = 1;
 ///             pb_index/coord_option/ack_search_freq
 ///          v8:MsduInfo::business_id u8→u16(与盘块 v21 同因)
 ///          v9:MsduFieldNode 增 severity(标红/警告;与盘块 v22 同因,原生插件填的 severity 不再被清零)
-constexpr int kWireFormatVersion = 10;  // v10: ParseResponse 统一布局 {seq,ok,result,msdu}
+// v10: ParseResponse 统一布局 {seq,ok,result,msdu}
+// v11: 全部消息体 payload 换 plugin_wire.proto message(统一契约);
+//      Hello 增 min_host_wire,HelloAck 增 host 版本;Error=40 退役 reserved
+constexpr int kWireFormatVersion = 11;
 
-/// @brief QDataStream 序列化版本(双方必须一致)
-constexpr int kStreamVersion = QDataStream::Qt_6_5;
+/// @brief 宿主接受的最小 wire 版本(旧架构 v<=10 不兼容,拒绝)
+constexpr int kMinSupportedWireVersion = 11;
+
 
 /// @brief plugin_status_changed 状态串唯一来源(manager 发、MainWindow/
 ///        market 判,禁止各处手抄字面量)。disable_plugin 发
@@ -67,8 +77,8 @@ inline bool status_is_timeout(const QString& s) {
                     QLatin1String(kReasonHeartbeatTimeout);
 }
 
-/// @brief Hello 能力位(第 5 字段,quint32 位掩码;缺省 = 0,即未声明)
-/// @details 旧版 host 只发前 4 个字段,无能力位,按 0 对待:仍可 ready(面板/
+/// @brief Hello 能力位(capabilities 字段,quint32 位掩码;缺省 = 0,即未声明)
+/// @details 未声明能力位按 0 对待:仍可 ready(面板/
 ///          二次分析),但不注册外置解析器。位含义:
 ///          bit0 has_parser:提供外置解析器,进协议下拉框(Ext);
 ///          bit1 subscribe_msdu_info:订阅 A-1 MsduInfo feed(Subscribe
@@ -79,15 +89,14 @@ constexpr quint32 kCapabilityHasParser = 1u << 0;
 constexpr quint32 kCapabilitySubscribeMsduInfo = 1u << 1;
 constexpr quint32 kCapabilityProvidesWindows = 1u << 2;
 
-/// @brief IPC 消息类型
-/// @details Hello/HelloAck 的尾部字段是可选的(向后兼容):老版对端只发/读
-///          前面的字段,缺失的尾部字段按缺省值对待(Hello 无能力位 = 0;
-///          HelloAck 无注册 id = 空)。
+/// @brief IPC 消息类型(payload 均为 plugin_wire.proto 同名 message)
+/// @details 类型号只增不改;40(原 Error,死类型)已退役 reserved,永不复用。
+///          未知类型:通知类忽略并计数告警,不停用插件。
 enum class MsgType : quint8 {
-    Hello = 1,          ///< host→app: {api_version:int, name:QString, protocol_id:QString, wire_format_version:int, capabilities:quint32}
-    HelloAck = 2,       ///< app→host: {ok:bool, reason:QString, registration_id:QString}
-    ParseRequest = 10,  ///< app→host: {seq:quint64, frame:BplcFrame, msdu:MsduState, filter:ParseFilter}
-    ParseResponse = 11, ///< host→app: {seq:quint64, result:ParseResult, msdu:MsduState}
+    Hello = 1,          ///< host→app: Hello{api_version=最低要求,name,protocol_id,wire_version,capabilities,min_host_wire}
+    HelloAck = 2,       ///< app→host: HelloAck{ok,reason,registration_id,host_wire_version,host_api_version}
+    ParseRequest = 10,  ///< app→host: ParseRequest{seq,frame,msdu_state,filter,display_context}
+    ParseResponse = 11, ///< host→app: ParseResponse{seq,ok,result,msdu_state}
     /// @brief A-1 MsduInfo feed:app→host,protobuf MsduInfoFeed 载荷(见
     ///        plugin_wire.proto)。best-effort:无 seq、无 ack、无回复;
     ///        只发给声明了 subscribe_msdu_info 能力位的插件;只发
@@ -95,7 +104,7 @@ enum class MsgType : quint8 {
     ///        行号不进 feed(解析时尚未分配,见 a1-feed-design.md §1.4),
     ///        关联键为 (epoch_ms, ntb_timestamp, arrival_us)。
     MsduInfoFeed = 12,
-    /// @brief A-2 外置解析器激活:app→host,{active:bool} QDataStream 载荷。
+    /// @brief A-2 外置解析器激活:app→host,ParserActivated{active}。
     ///        窗口显示在选择协议并应用时确定,不等首帧(用户 2026-12-14 定):
     ///        该插件的外置解析器成为生效解析器且声明了 provides_windows
     ///        时发 true,插件开自己的窗口;切回内置/注销/能力消失时发
@@ -104,25 +113,24 @@ enum class MsgType : quint8 {
     ///        只发给已握手且注册 id 匹配的运行时(见
     ///        PluginManager::notify_parser_activated)。
     ParserActivated = 13,
-    Ping = 20,          ///< app→host: {seq:quint64} 心跳
-    Pong = 21,          ///< host→app: {seq:quint64}
-    Shutdown = 30,      ///< app→host: 优雅退出
+    Ping = 20,          ///< app→host: Ping{seq} 心跳
+    Pong = 21,          ///< host→app: Pong{seq}
+    Shutdown = 30,      ///< app→host: Shutdown{} 优雅退出
     /// @brief A-9 解剖重置:app→host,{} 空载荷(arch c52ed850 同值)。
     ///        新采集/回放/协议切换/导入重建分发器时广播,插件清跨帧
     ///        状态(外置解析器的重组、feed 订阅者的累计统计等)。
     ///        best-effort:无 seq、无 ack、无回复;只发给已握手就绪的
     ///        运行时(见 PluginManager::reset_dissectors)。
     ResetDissector = 31,
-    Error = 40,         ///< host→app: {seq:quint64, message:QString} 解析异常等
+    // 40 已退役(原 Error,host 无发送点的死类型),reserved 永不复用
     // 图形插件(Phase3)
-    RenderRequest = 50,  ///< app→host: {seq:quint64, width:int, height:int} 请求重绘
-    RenderResponse = 51, ///< host→app: {seq:quint64, ok:bool, image:QImage} 图片(PNG 压缩字节经 QDataStream)
-    GraphicsEventMsg = 52, ///< app→host: {seq:quint64, event:GraphicsEvent} 鼠标/滚轮/缩放
-    EventAck = 53,       ///< host→app: {seq:quint64, needs_redraw:bool}
-    RequestRedraw = 54,  ///< host→app: {} 插件主动请求重绘(如动画/数据更新)
+    RenderRequest = 50,  ///< app→host: RenderRequest{seq,width,height} 请求重绘
+    RenderResponse = 51, ///< host→app: RenderResponse{seq,ok,image_png} 显式 PNG 字节
+    GraphicsEventMsg = 52, ///< app→host: GraphicsEventMsg{seq,event} 鼠标/滚轮/缩放
+    EventAck = 53,       ///< host→app: EventAck{seq,needs_redraw}
+    RequestRedraw = 54,  ///< host→app: RequestRedraw{} 插件主动请求重绘(如动画/数据更新)
     /// @brief 插件间通讯(最小总线,arch c52ed850 同值):双向,
-    ///        {from:QString, to:QString, topic:QString, payload:QByteArray}
-    ///        QDataStream 载荷。寻址用插件名(plugin.json 的 name),
+    ///        PluginMessage{from,to,topic,payload}。寻址用插件名(plugin.json 的 name),
     ///        topic 自定义,payload 不透明字节(约定 UTF-8 JSON,脚本侧
     ///        为文本);主进程中转,目标不存在静默丢弃。host→app 的
     ///        from 由 manager 按运行时清单名覆写,不信线上自报(防冒充)。
@@ -150,7 +158,10 @@ inline QByteArray encode_envelope(quint8 type, const QByteArray& payload,
     return QByteArray(encoded.data(), int(encoded.size()));
 }
 
-/// @brief 解码并严格校验 Protobuf Envelope 的版本和消息类型。
+/// @brief 解码 Protobuf Envelope 并校验最小支持 wire 版本与消息类型。
+/// @details wire < kMinSupportedWireVersion(旧架构)拒绝,error 写明
+///          双方版本;wire 高于宿主版本照常接受(proto 未知字段容忍,
+///          新功能靠能力位区分)——往后版本自动兼容旧插件的落点。
 inline bool decode_envelope(const QByteArray& encoded, quint8* type,
                             QByteArray* payload, QString* error = nullptr) {
     Envelope envelope;
@@ -158,8 +169,13 @@ inline bool decode_envelope(const QByteArray& encoded, quint8* type,
         if (error) *error = QStringLiteral("invalid protobuf envelope");
         return false;
     }
-    if (envelope.wire_format_version() != uint32_t(kWireFormatVersion)) {
-        if (error) *error = QStringLiteral("wire_format_version mismatch");
+    if (envelope.wire_format_version() < uint32_t(kMinSupportedWireVersion)) {
+        if (error)
+            *error = QStringLiteral(
+                "wire_format_version %1 below minimum supported %2 (host wire %3)")
+                         .arg(envelope.wire_format_version())
+                         .arg(kMinSupportedWireVersion)
+                         .arg(kWireFormatVersion);
         return false;
     }
     if (envelope.message_type() > 0xFFu) {
@@ -189,6 +205,21 @@ inline QByteArray encode_frame(quint8 type, const QByteArray& payload,
 inline bool decode_frame(const QByteArray& frame, quint8* type, QByteArray* payload,
                          QString* error = nullptr) {
     return decode_envelope(frame, type, payload, error);
+}
+
+/// @brief 序列化一个 proto message 为 payload 字节(失败返回空)
+template <typename Message>
+inline QByteArray serialize_message(const Message& msg) {
+    std::string s;
+    if (!msg.SerializeToString(&s)) return {};
+    return QByteArray(s.data(), int(s.size()));
+}
+
+/// @brief 解析 payload 字节为 proto message(未知字段容忍,proto3 默认)
+template <typename Message>
+inline bool parse_message(const QByteArray& payload, Message* msg) {
+    return msg && msg->ParseFromArray(payload.constData(),
+                                      int(payload.size()));
 }
 
 enum class FrameTake {
@@ -276,24 +307,31 @@ constexpr int kMaxPluginMessagePayloadBytes = 1024 * 1024;
 
 /// @brief 总线消息整帧是否装得进 IPC 帧上限(payload 上限之外再算头部)
 /// @details payload 上限与 kMaxIpcFrame 同为 1 MiB,但帧还要装
-///          Protobuf Envelope 头与 QDataStream 的 from/to/topic 三个
-///          QString(各 4 + 2×字数)及 QByteArray 长度头:恰好 1 MiB 的
-///          payload 永远编不出来。发送端(host 总线回调、manager 投递)
-///          先按本函数核算拒绝,避免 encode 失败被误判为连接故障而
-///          abort 断开、插件被停用。Envelope 开销:版本/类型两个
-///          varint 字段各 2B,payload 字段 tag 1B + 长度 varint。
+///          Protobuf Envelope 头与 PluginMessage 的 from/to/topic 三个
+///          string(UTF-8 字节 + tag/长度 varint)及 payload 字段头:
+///          恰好 1 MiB 的 payload 永远编不出来。发送端(host 总线回调、
+///          manager 投递)先按本函数核算拒绝,避免 encode 失败被误判为
+///          连接故障而 abort 断开、插件被停用。核算按 proto 实际编码
+///          长度(ByteSizeLong 口径):空 string 字段不占字节。
 inline bool plugin_message_fits_frame(const QString& from,
                                       const QString& to,
                                       const QString& topic,
                                       qsizetype payload_bytes) {
     if (payload_bytes > kMaxPluginMessagePayloadBytes) return false;
-    const qint64 stream_bytes = (4 + 2 * qint64(from.size())) +
-                                (4 + 2 * qint64(to.size())) +
-                                (4 + 2 * qint64(topic.size())) + 4 +
-                                qint64(payload_bytes);
-    qint64 varint_len = 1;
-    for (qint64 v = stream_bytes; v >= 128; v >>= 7) ++varint_len;
-    const qint64 envelope_bytes = 2 + 2 + 1 + varint_len + stream_bytes;
+    auto varint_len = [](qint64 v) {
+        qint64 n = 1;
+        for (; v >= 128; v >>= 7) ++n;
+        return n;
+    };
+    auto field_bytes = [&](qint64 n) {  // tag 1B + 长度 varint + 内容;空字段不编码
+        return n == 0 ? qint64(0) : 1 + varint_len(n) + n;
+    };
+    const qint64 body_bytes =
+        field_bytes(from.toUtf8().size()) + field_bytes(to.toUtf8().size()) +
+        field_bytes(topic.toUtf8().size()) + field_bytes(payload_bytes);
+    // Envelope:wire_format_version/message_type 两 varint 字段各 2B,
+    // payload 字段 tag 1B + 长度 varint + body
+    const qint64 envelope_bytes = 2 + 2 + 1 + varint_len(body_bytes) + body_bytes;
     return envelope_bytes <= kMaxIpcFrame;
 }
 

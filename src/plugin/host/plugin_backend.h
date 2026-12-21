@@ -34,6 +34,8 @@ public:
     /// @brief 解析一帧。err 非空时置错误信息
     virtual ParseResult parse(const BplcFrame& frame, MsduState& msdu,
                               const ParseFilter& filter, QString* err) = 0;
+    /// @brief 显示上下文(ParseRequest.display_context 过线;parse 前调)
+    virtual void set_display_context(const DisplayContext& /*ctx*/) {}
 
     // ---- 主界面控制(Phase4) ----
     /// @brief 插件请求主界面跳转到指定帧的回调类型(host.jumpToFrame)

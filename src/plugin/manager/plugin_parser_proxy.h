@@ -17,6 +17,10 @@ public:
     ~PluginParserProxy() override = default;
 
     ProtocolVariant variant() const override;
+    /// @brief 显示上下文存下,随 ParseRequest.display_context 过线给插件
+    void set_display_context(const DisplayContext& ctx) override {
+        m_display = ctx;
+    }
     ParseResult parse(const BplcFrame& in, MsduState& msdu,
                       const ParseFilter& f) override;
 
@@ -25,6 +29,7 @@ public:
 
 private:
     QString m_protocol_id;
+    DisplayContext m_display;  ///< 分发器 parse 前填,透传给插件
     // 无内置回退成员:插件失效即拒收并由 MainWindow 停采集(用户
     // 2026-12-19 定),不静默换内置解析器续跑。
 };

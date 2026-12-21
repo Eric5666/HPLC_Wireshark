@@ -175,8 +175,10 @@ void JsWatchdog::run() {
 
 bool JsBackend::initialize(const PluginManifest& m, QString* err) {
     CallGuard guard(m_watchdog);  // M10:超时打断死循环
-    if (m.api_version != 1) {
-        *err = QStringLiteral("api_version mismatch");
+    // api_version 是插件要求的最低宿主 api:宿主 >= 声明值即加载
+    if (m.api_version > plugin_ipc::kApiVersion) {
+        *err = QStringLiteral("api_version too new: plugin requires >= %1, host api %2")
+                   .arg(m.api_version).arg(plugin_ipc::kApiVersion);
         return false;
     }
     const QString js_path = plugin_contained_entry_path(m.dir_path, m.runtime, m.entry);

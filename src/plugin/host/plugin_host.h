@@ -37,13 +37,11 @@ private slots:
 
 private:
     void send_message(plugin_ipc::MsgType t, const QByteArray& payload);
-    /// @brief 分发一帧。payload 为解信封后的原始载荷:QDataStream 消息
-    ///        从 ds 读,protobuf 载荷(MsduInfoFeed)直接读 payload。
-    void handle_message(plugin_ipc::MsgType t, QDataStream& ds,
-                        const QByteArray& payload);
-    void handle_parse_request(QDataStream& ds);
-    void handle_render_request(QDataStream& ds);
-    void handle_graphics_event(QDataStream& ds);
+    /// @brief 分发一帧。payload 为 plugin_wire.proto 对应 message 字节。
+    void handle_message(plugin_ipc::MsgType t, const QByteArray& payload);
+    void handle_parse_request(const QByteArray& payload);
+    void handle_render_request(const QByteArray& payload);
+    void handle_graphics_event(const QByteArray& payload);
     /// @brief A-1 feed:解 protobuf MsduInfoFeed,调后端 on_msdu_info
     void handle_msdu_feed(const QByteArray& payload);
 
@@ -54,6 +52,7 @@ private:
     QByteArray         m_rx_buf;
     qint64             m_rx_discard_remaining = 0;  ///< 超帧上限帧待丢弃字节
     bool               m_hello_done = false;
+    quint64            m_unknown_message = 0;  ///< 未知 MsgType 忽略计数(诊断)
     QString            m_registration_id;  ///< HelloAck 回的注册唯一 id(空 = 未注册)
 };
 
