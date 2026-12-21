@@ -1,7 +1,9 @@
 // 第 2 批修复回归探针(SPEC-batch2):
 //   ① 完整 2 站 OFDMA → Info 不得出现「截断」「重组失败」,应为 CRC OK
 //   ② 多站真截断 → 不整帧拒收,已完整站点数据保留,文案为「缺块 k」
-//   ③ 南网 SPLC SOF(version=2、raw[4] bit0/bit1 各种组合)→ 不得标成 DL-OFDMA/训练帧
+//   ③ 南网 SPLC SOF(version=2,第4部分表23-26 raw[4] 坐标)→ 按坐标标注:
+//      0x00 单站数据 / 0x01 多站类型0 DL-OFDMA / 0x02 单站训练帧 /
+//      0x03 多站类型1(无站点信息 → UL-OFDMA 数据帧需触发,非 DL/训练)
 //   ④ learn_tei_mac 4 步序列(1→A、2→A、2→B、1→A)→ MAC 反查 = STA-1、MAC 过滤命中
 //   ⑤ 历史条目快照 MAC 不随 TEI 易主漂移;回填值用 [MAC*:..] 标注区分
 #include <QCoreApplication>
@@ -135,8 +137,11 @@ static void test_ofdma(PacketListModel& model, int& row) {
                 check(buf, !t.contains(QStringLiteral("重组失败")));
                 std::snprintf(buf, sizeof(buf), "ofdma/%s v%u: shows CRC OK", c.tag, v);
                 check(buf, t.contains(QStringLiteral("CRC OK")));
-                std::snprintf(buf, sizeof(buf), "ofdma/%s v%u: labeled DL-OFDMA", c.tag, v);
-                check(buf, t.contains(QStringLiteral("DL-OFDMA")));
+                // 国网多站按 sof_data_type=2 标「OFDMA下行」(HDC 4-2 表7 (7,0,3)),
+                // 不借南网 DL-OFDMA 名(旧标签是 raw4 源 TEI=1 套南网类型0 的巧合)
+                std::snprintf(buf, sizeof(buf), "ofdma/%s v%u: labeled OFDMA downlink", c.tag, v);
+                check(buf, t.contains(QStringLiteral("OFDMA下行"))
+                           && !t.contains(QStringLiteral("DL-OFDMA")));
             } else {
                 std::snprintf(buf, sizeof(buf), "ofdma/%s v%u: shows missing-PB text", c.tag, v);
                 check(buf, t.contains(QStringLiteral("缺块")));
@@ -145,7 +150,7 @@ static void test_ofdma(PacketListModel& model, int& row) {
     }
 }
 
-// ── ③ 南网 SPLC SOF 不得被标成 DL-OFDMA/训练帧 ──
+// ── ③ 南网 SPLC SOF 按表23-26 坐标标注(坐标属南网,国网不得套用) ──
 static void test_nw_not_ofdma(PacketListModel& model, int& row) {
     for (int b4 = 0; b4 < 4; ++b4) {
         PacketEntry e;
@@ -170,10 +175,17 @@ static void test_nw_not_ofdma(PacketListModel& model, int& row) {
         model.append_packets(QVector<PacketEntry>{e});
         const QString t = info_text(model, row++);
         char buf[128];
-        std::snprintf(buf, sizeof(buf), "nw/raw[4]=0x%02x: not DL-OFDMA", b4);
-        check(buf, !t.contains(QStringLiteral("DL-OFDMA")));
-        std::snprintf(buf, sizeof(buf), "nw/raw[4]=0x%02x: not training frame", b4);
-        check(buf, !t.contains(QStringLiteral("训练帧")));
+        // 表23-26:bit0 多站点标识;多站时 bit1-2 OFDMA 类型,单站时 bit1 训练标识
+        const bool want_dl = (b4 == 0x01);        // 多站类型0 = DL-OFDMA
+        const bool want_train = (b4 == 0x02);     // 单站训练帧(raw[5]=0 → MIMO)
+        std::snprintf(buf, sizeof(buf), "nw/raw[4]=0x%02x: DL-OFDMA label == %d", b4, want_dl ? 1 : 0);
+        check(buf, t.contains(QStringLiteral("DL-OFDMA")) == want_dl);
+        std::snprintf(buf, sizeof(buf), "nw/raw[4]=0x%02x: training label == %d", b4, want_train ? 1 : 0);
+        check(buf, t.contains(QStringLiteral("训练帧")) == want_train);
+        if (b4 == 0x03) {   // 多站类型1、无站点列表 → UL 数据帧(需触发),非 DL-SACK
+            std::snprintf(buf, sizeof(buf), "nw/raw[4]=0x03: UL-OFDMA needs-trigger label");
+            check(buf, t.contains(QStringLiteral("UL-OFDMA 数据帧（需触发）")));
+        }
         std::snprintf(buf, sizeof(buf), "nw/raw[4]=0x%02x: shows CRC OK", b4);
         check(buf, t.contains(QStringLiteral("CRC OK")));
     }
