@@ -1480,6 +1480,10 @@ static QString app_spec_hex(const AppSpecCtx& c, int off, int len) {
 static QString app_spec_hexnum(quint64 v, int digits) {
     return QStringLiteral("0x%1").arg(v, digits, 16, QChar('0'));
 }
+/// 应用层地址序:电表/设备类地址小端传输,meter_addr_str 反序显示(电能表/电表地址、设备地址、
+/// 发生事件站点地址、电表 MAC、抄读表 MAC、聚合帧目的地址);源/目的 MAC 地址大端传输
+/// (注册查询表6/表7、分钟采集),mac_str 帧序显示;台区户变关系识别的 MAC 地址规约明写大端
+/// 传输(HDC2.0-4.3 表28),与同组正确隶属 CCO 地址一并帧序;设备 ID 为站点 MAC 身份,大端帧序。
 /// 倒序 hex(645/698 地址:低字节在前,显示高字节在前)
 static QString app_spec_rhex(const AppSpecCtx& c, int off, int len) {
     QString s;
@@ -1737,7 +1741,7 @@ static bool app_spec_event(QVector<MsduFieldNode>& out, AppSpecCtx& c) {
     if (!func_ok) app_spec_err(out, ifn, app_spec_req(dir ? QStringLiteral("1-3") : QStringLiteral("1-4")));
     const int il = app_spec_add(out, c, trl::L_en("转发数据长度 [12b]"), QString::number(dlen), 2, 2);
     app_spec_add(out, c, trl::L_en("报文序号 [16b]"), QString::number(c.bits(4, 0, 16)), 4, 2);
-    app_spec_add(out, c, trl::L_en("电能表地址"), mac_str(c.bits(6, 0, 48)), 6, 6);
+    app_spec_add(out, c, trl::L_en("电能表地址"), meter_addr_str(c.bits(6, 0, 48)), 6, 6);
     if (h == 0) { app_spec_tail(out, c, app_spec_unparsed(), 12); return true; }
     const int avail = c.n - 12;
     if (dlen != avail)
@@ -1797,7 +1801,7 @@ static bool app_spec_event(QVector<MsduFieldNode>& out, AppSpecCtx& c) {
                         const int off = 15 + 7 * i;
                         const int m = app_spec_grp(g, trl::L_en("电表[%1]").arg(i + 1) + QStringLiteral(" [7B]"));
                         QVector<MsduFieldNode> mk;
-                        app_spec_add(mk, c, trl::L_en("电表地址"), mac_str(c.bits(off, 0, 48)), off, 6, lim);
+                        app_spec_add(mk, c, trl::L_en("电表地址"), meter_addr_str(c.bits(off, 0, 48)), off, 6, lim);
                         app_spec_add(mk, c, trl::L_en("带电状态"),
                                      app_spec_enum(c.u8(off + 6), {{0, trl::L("停电")}, {1, trl::L("未停电")}}), off + 6, 1, lim);
                         g[m].children = mk;
@@ -1811,7 +1815,7 @@ static bool app_spec_event(QVector<MsduFieldNode>& out, AppSpecCtx& c) {
             if (dlen < 9) {
                 app_spec_tail(g, c, app_spec_unparsed(), 13, lim);
             } else {
-                app_spec_add(g, c, trl::L_en("发生事件站点地址"), mac_str(c.bits(13, 0, 48)), 13, 6, lim);
+                app_spec_add(g, c, trl::L_en("发生事件站点地址"), meter_addr_str(c.bits(13, 0, 48)), 13, 6, lim);
                 const int t = app_spec_bcd16(c, 19);
                 if (t < 0) {
                     const int iT = app_spec_add(g, c, trl::L_en("上报温度"), app_spec_hex(c, 19, 2), 19, 2, lim);
@@ -1860,7 +1864,7 @@ static bool app_spec_reg_query(QVector<MsduFieldNode>& out, AppSpecCtx& c) {
     const int ic = app_spec_add(out, c, trl::L_en("电能表数量"), QString::number(cnt), 2, 1);
     app_spec_add(out, c, trl::L_en("产品类型"),
                  app_spec_enum(c.u8(3), {{0, trl::L("电能表")}, {1, trl::L("I型采集器")}, {2, trl::L("II型采集器")}}), 3, 1);
-    app_spec_add(out, c, trl::L_en("设备地址"), mac_str(c.bits(4, 0, 48)), 4, 6);
+    app_spec_add(out, c, trl::L_en("设备地址"), meter_addr_str(c.bits(4, 0, 48)), 4, 6);
     app_spec_add(out, c, trl::L_en("设备ID"), mac_str(c.bits(10, 0, 48)), 10, 6);
     app_spec_add(out, c, trl::L_en("报文序号 [32b]"), QString::number(c.bits(16, 0, 32)), 16, 4);
     app_spec_rsv(out, c, 20, 0, 32);
@@ -1872,7 +1876,7 @@ static bool app_spec_reg_query(QVector<MsduFieldNode>& out, AppSpecCtx& c) {
         const int off = 36 + 8 * i;
         const int m = app_spec_grp(out, trl::L_en("电能表[%1]").arg(i + 1));
         QVector<MsduFieldNode> mk;
-        app_spec_add(mk, c, trl::L_en("电能表地址"), mac_str(c.bits(off, 0, 48)), off, 6);
+        app_spec_add(mk, c, trl::L_en("电能表地址"), meter_addr_str(c.bits(off, 0, 48)), off, 6);
         // 规约类型按表3 取值名称显示(0 透明传输 1 保留 2 DL/T 645—2007 3 DL/T 698.45);模块类型 HDC2.0 无取值表,保持原值
         app_spec_add(mk, c, trl::L_en("规约类型"), app_spec_proto(c.u8(off + 6)), off + 6, 1);
         app_spec_add(mk, c, trl::L_en("模块类型 [4b]"), QString::number(c.bits(off + 7, 0, 4)), off + 7, 1);
@@ -4080,7 +4084,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                     const int L = (int)((quint16)((quint8)b[off + 6] | ((quint16)(quint8)b[off + 7] << 8)));
                     MsduFieldNode f2;
                     f2.name = trl::L_en("目的地址");
-                    f2.value = mac_str(get_bits(b, off, 0, 48));
+                    f2.value = meter_addr_str(get_bits(b, off, 0, 48));
                     f2.rel_start = app_base + off; f2.rel_len = 6;
                     ag.children.append(f2);
                     f2.name = trl::L_en("长度L [16b]");
@@ -4145,8 +4149,11 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                     f.value = QString::number(get_bits(b, 2, 0, 32));
                     f.rel_start = app_base + 2; f.rel_len = 4;
                     root.children.append(f);
+                    // HDC2.0-4.3 5.14(表46-56)的「电表MAC地址」「抄读表MAC地址」按电表地址语义小端反序显示,
+                    // 与 5.13(表41-45)源/目的 MAC 的帧序口径不同:规范未写明本组字节序,暂按电表地址处理;
+                    // 本组其余 MAC 字段同此口径。
                     f.name = trl::L_en("电表MAC地址");
-                    f.value = mac_str(get_bits(b, 6, 0, 48));
+                    f.value = meter_addr_str(get_bits(b, 6, 0, 48));
                     f.rel_start = app_base + 6; f.rel_len = 6;
                     root.children.append(f);
                     f.name = trl::L_en("任务号");
@@ -4248,8 +4255,9 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                     for (; i < n && off + 7 <= b.size(); ++i) {
                         auto& mg = group(root.children, trl::L_en("抄读表[%1]").arg(i + 1));
                         MsduFieldNode f2;
+                        // 5.14 电表 MAC:按电表地址小端反序(口径见表47 处说明)
                         f2.name = trl::L_en("MAC地址");
-                        f2.value = mac_str(get_bits(b, off, 0, 48));
+                        f2.value = meter_addr_str(get_bits(b, off, 0, 48));
                         f2.rel_start = app_base + off; f2.rel_len = 6;
                         mg.children.append(f2);
                         const int tcnt = (quint8)b[off + 6];
@@ -4293,8 +4301,9 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                     f.value = QString::number(get_bits(b, 2, 0, 32));
                     f.rel_start = app_base + 2; f.rel_len = 4;
                     root.children.append(f);
+                    // 5.14 电表 MAC:按电表地址小端反序(口径见表47 处说明)
                     f.name = trl::L_en("电表MAC地址");
-                    f.value = mac_str(get_bits(b, 6, 0, 48));
+                    f.value = meter_addr_str(get_bits(b, 6, 0, 48));
                     f.rel_start = app_base + 6; f.rel_len = 6;
                     root.children.append(f);
                     f.name = trl::L_en("任务号");
@@ -4396,8 +4405,9 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                             f2.value = QString::number((b0 >> 5) & 0x7);
                             f2.rel_start = app_base + off; f2.rel_len = 1;
                             mg.children.append(f2);
+                            // 5.14 电表 MAC:按电表地址小端反序(口径见表47 处说明)
                             f2.name = trl::L_en("电表MAC地址");
-                            f2.value = mac_str(get_bits(b, off + 1, 0, 48));
+                            f2.value = meter_addr_str(get_bits(b, off + 1, 0, 48));
                             f2.rel_start = app_base + off + 1; f2.rel_len = 6;
                             mg.children.append(f2);
                             const int tcnt = (quint8)b[off + 7];
@@ -4561,8 +4571,9 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                     for (; i < n && off + 7 <= b.size(); ++i) {
                         auto& mg = group(root.children, trl::L_en("抄读表[%1]").arg(i + 1));
                         MsduFieldNode f2;
+                        // 5.14 电表 MAC:按电表地址小端反序(口径见表47 处说明)
                         f2.name = trl::L_en("MAC地址");
-                        f2.value = mac_str(get_bits(b, off, 0, 48));
+                        f2.value = meter_addr_str(get_bits(b, off, 0, 48));
                         f2.rel_start = app_base + off; f2.rel_len = 6;
                         mg.children.append(f2);
                         const int icnt = (quint8)b[off + 6];
@@ -4657,8 +4668,9 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                             f2.value = QString::number((b0 >> 5) & 0x7);
                             f2.rel_start = app_base + off; f2.rel_len = 1;
                             mg.children.append(f2);
+                            // 5.14 电表 MAC:按电表地址小端反序(口径见表47 处说明)
                             f2.name = trl::L_en("电表MAC地址");
-                            f2.value = mac_str(get_bits(b, off + 1, 0, 48));
+                            f2.value = meter_addr_str(get_bits(b, off + 1, 0, 48));
                             f2.rel_start = app_base + off + 1; f2.rel_len = 6;
                             mg.children.append(f2);
                             const int icnt = (quint8)b[off + 7];

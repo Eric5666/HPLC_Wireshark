@@ -161,17 +161,17 @@ NW_2021_Parser::Result NW_2021_Parser::parse_inner(const BplcFrame& in, MsduStat
     {
         const quint8* fch = reinterpret_cast<const quint8*>(r.payload_for_log.constData());
         quint8 snid_high = 0;
-        switch (r.mpdu.frame_type) {
-            case 0:  // 信标帧:载波(12,1,1) 无线(12,0,1)
+        switch (static_cast<NW_2021_FrameType>(r.mpdu.frame_type)) {
+            case NW_2021_FrameType::BEACON:  // 信标帧:载波(12,1,1) 无线(12,0,1)
                 snid_high = (r.meta.is_rf ? ((fch[12] >> 0) & 0x01) : ((fch[12] >> 1) & 0x01));
                 break;
-            case 1:  // SOF:BPLC 载波(5,0,1);无线 SOF 无 SNID 高位
+            case NW_2021_FrameType::SOF:  // SOF:BPLC 载波(5,0,1);无线 SOF 无 SNID 高位
                 if (!r.meta.is_rf) snid_high = (fch[5] & 0x01);
                 break;
-            case 2:  // ACK(4,0,1)
+            case NW_2021_FrameType::ACK:  // ACK(4,0,1)
                 snid_high = (fch[4] & 0x01);
                 break;
-            case 3:  // COORD(12,0,1)
+            case NW_2021_FrameType::COORD:  // COORD(12,0,1)
                 snid_high = (fch[12] & 0x01);
                 break;
             default: break;

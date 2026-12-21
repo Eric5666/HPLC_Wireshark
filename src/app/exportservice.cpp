@@ -7,6 +7,7 @@
 #include "playbackwriter.h"
 #include "fieldtools.h"
 #include "i18n.h"
+#include "pb_crc_text.h"  // PB CRC 文案唯一实现(与列表 Info 列共用)
 #include "protocol_tree_builder.h"
 #include "zip_stream.h"
 
@@ -139,7 +140,7 @@ static QStringList csv_row(const PacketEntry& e, const TeiMacMap& macs) {
             s = QStringLiteral("DROP");
         } else {
             const quint16 tei = e.mpdu.src_tei;
-            if (e.mpdu.frame_type == 3 && tei == 0) {
+            if (e.mpdu.frame_type == quint8(MpduFrameType::Coord) && tei == 0) {
                 s = QStringLiteral("CCO");
                 const quint64 mac = csv_lookup_mac(macs, e.mpdu.net_id, 1);
                 if (mac) s += QStringLiteral(" [%1]").arg(mac_str(mac));
@@ -211,17 +212,54 @@ static QStringList csv_row(const PacketEntry& e, const TeiMacMap& macs) {
             s = e.reason;
         } else {
             const QString nid = QString::number(e.mpdu.net_id, 16).toUpper().rightJustified(6, QChar('0'));
-            if (e.mpdu.frame_type == 0)
+            if (e.mpdu.frame_type == quint8(MpduFrameType::Beacon))
                 s = QStringLiteral("NetID=0x%1 ts=%2").arg(nid).arg(e.meta.timestamp);
-            else if (e.mpdu.frame_type == 1)
-                // 无线帧无 TMI(南网无线表131 只有 MCS/PBLen),与 packetlistmodel SOF 摘要同口径
-                s = QStringLiteral("NetID=0x%1 src=%2 dst=%3 %4=%5 PBNum=%6%7")
-                        .arg(nid).arg(e.mpdu.src_tei).arg(e.mpdu.dst_tei)
-                        .arg(e.meta.is_rf ? QStringLiteral("MCS") : QStringLiteral("TMI"))
-                        .arg(e.meta.is_rf ? e.mpdu.mcs : e.mpdu.tmi)
-                        .arg(e.mpdu.pb_num)
-                        .arg(e.msdu_body.isEmpty() ? QString()
-                                                   : QStringLiteral(" MSDU[%1B]").arg(e.msdu_body.size()));
+            else if (e.mpdu.frame_type == quint8(MpduFrameType::Sof))
+            {
+                // SOF 分类与 packetlistmodel Info 列同口径:分类由解析器填
+                // MpduInfo::sof_kind,多站/训练只按分类显示文案(同 switch
+                // 同文案),不再套默认 TMI/MCS 摘要。
+                using SofKind = MpduInfo::SofKind;
+                QString kind;   // 多站类文案;空=非多站类
+                switch (e.mpdu.sof_kind) {
+                    case SofKind::GwOfdmaDownlink: kind = trl::L("OFDMA下行"); break;
+                    case SofKind::GwTdaDownlink:   kind = trl::L("TDA下行"); break;
+                    case SofKind::NwDlOfdma:       kind = trl::L("DL-OFDMA"); break;
+                    case SofKind::NwDlOfdmaSack:   kind = trl::L("DL-OFDMA SACK"); break;
+                    case SofKind::NwUlOfdmaData:   kind = trl::L("UL-OFDMA 数据帧"); break;
+                    case SofKind::NwUlOfdmaDataNeedsTrigger:
+                        kind = trl::L("UL-OFDMA 数据帧（需触发）"); break;
+                    case SofKind::NwUlOfdmaTrigger: kind = trl::L("UL-OFDMA trigger"); break;
+                    case SofKind::NwUlOfdmaSack:    kind = trl::L("UL-OFDMA SACK"); break;
+                    default: break;
+                }
+                if (!kind.isEmpty()) {
+                    const QString crc_str = pbcrc::multi_station_crc_text(e.mpdu, pbcrc::pb_seq_mask(e));
+                    s = QStringLiteral("NetID=0x%1 src=%2 dst=%3 %4")
+                            .arg(nid).arg(e.mpdu.src_tei).arg(e.mpdu.dst_tei)
+                            .arg(kind)
+                        + (crc_str.isEmpty() ? QString() : QStringLiteral(" ") + crc_str);
+                } else if (e.mpdu.sof_kind == SofKind::TrainingMimo
+                           || e.mpdu.sof_kind == SofKind::TrainingBitloading) {
+                    const QString crc_str = pbcrc::single_station_crc_text(e.mpdu, pbcrc::pb_seq_mask(e));
+                    s = QStringLiteral("NetID=0x%1 src=%2 dst=%3 %4 PBNum=%5")
+                            .arg(nid).arg(e.mpdu.src_tei).arg(e.mpdu.dst_tei)
+                            .arg(e.mpdu.sof_kind == SofKind::TrainingBitloading
+                                     ? trl::L("训练帧(Bitloading)")
+                                     : trl::L("训练帧(MIMO)"))
+                            .arg(e.mpdu.pb_num)
+                        + (crc_str.isEmpty() ? QString() : QStringLiteral(" ") + crc_str);
+                } else {
+                    // 无线帧无 TMI(南网无线表131 只有 MCS/PBLen),与 packetlistmodel SOF 摘要同口径
+                    s = QStringLiteral("NetID=0x%1 src=%2 dst=%3 %4=%5 PBNum=%6%7")
+                            .arg(nid).arg(e.mpdu.src_tei).arg(e.mpdu.dst_tei)
+                            .arg(e.meta.is_rf ? QStringLiteral("MCS") : QStringLiteral("TMI"))
+                            .arg(e.meta.is_rf ? e.mpdu.mcs : e.mpdu.tmi)
+                            .arg(e.mpdu.pb_num)
+                            .arg(e.msdu_body.isEmpty() ? QString()
+                                                       : QStringLiteral(" MSDU[%1B]").arg(e.msdu_body.size()));
+                }
+            }
             else
                 s = QStringLiteral("NetID=0x%1 src=%2 dst=%3")
                         .arg(nid).arg(e.mpdu.src_tei).arg(e.mpdu.dst_tei);

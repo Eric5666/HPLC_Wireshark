@@ -28,7 +28,7 @@ inline void ensure_i18n() {
 }  // namespace fieldspec_detail
 
 /// 一个位域字段说明:名 / 相对字节 / 位偏移 / 位长 / 格式化
-enum class Fmt { DEC, HEX6, HEX8, HEX12, HEX4, MAC, BOOL_Y };
+enum class Fmt { DEC, HEX6, HEX8, HEX12, HEX4, MAC, METER_ADDR, BOOL_Y };
 
 struct FieldSpec {
     const char* name;
@@ -46,6 +46,7 @@ inline QString fmt_val(Fmt f, quint64 v) {
         case Fmt::HEX12:  return hex12(v);
         case Fmt::HEX4:   return hex4(v);
         case Fmt::MAC:    return mac_str(v);
+        case Fmt::METER_ADDR: return meter_addr_str(v);
         case Fmt::BOOL_Y: return v ? QStringLiteral("Yes") : QStringLiteral("No");
     }
     return QString::number(v);

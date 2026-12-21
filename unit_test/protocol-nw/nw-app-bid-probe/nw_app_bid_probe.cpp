@@ -155,6 +155,9 @@ static void check_power_event(const char* tag) {
     std::printf("  [%s] 停上电事件上报解析\n", tag);
     const quint64 MAC_A = 0xAABBCCDDEEFFULL;
     const quint64 MAC_B = 0x112233445566ULL;
+    // 体内是应用层电表地址(小端);拓扑节点 MAC 走链路层网络字节序,解析层翻转后入事件
+    const quint64 STA_A = swap48(MAC_A);
+    const quint64 STA_B = swap48(MAC_B);
     // 位图断电:类型 1,起始 TEI=5,位图 0x06(bit1/2 → TEI 6/7)
     {
         QByteArray body;
@@ -190,9 +193,9 @@ static void check_power_event(const char* tag) {
         CHECK("  地址断电主事件 kind=PowerOff", out.topo_event.kind == TopoEventKind::PowerOff);
         CHECK("  地址断电主事件节点 {0,MAC_A}",
               out.topo_event.nodes.size() == 1 && out.topo_event.nodes[0].tei == 0
-              && out.topo_event.nodes[0].mac == MAC_A);
+              && out.topo_event.nodes[0].mac == STA_A);
         CHECK("  地址断电主事件 leaves 含 MAC_A",
-              out.topo_event.leaves.size() == 1 && out.topo_event.leaves[0] == MAC_A);
+              out.topo_event.leaves.size() == 1 && out.topo_event.leaves[0] == STA_A);
         CHECK("  地址断电无 extra", out.topo_extra_events.isEmpty());
     }
     // 地址上电:类型 4,1 只表 MAC_A,带电状态 1
@@ -205,9 +208,11 @@ static void check_power_event(const char* tag) {
         const MsduInfo out = Parser::parse(make_body(0x13, 0x03, 0x01, true, body));
         CHECK("  地址上电主事件 kind=PowerOn", out.topo_event.kind == TopoEventKind::PowerOn);
         CHECK("  地址上电主事件节点 {0,MAC_A}",
-              out.topo_event.nodes.size() == 1 && out.topo_event.nodes[0].mac == MAC_A);
+              out.topo_event.nodes.size() == 1 && out.topo_event.nodes[0].mac == STA_A);
         CHECK("  地址上电主事件无 leaves", out.topo_event.leaves.isEmpty());
-        CHECK("  地址上电主事件说明含上电", out.topo_event.desc.contains(QStringLiteral("上电")));
+        CHECK("  地址上电主事件说明含上电且 MAC 与节点同口径",
+              out.topo_event.desc.contains(QStringLiteral("上电"))
+              && out.topo_event.desc.contains(mac_str(STA_A)));
     }
     // 地址混合:类型 3,2 只表 MAC_A 停电 + MAC_B 未停电(逐只表状态为准)
     {
@@ -222,12 +227,12 @@ static void check_power_event(const char* tag) {
         CHECK("  地址混合主事件 kind=PowerOff/MAC_A",
               out.topo_event.kind == TopoEventKind::PowerOff
               && out.topo_event.nodes.size() == 1
-              && out.topo_event.nodes[0].mac == MAC_A);
+              && out.topo_event.nodes[0].mac == STA_A);
         CHECK("  地址混合 extra 1 条 kind=PowerOn/MAC_B",
               out.topo_extra_events.size() == 1
               && out.topo_extra_events[0].kind == TopoEventKind::PowerOn
               && out.topo_extra_events[0].nodes.size() == 1
-              && out.topo_extra_events[0].nodes[0].mac == MAC_B);
+              && out.topo_extra_events[0].nodes[0].mac == STA_B);
     }
     // 未知事件类型 0x02:不产事件
     {

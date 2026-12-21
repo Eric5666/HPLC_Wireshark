@@ -209,7 +209,7 @@ bool first_severe_node(const QVector<MsduFieldNode>& tree, QString& name,
 /// 非单播(1 全网/2 本地/3 代理广播)。冲突段全为推断,非实测。
 bool is_broadcast_frame(const FrameIndex& ix) {
     return ix.accepted
-        && (ix.frame_type == 0 || ix.dst_tei == kTeiBroadcast
+        && (ix.frame_type == quint8(MpduFrameType::Beacon) || ix.dst_tei == kTeiBroadcast
             || ix.bc_flag
             || (ix.msdu_present && ix.msdu_send_type > 0));
 }
@@ -281,7 +281,7 @@ QHash<int, BucketAgg> bucketize(const ParsedCapture& capture,
         if (ix.accepted) ++agg.accepted;
         if (ix.red) ++agg.red;
         if (ix.accepted && !ix.red) ++agg.ok;
-        if (ix.accepted && ix.frame_type == 2) {
+        if (ix.accepted && ix.frame_type == quint8(MpduFrameType::Ack)) {
             ++agg.ack_total;
             if (ix.ack_rx_res != 0) ++agg.ack_fail;
         }
@@ -2221,7 +2221,7 @@ QJsonObject McpServer::tool_analyze_capture(const McpSession& session,
                 ++s.frames; s.ok += good; s.red += ix.red;
                 s.rejected += !ix.accepted;
             }
-            if (ix.accepted && ix.frame_type == 2) {
+            if (ix.accepted && ix.frame_type == quint8(MpduFrameType::Ack)) {
                 ++ack_total;
                 ack_rx_res[int(ix.ack_rx_res)]++;
                 if (ix.ack_rx_res != 0) ++ack_fail;
@@ -2231,7 +2231,7 @@ QJsonObject McpServer::tool_analyze_capture(const McpSession& session,
                 bc_indices.append(i + 1);
                 if (ix.msdu_present && ix.msdu_send_type > 0)
                     bc_send_types[ix.msdu_send_type]++;
-                if (ix.frame_type == 0) {
+                if (ix.frame_type == quint8(MpduFrameType::Beacon)) {
                     beacon_epochs.append(ix.epoch_ms);
                     beacon_indices.append(i + 1);
                 }

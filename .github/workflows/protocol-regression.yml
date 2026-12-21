@@ -489,7 +489,7 @@ jobs:
           # 非透传入口不强制校验、声明长度作内容边界、帧长/转发/列表/报文长度为 0 而有数据标非法、头不足、
           # 透传入口坏帧不逃逸(非 68H 起始、698 不自洽、帧后垃圾、第二帧损坏)、扩展域按声明长度定位/候选不唯一/未定位、
           # 报文头固定取值(报文标识符/保留位/应用版本号/表9 组合)不符只告警;
-          # nw_2021/nw_2026 × 中/英各一遍(每遍 215 项,共 860;含 I 组配置字/应答状态、未知版本回退及截断回归)
+          # nw_2021/nw_2026 × 中/英各一遍(每遍 222 项,共 888;含 I 组配置字/应答状态、未知版本回退及截断回归)
           (cd unit_test/protocol-nw/nw-app-meter-red-probe && bash build.sh)
           BIN=unit_test/protocol-nw/nw-app-meter-red-probe/build/nw_app_meter_red_probe/release/nw_app_meter_red_probe
           [ -x "$BIN" ] || BIN=unit_test/protocol-nw/nw-app-meter-red-probe/build/nw_app_meter_red_probe/nw_app_meter_red_probe
@@ -499,7 +499,7 @@ jobs:
             exit 1
           fi
           "$BIN" | tee "$RUNNER_TEMP/nw-app-meter-red.out"
-          grep -qF "RESULT: ALL PASS (860 pass, 0 fail)" "$RUNNER_TEMP/nw-app-meter-red.out"
+          grep -qF "RESULT: ALL PASS (888 pass, 0 fail)" "$RUNNER_TEMP/nw-app-meter-red.out"
 
           # MSDU CRC32 三态门控 + 反转义宽松(方案 A,用户 2026-11)W1-W6:
           # 防止把 0x3D 反转义改回严格后无人察觉(门禁兜底)

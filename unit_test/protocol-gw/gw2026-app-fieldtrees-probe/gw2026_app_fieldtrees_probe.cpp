@@ -229,7 +229,7 @@ int main(int argc, char** argv) {
         const MsduFieldNode* seq = find_first(m.tree, QStringLiteral("Message Sequence"));
         check("t41: 报文序号 32b", seq && seq->value == QStringLiteral("287454020"));
         const MsduFieldNode* mac = find_first(m.tree, QStringLiteral("Destination MAC"));
-        check("t41: 目的MAC 小端 hex",
+        check("t41: 目的MAC 大端帧序",
               mac && mac->value == QStringLiteral("11:22:33:44:55:66"));
         const MsduFieldNode* task = find_first(m.tree, QStringLiteral("Task Number"));
         check("t41: 任务号 3-有效", task && task->value == QStringLiteral("3 - 有效"));
@@ -266,7 +266,7 @@ int main(int argc, char** argv) {
         const MsduInfo m = GW_2026_MsduParser::parse(app_msdu(0x00E2, b));
         check("t43: present", m.present);
         const MsduFieldNode* mac = find_first(m.tree, QStringLiteral("Source MAC"));
-        check("t43: 源MAC 小端 hex",
+        check("t43: 源MAC 大端帧序",
               mac && mac->value == QStringLiteral("22:44:66:88:aa:cc"));
         const MsduFieldNode* task = find_first(m.tree, QStringLiteral("Task Number"));
         check("t43: 任务号 255-全部任务",
@@ -295,7 +295,7 @@ int main(int argc, char** argv) {
         check("t44: 电表类型 2-其他表计",
               mt && mt->value == QStringLiteral("2 - 其他表计"));
         const MsduFieldNode* mac = find_first(m.tree, QStringLiteral("Destination MAC"));
-        check("t44: 目的MAC", mac && mac->value == QStringLiteral("10:11:12:13:14:15"));
+        check("t44: 目的MAC 大端帧序", mac && mac->value == QStringLiteral("10:11:12:13:14:15"));
         const MsduFieldNode* fz = find_first(m.tree, QStringLiteral("Freeze Time"));
         check("t44: 冻结时刻 BCD 26-11-30 08:45:00",
               fz && fz->value == QStringLiteral("26-11-30 08:45:00"));
@@ -320,7 +320,7 @@ int main(int argc, char** argv) {
         check("t45: 响应结果 0-响应成功",
               rslt && rslt->value == QStringLiteral("0 - 响应成功"));
         const MsduFieldNode* mac = find_first(m.tree, QStringLiteral("Source MAC"));
-        check("t45: 源MAC", mac && mac->value == QStringLiteral("20:21:22:23:24:25"));
+        check("t45: 源MAC 大端帧序", mac && mac->value == QStringLiteral("20:21:22:23:24:25"));
         const MsduFieldNode* cnt = find_first(m.tree, QStringLiteral("Message Count"));
         check("t45: 报文条数 1", cnt && cnt->value == QStringLiteral("1"));
         const MsduFieldNode* dl = find_first(m.tree, QStringLiteral("Data Length"));
@@ -356,7 +356,7 @@ int main(int argc, char** argv) {
         check("t58: 2 聚合帧", aggs.size() == 2);
         if (aggs.size() == 2) {
             const MsduFieldNode* a0mac = find_first(aggs[0]->children, QStringLiteral("Destination Address"));
-            check("t58: 聚合帧0 目的地址", a0mac && a0mac->value == QStringLiteral("01:02:03:04:05:06"));
+            check("t58: 聚合帧0 目的地址(应用层小端反序)", a0mac && a0mac->value == QStringLiteral("06:05:04:03:02:01"));
             const MsduFieldNode* a0len = find_first(aggs[0]->children, QStringLiteral("Length L"));
             check("t58: 聚合帧0 长度L=3", a0len && a0len->value == QStringLiteral("3"));
             const MsduFieldNode* a0data = find_first(aggs[0]->children, QStringLiteral("DATA"));
@@ -409,7 +409,7 @@ int main(int argc, char** argv) {
         const MsduFieldNode* seq = find_first(m.tree, QStringLiteral("Message Sequence"));
         check("t46: 报文序号 32b", seq && seq->value == QStringLiteral("2864434397"));
         const MsduFieldNode* mac = find_first(m.tree, QStringLiteral("Meter MAC"));
-        check("t46: 电表MAC", mac && mac->value == QStringLiteral("30:31:32:33:34:35"));
+        check("t46: 电表MAC(电表地址语义反序)", mac && mac->value == QStringLiteral("35:34:33:32:31:30"));
         const MsduFieldNode* task = find_first(m.tree, QStringLiteral("Task Number"));
         check("t46: 任务号 7-有效", task && task->value == QStringLiteral("7 - 有效"));
         const MsduFieldNode* ad = find_first(m.tree, QStringLiteral("Add/Delete Flag"));

@@ -467,7 +467,7 @@ void GW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                 if (!st.msdu.isEmpty())
                     tree_add_item(snode, "MSDU", QStringLiteral("%1 B").arg(st.msdu.size()));
             }
-        } else if (e.mpdu.sof_data_type == 1) {
+        } else if (sof_st == GW_2026_SofDataType::SOUND) {
             // ===== 信道评估帧（表9）：无数据物理块 =====
             tree_add_item(sof, "PB", QStringLiteral("0 B (%1)").arg(trl::L("信道评估帧无数据物理块, 表9 无 PB 字段")));
         } else {

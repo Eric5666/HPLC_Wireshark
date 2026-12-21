@@ -998,7 +998,7 @@ static const FieldSpec kPowerEventAddrHeadSpec[] = {
 };
 static const int kPowerEventAddrHeadSpecN = int(sizeof(kPowerEventAddrHeadSpec)/sizeof(kPowerEventAddrHeadSpec[0]));
 static const FieldSpec kPowerEventMeterSpec[] = {
-    { "MeterAddr",  0, 0, 48, Fmt::MAC },
+    { "MeterAddr",  0, 0, 48, Fmt::METER_ADDR },
     { "PowerState", 6, 0, 8, Fmt::DEC },
 };
 static const int kPowerEventMeterSpecN = int(sizeof(kPowerEventMeterSpec)/sizeof(kPowerEventMeterSpec[0]));
@@ -1091,12 +1091,14 @@ static void parse_power_on_off(MsduInfo& out, const QByteArray& app, int rel_bas
         translate_enum_i18n(mg.children, "PowerState", kPowerStateZh, 2);
         if (power_state > 1) continue;      // 带电状态只认 0=停电/1=未停电
         if (!meter_mac) continue;           // 地址为 0 的表项不进拓扑
+        // 应用层电表地址小端传输,链路层 STA MAC 网络字节序:翻转后才与拓扑节点 MAC 同口径
+        const quint64 sta_mac = swap48(meter_mac);
         if (power_state == 0) {
-            add_power_event(TopoEventKind::PowerOff, 0, meter_mac,
-                            trl::L("断电事件: STA %1 断电离线").arg(mac_str(meter_mac)));
+            add_power_event(TopoEventKind::PowerOff, 0, sta_mac,
+                            trl::L("断电事件: STA %1 断电离线").arg(mac_str(sta_mac)));
         } else {
-            add_power_event(TopoEventKind::PowerOn, 0, meter_mac,
-                            trl::L("上电事件: STA %1 上电").arg(mac_str(meter_mac)));
+            add_power_event(TopoEventKind::PowerOn, 0, sta_mac,
+                            trl::L("上电事件: STA %1 上电").arg(mac_str(sta_mac)));
         }
     }
 }

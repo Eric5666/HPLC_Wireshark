@@ -580,15 +580,16 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                 if (e.mpdu.pb_size <= 0 && e.mpdu.pb_num > 0) {
                     why = trl::L("PB 大小无效(查表未命中)");          // C1:声明了块但 size 查不到
                 } else if (multi) {
-                    const quint8 ofdma_type = (raw_sz > 4) ? ((d[4] >> 1) & 0x03) : 0;
-                    if (ofdma_type == 0) {
+                    const auto ofdma_type = static_cast<NW_2026_OfdmaType>(
+                        (raw_sz > 4) ? ((d[4] >> 1) & 0x03) : 0);
+                    if (ofdma_type == NW_2026_OfdmaType::DlOfdma) {
                         // 类型0(DL-OFDMA)本应有 eFC(表27)16B + 站点0 PB,截断时 parser 未能解析出块
                         why = trl::L("DL-OFDMA 帧被截断(长度不足以容纳 eFC+PB)");
-                    } else if (ofdma_type == 1) {
+                    } else if (ofdma_type == NW_2026_OfdmaType::DlSackOrUlData) {
                         // 类型1 双义:DL-SACK 成功时走 sof_stations 渲染(不在此);
                         // 此处为 UL-OFDMA 数据无 trigger 上下文(parser 已标 msdu.summary)
                         why = trl::L("UL-OFDMA 数据帧，需 trigger 上下文（未捕获到对应 trigger）");
-                    } else if (ofdma_type == 3) {
+                    } else if (ofdma_type == NW_2026_OfdmaType::UlSack) {
                         why = trl::L("OFDMA SACK 帧无数据物理块");
                     } else {
                         why = trl::L("OFDMA trigger 帧无数据物理块");

@@ -18,6 +18,7 @@ static PacketEntry make_entry(int i) {
     e.meta.timestamp = 12345 + i; e.meta.is_rf = (i % 2 == 0);
     e.meta.frame_time = QDateTime::fromMSecsSinceEpoch(e.epoch_ms);
     e.mpdu.frame_type = quint8(i % 4); e.mpdu.src_tei = quint16(100 + (i % 50));
+    e.mpdu.sof_kind = static_cast<MpduInfo::SofKind>(i % 10);   // v24: SOF 分类随块往返(全枚举轮换)
     e.mpdu.dst_tei = (i % 5 == 0) ? quint16(0xFFF) : quint16(200 + (i % 30));
     e.mpdu.beacon_cco_mac = 0x112233445566ULL;
     e.msdu.present = true; e.msdu.msdu_seq = quint16(i);

@@ -5,6 +5,7 @@
 #include "name_index.h"
 #include "packetentry_serialize.h"
 #include "mac_format.h"  // 48-bit MAC 格式化唯一实现(src/common)
+#include "pb_crc_text.h"  // PB CRC 文案唯一实现(与 CSV 导出共用)
 #include "common/msdu_crc_state.h"   // MSDU CRC32 三态唯一实现(与 parser 共用)
 #include <algorithm>
 #include <climits>
@@ -26,6 +27,8 @@ struct I18nReg {
     I18nReg() {
         trl::register_en("训练帧(MIMO)", "Training Frame (MIMO)");
         trl::register_en("训练帧(Bitloading)", "Training Frame (Bitloading)");
+        trl::register_en("OFDMA下行", "OFDMA Downlink");
+        trl::register_en("TDA下行", "TDA Downlink");
         trl::register_en("CRC 不完整（截断）", "CRC incomplete (truncated)");
         trl::register_en("CRC 不完整（重组失败）", "CRC incomplete (reassembly failed)");
         trl::register_en("CRC OK（乱序已重排）", "CRC OK (reordered)");
@@ -44,124 +47,7 @@ constexpr quint8 kAppPacketAckNack = 0x0;   ///< 帧类型域=确认/否认
 constexpr quint8 kBidConfirm       = 0x00;  ///< BID=确认(ACK)
 constexpr quint8 kBidDeny          = 0x01;  ///< BID=否认(NACK)
 
-// ── PB 序列号派生信息(全部由已持久化字段推导,不新增存储) ──────────
-// pb_heads 按**到达序**保存块头原始字节:国网 pb_head 低 6 位 = 序列号
-// (bit7=END / bit6=START);南网 PB 头 byte0 = 16bit 序列号的低 8 位
-// (BPLC 表133 / SPLC 表47)。据此可重建「乱序/缺块/序号异常」,
-// 会话文件重载后表现一致(无需新增序列化字段)。
-constexpr quint8 kPbSeqMaskGw = 0x3F;   ///< 国网:pb_head 低 6 位
-constexpr quint8 kPbSeqMaskNw = 0xFF;   ///< 南网:PB 头 byte0 全 8 位
-
-/// 按协议取 PB 头序列号掩码
-quint8 pb_seq_mask(const PacketEntry& e) {
-    const quint8 p = quint8(e.protocol & 0x7F);
-    return (p == kProtocolGw2022 || p == kProtocolGw2026) ? kPbSeqMaskGw : kPbSeqMaskNw;
-}
-
-/// pb_heads/pb_num 推导出的序列号分布
-struct PbSeqInfo {
-    int  dup = 0;             ///< 重复序列号块数
-    int  oob = 0;             ///< 序列号越界(>= pb_num)块数
-    int  missing = 0;         ///< 缺失槽位数
-    int  first_missing = -1;  ///< 首个缺失槽位
-    bool reordered = false;   ///< 乱序到达
-    bool all_same = false;    ///< 全部块序列号相同(设备未填,退回按位置拼接)
-};
-
-/// 由「块头字节序列 + 声明块数」推导序列号分布(单站帧与多站帧逐站复用同一规则)
-PbSeqInfo analyze_pb_seq_heads(const QVector<quint8>& heads, int pb_num, quint8 mask) {
-    PbSeqInfo si;
-    const int n = heads.size();
-    if (pb_num <= 1 || n <= 0) return si;
-    QVector<int> slot(pb_num, 0);
-    int first = -1;
-    bool same = true;
-    for (int i = 0; i < n; ++i) {
-        const int seq = int(quint8(heads[i]) & mask);
-        if (i == 0) first = seq;
-        else if (seq != first) same = false;
-        if (seq < 0 || seq >= pb_num) { ++si.oob; continue; }
-        ++slot[seq];
-        if (i != seq) si.reordered = true;
-    }
-    si.all_same = same;
-    // 全部块序列号相同 = 设备未填序列号(主流情形)。与 pb_assembler 的
-    // `seq_uniform_fallback` 同口径:此时序列号不携带信息,按位置拼接,
-    // 不得报「重复/缺块/乱序」,否则 UI 会与实际重组结果矛盾。
-    // 仅在「收到的块数 == 声明块数」时成立(少于声明仍是截断,必须报缺块)。
-    if (same && n == pb_num) {
-        si.dup = 0;
-        si.missing = 0;
-        si.oob = 0;
-        si.reordered = false;
-        si.first_missing = -1;
-        return si;
-    }
-    for (int s = 0; s < pb_num; ++s) {
-        if (slot[s] == 0) ++si.missing, si.first_missing = (si.first_missing < 0 ? s : si.first_missing);
-        else if (slot[s] > 1) si.dup += slot[s] - 1;
-    }
-    return si;
-}
-
-PbSeqInfo analyze_pb_seq(const MpduInfo& mpdu, quint8 mask) {
-    return analyze_pb_seq_heads(mpdu.pb_heads, int(mpdu.pb_num), mask);
-}
-
-/// 多站(OFDMA/TDA)帧的 CRC/缺块/序号文案:逐站按序列号落位判定。
-/// 优先级:CRC 失败 > 缺块 > 序号异常 > 乱序已重排 > CRC OK。
-QString multi_station_crc_text(const MpduInfo& m, quint8 mask) {
-    int fail_cnt = 0;
-    for (bool ok : m.pb_crc_oks) if (!ok) ++fail_cnt;
-    int first_missing = -1, oob = 0, dup = 0;
-    bool reordered = false;
-    for (const auto& st : m.sof_stations) {
-        const PbSeqInfo si = analyze_pb_seq_heads(st.pb_heads, int(st.pb_num), mask);
-        // 真截断:本站已收块数 < 声明块数(未收到的块无法判 seq)
-        const int arrived_missing = int(st.pb_num) - st.pb_crc_oks.size();
-        const int missing = qMax(si.missing, arrived_missing);
-        if (missing > 0 && first_missing < 0)
-            first_missing = (si.first_missing >= 0) ? si.first_missing : st.pb_crc_oks.size();
-        oob += si.oob;
-        dup += si.dup;
-        if (si.reordered) reordered = true;
-    }
-    if (fail_cnt > 0)
-        return trl::L("CRC FAIL(%1/%2)").arg(fail_cnt).arg(m.pb_crc_oks.size());
-    // 序号越界/重复(冲突)优先于缺块:重复 seq 必然同时造成槽位空洞,
-    // 但根因是序号异常,文案按「序号异常」报(与单站 pb_crc_incomplete_text 同序)。
-    if (oob > 0 || dup > 0) return trl::L("PB 序号异常");
-    if (first_missing >= 0)
-        return trl::L("CRC 不完整（缺块 %1）").arg(first_missing);
-    if (m.pb_crc_oks.isEmpty()) return QString();
-    return reordered ? trl::L("CRC OK（乱序已重排）") : trl::L("CRC OK");
-}
-
-/// 乱序已重排提示(有序到达/全同兜底/序号异常时不显示)
-QString pb_reordered_text(const MpduInfo& mpdu, quint8 mask) {
-    const PbSeqInfo si = analyze_pb_seq(mpdu, mask);
-    if (si.all_same || si.oob > 0 || si.dup > 0 || si.missing > 0) return QString();
-    return si.reordered ? trl::L("CRC OK（乱序已重排）") : QString();
-}
-
-// pb_crc_ok=false 不仅表示抓包截断:也可能是缺块/序列号越界/重复冲突导致不重组。
-// 只有已收块少于声明块时,才能确定是截断(块根本没到 / 被帧长截断)。
-QString pb_crc_incomplete_text(const MpduInfo& mpdu, quint8 mask) {
-    if (mpdu.pb_crc_oks.size() < mpdu.pb_num)
-        return trl::L("CRC 不完整（截断）");
-    const PbSeqInfo si = analyze_pb_seq(mpdu, mask);
-    if (si.oob > 0 || si.dup > 0) return trl::L("PB 序号异常");
-    if (si.missing > 0 && si.first_missing >= 0)
-        return trl::L("CRC 不完整（缺块 %1）").arg(si.first_missing);
-    return trl::L("CRC 不完整（重组失败）");
-}
-
-/// 帧级 PB CRC 状态文案(CRC OK / CRC OK（乱序已重排） / 失败原因)
-QString pb_crc_state_text(const MpduInfo& mpdu, quint8 mask) {
-    if (!mpdu.pb_crc_ok) return pb_crc_incomplete_text(mpdu, mask);
-    const QString r = pb_reordered_text(mpdu, mask);
-    return r.isEmpty() ? trl::L("CRC OK") : r;
-}
+using namespace pbcrc;  // PB CRC 文案唯一实现见 common/pb_crc_text.h
 
 /// @brief 48-bit MAC 帧内原始字节序 → "aa:bb:cc:dd:ee:ff"(唯一实现见 common/mac_format.h)
 QString format_mac(quint64 v) { return format_mac_u64(v); }
@@ -401,7 +287,7 @@ QVariant PacketListModel::data(const QModelIndex& idx, int role) const {
                 if (!e.accepted) return QStringLiteral("DROP");
                 const quint16 tei = e.mpdu.src_tei;
                 // COORD 帧:CCO 发出(src_tei 未解析),用 NID 查 CCO MAC
-                if (e.mpdu.frame_type == 3 && tei == 0) {
+                if (e.mpdu.frame_type == quint8(MpduFrameType::Coord) && tei == 0) {
                     QString s = QStringLiteral("CCO");
                     const quint64 mac = lookup_mac(e.mpdu.net_id, 1);
                     // MAC 由当前映射表推出 → [MAC*:] 与帧内实证区分
@@ -517,7 +403,7 @@ QVariant PacketListModel::data(const QModelIndex& idx, int role) const {
             case COL_INFO: {
                 if (!e.accepted) return e.reason;
                 QString nid = QString::number(e.mpdu.net_id, 16).toUpper().rightJustified(6, QChar('0'));
-                if (e.mpdu.frame_type == 0) {
+                if (e.mpdu.frame_type == quint8(MpduFrameType::Beacon)) {
                     // 信标帧 Info:载波(HPLC)显示 TMI + PBNum(单块恒 1,信标 FCH 无 PBNum 字段)
                     // + PBSize;无线(HRF)显示 MCS + PBSize(无线不显示 PBNum)。
                     // pb_size<=0(查表无效)时省略 PBSize 段,不占位瞎显。
@@ -532,42 +418,25 @@ QVariant PacketListModel::data(const QModelIndex& idx, int role) const {
                         info += QStringLiteral(" PBSize=%1B").arg(e.mpdu.pb_size);
                     return info;
                 }
-                if (e.mpdu.frame_type == 1) {
-                    // 多站/训练帧判据**不再依赖 version**:国网 version 只有 0/1
-                    // (GW_2022_Version::THIS_STANDARD=0;GW_2026_Version HDC_1_0=0/HDC_2_0=1),
-                    // 旧判据 version==2 使国网多站成死代码,而 version==2 恰是南网 SPLC
-                    // → 南网 SOF 帧反被误标 DL-OFDMA。现改结构化判据:
-                    //   多站 = 已解析出站点列表(OFDMA/TDA 表10-13);
-                    //   训练帧 = 单站点(无站点列表) + 表23 byte4 bit1。均限国网载波帧。
-                    const quint8 proto = quint8(e.protocol & 0x7F);
-                    const bool is_gw = (proto == kProtocolGw2022 || proto == kProtocolGw2026);
-                    const bool is_multi = is_gw && !e.meta.is_rf
-                                          && e.raw_bytes.size() > 5
-                                          && !e.mpdu.sof_stations.isEmpty();
-                    if (is_multi) {
-                        const quint8 ofdma_type = (quint8(e.raw_bytes.at(4)) >> 1) & 0x03;
-                        QString kind;
-                        switch (ofdma_type) {
-                          // 缺块/截断不由 pb_num 判(多站恒 pb_num=0),统一由逐站
-                          // 序列号判定出的 crc_str("缺块 k")表达
-                          case 0: kind = trl::L("DL-OFDMA"); break;
-                          case 1: {
-                            // 类型 1 双义:DL-SACK 判别与 parser 一致 (单站 + 单 16B PB + 体首 MsgID==0);
-                            // 仅看站 0 尺寸会把多站 UL(站 0 为 16B) 误标为 DL-SACK
-                            const auto& sts = e.mpdu.sof_stations;
-                            const bool dl_sack = (sts.size() == 1 && sts[0].pb_size == 16
-                                                  && sts[0].msdu.size() >= 1 && (sts[0].msdu[0] & 0x0F) == 0);
-                            if (dl_sack)
-                                kind = trl::L("DL-OFDMA SACK");
-                            else if (!sts.isEmpty())
-                                kind = trl::L("UL-OFDMA 数据帧");
-                            else
-                                kind = trl::L("UL-OFDMA 数据帧（需触发）");
-                            break;
-                          }
-                          case 2: kind = trl::L("UL-OFDMA trigger"); break;
-                          default: kind = trl::L("UL-OFDMA SACK"); break;
-                        }
+                if (e.mpdu.frame_type == quint8(MpduFrameType::Sof)) {
+                    // SOF 分类由解析器按自家坐标填写(MpduInfo::sof_kind),
+                    // Info 列只按分类显示文案:不读 raw_bytes、不按
+                    // protocol/version/is_rf 判国网/南网训练/多站。
+                    using SofKind = MpduInfo::SofKind;
+                    QString kind;   // 多站类文案;空=非多站类
+                    switch (e.mpdu.sof_kind) {
+                        case SofKind::GwOfdmaDownlink: kind = trl::L("OFDMA下行"); break;
+                        case SofKind::GwTdaDownlink:   kind = trl::L("TDA下行"); break;
+                        case SofKind::NwDlOfdma:       kind = trl::L("DL-OFDMA"); break;
+                        case SofKind::NwDlOfdmaSack:   kind = trl::L("DL-OFDMA SACK"); break;
+                        case SofKind::NwUlOfdmaData:   kind = trl::L("UL-OFDMA 数据帧"); break;
+                        case SofKind::NwUlOfdmaDataNeedsTrigger:
+                            kind = trl::L("UL-OFDMA 数据帧（需触发）"); break;
+                        case SofKind::NwUlOfdmaTrigger: kind = trl::L("UL-OFDMA trigger"); break;
+                        case SofKind::NwUlOfdmaSack:    kind = trl::L("UL-OFDMA SACK"); break;
+                        default: break;
+                    }
+                    if (!kind.isEmpty()) {
                         // 逐站按序列号落位判定:CRC 失败 > 缺块(k) > 序号异常 > 乱序已重排 > OK
                         const QString crc_str = multi_station_crc_text(e.mpdu, pb_seq_mask(e));
                         return QStringLiteral("NetID=0x%1 src=%2 dst=%3 %4")
@@ -575,34 +444,24 @@ QVariant PacketListModel::data(const QModelIndex& idx, int role) const {
                                .arg(kind)
                                + (crc_str.isEmpty() ? QString() : QStringLiteral(" ") + crc_str);
                     }
-                    // 训练帧 (DL-OFDMA 单站点)
-                    if (is_gw && !e.meta.is_rf && !is_multi
-                        && e.raw_bytes.size() > 5 && (quint8(e.raw_bytes.at(4)) & 0x02)) {
-                        const bool bitload = (quint8(e.raw_bytes.at(5)) & 0x01) != 0;
+                    if (e.mpdu.sof_kind == SofKind::TrainingMimo
+                        || e.mpdu.sof_kind == SofKind::TrainingBitloading) {
                         // CRC 状态:oks 为空不断言 CRC OK(避免与红行矛盾)。
                         // pb_crc_ok=false 还可能是 PB 序号乱序导致的重组失败，
                         // 只有已收块少于声明块时才标记为截断。
-                        int fail_cnt = 0;
-                        for (bool ok : e.mpdu.pb_crc_oks) if (!ok) ++fail_cnt;
-                        QString crc_str = fail_cnt > 0
-                            ? trl::L("CRC FAIL(%1/%2)").arg(fail_cnt).arg(e.mpdu.pb_crc_oks.size())
-                            : (e.mpdu.pb_crc_oks.isEmpty() ? QString()
-                               : pb_crc_state_text(e.mpdu, pb_seq_mask(e)));
+                        const QString crc_str = single_station_crc_text(e.mpdu, pb_seq_mask(e));
                         return QStringLiteral("NetID=0x%1 src=%2 dst=%3 %4 PBNum=%5")
                                .arg(nid).arg(e.mpdu.src_tei).arg(e.mpdu.dst_tei)
-                               .arg(bitload ? trl::L("训练帧(Bitloading)") : trl::L("训练帧(MIMO)"))
+                               .arg(e.mpdu.sof_kind == SofKind::TrainingBitloading
+                                        ? trl::L("训练帧(Bitloading)")
+                                        : trl::L("训练帧(MIMO)"))
                                .arg(e.mpdu.pb_num)
                                + (crc_str.isEmpty() ? QString() : QStringLiteral(" ") + crc_str);
                     }
                     // 默认情况 (含其他 SOF 帧)
                     {
                         // CRC 状态:同训练分支，区分载荷截断和 PB 重组失败。
-                        int fail_cnt = 0;
-                        for (bool ok : e.mpdu.pb_crc_oks) if (!ok) ++fail_cnt;
-                        QString crc_str = fail_cnt > 0
-                            ? trl::L("CRC FAIL(%1/%2)").arg(fail_cnt).arg(e.mpdu.pb_crc_oks.size())
-                            : (e.mpdu.pb_crc_oks.isEmpty() ? QString()
-                               : pb_crc_state_text(e.mpdu, pb_seq_mask(e)));
+                        const QString crc_str = single_station_crc_text(e.mpdu, pb_seq_mask(e));
                         QString msdu = e.msdu_body.isEmpty() ? QString() :
                                        QStringLiteral(" MSDU[%1B]").arg(e.msdu_body.size());
                         return QStringLiteral("NetID=0x%1 src=%2 dst=%3 %4=%5 PBNum=%6")
@@ -648,10 +507,10 @@ QVariant PacketListModel::data(const QModelIndex& idx, int role) const {
 
 QVariant PacketListModel::data_color(const PacketEntry& e) const {
     if (!e.accepted) return QColor(128, 128, 128);
-    switch (e.mpdu.frame_type) {
-        case 0: return QColor(86, 156, 214);
-        case 1: return QColor(106, 153, 78);
-        case 2:  // ACK 选择确认帧:校验失败(≥1 PB CRC 未过)红色显著指示
+    switch (static_cast<MpduFrameType>(e.mpdu.frame_type)) {
+        case MpduFrameType::Beacon: return QColor(86, 156, 214);
+        case MpduFrameType::Sof:    return QColor(106, 153, 78);
+        case MpduFrameType::Ack:  // ACK 选择确认帧:校验失败(≥1 PB CRC 未过)红色显著指示
             // GW_2022(HDC1.0 4-2 表24 载波/表35 无线 接收结果值)/南网:byte4 bit0-3 = RxRes(0成功 1失败);
             // GW_2026(表14)该 4bit 拆为 BRU SNR/SAT ID/RxPBNum,无 RxRes,
             // 用 PB 位图 RxStatus 判失败:接收物理块个数 RxPBNum(0-3 = 1-4 块)覆盖的
@@ -665,7 +524,7 @@ QVariant PacketListModel::data_color(const PacketEntry& e) const {
             // 非 GW_2026(HDC1.0) 仍用 ack_rx_res;GW_2026 该字段恒 0(走上一分支)
             if (e.mpdu.ack_rx_res == 1) return QColor(224, 64, 64);
             return QColor(196, 181, 79);
-        case 3: return QColor(140, 110, 190);   // COORD 协调帧:紫色(非异常,不用红)
+        case MpduFrameType::Coord:  return QColor(140, 110, 190);   // COORD 协调帧:紫色(非异常,不用红)
         default: return QColor(170, 170, 170);
     }
 }
@@ -974,7 +833,7 @@ bool PacketListModel::update_tei_mac(const PacketEntry& e) {
     // 清空——该摘要本身就是失败通知,不存在误报解析成功的问题)。
     // PB CRC24 失败只标红(见 frame_crc_red),仍可学(与 MSDU CRC 覆盖 PB CRC 同口径)。
     const bool beacon_crc_ok = msdu_crc_state(e.beacon) != MsduCrcState::Fail;
-    if (e.mpdu.frame_type == 0 && e.mpdu.beacon_cco_mac && beacon_crc_ok)
+    if (e.mpdu.frame_type == quint8(MpduFrameType::Beacon) && e.mpdu.beacon_cco_mac && beacon_crc_ok)
         changed |= learn_tei_mac(nid, 1, e.mpdu.beacon_cco_mac);
     // 信标管理信息条目(站点能力/精简站点)携带的 TEI→SourceMAC 学习对
     for (const TeiMacPair& p : e.beacon.tei_mac_pairs)

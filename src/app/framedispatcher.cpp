@@ -246,11 +246,12 @@ void FrameDispatcher::on_parsed(const PreparedEntryPtr& p) {
     FrameStatistics::Key key = FrameStatistics::KEY_OTHER;
     if (e.accepted) {
         bool rf = e.meta.is_rf;
-        switch (e.mpdu.frame_type) {
-            case 0: key = rf ? FrameStatistics::KEY_BEACON_HRF : FrameStatistics::KEY_BEACON_HPLC; break;
-            case 1: key = rf ? FrameStatistics::KEY_SOF_HRF    : FrameStatistics::KEY_SOF_HPLC;    break;
-            case 2: key = rf ? FrameStatistics::KEY_ACK_HRF    : FrameStatistics::KEY_ACK_HPLC;    break;
-            case 3: key = rf ? FrameStatistics::KEY_COORD_HRF  : FrameStatistics::KEY_COORD_HPLC;  break;
+        switch (static_cast<MpduFrameType>(e.mpdu.frame_type)) {
+            case MpduFrameType::Beacon: key = rf ? FrameStatistics::KEY_BEACON_HRF : FrameStatistics::KEY_BEACON_HPLC; break;
+            case MpduFrameType::Sof:    key = rf ? FrameStatistics::KEY_SOF_HRF    : FrameStatistics::KEY_SOF_HPLC;    break;
+            case MpduFrameType::Ack:    key = rf ? FrameStatistics::KEY_ACK_HRF    : FrameStatistics::KEY_ACK_HPLC;    break;
+            case MpduFrameType::Coord:  key = rf ? FrameStatistics::KEY_COORD_HRF  : FrameStatistics::KEY_COORD_HPLC;  break;
+            default: break;
         }
         m_stats.increment(key);
         // PB 截断帧(已收块数 < 声明块数)的 msdu_body 只是已收前缀,不算重组完成
