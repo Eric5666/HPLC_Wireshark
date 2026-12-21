@@ -23,7 +23,9 @@ WARN_RE = re.compile(r"\[Expert Info \(Warning/[^)]*\): ([^\]]*)\]")
 
 
 def _strs(block):
-    return re.findall(r"\[\[(.*?)\]\]", block)
+    # Lua 长字符串两种写法都要认:[[..]] 与 [=[..]=](内容含 [16b] 这类右括号结尾时
+    # 只能用后者,如 C1 的 "Packet Length [16b]");只认前者会把该断言静默丢掉、计数少一。
+    return [m.group(2) for m in re.finditer(r"\[(=*)\[(.*?)\]\1\]", block)]
 
 
 def load_cases(smoke_file):
