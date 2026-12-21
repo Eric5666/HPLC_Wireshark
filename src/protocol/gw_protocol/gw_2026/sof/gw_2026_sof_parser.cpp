@@ -69,8 +69,8 @@ QString assemble(const QByteArray& body, MpduInfo& info, MsduState& msdu,
         info.sof_data_type     = (quint8) get_bits_unchecked(p, 7, 0, 3);
         // 载波 SOF 按帧子类型分派(表7 (7,0,3)):
         //   0=数据帧(表7) 1=信道评估帧(表9) 2=OFDMA下行(表10/11) 3=TDA下行(表12/13)
-        const quint8 sof_dt = info.sof_data_type;
-        if (sof_dt == 1) {
+        const auto sof_dt = static_cast<GW_2026_SofDataType>(info.sof_data_type);
+        if (sof_dt == GW_2026_SofDataType::SOUND) {
             // 表9(信道评估帧)无 PB/调制/PB个数字段:载荷为训练序列,不带数据物理块。
             // 表9 专属字段(子载波分组/训练序列频段/训练序列符号数/扩展目的TEI)由树层从 raw 直读,
             // 不进 MpduInfo。⇒ 跳过 PB 组装,避免按表7 坐标读出垃圾并误报 CRC FAIL。
@@ -78,7 +78,11 @@ QString assemble(const QByteArray& body, MpduInfo& info, MsduState& msdu,
             info.sof_stations.clear();
             return QString();
         }
-        if (sof_dt == 2 || sof_dt == 3) {
+        if (sof_dt == GW_2026_SofDataType::OFDMA || sof_dt == GW_2026_SofDataType::TDA) {
+            // Info 分类在分派处即填:后续 eFC 截断/CRC 错/站点数保留拒收时
+            // 分类仍在(拒收帧 Info 只显示拒收原因,不显示分类文案)。
+            info.sof_kind = (sof_dt == GW_2026_SofDataType::OFDMA) ? MpduInfo::SofKind::GwOfdmaDownlink
+                                          : MpduInfo::SofKind::GwTdaDownlink;
             // eFC(表11/13,固定 16B):FC 16B + eFC 16B = 32B。帧长不足 32B 时
             // eFC 字段读到 byte27 会越界(新 H1),先整帧拒收;再按南网同款
             // 校验 eFC CRC24(eFC[13..15],即 p[29..31]),不对同样整帧拒收。
@@ -98,7 +102,7 @@ QString assemble(const QByteArray& body, MpduInfo& info, MsduState& msdu,
                                .arg(efc_crc_rx, 6, 16, QChar('0'));
                 }
             }
-            const bool is_ofdma = (sof_dt == 2);
+            const bool is_ofdma = (sof_dt == GW_2026_SofDataType::OFDMA);
             // 站点数(表10 (7,3,2) / 表12 (7,3,2)):0=保留 1=2站 2=3站 3=4站
             const quint8 sn_code = (quint8)get_bits_unchecked(p, 7, 3, 2);
             const int n_sites = (sn_code >= 1 && sn_code <= 3) ? (sn_code + 1) : 0;
@@ -216,7 +220,7 @@ QString assemble(const QByteArray& body, MpduInfo& info, MsduState& msdu,
             //   「实现偏离文档」，不能排除「文档理解偏差」。真帧到位后应复核上述 weak 项。
             return QString();
         }
-        if (sof_dt >= 4) {
+        if (quint8(sof_dt) > quint8(GW_2026_SofDataType::TDA)) {   // 保留子类型(表7 仅定义 DATA..TDA)
             info.pb_num = 0; info.pb_size = 0;
             return trl::L("帧子类型为保留值(表7 仅定义 0-3)");
         }

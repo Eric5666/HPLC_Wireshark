@@ -64,7 +64,9 @@ static PacketEntry make_entry(int i) {
     e.meta.seg_start = i % 3 == 0;
     e.meta.replay_time_tag = i % 5 == 0;
     e.meta.frame_time = QDateTime::fromMSecsSinceEpoch(e.epoch_ms);
-    e.mpdu.frame_type = 1; e.mpdu.src_tei = 2; e.mpdu.dst_tei = 0xFFF;
+    e.mpdu.frame_type = quint8(MpduFrameType::Sof); e.mpdu.src_tei = 2; e.mpdu.dst_tei = 0xFFF;
+    // v24: sof_kind 全枚举值轮换(0..9)序列化 round-trip
+    e.mpdu.sof_kind = static_cast<MpduInfo::SofKind>(i % 10);
     e.mpdu.pb_num_field = quint8(i % 7);   // 覆盖载荷PB大小索引(表29 0-5)+保留值 6 的序列化 round-trip
     e.mpdu.pblen = quint8(i % 6);          // 覆盖南网无线载荷PB大小索引(表130 0-5)序列化 round-trip
     e.mpdu.mcs = quint8(i % 7);            // 覆盖无线 MCS(表28/129 0-6)序列化 round-trip
@@ -160,7 +162,8 @@ static bool mpdu_soffields_equal(const MpduInfo& x, const MpduInfo& y, QString& 
         || x.ack_bru_snr_flag != y.ack_bru_snr_flag
         || x.ack_sat_id_flag != y.ack_sat_id_flag
         || x.ack_remain_sta_num != y.ack_remain_sta_num
-        || x.fch_crc_checked != y.fch_crc_checked) {
+        || x.fch_crc_checked != y.fch_crc_checked
+        || x.sof_kind != y.sof_kind) {
         why = QStringLiteral("mpdu SOF/beacon/ack field mismatch"); return false;
     }
     if (!sof_stations_equal(x.sof_stations, y.sof_stations, why)) return false;
@@ -322,6 +325,13 @@ int main(int argc, char** argv) {
         m2.sof_band = quint8(m1.sof_band ^ 0xFF);
         if (mpdu_soffields_equal(m1, m2, why)) { qWarning() << "reverse check FAIL: mpdu_soffields_equal missed sof_band"; ++fails; }
         else qInfo() << "reverse check OK: mpdu_soffields_equal caught sof_band (" << why << ")";
+
+        MpduInfo mk1 = make_entry(7).mpdu, mk2 = mk1;
+        mk2.sof_kind = (mk1.sof_kind == MpduInfo::SofKind::None)
+                           ? MpduInfo::SofKind::TrainingMimo
+                           : MpduInfo::SofKind::None;
+        if (mpdu_soffields_equal(mk1, mk2, why)) { qWarning() << "reverse check FAIL: mpdu_soffields_equal missed sof_kind"; ++fails; }
+        else qInfo() << "reverse check OK: mpdu_soffields_equal caught sof_kind (" << why << ")";
 
         MpduInfo m3 = make_entry(7).mpdu;
         MpduInfo m4 = m3; m4.sof_stations[0].pb_size = 0xFFFF;

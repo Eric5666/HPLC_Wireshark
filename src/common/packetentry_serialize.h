@@ -225,9 +225,13 @@ inline void write_mpdu(QDataStream& s, const MpduInfo& m) {
         for (bool b : st.pb_crc_oks) write_bool(s, b);
         write_bytes(s, st.msdu);
     }
+    write_u8(s, quint8(m.sof_kind));   // v24 补: SOF 分类(解析器填,Info 列文案判据)
 }
 
-inline void read_mpdu(QDataStream& s, MpduInfo& m) {
+/// @brief 读 MpduInfo;version=盘块版本(默认 24=当前 block_version(),该函数
+///        定义在本文件后部,故默认参写常量;旧版 22/23 无 sof_kind 字节,
+///        降级为 SofKind::None,Info 走默认分支)
+inline void read_mpdu(QDataStream& s, MpduInfo& m, quint32 version = 24) {
     read_u8(s, m.frame_type);
     read_u8(s, m.net_type);
     read_u32(s, m.net_id);
@@ -322,6 +326,12 @@ inline void read_mpdu(QDataStream& s, MpduInfo& m) {
         for (quint32 j = 0; more(s, j, nc); ++j) { bool b; read_bool(s, b); st.pb_crc_oks.append(b); }
         read_bytes(s, st.msdu);
         m.sof_stations.append(st);
+    }
+    if (version >= 24) {   // v24: SOF 分类(旧版无此字节,保持默认 None)
+        quint8 k = 0; read_u8(s, k);
+        m.sof_kind = static_cast<MpduInfo::SofKind>(k);
+    } else {
+        m.sof_kind = MpduInfo::SofKind::None;
     }
 }
 
@@ -568,9 +578,12 @@ inline QByteArray serialize_entry(const PacketEntry& e, StrPool& pool) {
 /// @brief 反序列化一个 PacketEntry(与 serialize_entry 严格互逆)
 /// @param rebuild_search true=按派生规则重建 search_text(单条往返/旧路径);
 ///        false=不重建,由调用方从块索引回填 v3 落盘值(BlockReader 用)
+/// @param version 盘块版本(默认 24=当前 block_version(),定义在本文件后部
+///        故写常量;BlockReader 传实际块版本,旧版 sof_kind 降级 None)
 inline bool deserialize_entry(const QByteArray& buf, PacketEntry& e,
                               const QVector<QString>& table,
-                              bool rebuild_search = true) {
+                              bool rebuild_search = true,
+                              quint32 version = 24) {
     QDataStream s(buf);
     read_i32(s, e.index);
     read_i64(s, e.epoch_ms);
@@ -579,7 +592,7 @@ inline bool deserialize_entry(const QByteArray& buf, PacketEntry& e,
     read_str(s, e.reason, table);
     read_bytes(s, e.raw_wire);
     read_meta(s, e.meta);
-    read_mpdu(s, e.mpdu);
+    read_mpdu(s, e.mpdu, version);
     read_u8(s, e.protocol);
     read_bytes(s, e.msdu_body);
     read_msdu_info(s, e.msdu, table);
@@ -617,7 +630,7 @@ inline bool deserialize_entry(const QByteArray& buf, PacketEntry& e,
 // ---------------------------------------------------------------------------
 
 inline quint32 block_magic()   { return 0x50424C4Bu; }  // "PBLK"
-inline quint32 block_version() { return 23u; }  // v23: 轻量索引补 name_set(u16 名字集合编号)+ 本地名字/集合表段(打开时映射到全局表,过滤盘块不解码正文); v22: MsduFieldNode 补 severity(字段标红,GW_2026 应用层非法字段); v21: MsduInfo::business_id u8→u16(12bit 业务 ID,HDC2.0-4.3 表2); v20: 轻量索引补 orig_src_teis/orig_dst_teis(TEI-only 段亦含,过滤 sta- 条件纯 TEI 比对,不扫 search_text); v19: MsduInfo 补 orig_dsts(聚合/多站点原始目的,与 orig_srcs 镜像); v18: MsduInfo 补 orig_srcs(聚合/多站点原始源); v17: MsduInfo 补 topo_extra_events(多站点后续拓扑事件); v16: 补 MsduInfo::trans_direction_flag(APP 传输方向,P2P Dir 列); v15: TopoEvent 补 sender_mac(STA 重启按发送方建基线); v14: 删 MpduInfo::sof_multi_site_verified(死字段,UI 零读取); v13: 补 MpduInfo::sof_stations(多站点 PB 分组 OFDMA/TDA) + sof_multi_site_verified; v12: 补 fch_crc_checked(FCH CRC 三态);v11: 补 MsduInfo::cascade + TopoEvent 23 字段 + MpduInfo 13 字段;v10: 删死字段 pb_index/coord_option/ack_search_freq;补写 coord_rsv1/2/3(树渲染依赖,原先漏写导致换页后恒 0);v9 增 mcs;v8 增 pblen;v7 增 beacon_rsv;v6 三线合流并集
+inline quint32 block_version() { return 24u; }  // v24: MpduInfo 补 sof_kind(u8,SOF 分类,解析器填/UI 只显示;读端接受 22/23 旧块,sof_kind 降级 None); v23: 轻量索引补 name_set(u16 名字集合编号)+ 本地名字/集合表段(打开时映射到全局表,过滤盘块不解码正文); v22: MsduFieldNode 补 severity(字段标红,GW_2026 应用层非法字段); v21: MsduInfo::business_id u8→u16(12bit 业务 ID,HDC2.0-4.3 表2); v20: 轻量索引补 orig_src_teis/orig_dst_teis(TEI-only 段亦含,过滤 sta- 条件纯 TEI 比对,不扫 search_text); v19: MsduInfo 补 orig_dsts(聚合/多站点原始目的,与 orig_srcs 镜像); v18: MsduInfo 补 orig_srcs(聚合/多站点原始源); v17: MsduInfo 补 topo_extra_events(多站点后续拓扑事件); v16: 补 MsduInfo::trans_direction_flag(APP 传输方向,P2P Dir 列); v15: TopoEvent 补 sender_mac(STA 重启按发送方建基线); v14: 删 MpduInfo::sof_multi_site_verified(死字段,UI 零读取); v13: 补 MpduInfo::sof_stations(多站点 PB 分组 OFDMA/TDA) + sof_multi_site_verified; v12: 补 fch_crc_checked(FCH CRC 三态);v11: 补 MsduInfo::cascade + TopoEvent 23 字段 + MpduInfo 13 字段;v10: 删死字段 pb_index/coord_option/ack_search_freq;补写 coord_rsv1/2/3(树渲染依赖,原先漏写导致换页后恒 0);v9 增 mcs;v8 增 pblen;v7 增 beacon_rsv;v6 三线合流并集
 /// @brief 独立压缩分块的条目数(随机解码粒度:解一条最多解压一个分块)
 inline constexpr int kBlockChunkEntries = 50;
 
@@ -857,6 +870,7 @@ public:
         m_chunk_raw.clear();
         m_chunk_pay.clear();
         m_ref_idx = -1;
+        m_ver = 0;
         QDataStream s(m_data);
         quint32 magic = 0, ver = 0, count = 0;
         quint8 pool_zipped = 0;
@@ -864,10 +878,13 @@ public:
         s >> magic >> ver >> count >> pool_zipped >> pool_blob >> index_raw
           >> orig_raw;
         if (ver >= 23) s >> nameset_raw;  // v22 无名字表段,name_set 未索引
+        // 接受 22/23/24:v22 无名字表段(未索引回退),v22/v23 无 sof_kind
+        // (降级 None);其余版本拒收
         if (s.status() != QDataStream::Ok || magic != block_magic()
-            || (ver != block_version() && ver != 22)
+            || ver < 22 || ver > 24
             || count == 0 || count > 100000)
             return false;
+        m_ver = ver;
         const QByteArray pool_raw = pool_zipped ? qUncompress(pool_blob)
                                                 : pool_blob;
         if (pool_raw.isEmpty()) return false;
@@ -1025,7 +1042,8 @@ public:
         // m_chunk_raw 始终有效,视图在其内部消费完毕。
         const QByteArray payload = QByteArray::fromRawData(
             m_chunk_raw.constData() + rec.off, rec.len);
-        if (!deserialize_entry(payload, out, m_table, /*rebuild_search=*/false))
+        if (!deserialize_entry(payload, out, m_table, /*rebuild_search=*/false,
+                               m_ver))
             return false;
         out.search_text = search_text(i);   // 回填落盘值,不重建
         // v23 索引回填(全局编号);v22 索引未索引,解码后按树补算
@@ -1102,6 +1120,7 @@ private:
     }
 
     QByteArray          m_data;
+    quint32             m_ver = 0;   // 实际盘块版本(22/23/24,解码条目时传 deserialize_entry)
     int                 m_count = 0;
     QVector<QString>    m_table;
     QVector<IndexEntry> m_index;

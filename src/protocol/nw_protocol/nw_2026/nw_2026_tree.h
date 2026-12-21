@@ -15,6 +15,21 @@ enum class NW_2026_FrameType : quint8 {
     COORD  = 3,  ///< 网间协调帧
 };
 
+/// 南网 NW_2026 OFDMA 多站点帧类型(SPLC 第4部分 表26,byte4 bit1-2)
+/// @note 类型判断一律用本枚举,禁止裸数字(用户定规 2026-12-22)
+enum class NW_2026_OfdmaType : quint8 {
+    DlOfdma       = 0,  ///< DL-OFDMA
+    DlSackOrUlData = 1, ///< DL-OFDMA 的 SACK / UL-OFDMA 数据(双义,判别见 parser)
+    UlTrigger     = 2,  ///< UL-OFDMA trigger
+    UlSack        = 3,  ///< UL-OFDMA SACK
+};
+
+/// 南网 NW_2026 训练帧类型(SPLC 第4部分 表24/表25,(5,0,1))
+enum class NW_2026_TrainType : quint8 {
+    Mimo       = 0,  ///< MIMO 训练帧
+    Bitloading = 1,  ///< Bitloading 训练帧
+};
+
 /// 南网 NW_2026 ACK 扩展帧类型(FCH byte12 bit0-3,表21)
 /// @note 表21 仅定义 0/1/2,其余为保留;南网无国网 GW_2022 的"无线切频"扩展类型。
 enum class NW_2026_AckExtType : quint8 {

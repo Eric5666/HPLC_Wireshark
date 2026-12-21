@@ -1,9 +1,9 @@
 // 第 2 批修复回归探针(SPEC-batch2):
 //   ① 完整 2 站 OFDMA → Info 不得出现「截断」「重组失败」,应为 CRC OK
 //   ② 多站真截断 → 不整帧拒收,已完整站点数据保留,文案为「缺块 k」
-//   ③ 南网 SPLC SOF(version=2,第4部分表23-26 raw[4] 坐标)→ 按坐标标注:
-//      0x00 单站数据 / 0x01 多站类型0 DL-OFDMA / 0x02 单站训练帧 /
-//      0x03 多站类型1(无站点信息 → UL-OFDMA 数据帧需触发,非 DL/训练)
+//   ③ Info 文案只认解析器填的 sof_kind(raw[4] 坐标不再决定):
+//      None 单站数据 / NwDlOfdma / TrainingMimo /
+//      NwUlOfdmaDataNeedsTrigger(非 DL/训练)
 //   ④ learn_tei_mac 4 步序列(1→A、2→A、2→B、1→A)→ MAC 反查 = STA-1、MAC 过滤命中
 //   ⑤ 历史条目快照 MAC 不随 TEI 易主漂移;回填值用 [MAC*:..] 标注区分
 #include <QCoreApplication>
@@ -52,7 +52,7 @@ static QByteArray gw_ofdma_seq(const QVector<QVector<int>>& seqs, bool cut_last,
     quint8* p = reinterpret_cast<quint8*>(f.data());
     set_bits(p, 4, 0, 12, 1);          // src TEI = CCO
     set_bits(p, 5, 4, 12, 27);         // dst TEI = 站0 TEI(表10 (5,4,12))
-    set_bits(p, 7, 0, 3, 2);           // 帧子类型 2 = OFDMA 下行(表7)
+    set_bits(p, 7, 0, 3, quint8(GW_2026_SofDataType::OFDMA));  // 帧子类型 OFDMA 下行(表7)
     set_bits(p, 7, 3, 2, n_sites - 1); // 站点数编码(表10 (7,3,2))
     set_bits(p, 8, 0, 12, 100);        // 帧长
     set_bits(p, 11, 3, 5, copy_mode);  // 站0 分集拷贝模式(表10 (11,3,5));每站恒 1 块
@@ -88,9 +88,9 @@ static PacketEntry gw_entry(const MpduInfo& mp, const QByteArray& raw, quint8 ve
     e.accepted   = true;
     e.protocol   = kProtocolGw2026;
     e.mpdu       = mp;
-    e.mpdu.frame_type = 1;      // SOF
+    e.mpdu.frame_type = quint8(MpduFrameType::Sof);
     e.mpdu.net_id = 1;
-    e.mpdu.version = version;   // 0=HDC1.0 / 1=HDC2.0(均不得影响分支判据)
+    e.mpdu.version = version;   // 标准版本号(非类型):0=HDC1.0 / 1=HDC2.0,不得影响文案
     e.meta.is_rf = false;
     e.raw_bytes  = raw;
     return e;
@@ -137,8 +137,8 @@ static void test_ofdma(PacketListModel& model, int& row) {
                 check(buf, !t.contains(QStringLiteral("重组失败")));
                 std::snprintf(buf, sizeof(buf), "ofdma/%s v%u: shows CRC OK", c.tag, v);
                 check(buf, t.contains(QStringLiteral("CRC OK")));
-                // 国网多站按 sof_data_type=2 标「OFDMA下行」(HDC 4-2 表7 (7,0,3)),
-                // 不借南网 DL-OFDMA 名(旧标签是 raw4 源 TEI=1 套南网类型0 的巧合)
+                // 国网多站按解析器填的 sof_kind 标「OFDMA下行」,
+                // 不借南网 DL-OFDMA 名(旧标签是 raw4 源 TEI=1 套南网坐标的巧合)
                 std::snprintf(buf, sizeof(buf), "ofdma/%s v%u: labeled OFDMA downlink", c.tag, v);
                 check(buf, t.contains(QStringLiteral("OFDMA下行"))
                            && !t.contains(QStringLiteral("DL-OFDMA")));
@@ -150,14 +150,21 @@ static void test_ofdma(PacketListModel& model, int& row) {
     }
 }
 
-// ── ③ 南网 SPLC SOF 按表23-26 坐标标注(坐标属南网,国网不得套用) ──
+// ── ③ Info 文案只认 sof_kind(raw[4] 放南网 UL-SACK 坐标 0x07 也不决定) ──
 static void test_nw_not_ofdma(PacketListModel& model, int& row) {
+    const MpduInfo::SofKind kinds[] = {
+        MpduInfo::SofKind::None,                       // 单站数据
+        MpduInfo::SofKind::NwDlOfdma,                  // DL-OFDMA
+        MpduInfo::SofKind::TrainingMimo,               // 训练帧(MIMO)
+        MpduInfo::SofKind::NwUlOfdmaDataNeedsTrigger,  // UL 数据帧(需触发)
+    };
     for (int b4 = 0; b4 < 4; ++b4) {
         PacketEntry e;
         e.accepted = true;
         e.protocol = kProtocolNw2026;
-        e.mpdu.frame_type = 1;          // SOF
-        e.mpdu.version = 2;             // 旧判据陷阱值(南网 SPLC)
+        e.mpdu.frame_type = quint8(MpduFrameType::Sof);
+        e.mpdu.sof_kind = kinds[b4];
+        e.mpdu.version = 2;             // 标准版本号(非类型):2=SPLC,不得决定文案
         e.mpdu.net_id = 1;
         e.mpdu.src_tei = 5;
         e.mpdu.dst_tei = 1;
@@ -169,24 +176,23 @@ static void test_nw_not_ofdma(PacketListModel& model, int& row) {
         e.mpdu.pb_crc_oks = QVector<bool>{true, true};
         e.meta.is_rf = false;
         QByteArray raw(64, '\0');
-        raw[4] = char(quint8(b4));      // bit0/bit1 各种组合
+        raw[4] = char(0x07);            // 旧南网坐标(多站 UL-SACK),模型不得再读
         e.raw_bytes = raw;
         e.msdu_body = QByteArray(64, 'x');
         model.append_packets(QVector<PacketEntry>{e});
         const QString t = info_text(model, row++);
         char buf[128];
-        // 表23-26:bit0 多站点标识;多站时 bit1-2 OFDMA 类型,单站时 bit1 训练标识
-        const bool want_dl = (b4 == 0x01);        // 多站类型0 = DL-OFDMA
-        const bool want_train = (b4 == 0x02);     // 单站训练帧(raw[5]=0 → MIMO)
-        std::snprintf(buf, sizeof(buf), "nw/raw[4]=0x%02x: DL-OFDMA label == %d", b4, want_dl ? 1 : 0);
+        const bool want_dl = (kinds[b4] == MpduInfo::SofKind::NwDlOfdma);
+        const bool want_train = (kinds[b4] == MpduInfo::SofKind::TrainingMimo);
+        std::snprintf(buf, sizeof(buf), "nw/kind=%d: DL-OFDMA label == %d", b4, want_dl ? 1 : 0);
         check(buf, t.contains(QStringLiteral("DL-OFDMA")) == want_dl);
-        std::snprintf(buf, sizeof(buf), "nw/raw[4]=0x%02x: training label == %d", b4, want_train ? 1 : 0);
+        std::snprintf(buf, sizeof(buf), "nw/kind=%d: training label == %d", b4, want_train ? 1 : 0);
         check(buf, t.contains(QStringLiteral("训练帧")) == want_train);
-        if (b4 == 0x03) {   // 多站类型1、无站点列表 → UL 数据帧(需触发),非 DL-SACK
-            std::snprintf(buf, sizeof(buf), "nw/raw[4]=0x03: UL-OFDMA needs-trigger label");
+        if (kinds[b4] == MpduInfo::SofKind::NwUlOfdmaDataNeedsTrigger) {
+            std::snprintf(buf, sizeof(buf), "nw/kind=needs-trigger: UL-OFDMA needs-trigger label");
             check(buf, t.contains(QStringLiteral("UL-OFDMA 数据帧（需触发）")));
         }
-        std::snprintf(buf, sizeof(buf), "nw/raw[4]=0x%02x: shows CRC OK", b4);
+        std::snprintf(buf, sizeof(buf), "nw/kind=%d: shows CRC OK", b4);
         check(buf, t.contains(QStringLiteral("CRC OK")));
     }
 }
@@ -196,7 +202,7 @@ static PacketEntry learn_entry(quint16 tei, quint64 mac) {
     PacketEntry e;
     e.accepted = true;
     e.protocol = kProtocolNw2026;
-    e.mpdu.frame_type = 1;
+    e.mpdu.frame_type = quint8(MpduFrameType::Sof);
     e.mpdu.net_id = 1;
     e.msdu.present = true;
     TeiMacPair p; p.tei = tei; p.mac = mac;
@@ -214,7 +220,7 @@ static void test_learn_rev_index() {
     PacketEntry obs;
     obs.accepted = true;
     obs.protocol = kProtocolNw2026;
-    obs.mpdu.frame_type = 1;
+    obs.mpdu.frame_type = quint8(MpduFrameType::Sof);
     obs.mpdu.net_id = 1;
     obs.mpdu.dst_tei = 0;
     obs.msdu.present = true;
@@ -225,7 +231,7 @@ static void test_learn_rev_index() {
     PacketEntry obs_filt;
     obs_filt.accepted = true;
     obs_filt.protocol = kProtocolNw2026;
-    obs_filt.mpdu.frame_type = 1;
+    obs_filt.mpdu.frame_type = quint8(MpduFrameType::Sof);
     obs_filt.mpdu.net_id = 1;
     obs_filt.msdu.present = true;
     obs_filt.msdu.msdu_src_tei = 0;
@@ -249,7 +255,7 @@ static PacketEntry dst_entry(quint16 tei, quint64 mac) {
     PacketEntry e;
     e.accepted = true;
     e.protocol = kProtocolNw2026;
-    e.mpdu.frame_type = 1;
+    e.mpdu.frame_type = quint8(MpduFrameType::Sof);
     e.mpdu.net_id = 1;
     e.msdu.present = true;
     e.msdu.msdu_dst_tei = 0;        // 帧级无原始目的 → 走多目的分支
@@ -287,7 +293,7 @@ static void test_hop_columns() {
     PacketEntry hop;
     hop.accepted = true;
     hop.protocol = kProtocolNw2026;
-    hop.mpdu.frame_type = 1;
+    hop.mpdu.frame_type = quint8(MpduFrameType::Sof);
     hop.mpdu.net_id = 1;
     hop.mpdu.src_tei = 7;
     hop.mpdu.dst_tei = 7;
@@ -311,7 +317,7 @@ static void test_rev_marks() {
     PacketEntry known;      // 反查命中 → N 是推断
     known.accepted = true;
     known.protocol = kProtocolNw2026;
-    known.mpdu.frame_type = 1;
+    known.mpdu.frame_type = quint8(MpduFrameType::Sof);
     known.mpdu.net_id = 1;
     known.msdu.present = true;
     known.msdu.msdu_dst_tei = 0;
@@ -340,7 +346,7 @@ static void test_mme_body_marks() {
     PacketEntry by_lookup;
     by_lookup.accepted = true;
     by_lookup.protocol = kProtocolNw2026;
-    by_lookup.mpdu.frame_type = 1;
+    by_lookup.mpdu.frame_type = quint8(MpduFrameType::Sof);
     by_lookup.mpdu.net_id = 1;
     by_lookup.msdu.present = true;
     by_lookup.msdu.sta_mac = A;          // 主体 MAC(帧内实证)
@@ -377,7 +383,7 @@ static void test_flush_reload() {
         PacketEntry f;
         f.accepted = true;
         f.protocol = kProtocolNw2026;
-        f.mpdu.frame_type = 1;
+        f.mpdu.frame_type = quint8(MpduFrameType::Sof);
         f.mpdu.net_id = 1;
         filler.append(f);
     }
@@ -771,13 +777,14 @@ static void test_gw_multi_station_pairing() {
 // ── H1:OFDMA/TDA eFC 截断(帧长 < 32B)不得越界读 ──
 // 帧放在**恰好等长**的堆缓冲(QByteArray::fromRawData),ASan 下任何越界读都会报错。
 static void test_gw_efc_truncated() {
-    for (quint8 dt : {quint8(2), quint8(3)}) {          // 2=OFDMA 3=TDA
+    for (GW_2026_SofDataType dt : {GW_2026_SofDataType::OFDMA,
+                                   GW_2026_SofDataType::TDA}) {
         for (quint8 sn = 1; sn <= 3; ++sn) {             // 站点数码 1-3(读 eFC 站点 1-3)
             bool all_rej = true, no_sta = true;
             for (int len = 16; len < 32; ++len) {
                 std::vector<quint8> buf(size_t(len), 0xFF);   // 0xFF:字段全 1,最大化读取范围
                 quint8* p = buf.data();
-                set_bits(p, 7, 0, 3, dt);
+                set_bits(p, 7, 0, 3, quint8(dt));
                 set_bits(p, 7, 3, 2, sn);
                 set_bits(p, 11, 3, 5, 3);                     // 站0 分集拷贝 3 → 72B
                 const QByteArray raw = QByteArray::fromRawData(
@@ -789,23 +796,24 @@ static void test_gw_efc_truncated() {
                 // 字段树(被拒帧同样会在 UI 中渲染)
                 PacketEntry e = gw_entry(info, raw, 1);
                 e.accepted = false;
-                e.mpdu.sof_data_type = dt;
+                e.mpdu.sof_data_type = quint8(dt);
                 e.mpdu.sof_tf_symbol_pos = sn;
                 QTreeWidgetItem root;
                 GW_2026_TreeBuilder().build(&root, e);
             }
             char name[96];
             std::snprintf(name, sizeof(name), "efc-trunc/%s sn=%u: rejected len 16..31",
-                          dt == 2 ? "ofdma" : "tda", sn);
+                          dt == GW_2026_SofDataType::OFDMA ? "ofdma" : "tda", sn);
             check(name, all_rej);
-            std::snprintf(name, sizeof(name), "efc-trunc/%s sn=%u: no stations", dt == 2 ? "ofdma" : "tda", sn);
+            std::snprintf(name, sizeof(name), "efc-trunc/%s sn=%u: no stations",
+                          dt == GW_2026_SofDataType::OFDMA ? "ofdma" : "tda", sn);
             check(name, no_sta);
         }
     }
     // 恰好 32B(eFC 完整、无 PB)不应被 eFC 门拒绝为「截断」
     {
         std::vector<quint8> buf(32, 0);
-        set_bits(buf.data(), 7, 0, 3, 2);
+        set_bits(buf.data(), 7, 0, 3, quint8(GW_2026_SofDataType::OFDMA));
         set_bits(buf.data(), 7, 3, 2, 1);
         set_bits(buf.data(), 11, 3, 5, 3);
         set_bits(buf.data() + 16, 2, 0, 5, 3);

@@ -92,8 +92,37 @@ struct SofStationPb {
     QByteArray      msdu;       ///< 该站点重组 MSDU（首块 START 到末块 END）
 };
 
+/// @brief 定界符帧类型(MpduInfo::frame_type 取值,各协议同值)
+/// @note 类型判断一律用本枚举,禁止裸数字(用户定规 2026-12-22)
+enum class MpduFrameType : quint8 {
+    Beacon = 0,  ///< 信标帧
+    Sof    = 1,  ///< SOF 帧
+    Ack    = 2,  ///< 选择确认帧
+    Coord  = 3,  ///< 网间协调帧
+    Search = 5,  ///< 搜索帧
+    Switch = 6,  ///< 切换帧
+};
+
 /// @brief MPDU 控制头解析结果(展示层使用)
 struct MpduInfo {
+    /// @brief SOF 帧分类(Info 列文案判据):由各协议解析器按自家坐标填写,
+    ///        UI 只按分类显示文案,不再读 raw_bytes、也不按 protocol/version/
+    ///        is_rf 自行判国网/南网训练/多站(各协议坐标只活在各自解析器里)。
+    ///        None=普通 SOF/未分类,Info 走默认分支。
+    enum class SofKind : quint8 {
+        None = 0,
+        GwOfdmaDownlink,          ///< 国网 OFDMA 下行(多站)
+        GwTdaDownlink,            ///< 国网 TDA 下行(多站)
+        NwDlOfdma,                ///< 南网 DL-OFDMA(多站类型0)
+        NwDlOfdmaSack,            ///< 南网 DL-OFDMA SACK(多站类型1 判别为 SACK)
+        NwUlOfdmaData,            ///< 南网 UL-OFDMA 数据帧(类型1,有 trigger 上下文)
+        NwUlOfdmaDataNeedsTrigger,///< 南网 UL-OFDMA 数据帧(类型1,无 trigger 上下文)
+        NwUlOfdmaTrigger,         ///< 南网 UL-OFDMA trigger(多站类型2)
+        NwUlOfdmaSack,            ///< 南网 UL-OFDMA SACK(多站类型3)
+        TrainingMimo,             ///< 南网训练帧(MIMO)
+        TrainingBitloading,       ///< 南网训练帧(Bitloading)
+    };
+    SofKind sof_kind = SofKind::None;  ///< SOF 分类(解析器填,UI 只显示;见 SofKind)
     quint8  frame_type;    ///< 定界符类型:0=BEACON 1=SOF 2=ACK 3=COORD 5=SEARCH 6=SWITCH
     quint8  net_type;      ///< 网络类型(0/1)
     quint32 net_id;        ///< 24-bit 网络标识
@@ -218,13 +247,13 @@ struct MpduInfo {
 
     /// @brief 取 FrameType 对应的可读字符串
     QString frame_type_name() const {
-        switch (frame_type) {
-            case 0: return QStringLiteral("BEACON");
-            case 1: return QStringLiteral("SOF");
-            case 2: return QStringLiteral("ACK");
-            case 3: return QStringLiteral("COORD");
-            case 5: return QStringLiteral("SEARCH");
-            case 6: return QStringLiteral("SWITCH");
+        switch (static_cast<MpduFrameType>(frame_type)) {
+            case MpduFrameType::Beacon: return QStringLiteral("BEACON");
+            case MpduFrameType::Sof:    return QStringLiteral("SOF");
+            case MpduFrameType::Ack:    return QStringLiteral("ACK");
+            case MpduFrameType::Coord:  return QStringLiteral("COORD");
+            case MpduFrameType::Search: return QStringLiteral("SEARCH");
+            case MpduFrameType::Switch: return QStringLiteral("SWITCH");
             default: return QStringLiteral("UNKNOWN(%1)").arg(frame_type);
         }
     }

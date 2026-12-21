@@ -353,7 +353,7 @@ NW_2026_Parser::Result NW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
             r.mpdu.re_send_flag = (get_bits_unchecked(p, 7, 5, 1) != 0);    // 重传标志位(表131)
             r.mpdu.symbol_num   = 0;                              // 无线无符号数字段
             r.mpdu.tmi_ext      = (quint8) get_bits_unchecked(p, 12, 0, 4); // 整段原样存:(12,0,1)=SNID 高位(表45),(12,1,3)=保留;高位由下方合并块并入 net_id
-        } else if (r.mpdu.version == 2) {
+        } else if (r.mpdu.version == 2) {   // 标准版本号(非类型):2=SPLC 版
             // SPLC 版载波 SOF(表23-26):先判多站点帧标识(4,0,1),再在单站点分支内判训练帧标识(4,1,1)
             // (byte4 bit1 在多站点帧里是 OFDMA 帧类型 bit0,不是训练帧标识!)
             const bool multi = (get_bits_unchecked(p, 4, 0, 1) != 0);
@@ -361,8 +361,22 @@ NW_2026_Parser::Result NW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
             if (multi) {
                 // OFDMA 多站点帧(SPLC 第4部分 表26):基字段 + eFC(DL-OFDMA SPLC 第4部分 表27,16B 独立结构) + 站点0 PB
                 // byte4 bit1-2 = OFDMA 帧类型:0=DL-OFDMA 1=DL-OFDMA的SACK/UL-OFDMA 2=trigger 3=UL-SACK
-                const quint8 ofdma_type  = (quint8)get_bits_unchecked(p, 4, 1, 2);
-                if (ofdma_type == 0 && r.payload_for_log.size() >= 32) {
+                const auto ofdma_type = static_cast<NW_2026_OfdmaType>(
+                    get_bits_unchecked(p, 4, 1, 2));
+                // Info 分类按 OFDMA 类型填(类型1 双义由 parse_ofdma_type1 按
+                // 判别结果填);不论帧长是否够 32B,分类口径与旧 Info 列一致。
+                switch (ofdma_type) {
+                    case NW_2026_OfdmaType::DlOfdma:
+                        r.mpdu.sof_kind = MpduInfo::SofKind::NwDlOfdma; break;
+                    case NW_2026_OfdmaType::UlTrigger:
+                        r.mpdu.sof_kind = MpduInfo::SofKind::NwUlOfdmaTrigger; break;
+                    case NW_2026_OfdmaType::UlSack:
+                        r.mpdu.sof_kind = MpduInfo::SofKind::NwUlOfdmaSack; break;
+                    case NW_2026_OfdmaType::DlSackOrUlData:
+                        break;   // 双义类型:parse_ofdma_type1 内按判别结果填
+                }
+                if (ofdma_type == NW_2026_OfdmaType::DlOfdma
+                    && r.payload_for_log.size() >= 32) {
                     // DL-OFDMA(SPLC 第4部分 表27):eFC 自 p[16] 起 16 字节,站点0 字段位于 eFC[0..3];
                     // PB 块自 p[32] 起(站点0),多站点其余站点 PB 依序随后
                     pb_base = 32;
@@ -387,14 +401,15 @@ NW_2026_Parser::Result NW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
                     { const int sz = nw_2026_splc_pb_size(st0_tmi); r.mpdu.pb_size = (quint16)(sz > 0 ? sz : 0); }
                     dl_ofdma = true;
                     dl_sta_count = ((p[4] >> 6) & 0x03) + 1;   // FCH byte4 bits 6-7:站点数码+1
-                } else if (ofdma_type == 2 && r.payload_for_log.size() >= 32) {
+                } else if (ofdma_type == NW_2026_OfdmaType::UlTrigger
+                           && r.payload_for_log.size() >= 32) {
                     // 类型2(trigger SPLC 第4部分 表28):记录 eFC 上下文供类型1 UL-OFDMA 数据帧取 TMI;
                     // trigger 本帧无数据物理块;分桶键用完整 5bit SNID(见 ofdma_full_snid)
                     record_trigger_ctx(ofdma_full_snid(r.mpdu.net_id, p), p,
                                        r.payload_for_log.size());
                     r.mpdu.pb_num  = 0;
                     r.mpdu.pb_size = 0;
-                } else if (ofdma_type == 1) {
+                } else if (ofdma_type == NW_2026_OfdmaType::DlSackOrUlData) {
                     // 类型1 双义:DL-OFDMA 的 SACK 帧 / UL-OFDMA 数据帧,分派见 parse_ofdma_type1
                     parse_ofdma_type1(r, p, r.payload_for_log.size());
                 } else {
@@ -410,9 +425,13 @@ NW_2026_Parser::Result NW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
                     // MSDU Type 列显示帧性质(用户需求):训练帧类型(5,0,1) 0=MIMO 1=Bitloading
                     r.mpdu.pb_num = 0;
                     r.mpdu.pb_size = 0;
-                    const quint8 train_type = (quint8)get_bits_unchecked(p, 5, 0, 1);
+                    const auto train_type = static_cast<NW_2026_TrainType>(
+                        get_bits_unchecked(p, 5, 0, 1));
+                    r.mpdu.sof_kind = (train_type == NW_2026_TrainType::Bitloading)
+                        ? MpduInfo::SofKind::TrainingBitloading
+                        : MpduInfo::SofKind::TrainingMimo;
                     r.msdu.present = true;
-                    r.msdu.summary = (train_type == 1)
+                    r.msdu.summary = (train_type == NW_2026_TrainType::Bitloading)
                         ? trl::L("训练帧（Bitloading训练帧）")
                         : trl::L("训练帧（MIMO训练帧）");
                 } else {
@@ -770,6 +789,7 @@ void NW_2026_Parser::parse_ofdma_type1(Result& r, const quint8* p, int raw_sz) {
     }
 
     if (dl_sack) {
+        r.mpdu.sof_kind = MpduInfo::SofKind::NwDlOfdmaSack;
         // DL-SACK:单 16B PB,体(表49/50)首 nibble=MsgID、源TEI 12b、接收状态 2b
         SofStationPb st;
         st.tei        = (quint16)(((p[20] >> 4) & 0x0F) | (p[21] << 4));  // 源 TEI 12b
@@ -791,6 +811,7 @@ void NW_2026_Parser::parse_ofdma_type1(Result& r, const quint8* p, int raw_sz) {
         const bool ctx_valid = (it != m_trigger_ctx.constEnd())
                                && (m_frame_count - it->frame_index <= kTriggerCtxMaxAge);
         if (ctx_valid && it->station_count >= 1) {
+            r.mpdu.sof_kind = MpduInfo::SofKind::NwUlOfdmaData;
             int base = 16;                           // 类型1 无 eFC,站载荷自 byte16 起
             // topo 事件:首站事件进 topo_event,后续站事件进 topo_extra_events(见 merge_msdu_learn)
             for (int s = 0; s < it->station_count; ++s) {
@@ -847,6 +868,7 @@ void NW_2026_Parser::parse_ofdma_type1(Result& r, const quint8* p, int raw_sz) {
             r.mpdu.pb_num  = 0;    // 每站尺寸不同,不走均一组装,树侧按 sof_stations 渲染
             r.mpdu.pb_size = 0;
         } else {
+            r.mpdu.sof_kind = MpduInfo::SofKind::NwUlOfdmaDataNeedsTrigger;
             // 无 trigger 上下文:明确标记(不要静默当 SACK)
             r.mpdu.pb_num  = 0;
             r.mpdu.pb_size = 0;

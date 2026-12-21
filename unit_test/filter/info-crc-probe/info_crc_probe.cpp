@@ -12,6 +12,7 @@
 #include <QVector>
 #include "bplcframe.h"
 #include "packetlistmodel.h"
+#include "gw_protocol/gw_2026/gw_2026_tree.h"   // GW_2026_SofDataType(类型值用枚举,不写裸数字)
 
 static int g_fails = 0;
 static void check(bool ok, const char* what) {
@@ -19,16 +20,19 @@ static void check(bool ok, const char* what) {
     if (!ok) ++g_fails;
 }
 
-// 合成 SOF 条目:默认国网 GW_2022(protocol=0)走默认分支;
-// 南网 SPLC 训练/多站须显式 protocol=kProtocolNw2026 + version=2。
+// 合成 SOF 条目:默认分类 None 走默认分支;训练/多站文案只由解析器填的
+// sof_kind 决定,raw4/raw5 故意保留旧坐标值证明模型不再读 raw_bytes 判类,
+// protocol/version 同理不再决定文案(版本号 version 仅作条目字段保留)。
 static PacketEntry sof_entry(int pb_num, QVector<bool> oks, bool pb_crc_ok,
                              quint8 version, quint8 raw4,
-                             quint8 protocol = kProtocolGw2022, quint8 raw5 = 0) {
+                             quint8 protocol = kProtocolGw2022, quint8 raw5 = 0,
+                             MpduInfo::SofKind kind = MpduInfo::SofKind::None) {
     PacketEntry e;
     e.accepted = true;
     e.protocol = protocol;
-    e.mpdu.frame_type = 1;  // SOF
-    e.mpdu.version = version;
+    e.mpdu.frame_type = quint8(MpduFrameType::Sof);
+    e.mpdu.sof_kind = kind;
+    e.mpdu.version = version;   // 标准版本号(非类型判据)
     e.meta.is_rf = false;
     e.mpdu.net_id = 1;
     e.mpdu.src_tei = 5;
@@ -44,10 +48,11 @@ static PacketEntry sof_entry(int pb_num, QVector<bool> oks, bool pb_crc_ok,
 }
 
 /// 合成多站 SOF 条目:raw_size 字节的 raw_bytes,1 个站点(pb_size=16,msdu 首字节 0)。
-/// 南网 SPLC:raw4 bit0=多站标识,bit1-2=OFDMA 类型(0x03 → 类型1 DL-SACK 判据);
-/// raw_size<=5 时无 raw_bytes[4],走默认分支(不得读 at(4),L1)。
-static PacketEntry multi_entry(int raw_size, quint8 raw4) {
-    PacketEntry e = sof_entry(0, {}, false, 2, 0x00, kProtocolNw2026);
+/// 分类由 kind 给定(模拟解析器已填);raw4 保留旧坐标值证明不再决定文案。
+/// kind=None 且 raw 截断时走默认分支(模型不读 raw_bytes,无越界读,L1)。
+static PacketEntry multi_entry(int raw_size, quint8 raw4,
+                               MpduInfo::SofKind kind = MpduInfo::SofKind::None) {
+    PacketEntry e = sof_entry(0, {}, false, 2, 0x00, kProtocolNw2026, 0, kind);
     SofStationPb st;
     st.tei = 2;
     st.pb_size = 16;
@@ -67,27 +72,32 @@ int main(int argc, char** argv) {
         sof_entry(2, {true, false}, false, 1, 0x00), // 2: 块 CRC 失败
         sof_entry(2, {}, false, 1, 0x00),            // 3: oks 为空
         sof_entry(2, {true, true}, false, 1, 0x00),  // 4: PB 序号乱序/重组失败
-        sof_entry(2, {true}, false, 2, 0x02, kProtocolNw2026),        // 5: 南网训练分支截断
-        sof_entry(2, {true}, true, 2, 0x02, kProtocolNw2026),         // 6: 南网训练分支完整
-        multi_entry(16, 0x03),                       // 7: 南网多站 DL-SACK(正常多站)
-        multi_entry(4, 0x00),                        // 8: L1 多站截断(raw 4B)
+        sof_entry(2, {true}, false, 2, 0x02, kProtocolNw2026, 0,
+                  MpduInfo::SofKind::TrainingMimo),   // 5: 训练分支截断
+        sof_entry(2, {true}, true, 2, 0x02, kProtocolNw2026, 0,
+                  MpduInfo::SofKind::TrainingMimo),   // 6: 训练分支完整
+        multi_entry(16, 0x03, MpduInfo::SofKind::NwDlOfdmaSack),  // 7: 多站 DL-SACK
+        multi_entry(4, 0x00),                        // 8: L1 raw 截断且无分类 → 默认
         // 9: 国网实帧回归(GW_2026 选协议/HDC1.0 版,src TEI=2 → raw4=0x02,raw5=0x10):
         // byte4 是源 TEI 低字节,不得误标训练帧(MIMO)
         sof_entry(1, {true}, true, 0, 0x02, kProtocolGw2026, 0x10),
-        sof_entry(0, {}, false, 2, 0x02, kProtocolNw2026, 0x01),      // 10: 南网 Bitloading 训练
-        sof_entry(0, {}, false, 1, 0x02, kProtocolNw2026),            // 11: 南网 BPLC 版不套 SPLC 训练判据
+        sof_entry(0, {}, false, 2, 0x02, kProtocolNw2026, 0x01,
+                  MpduInfo::SofKind::TrainingBitloading),  // 10: Bitloading 训练
+        sof_entry(0, {}, false, 1, 0x02, kProtocolNw2026),  // 11: 无分类(None)不标训练
     });
     {
         // 12/13: 国网多站 OFDMA/TDA 下行,raw4 故意放南网类型坐标
-        // (0x07=南网类型3 UL-SACK / 0x05=南网类型2 trigger),不得按南网坐标标注
-        PacketEntry gw_ofdma = multi_entry(16, 0x07);
+        // (0x07=南网 UL-SACK 坐标 / 0x05=南网 trigger 坐标),文案只认 sof_kind
+        PacketEntry gw_ofdma = multi_entry(16, 0x07,
+                                           MpduInfo::SofKind::GwOfdmaDownlink);
         gw_ofdma.protocol = kProtocolGw2026;
-        gw_ofdma.mpdu.version = 1;
-        gw_ofdma.mpdu.sof_data_type = 2;
-        PacketEntry gw_tda = multi_entry(16, 0x05);
+        gw_ofdma.mpdu.version = 1;   // 标准版本号(非类型判据)
+        gw_ofdma.mpdu.sof_data_type = quint8(GW_2026_SofDataType::OFDMA);
+        PacketEntry gw_tda = multi_entry(16, 0x05,
+                                         MpduInfo::SofKind::GwTdaDownlink);
         gw_tda.protocol = kProtocolGw2026;
-        gw_tda.mpdu.version = 1;
-        gw_tda.mpdu.sof_data_type = 3;
+        gw_tda.mpdu.version = 1;     // 标准版本号(非类型判据)
+        gw_tda.mpdu.sof_data_type = quint8(GW_2026_SofDataType::TDA);
         model.append_packets(QVector<PacketEntry>{gw_ofdma, gw_tda});
     }
     model.set_display_filter(QString());
@@ -110,25 +120,25 @@ int main(int argc, char** argv) {
           "info training branch truncated reports incomplete");
     check(info(6).contains(QStringLiteral("CRC OK")), "info training branch complete CRC OK");
     check(info(7).contains(QStringLiteral("DL-OFDMA SACK")),
-          "info multi-station DL-SACK unchanged by length guard");
+          "info multi-station DL-SACK by sof_kind");
     check(info(8).contains(QStringLiteral("NetID=0x000001")) &&
               !info(8).contains(QStringLiteral("DL-OFDMA")),
-          "L1 truncated multi-station frame falls back, no raw_bytes.at(4) read");
+          "L1 truncated raw with no sof_kind falls back, model does not read raw_bytes");
     check(info(5).contains(QStringLiteral("训练帧(MIMO)")),
-          "NW SPLC training frame still labelled MIMO");
+          "training frame labelled MIMO by sof_kind");
     check(!info(9).contains(QStringLiteral("训练帧")) &&
               info(9).contains(QStringLiteral("TMI=9")),
-          "GW src TEI bit1 set is not a training frame");
+          "GW src TEI bit1 set with sof_kind None is not a training frame");
     check(info(10).contains(QStringLiteral("训练帧(Bitloading)")),
-          "NW SPLC training frame bitloading labelled");
+          "training frame bitloading labelled by sof_kind");
     check(!info(11).contains(QStringLiteral("训练帧")),
-          "NW BPLC version frame not labelled SPLC training");
+          "frame with sof_kind None not labelled training");
     check(info(12).contains(QStringLiteral("OFDMA下行")) &&
               !info(12).contains(QStringLiteral("UL-OFDMA")),
-          "GW OFDMA downlink by sof_data_type, not NW byte4 type");
+          "GW OFDMA downlink by sof_kind, not NW byte4 type");
     check(info(13).contains(QStringLiteral("TDA下行")) &&
               !info(13).contains(QStringLiteral("trigger")),
-          "GW TDA downlink by sof_data_type, not NW byte4 type");
+          "GW TDA downlink by sof_kind, not NW byte4 type");
 
     std::printf("RESULT: %s (%d failures)\n", g_fails == 0 ? "ALL PASS" : "FAIL", g_fails);
     return g_fails == 0 ? 0 : 1;
