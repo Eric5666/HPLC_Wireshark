@@ -1,27 +1,24 @@
-# cpp_coverage.pro: C++ 信号覆盖插件(动态库,供主程序 QPluginLoader 加载)
+# cpp_coverage.pro: C++ 信号覆盖插件(动态库,工厂符号加载)
+# 字节接口:plugin_api 纯标准库头 + plugin_wire.proto 生成代码;
+# 插件内部用 Qt 绘图,render 回 PNG 字节。
 QT       += core gui
-CONFIG   += c++17 plugin
+CONFIG   += c++17
 CONFIG   -= app_bundle
 
 TARGET = cpp_coverage
 TEMPLATE = lib
 
-DEFINES += QT_DEPRECATED_WARNINGS QT_PLUGIN
+include(../../../../3rdparty/protobuf/protobuf.pri)
 
-# 插件 API
-INCLUDEPATH += ../../plugin_api
-DEPENDPATH  += ../../plugin_api
-
-# 主程序公共结构头文件
-INCLUDEPATH += ../../../common ../../../protocol ../../../protocol/common
-DEPENDPATH  += ../../../common ../../../protocol ../../../protocol/common
+INCLUDEPATH += ../../plugin_api ../../ipc
+DEPENDPATH  += ../../plugin_api ../../ipc
 
 HEADERS += \
     ../../plugin_api/iplugin.h \
     ../../plugin_api/iprotocolparserplugin.h \
-    ../../plugin_api/igraphicsplugin.h
+    ../../plugin_api/igraphicsplugin.h \
+    ../../ipc/plugin_wire.pb.h
 
-SOURCES += coverage_plugin.cpp
+SOURCES += coverage_plugin.cpp ../../ipc/plugin_wire.pb.cc
 
-# 产物旁附带 plugin.json(方便直接当插件目录用)
 QMAKE_POST_LINK += $$QMAKE_COPY $$PWD/plugin.json $$OUT_PWD $$escape_expand(\\n\\t)

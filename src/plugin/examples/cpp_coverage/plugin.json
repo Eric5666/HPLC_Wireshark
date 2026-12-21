@@ -11,9 +11,5 @@
   "panel": "topo",
   "protocol_id": "COVERAGE",
   "runtime": "native",
-  "abi": {
-    "windows-x86_64": "qt6-mingw-x64-l23003f800280158",
-    "linux-x86_64": "qt6-gcc-x64-l23003f800280158"
-  },
   "version": "1.4.7"
 }

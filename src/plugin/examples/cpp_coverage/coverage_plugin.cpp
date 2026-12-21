@@ -1,7 +1,8 @@
 /// @file coverage_plugin.cpp
 /// @brief C++ 信号覆盖插件:以 STA 为中心,用圆圈展示其邻居表覆盖范围
 /// @details native 插件,同时实现 IProtocolParserPlugin(收帧建模)与
-///          IGraphicsPlugin(绘制)。模型来自 BplcFrame.topo_event:
+///          IGraphicsPlugin(绘制)。字节接口:parse 收 ParseRequest
+///          字节,模型来自其中 frame.topo_event(proto TopoEvent):
 ///          发现列表的 discover_src_tei + neighbor_teis 构成邻居表,
 ///          comm_rates(上下行成功率)代理信号质量,节点颜色随成功率变化。
 ///          点击任意节点可将其设为覆盖中心。
@@ -24,8 +25,15 @@
 #include <atomic>
 #include <cmath>
 
-#include "iprotocolparserplugin.h"
+#include <QBuffer>
+#include <QImage>
+
 #include "igraphicsplugin.h"
+#include "iprotocolparserplugin.h"
+#include "plugin_wire.pb.h"
+
+namespace pbmsg = ::bplc::plugin::ipc;
+constexpr quint16 kTeiCco = 1;  // CCO 的 TEI 固定为 1
 
 namespace {
 
@@ -130,50 +138,55 @@ struct CoverageModel {
         return 120.0;
     }
 
-    void on_topo_event(const TopoEvent& ev) {
+    void on_topo_event(const pbmsg::TopoEvent& ev) {
         // 纯数据帧(kind=Other,无任何拓扑信息)不改变模型,直接跳过:
         // 否则回放时每个数据帧都标记脏并触发一次 O(n³) MDS 重算 + 快照深拷贝,
         // 持续抢 CPU 造成卡顿(尤其回放开头的帧洪峰)。
-        if (ev.kind == TopoEventKind::Other && ev.nodes.isEmpty() &&
-            ev.routes.isEmpty() && ev.up_routes.isEmpty() &&
-            ev.neighbor_teis.isEmpty() && ev.leaves.isEmpty() &&
-            ev.comm_rates.isEmpty() && ev.discover_src_tei == 0)
+        if (ev.kind() == pbmsg::TOPO_EVENT_KIND_OTHER && ev.nodes().empty() &&
+            ev.routes().empty() && ev.up_routes().empty() &&
+            ev.neighbor_teis().empty() && ev.leaves().empty() &&
+            ev.comm_rates().empty() && ev.discover_src_tei() == 0)
             return;
         QMutexLocker lk(&mutex);
-        for (const TeiMacPair& p : ev.nodes) {
-            CoverageNode& n = nodes[p.tei];
-            n.tei = p.tei;
-            if (p.mac) n.mac = p.mac;
+        for (const pbmsg::TeiMacPair& p : ev.nodes()) {
+            CoverageNode& n = nodes[quint16(p.tei())];
+            n.tei = quint16(p.tei());
+            if (p.mac()) n.mac = p.mac();
         }
-        if (ev.kind == TopoEventKind::DiscoverList && ev.discover_src_tei) {
-            CoverageNode& src = nodes[ev.discover_src_tei];
-            src.tei = ev.discover_src_tei;
+        if (ev.kind() == pbmsg::TOPO_EVENT_KIND_DISCOVER_LIST &&
+            ev.discover_src_tei()) {
+            const quint16 src_tei = quint16(ev.discover_src_tei());
+            CoverageNode& src = nodes[src_tei];
+            src.tei = src_tei;
             // 邻居表累积(并集):多次发现帧共同决定覆盖全集,
             // 邻居在圈中的角度位置按发现帧计数排序(越常被发现越靠上)
-            for (quint16 t : ev.neighbor_teis)
+            for (uint32_t tv : ev.neighbor_teis()) {
+                const quint16 t = quint16(tv);
                 if (t != 0)
                     src.neighbors.insert(t);  // TEI 0 保留值,不进邻居表
-            for (quint16 t : ev.neighbor_teis) {
+            }
+            for (uint32_t tv : ev.neighbor_teis()) {
+                const quint16 t = quint16(tv);
                 if (t == 0) continue;  // TEI 0 是保留值(位图 bit0 噪声),不作为节点
                 nodes[t].tei = t;
-                if (t != ev.discover_src_tei)
-                    discover_cnt[qMakePair(ev.discover_src_tei, t)]++;
+                if (t != src_tei)
+                    discover_cnt[qMakePair(src_tei, t)]++;
             }
         }
-        for (const CommRateInfo& cr : ev.comm_rates) {
-            CoverageNode& n = nodes[cr.tei];
-            n.tei = cr.tei;
-            n.up_rate = cr.up;
-            n.down_rate = cr.down;
+        for (const pbmsg::CommRateInfo& cr : ev.comm_rates()) {
+            CoverageNode& n = nodes[quint16(cr.tei())];
+            n.tei = quint16(cr.tei());
+            n.up_rate = int(cr.up());
+            n.down_rate = int(cr.down());
         }
-        for (const auto& rp : ev.routes) {
-            if (rp.first && rp.second) {
-                parent_of[rp.first] = rp.second;
-                nodes[rp.first].tei = rp.first;
+        for (const pbmsg::TeiValuePair& rp : ev.routes()) {
+            if (rp.tei() && rp.value()) {
+                parent_of[quint16(rp.tei())] = quint16(rp.value());
+                nodes[quint16(rp.tei())].tei = quint16(rp.tei());
             }
         }
         QSet<quint16> gone;
-        for (quint64 mac : ev.leaves) {
+        for (uint64_t mac : ev.leaves()) {
             for (auto it = nodes.begin(); it != nodes.end();) {
                 if (it->mac && it->mac == mac) {
                     gone.insert(it.key());
@@ -573,43 +586,62 @@ QColor mix_color(const QColor& a, const QColor& b, double t) {
                   int(a.blue() + (b.blue() - a.blue()) * t));
 }
 
-/// @brief 帧解析器:只建模,不做协议解析
-class CoverageParser : public IProtocolParser {
+/// @brief 帧解析器:只建模,不做协议解析(字节接口)
+class CoverageParser : public bplc_plugin::IParserInstance {
 public:
     explicit CoverageParser(CoverageModel* m) : m_model(m) {}
-    ProtocolVariant variant() const override { return ProtocolVariant::GW_2022; }
-    ParseResult parse(const BplcFrame& in, MsduState&,
-                      const ParseFilter&) override {
-        if (m_model) m_model->on_topo_event(in.topo_event);
-        ParseResult r;
-        r.meta = in.meta;
-        r.raw_wire = in.raw_wire;
-        r.arrival_us = in.arrival_us;
-        r.accept = true;
-        r.msdu.present = false;
-        r.msdu.summary = QStringLiteral("COVERAGE");
-        return r;
+    bool parse(const uint8_t* request, size_t request_len,
+               std::string* response, std::string* error) override {
+        pbmsg::ParseRequest req;
+        if (!req.ParseFromArray(request, int(request_len))) {
+            *error = "ParseRequest is not valid protobuf";
+            return false;
+        }
+        if (m_model) m_model->on_topo_event(req.frame().topo_event());
+        pbmsg::ParseResponse resp;
+        resp.set_seq(req.seq());
+        resp.set_ok(true);
+        *resp.mutable_msdu_state() = req.msdu_state();
+        pbmsg::ParseResult* r = resp.mutable_result();
+        *r->mutable_meta() = req.frame().meta();
+        r->set_raw_wire(req.frame().raw_wire());
+        r->set_arrival_us(req.frame().arrival_us());
+        r->set_accept(true);
+        r->mutable_msdu()->set_present(false);
+        r->mutable_msdu()->set_summary("COVERAGE");
+        if (!resp.SerializeToString(response)) {
+            *error = "ParseResponse serialize failed";
+            return false;
+        }
+        return true;
     }
+
 private:
     CoverageModel* m_model = nullptr;
 };
 
 /// @brief 覆盖插件:解析 + 图形
 class CoveragePlugin : public QObject,
-                       public IProtocolParserPlugin,
-                       public IGraphicsPlugin {
+                       public bplc_plugin::IPlugin,
+                       public bplc_plugin::IProtocolParserPlugin,
+                       public bplc_plugin::IGraphicsPlugin {
     Q_OBJECT
-    Q_PLUGIN_METADATA(IID BPLC_PARSER_PLUGIN_IID)
-    Q_INTERFACES(IPlugin IProtocolParserPlugin IGraphicsPlugin)
 public:
-    // ---- IPlugin ----
-    QString id() const override { return QStringLiteral("cpp-coverage"); }
-    QString display_name() const override { return QStringLiteral("C++ 信号覆盖"); }
-    QString version() const override { return QStringLiteral("1.0.0"); }
-    QString description() const override {
-        return QStringLiteral("以 STA 为中心,用圆圈展示其邻居表覆盖范围,节点颜色表示通信成功率");
+    void* query_interface(bplc_plugin::InterfaceKind kind) override {
+        if (kind == bplc_plugin::InterfaceKind::Parser)
+            return static_cast<bplc_plugin::IProtocolParserPlugin*>(this);
+        if (kind == bplc_plugin::InterfaceKind::Graphics)
+            return static_cast<bplc_plugin::IGraphicsPlugin*>(this);
+        return nullptr;
     }
-    QString author() const override { return QStringLiteral("BPLC Team"); }
+    // ---- IPlugin ----
+    std::string id() const override { return "cpp-coverage"; }
+    std::string display_name() const override { return "C++ 信号覆盖"; }
+    std::string version() const override { return "1.0.0"; }
+    std::string description() const override {
+        return "以 STA 为中心,用圆圈展示其邻居表覆盖范围,节点颜色表示通信成功率";
+    }
+    std::string author() const override { return "BPLC Team"; }
     bool initialize() override {
         // 设置异步 MDS 派发回调
         // 竞争安全:回调在 parse 线程内(已解锁后)调用,只做 QThreadPool::start
@@ -662,20 +694,40 @@ public:
     }
 
     // ---- IProtocolParserPlugin ----
-    QString protocol_id() const override { return QStringLiteral("COVERAGE"); }
-    IProtocolParser* create_parser() override {
+    std::string protocol_id() const override { return "COVERAGE"; }
+    bplc_plugin::IParserInstance* create_parser() override {
         return new CoverageParser(&m_model);
     }
 
     // ---- IGraphicsPlugin ----
     bool has_graphics() const override { return true; }
-    QSize preferred_size() const override { return QSize(760, 600); }
+    void preferred_size(int* w, int* h) const override {
+        *w = 760;
+        *h = 600;
+    }
     void set_dark(bool dark) override { m_dark = dark; }
     void set_redraw_callback(std::function<void()> cb) override {
         m_redraw_cb = std::move(cb);
     }
 
-    void render(QPainter* p, int w, int h) override {
+    bool render_png(int w, int h, std::string* png,
+                    std::string* error) override {
+        QImage img(w, h, QImage::Format_ARGB32);
+        img.fill(Qt::white);
+        QPainter p(&img);
+        p.setRenderHint(QPainter::Antialiasing);
+        paint(&p, w, h);
+        p.end();
+        QBuffer buf;
+        if (!buf.open(QIODevice::WriteOnly) || !img.save(&buf, "PNG")) {
+            *error = "PNG encode failed";
+            return false;
+        }
+        png->assign(buf.data().constData(), size_t(buf.data().size()));
+        return true;
+    }
+
+    void paint(QPainter* p, int w, int h) {
         QMutexLocker lk(&m_model.mutex);
         p->setRenderHint(QPainter::Antialiasing, true);
         p->setRenderHint(QPainter::TextAntialiasing, true);
@@ -1012,9 +1064,14 @@ public:
         draw_footer(p, w, h, footer_h);
     }
 
-    bool handle_event(const GraphicsEvent& e) override {
+    bool handle_event(const uint8_t* event, size_t event_len) override {
+        pbmsg::GraphicsEvent pe;
+        if (!pe.ParseFromArray(event, int(event_len))) return false;
+        struct Ev {
+            int type, x, y, button, delta_y;
+        } e{int(pe.type()), pe.x(), pe.y(), pe.button(), pe.delta_y()};
         QMutexLocker lk(&m_model.mutex);
-        if (e.type == GraphicsEventType::Wheel) {
+        if (e.type == pbmsg::GRAPHICS_EVENT_WHEEL) {
             // 下拉框展开时:滚轮滚动节点列表而非缩放画布
             if (m_dropdown_open) {
                 m_dropdown_scroll += (e.delta_y > 0 ? -3 : 3);
@@ -1029,7 +1086,7 @@ public:
             m_zoom = nz;
             return true;
         }
-        if (e.type == GraphicsEventType::MouseMove) {
+        if (e.type == pbmsg::GRAPHICS_EVENT_MOUSE_MOVE) {
             if (m_dragging) {
                 m_pan_x = m_drag_pan_x + (e.x - m_drag_start.x());
                 m_pan_y = m_drag_pan_y + (e.y - m_drag_start.y());
@@ -1044,7 +1101,7 @@ public:
             if (hit) { m_hover_pos = QPointF(e.x, e.y); return true; }
             return false;
         }
-        if (e.type == GraphicsEventType::MousePress && e.button == 1) {
+        if (e.type == pbmsg::GRAPHICS_EVENT_MOUSE_PRESS && e.button == 1) {
             // 适应视图按钮:复位缩放/平移
             if (m_fit_rect.contains(QPointF(e.x, e.y))) {
                 m_zoom = 1.0;
@@ -1093,7 +1150,7 @@ public:
             }
             return false;
         }
-        if (e.type == GraphicsEventType::MouseRelease) {
+        if (e.type == pbmsg::GRAPHICS_EVENT_MOUSE_RELEASE) {
             if (m_dragging) {
                 m_dragging = false;
                 return true;
@@ -1459,5 +1516,12 @@ private:
 };
 
 }  // namespace
+
+BPLC_PLUGIN_EXPORT bplc_plugin::IPlugin* bplc_create_plugin() {
+    return new CoveragePlugin();
+}
+BPLC_PLUGIN_EXPORT void bplc_destroy_plugin(bplc_plugin::IPlugin* p) {
+    delete p;
+}
 
 #include "coverage_plugin.moc"
