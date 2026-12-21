@@ -1878,7 +1878,7 @@ function app_spec.event(out, c)
             if dlen < 9 then
                 A.tail(g, c, A.unparsed(), 13, lim)
             else
-                A.add(g, c, TA("发生事件站点地址", "Event Station Address"), A.mac(c, 13), 13, 6, lim)
+                A.add(g, c, TA("发生事件站点地址", "Event Station Address"), A.meter_addr(c, 13), 13, 6, lim)
                 local t = A.bcd16(c, 19)
                 if t < 0 then
                     local iT = A.add(g, c, TA("上报温度", "Reported Temperature"), A.hex(c, 19, 2), 19, 2, lim)
@@ -2807,7 +2807,7 @@ function app_spec.ia_00e5(out, c)
     while i < n and off + 8 <= c.n do
         local ag = A.ia_g(out, string.format(TA("聚合帧[%d]", "Aggregate Frame [%d]"), i + 1)).kids
         local L = A.u8(c, off + 6) + A.u8(c, off + 7) * 256
-        A.ia_f(ag, TA("目的地址", "Destination Address"), A.meter_addr(c, off), off, 6)
+        A.ia_f(ag, TA("目的地址", "Destination Address"), A.mac(c, off), off, 6)
         A.ia_f(ag, TA("长度L [16b]", "Length L [16b]"), A.num(L), off + 6, 2)
         if off + 8 + L <= c.n then
             A.ia_fv(ag, TA("DATA", "DATA"), A.hex(c, off + 8, L), off + 8, L)

@@ -1480,9 +1480,9 @@ static QString app_spec_hex(const AppSpecCtx& c, int off, int len) {
 static QString app_spec_hexnum(quint64 v, int digits) {
     return QStringLiteral("0x%1").arg(v, digits, 16, QChar('0'));
 }
-/// 应用层地址序:电表地址语义字段(电能表/电表地址、设备地址、聚合目的地址、电表 MAC、
+/// 应用层地址序:电表地址语义字段(电能表/电表地址、设备地址、发生事件站点地址、电表 MAC、
 /// 抄读表 MAC)帧内低字节在前,meter_addr_str 反序显示;站点/CCO/模块 MAC 语义字段
-/// (源/目的 MAC、发生事件站点地址、设备 ID、台区 MAC 地址、正确隶属 CCO 地址)
+/// (源/目的 MAC、聚合目的地址、设备 ID、台区 MAC 地址、正确隶属 CCO 地址)
 /// mac_str 帧序显示不反序(台区 MAC 规约明写大端传输)。
 /// 倒序 hex(645/698 地址:低字节在前,显示高字节在前)
 static QString app_spec_rhex(const AppSpecCtx& c, int off, int len) {
@@ -1815,7 +1815,7 @@ static bool app_spec_event(QVector<MsduFieldNode>& out, AppSpecCtx& c) {
             if (dlen < 9) {
                 app_spec_tail(g, c, app_spec_unparsed(), 13, lim);
             } else {
-                app_spec_add(g, c, trl::L_en("发生事件站点地址"), mac_str(c.bits(13, 0, 48)), 13, 6, lim);
+                app_spec_add(g, c, trl::L_en("发生事件站点地址"), meter_addr_str(c.bits(13, 0, 48)), 13, 6, lim);
                 const int t = app_spec_bcd16(c, 19);
                 if (t < 0) {
                     const int iT = app_spec_add(g, c, trl::L_en("上报温度"), app_spec_hex(c, 19, 2), 19, 2, lim);
@@ -4084,7 +4084,7 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                     const int L = (int)((quint16)((quint8)b[off + 6] | ((quint16)(quint8)b[off + 7] << 8)));
                     MsduFieldNode f2;
                     f2.name = trl::L_en("目的地址");
-                    f2.value = meter_addr_str(get_bits(b, off, 0, 48));
+                    f2.value = mac_str(get_bits(b, off, 0, 48));
                     f2.rel_start = app_base + off; f2.rel_len = 6;
                     ag.children.append(f2);
                     f2.name = trl::L_en("长度L [16b]");
