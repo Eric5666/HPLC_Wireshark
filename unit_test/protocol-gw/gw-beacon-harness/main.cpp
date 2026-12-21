@@ -4,6 +4,7 @@
 #include <cstdio>
 #include "bplcframe.h"
 #include "gw_2022_parser.h"
+#include "gw_2026_beacon_parser.h"
 #include "gw_2022_tree.h"
 #include "gw_2022_pb_table.h"
 #include "common/fieldtools.h"
@@ -25,6 +26,15 @@ static QTreeWidgetItem* find_item(QTreeWidgetItem* it, const QString& name) {
 static void dump(QTreeWidgetItem* it, int depth) {
     std::printf("%*s%s | %s\n", depth * 2, "", qPrintable(it->text(0)), qPrintable(it->text(1)));
     for (int i = 0; i < it->childCount(); ++i) dump(it->child(i), depth + 1);
+}
+
+
+static const MsduFieldNode* find_node(const QVector<MsduFieldNode>& nodes, const QString& name) {
+    for (const auto& n : nodes) {
+        if (n.name == name) return &n;
+        if (auto* r = find_node(n.children, name)) return r;
+    }
+    return nullptr;
 }
 
 int main(int argc, char* argv[]) {
@@ -164,6 +174,49 @@ int main(int argc, char* argv[]) {
                     rf_lite.mpdu.beacon_netsn, rf_lite.mpdu.beacon_period_cnt,
                     rf_lite.mpdu.beacon_item_num, (int)rf_lite.beacon.tei_mac_pairs.size(),
                     ok ? "PASS" : "FAIL");
+        if (!ok) ++fails;
+    }
+
+    // --- 未识别信标条目 Payload 联动高亮:条目头改厂家自定义 0x80,内容区须带字节范围 ---
+    {
+        QByteArray mpdu = rf_lite_mpdu;
+        mpdu[29] = (char)0x80;   // gb[13] 条目头(原 0x05 精简站点信息)
+        BplcFrame in; in.meta.from_raw = true;
+        in.data = QByteArray(1, (char)1) + mpdu;
+        MsduState st; ParseFilter f;
+        ParseResult r = parser.parse(in, st, f);
+        const MsduFieldNode* pay = find_node(r.beacon.tree, QStringLiteral("Payload"));
+        bool ok = r.accept && pay && pay->rel_start == 15 && pay->rel_len == 17;
+        std::printf("[GW2022 UNKNOWN ITEM payload range] accept=%d found=%d start=%d len=%d => %s\n",
+                    r.accept, pay != nullptr, pay ? pay->rel_start : -1,
+                    pay ? pay->rel_len : 0, ok ? "PASS" : "FAIL");
+        if (!ok) ++fails;
+    }
+    // --- GW2026 未识别信标条目 Payload 联动高亮(HDC2.0 标准信标,厂家自定义 0x80) ---
+    {
+        QByteArray mpdu(16 + 136, 0);
+        quint8* p = reinterpret_cast<quint8*>(mpdu.data());
+        p[0] = 0x00;                                   // BEACON
+        set_bits(p, 9, 4, 4, 2);                       // 分集拷贝模式=2 -> PB 136B
+        p[12] = 0x10;                                  // 版本=1(HDC2.0)
+        fix_fch_crc(p);
+        quint8* gb = p + 16;
+        gb[0] = 0x02;                                  // 中央信标,非精简
+        gb[16] = 1;                                    // ItemNum(标准固定头 16B)
+        gb[17] = 0x80;                           // 未识别/厂家自定义条目头
+        gb[18] = 7;                                    // len_raw = 内容 5B + 2
+        gb[19] = 0x11; gb[20] = 0x22; gb[21] = 0x33; gb[22] = 0x44; gb[23] = 0x55;
+        const quint32 crc32 = crc32_le(gb, 133);
+        for (int i = 0; i < 4; ++i) gb[129 + i] = quint8((crc32 >> (8 * i)) & 0xFF);
+        const quint32 pb_crc = crc24_lsb(gb, 136);
+        for (int i = 0; i < 3; ++i) gb[133 + i] = quint8((pb_crc >> (8 * i)) & 0xFF);
+        const MsduInfo beacon = GW_2026_BeaconParser::parse_beacon(mpdu, false);
+        const MsduFieldNode* pay = find_node(beacon.tree, QStringLiteral("Payload"));
+        bool ok = beacon.present && pay && pay->rel_start == 19 && pay->rel_len == 5
+                  && pay->value == QStringLiteral("11 22 33 44 55");
+        std::printf("[GW2026 UNKNOWN ITEM payload range] present=%d found=%d start=%d len=%d => %s\n",
+                    beacon.present, pay != nullptr, pay ? pay->rel_start : -1,
+                    pay ? pay->rel_len : 0, ok ? "PASS" : "FAIL");
         if (!ok) ++fails;
     }
     // --- 树渲染 ---
