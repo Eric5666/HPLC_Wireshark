@@ -997,6 +997,7 @@ jobs:
       # dissect-reset(A-9):解剖重置广播(ResetDissector,arch 移植)发送门控;ready 收、未 ready 不收
       # host-error(A-10):host 异常隔离,native 插件 parse 抛异常以 accept=false 回复、host 存活(真实 host + thrower)
       # proto-wire:统一 protobuf 阶段1,wire 11 最小支持拒绝(文案含双方版本)/未来版本接受/未知字段与未知类型容忍/全链往返
+      # native-byte:统一 protobuf 阶段2,native 字节接口往返/abi 指纹不符不拒绝/旧库无工厂符号拒绝/示例可加载
       # protocol-registry:分层注册表(no-shadow/Ext),此前只在 probe_suite 登记未进 CI 清单,本轮补上
       # plugin-bus:插件间通讯总线(PluginMessage,arch 移植)manager 路由;按名投递、未知拒绝、from 覆写防冒充、自寻址不直投
       # frame-dispatcher-lifetime:FrameDispatcher 构造→shutdown→析构 50 轮,ASan+UBSan 构建(77b89dc 释放后使用回归)
@@ -1019,6 +1020,7 @@ jobs:
           plugin/msdu-feed-probe
           plugin/proto-convert-probe
           plugin/proto-wire-probe
+          plugin/native-byte-probe
           plugin/protocol-registry-probe
           plugin/parser-activation-probe
           plugin/dissect-reset-probe

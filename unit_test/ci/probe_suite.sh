@@ -389,6 +389,17 @@ p_plugin_proto_wire_probe() {   # 统一 protobuf 阶段1:wire 11 最小支持�
     (cd "$d" && run proto-wire 120 ./proto_wire_probe) && OUT="$LOGD/proto-wire.out" \
         && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
 }
+p_plugin_native_byte_probe() {   # 统一 protobuf 阶段2:native 字节接口往返/abi 指纹不符不拒绝/旧库无工厂符号拒绝/示例可加载
+    build plugin/native-byte-probe || return 1
+    local d; d=$(rundir native-byte)
+    cp "$UT/plugin/native-byte-probe/build/native_byte_probe/native_byte_probe" \
+       "$UT/plugin/native-byte-probe/build/native_byte_probe/libbyte_fixture.so" \
+       "$UT/plugin/native-byte-probe/build/native_byte_probe/liblegacy_plugin.so" \
+       "$UT/plugin/native-byte-probe/build/native_byte_probe/libecho_parser.so" \
+       "$UT/plugin/native-byte-probe/build/native_byte_probe/libcpp_coverage.so" "$d/" || return 1
+    (cd "$d" && ASAN_OPTIONS=detect_container_overflow=0:detect_leaks=0 run native-byte 120 ./native_byte_probe) && OUT="$LOGD/native-byte.out" \
+        && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
+}
 p_plugin_msdu_feed_probe() {   # A-1: MsduInfo feed(manager → 订阅插件,protobuf),逐字段等于直接内置解析(重定向 A-11)
     build plugin/msdu-feed-probe || return 1
     local d; d=$(rundir msdu-feed)
