@@ -93,7 +93,7 @@ struct SofStationPb {
 };
 
 /// @brief 定界符帧类型(MpduInfo::frame_type 取值,各协议同值)
-/// @note 类型判断一律用本枚举,禁止裸数字(用户定规 2026-12-22)
+/// @note 类型判断一律用本枚举,禁止裸数字
 enum class MpduFrameType : quint8 {
     Beacon = 0,  ///< 信标帧
     Sof    = 1,  ///< SOF 帧

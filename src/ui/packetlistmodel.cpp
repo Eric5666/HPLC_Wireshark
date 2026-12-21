@@ -403,7 +403,7 @@ QVariant PacketListModel::data(const QModelIndex& idx, int role) const {
                 if (!e.accepted) return QStringLiteral("DROP");
                 const quint16 tei = e.mpdu.src_tei;
                 // COORD 帧:CCO 发出(src_tei 未解析),用 NID 查 CCO MAC
-                if (e.mpdu.frame_type == 3 && tei == 0) {
+                if (e.mpdu.frame_type == quint8(MpduFrameType::Coord) && tei == 0) {
                     QString s = QStringLiteral("CCO");
                     const quint64 mac = lookup_mac(e.mpdu.net_id, 1);
                     // MAC 由当前映射表推出 → [MAC*:] 与帧内实证区分
@@ -633,10 +633,10 @@ QVariant PacketListModel::data(const QModelIndex& idx, int role) const {
 
 QVariant PacketListModel::data_color(const PacketEntry& e) const {
     if (!e.accepted) return QColor(128, 128, 128);
-    switch (e.mpdu.frame_type) {
-        case 0: return QColor(86, 156, 214);
-        case 1: return QColor(106, 153, 78);
-        case 2:  // ACK 选择确认帧:校验失败(≥1 PB CRC 未过)红色显著指示
+    switch (static_cast<MpduFrameType>(e.mpdu.frame_type)) {
+        case MpduFrameType::Beacon: return QColor(86, 156, 214);
+        case MpduFrameType::Sof:    return QColor(106, 153, 78);
+        case MpduFrameType::Ack:  // ACK 选择确认帧:校验失败(≥1 PB CRC 未过)红色显著指示
             // GW_2022(HDC1.0 4-2 表24 载波/表35 无线 接收结果值)/南网:byte4 bit0-3 = RxRes(0成功 1失败);
             // GW_2026(表14)该 4bit 拆为 BRU SNR/SAT ID/RxPBNum,无 RxRes,
             // 用 PB 位图 RxStatus 判失败:接收物理块个数 RxPBNum(0-3 = 1-4 块)覆盖的
@@ -650,7 +650,7 @@ QVariant PacketListModel::data_color(const PacketEntry& e) const {
             // 非 GW_2026(HDC1.0) 仍用 ack_rx_res;GW_2026 该字段恒 0(走上一分支)
             if (e.mpdu.ack_rx_res == 1) return QColor(224, 64, 64);
             return QColor(196, 181, 79);
-        case 3: return QColor(140, 110, 190);   // COORD 协调帧:紫色(非异常,不用红)
+        case MpduFrameType::Coord:  return QColor(140, 110, 190);   // COORD 协调帧:紫色(非异常,不用红)
         default: return QColor(170, 170, 170);
     }
 }
@@ -959,7 +959,7 @@ bool PacketListModel::update_tei_mac(const PacketEntry& e) {
     // 清空——该摘要本身就是失败通知,不存在误报解析成功的问题)。
     // PB CRC24 失败只标红(见 frame_crc_red),仍可学(与 MSDU CRC 覆盖 PB CRC 同口径)。
     const bool beacon_crc_ok = msdu_crc_state(e.beacon) != MsduCrcState::Fail;
-    if (e.mpdu.frame_type == 0 && e.mpdu.beacon_cco_mac && beacon_crc_ok)
+    if (e.mpdu.frame_type == quint8(MpduFrameType::Beacon) && e.mpdu.beacon_cco_mac && beacon_crc_ok)
         changed |= learn_tei_mac(nid, 1, e.mpdu.beacon_cco_mac);
     // 信标管理信息条目(站点能力/精简站点)携带的 TEI→SourceMAC 学习对
     for (const TeiMacPair& p : e.beacon.tei_mac_pairs)

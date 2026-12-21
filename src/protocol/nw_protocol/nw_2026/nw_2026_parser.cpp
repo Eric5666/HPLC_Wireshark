@@ -251,7 +251,7 @@ NW_2026_Parser::Result NW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
     //      布局下解析为启用的 SNID高位/SNR类型 等字段,展示无害);
     //   3) 非 SOF 帧 SPLC 结构性失败(信标载荷区不完整等,见各分支回退点)→ 回退 m_legacy
     //      BPLC 解析。ACK/COORD 为固定字段解析,FCH 解析成功后字段必然在界内,无失败路径。
-    const bool is_sof = (r.mpdu.frame_type == 1);
+    const bool is_sof = (r.mpdu.frame_type == quint8(MpduFrameType::Sof));
     if (is_sof && r.mpdu.version != 2) {
         // 聚合 BPLC 帧例外(用户需求 2026-10):载波 SOF version=1 但 PB 头聚合标志=1
         // (表47 byte2 bit0)→ nw_2021 无聚合拆分能力,留在本解析器本地解析——走下方

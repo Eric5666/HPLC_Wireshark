@@ -16,7 +16,7 @@ enum class NW_2026_FrameType : quint8 {
 };
 
 /// 南网 NW_2026 OFDMA 多站点帧类型(SPLC 第4部分 表26,byte4 bit1-2)
-/// @note 类型判断一律用本枚举,禁止裸数字(用户定规 2026-12-22)
+/// @note 类型判断一律用本枚举,禁止裸数字
 enum class NW_2026_OfdmaType : quint8 {
     DlOfdma       = 0,  ///< DL-OFDMA
     DlSackOrUlData = 1, ///< DL-OFDMA 的 SACK / UL-OFDMA 数据(双义,判别见 parser)

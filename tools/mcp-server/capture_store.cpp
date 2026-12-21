@@ -213,7 +213,7 @@ struct TeiMacLearner {
         if (!e.accepted) return;
         const quint32 nid = e.mpdu.net_id;
         const bool beacon_crc_ok = msdu_crc_state(e.beacon) != MsduCrcState::Fail;
-        if (e.mpdu.frame_type == 0 && e.mpdu.beacon_cco_mac && beacon_crc_ok)
+        if (e.mpdu.frame_type == quint8(MpduFrameType::Beacon) && e.mpdu.beacon_cco_mac && beacon_crc_ok)
             learn(nid, 1, e.mpdu.beacon_cco_mac);
         for (const TeiMacPair& p : e.beacon.tei_mac_pairs)
             if (beacon_crc_ok && p.tei != 0 && p.mac) learn(nid, p.tei, p.mac);
