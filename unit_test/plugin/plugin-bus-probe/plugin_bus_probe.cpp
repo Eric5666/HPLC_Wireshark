@@ -199,16 +199,25 @@ int fake_host_main(int argc, char** argv) {
             return;
         }
         if (parts.at(2) == QStringLiteral("@flood150")) {
-            // 一次洪泛 150 条:入口限流应恰放行 100、丢弃 50
+            // 一次洪泛 150 条:入口限流应恰放行 100、丢弃 50。
+            // 150 帧拼成一次 write 发出:逐条 send+flush 在 CI 负载下
+            // 可能把到达时刻摊过 1 秒固定窗口边界,第二窗口又放行
+            // 余量,恰好 100 的断言假 FAIL(2026-12-21 CI 实测)。
+            QByteArray batch;
             for (int i = 0; i < 150; ++i) {
                 fake_host::pb::PluginMessage bus_msg;
                 bus_msg.set_from(parts.at(3).toStdString());
                 bus_msg.set_to(parts.at(0).toStdString());
                 bus_msg.set_topic(parts.at(1).toStdString());
                 bus_msg.set_payload("f");
-                send(plugin_ipc::MsgType::PluginMessage,
-                     plugin_ipc::serialize_message(bus_msg));
+                const QByteArray f = plugin_ipc::encode_frame(
+                    static_cast<quint8>(plugin_ipc::MsgType::PluginMessage),
+                    plugin_ipc::serialize_message(bus_msg));
+                if (f.isEmpty()) { app.exit(3); return; }
+                batch.append(f);
             }
+            s.write(batch);
+            s.flush();
             return;
         }
         // text 特殊值:@oversized = 上限+1 字节;@nul = 含 NUL 字节串
