@@ -1,8 +1,9 @@
 // gw2026-version-fallback-probe
 // GW_2026 会话的 HDC 1.0 版本回退(用户需求 2026-12-21):
-//   FC 标准版本号=0(HDC 1.0)的帧委托 GW_2022 解析;信标条目(1.0 表46 / 2.0 表23)与管理消息
-//   (1.0 表59 / 2.0 表40)在 1.0 为保留值、HDC 2.0 已定义时,改按 HDC 2.0 解析,命中节点
-//   severity=2(警告色)并附说明;两版都保留的值保持原状;GW_2022 会话不回退。
+//   FC 标准版本号=0(HDC 1.0)的帧委托 GW_2022 解析;信标条目(HDC1.0-4.2 表46 / HDC2.0-4.2 表23)与管理消息
+//   (HDC1.0-4.2 表59 / HDC2.0-4.2 表40)在 1.0 为保留值、HDC 2.0 已定义时,改按 HDC 2.0 解析,命中节点
+//   severity=2(警告色)并附说明;两版都保留的值保持原状;GW_2022 会话不回退;信标 BPCS FAIL 不回退;
+//   代理角色条目(HDC2.0-4.2 表34)TEI 不越条目内容边界。
 // 全部为合成帧(真实 FC CRC24 / PB CRC24 / 信标 CRC32 / MSDU CRC32)。
 // 回退子树中英各一遍与 golden.txt / golden_en.txt 逐行比对(--write-golden 重生成)。
 #include <cstdio>
@@ -42,9 +43,9 @@ static void seal_fc(QByteArray& mpdu) {
     put_crc24(mpdu, 13, crc24_lsb(reinterpret_cast<const quint8*>(mpdu.constData()), 16));
 }
 
-// ---- HDC 1.0 载波标准信标(51242 表38):TMI=2 → PB 136B;固定头 20B,ItemNum@20 ----
+// ---- HDC 1.0 载波标准信标(HDC1.0-4.2 表38):TMI=2 → PB 136B;固定头 20B,ItemNum@20 ----
 struct Item { quint8 head; QByteArray data; };
-static QByteArray hdc1_beacon(const QVector<Item>& items) {
+static QByteArray hdc1_beacon(const QVector<Item>& items, bool bad_bpcs = false) {
     const int pbsize = 136;
     QByteArray mpdu(16 + pbsize, '\0');
     mpdu[0] = 0x00;          // FrameType=0 信标
@@ -69,7 +70,8 @@ static QByteArray hdc1_beacon(const QVector<Item>& items) {
         }
         for (char c : it.data) gb[pos++] = c;
     }
-    const quint32 c32 = crc32_le(reinterpret_cast<const quint8*>(gb.constData()), gb.size());
+    quint32 c32 = crc32_le(reinterpret_cast<const quint8*>(gb.constData()), gb.size());
+    if (bad_bpcs) c32 ^= 0x1u;   // 故意写坏 BPCS(复核意见 4:CRC FAIL 不回退)
     gb.replace(gb.size() - 4, 4, u32le(c32));
     QByteArray blk = gb + QByteArray(3, '\0');
     put_crc24(blk, pbsize - 3, crc24_lsb(reinterpret_cast<const quint8*>(blk.constData()), pbsize));
@@ -95,7 +97,7 @@ static QByteArray mme_msdu(quint16 mm_type, const QByteArray& mme_body) {
     return hdr + payload + u32le(crc);
 }
 
-// ---- HDC 1.0 无线 SOF(51242 表30):载荷 PB 大小码 3 → 136B,单块 ----
+// ---- HDC 1.0 无线 SOF(HDC1.0-4.2 表30):载荷 PB 大小码 3 → 136B,单块 ----
 static QByteArray hdc1_rf_sof(const QByteArray& msdu) {
     const int pbsize = 136;
     QByteArray mpdu(16 + pbsize, '\0');
@@ -160,13 +162,13 @@ static void dump(const QVector<MsduFieldNode>& nodes, int depth, QStringList& ou
 
 static QVector<Item> beacon_items() {
     return {
-        {0x06, QByteArray::fromHex("78563412" "f0debc9a")},     // 万年历(2.0 表32)
-        {0xC1, QByteArray::fromHex("02" "236145")},              // 代理角色(2.0 表34):2 个 TEI 0x123/0x456
+        {0x06, QByteArray::fromHex("78563412" "f0debc9a")},     // 万年历(HDC2.0-4.2 表32)
+        {0xC1, QByteArray::fromHex("02" "236145")},              // 代理角色(HDC2.0-4.2 表34):2 个 TEI 0x123/0x456
         {0x09, QByteArray::fromHex("aabb")},                     // 1.0/2.0 均保留
         {0x03, QByteArray::fromHex("0a03")},                     // 1.0 无线路由参数(1.0 已定义)
-        {0x07, QByteArray::fromHex("01" "04030201")},           // 信标机制切换(2.0 表33)
-        {0x08, QByteArray::fromHex("10" "3412" "aabbccddeeff" "01" "02")},  // 台区多网络(2.0 表36)
-        {0xC2, QByteArray::fromHex("010203")},                   // 发现列表条目(2.0 表23,内容 hex)
+        {0x07, QByteArray::fromHex("01" "04030201")},           // 信标机制切换(HDC2.0-4.2 表33)
+        {0x08, QByteArray::fromHex("10" "3412" "aabbccddeeff" "01" "02")},  // 台区多网络(HDC2.0-4.2 表36)
+        {0xC2, QByteArray::fromHex("010203")},                   // 发现列表条目(HDC2.0-4.2 表23,内容 hex)
     };
 }
 
@@ -179,9 +181,15 @@ int main(int argc, char** argv) {
     const QString ge = (argc > a0 + 1) ? QString(argv[a0 + 1]) : QStringLiteral("golden_en.txt");
 
     const QByteArray bcn = hdc1_beacon(beacon_items());
-    // 0x0011 信道评估请求(2.0 表98):源 TEI 5 / 目的 TEI 1 / 子载波组 1 / 训练频段 2
+    const QByteArray bcn_bad = hdc1_beacon(beacon_items(), /*bad_bpcs=*/true);
+    // 短 0xC1:声明 3 个 TEI,内容 3B 仅容 2 个(12b×2),其后紧接 0x06 万年历
+    const QByteArray bcn_short_c1 = hdc1_beacon({
+        {0xC1, QByteArray::fromHex("03" "236145")},
+        {0x06, QByteArray::fromHex("78563412" "f0debc9a")},
+    });
+    // 0x0011 信道评估请求(HDC2.0-4.2 表98):源 TEI 5 / 目的 TEI 1 / 子载波组 1 / 训练频段 2
     const QByteArray sof11 = hdc1_rf_sof(mme_msdu(0x0011, QByteArray::fromHex("051000" "09")));
-    // 0x0014 分组确认(2.0 表105/106):组代理 TEI 7 / 保留 5B / 1 个组员 TEI 9
+    // 0x0014 分组确认(HDC2.0-4.2 表105/106):组代理 TEI 7 / 保留 5B / 1 个组员 TEI 9
     const QByteArray sof14 = hdc1_rf_sof(mme_msdu(0x0014, QByteArray::fromHex("070000" "0000000000" "01" "0900")));
     // 0x0030:1.0/2.0 均保留 → 不回退
     const QByteArray sof30 = hdc1_rf_sof(mme_msdu(0x0030, QByteArray::fromHex("0102")));
@@ -253,6 +261,31 @@ int main(int argc, char** argv) {
             check("B: 字段树 Item[2](双保留)不着警告色",
                   tr && tr->foreground(0).color() != QColor(0xb0, 0x70, 0x00));
 
+            // 复核意见 4:信标载荷 BPCS 校验失败 → 不按 HDC 2.0 重解释(保持 1.0 Reserved、无警告)
+            {
+                const ParseResult rb = parse26(bcn_bad, false);
+                const MsduFieldNode* mb = find_first(rb.beacon.tree, QStringLiteral("Beacon Mgmt Info"));
+                bool clean = (mb != nullptr);
+                if (mb) for (const auto& g : mb->children) if (g.severity != 0) clean = false;
+                const MsduFieldNode* crc = find_first(rb.beacon.tree, QStringLiteral("BeaconCRC32"));
+                check("B: BPCS 校验失败 → 不回退(0x06 仍 Reserved,无警告)",
+                      rb.accept && clean && crc && crc->value == QLatin1String("FAIL")
+                      && mb->children.size() == 8 && mb->children[1].name.contains(QLatin1String("Reserved")));
+            }
+            // 复核意见 9:短 0xC1 后接 0x06,TEI 只取条目内容内的 2 个,0x06 不受影响
+            {
+                const ParseResult rs = parse26(bcn_short_c1, false);
+                const MsduFieldNode* ms = find_first(rs.beacon.tree, QStringLiteral("Beacon Mgmt Info"));
+                const MsduFieldNode* c1 = (ms && ms->children.size() == 3) ? &ms->children[1] : nullptr;
+                const MsduFieldNode* c6 = (ms && ms->children.size() == 3) ? &ms->children[2] : nullptr;
+                check("B: 短 0xC1(声明 3/容 2)只出 ProxyTEI[1..2],无 [3]",
+                      c1 && c1->severity == 2 && child(c1, "ProxyTEI[1]") && child(c1, "ProxyTEI[2]")
+                      && child(c1, "ProxyTEI[2]")->value == QLatin1String("1110") && !child(c1, "ProxyTEI[3]"));
+                check("B: 短 0xC1 后 0x06 CalendarSeconds=305419896",
+                      c6 && child(c6, "CalendarSeconds")
+                      && child(c6, "CalendarSeconds")->value.startsWith(QLatin1String("305419896")));
+            }
+
             // GW_2022 会话:同一帧不回退
             const ParseResult r22 = parse22(bcn, false);
             const MsduFieldNode* m22 = find_first(r22.beacon.tree, QStringLiteral("Beacon Mgmt Info"));
@@ -272,7 +305,7 @@ int main(int argc, char** argv) {
             check("M: 0x0011 MMe 分组警告色且附说明",
                   g && g->severity == 2 && g->value.contains(QLatin1String("HDC 2.0")));
             check("M: 0x0011 MMType 行警告色", child(g, "MMType") && child(g, "MMType")->severity == 2);
-            check("M: 0x0011 按 2.0 表98 解析 DestinationTEI=1 TrainSeqFreqBand=2",
+            check("M: 0x0011 按 HDC2.0-4.2 表98 解析 DestinationTEI=1 TrainSeqFreqBand=2",
                   child(g, "DestinationTEI") && child(g, "DestinationTEI")->value.startsWith(QLatin1String("1"))
                   && child(g, "TrainSeqFreqBand") && child(g, "TrainSeqFreqBand")->value.startsWith(QLatin1String("2")));
             check("M: 0x0011 摘要换成 2.0 名(非 Unknown)",

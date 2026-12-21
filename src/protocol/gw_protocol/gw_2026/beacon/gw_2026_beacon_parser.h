@@ -66,11 +66,12 @@ public:
     static MsduInfo parse_beacon(const QByteArray& payload_for_log, bool is_rf);
 
     /// @brief 条目头是否「HDC 1.0 保留、HDC 2.0 定义」(0x06/0x07/0x08/0xC1/0xC2;
-    ///        1.0 表46 0x06-0xBF/0xC1-0xFF 保留 vs 2.0 表23)
+    ///        HDC1.0-4.2 表46 0x06-0xBF/0xC1-0xFF 保留 vs HDC2.0-4.2 表23)
     static bool is_hdc2_only_item(quint8 head);
 
     /// @brief 版本回退:对 GW_2022 解析器产出的 HDC 1.0 信标字段树,把 1.0 保留、2.0 定义的条目
     ///        按 HDC 2.0 重新解析替换,并标警告色(severity 2)与说明。仅 GW_2026 会话的版本=0 委托帧调用。
+    ///        信标载荷 CRC32(BPCS)FAIL 时不回退(载荷不可信,保持 1.0 原样)。
     /// @param beacon  GW_2022_BeaconParser::parse_beacon 的结果(原地修改)
     /// @param payload_for_log 整帧 MPDU(自 FrameType 起含 16B FC)
     static void apply_hdc1_fallback(MsduInfo& beacon, const QByteArray& payload_for_log);

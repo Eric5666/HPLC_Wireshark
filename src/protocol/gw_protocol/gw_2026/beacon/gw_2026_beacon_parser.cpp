@@ -247,8 +247,9 @@ static const FieldSpec kTsaHeadSpec[] = {
 };
 static const int kTsaHeadSpecN = int(sizeof(kTsaHeadSpec) / sizeof(kTsaHeadSpec[0]));
 
-// 条目内容按 HDC 2.0 4-2 表23 条目头分派解析(STA Cap 表24 / Route 表25 / 频段 表26 / 多网络 表36 /
-// 无线信道 表31 / 精简 表38 / 万年历 表32 / 机制切换 表33 / 代理角色 表34 / TSA 表27-30;其余 hex)。
+// 条目内容按 HDC2.0-4.2 表23 条目头分派解析(STA Cap HDC2.0-4.2 表24 / Route HDC2.0-4.2 表25 /
+// 频段 HDC2.0-4.2 表26 / 多网络 HDC2.0-4.2 表36 / 无线信道 HDC2.0-4.2 表31 / 精简 HDC2.0-4.2 表38 /
+// 万年历 HDC2.0-4.2 表32 / 机制切换 HDC2.0-4.2 表33 / 代理角色 HDC2.0-4.2 表34 / TSA HDC2.0-4.2 表27-30;其余 hex)。
 // 提为文件级函数:parse_beacon 与版本回退(apply_hdc1_fallback,HDC 1.0 帧的 2.0 独有条目)共用同一份解析,
 // 回退路径字段树与原生 HDC 2.0 帧逐节点一致。grp 为条目分组(头/长度行已追加),out 收 TEI→MAC 学习对。
 static void decode_item_body(quint8 head, const QByteArray& it, int abs0,
@@ -265,7 +266,7 @@ static void decode_item_body(quint8 head, const QByteArray& it, int abs0,
             }
             annotate_unit(grp.children, "LinkMinCommSuccessRate", QStringLiteral("%"));
             annotate_unit(grp.children, "PCOCommSuccessRate", QStringLiteral("%"));
-            // PCOBRUSNR(表24,13-16,32b):8×4bit BRU SNR 档位渲染(表59)
+            // PCOBRUSNR(HDC2.0-4.2 表24,13-16,32b):8×4bit BRU SNR 档位渲染(HDC2.0-4.2 表59)
             for (auto& ch : grp.children) {
                 if (ch.name.startsWith(QStringLiteral("PCOBRUSNR"))) {
                     const quint64 v = get_bits(it, 13, 0, 32);
@@ -297,7 +298,7 @@ static void decode_item_body(quint8 head, const QByteArray& it, int abs0,
             }
             break;
         }
-        case GW_2026_BeaconItemType::ROUTE_PARAMETER: {  // Route Param(V6 表25,8B)
+        case GW_2026_BeaconItemType::ROUTE_PARAMETER: {  // Route Param(HDC2.0-4.2 表25,8B)
             add_fields(grp.children, it, 0, kRouteParamSpec, kRouteParamSpecN, abs0);
             // 周期/时间单位(与 Python log "RoutePeriod: 80s" 一致)
             annotate_unit(grp.children, "RoutePeriod", QStringLiteral("s"));
@@ -313,7 +314,7 @@ static void decode_item_body(quint8 head, const QByteArray& it, int abs0,
             }
             break;
         }
-        case GW_2026_BeaconItemType::BAND_CHANGE: {  // 频段通知条目(表26)
+        case GW_2026_BeaconItemType::BAND_CHANGE: {  // 频段通知条目(HDC2.0-4.2 表26)
             add_fields(grp.children, it, 0, kBandChangeSpec, kBandChangeSpecN, abs0);
             annotate_unit(grp.children, "SwitchRemainTime", QStringLiteral("ms"));
             // 目标频段:0x00=频段0 / 0x01=频段1 / 其它保留(见物理层规范)
@@ -327,10 +328,10 @@ static void decode_item_body(quint8 head, const QByteArray& it, int abs0,
             }
             break;
         }
-        case GW_2026_BeaconItemType::MULTI_NETWORK: {  // 表36:1B头+每网络10B
+        case GW_2026_BeaconItemType::MULTI_NETWORK: {  // HDC2.0-4.2 表36:1B头+每网络10B
             static const FieldSpec head_spec[] = {
                 {"SpreadEnable", 0, 0, 1, Fmt::DEC},
-                {"RSV", 0, 1, 3, Fmt::DEC},
+                {"RSV0", 0, 1, 3, Fmt::DEC},   // HDC2.0-4.2 表36 byte0 bit1-3 保留
                 {"NetworkCount", 0, 4, 4, Fmt::DEC},
             };
             static const FieldSpec network_spec[] = {
@@ -358,12 +359,12 @@ static void decode_item_body(quint8 head, const QByteArray& it, int abs0,
             }
             break;
         }
-        case GW_2026_BeaconItemType::RF_CHANNEL_CHANGE: {  // 无线信道变更条目(表31)
+        case GW_2026_BeaconItemType::RF_CHANNEL_CHANGE: {  // 无线信道变更条目(HDC2.0-4.2 表31)
             add_fields(grp.children, it, 0, kRfChChangeSpec, kRfChChangeSpecN, abs0);
             annotate_unit(grp.children, "ChSwitchRemainTime", QStringLiteral("ms"));
             break;
         }
-        case GW_2026_BeaconItemType::LITE_STA_INFO_SLOT: {  // 精简信标站点信息及时隙条目(表38)
+        case GW_2026_BeaconItemType::LITE_STA_INFO_SLOT: {  // 精简信标站点信息及时隙条目(HDC2.0-4.2 表38)
             add_fields(grp.children, it, 0, kLiteStaSpec, kLiteStaSpecN, abs0);
             // 学习 TEI→SourceMAC
             {
@@ -383,20 +384,20 @@ static void decode_item_body(quint8 head, const QByteArray& it, int abs0,
             }
             break;
         }
-        case GW_2026_BeaconItemType::PERPETUAL_CALENDAR: {  // 万年历条目(表32,8B)
+        case GW_2026_BeaconItemType::PERPETUAL_CALENDAR: {  // 万年历条目(HDC2.0-4.2 表32,8B)
             add_fields(grp.children, it, 0, kPerpetualCalendarSpec,
                        kPerpetualCalendarSpecN, abs0);
             annotate_unit(grp.children, "CalendarSeconds", QStringLiteral("s"));
             break;
         }
-        case GW_2026_BeaconItemType::BEACON_SWITCH: {  // 信标机制切换条目(表33,5B)
+        case GW_2026_BeaconItemType::BEACON_SWITCH: {  // 信标机制切换条目(HDC2.0-4.2 表33,5B)
             add_fields(grp.children, it, 0, kBeaconSwitchSpec,
                        kBeaconSwitchSpecN, abs0);
             for (auto& ch : grp.children) {
                 if (!ch.name.startsWith(QStringLiteral("TargetMechanismID")))
                     continue;
                 const quint8 v = (quint8)get_bits(it, 0, 0, 8);
-                // 表33:0=固定信标机制 1=竞争信标机制,其他保留
+                // HDC2.0-4.2 表33:0=固定信标机制 1=竞争信标机制,其他保留
                 ch.value = (v <= 1)
                     ? QStringLiteral("%1 - %2").arg(v).arg(
                           (v == 0) ? trl::L("固定信标机制") : trl::L("竞争信标机制"))
@@ -404,7 +405,7 @@ static void decode_item_body(quint8 head, const QByteArray& it, int abs0,
             }
             break;
         }
-        case GW_2026_BeaconItemType::PROXY_ROLE: {  // 代理角色条目(表34):数量 1B + TEI 12b 打包序列
+        case GW_2026_BeaconItemType::PROXY_ROLE: {  // 代理角色条目(HDC2.0-4.2 表34):数量 1B + TEI 12b 打包序列
             if (it.isEmpty()) break;
             const int n = (quint8)it[0];
             MsduFieldNode nn;
@@ -418,7 +419,7 @@ static void decode_item_body(quint8 head, const QByteArray& it, int abs0,
                                  QStringLiteral("ProxyTEIList [%1]").arg(n));
                 // TEI 12b 连续打包:节点1 TEI = byte1 bit0-7 + byte2 bit0-3,
                 // 节点2 TEI = byte2 bit4-7 + byte3 bit0-7,依次 12bit 连续;
-                // N 为奇数时末尾 4bit 保留(表34)
+                // N 为奇数时末尾 4bit 保留(HDC2.0-4.2 表34)
                 for (int i = 0; i < n; ++i) {
                     const int bit_off = 8 + i * 12;   // 首字节为数量,TEI 自 bit8 起
                     const int byte_off = bit_off / 8;
@@ -435,7 +436,7 @@ static void decode_item_body(quint8 head, const QByteArray& it, int abs0,
             }
             break;
         }
-        case GW_2026_BeaconItemType::TIME_SLOT_ALLOCATION: {  // TSA/时隙分配条目:头 17B(表27) + 槽信息
+        case GW_2026_BeaconItemType::TIME_SLOT_ALLOCATION: {  // TSA/时隙分配条目:头 17B(HDC2.0-4.2 表27) + 槽信息
             add_fields(grp.children, it, 0, kTsaHeadSpec, kTsaHeadSpecN, abs0);
             // TSA 时长字段单位 ms(与 Python log "BeaconSlotLen: 30ms" 一致)
             annotate_unit(grp.children, "BeaconSlotLen", QStringLiteral("ms"));
@@ -444,9 +445,9 @@ static void decode_item_body(quint8 head, const QByteArray& it, int abs0,
             annotate_unit(grp.children, "RfBeaconSlotLen", QStringLiteral("ms"));
             int noncco = (int)get_bits(it, 0, 0, 8);
             int csma   = (int)get_bits(it, 1, 4, 2);
-            int bind   = (int)get_bits(it, 1, 6, 2);  // 表27:绑定CSMA相线个数(byte1 bit6-7,2bit)
+            int bind   = (int)get_bits(it, 1, 6, 2);  // HDC2.0-4.2 表27:绑定CSMA相线个数(byte1 bit6-7,2bit)
             int o = 17;
-            // 三段槽信息独立分组,槽内字段按 表28/表29/表30 逐行展开
+            // 三段槽信息独立分组,槽内字段按 HDC2.0-4.2 表28/HDC2.0-4.2 表29/HDC2.0-4.2 表30 逐行展开
             if (noncco > 0) {  // 非中央信标信息(2B/条):代理/发现站点时隙
                 auto& ng = group(grp.children,
                     QStringLiteral("NonCCOBeaconInfo [%1]").arg(noncco));
@@ -472,7 +473,7 @@ static void decode_item_body(quint8 head, const QByteArray& it, int abs0,
                     o += 2;
                 }
             }
-            if (csma > 0) {  // CSMA 时隙信息(V6 表29,3B/条)
+            if (csma > 0) {  // CSMA 时隙信息(HDC2.0-4.2 表29,3B/条)
                 auto& cg = group(grp.children,
                     QStringLiteral("CSMASlotInfo [%1]").arg(csma));
                 for (int i = 0; i < csma && o + 3 <= it.size(); ++i) {
@@ -491,7 +492,7 @@ static void decode_item_body(quint8 head, const QByteArray& it, int abs0,
                     o += 3;
                 }
             }
-            if (bind > 0) {  // 绑定 CSMA 时隙信息(V6 表30,3B/条)
+            if (bind > 0) {  // 绑定 CSMA 时隙信息(HDC2.0-4.2 表30,3B/条)
                 auto& bg = group(grp.children,
                     QStringLiteral("BindingCSMASlotInfo [%1]").arg(bind));
                 for (int i = 0; i < bind && o + 3 <= it.size(); ++i) {
@@ -713,7 +714,7 @@ MsduInfo GW_2026_BeaconParser::parse_beacon(const QByteArray& payload, bool is_r
 
 
 // ===== 版本回退(只在 GW_2026 会话的 HDC 1.0 委托帧上调用) =====
-// HDC 1.0(Q/GDW 12087.42 表46)条目头 0x06-0xBF / 0xC1-0xFF 为保留;其中 HDC 2.0 4-2 表23 已定义的
+// HDC1.0-4.2 表46 条目头 0x06-0xBF / 0xC1-0xFF 为保留;其中 HDC2.0-4.2 表23 已定义的
 // 0x06 万年历 / 0x07 信标机制切换 / 0x08 台区多网络参数告知 / 0xC1 代理角色 / 0xC2 发现列表
 // 即「1.0 保留、2.0 定义」的条目。反向(1.0 有、2.0 保留,如 0x03 无线路由参数)不在此列。
 bool GW_2026_BeaconParser::is_hdc2_only_item(quint8 head) {
@@ -733,8 +734,8 @@ bool GW_2026_BeaconParser::is_hdc2_only_item(quint8 head) {
 // 改按 HDC 2.0 定义尝试解析;2.0 也未定义(双保留)保持现状(hex)。命中的条目分组与条目头
 // 标警告色(severity 2,橙色,不进整行标红判据),值后附说明「版本号为 HDC 1.0,此条目为
 // HDC 2.0 协议定义,按 HDC 2.0 解析」。
-// 条目边界按 HDC 1.0 布局重扫(表38 标准信标管理区自字节 20 / 51243 表56 精简信标自字节 12,
-// 长度字段 0x00-0xBF 1B、0xC0-0xFF 2B LE,表46,与 GW_2022_BeaconParser 同一扫描规则),
+// 条目边界按 HDC 1.0 布局重扫(HDC1.0-4.2 表38 标准信标管理区自字节 20 / HDC1.0-4.2 表56 精简信标自字节 12,
+// 长度字段 0x00-0xBF 1B、0xC0-0xFF 2B LE,HDC1.0-4.2 表46,与 GW_2022_BeaconParser 同一扫描规则),
 // 以条目头 rel_start 对位 GW_2022 已建的条目分组并整组替换;载荷区终点取 BeaconCRC32 节点
 // (gb 尾 4B)位置,不重复 PB 大小查表。
 void GW_2026_BeaconParser::apply_hdc1_fallback(MsduInfo& beacon, const QByteArray& payload) {
@@ -742,11 +743,17 @@ void GW_2026_BeaconParser::apply_hdc1_fallback(MsduInfo& beacon, const QByteArra
     MsduFieldNode& root = beacon.tree.first();
     MsduFieldNode* mgmt = nullptr;
     int gb_size = -1;
+    bool bpcs_ok = false;
     for (auto& ch : root.children) {
         if (ch.name == QLatin1String("Beacon Mgmt Info")) mgmt = &ch;
-        else if (ch.name.startsWith(QLatin1String("BeaconCRC32")) && ch.rel_start >= 0)
+        else if (ch.name.startsWith(QLatin1String("BeaconCRC32")) && ch.rel_start >= 0) {
             gb_size = ch.rel_start + 4;
+            bpcs_ok = (ch.value == QLatin1String("OK"));
+        }
     }
+    // 信标载荷 CRC32(BPCS,HDC1.0-4.2 表38 帧载荷尾 4B)FAIL:载荷字节不可信,不按 HDC 2.0 重解释
+    // (与 MSDU 回退 msdu_crc_state==Fail 不动同口径),保持 GW_2022 原样(条目仍为 1.0 保留 + hex)
+    if (!bpcs_ok) return;
     if (!mgmt || gb_size <= 0 || payload.size() < 16 + gb_size) return;
     const QByteArray gb = payload.mid(16, gb_size);
     const bool lite = ((quint8)gb[0] & 0x10) != 0;

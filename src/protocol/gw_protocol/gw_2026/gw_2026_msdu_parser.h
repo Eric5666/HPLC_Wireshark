@@ -110,7 +110,7 @@ public:
     /// @param body  重组后的完整 MSDU(MSDU_BASE 起,含尾 CRC32)
     static MsduInfo parse(const QByteArray& body);
 
-    /// @brief MMe 类型是否「HDC 1.0 保留、HDC 2.0 定义」(0x0011-0x0015;1.0 表59 vs 2.0 表40)
+    /// @brief MMe 类型是否「HDC 1.0 保留、HDC 2.0 定义」(0x0011-0x0015;HDC1.0-4.2 表59 vs HDC2.0-4.2 表40)
     static bool is_hdc2_only_mme(quint16 mm_type);
 
     /// @brief 版本回退:GW_2022 解析器产出的 HDC 1.0 MSDU 若为 1.0 保留、2.0 定义的 MMe,

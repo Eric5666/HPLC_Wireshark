@@ -208,8 +208,8 @@ bool GW_2026_Parser::parse_mpdu_base(const QByteArray& body, MpduInfo& info, QSt
     return true;
 }
 
-// 版本回退:HDC 1.0(版本=0)委托帧上,1.0 保留、HDC 2.0 4-2 定义的信标条目(表23)/
-// 管理消息(表40)按 2.0 解析并标警告色(severity 2)。协议身份/字段树仍为 GW_2022,
+// 版本回退:HDC 1.0(版本=0)委托帧上,1.0 保留、HDC 2.0 定义的信标条目(HDC2.0-4.2 表23)/
+// 管理消息(HDC2.0-4.2 表40)按 2.0 解析并标警告色(severity 2)。协议身份/字段树仍为 GW_2022,
 // 仅替换命中的条目分组或 MMe 子树(见 GW_2026_BeaconParser/GW_2026_MsduParser::apply_hdc1_fallback)。
 void GW_2026_Parser::apply_hdc1_fallback(Result& r) {
     const auto ft = static_cast<GW_2026_FrameType>(r.mpdu.frame_type);
