@@ -1936,11 +1936,11 @@ static bool app_spec_upg_start(QVector<MsduFieldNode>& out, AppSpecCtx& c) {
     app_spec_rsv(out, c, 2, 0, 16);
     const int iid = app_spec_upg_id(out, c, 4);
     if (c.bits(4, 0, 32) == 0) app_spec_err(out, iid, app_spec_req(trl::L("非 0")));
-    app_spec_add(out, c, trl::L_en("升级时间窗 [分钟]"), QString::number(c.bits(8, 0, 16)), 8, 2);
-    const int ib = app_spec_add(out, c, trl::L_en("升级块大小 [字节]"), QString::number(blk), 10, 2);
+    app_spec_add(out, c, trl::L_en("升级时间窗"), QStringLiteral("%1 min").arg(c.bits(8, 0, 16)), 8, 2);
+    const int ib = app_spec_add(out, c, trl::L_en("升级块大小"), QStringLiteral("%1 B").arg(blk), 10, 2);
     if (blk != 100 && blk != 200 && blk != 300 && blk != 400)
         app_spec_err(out, ib, app_spec_req(QStringLiteral("100/200/300/400")));
-    app_spec_add(out, c, trl::L_en("升级文件大小 [字节]"), QString::number(c.bits(12, 0, 32)), 12, 4);
+    app_spec_add(out, c, trl::L_en("升级文件大小"), QStringLiteral("%1 B").arg(c.bits(12, 0, 32)), 12, 4);
     app_spec_add(out, c, trl::L_en("文件CRC校验"), app_spec_hexnum(c.bits(16, 0, 32), 8), 16, 4);
     app_spec_extra(out, c, 20);
     return true;
@@ -1960,7 +1960,7 @@ static bool app_spec_upg_data(QVector<MsduFieldNode>& out, AppSpecCtx& c) {   //
     if (h < 0) return false;
     const int sz = (int)c.bits(2, 0, 16);
     app_spec_rsv(out, c, 1, 4, 4);
-    const int il = app_spec_add(out, c, trl::L_en("数据块大小 [字节]"), QString::number(sz), 2, 2);
+    const int il = app_spec_add(out, c, trl::L_en("数据块大小"), QStringLiteral("%1 B").arg(sz), 2, 2);
     app_spec_upg_id(out, c, 4);
     app_spec_add(out, c, trl::L_en("数据块编号"), QString::number(c.bits(8, 0, 32)), 8, 4);
     if (h == 0) { app_spec_tail(out, c, app_spec_unparsed(), 12); return true; }
@@ -2003,11 +2003,11 @@ static bool app_spec_upg_exec(QVector<MsduFieldNode>& out, AppSpecCtx& c) {   //
     const int h = app_spec_head(out, c, 12);
     if (h < 0) return false;
     app_spec_rsv(out, c, 1, 4, 4);
-    app_spec_add(out, c, trl::L_en("等待复位时间 [秒]"), QString::number(c.bits(2, 0, 16)), 2, 2);
+    app_spec_add(out, c, trl::L_en("等待复位时间"), QStringLiteral("%1 s").arg(c.bits(2, 0, 16)), 2, 2);
     app_spec_upg_id(out, c, 4);
     const quint64 trial = c.bits(8, 0, 32);
-    app_spec_add(out, c, trl::L_en("试运行时间 [秒]"), trial == 0
-                 ? QStringLiteral("0 - %1").arg(trl::L("不需要试运行")) : QString::number(trial), 8, 4);
+    app_spec_add(out, c, trl::L_en("试运行时间"), trial == 0
+                 ? QStringLiteral("0 s - %1").arg(trl::L("不需要试运行")) : QStringLiteral("%1 s").arg(trial), 8, 4);
     if (h == 0) app_spec_tail(out, c, app_spec_unparsed(), 12);
     else app_spec_extra(out, c, 12);
     return true;
@@ -2232,7 +2232,7 @@ static bool app_spec_area(QVector<MsduFieldNode>& out, AppSpecCtx& c) {
         QVector<MsduFieldNode> k;
         if (ctype == 1) {
             app_spec_add(k, c, trl::L_en("起始NTB"), QString::number(c.bits(12, 0, 32)), 12, 4);
-            app_spec_add(k, c, trl::L_en("采集周期 [秒]"), QString::number(c.u8(16)), 16, 1);
+            app_spec_add(k, c, trl::L_en("采集周期"), QStringLiteral("%1 s").arg(c.u8(16)), 16, 1);
             app_spec_add(k, c, trl::L_en("采集数量"), QString::number(c.u8(17)), 17, 1);
             app_spec_add(k, c, trl::L_en("采集序列号"), QString::number(c.u8(18)), 18, 1);
             app_spec_rsv(k, c, 19, 0, 8);
@@ -3848,8 +3848,8 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                         f.value = QString::number((b13 >> 6) & 0x3);
                         f.rel_start = app_base + 13; f.rel_len = 1;
                         cfg.children.append(f);
-                        f.name = trl::L_en("采集周期 [分钟]");
-                        f.value = QString::number((quint8)b[14]);
+                        f.name = trl::L_en("采集周期");
+                        f.value = QStringLiteral("%1 min").arg((quint8)b[14]);
                         f.rel_start = app_base + 14; f.rel_len = 1;
                         cfg.children.append(f);
                         const int n = (quint8)b[15];
@@ -3921,8 +3921,8 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                         f.value = QString::number((b13 >> 2) & 0x3F);
                         f.rel_start = app_base + 13; f.rel_len = 1;
                         root.children.append(f);
-                        f.name = trl::L_en("采集周期 [分钟]");
-                        f.value = QString::number((quint8)b[14]);
+                        f.name = trl::L_en("采集周期");
+                        f.value = QStringLiteral("%1 min").arg((quint8)b[14]);
                         f.rel_start = app_base + 14; f.rel_len = 1;
                         root.children.append(f);
                     }
@@ -4193,8 +4193,8 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                     f.rel_start = app_base + 13; f.rel_len = 1;
                     root.children.append(f);
                     // 表47: 任务类型=主动上报时该字段为采集周期(单位 15 秒);被动采集时无实际意义
-                    f.name = trl::L_en("采集周期 [15s]");
-                    f.value = QString::number((quint8)b[14]);
+                    f.name = trl::L_en("采集周期");
+                    f.value = QStringLiteral("%1 ×15s").arg((quint8)b[14]);
                     if (((b13 >> 6) & 0x1) == 0) f.value += trl::L(" (被动采集,无实际意义)");
                     f.rel_start = app_base + 14; f.rel_len = 1;
                     root.children.append(f);
@@ -4328,8 +4328,8 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
                     f.value = QString::number((b13 >> 2) & 0x3F);
                     f.rel_start = app_base + 13; f.rel_len = 1;
                     root.children.append(f);
-                    f.name = trl::L_en("采集周期 [15s]");   // 表48: 单位 15 秒(无条件)
-                    f.value = QString::number((quint8)b[14]);
+                    f.name = trl::L_en("采集周期");   // 表48: 单位 15 秒(无条件)
+                    f.value = QStringLiteral("%1 ×15s").arg((quint8)b[14]);
                     f.rel_start = app_base + 14; f.rel_len = 1;
                     root.children.append(f);
                 } else if (dir_bit && hdr_len == 14) {
@@ -4824,7 +4824,6 @@ struct I18nReg {
                          "Line 1/2/3=%1/%2/%3, Total=%4 (spec: sum of lines)");
         trl::register_en("协议版本号 [6b]", "Protocol Version [6b]");
         trl::register_en("报文头长度 [6b]", "Header Length [6b]");
-        trl::register_en("采集周期 [15s]", "Collection Period [15s]");
         trl::register_en(" (异常,规约应为 %1)", " (invalid, spec %1)");
         trl::register_en(" (异常,实际余量 %1)", " (invalid, actual remaining %1)");
         trl::register_en(" (异常,实际 %1)", " (invalid, actual %1)");
@@ -4984,7 +4983,6 @@ struct I18nReg {
         trl::register_en("抄读表[%1]", "Read Meter [%1]");
         trl::register_en("抄读表个数", "Read Meter Count");
         trl::register_en("采集周期", "Collection Period");
-        trl::register_en("采集周期 [分钟]", "Collection Period [min]");
         trl::register_en("启动/删除标志 [1b]", "Start/Delete Flag [1b]");
         trl::register_en("添加/删除标志 [1b]", "Add/Delete Flag [1b]");
         trl::register_en("任务[%1]响应", "Task [%1] Response");
@@ -5158,11 +5156,11 @@ struct I18nReg {
         trl::register_en("处理成功", "Succeeded");
         trl::register_en("处理失败", "Failed");
         trl::register_en("非 0", "Non-Zero");
-        trl::register_en("升级时间窗 [分钟]", "Upgrade Time Window [Min]");
-        trl::register_en("升级块大小 [字节]", "Upgrade Block Size [Bytes]");
-        trl::register_en("升级文件大小 [字节]", "Upgrade File Size [Bytes]");
+        trl::register_en("升级时间窗", "Upgrade Time Window");
+        trl::register_en("升级块大小", "Upgrade Block Size");
+        trl::register_en("升级文件大小", "Upgrade File Size");
         trl::register_en("文件CRC校验", "File CRC");
-        trl::register_en("数据块大小 [字节]", "Data Block Size [Bytes]");
+        trl::register_en("数据块大小", "Data Block Size");
         trl::register_en("数据块编号", "Data Block Number");
         trl::register_en("数据块", "Data Block");
         trl::register_en("连续查询的块数", "Queried Block Count");
@@ -5176,8 +5174,8 @@ struct I18nReg {
         trl::register_en("试运行态", "Trial Run");
         trl::register_en("有效块数", "Valid Block Count");
         trl::register_en("位图", "Bitmap");
-        trl::register_en("等待复位时间 [秒]", "Reset Delay [s]");
-        trl::register_en("试运行时间 [秒]", "Trial Run Time [s]");
+        trl::register_en("等待复位时间", "Reset Delay");
+        trl::register_en("试运行时间", "Trial Run Time");
         trl::register_en("不需要试运行", "No Trial Run");
         trl::register_en("厂商编号", "Vendor Code");
         trl::register_en("版本信息", "Version Info");
@@ -5232,7 +5230,6 @@ struct I18nReg {
         trl::register_en("台区判别结果查询", "Area Identification Query");
         trl::register_en("台区判别结果信息", "Area Identification Result");
         trl::register_en("起始NTB", "Start NTB");
-        trl::register_en("采集周期 [秒]", "Collection Period [s]");
         trl::register_en("采集数量", "Collection Count");
         trl::register_en("采集序列号", "Collection Sequence Number");
         trl::register_en("台区判别过程结束标志", "Identification Finished Flag");
