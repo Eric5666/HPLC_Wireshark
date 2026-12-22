@@ -1,13 +1,13 @@
 {
   "updates": {
     "linux": {
-      "changelog": "训练帧信息列误判修正：国网不再套南网坐标，分类由解析器给出、列表与导出一致<br/>字段树单位移至数值右侧；未识别信标条目补联动高亮<br/>版本回退解析：旧版帧中新版定义的信标条目与管理消息按新版解析，国网标警告、南网不警告",
+      "changelog": "信标条目与管理消息回退警告注释去重：父分组保留警告，条目头与消息类型子节点不再重复<br/>异常清单口径不变",
       "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.4.2/BPLC_STA_Monitor_v2.4.2_linux_x86_64.tar.gz",
       "latest-version": "2.4.2",
       "mandatory-update": false
     },
     "windows": {
-      "changelog": "训练帧信息列误判修正：国网不再套南网坐标，分类由解析器给出、列表与导出一致<br/>字段树单位移至数值右侧；未识别信标条目补联动高亮<br/>版本回退解析：旧版帧中新版定义的信标条目与管理消息按新版解析，国网标警告、南网不警告",
+      "changelog": "信标条目与管理消息回退警告注释去重：父分组保留警告，条目头与消息类型子节点不再重复<br/>异常清单口径不变",
       "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.4.2/BPLC_STA_Monitor_Setup_v2.4.2.exe",
       "latest-version": "2.4.2",
       "mandatory-update": false
