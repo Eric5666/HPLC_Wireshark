@@ -1,15 +1,15 @@
 {
   "updates": {
     "linux": {
-      "changelog": "应用层地址显示序修正：电能表地址小端传输、显示翻转，站点地址大端传输、保持帧序；国网南网程序与脚本一致<br/>发生事件站点地址与设备地址按电表类翻转，源目的地址、设备标识、台区与正确隶属中心地址保持帧序",
-      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.4.1/BPLC_STA_Monitor_v2.4.1_linux_x86_64.tar.gz",
-      "latest-version": "2.4.1",
+      "changelog": "训练帧信息列误判修正：国网不再套南网坐标，分类由解析器给出、列表与导出一致<br/>字段树单位移至数值右侧；未识别信标条目补联动高亮<br/>版本回退解析：旧版帧中新版定义的信标条目与管理消息按新版解析，国网标警告、南网不警告",
+      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.4.2/BPLC_STA_Monitor_v2.4.2_linux_x86_64.tar.gz",
+      "latest-version": "2.4.2",
       "mandatory-update": false
     },
     "windows": {
-      "changelog": "应用层地址显示序修正：电能表地址小端传输、显示翻转，站点地址大端传输、保持帧序；国网南网程序与脚本一致<br/>发生事件站点地址与设备地址按电表类翻转，源目的地址、设备标识、台区与正确隶属中心地址保持帧序",
-      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.4.1/BPLC_STA_Monitor_Setup_v2.4.1.exe",
-      "latest-version": "2.4.1",
+      "changelog": "训练帧信息列误判修正：国网不再套南网坐标，分类由解析器给出、列表与导出一致<br/>字段树单位移至数值右侧；未识别信标条目补联动高亮<br/>版本回退解析：旧版帧中新版定义的信标条目与管理消息按新版解析，国网标警告、南网不警告",
+      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.4.2/BPLC_STA_Monitor_Setup_v2.4.2.exe",
+      "latest-version": "2.4.2",
       "mandatory-update": false
     }
   }
