@@ -731,9 +731,9 @@ bool GW_2026_BeaconParser::is_hdc2_only_item(quint8 head) {
 }
 
 // 用户需求(2026-12-21):GW_2026 会话收到版本号=0(HDC 1.0)的信标,条目在 1.0 为保留值时
-// 改按 HDC 2.0 定义尝试解析;2.0 也未定义(双保留)保持现状(hex)。命中的条目分组与条目头
+// 改按 HDC 2.0 定义尝试解析;2.0 也未定义(双保留)保持现状(hex)。命中的条目分组
 // 标警告色(severity 2,橙色,不进整行标红判据),值后附说明「版本号为 HDC 1.0,此条目为
-// HDC 2.0 协议定义,按 HDC 2.0 解析」。
+// HDC 2.0 协议定义,按 HDC 2.0 解析」;ItemHead 子节点不重复警告色与说明。
 // 条目边界按 HDC 1.0 布局重扫(HDC1.0-4.2 表38 标准信标管理区自字节 20 / HDC1.0-4.2 表56 精简信标自字节 12,
 // 长度字段 0x00-0xBF 1B、0xC0-0xFF 2B LE,HDC1.0-4.2 表46,与 GW_2022_BeaconParser 同一扫描规则),
 // 以条目头 rel_start 对位 GW_2022 已建的条目分组并整组替换;载荷区终点取 BeaconCRC32 节点
@@ -803,14 +803,12 @@ void GW_2026_BeaconParser::apply_hdc1_fallback(MsduInfo& beacon, const QByteArra
         grp.severity = 2;
         MsduFieldNode hd;
         hd.name      = QStringLiteral("ItemHead [8b]");
-        hd.value     = QStringLiteral("0x%1 - %2 - %3 %4")
+        hd.value     = QStringLiteral("0x%1 - %2 - %3")
                            .arg(head, 2, 16, QChar('0'))
                            .arg(beacon_item_head_name(head))
-                           .arg(beacon_item_head_desc(head))
-                           .arg(note);
+                           .arg(beacon_item_head_desc(head));
         hd.rel_start = head_abs;
         hd.rel_len   = 1;
-        hd.severity  = 2;
         MsduFieldNode ln;
         ln.name      = (len_bytes == 2) ? QStringLiteral("ItemLen [16b]")
                                         : QStringLiteral("ItemLen [8b]");

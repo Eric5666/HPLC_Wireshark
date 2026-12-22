@@ -215,9 +215,9 @@ int main(int argc, char** argv) {
             const MsduFieldNode* i0 = item(0);
             check("B: 0x06 → Perpetual Calendar Item(警告色)",
                   i0 && i0->name.contains(QLatin1String("Perpetual Calendar Item")) && i0->severity == 2);
-            check("B: 0x06 ItemHead 警告色且附 HDC 2.0 说明",
-                  child(i0, "ItemHead") && child(i0, "ItemHead")->severity == 2
-                  && child(i0, "ItemHead")->value.contains(QLatin1String("HDC 2.0")));
+            check("B: 0x06 ItemHead 不重复警告色与 HDC 2.0 说明(父分组已警告)",
+                  child(i0, "ItemHead") && child(i0, "ItemHead")->severity == 0
+                  && !child(i0, "ItemHead")->value.contains(QLatin1String("HDC 2.0")));
             check("B: 0x06 CalendarSeconds=305419896 s",
                   child(i0, "CalendarSeconds") && child(i0, "CalendarSeconds")->value.startsWith(QLatin1String("305419896")));
             const MsduFieldNode* i1 = item(1);
@@ -304,7 +304,9 @@ int main(int argc, char** argv) {
             const MsduFieldNode* g = find_first(r.msdu.tree, QStringLiteral("MMe: "));
             check("M: 0x0011 MMe 分组警告色且附说明",
                   g && g->severity == 2 && g->value.contains(QLatin1String("HDC 2.0")));
-            check("M: 0x0011 MMType 行警告色", child(g, "MMType") && child(g, "MMType")->severity == 2);
+            check("M: 0x0011 MMType 不重复警告色与 HDC 2.0 说明(父分组已警告)",
+                  child(g, "MMType") && child(g, "MMType")->severity == 0
+                  && !child(g, "MMType")->value.contains(QLatin1String("HDC 2.0")));
             check("M: 0x0011 按 HDC2.0-4.2 表98 解析 DestinationTEI=1 TrainSeqFreqBand=2",
                   child(g, "DestinationTEI") && child(g, "DestinationTEI")->value.startsWith(QLatin1String("1"))
                   && child(g, "TrainSeqFreqBand") && child(g, "TrainSeqFreqBand")->value.startsWith(QLatin1String("2")));
