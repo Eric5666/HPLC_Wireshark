@@ -215,9 +215,9 @@ int main(int argc, char** argv) {
             const MsduFieldNode* i0 = item(0);
             check("B: 0x06 → Perpetual Calendar Item(警告色)",
                   i0 && i0->name.contains(QLatin1String("Perpetual Calendar Item")) && i0->severity == 2);
-            check("B: 0x06 ItemHead 警告色且附 HDC 2.0 说明",
-                  child(i0, "ItemHead") && child(i0, "ItemHead")->severity == 2
-                  && child(i0, "ItemHead")->value.contains(QLatin1String("HDC 2.0")));
+            check("B: 0x06 ItemHead 不重复警告色与 HDC 2.0 说明(父分组已警告)",
+                  child(i0, "ItemHead") && child(i0, "ItemHead")->severity == 0
+                  && !child(i0, "ItemHead")->value.contains(QLatin1String("HDC 2.0")));
             check("B: 0x06 CalendarSeconds=305419896 s",
                   child(i0, "CalendarSeconds") && child(i0, "CalendarSeconds")->value.startsWith(QLatin1String("305419896")));
             const MsduFieldNode* i1 = item(1);
