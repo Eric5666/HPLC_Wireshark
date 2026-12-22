@@ -7,7 +7,7 @@
 #include "playbackwriter.h"
 #include "fieldtools.h"
 #include "i18n.h"
-#include "pb_crc_text.h"  // PB CRC 文案唯一实现(与列表 Info 列共用)
+#include "info_text.h"    // Info 列文案唯一实现(与列表 Info 列共用)
 #include "protocol_tree_builder.h"
 #include "zip_stream.h"
 
@@ -205,68 +205,8 @@ static QStringList csv_row(const PacketEntry& e, const TeiMacMap& macs) {
     c << ((e.accepted && e.msdu.present) ? QString::number(e.msdu.msdu_seq) : QString());
     // Length
     c << QString::number(e.raw_bytes.size());
-    // Info
-    {
-        QString s;
-        if (!e.accepted) {
-            s = e.reason;
-        } else {
-            const QString nid = QString::number(e.mpdu.net_id, 16).toUpper().rightJustified(6, QChar('0'));
-            if (e.mpdu.frame_type == quint8(MpduFrameType::Beacon))
-                s = QStringLiteral("NetID=0x%1 ts=%2").arg(nid).arg(e.meta.timestamp);
-            else if (e.mpdu.frame_type == quint8(MpduFrameType::Sof))
-            {
-                // SOF 分类与 packetlistmodel Info 列同口径:分类由解析器填
-                // MpduInfo::sof_kind,多站/训练只按分类显示文案(同 switch
-                // 同文案),不再套默认 TMI/MCS 摘要。
-                using SofKind = MpduInfo::SofKind;
-                QString kind;   // 多站类文案;空=非多站类
-                switch (e.mpdu.sof_kind) {
-                    case SofKind::GwOfdmaDownlink: kind = trl::L("OFDMA下行"); break;
-                    case SofKind::GwTdaDownlink:   kind = trl::L("TDA下行"); break;
-                    case SofKind::NwDlOfdma:       kind = trl::L("DL-OFDMA"); break;
-                    case SofKind::NwDlOfdmaSack:   kind = trl::L("DL-OFDMA SACK"); break;
-                    case SofKind::NwUlOfdmaData:   kind = trl::L("UL-OFDMA 数据帧"); break;
-                    case SofKind::NwUlOfdmaDataNeedsTrigger:
-                        kind = trl::L("UL-OFDMA 数据帧（需触发）"); break;
-                    case SofKind::NwUlOfdmaTrigger: kind = trl::L("UL-OFDMA trigger"); break;
-                    case SofKind::NwUlOfdmaSack:    kind = trl::L("UL-OFDMA SACK"); break;
-                    default: break;
-                }
-                if (!kind.isEmpty()) {
-                    const QString crc_str = pbcrc::multi_station_crc_text(e.mpdu, pbcrc::pb_seq_mask(e));
-                    s = QStringLiteral("NetID=0x%1 src=%2 dst=%3 %4")
-                            .arg(nid).arg(e.mpdu.src_tei).arg(e.mpdu.dst_tei)
-                            .arg(kind)
-                        + (crc_str.isEmpty() ? QString() : QStringLiteral(" ") + crc_str);
-                } else if (e.mpdu.sof_kind == SofKind::TrainingMimo
-                           || e.mpdu.sof_kind == SofKind::TrainingBitloading) {
-                    const QString crc_str = pbcrc::single_station_crc_text(e.mpdu, pbcrc::pb_seq_mask(e));
-                    s = QStringLiteral("NetID=0x%1 src=%2 dst=%3 %4 PBNum=%5")
-                            .arg(nid).arg(e.mpdu.src_tei).arg(e.mpdu.dst_tei)
-                            .arg(e.mpdu.sof_kind == SofKind::TrainingBitloading
-                                     ? trl::L("训练帧(Bitloading)")
-                                     : trl::L("训练帧(MIMO)"))
-                            .arg(e.mpdu.pb_num)
-                        + (crc_str.isEmpty() ? QString() : QStringLiteral(" ") + crc_str);
-                } else {
-                    // 无线帧无 TMI(南网无线表131 只有 MCS/PBLen),与 packetlistmodel SOF 摘要同口径:
-                    // 载波 TMI + PBNum + PBSize;无线 MCS + Option + PBNum + PBSize
-                    s = QStringLiteral("NetID=0x%1 src=%2 dst=%3 %4 PBNum=%5%6%7")
-                            .arg(nid).arg(e.mpdu.src_tei).arg(e.mpdu.dst_tei)
-                            .arg(pbcrc::phy_rate_text(e))
-                            .arg(e.mpdu.pb_num)
-                            .arg(pbcrc::pb_size_text(e.mpdu))
-                            .arg(e.msdu_body.isEmpty() ? QString()
-                                                       : QStringLiteral(" MSDU[%1B]").arg(e.msdu_body.size()));
-                }
-            }
-            else
-                s = QStringLiteral("NetID=0x%1 src=%2 dst=%3")
-                        .arg(nid).arg(e.mpdu.src_tei).arg(e.mpdu.dst_tei);
-        }
-        c << s;
-    }
+    // Info:与列表 Info 列同一实现(common/info_text.h),逐字一致(信标速率/PBSize、SOF CRC 文案)
+    c << pbcrc::info_text(e);
     return c;
 }
 

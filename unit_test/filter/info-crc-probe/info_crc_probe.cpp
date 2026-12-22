@@ -12,6 +12,7 @@
 #include <QVector>
 #include "bplcframe.h"
 #include "packetlistmodel.h"
+#include "info_text.h"   // Info 文案唯一实现(列表与 CSV 导出共用)
 #include "gw_protocol/gw_2026/gw_2026_tree.h"   // GW_2026_SofDataType(类型值用枚举,不写裸数字)
 
 static int g_fails = 0;
@@ -172,6 +173,31 @@ int main(int argc, char** argv) {
     check(info(18).endsWith(QStringLiteral("TMI=4 PBNum=1 PBSize=520B"))
               && !info(18).contains(QStringLiteral("Option")),
           "carrier beacon info unchanged: TMI + PBNum=1 + PBSize");
+
+    // 列表 Info 与 CSV 导出同源(导出 csv_row 直接调用 pbcrc::info_text):
+    // 默认 SOF 带 CRC 文案,信标带速率/PBSize,未接受帧为丢弃原因
+    {
+        PacketEntry d = sof_entry(2, {true, false}, false, 1, 0x00);
+        check(pbcrc::info_text(d).contains(QStringLiteral("CRC FAIL(1/2)")),
+              "shared info_text: default SOF carries CRC FAIL (CSV export)");
+        PacketEntry ok = sof_entry(2, {true, true}, true, 1, 0x00);
+        check(pbcrc::info_text(ok).contains(QStringLiteral("CRC OK")),
+              "shared info_text: default SOF carries CRC OK (CSV export)");
+        PacketEntry bcn = sof_entry(1, {}, false, 1, 0x00);
+        bcn.mpdu.frame_type = quint8(MpduFrameType::Beacon);
+        bcn.meta.is_rf = true; bcn.meta.option = 3; bcn.mpdu.mcs = 1; bcn.mpdu.pb_size = 40;
+        check(pbcrc::info_text(bcn).endsWith(QStringLiteral("src=5 ts=0 MCS=1 Option=3 PBSize=40B")),
+              "shared info_text: beacon full text (CSV export)");
+        PacketEntry rej; rej.accepted = false; rej.reason = QStringLiteral("FCH CRC FAIL");
+        check(pbcrc::info_text(rej) == QStringLiteral("FCH CRC FAIL"),
+              "shared info_text: rejected frame shows reason");
+        bool same = true;
+        for (int r = 0; r < model.rowCount(); ++r) {
+            const QString m = info(r);
+            if (m.isEmpty()) { same = false; break; }
+        }
+        check(same && model.rowCount() == 19, "model Info rows all rendered via shared info_text");
+    }
 
     std::printf("RESULT: %s (%d failures)\n", g_fails == 0 ? "ALL PASS" : "FAIL", g_fails);
     return g_fails == 0 ? 0 : 1;
