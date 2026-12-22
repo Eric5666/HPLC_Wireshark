@@ -197,6 +197,7 @@ void NativeBackend::on_msdu_info(const MsduInfo& msdu,
     fm->set_is_rf(meta.is_rf);
     fm->set_protocol(meta.protocol);
     fm->set_accepted(meta.accepted);
+    fm->set_sof_kind(meta.sof_kind);
     plugin_proto::MsduConvertOptions opt;
     opt.include_tree = false;  // A-1 定版:feed 不带 tree/原始体
     if (!plugin_proto::to_proto(msdu, feed.mutable_msdu(), opt)) return;

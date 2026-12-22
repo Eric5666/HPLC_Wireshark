@@ -4806,6 +4806,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED FrameMeta final : public ::google::
     kProtocolFieldNumber = 7,
     kIsRfFieldNumber = 6,
     kAcceptedFieldNumber = 8,
+    kSofKindFieldNumber = 9,
   };
   // int64 epoch_ms = 1;
   void clear_epoch_ms() ;
@@ -4887,11 +4888,21 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED FrameMeta final : public ::google::
   void _internal_set_accepted(bool value);
 
   public:
+  // uint32 sof_kind = 9;
+  void clear_sof_kind() ;
+  [[nodiscard]] ::uint32_t sof_kind() const;
+  void set_sof_kind(::uint32_t value);
+
+  private:
+  ::uint32_t _internal_sof_kind() const;
+  void _internal_set_sof_kind(::uint32_t value);
+
+  public:
   // @@protoc_insertion_point(class_scope:bplc.plugin.ipc.FrameMeta)
  private:
   class _Internal;
   using ParseTableT_ =
-      ::google::protobuf::internal::TcParseTable<3, 8,
+      ::google::protobuf::internal::TcParseTable<4, 9,
                           0, 0,
                           2>;
   static constexpr ParseTableT_ InternalGenerateParseTable_(
@@ -4928,6 +4939,7 @@ class  PROTOBUF_FUTURE_ADD_EARLY_WARN_UNUSED FrameMeta final : public ::google::
     ::uint32_t protocol_;
     bool is_rf_;
     bool accepted_;
+    ::uint32_t sof_kind_;
     PROTOBUF_TSAN_DECLARE_MEMBER
   };
   union { Impl_ _impl_; };
@@ -13253,6 +13265,30 @@ inline bool FrameMeta::_internal_accepted() const {
 inline void FrameMeta::_internal_set_accepted(bool value) {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.accepted_ = value;
+}
+
+// uint32 sof_kind = 9;
+inline void FrameMeta::clear_sof_kind() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.sof_kind_ = 0u;
+  ClearHasBit(_impl_._has_bits_[0], 0x00000100U);
+}
+inline ::uint32_t FrameMeta::sof_kind() const {
+  // @@protoc_insertion_point(field_get:bplc.plugin.ipc.FrameMeta.sof_kind)
+  return _internal_sof_kind();
+}
+inline void FrameMeta::set_sof_kind(::uint32_t value) {
+  _internal_set_sof_kind(value);
+  SetHasBit(_impl_._has_bits_[0], 0x00000100U);
+  // @@protoc_insertion_point(field_set:bplc.plugin.ipc.FrameMeta.sof_kind)
+}
+inline ::uint32_t FrameMeta::_internal_sof_kind() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.sof_kind_;
+}
+inline void FrameMeta::_internal_set_sof_kind(::uint32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.sof_kind_ = value;
 }
 
 // -------------------------------------------------------------------

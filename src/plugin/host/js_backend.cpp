@@ -699,6 +699,7 @@ static QJSValue build_msdu_info_object(QJSEngine& eng, const MsduInfo& m,
     js_meta.setProperty(QStringLiteral("isRf"), QJSValue(meta.is_rf));
     js_meta.setProperty(QStringLiteral("protocol"), QJSValue(meta.protocol));
     js_meta.setProperty(QStringLiteral("accepted"), QJSValue(meta.accepted));
+    js_meta.setProperty(QStringLiteral("sofKind"), QJSValue(meta.sof_kind));
     o.setProperty(QStringLiteral("meta"), js_meta);
     return o;
 }

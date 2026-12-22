@@ -73,13 +73,15 @@ void DispatcherWorker::on_frame(const BplcFrame& frame, quint64 credit_gen) {
                      .arg(m_frame_count.load() + 1).arg(r.reject_reason));
     r.meta.seg_start = frame.meta.seg_start;
     r.meta.replay_time_tag = frame.meta.replay_time_tag;
-    // A-1 MsduInfo feed:内置解析结果广播给订阅的二次分析插件。挂点须在
+    // A-1 MsduInfo feed:解析结果广播给订阅的二次分析插件。挂点须在
     // prepare_entry 之前(prepare_entry 会移走 r.msdu);只发接受帧的完整
-    // MSDU(r.accept && r.msdu.present);外置解析器选中时 m_parser 是
-    // PluginParserProxy,结果不是内置解析,不发(插件自己已有该帧)。
+    // MSDU(r.accept && r.msdu.present)。外置解析器生效时同样照发:广播
+    // 的是外置 ParseResult 里带的 MsduInfo(用户 2026-12-22 定版),
+    // 否则选外置解析器看帧时其他订阅者一条都收不到;来源由
+    // FrameMeta.protocol 的插件位(0x80)标明。广播给全部订阅者,
+    // 解析器插件自己订阅了也会收到自己帧的广播,不特判来源。
     // broadcast 本身是 best-effort、排队到 IPC 线程写出,不阻塞解析线程。
-    if (r.accept && r.msdu.present &&
-        dynamic_cast<const PluginParserProxy*>(m_parser.get()) == nullptr)
+    if (r.accept && r.msdu.present)
         PluginManager::instance().broadcast_msdu_feed(r, frame);
     // 条目在解析线程预构建(字段移动 + 搜索文本 + 插件模板),GUI 线程只补序号/时间
     PreparedEntryPtr prepared = prepare_entry(std::move(r));

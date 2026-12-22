@@ -16,7 +16,7 @@
 
 namespace plugin_feed {
 
-/// @brief 把一次内置解析结果编码为 MsduInfoFeed protobuf 载荷(不含 Envelope)
+/// @brief 把一次解析结果(内置或外置)编码为 MsduInfoFeed protobuf 载荷(不含 Envelope)
 /// @details 只由 manager 的 broadcast_msdu_feed 调用;调用方保证 r.accept
 ///          且 r.msdu.present(粒度门在调用点,不在此重复判定)。
 ///          元信息取自 ParseResult(r.meta/r.mpdu/r.arrival_us):显示时间锚

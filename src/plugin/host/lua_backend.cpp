@@ -529,6 +529,8 @@ void push_msdu_info_table(lua_State* L, const MsduInfo& m,
     lua_setfield(L, -2, "protocol");
     lua_pushboolean(L, meta.accepted);
     lua_setfield(L, -2, "accepted");
+    lua_pushinteger(L, meta.sof_kind);
+    lua_setfield(L, -2, "sofKind");
     lua_setfield(L, -2, "meta");
 }
 

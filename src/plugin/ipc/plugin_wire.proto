@@ -20,6 +20,20 @@ message Envelope {
 // topo events, WITHOUT the field tree and WITHOUT the raw MSDU body.
 // Field numbers are stable API once shipped; excluded slots are reserved
 // (tree = 23, msdu_body = 29) so they can be added later without renumbering.
+//
+// Who gets it / how to subscribe: only plugins that declare
+// "subscribe_msdu_info": true in plugin.json (Hello capability bit1,
+// kCapabilitySubscribeMsduInfo). One MsduInfoFeed per accepted frame whose
+// MsduInfo.present is true; rejected frames and present=false frames are
+// never fed. The source parser makes no difference (user 2026-12-22):
+// built-in parsers feed their own MsduInfo, and while an external (Ext)
+// parser is active the MsduInfo from ITS ParseResult is broadcast as-is,
+// so secondary-analysis subscribers keep receiving data either way.
+// FrameMeta.protocol's plugin bit (0x80) tells the two apart. Delivery is
+// best-effort: slow subscribers are skipped under backpressure, nothing is
+// acked or retransmitted, and the parser plugin itself also receives the
+// broadcast if it subscribed (no source exemption). See
+// src/plugin/docs/PROTOBUF_IPC.md for the full subscription flow.
 
 message TeiMacPair {
   uint32 tei = 1;  // 12-bit TEI
@@ -100,49 +114,64 @@ message TopoEvent {
   int64 frame_index = 34;  // -1 at feed time (GUI-assigned later); carried as-is
 }
 
+// One frame's MSDU-layer parse result. In the feed this is exactly the
+// MsduInfo the active parser produced (built-in or external), minus the
+// two slots the feed never carries: tree (23) and msdu_body (29) stay
+// empty there -- the field tree is display data for the parser's own
+// windows and the raw body would bloat a best-effort broadcast; both
+// remain available on the ParseResult path. Sentinel values keep their
+// meaning (proto3 scalars have no presence): -1 / 0xFF / 0xFFFF = absent.
 message MsduInfo {
-  bool present = 1;
-  bool simple_head = 2;
-  uint32 msdu_seq = 3;
-  sint32 msdu_src_tei = 4;   // -1 = none
-  sint32 msdu_dst_tei = 5;   // -1 = none
-  sint32 msdu_send_type = 6;  // -1 = none
-  uint64 msdu_src_mac = 7;
-  uint64 msdu_dst_mac = 8;
-  uint64 sta_mac = 9;
+  bool present = 1;       // a complete MSDU was reassembled/parsed in this frame;
+                          // the feed only carries present=true items
+  bool simple_head = 2;   // MSDU uses the simplified header form
+  uint32 msdu_seq = 3;    // MSDU sequence number
+  sint32 msdu_src_tei = 4;   // source TEI, -1 = none
+  sint32 msdu_dst_tei = 5;   // destination TEI, -1 = none
+  sint32 msdu_send_type = 6;  // send type, -1 = none
+  uint64 msdu_src_mac = 7;    // 48-bit source MAC (0 = unknown)
+  uint64 msdu_dst_mac = 8;    // 48-bit destination MAC (0 = unknown)
+  uint64 sta_mac = 9;         // station MAC the frame is attributed to
   uint32 vlan_tag = 10;
   uint32 msdu_type = 11;
-  uint32 restart_count = 12;        // 0xFF = unknown
+  uint32 restart_count = 12;        // sender restart counter, 0xFF = unknown
   uint32 broadcast_direction = 13;  // 0xFF = unknown
   uint32 route_hops_left = 14;      // 0xFF = unknown
-  uint32 business_id = 15;          // 0xFF = non-APP
+  uint32 business_id = 15;          // APP business id, 0xFF = non-APP
   uint32 app_packet_type = 16;      // 0xFF = non-APP
-  uint32 mme_type = 17;             // 0xFFFF = none
+  uint32 mme_type = 17;             // management message type, 0xFFFF = none
   uint32 trans_direction_flag = 18;  // 0xFF = non-APP
-  sint32 total_len = 19;            // -1 = unknown
-  bool cascade = 20;
-  sint32 cascade_break_len = 21;    // -1 = none
-  string summary = 22;
+  sint32 total_len = 19;            // MSDU total length, -1 = unknown
+  bool cascade = 20;                // cascaded (multi-segment) MSDU
+  sint32 cascade_break_len = 21;    // cascade break length, -1 = none
+  string summary = 22;              // one-line human summary (UTF-8)
   repeated FieldNode tree = 23;  // filled on ParseResult path; feed leaves empty (user decision)
-  repeated TeiMacPair tei_mac_pairs = 24;
-  repeated TeiMacPair orig_srcs = 25;
-  repeated TeiMacPair orig_dsts = 26;
-  TopoEvent topo_event = 27;
-  repeated TopoEvent topo_extra_events = 28;
+  repeated TeiMacPair tei_mac_pairs = 24;  // TEI<->MAC pairs learned from this frame
+  repeated TeiMacPair orig_srcs = 25;      // original sources (cascade/relay)
+  repeated TeiMacPair orig_dsts = 26;      // original destinations (cascade/relay)
+  TopoEvent topo_event = 27;               // topology event carried by this frame, if any
+  repeated TopoEvent topo_extra_events = 28;  // further topo events in the same frame
   bytes msdu_body = 29;  // reserved slot enabled; body travels in ParseResult.msdu_body, feed leaves empty
 }
 
-message FrameMeta {  // correlation / context for the feed item
-  int64 epoch_ms = 1;
+// Correlation / context for one feed item. (epoch_ms, ntb_timestamp,
+// arrival_us) is the key that ties the item back to the displayed row.
+message FrameMeta {
+  int64 epoch_ms = 1;        // display-anchored frame time (ms since epoch)
   uint32 ntb_timestamp = 2;  // PhysicalMeta::timestamp, 25 MHz tick
   int64 arrival_us = 3;      // BplcFrame::arrival_us (monotonic us)
-  uint32 net_id = 4;         // MpduInfo::net_id
+  uint32 net_id = 4;         // MpduInfo::net_id (24-bit network id)
   uint32 channel = 5;        // PhysicalMeta::channel
-  bool is_rf = 6;
-  uint32 protocol = 7;  // entry_protocol_id() value (kProtocol* + plugin bit)
+  bool is_rf = 6;            // RF link (vs PLC)
+  uint32 protocol = 7;  // entry_protocol_id() value (kProtocol* + plugin bit 0x80
+                        // when an external parser produced the result)
   bool accepted = 8;    // always true for the feed (only accepted frames feed)
+  uint32 sof_kind = 9;  // MpduInfo::sof_kind of the source frame (SofKind quint8,
+                        // values at MpduInfo field 75); 0 = None / not a SOF
 }
 
+// MsgType 12 payload: one accepted frame's MsduInfo plus its FrameMeta.
+// Sent to subscribe_msdu_info subscribers only, best-effort, no ack.
 message MsduInfoFeed {
   FrameMeta meta = 1;
   MsduInfo msdu = 2;

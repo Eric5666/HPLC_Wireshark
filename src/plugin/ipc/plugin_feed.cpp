@@ -21,6 +21,7 @@ QByteArray encode_msdu_feed(const ParseResult& r, const BplcFrame& frame) {
     meta->set_is_rf(r.meta.is_rf);
     meta->set_protocol(entry_protocol_id(r.protocol));
     meta->set_accepted(r.accept);
+    meta->set_sof_kind(quint32(r.mpdu.sof_kind));
     // feed 不带字段树/原始 MSDU 体(A-1 定版);其余字段全量。
     plugin_proto::MsduConvertOptions opt;
     opt.include_tree = false;
@@ -44,6 +45,7 @@ bool decode_msdu_feed(const QByteArray& payload, MsduInfo* msdu,
     meta->is_rf = fm.is_rf();
     meta->protocol = fm.protocol();
     meta->accepted = fm.accepted();
+    meta->sof_kind = fm.sof_kind();
     *msdu = MsduInfo();
     return plugin_proto::from_proto(feed.msdu(), msdu);
 }

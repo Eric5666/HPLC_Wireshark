@@ -30,6 +30,7 @@ struct MsduFeedMeta {
     bool    is_rf = false;
     quint32 protocol = 0;
     bool    accepted = false;
+    quint32 sof_kind = 0;  // MpduInfo::SofKind 值(FrameMeta 字段 9)
 };
 
 using Envelope = ::bplc::plugin::ipc::Envelope;
