@@ -474,8 +474,8 @@ function M.new(ctx)
             warn(it.ver, "不符:本版本应用版本号固定为 1", "Mismatch: application version is fixed at 1")
         end
         if not bid_defined and ptype < 0xE then
-            warn(it.bid, "不符:表9 未定义此端口号、帧类型与业务标识组合",
-                 "Mismatch: port / frame type / business ID combination not defined in Table 9")
+            warn(it.bid, "不符:SPLC 第5部分 表9 未定义此端口号、帧类型与业务标识组合",
+                 "Mismatch: port / frame type / business ID combination not defined in SPLC Part 5 Table 9")
         end
     end
 

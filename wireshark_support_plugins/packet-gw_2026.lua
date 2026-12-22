@@ -2605,7 +2605,7 @@ end
 function app_spec.ia_uplink_confirm(out, c)
     local A = app_spec
     if c.n < 2 or A.bits(c, 1, 4, 1) == 0 then return false end
-    A.ia_f(out, TA("上行报文格式", "Uplink Format"), T("确认报文(表16)", "Confirm Message (Table 16)"))
+    A.ia_f(out, TA("上行报文格式", "Uplink Format"), T("确认报文(HDC2.0-4.3 表16)", "Confirm Message (HDC2.0-4.3 Table 16)"))
     if c.n < 4 then
         A.ia_head(out, c)
         A.ia_trunc(out, 4, c.n)
@@ -3166,7 +3166,7 @@ function app_spec.ia_hidden(tree, v, pl, n, bid, payload_shown)
             -- 短载荷下行:不出版本号 / 报文头长度 / 分支字段(原 N-R7-4 口径)
         elseif bid == 0x0005 and dir_bit == 1 then
             -- §5.15.2 上行为表16 确认报文
-            ht:add(f.app_up_fmt, v(pl + 1, 1), T("确认报文(表16)", "Confirm Message (Table 16)"))
+            ht:add(f.app_up_fmt, v(pl + 1, 1), T("确认报文(HDC2.0-4.3 表16)", "Confirm Message (HDC2.0-4.3 Table 16)"))
             add_val(ht, f.app_dir_bit, v, pl + 1, 1, b1)
             add_val(ht, f.app_ack_bit, v, pl + 1, 1, b1)
             add_val(ht, f.app_byte1_rsv2, v, pl + 1, 1, b1)
@@ -5008,8 +5008,8 @@ function gw.dissector(tvb, pinfo, tree)
             local sof_dt = read_bits(tvb, 7*8, 3)
             if sof_dt == 1 then
                 -- 表9(信道探测帧)无 PB/调制/PB个数字段: 载荷为训练序列, 不带数据物理块
-                root:add(gw, tvb(16), TA("信道探测帧无数据物理块(表9 无 PB 字段)",
-                                        "No Data PB in Channel Sounding Frame (Table 9 Has No PB Field)"))
+                root:add(gw, tvb(16), TA("信道探测帧无数据物理块(HDC2.0-4.2 表9 无 PB 字段)",
+                                        "No Data PB in Channel Sounding Frame (HDC2.0-4.2 Table 9 Has No PB Field)"))
                 return tvb:len()
             elseif sof_dt == 2 or sof_dt == 3 then
                 -- 多站点(OFDMA 表10/11, TDA 表12/13): 逐站点 PB 分组
@@ -5019,8 +5019,8 @@ function gw.dissector(tvb, pinfo, tree)
                 local n_sites = (sn >= 1 and sn <= 3) and (sn + 1) or 0
                 if n_sites == 0 then
                     root:add_expert_info(PI_MALFORMED, PI_WARN,
-                        T("OFDMA/TDA 站点数为保留值 0(表10/表12 仅定义 1-3)",
-                          "OFDMA/TDA Station Count Is Reserved Value 0 (Tables 10/12 Define 1-3 Only)"))
+                        T("OFDMA/TDA 站点数为保留值 0(HDC2.0-4.2 表10/表12 仅定义 1-3)",
+                          "OFDMA/TDA Station Count Is Reserved Value 0 (HDC2.0-4.2 Tables 10/12 Define 1-3 Only)"))
                 elseif tvb:len() < 32 then
                     -- eFC(byte16-31)截断: 拒绝逐站 PB 分组, 避免越界取 tvb(与 Qt 解析器同口径)
                     root:add_expert_info(PI_MALFORMED, PI_WARN,
@@ -5082,8 +5082,8 @@ function gw.dissector(tvb, pinfo, tree)
                 return tvb:len()
             elseif sof_dt >= 4 then
                 root:add_expert_info(PI_MALFORMED, PI_WARN,
-                    T("帧子类型为保留值(表7 仅定义 0-3)",
-                      "Frame Subtype Is Reserved Value (Table 7 Defines 0-3 Only)"))
+                    T("帧子类型为保留值(HDC2.0-4.2 表7 仅定义 0-3)",
+                      "Frame Subtype Is Reserved Value (HDC2.0-4.2 Table 7 Defines 0-3 Only)"))
                 return tvb:len()
             end
 
@@ -5444,7 +5444,7 @@ function gw.dissector(tvb, pinfo, tree)
                             -- §5.17.2 上行为表16 确认报文(与 C++ try_uplink_confirm 同口径):
                             -- byte1 bit4 方向位,bit5 确认位,bit6-7 保留;头长期望 4(不足 4B 的截断帧不校验)
                             -- 说明节点不带字节映射(C++ try_uplink_confirm「上行报文格式」同口径,无大小标注)
-                            app_tree:add(f.app_up_fmt, T("确认报文(表16)", "Confirm Message (Table 16)"))
+                            app_tree:add(f.app_up_fmt, T("确认报文(HDC2.0-4.3 表16)", "Confirm Message (HDC2.0-4.3 Table 16)"))
                             add_val(app_tree, f.app_dir_bit, mac_tvb, pl + 1, 1, b1)
                             add_val(app_tree, f.app_ack_bit, mac_tvb, pl + 1, 1, b1)
                             add_val(app_tree, f.app_byte1_rsv2, mac_tvb, pl + 1, 1, b1)

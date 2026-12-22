@@ -1215,7 +1215,7 @@ do
     -- 0x0005 上行(方向位=1)按表16: hlen=4, 确认位=1, 保留(bit6-7)=2; byte0=0x01, byte1=0xB1
     local rec = run_dissector(dissector_fn, build_app_sof(0x0005, {0x01, 0xB1, 0x34, 0x12}))
     check_txt("A13 0x0005 上行格式=表16", ia_val(rec, IA_UPFMT),
-        {"确认报文(表16)", "Confirm Message (Table 16)"})
+        {"确认报文(HDC2.0-4.3 表16)", "Confirm Message (HDC2.0-4.3 Table 16)"})
     check("A13 0x0005 上行 方向位=1", ia_num(ia_val(rec, IA_DIR)), 1)
     check("A13 0x0005 上行 确认位=1", ia_num(ia_val(rec, IA_ACK)), 1)
     check("A13 0x0005 上行 保留(bit6-7)=2", ia_val(rec, IA_RSV2), "2")
@@ -1226,7 +1226,7 @@ do
     -- 0x00E6 上行(方向位=1)头长=2 -> 按表16 期望 4 内联异常; byte0=0x81, byte1=0x10
     local rec = run_dissector(dissector_fn, build_app_sof(0x00E6, {0x81, 0x10, 0x00, 0x00}))
     check_txt("A13 0x00E6 上行格式=表16", field_vals(rec, "gw_2026.app.up_fmt")[1],
-        {"确认报文(表16)", "Confirm Message (Table 16)"})
+        {"确认报文(HDC2.0-4.3 表16)", "Confirm Message (HDC2.0-4.3 Table 16)"})
     check_substr("A13 0x00E6 上行头长异常内联", field_append(rec, "gw_2026.app.hdr_len"),
         {" (异常,规约应为 4)", " (invalid, spec 4)"})
 end
@@ -1344,7 +1344,7 @@ do
     -- 0x0005 上行(方向位=1)表16:上行格式/方向位/确认位/2b 保留,头长 4 无异常
     rec = run_dissector(dissector_fn, build_app_sof(0x0005, {0x01, 0xB1, 0x34, 0x12}))
     check_txt("A23 0x0005 上行 隐藏 up_fmt", hid_val(rec, A .. "up_fmt"),
-        {"确认报文(表16)", "Confirm Message (Table 16)"})
+        {"确认报文(HDC2.0-4.3 表16)", "Confirm Message (HDC2.0-4.3 Table 16)"})
     check("A23 0x0005 上行 隐藏 dir_bit=1", hid_val(rec, A .. "dir_bit"), 1)
     check("A23 0x0005 上行 隐藏 ack_bit=1", hid_val(rec, A .. "ack_bit"), 1)
     check("A23 0x0005 上行 隐藏 byte1_rsv2=2", hid_val(rec, A .. "byte1_rsv2"), 2)

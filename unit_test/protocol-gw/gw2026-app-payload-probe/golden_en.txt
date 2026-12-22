@@ -1659,7 +1659,7 @@ Forward Data Length [12b] = 16 @2+2
 Message Sequence [16b] = 1 @4+2
 Forward Data [16B] = 68 11 11 11 11 11 11 68 11 04 33 33 34 33 18 16 @6+16
 ## iaok:0x0005 上行 表16 确认
-Uplink Format = Confirm Message (Table 16) @-
+Uplink Format = Confirm Message (HDC2.0-4.3 Table 16) @-
 Protocol Version [6b] = 1 @0+1
 Header Length [6b] = 4 @0+2
 Direction Bit [1b] = 1 - Uplink @1+1
@@ -1695,12 +1695,12 @@ Forward Data [4B] = 68 11 11 11 @6+4
 (Message truncated) = Message truncated: expected at least 6 bytes, got 4 @-
 Payload [4B] = 81 01 02 00 @0+4
 ## iabad:0x0005 上行确认不足4字节
-Uplink Format = Confirm Message (Table 16) @-
+Uplink Format = Confirm Message (HDC2.0-4.3 Table 16) @-
 Protocol Version [6b] = 1 @0+1
 Header Length [6b] = 4 @0+2
 (Message truncated) = Message truncated: expected at least 4 bytes, got 3 @-
 ## iabad:0x0005 上行确认报文头长度2
-Uplink Format = Confirm Message (Table 16) @-
+Uplink Format = Confirm Message (HDC2.0-4.3 Table 16) @-
 Protocol Version [6b] = 1 @0+1
 Header Length [6b] = 2 (invalid, spec 4) @0+2
 Direction Bit [1b] = 1 - Uplink @1+1

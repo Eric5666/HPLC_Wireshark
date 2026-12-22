@@ -31,7 +31,7 @@ struct I18nReg {
         trl::register_en("OFDMA trigger 帧无数据物理块", "No Data PB in OFDMA Trigger Frame");
         trl::register_en("DL-OFDMA 帧被截断(长度不足以容纳 eFC+PB)", "DL-OFDMA Frame Truncated (Too Short for eFC + PB)");
         trl::register_en("训练帧无数据物理块", "No Data PB for Training Frame");
-        trl::register_en("单站点数据帧 PBNum=0(保留值,表23 仅定义 1-4)", "Single-Station PBNum=0 (Reserved, Table 23 Defines 1-4 Only)");
+        trl::register_en("单站点数据帧 PBNum=0(保留值,SPLC-4 表23 仅定义 1-4)", "Single-Station PBNum=0 (Reserved, SPLC-4 Table 23 Defines 1-4 Only)");
         trl::register_en("保留(按选择确认帧解析)", "Reserved (parsed as selective ACK)");
         trl::register_en("应用报文 LID(优先级)", "App LID (priority)");
         trl::register_en("网络管理 LID(自定义 0-255)", "Network-mgmt LID (custom 0-255)");
@@ -604,7 +604,7 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                 } else if (train) {
                     why = trl::L("训练帧无数据物理块");
                 } else {
-                    why = trl::L("单站点数据帧 PBNum=0(保留值,表23 仅定义 1-4)");
+                    why = trl::L("单站点数据帧 PBNum=0(保留值,SPLC-4 表23 仅定义 1-4)");
                 }
                 tree_add_item(sof, "PB", QStringLiteral("0 B (%1)").arg(why));
             } else {
