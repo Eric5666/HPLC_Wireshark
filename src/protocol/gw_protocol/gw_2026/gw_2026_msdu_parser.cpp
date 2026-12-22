@@ -4835,7 +4835,8 @@ bool GW_2026_MsduParser::is_hdc2_only_mme(quint16 mm_type) {
 // 仅保留位改名),MMe_BASE 同为 4B(MMType 16b LE + RSV 16b),故同一体流交给本解析器得到 2.0 的
 // MMe 子树:用它替换 GW_2022 产出的「MMe: Unknown」分组及其后至 MSDU CRC32 前的节点
 // (0x0015 的信道评估参数子树挂在顶层,一并替换),MSDU 头字段保留 1.0 口径。
-// 命中的 MMe 分组与 MMType 行标警告色(severity 2),值后附说明;摘要中的 1.0 未知名换成 2.0 名。
+// 命中的 MMe 分组标警告色(severity 2),值后附说明;MMType 子节点不重复警告色与说明(同信标
+// ItemHead 口径);摘要中的 1.0 未知名换成 2.0 名。
 // MSDU CRC32 FAIL(树已降级为证据节点)或任一侧无 MMe 分组时不动。
 void GW_2026_MsduParser::apply_hdc1_fallback(MsduInfo& legacy, const QByteArray& body) {
     if (!legacy.present || body.isEmpty()) return;
@@ -4866,13 +4867,6 @@ void GW_2026_MsduParser::apply_hdc1_fallback(MsduInfo& legacy, const QByteArray&
     MsduFieldNode& grp = seg.first();
     grp.value    = note;
     grp.severity = 2;
-    for (auto& ch : grp.children) {
-        if (ch.name.startsWith(QLatin1String("MMType"))) {
-            ch.value   += QLatin1Char(' ') + note;
-            ch.severity = 2;
-            break;
-        }
-    }
     legacy.tree.remove(a0, a1 - a0);
     for (int i = 0; i < seg.size(); ++i) legacy.tree.insert(a0 + i, seg[i]);
 
