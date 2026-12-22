@@ -52,6 +52,40 @@ Envelope 由 `plugin_ipc::encode_frame` / `decode_frame` 统一编码和校验�
 wire 低于 11 拒绝，文案写明双方版本。新增字段只用新字段号，
 `message_type` 编号稳定、只增不改。
 
+## 订阅 MsduInfo feed（二次分析）
+
+`MsduInfoFeed`（MsgType 12）是主程序向订阅插件广播的逐帧解析结果，
+供帧周期、信号覆盖率一类二次分析使用。载荷格式即
+`plugin_wire.proto` 的 `MsduInfoFeed{FrameMeta meta, MsduInfo msdu}`，
+每字段含义与哨兵值（-1 / 0xFF / 0xFFFF = 缺失）写在 `.proto` 注释里，
+第三方按发布 `.proto` 生成代码即可解码。
+
+订阅方法：
+
+1. 清单 `plugin.json` 声明 `"subscribe_msdu_info": true`；握手 Hello
+   的 capabilities 带 bit1（`kCapabilitySubscribeMsduInfo`）。两者须
+   一致，未声明的插件一条 feed 都收不到。
+2. 进程外插件在 socket 上收 MsgType 12 帧，payload 按
+   `MsduInfoFeed` 解码；进程内插件对应入口：js/lua 脚本定义全局
+   `on_msdu_info(msdu)`（元信息挂 `msdu.meta`，字段名 camelCase），
+   native 插件实现 `IMsduFeedPlugin::on_msdu_info`（收到的是同一
+   `MsduInfoFeed` 的 protobuf 字节）。
+
+发送口径：
+
+- 只发被接受且 `msdu.present == true` 的帧；拒帧与 present=false
+  不发。内容为标量 + 摘要 + TEI/MAC 学习对 + 拓扑事件，不含字段树
+  （`tree`）与原始 MSDU 体（`msdu_body`），两槽在 feed 里恒空。
+- 内置与外置解析器都发（用户 2026-12-22 定版）：外置（Ext）解析器
+  生效时，广播的是其 `ParseResult` 里带的 `MsduInfo`，选外置解析器
+  看帧不影响其他订阅者拿数据。来源看 `FrameMeta.protocol` 的插件位
+  `0x80`（置位 = 外置解析）；`FrameMeta.sof_kind` 为源帧 SOF 分类。
+- 广播给全部订阅者、不特判来源：解析器插件自己订阅了，也会收到
+  自己帧的广播。
+- best-effort、无 seq、无确认、不重传：慢订阅者在背压下被跳过
+  （上限见下节），丢帧不影响解析；关联显示行用
+  `(meta.epoch_ms, meta.ntb_timestamp, meta.arrival_us)`。
+
 ## 构建
 
 `3rdparty/protobuf/protobuf.pri` 独立负责 Protobuf C++ runtime 的 include/link
