@@ -1,0 +1,56 @@
+## beacon (NW_2026 session, BPLC v1)
+Beacon Mgmt Info = 
+  ItemNum [8b] = 4
+  Item[0] Beacon Mechanism Switch Item (5B) = 
+    ItemHead [8b] = 0x0f - 信标机制切换条目
+    ItemLen [8b] = 7
+    MechID [8b] = 1 - 分散信标机制
+    SwitchNTB [32b] = 0x01020304 (NTB)
+  Item[1] Proxy Role Item (3B) = 
+    ItemHead [8b] = 0x10 - 代理角色条目
+    ItemLen [16b] = 6
+    ProxyTEI[0] = 
+      TEI [12b] = 291
+    ProxyTEI[1] = 
+      TEI [12b] = 1110
+  Item[2] Reserved Item (2B) = 
+    ItemHead [8b] = 0x20 - 保留条目
+    ItemLen [8b] = 4
+    Content [2B] = AA BB
+  Item[3] Band Change Item (5B) = 
+    ItemHead [8b] = 0x07 - 频段变更条目
+    ItemLen [8b] = 7
+    TargetBand [8b] = 1 - Band 1
+    SwitchRemainTime [32b] = 1000ms
+## mme 0x0083 PLC (NW_2026 session, BPLC v1)
+站点TEI列表请求
+MAC Header [32B] = 
+  HeaderType [1b] = 0 - 长帧头(32B)
+  Version [2b] = 1 - 标准帧协议
+  SNIDHigh [1b] = 0
+  SendSeq [12b] = 0
+  MSDULength [16b] = 38 B
+  DstTEI [12b] = 1
+  SrcTEI [12b] = 5
+  SNIDLow [4b] = 0
+  RestartCount [4b] = 0
+  RouteHop [4b] = 0
+  BroadcastDir [4b] = 0 - 保留
+  SendType [3b] = 0 - 单播,需要确认回应
+  SendCountLimit [5b] = 0
+  MSDUSeq [16b] = 25838
+  DstMAC [48b] = 00:00:00:00:00:00
+  RSV1 [32b] = 0x00000000
+  RSV2 [80b] = 00 00 00 00 00 00 00 00 00 00
+Original Dst MAC [48b] = a0:a1:a2:a3:a4:a5
+Original Src MAC [48b] = b0:b1:b2:b3:b4:b5
+VLAN Tag [32b] = 0x00008100 - 网络管理报文，LID（优先级）=0-255（实现自定义）
+MSDU Type [16b] = 0x88e1 - 管理消息报文
+MMe Version [8b] = 1
+MMe Type [16b] = 0x0083 - 站点TEI列表请求
+RSV [24b] = 0x000000
+RequestSeq [8b] = 9
+SrcMAC [48b] = 11:22:33:44:55:66
+StationNum [8b] = 1
+Station[0] MAC = aa:bb:cc:dd:ee:ff
+MSDU CRC32 = 0x043430c4 OK

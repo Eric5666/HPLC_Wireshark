@@ -120,6 +120,16 @@ version≠2 but PB-header aggregation flag=1 (Table 47 byte2 bit0) are also dele
 `nw_2026`** (nw_2021 has no cascade splitting; parsed as Table 20 layout + cascade MAC
 frame splitting, verified with 5 cascaded APP messages). See "Version-adaptive delegation" below (Chinese section).
 
+**SGCC version fallback (only when GW_2026 is selected, off by default)**: in HDC 1.0 (version 0)
+frames, beacon items (0x06/0x07/0x08/0xC1/0xC2) and MMe (0x0011-0x0015) that are reserved in
+HDC 1.0 but defined in HDC 2.0 can be decoded as HDC 2.0 with a warning. Lua has no notion of the
+selected protocol (both scripts installed may still mean GW_2022), so enable the preference
+"Protocols → GW_2026 → GW_2026 selected" (`gw_2026.hdc1_fallback`, CLI `-o gw_2026.hdc1_fallback:TRUE`);
+when off there is no fallback. Frames whose beacon BPCS / MSDU ICV fails are never re-decoded.
+**CSG**: standard version 1 (BPLC) SOF frames carrying SPLC extended MMe (0x0080-0x0085, PLC and RF)
+are delegated to `nw_2026` and decoded as SPLC (backward compatible, no warning); versions 0 / 3-15
+are reserved and do not fall back.
+
 ## English display
 
 Field language **automatically follows the Wireshark UI language**

@@ -1826,6 +1826,23 @@ MsduInfo NW_2026_MsduParser::parse(const QByteArray& body) {
     return parse(body, -1);
 }
 
+// BPLC(BPLC-2 表158)管理消息类型止于 0x0070(另 0x00A0-0x00A2 物联终端);SPLC(SPLC-4 表77)
+// 新增 0x0080-0x0085(Bitloading 训练结果更新请求/确认、RU_SNR 信息告知、站点 TEI 列表请求/回复、
+// 扩展网络冲突上报),即「BPLC 保留、SPLC 定义」(见 BPLCvsSPLC.md 管理消息类型行)
+bool NW_2026_MsduParser::is_splc_only_mme(quint16 mm_type) {
+    switch (static_cast<NW_2026_MMeType>(mm_type)) {
+        case NW_2026_MMeType::MME_BITLOAD_UPDATE_REQ:
+        case NW_2026_MMeType::MME_BITLOAD_UPDATE_CNF:
+        case NW_2026_MMeType::MME_RUSNR_INFO_IND:
+        case NW_2026_MMeType::MME_TEI_LIST_REQ:
+        case NW_2026_MMeType::MME_TEI_LIST_CNF:
+        case NW_2026_MMeType::MME_EXT_NETWORK_CONFLICT_RPT:
+            return true;
+        default:
+            return false;
+    }
+}
+
 MsduInfo NW_2026_MsduParser::parse(const QByteArray& body, int std_version) {
     const nw_app_sdu::StdVersionScope ver_scope(std_version);   // 应用层控制域按标准版本号分派
     MsduInfo out;

@@ -4812,11 +4812,87 @@ MsduInfo GW_2026_MsduParser::parse(const QByteArray& body) {
     return msdu_crc_gate(out);
 }
 
+// ===== 版本回退(只在 GW_2026 会话的 HDC 1.0 委托帧上调用) =====
+// HDC1.0-4.2 表59 管理消息类型止于 0x0000-0x000C/0x004F/0x0050-0x0055/0x0080,其余保留;
+// HDC2.0-4.2 表40 新增 0x0011 信道评估请求 / 0x0012 信道评估拒绝 / 0x0013 分组请求 /
+// 0x0014 分组确认 / 0x0015 信道评估参数更新,即「1.0 保留、2.0 定义」的 MMe。
+// 反向(1.0 有、2.0 保留:0x0008 发现列表、0x0050-0x0055 路由/链路确认)不在此列。
+bool GW_2026_MsduParser::is_hdc2_only_mme(quint16 mm_type) {
+    switch (static_cast<GW_2026_MMeType>(mm_type)) {
+        case GW_2026_MMeType::MME_CHANNEL_ASSESS_REQ:
+        case GW_2026_MMeType::MME_CHANNEL_ASSESS_REJECT:
+        case GW_2026_MMeType::MME_GROUP_REQ:
+        case GW_2026_MMeType::MME_GROUP_CNF:
+        case GW_2026_MMeType::MME_CHANNEL_ASSESS_PARAM_UPDATE:
+            return true;
+        default:
+            return false;
+    }
+}
+
+// 用户需求(2026-12-21):GW_2026 会话收到版本号=0(HDC 1.0)的帧,MMe 类型在 1.0 为保留值时
+// 改按 HDC 2.0 定义尝试解析;2.0 也未定义保持现状。MSDU_BASE 两版字节坐标一致(HDC1.0-4.2 表4 / HDC2.0-4.2 表3,
+// 仅保留位改名),MMe_BASE 同为 4B(MMType 16b LE + RSV 16b),故同一体流交给本解析器得到 2.0 的
+// MMe 子树:用它替换 GW_2022 产出的「MMe: Unknown」分组及其后至 MSDU CRC32 前的节点
+// (0x0015 的信道评估参数子树挂在顶层,一并替换),MSDU 头字段保留 1.0 口径。
+// 命中的 MMe 分组与 MMType 行标警告色(severity 2),值后附说明;摘要中的 1.0 未知名换成 2.0 名。
+// MSDU CRC32 FAIL(树已降级为证据节点)或任一侧无 MMe 分组时不动。
+void GW_2026_MsduParser::apply_hdc1_fallback(MsduInfo& legacy, const QByteArray& body) {
+    if (!legacy.present || body.isEmpty()) return;
+    if (msdu_crc_state(legacy) == MsduCrcState::Fail) return;
+    const MsduInfo v2 = parse(body);
+    if (!v2.present || !is_hdc2_only_mme(v2.mme_type)) return;
+    if ((legacy.mme_type & 0xFFu) != (v2.mme_type & 0xFFu)) return;   // 1.0 按 8bit 取类型
+    if (msdu_crc_state(v2) == MsduCrcState::Fail) return;
+
+    const auto find_mme = [](const QVector<MsduFieldNode>& t) {
+        for (int i = 0; i < t.size(); ++i)
+            if (t[i].name.startsWith(QLatin1String("MMe: "))) return i;
+        return -1;
+    };
+    const auto find_end = [](const QVector<MsduFieldNode>& t, int from) {
+        for (int i = from; i < t.size(); ++i)
+            if (t[i].name == QLatin1String("MSDU CRC32")) return i;
+        return int(t.size());
+    };
+    const int a0 = find_mme(legacy.tree);
+    const int b0 = find_mme(v2.tree);
+    if (a0 < 0 || b0 < 0) return;
+    const int a1 = find_end(legacy.tree, a0);
+    const int b1 = find_end(v2.tree, b0);
+
+    const QString note = trl::L("（版本号为 HDC 1.0，此消息为 HDC 2.0 协议定义，按 HDC 2.0 解析）");
+    QVector<MsduFieldNode> seg = v2.tree.mid(b0, b1 - b0);
+    MsduFieldNode& grp = seg.first();
+    grp.value    = note;
+    grp.severity = 2;
+    for (auto& ch : grp.children) {
+        if (ch.name.startsWith(QLatin1String("MMType"))) {
+            ch.value   += QLatin1Char(' ') + note;
+            ch.severity = 2;
+            break;
+        }
+    }
+    legacy.tree.remove(a0, a1 - a0);
+    for (int i = 0; i < seg.size(); ++i) legacy.tree.insert(a0 + i, seg[i]);
+
+    // 摘要:1.0 未知名「Unknown(0xNN)」(gw_2022 mme_type_name 缺省)→ 2.0 名,保留其后的截断等后缀
+    const QString unk = QStringLiteral("Unknown(0x%1)").arg(legacy.mme_type & 0xFFu, 2, 16, QChar('0'));
+    if (legacy.summary.startsWith(unk))
+        legacy.summary = v2.summary + legacy.summary.mid(unk.size());
+    else if (legacy.summary.isEmpty())
+        legacy.summary = v2.summary;
+    legacy.mme_type = v2.mme_type;
+}
+
 // ===== i18n:文件级 中→英 显示词典(仅显示翻译;未命中回退中文) =====
 namespace {
 
 struct I18nReg {
     I18nReg() {
+        // 版本回退说明(HDC 1.0 帧的 HDC 2.0 独有 MMe,apply_hdc1_fallback)
+        trl::register_en("（版本号为 HDC 1.0，此消息为 HDC 2.0 协议定义，按 HDC 2.0 解析）",
+                         "(HDC 1.0 Version: Message Defined in HDC 2.0, Decoded as HDC 2.0)");
         trl::register_en("上升沿", "Rising edge");
         trl::register_en("下降沿", "Falling edge");
         trl::register_en("(差值数量异常)", "(Diff Count Anomaly)");

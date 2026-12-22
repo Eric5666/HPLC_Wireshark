@@ -209,6 +209,8 @@ local gw = Proto("gw_2022", T("国网GW_2022 双模通信数据链路层协议",
 -- =========================================================================
 local tei_mac_map = {}   -- tei_mac_map[nid][tei] = "xx:xx:xx:xx:xx:xx"
 local cur_nid = 0        -- 当前解析帧的 NID (主 dissector 设置)
+local cur_fc_std_ver = 0 -- 当前帧 FC 标准版本号(byte12 bit4-7;主 dissector 设置,版本回退仅 0=HDC 1.0 生效)
+local cur_icv_fail = false -- 当前 MSDU 的 ICV(CRC32)存在且校验失败(管理消息版本回退门控,同 C++ msdu_crc_state==Fail)
 
 -- 6 字节 MAC → "xx:xx:xx:xx:xx:xx"
 local function mac_to_str(tvb, off)
@@ -3113,12 +3115,80 @@ local function dissect_entry_simple_beacon(tvb, tree, off)
     add_le(tree, f.ent_sb_csma_len, tvb, off+15, 2):append_text(" ms")
 end
 
+-- =========================================================================
+-- 版本回退(用户需求 2026-12-21,与上位机 GW_2026_Parser::apply_hdc1_fallback 同口径):
+-- 本文件就地解析的是 HDC 1.0(版本=0)帧。1.0 保留的信标条目头 / 管理消息类型若在 HDC 2.0
+-- 已定义,则按 2.0 解析并挂 expert PI_WARN 警告。回退只在「选用 GW_2026」时生效(用户规则:仅 GW_2026,
+-- 不得在 GW_2022 下回退);Lua 无会话概念,两脚本同装是 GW_2026 的标准装法,故不以「gw_2026 已加载」为准,
+-- 而须同时满足:
+--   1) packet-gw_2026.lua 已加载并导出 _G.HPLC_GW2026_HDC20(API_VERSION 2);
+--   2) 其首选项 gw_2026.hdc1_fallback 已勾选(hook.enabled(),默认关 ⇒ 默认不回退);
+--   3) 本帧 FC 标准版本号确为 0(HDC 1.0);gw_2026 未加载/调用失败而落入本文件尽力解析的非 0 版本帧不回退。
+-- 两版都保留的值保持原状。钩子在解剖时取(Wireshark 按文件名序加载,本文件先于 gw_2026 加载)。
+-- =========================================================================
+local function hdc20_hook()
+    if cur_fc_std_ver ~= 0 then return nil end
+    local h = rawget(_G, "HPLC_GW2026_HDC20")
+    if type(h) ~= "table" or rawget(h, "API_VERSION") ~= 2 then return nil end
+    local en = rawget(h, "enabled")
+    if type(en) ~= "function" then return nil end
+    local ok, on = pcall(en)
+    if ok and on == true then return h end
+    return nil
+end
+
+-- 信标条目:返回 true 表示已按 2.0 解析
+local function hdc20_beacon_fallback(tvb, tree, etype, pos, item_len)
+    local h = hdc20_hook()
+    local nm = h and h.beacon_item_name(etype)
+    if not nm then return false end
+    local note = T("版本号为 HDC 1.0，此条目为 HDC 2.0 协议定义，按 HDC 2.0 解析",
+                   "HDC 1.0 Version: Item Defined in HDC 2.0, Decoded as HDC 2.0")
+    local sub = tree:add(gw, tvb(pos, item_len),
+        string.format("%s (0x%02X) [%s]", nm, etype, note))
+    sub:add_expert_info(PI_PROTOCOL, PI_WARN, note)
+    local ok, err = pcall(h.dissect_beacon_item, tvb, sub, etype, pos, item_len)
+    if not ok then
+        sub:add_expert_info(PI_MALFORMED, PI_WARN,
+            T("HDC 2.0 条目解析失败: ", "HDC 2.0 Item Parse Failed: ") .. tostring(err))
+    end
+    return true
+end
+
+-- 管理消息:返回 HDC 2.0 名称(已按 2.0 解析)或 nil
+-- body_len = MMe 消息体长(MSDU 长度 - MMe 头 4B,已按可用字节截短):子树只覆盖消息体,
+-- 不含其后的 ICV(CRC32)与 PB 填充;缺省(nil)时退化为至视图末尾
+local function hdc20_mme_fallback(tvb, tree, off, mmtype, body_len)
+    if cur_icv_fail then return nil end   -- MSDU ICV FAIL:载荷不可信,不按 2.0 重解释(同 C++)
+    local h = hdc20_hook()
+    local nm = h and h.mme_name(mmtype)
+    if not nm then return nil end
+    local note = T("版本号为 HDC 1.0，此消息为 HDC 2.0 协议定义，按 HDC 2.0 解析",
+                   "HDC 1.0 Version: Message Defined in HDC 2.0, Decoded as HDC 2.0")
+    local rng
+    if body_len and body_len > 0 and off + body_len <= tvb:len() then
+        rng = tvb(off, body_len)
+    else
+        rng = tvb(off)
+    end
+    local sub = tree:add(gw, rng, string.format("%s (0x%04X) [%s]", nm, mmtype, note))
+    sub:add_expert_info(PI_PROTOCOL, PI_WARN, note)
+    local ok, err = pcall(h.dissect_mme, tvb, sub, off, mmtype)
+    if not ok then
+        sub:add_expert_info(PI_MALFORMED, PI_WARN,
+            T("HDC 2.0 管理消息解析失败: ", "HDC 2.0 MMe Parse Failed: ") .. tostring(err))
+    end
+    return nm
+end
+
 -- 信标管理信息 (表44), 返回下一个 offset (填充区前位置)
+-- bpcs_ok:本信标载荷 BPCS(CRC32)是否通过;FAIL 时载荷不可信,不做 HDC 2.0 版本回退重解释
+-- (与上位机 GW_2026_BeaconParser::apply_hdc1_fallback 同口径),条目按 1.0 原样(保留 → 仅条目数据)
 -- 条目长度语义(与 Qt beaconparser 一致):
 --   长度字段值 len_raw = 头(1B) + 长度字段(1B/2B) + 内容
 --   长度字段位宽: etype 0x00-0xBF 为 1B, 0xC0-0xFF 为 2B (表46)
 --   内容长 = len_raw - (1 + len_bytes)
-local function dissect_beacon_mgmt_info(tvb, tree, off)
+local function dissect_beacon_mgmt_info(tvb, tree, off, bpcs_ok)
     if off >= tvb:len() then return off end
     tree:add(f.beacon_entry_cnt, tvb(off, 1))
     local pos = off + 1
@@ -3153,6 +3223,8 @@ local function dissect_beacon_mgmt_info(tvb, tree, off)
             dissect_entry_simple_beacon(tvb, tree, pos)
         elseif etype == 0xC0 then
             dissect_entry_slot_alloc(tvb, tree, pos)
+        elseif bpcs_ok then
+            hdc20_beacon_fallback(tvb, tree, etype, pos, item_len)
         end
         pos = pos + item_len
     end
@@ -3189,8 +3261,11 @@ local function dissect_beacon_payload(tvb, tree, off, is_rf)
     add_le(tree, f.beacon_bpc, tvb, off+8, 4)
     tree:add(f.beacon_rf_ch, tvb(off+12, 1))
 
+    -- BPCS 预校验(供管理区版本回退门控;树节点仍在下方按字节序添加)
+    local bpcs_ok = (gb_end - 4 >= off and gb_end <= tvb:len())
+        and (tvb(gb_end - 4, 4):le_uint() == crc32_le(tvb, off, gb_end - off))
     -- 信标管理信息从 off+20 开始, 消费到 padding 起点
-    local pos = dissect_beacon_mgmt_info(tvb, tree, off + 20)
+    local pos = dissect_beacon_mgmt_info(tvb, tree, off + 20, bpcs_ok)
 
     -- PB Padding: 管理区消费终点到 CRC32 前
     if pos < gb_end - 4 then
@@ -3235,7 +3310,10 @@ local function dissect_simple_beacon_payload(tvb, tree, off, is_rf)
     tree:add(f.beacon_cco_mac, tvb(off+2, 6))
     add_le(tree, f.beacon_bpc, tvb, off+8, 4)
 
-    local pos = dissect_beacon_mgmt_info(tvb, tree, off + 12)
+    -- BPCS 预校验(供管理区版本回退门控)
+    local bpcs_ok = (gb_end - 4 >= off and gb_end <= tvb:len())
+        and (tvb(gb_end - 4, 4):le_uint() == crc32_le(tvb, off, gb_end - off))
+    local pos = dissect_beacon_mgmt_info(tvb, tree, off + 12, bpcs_ok)
     if pos < gb_end - 4 then
         tree:add(f.beacon_ent_data, tvb(pos, gb_end - 4 - pos))
     end
@@ -3952,7 +4030,7 @@ local function dissect_rfdl(tvb, tree, off, limit, carrier)
 end
 
 -- 管理消息体分发
-local function dissect_mgmt_body(tvb, tree, off, mmtype)
+local function dissect_mgmt_body(tvb, tree, off, mmtype, body_len)
     if mmtype == 0x0000 then dissect_assoc_req(tvb, tree, off)
     elseif mmtype == 0x0001 then dissect_assoc_cnf(tvb, tree, off)
     elseif mmtype == 0x0002 then dissect_assoc_gather(tvb, tree, off)
@@ -3974,6 +4052,7 @@ local function dissect_mgmt_body(tvb, tree, off, mmtype)
     elseif mmtype == 0x0054 then dissect_lcreq(tvb, tree, off)
     elseif mmtype == 0x0055 then dissect_lcrsp(tvb, tree, off)
     elseif mmtype == 0x0080 then dissect_rfccr(tvb, tree, off)
+    else hdc20_mme_fallback(tvb, tree, off, mmtype, body_len)
     end
 end
 
@@ -4046,6 +4125,9 @@ function gw.dissector(tvb, pinfo, tree)
 
     -- 版本自适应分派已上移至函数开头(媒介剥离前,含 pcall 兜底),此处不再重复;
     -- 能走到这里的一定是 HDC 1.0 帧,直接按旧布局内联解析。
+    -- 但 gw_2026 未加载/调用失败时非 0 版本帧也会落到这里尽力解析:记下 FC 标准版本号,
+    -- 版本回退(hdc20_hook)只对确为 0(HDC 1.0)的帧生效
+    cur_fc_std_ver = math.floor(band(tvb(12, 1):uint(), 0xF0) / 16)
     local dt = band(tvb(0, 1):uint(), 0x07)
     local nid = tvb(1, 3):le_uint()
     cur_nid = nid  -- 供 record_tei_mac 记录映射
@@ -4298,8 +4380,20 @@ function gw.dissector(tvb, pinfo, tree)
             if msdu_type == 0 and msdu_off + 4 <= mac_tvb:len() then
                 local mgmt_tree = mac_tree:add(gw, mac_tvb(msdu_off), TA("管理消息", "Management Message"))
                 local mmtype = dissect_mgmt_hdr(mac_tvb, mgmt_tree, msdu_off)
+                -- ICV 预校验(树节点仍在下方 ICV 段添加):存在且失败时不做版本回退
+                do
+                    local io = msdu_off + msdu_len
+                    cur_icv_fail = msdu_len > 0 and io + 4 <= mac_tvb:len()
+                        and read_bits(mac_tvb, io * 8, 32) ~= crc32_le(mac_tvb, msdu_off, msdu_len + 4)
+                end
                 -- info 列追加管理消息类型
                 local mt_name = mgmt_type_vals[mmtype] or ""
+                if mt_name == "" and not cur_icv_fail then
+                    -- 版本回退:1.0 保留、2.0 定义的 MMe 在 Info 列显示 2.0 名称并标注
+                    local h = hdc20_hook()
+                    local nm = h and h.mme_name(mmtype)
+                    if nm then mt_name = nm .. " (HDC 2.0)" end
+                end
                 local cur_info = tostring(pinfo.cols.info)
                 if mt_name ~= "" then
                     pinfo.cols.info = cur_info .. string.format(" %s", mt_name)
@@ -4314,7 +4408,8 @@ function gw.dissector(tvb, pinfo, tree)
                     if avail > 0 then
                         -- 子视图(坐标平移到消息体起点, off 从 0 起; 不生成新数据源)
                         local body_tvb = view_slice(mac_tvb, body_off)
-                        local ok, err = pcall(dissect_mgmt_body, body_tvb, mgmt_tree, 0, mmtype)
+                        local ok, err = pcall(dissect_mgmt_body, body_tvb, mgmt_tree, 0, mmtype,
+                                              math.min(body_len, avail))
                         if not ok then
                             mgmt_tree:add_expert_info(PI_MALFORMED, PI_WARN,
                                 "管理消息体解析失败(可能截断): " .. tostring(err))

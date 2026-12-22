@@ -37,6 +37,8 @@
     使用:
       tshark -r capture.pcap -X lua_script:packet-gw_2022.lua -X lua_script:packet-gw_2026.lua -V
       (委托入口在 packet-gw_2022.lua, 两文件须同时加载)
+      HDC 1.0 帧中 1.0 保留、2.0 定义的条目/MMe 按 HDC 2.0 回退解析需显式选用 GW_2026(默认关):
+      tshark ... -o gw_2026.hdc1_fallback:TRUE  (Wireshark: 首选项 → Protocols → GW_2026)
 ]]
 
 -- Wireshark Lua 位运算: 标准版有 bit 库, 但为兼容所有环境(含定制版无 bit 库),
@@ -219,6 +221,25 @@ end
 local function TA(zh, en) return en end
 
 local gw = Proto("gw_2026", T("国网GW_2026 双模通信数据链路层协议(HDC 2.0)", "GW_2026 Dual-Mode Data Link Layer Protocol (HDC 2.0)"))
+
+-- 版本回退开关(Wireshark 首选项 gw_2026.hdc1_fallback,默认关):Lua 插件无「会话/所选协议」概念,
+-- 版本=0 帧恒由 packet-gw_2022.lua 入口就地解析,两脚本同时安装是 GW_2026 的标准装法,不能据此推断
+-- 用户选用了 GW_2026。故由用户在 编辑→首选项→Protocols→GW_2026 显式勾选「选用 GW_2026」后,
+-- HDC 1.0 帧中 1.0 保留、2.0 定义的信标条目/MMe 才按 HDC 2.0 解析(与上位机仅 GW_2026 会话回退同口径);
+-- 未勾选(含只想按 GW_2022 解析的用户)一律不回退。命令行:tshark -o gw_2026.hdc1_fallback:TRUE。
+-- pcall 兜底:无 prefs 的宿主(测试桩)不因注册首选项失败而加载失败,此时视为关闭。
+pcall(function()
+    gw.prefs.hdc1_fallback = Pref.bool(
+        T("选用 GW_2026:HDC 1.0 帧中 2.0 独有条目/管理消息按 HDC 2.0 解析",
+          "GW_2026 selected: decode HDC 2.0-only items/MMe in HDC 1.0 frames as HDC 2.0"),
+        false,
+        T("仅当按国网 GW_2026 解析时勾选;按 GW_2022 解析请保持关闭(默认)",
+          "Enable only when decoding as GW_2026; keep off (default) for GW_2022"))
+end)
+local function hdc1_fallback_enabled()
+    local ok, v = pcall(function() return gw.prefs.hdc1_fallback end)
+    return ok and v == true
+end
 
 -- =========================================================================
 -- TEI ↔ MAC 映射表 (按 NID 分组)
@@ -545,7 +566,8 @@ f.beacon_disc_tf_en = ProtoField.bool("gw_2026.beacon.disc_tf_en", TA("发现列
 f.beacon_rsv14 = ProtoField.uint8("gw_2026.beacon.rsv14", TA("保留(byte14)", "Reserved (byte14)"), base.HEX)
 f.beacon_stat_seq = ProtoField.uint8("gw_2026.beacon.stat_seq", TA("统计序号", "Statistics Sequence"), base.DEC)
 f.beacon_spread_en = ProtoField.bool("gw_2026.beacon.spread_en", TA("扩频使能", "Spreading Enable"), 8, nil, 0x01)
-f.beacon_multi_rsv = ProtoField.uint8("gw_2026.beacon.multi_rsv", TA("保留", "Reserved"), base.HEX, nil, 0x0E)
+-- 台区多网络参数告知条目 byte0 bit1-3 保留(HDC2.0-4.2 表36;与 C++ RSV0 [3b] 同位)
+f.beacon_multi_rsv = ProtoField.uint8("gw_2026.beacon.multi_rsv", TA("保留0(byte0 bit1-3)", "RSV0 [3b] (byte0 bit1-3)"), base.HEX, nil, 0x0E)
 f.beacon_net_count = ProtoField.uint8("gw_2026.beacon.net_count", TA("台区网络数", "Network Count"), base.DEC, nil, 0xF0)
 f.beacon_net_id = ProtoField.uint16("gw_2026.beacon.net_id", TA("网络标识", "Network ID"), base.HEX)
 f.beacon_net_cco = ProtoField.ether("gw_2026.beacon.net_cco", TA("CCO MAC地址", "CCO MAC Address"))
@@ -3655,6 +3677,69 @@ local function dissect_entry_simple_beacon(tvb, tree, off)
     add_le(tree, f.ent_sb_csma_len, tvb, off+15, 2):append_text(" ms")
 end
 
+-- 单条信标条目内容按 HDC2.0-4.2 表23 条目头解析(pos = 内容起点, item_len = 内容长)。
+-- 提为独立函数:本文件管理区循环与 packet-gw_2022.lua 的版本回退(HDC 1.0 帧的 2.0 独有条目,
+-- 经 _G.HPLC_GW2026_HDC20 钩子)共用同一份解析。
+local function dissect_beacon_entry(tvb, tree, etype, pos, item_len)
+    if etype == 0x00 then
+        dissect_entry_sta_cap(tvb, tree, pos)
+    elseif etype == 0x01 then
+        dissect_entry_route_param(tvb, tree, pos)
+    elseif etype == 0x02 then
+        dissect_entry_band_change(tvb, tree, pos)
+    elseif etype == 0x04 then
+        dissect_entry_rf_ch(tvb, tree, pos)
+    elseif etype == 0x05 then
+        dissect_entry_simple_beacon(tvb, tree, pos)
+    elseif etype == 0x06 and item_len >= 8 then
+        -- 万年历条目(HDC2.0-4.2 表32): 万历时钟(0,32,自 2000-01-01 秒数) + 对应 NTB(4,32)
+        add_le(tree, f.beacon_cal_sec, tvb, pos, 4)
+        add_le(tree, f.beacon_cal_ntb, tvb, pos+4, 4)
+    elseif etype == 0x07 and item_len >= 5 then
+        -- 信标机制切换条目(HDC2.0-4.2 表33): 切换目标机制 ID(0,8) + 切换 NTB 时刻(1,32)
+        tree:add(f.beacon_sw_target, tvb(pos, 1))
+        add_le(tree, f.beacon_sw_ntb, tvb, pos+1, 4)
+    elseif etype == 0x08 then
+        -- HDC2.0-4.2 表36:固定1B,每网络10B,不跨条目边界读取。
+        tree:add(f.beacon_spread_en, tvb(pos, 1))
+        tree:add(f.beacon_multi_rsv, tvb(pos, 1))
+        tree:add(f.beacon_net_count, tvb(pos, 1))
+        local count = read_bits(tvb, pos*8+4, 4)
+        for n = 0, count - 1 do
+            local b = pos + 1 + n * 10
+            if b + 10 > pos + item_len then
+                tree:add_expert_info(PI_MALFORMED, PI_WARN,
+                    T("台区网络条目截断", "Truncated multi-network entry"))
+                break
+            end
+            add_le(tree, f.beacon_net_id, tvb, b, 2)
+            tree:add(f.beacon_net_cco, tvb(b+2, 6))
+            tree:add(f.beacon_net_band, tvb(b+8, 1))
+            tree:add(f.beacon_net_alt_band, tvb(b+9, 1))
+        end
+    elseif etype == 0xC0 then
+        dissect_entry_slot_alloc(tvb, tree, pos)
+    elseif etype == 0xC1 and item_len >= 1 then
+        -- 代理角色条目(HDC2.0-4.2 表34): 代理站点总数(0,8) + 代理 TEI 12b 连续打包序列
+        -- (TEI i 位于位偏移 (pos+1)*8 + 12*i;N 为奇数时末条目高 4bit 保留)
+        tree:add(f.beacon_proxy_cnt, tvb(pos, 1))
+        local cnt = tvb(pos, 1):uint()
+        -- 越界以本条目内容终点 pos+item_len 为界(不读入后续条目/填充;与 C++ decode_item_body
+        -- PROXY_ROLE 按条目内容 it.size() 判界同口径):TEI i 占 bit [bp, bp+12),需字节至 (bp+11)/8
+        local item_end = pos + item_len
+        for i = 0, cnt - 1 do
+            local bp = (pos + 1) * 8 + 12 * i
+            if math.floor((bp + 11) / 8) + 1 > item_end then
+                tree:add_expert_info(PI_MALFORMED, PI_WARN,
+                    T(string.format("代理角色条目截断: 声明 %d 个 TEI,条目内容仅容 %d 个", cnt, i),
+                      string.format("Truncated proxy role item: %d TEIs declared, content holds %d", cnt, i)))
+                break
+            end
+            add_val(tree, f.beacon_proxy_tei, tvb, math.floor(bp / 8), 2, read_bits(tvb, bp, 12))
+        end
+    end
+end
+
 -- 信标管理信息 (表22), 返回下一个 offset (填充区前位置)
 -- 条目长度语义(与 Qt beaconparser 一致):
 --   长度字段值 len_raw = 头(1B) + 长度字段(1B/2B) + 内容
@@ -3681,55 +3766,7 @@ local function dissect_beacon_mgmt_info(tvb, tree, off)
         if item_len <= 0 or pos + item_len > tvb:len() then break end
         tree:add(f.beacon_ent_data, tvb(pos, item_len))
         -- 按条目类型解析内容
-        if etype == 0x00 then
-            dissect_entry_sta_cap(tvb, tree, pos)
-        elseif etype == 0x01 then
-            dissect_entry_route_param(tvb, tree, pos)
-        elseif etype == 0x02 then
-            dissect_entry_band_change(tvb, tree, pos)
-        elseif etype == 0x04 then
-            dissect_entry_rf_ch(tvb, tree, pos)
-        elseif etype == 0x05 then
-            dissect_entry_simple_beacon(tvb, tree, pos)
-        elseif etype == 0x06 and item_len >= 8 then
-            -- 万年历条目(表32): 万历时钟(0,32,自 2000-01-01 秒数) + 对应 NTB(4,32)
-            add_le(tree, f.beacon_cal_sec, tvb, pos, 4)
-            add_le(tree, f.beacon_cal_ntb, tvb, pos+4, 4)
-        elseif etype == 0x07 and item_len >= 5 then
-            -- 信标机制切换条目(表33): 切换目标机制 ID(0,8) + 切换 NTB 时刻(1,32)
-            tree:add(f.beacon_sw_target, tvb(pos, 1))
-            add_le(tree, f.beacon_sw_ntb, tvb, pos+1, 4)
-        elseif etype == 0x08 then
-            -- 表36:固定1B,每网络10B,不跨条目边界读取。
-            tree:add(f.beacon_spread_en, tvb(pos, 1))
-            tree:add(f.beacon_multi_rsv, tvb(pos, 1))
-            tree:add(f.beacon_net_count, tvb(pos, 1))
-            local count = read_bits(tvb, pos*8+4, 4)
-            for n = 0, count - 1 do
-                local b = pos + 1 + n * 10
-                if b + 10 > pos + item_len then
-                    tree:add_expert_info(PI_MALFORMED, PI_WARN,
-                        T("台区网络条目截断", "Truncated multi-network entry"))
-                    break
-                end
-                add_le(tree, f.beacon_net_id, tvb, b, 2)
-                tree:add(f.beacon_net_cco, tvb(b+2, 6))
-                tree:add(f.beacon_net_band, tvb(b+8, 1))
-                tree:add(f.beacon_net_alt_band, tvb(b+9, 1))
-            end
-        elseif etype == 0xC0 then
-            dissect_entry_slot_alloc(tvb, tree, pos)
-        elseif etype == 0xC1 and item_len >= 1 then
-            -- 代理角色条目(表34): 代理站点总数(0,8) + 代理 TEI 12b 连续打包序列
-            -- (TEI i 位于位偏移 (pos+1)*8 + 12*i;N 为奇数时末条目高 4bit 保留)
-            tree:add(f.beacon_proxy_cnt, tvb(pos, 1))
-            local cnt = tvb(pos, 1):uint()
-            for i = 0, cnt - 1 do
-                local bp = (pos + 1) * 8 + 12 * i
-                if math.floor(bp / 8) + 2 > tvb:len() then break end
-                add_val(tree, f.beacon_proxy_tei, tvb, math.floor(bp / 8), 2, read_bits(tvb, bp, 12))
-            end
-        end
+        dissect_beacon_entry(tvb, tree, etype, pos, item_len)
         pos = pos + item_len
     end
     return pos
@@ -4787,6 +4824,41 @@ local function dissect_mgmt_hdr(tvb, tree, off)
     add_le(tree, f.mgmt_resv, tvb, off+2, 2)
     return read_bits(tvb, off * 8, 16)
 end
+
+-- =========================================================================
+-- 版本回退钩子(用户需求 2026-12-21,与上位机 GW_2026_Parser::apply_hdc1_fallback 同口径):
+-- HDC 1.0(版本=0)帧由 packet-gw_2022.lua 入口就地按 1.0 解析;仅当本文件已加载且首选项
+-- gw_2026.hdc1_fallback 已勾选(选用 GW_2026,见文件头 Pref 说明;默认关)时,1.0 保留、HDC 2.0 已定义的
+-- 信标条目(HDC1.0-4.2 表46 / HDC2.0-4.2 表23:0x06/0x07/0x08/0xC1/0xC2)与管理消息(HDC1.0-4.2 表59 /
+-- HDC2.0-4.2 表40:0x0011-0x0015)经此钩子按 2.0 解析,由 gw_2022 侧挂 expert PI_WARN。两版都保留的值
+-- 钩子返回 nil,保持原状。与 HPLC_METER_FRAME 同样经 _G 共享。
+-- API_VERSION 2:新增 enabled()(首选项门控);gw_2022 侧只认 2,旧钩子(无门控)不再生效。
+-- =========================================================================
+local HDC20_ONLY_BEACON = { [0x06] = true, [0x07] = true, [0x08] = true, [0xC1] = true, [0xC2] = true }
+local HDC20_ONLY_MME = { [0x0011] = true, [0x0012] = true, [0x0013] = true, [0x0014] = true, [0x0015] = true }
+_G.HPLC_GW2026_HDC20 = {
+    API_VERSION = 2,
+    -- 是否选用 GW_2026(首选项 gw_2026.hdc1_fallback,默认 false);false 时 gw_2022 不回退
+    enabled = function() return hdc1_fallback_enabled() end,
+    -- 条目头 1.0 保留、2.0 定义时返回 2.0 名称,否则 nil
+    beacon_item_name = function(etype)
+        if HDC20_ONLY_BEACON[etype] then return beacon_entry_type_vals[etype] end
+        return nil
+    end,
+    -- 按 2.0 解析条目内容(pos = 内容起点, item_len = 内容长)
+    dissect_beacon_item = function(tvb, tree, etype, pos, item_len)
+        dissect_beacon_entry(tvb, tree, etype, pos, item_len)
+    end,
+    -- MMe 类型 1.0 保留、2.0 定义时返回 2.0 名称,否则 nil
+    mme_name = function(mmtype)
+        if HDC20_ONLY_MME[mmtype] then return mgmt_type_vals[mmtype] end
+        return nil
+    end,
+    -- 按 2.0 解析 MMe 消息体(off = 消息体起点,MMe 头 4B 之后)
+    dissect_mme = function(tvb, tree, off, mmtype)
+        dissect_mgmt_body(tvb, tree, off, mmtype)
+    end,
+}
 
 -- =========================================================================
 -- 媒介类型 field extractor (必须在 dissector 注册前定义)

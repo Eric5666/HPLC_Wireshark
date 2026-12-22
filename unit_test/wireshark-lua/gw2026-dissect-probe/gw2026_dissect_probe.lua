@@ -112,6 +112,8 @@ end
 -- =========================================================================
 -- 桩外契约违例(真实 Wireshark 会出错/读越界的调用): run_dissector 逐帧计入失败
 local stub_violations = {}
+-- 协议分组(tree:add(proto, range, label))记录:label + 覆盖字节数(R19 回退子树范围断言用)
+local group_log = {}
 local function make_tree(records, own)
     local t = {}
     setmetatable(t, {
@@ -120,6 +122,9 @@ local function make_tree(records, own)
             if k == "add" or k == "add_le" then
                 return function(_, a, b, c)
                     if type(a) == "table" and a.__proto then
+                        if type(b) == "table" and b.__range then
+                            group_log[#group_log + 1] = { label = tostring(c), len = b.__len }
+                        end
                         return make_tree(records)   -- 分组: 返回子 tree (共享 records)
                     elseif type(a) == "table" and a.__fname then
                         local v = c
@@ -212,8 +217,12 @@ local function load_plugin(plugin_name)
     local G = {}
     for k, v in pairs(_G) do G[k] = v end
     G._G = G
+    G.__protos = {}
+    -- Wireshark 首选项桩:Pref.bool(label, default, descr) 返回默认值;gw.prefs.x 读回当前值
+    G.Pref = { bool = function(_, default) return default end }
     G.Proto = function(name, desc)
-        local p = { __proto = true, name = name, desc = desc }
+        local p = { __proto = true, name = name, desc = desc, prefs = {} }
+        G.__protos[name] = p
         return setmetatable(p, {
             __newindex = function(_, k, v)
                 if k == "dissector" then dissector_fn = v end
@@ -246,7 +255,7 @@ local function load_plugin(plugin_name)
     return function(tvb, pinfo, tree, encap)
         G.test_encap = encap or 45
         return dissector_fn(tvb, pinfo, tree)
-    end, nil
+    end, nil, G   -- 第三返回值:插件环境(R19 跨插件共享 _G 钩子用)
 end
 
 -- =========================================================================
@@ -2139,6 +2148,192 @@ do
         check("R18 载波 信噪比=60", vp("sack.chan_qual")[1], 60)
         check("R18 载波 不呈现无线信号强度", #vp("sack.rf_sig"), 0)
     end
+end
+
+print("\n== R19 版本回退: HDC 1.0 帧中 2.0 独有信标条目/MMe(gw_2022 入口 + gw_2026 钩子 + 首选项门控) ==")
+do
+    -- 用户需求 2026-12-21(与 C++ gw2026-version-fallback-probe 同帧同口径):版本=0 帧由
+    -- packet-gw_2022.lua 就地解析;仅当 packet-gw_2026.lua 已加载且首选项 gw_2026.hdc1_fallback
+    -- 勾选(选用 GW_2026,默认关)时,经 _G.HPLC_GW2026_HDC20 钩子把 1.0 保留、2.0 定义的条目/MMe
+    -- 按 2.0 解析并挂 expert 警告。两脚本同装但未勾选(按 GW_2022)不回退。
+    -- 真实 Wireshark 各插件共享 _G;桩内各插件环境独立,按真实语义把钩子拷进 gw_2022 环境。
+    local _, e26, G26 = load_plugin("packet-gw_2026.lua")
+    local dis22, e22, G22 = load_plugin("packet-gw_2022.lua")
+    check("R19 插件加载", (e26 == nil) and (e22 == nil), true)
+    local hook = G26 and rawget(G26, "HPLC_GW2026_HDC20")
+    check("R19 gw_2026 导出钩子 API_VERSION=2(含 enabled 门控)", hook and hook.API_VERSION, 2)
+    local p26 = G26 and G26.__protos and G26.__protos.gw_2026
+    check("R19 首选项 gw_2026.hdc1_fallback 已注册且默认关", p26 and p26.prefs.hdc1_fallback, false)
+    local function warn_n(rec, zh, en)
+        local n = 0
+        for _, r in ipairs(rec) do
+            if r.name == "expert" and (tostring(r.value):find(zh, 1, true) or tostring(r.value):find(en, 1, true)) then
+                n = n + 1
+            end
+        end
+        return n
+    end
+    local W_ITEM = { "此条目为 HDC 2.0 协议定义", "Item Defined in HDC 2.0" }
+    local W_MME = { "此消息为 HDC 2.0 协议定义", "Message Defined in HDC 2.0" }
+
+    -- CRC32(与插件 crc32_le 同算法:poly 0xEDB88320, init/xorout 0xFFFFFFFF),字节表 1-based
+    local function crc32(t, i0, n)
+        local crc = 0xFFFFFFFF
+        for i = i0, i0 + n - 1 do
+            crc = crc ~ t[i]
+            for _ = 1, 8 do
+                if crc & 1 == 1 then crc = (crc >> 1) ~ 0xEDB88320 else crc = crc >> 1 end
+            end
+        end
+        return (~crc) & 0xFFFFFFFF
+    end
+    local function put32(t, i, v) for k = 0, 3 do t[i + k] = (v >> (8 * k)) & 0xFF end end
+
+    -- HDC 1.0 载波标准信标(HDC1.0-4.2 表38):TMI=2 → 136B;固定头 20B,条目数在载荷 byte20;
+    -- BPCS = 帧载荷(PB 前 133B)尾 4B,覆盖其前 129B(bad_bpcs=true 时故意写坏)
+    local function beacon10(entries, bad_bpcs)
+        local f = {}
+        for i = 1, 16 + 136 do f[i] = 0 end
+        f[10] = 0x20                       -- byte9 bit4-7 TMI=2
+        local p = 16 + 20                  -- 0-based 条目数偏移
+        f[p + 1] = #entries
+        p = p + 1
+        for _, e in ipairs(entries) do
+            local lb = (e[1] >= 0xC0) and 2 or 1
+            local lr = 1 + lb + #e[2]
+            f[p + 1] = e[1]
+            f[p + 2] = lr % 256
+            if lb == 2 then f[p + 3] = math.floor(lr / 256) end
+            for i, b in ipairs(e[2]) do f[p + 1 + lb + i] = b end
+            p = p + 1 + lb + #e[2]
+        end
+        local gb = 136 - 3
+        local c = crc32(f, 17, gb - 4)
+        if bad_bpcs then c = c ~ 0x1 end
+        put32(f, 17 + gb - 4, c)
+        return f
+    end
+    local bcn_items = {
+        { 0x06, hex("78563412 f0debc9a") },   -- 万年历(HDC2.0-4.2 表32)
+        { 0xC1, hex("02 236145") },           -- 代理角色(HDC2.0-4.2 表34)
+        { 0x09, hex("aabb") },                -- 两版均保留
+        { 0x03, hex("0a03") },                -- 1.0 无线路由参数(1.0 已定义)
+    }
+    local bcn = beacon10(bcn_items)
+    local bcn_bad = beacon10(bcn_items, true)
+    -- 短 0xC1(声明 3 个 TEI,内容仅容 2 个)后接 0x06:TEI 循环不得越过条目内容读入 0x06 条目头
+    local bcn_short_c1 = beacon10({
+        { 0xC1, hex("03 236145") },
+        { 0x06, hex("78563412 f0debc9a") },
+    })
+    -- HDC 1.0 无线 SOF(HDC1.0-4.2 表30):载荷 PB 大小码 3 → 136B;PB 头 c0 + MSDU 头 16B + MMe 头 4B + 体 + ICV
+    local function sof10(mmtype, body, bad_icv)
+        local f = {}
+        for i = 1, 16 + 136 do f[i] = 0 end
+        f[1] = 0x01; f[5] = 0x05; f[6] = 0x10
+        f[10] = 0x30                       -- byte9 bit4-7 载荷 PB 大小码 3
+        f[17] = 0xC0
+        local m = 17                       -- MSDU 头 0-based 起点
+        local mlen = 4 + #body
+        f[m + 1] = 0x50                    -- 版本 0 / 源 TEI 低 4 位
+        f[m + 8] = 0x00                    -- MSDU 类型 0 = 管理消息
+        f[m + 9] = mlen % 256
+        f[m + 10] = math.floor(mlen / 256) % 8
+        f[m + 17] = mmtype % 256
+        f[m + 18] = math.floor(mmtype / 256)
+        for i, b in ipairs(body) do f[m + 20 + i] = b end
+        -- ICV:覆盖 MSDU 数据区(MMe 头 + 体,mlen 字节),存其后 4B(HDC1.0-4.2 MAC 帧 ICV)
+        local c = crc32(f, m + 17, mlen)
+        if bad_icv then c = c ~ 0x1 end
+        put32(f, m + 17 + mlen, c)
+        return f
+    end
+    local b14 = hex("070000 0000000000 01 0900")
+    local s14 = sof10(0x0014, b14)
+    local s14_bad = sof10(0x0014, b14, true)
+    local s30 = sof10(0x0030, hex("0102"))
+
+    -- 仅 GW_2022(未加载 gw_2026,无钩子):不回退
+    if dis22 then
+        local rec = run_dissector(dis22, bcn, 45)
+        check("R19 仅 GW_2022: 信标无回退警告", warn_n(rec, W_ITEM[1], W_ITEM[2]), 0)
+        check("R19 仅 GW_2022: 不出 2.0 万年历字段", #field_vals(rec, "gw_2026.beacon.cal_sec"), 0)
+        local rm = run_dissector(dis22, s14, 46)
+        check("R19 仅 GW_2022: 0x0014 无回退警告", warn_n(rm, W_MME[1], W_MME[2]), 0)
+    end
+    -- 两脚本同装、首选项未勾选(默认,按 GW_2022 解析):不回退(复核意见 1)
+    if dis22 and hook then
+        rawset(G22, "HPLC_GW2026_HDC20", hook)
+        local rec = run_dissector(dis22, bcn, 45)
+        check("R19 同装未选用 GW_2026: 信标无回退警告", warn_n(rec, W_ITEM[1], W_ITEM[2]), 0)
+        check("R19 同装未选用 GW_2026: 不出 2.0 万年历字段", #field_vals(rec, "gw_2026.beacon.cal_sec"), 0)
+        local rm = run_dissector(dis22, s14, 46)
+        check("R19 同装未选用 GW_2026: 0x0014 无回退警告", warn_n(rm, W_MME[1], W_MME[2]), 0)
+        rawset(G22, "HPLC_GW2026_HDC20", nil)
+    end
+    -- 选用 GW_2026(钩子可见 + 首选项勾选)
+    if dis22 and hook and p26 then
+        rawset(G22, "HPLC_GW2026_HDC20", hook)
+        p26.prefs.hdc1_fallback = true
+        local rec = run_dissector(dis22, bcn, 45)
+        check("R19 信标: 0x06/0xC1 各一条回退警告(共 2)", warn_n(rec, W_ITEM[1], W_ITEM[2]), 2)
+        check("R19 信标: 0x06 万年历秒数=305419896", field_vals(rec, "gw_2026.beacon.cal_sec")[1], 305419896)
+        local tei = field_vals(rec, "gw_2026.beacon.proxy_tei")
+        check("R19 信标: 0xC1 代理 TEI[1]=291", tei[1], 291)
+        check("R19 信标: 0xC1 代理 TEI[2]=1110", tei[2], 1110)
+        check("R19 信标: 0x03(1.0 已定义)仍按 1.0 解析 无线发现列表周期=10", field_vals(rec, "gw_2022.beacon.rfp.dl_period")[1], 10)
+        -- 复核意见 4:BPCS FAIL 不回退
+        local rb = run_dissector(dis22, bcn_bad, 45)
+        check("R19 信标 BPCS FAIL: 无回退警告", warn_n(rb, W_ITEM[1], W_ITEM[2]), 0)
+        check("R19 信标 BPCS FAIL: 不出 2.0 万年历字段", #field_vals(rb, "gw_2026.beacon.cal_sec"), 0)
+        -- 复核意见 9:短 0xC1 后接 0x06,TEI 不越条目边界
+        local rs = run_dissector(dis22, bcn_short_c1, 45)
+        local ts = field_vals(rs, "gw_2026.beacon.proxy_tei")
+        check("R19 短 0xC1(声明 3/容 2): 只出 2 个 TEI", #ts, 2)
+        check("R19 短 0xC1: 截断 expert 一条", warn_n(rs, "代理角色条目截断", "Truncated proxy role item"), 1)
+        check("R19 短 0xC1: 后续 0x06 万年历仍正确=305419896", field_vals(rs, "gw_2026.beacon.cal_sec")[1], 305419896)
+        for i = #group_log, 1, -1 do group_log[i] = nil end
+        local rm = run_dissector(dis22, s14, 46)
+        check("R19 MMe 0x0014: 一条回退警告", warn_n(rm, W_MME[1], W_MME[2]), 1)
+        check("R19 MMe 0x0014: 组代理 TEI=7", field_vals(rm, "gw_2026.mme.gc.proxy_tei")[1], 7)
+        check("R19 MMe 0x0014: 组员 TEI=9", field_vals(rm, "gw_2026.mme.gc.tei")[1], 9)
+        -- 复核意见 3:回退子树只覆盖 MMe 消息体(11B),不含 ICV/填充
+        local glen
+        for _, g in ipairs(group_log) do
+            if g.label:find(W_MME[1], 1, true) or g.label:find(W_MME[2], 1, true) then glen = g.len end
+        end
+        check("R19 MMe 0x0014: 回退子树范围 = 消息体 11B(不含 ICV/填充)", glen, #b14)
+        local rmb = run_dissector(dis22, s14_bad, 46)
+        check("R19 MMe 0x0014 ICV FAIL: 无回退警告", warn_n(rmb, W_MME[1], W_MME[2]), 0)
+        local r30 = run_dissector(dis22, s30, 46)
+        check("R19 MMe 0x0030(两版均保留): 无回退警告", warn_n(r30, W_MME[1], W_MME[2]), 0)
+        p26.prefs.hdc1_fallback = false
+        rawset(G22, "HPLC_GW2026_HDC20", nil)
+    end
+end
+
+print("\n== R20 代理角色条目(0xC1)TEI 循环以条目内容为界(复核意见 9,HDC2.0-4.2 表34) ==")
+do
+    -- gw_2026 原生 HDC 2.0 信标:0xC1 声明 3 个 TEI,内容仅 3B(容 2 个),其后紧接 0x06 万年历;
+    -- 旧代码只按整帧长判界,第 3 个 TEI 读入 0x06 条目头字节
+    local rec = run_dissector(dissector_fn, build_beacon({
+        { etype = 0xC1, data = hex("03 236145") },
+        { etype = 0x06, data = hex("78563412 f0debc9a") },
+    }))
+    local tei = field_vals(rec, "gw_2026.beacon.proxy_tei")
+    check("R20 短 0xC1: 只出 2 个 TEI", #tei, 2)
+    check("R20 短 0xC1: TEI[1]=291", tei[1], 291)
+    check("R20 短 0xC1: TEI[2]=1110", tei[2], 1110)
+    local nexp = 0
+    for _, r in ipairs(rec) do
+        if r.name == "expert" and (tostring(r.value):find("代理角色条目截断", 1, true)
+            or tostring(r.value):find("Truncated proxy role item", 1, true)) then nexp = nexp + 1 end
+    end
+    check("R20 短 0xC1: 截断 expert 一条", nexp, 1)
+    check("R20 短 0xC1: 后续 0x06 万年历=305419896", field_vals(rec, "gw_2026.beacon.cal_sec")[1], 305419896)
+    -- 完整 0xC1(2 个 TEI,内容 4B)不报截断
+    local rok = run_dissector(dissector_fn, build_beacon({ { etype = 0xC1, data = hex("02 236145") } }))
+    check("R20 完整 0xC1: 2 个 TEI,无截断", #field_vals(rok, "gw_2026.beacon.proxy_tei"), 2)
 end
 
 -- 可选输出完整测试集到DLT_USER4 PCAP,便于真实tshark复核而非仅依赖桩。
