@@ -24,6 +24,12 @@
 ///            两个解析器都是内置,feed 挂点对两者一视同仁。
 ///          对照夹具必须收到 0 条。旧代码跑本探针:无 feed 挂点,订阅者
 ///          收到 0 条,条数断言 FAIL。
+///          - Ext 场景(用户 2026-12-22 定版):第三夹具 ext-parser
+///            (has_parser + subscribe_msdu_info)作生效外置解析器,回
+///            带学习对/拓扑事件/sof_kind 的 ParseResult;断言订阅者
+///            照常收到广播且字段与外置结果一致、meta.protocol 带插件
+///            位、解析器自己订阅也收到自己帧的广播、present=false 的
+///            外置结果不发。恢复代理跳过(旧行为)时本场景 FAIL。
 ///          预期输出 `RESULT: ALL PASS (0 failures)`,exit 0。
 ///          必须以 ASan+UBSan 构建运行(build.sh 已加)。
 ///          用法: msdu_feed_probe <nw_full.bin> <nw_empty.bin>
@@ -49,6 +55,7 @@
 #include "plugin_ipc.h"
 #include "../fake_host_proto.h"
 #include "plugin_manager.h"
+#include "plugin_parser_proxy.h"
 #include "protocolfactory.h"
 #include "serialreader.h"
 
@@ -224,6 +231,7 @@ QJsonObject feed_json(const MsduInfo& m, const plugin_ipc::MsduFeedMeta& meta) {
     mo[QStringLiteral("is_rf")] = meta.is_rf;
     mo[QStringLiteral("protocol")] = static_cast<qint64>(meta.protocol);
     mo[QStringLiteral("accepted")] = meta.accepted;
+    mo[QStringLiteral("sof_kind")] = static_cast<qint64>(meta.sof_kind);
     o[QStringLiteral("meta")] = mo;
     QJsonObject ms;
     ms[QStringLiteral("present")] = m.present;
@@ -270,6 +278,7 @@ plugin_ipc::MsduFeedMeta meta_from_result(const ParseResult& r) {
     meta.is_rf = r.meta.is_rf;
     meta.protocol = entry_protocol_id(r.protocol);
     meta.accepted = r.accept;
+    meta.sof_kind = quint32(r.mpdu.sof_kind);
     return meta;
 }
 
@@ -320,6 +329,58 @@ int fake_host_main(int argc, char** argv) {
                 const QByteArray line =
                     QJsonDocument(feed_json(msdu, meta)).toJson(QJsonDocument::Compact) + "\n";
                 if (!append_file(feed_path, line)) { app.exit(3); return; }
+            } else if (mt == plugin_ipc::MsgType::ParseRequest) {
+                // Ext 夹具:回带富字段 MsduInfo 的 ParseResult;请求帧
+                // 首字节 0xEE 时 present=false(断言不发 feed)。
+                fake_host::pb::ParseRequest req;
+                quint64 seq = 0;
+                bool absent = false;
+                if (plugin_ipc::parse_message(payload, &req)) {
+                    seq = req.seq();
+                    absent = !req.frame().data().empty() &&
+                             quint8(req.frame().data()[0]) == 0xEE;
+                }
+                fake_host::pb::ParseResponse resp;
+                resp.set_seq(seq);
+                resp.set_ok(true);
+                auto* r = resp.mutable_result();
+                r->set_protocol(quint32(ProtocolVariant::NW_2026));
+                r->set_accept(true);
+                r->mutable_meta()->set_epoch_ms(1780000002000LL);
+                r->mutable_meta()->set_timestamp(424242);
+                r->mutable_meta()->set_channel(7);
+                r->mutable_meta()->set_is_rf(true);
+                r->mutable_mpdu()->set_net_id(0x123456);
+                r->mutable_mpdu()->set_sof_kind(6);  // NwUlOfdmaDataNeedsTrigger
+                r->set_arrival_us(2002000);
+                r->set_msdu_body("ext-body-not-in-feed");
+                auto* msdu = r->mutable_msdu();
+                msdu->set_present(!absent);
+                msdu->set_summary("ext-feed");
+                msdu->set_msdu_src_tei(0x111);
+                msdu->set_msdu_dst_tei(0x222);
+                msdu->set_cascade(true);
+                msdu->set_cascade_break_len(33);
+                auto* pair = msdu->add_tei_mac_pairs();
+                pair->set_tei(0x0ABC);
+                pair->set_mac(0x010203040506ull);
+                auto* orig = msdu->add_orig_srcs();
+                orig->set_tei(0x0DEF);
+                orig->set_mac(0x0A0B0C0D0E0Full);
+                auto* topo = msdu->mutable_topo_event();
+                topo->set_kind(fake_host::pb::TOPO_EVENT_KIND_ASSOC_IND);
+                topo->set_nid(0x123456);
+                topo->set_desc("ext-topo");
+                auto* node = topo->add_nodes();
+                node->set_tei(0x0ABC);
+                node->set_mac(0x010203040506ull);
+                auto* extra = msdu->add_topo_extra_events();
+                extra->set_kind(fake_host::pb::TOPO_EVENT_KIND_OTHER);
+                extra->set_desc("ext-extra");
+                auto* root = msdu->add_tree();  // feed 必须剥掉
+                root->set_name("ext-root");
+                send(plugin_ipc::MsgType::ParseResponse,
+                     plugin_ipc::serialize_message(resp));
             } else if (mt == plugin_ipc::MsgType::Shutdown) {
                 app.quit();
             }
@@ -448,13 +509,17 @@ int main(int argc, char** argv) {
           R"({"api_version":1,"name":"feed-subscriber","protocol_id":"FEED_SUB","display_name":"Feed 订阅者","display_name_en":"Feed Subscriber","entry":"parser.lua","runtime":"lua","version":"1.0.0","subscribe_msdu_info":true})"));
     check("nonsubscriber fixture written", make_fixture(ctrl_dir,
           R"({"api_version":1,"name":"feed-nonsubscriber","protocol_id":"FEED_CTRL","display_name":"Feed 对照","display_name_en":"Feed Control","entry":"parser.lua","runtime":"lua","version":"1.0.0"})"));
+    const QString ext_dir = plugins + QStringLiteral("/ext-parser");
+    check("ext parser fixture written", make_fixture(ext_dir,
+          R"({"api_version":1,"name":"ext-parser","protocol_id":"EXT_FEED","display_name":"Ext 解析器","display_name_en":"Ext Parser","entry":"parser.lua","runtime":"lua","version":"1.0.0","has_parser":true,"subscribe_msdu_info":true})"));
 
     auto& pm = PluginManager::instance();
     pm.load_all(plugins);
     // 两插件都握手完成(HelloAck 先到才落盘:等 helloack.txt 出现再断言)
-    check("both plugins handshook",
+    check("all plugins handshook",
           spin_until([&] { return QFile::exists(sub_dir + QStringLiteral("/helloack.txt")) &&
-                                  QFile::exists(ctrl_dir + QStringLiteral("/helloack.txt")); }, 20000));
+                                  QFile::exists(ctrl_dir + QStringLiteral("/helloack.txt")) &&
+                                  QFile::exists(ext_dir + QStringLiteral("/helloack.txt")); }, 20000));
     check("subscriber capabilities = subscribe bit only",
           pm.plugin_capabilities(QStringLiteral("FEED_SUB")) == plugin_ipc::kCapabilitySubscribeMsduInfo);
     check("nonsubscriber capabilities = 0",
@@ -493,6 +558,74 @@ int main(int argc, char** argv) {
     }
     check("nonsubscriber received nothing",
           !QFile::exists(ctrl_feed) || read_feed_jsonl(ctrl_feed).isEmpty());
+
+    // ---- Ext 场景:生效外置解析器的 ParseResult.MsduInfo 照常广播 ----
+    auto ext_parser = make_plugin_parser(QStringLiteral("EXT_FEED"));
+    check("ext parser proxy created", ext_parser != nullptr);
+    if (ext_parser) {
+        DispatcherWorker ext_worker(std::move(ext_parser));
+        BplcFrame ext_frame;
+        ext_frame.data = QByteArray::fromHex("3c000102");
+        ext_frame.meta.local_rx_ms = 1780000002000LL;
+        ext_frame.arrival_us = 2002000;
+        ext_worker.on_frame(ext_frame, 0);
+        check("subscriber received ext feed (4th)",
+              spin_until([&] { return read_feed_jsonl(sub_feed).size() == 4; }, 20000));
+        const QVector<QJsonObject> got_ext = read_feed_jsonl(sub_feed);
+        if (got_ext.size() == 4) {
+            const QJsonObject meta = got_ext[3].value(QStringLiteral("meta")).toObject();
+            const QJsonObject msdu = got_ext[3].value(QStringLiteral("msdu")).toObject();
+            check("ext feed meta.protocol carries plugin bit",
+                  meta.value(QStringLiteral("protocol")).toInt() ==
+                      (kProtocolNw2026 | kProtocolPluginBit));
+            check("ext feed meta.sof_kind roundtrips",
+                  meta.value(QStringLiteral("sof_kind")).toInt() == 6);
+            check("ext feed meta net_id/epoch/arrival/channel/is_rf",
+                  meta.value(QStringLiteral("net_id")).toInt() == 0x123456 &&
+                  meta.value(QStringLiteral("epoch_ms")).toVariant().toLongLong() == 1780000002000LL &&
+                  meta.value(QStringLiteral("arrival_us")).toVariant().toLongLong() == 2002000 &&
+                  meta.value(QStringLiteral("channel")).toInt() == 7 &&
+                  meta.value(QStringLiteral("is_rf")).toBool());
+            check("ext feed msdu summary/tei/cascade",
+                  msdu.value(QStringLiteral("summary")).toString() == QStringLiteral("ext-feed") &&
+                  msdu.value(QStringLiteral("msdu_src_tei")).toInt() == 0x111 &&
+                  msdu.value(QStringLiteral("msdu_dst_tei")).toInt() == 0x222 &&
+                  msdu.value(QStringLiteral("cascade")).toBool() &&
+                  msdu.value(QStringLiteral("cascade_break_len")).toInt() == 33);
+            const QJsonArray pairs = msdu.value(QStringLiteral("tei_mac_pairs")).toArray();
+            check("ext feed learning pair roundtrips",
+                  pairs.size() == 1 &&
+                  pairs[0].toObject().value(QStringLiteral("tei")).toInt() == 0x0ABC &&
+                  pairs[0].toObject().value(QStringLiteral("mac")).toVariant().toLongLong() ==
+                      0x010203040506LL);
+            const QJsonArray orig = msdu.value(QStringLiteral("orig_srcs")).toArray();
+            check("ext feed orig_srcs roundtrips",
+                  orig.size() == 1 &&
+                  orig[0].toObject().value(QStringLiteral("tei")).toInt() == 0x0DEF);
+            const QJsonObject topo = msdu.value(QStringLiteral("topo_event")).toObject();
+            check("ext feed topo event roundtrips",
+                  topo.value(QStringLiteral("kind")).toInt() ==
+                      static_cast<int>(TopoEventKind::AssocInd) &&
+                  topo.value(QStringLiteral("desc")).toString() == QStringLiteral("ext-topo") &&
+                  topo.value(QStringLiteral("nodes")).toArray().size() == 1);
+            check("ext feed topo_extra_events roundtrips",
+                  msdu.value(QStringLiteral("topo_extra_events")).toArray().size() == 1);
+        }
+        // 解析器自己订阅:收到自己帧的广播(不特判来源);内置场景的
+        // 3 条它同样收到,故 ext 自身 feed.jsonl 应为 4 条。
+        const QString ext_feed = ext_dir + QStringLiteral("/feed.jsonl");
+        check("ext parser received own broadcast too",
+              spin_until([&] { return read_feed_jsonl(ext_feed).size() == 4; }, 20000));
+        // present=false 的外置结果不发
+        BplcFrame absent_frame = ext_frame;
+        absent_frame.data = QByteArray::fromHex("ee000102");
+        ext_worker.on_frame(absent_frame, 0);
+        spin_for(1000);
+        check("ext present=false not fed",
+              read_feed_jsonl(sub_feed).size() == 4);
+        check("nonsubscriber still received nothing",
+              !QFile::exists(ctrl_feed) || read_feed_jsonl(ctrl_feed).isEmpty());
+    }
 
     pm.stop_all();
     QTimer::singleShot(0, &app, &QCoreApplication::quit);
