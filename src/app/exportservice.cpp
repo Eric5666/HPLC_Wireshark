@@ -250,12 +250,13 @@ static QStringList csv_row(const PacketEntry& e, const TeiMacMap& macs) {
                             .arg(e.mpdu.pb_num)
                         + (crc_str.isEmpty() ? QString() : QStringLiteral(" ") + crc_str);
                 } else {
-                    // 无线帧无 TMI(南网无线表131 只有 MCS/PBLen),与 packetlistmodel SOF 摘要同口径
-                    s = QStringLiteral("NetID=0x%1 src=%2 dst=%3 %4=%5 PBNum=%6%7")
+                    // 无线帧无 TMI(南网无线表131 只有 MCS/PBLen),与 packetlistmodel SOF 摘要同口径:
+                    // 载波 TMI + PBNum + PBSize;无线 MCS + Option + PBNum + PBSize
+                    s = QStringLiteral("NetID=0x%1 src=%2 dst=%3 %4 PBNum=%5%6%7")
                             .arg(nid).arg(e.mpdu.src_tei).arg(e.mpdu.dst_tei)
-                            .arg(e.meta.is_rf ? QStringLiteral("MCS") : QStringLiteral("TMI"))
-                            .arg(e.meta.is_rf ? e.mpdu.mcs : e.mpdu.tmi)
+                            .arg(pbcrc::phy_rate_text(e))
                             .arg(e.mpdu.pb_num)
+                            .arg(pbcrc::pb_size_text(e.mpdu))
                             .arg(e.msdu_body.isEmpty() ? QString()
                                                        : QStringLiteral(" MSDU[%1B]").arg(e.msdu_body.size()));
                 }

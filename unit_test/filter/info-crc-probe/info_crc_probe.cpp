@@ -100,6 +100,23 @@ int main(int argc, char** argv) {
         gw_tda.mpdu.sof_data_type = quint8(GW_2026_SofDataType::TDA);
         model.append_packets(QVector<PacketEntry>{gw_ofdma, gw_tda});
     }
+    {
+        // 14-18:物理层速率/块大小段(载波 TMI + PBNum + PBSize;无线 MCS + Option + PBNum + PBSize;
+        // 信标无线 MCS + Option + PBSize 不显示 PBNum;pb_size=0 省略 PBSize)
+        PacketEntry plc = sof_entry(1, {true}, true, 1, 0x00);
+        plc.mpdu.pb_size = 136;                                   // 14: 载波 SOF
+        PacketEntry rf = sof_entry(1, {true}, true, 1, 0x00);
+        rf.meta.is_rf = true; rf.meta.option = 2;
+        rf.mpdu.mcs = 3; rf.mpdu.pb_size = 72;                    // 15: 无线 SOF
+        PacketEntry rf0 = rf; rf0.mpdu.pb_size = 0;               // 16: 无线 SOF 查表无效
+        PacketEntry bcn = sof_entry(1, {}, false, 1, 0x00);
+        bcn.mpdu.frame_type = quint8(MpduFrameType::Beacon);
+        bcn.meta.is_rf = true; bcn.meta.option = 3;
+        bcn.mpdu.mcs = 1; bcn.mpdu.pb_size = 40;                  // 17: 无线信标
+        PacketEntry bcp = bcn; bcp.meta.is_rf = false;
+        bcp.mpdu.tmi = 4; bcp.mpdu.pb_size = 520;                 // 18: 载波信标
+        model.append_packets(QVector<PacketEntry>{plc, rf, rf0, bcn, bcp});
+    }
     model.set_display_filter(QString());
     const auto info = [&](int row) {
         return model.data(model.index(row, PacketListModel::COL_INFO), Qt::DisplayRole).toString();
@@ -139,6 +156,22 @@ int main(int argc, char** argv) {
     check(info(13).contains(QStringLiteral("TDA下行")) &&
               !info(13).contains(QStringLiteral("trigger")),
           "GW TDA downlink by sof_kind, not NW byte4 type");
+
+    check(info(14).contains(QStringLiteral("TMI=9 PBNum=1 PBSize=136B"))
+              && !info(14).contains(QStringLiteral("Option")),
+          "carrier SOF info: TMI + PBNum + PBSize, no Option");
+    check(info(15).contains(QStringLiteral("MCS=3 Option=2 PBNum=1 PBSize=72B"))
+              && !info(15).contains(QStringLiteral("TMI")),
+          "RF SOF info: MCS + Option + PBNum + PBSize, no TMI");
+    check(info(16).contains(QStringLiteral("MCS=3 Option=2 PBNum=1"))
+              && !info(16).contains(QStringLiteral("PBSize")),
+          "RF SOF pb_size=0 omits PBSize");
+    check(info(17).endsWith(QStringLiteral("MCS=1 Option=3 PBSize=40B"))
+              && !info(17).contains(QStringLiteral("PBNum")),
+          "RF beacon info: MCS + Option + PBSize, no PBNum");
+    check(info(18).endsWith(QStringLiteral("TMI=4 PBNum=1 PBSize=520B"))
+              && !info(18).contains(QStringLiteral("Option")),
+          "carrier beacon info unchanged: TMI + PBNum=1 + PBSize");
 
     std::printf("RESULT: %s (%d failures)\n", g_fails == 0 ? "ALL PASS" : "FAIL", g_fails);
     return g_fails == 0 ? 0 : 1;

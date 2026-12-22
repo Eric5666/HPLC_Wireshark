@@ -405,17 +405,15 @@ QVariant PacketListModel::data(const QModelIndex& idx, int role) const {
                 QString nid = QString::number(e.mpdu.net_id, 16).toUpper().rightJustified(6, QChar('0'));
                 if (e.mpdu.frame_type == quint8(MpduFrameType::Beacon)) {
                     // 信标帧 Info:载波(HPLC)显示 TMI + PBNum(单块恒 1,信标 FCH 无 PBNum 字段)
-                    // + PBSize;无线(HRF)显示 MCS + PBSize(无线不显示 PBNum)。
+                    // + PBSize;无线(HRF)显示 MCS + Option + PBSize(无线不显示 PBNum)。
                     // pb_size<=0(查表无效)时省略 PBSize 段,不占位瞎显。
                     // ts 保留:信标时间戳是网络基准时间,有业务意义。
-                    QString info = QStringLiteral("NetID=0x%1 src=%2 ts=%3")
-                                   .arg(nid).arg(e.mpdu.src_tei).arg(e.meta.timestamp);
-                    if (e.meta.is_rf)
-                        info += QStringLiteral(" MCS=%1").arg(e.mpdu.mcs);
-                    else
-                        info += QStringLiteral(" TMI=%1 PBNum=1").arg(e.mpdu.tmi);
-                    if (e.mpdu.pb_size > 0)
-                        info += QStringLiteral(" PBSize=%1B").arg(e.mpdu.pb_size);
+                    QString info = QStringLiteral("NetID=0x%1 src=%2 ts=%3 ")
+                                   .arg(nid).arg(e.mpdu.src_tei).arg(e.meta.timestamp)
+                                   + phy_rate_text(e);
+                    if (!e.meta.is_rf)
+                        info += QStringLiteral(" PBNum=1");
+                    info += pb_size_text(e.mpdu);
                     return info;
                 }
                 if (e.mpdu.frame_type == quint8(MpduFrameType::Sof)) {
@@ -464,11 +462,12 @@ QVariant PacketListModel::data(const QModelIndex& idx, int role) const {
                         const QString crc_str = single_station_crc_text(e.mpdu, pb_seq_mask(e));
                         QString msdu = e.msdu_body.isEmpty() ? QString() :
                                        QStringLiteral(" MSDU[%1B]").arg(e.msdu_body.size());
-                        return QStringLiteral("NetID=0x%1 src=%2 dst=%3 %4=%5 PBNum=%6")
+                        // 载波:TMI + PBNum + PBSize;无线:MCS + Option + PBNum + PBSize
+                        return QStringLiteral("NetID=0x%1 src=%2 dst=%3 %4 PBNum=%5")
                                .arg(nid).arg(e.mpdu.src_tei).arg(e.mpdu.dst_tei)
-                               .arg(e.meta.is_rf ? QStringLiteral("MCS") : QStringLiteral("TMI"))
-                               .arg(e.meta.is_rf ? e.mpdu.mcs : e.mpdu.tmi)
+                               .arg(phy_rate_text(e))
                                .arg(e.mpdu.pb_num)
+                               + pb_size_text(e.mpdu)
                                + (crc_str.isEmpty() ? QString() : QStringLiteral(" ") + crc_str)
                                + msdu;
                     }

@@ -302,8 +302,8 @@ int main(int argc, char** argv) {
         std::printf("[H] msdu_type=%s\n", qPrintable(msdu));
 
         CHECK(info == QStringLiteral(
-                  "NetID=0x00000F src=6 dst=10 MCS=2 PBNum=1 CRC FAIL(1/1) MSDU[128B]"),
-              "H2 Info 列与用户 v2.0.1 实拍逐字一致");
+                  "NetID=0x00000F src=6 dst=10 MCS=2 Option=2 PBNum=1 PBSize=136B CRC FAIL(1/1) MSDU[128B]"),
+              "H2 Info 列逐字一致(无线:MCS + Option + PBNum + PBSize)");
         CHECK(r.msdu_body.size() == 128, "H3 msdu_body = 128B(Info 里 MSDU[128B] 的唯一来源)");
         // 方向位实测 = 1(表8 D15=1 上行)⇒ ↑;派单期望的 ↓ 与本帧方向位不符,已在报告中列出证据
         CHECK(msdu == QStringLiteral("应用层报文 (BID=0x03 站点间通信 ↑)"),
@@ -367,7 +367,7 @@ int main(int argc, char** argv) {
             const QString info = c_info >= 0 ? model.data(model.index(0, c_info)).toString() : QString();
             std::printf("[W5] info=%s\n", qPrintable(info));
             CHECK(info == QStringLiteral(
-                      "NetID=0x00000F src=6 dst=10 MCS=2 PBNum=1 CRC FAIL(1/1) MSDU[128B]"),
+                      "NetID=0x00000F src=6 dst=10 MCS=2 Option=2 PBNum=1 PBSize=136B CRC FAIL(1/1) MSDU[128B]"),
                   "W5e Info 列逐字一致");
             CHECK(frame_crc_red(e), "W5f 行红(PB 块 CRC 失败)");
             CHECK(n == 8 && r.accept, "W6 非法转义帧不再 DROP(进入解析且 accept=1)");
