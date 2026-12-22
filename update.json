@@ -2,14 +2,14 @@
   "updates": {
     "linux": {
       "changelog": "信标条目与管理消息回退警告注释去重：父分组保留警告，条目头与消息类型子节点不再重复<br/>异常清单口径不变",
-      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.4.2/BPLC_STA_Monitor_v2.4.2_linux_x86_64.tar.gz",
-      "latest-version": "2.4.2",
+      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.4.3/BPLC_STA_Monitor_v2.4.3_linux_x86_64.tar.gz",
+      "latest-version": "2.4.3",
       "mandatory-update": false
     },
     "windows": {
       "changelog": "信标条目与管理消息回退警告注释去重：父分组保留警告，条目头与消息类型子节点不再重复<br/>异常清单口径不变",
-      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.4.2/BPLC_STA_Monitor_Setup_v2.4.2.exe",
-      "latest-version": "2.4.2",
+      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.4.3/BPLC_STA_Monitor_Setup_v2.4.3.exe",
+      "latest-version": "2.4.3",
       "mandatory-update": false
     }
   }
