@@ -15,7 +15,10 @@ SOURCES += main.cpp \
            $$R/protocol/nw_protocol/nw_2021/nw_2021_beacon_parser.cpp \
            $$R/protocol/nw_protocol/nw_2021/nw_2021_msdu_parser.cpp \
            $$R/protocol/protocol_tree_builder.cpp \
-           $$R/common/i18n.cpp
+           $$R/common/i18n.cpp \
+           $$PWD/../../../tools/mcp-server/builtin_parser_stub.cpp
+# builtin_parser_stub:本探针无协议注册表,不链接 protocolfactory;
+# NW_2026 委托经 make_builtin_parser_by_id 取不到时回退直接构造内置 NW_2021
 QSLOG = $$PWD/../../../3rdparty/qslog
 SOURCES += $$QSLOG/QsLog.cpp $$QSLOG/QsLogDest.cpp $$QSLOG/QsLogDestFile.cpp $$QSLOG/QsLogDestConsole.cpp $$QSLOG/QsLogDestFunctor.cpp
 HEADERS += $$QSLOG/QsLog.h $$QSLOG/QsLogDest.h $$QSLOG/QsLogDestFunctor.h $$QSLOG/QsLogDestConsole.h $$QSLOG/QsLogDestFile.h
