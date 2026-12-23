@@ -53,16 +53,16 @@
 ///     跨帧状态;未定义时静默忽略
 ///   on_msdu_info(msdu)  // A-1 feed:内置解析出完整 MSDU 时通知(仅订阅者,
 ///     清单 subscribe_msdu_info=true);未定义时静默忽略;须快速返回(通知,无回复)
-///     msdu = { present, simpleHead, msduSeq, srcTei, dstTei, sendType,
-///       srcMac/dstMac/staMac: "aa:bb:cc:dd:ee:ff"|null, vlanTag, msduType,
-///       restartCount, broadcastDirection, routeHopsLeft, businessId,
-///       appPacketType, mmeType, transDirectionFlag, totalLen, cascade,
-///       cascadeBreakLen, summary, teiMacPairs: [{tei, mac}], origSrcs,
-///       origDsts, topoEvent: evt|null, topoExtraEvents: [evt],
-///       meta: { epochMs, ntbTimestamp, arrivalUs, netId, channel, isRf,
-///         protocol, accepted } };evt 为完整拓扑事件(见 build_feed_topo_
-///       event_object),rssi/neighborRates/neighborSnrs/nodeLinkTypes 为
-///       [{tei, value}](值分别为 dBm/接收率%/SNR dB/0=载波1=无线)
+///     msdu 形状走脚本 proto 桥(script_proto::feed_to_js):proto
+///       MsduInfo 全字段 camelCase(msduSrcTei、msduSrcMac 数字等),
+///       meta 为 FrameMeta 全字段;旧 feed 字段名保留为别名
+///       (srcTei/dstTei/sendType、srcMac/dstMac/staMac 与
+///       topoEvent.ccoMac/senderMac、学习对 mac 为
+///       "aa:bb:cc:dd:ee:ff"|null,topoEvent.kind 可读字符串、
+///       kind=OTHER 时 topoEvent=null,routes/upRoutes 元素另带
+///       child/parent、sta/nextHop,leaves 字符串数组),旧脚本零
+///       改动;同名冲突处旧表示胜出。无字段树、无原始 MSDU 体
+///       (tree/msduBody 恒空数组)。差异表见 HOST_API.md §3。
 /// 图形 API(Phase3, manifest graphics=true 时):
 ///   function render(p, w, h)  // p: ScriptPainter
 ///   function on_event(type, x, y, button, modifiers, delta) -> bool(needs_redraw)

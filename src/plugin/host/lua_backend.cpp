@@ -298,245 +298,6 @@ void push_topo_event_table(lua_State* L, const TopoEvent& e) {
     lua_setfield(L, -2, "frameIndex");
 }
 
-// ---- A-1 feed 转换:与 parse() 的 topoEvent 转换分开 ----
-// (理由同 js_backend.cpp:feed 须带完整 TopoEvent,parse() 只转展示子集)
-template <typename T>
-void push_tei_value_pairs_lua(lua_State* L, const QVector<QPair<quint16, T>>& pairs) {
-    lua_newtable(L);
-    for (int i = 0; i < pairs.size(); ++i) {
-        lua_newtable(L);
-        lua_pushinteger(L, pairs[i].first);
-        lua_setfield(L, -2, "tei");
-        lua_pushinteger(L, int(pairs[i].second));
-        lua_setfield(L, -2, "value");
-        lua_seti(L, -2, i + 1);
-    }
-}
-
-void push_tei_mac_pairs_lua(lua_State* L, const QVector<TeiMacPair>& pairs) {
-    lua_newtable(L);
-    for (int i = 0; i < pairs.size(); ++i) {
-        lua_newtable(L);
-        lua_pushinteger(L, pairs[i].tei);
-        lua_setfield(L, -2, "tei");
-        if (pairs[i].mac == 0) {
-            lua_pushnil(L);
-        } else {
-            const QByteArray m = format_mac_lua(pairs[i].mac).toUtf8();
-            lua_pushlstring(L, m.constData(), m.size());
-        }
-        lua_setfield(L, -2, "mac");
-        lua_seti(L, -2, i + 1);
-    }
-}
-
-inline void push_mac_field_or_nil(lua_State* L, quint64 mac, const char* key) {
-    if (mac == 0) {
-        lua_pushnil(L);
-    } else {
-        const QByteArray m = format_mac_lua(mac).toUtf8();
-        lua_pushlstring(L, m.constData(), m.size());
-    }
-    lua_setfield(L, -2, key);
-}
-
-// TopoEvent(全字段) → Lua evt 表,留在栈顶
-void push_feed_topo_event_table(lua_State* L, const TopoEvent& e) {
-    lua_newtable(L);
-    lua_pushstring(L, topo_kind_name_lua(e.kind));
-    lua_setfield(L, -2, "kind");
-    lua_pushinteger(L, e.nid);
-    lua_setfield(L, -2, "nid");
-    push_mac_field_or_nil(L, e.cco_mac, "ccoMac");
-    push_tei_mac_pairs_lua(L, e.nodes);
-    lua_setfield(L, -2, "nodes");
-    lua_newtable(L);  // routes: {{child, parent}...}
-    for (int i = 0; i < e.routes.size(); ++i) {
-        lua_newtable(L);
-        lua_pushinteger(L, e.routes[i].first);
-        lua_setfield(L, -2, "child");
-        lua_pushinteger(L, e.routes[i].second);
-        lua_setfield(L, -2, "parent");
-        lua_seti(L, -2, i + 1);
-    }
-    lua_setfield(L, -2, "routes");
-    lua_newtable(L);  // upRoutes: {{sta, nextHop}...}
-    for (int i = 0; i < e.up_routes.size(); ++i) {
-        lua_newtable(L);
-        lua_pushinteger(L, e.up_routes[i].first);
-        lua_setfield(L, -2, "sta");
-        lua_pushinteger(L, e.up_routes[i].second);
-        lua_setfield(L, -2, "nextHop");
-        lua_seti(L, -2, i + 1);
-    }
-    lua_setfield(L, -2, "upRoutes");
-    lua_pushinteger(L, e.discover_src_tei);
-    lua_setfield(L, -2, "discoverSrcTei");
-    lua_newtable(L);  // neighborTeis
-    for (int i = 0; i < e.neighbor_teis.size(); ++i) {
-        lua_pushinteger(L, e.neighbor_teis[i]);
-        lua_seti(L, -2, i + 1);
-    }
-    lua_setfield(L, -2, "neighborTeis");
-    lua_pushboolean(L, e.neighbor_teis_present);
-    lua_setfield(L, -2, "neighborTeisPresent");
-    lua_newtable(L);  // leaves: {"aa:bb:.."...}
-    for (int i = 0; i < e.leaves.size(); ++i) {
-        const QByteArray m = format_mac_lua(e.leaves[i]).toUtf8();
-        lua_pushlstring(L, m.constData(), m.size());
-        lua_seti(L, -2, i + 1);
-    }
-    lua_setfield(L, -2, "leaves");
-    lua_newtable(L);  // commRates: {{tei, down, up}...}
-    for (int i = 0; i < e.comm_rates.size(); ++i) {
-        lua_newtable(L);
-        lua_pushinteger(L, e.comm_rates[i].tei);
-        lua_setfield(L, -2, "tei");
-        lua_pushinteger(L, e.comm_rates[i].down);
-        lua_setfield(L, -2, "down");
-        lua_pushinteger(L, e.comm_rates[i].up);
-        lua_setfield(L, -2, "up");
-        lua_seti(L, -2, i + 1);
-    }
-    lua_setfield(L, -2, "commRates");
-    lua_pushboolean(L, e.is_rf);
-    lua_setfield(L, -2, "isRf");
-    lua_pushboolean(L, e.is_rf_known);
-    lua_setfield(L, -2, "isRfKnown");
-    push_tei_value_pairs_lua(L, e.rssi_entries);
-    lua_setfield(L, -2, "rssiEntries");
-    push_tei_value_pairs_lua(L, e.neighbor_rates);
-    lua_setfield(L, -2, "neighborRates");
-    push_tei_value_pairs_lua(L, e.neighbor_snrs);
-    lua_setfield(L, -2, "neighborSnrs");
-    lua_pushinteger(L, e.proxy_tei);
-    lua_setfield(L, -2, "proxyTei");
-    lua_pushinteger(L, e.proxy_up_rate);
-    lua_setfield(L, -2, "proxyUpRate");
-    lua_pushinteger(L, e.proxy_down_rate);
-    lua_setfield(L, -2, "proxyDownRate");
-    lua_pushinteger(L, e.min_link_rate);
-    lua_setfield(L, -2, "minLinkRate");
-    lua_pushinteger(L, e.rf_hop);
-    lua_setfield(L, -2, "rfHop");
-    lua_pushinteger(L, e.rf_role);
-    lua_setfield(L, -2, "rfRole");
-    lua_pushinteger(L, e.link_type);
-    lua_setfield(L, -2, "linkType");
-    lua_pushinteger(L, e.module_type);
-    lua_setfield(L, -2, "moduleType");
-    push_tei_value_pairs_lua(L, e.node_link_types);
-    lua_setfield(L, -2, "nodeLinkTypes");
-    lua_pushinteger(L, e.proxy_comm_rate);
-    lua_setfield(L, -2, "proxyCommRate");
-    lua_pushinteger(L, e.proxy_down_comm_rate);
-    lua_setfield(L, -2, "proxyDownCommRate");
-    lua_pushinteger(L, e.min_comm_rate);
-    lua_setfield(L, -2, "minCommRate");
-    lua_newtable(L);  // childTeis
-    for (int i = 0; i < e.child_teis.size(); ++i) {
-        lua_pushinteger(L, e.child_teis[i]);
-        lua_seti(L, -2, i + 1);
-    }
-    lua_setfield(L, -2, "childTeis");
-    lua_pushinteger(L, e.restart_count);
-    lua_setfield(L, -2, "restartCount");
-    push_mac_field_or_nil(L, e.sender_mac, "senderMac");
-    const QByteArray desc = e.desc.toUtf8();
-    lua_pushlstring(L, desc.constData(), desc.size());
-    lua_setfield(L, -2, "desc");
-    lua_pushnumber(L, static_cast<lua_Number>(e.epoch_ms));
-    lua_setfield(L, -2, "epochMs");
-    lua_pushnumber(L, static_cast<lua_Number>(e.frame_index));
-    lua_setfield(L, -2, "frameIndex");
-}
-
-// MsduInfo + feed 元信息 → Lua msdu 表,留在栈顶(与 JS API 对齐,表用 {})
-void push_msdu_info_table(lua_State* L, const MsduInfo& m,
-                          const plugin_ipc::MsduFeedMeta& meta) {
-    lua_newtable(L);
-    lua_pushboolean(L, m.present);
-    lua_setfield(L, -2, "present");
-    lua_pushboolean(L, m.simple_head);
-    lua_setfield(L, -2, "simpleHead");
-    lua_pushinteger(L, m.msdu_seq);
-    lua_setfield(L, -2, "msduSeq");
-    lua_pushinteger(L, m.msdu_src_tei);
-    lua_setfield(L, -2, "srcTei");
-    lua_pushinteger(L, m.msdu_dst_tei);
-    lua_setfield(L, -2, "dstTei");
-    lua_pushinteger(L, m.msdu_send_type);
-    lua_setfield(L, -2, "sendType");
-    push_mac_field_or_nil(L, m.msdu_src_mac, "srcMac");
-    push_mac_field_or_nil(L, m.msdu_dst_mac, "dstMac");
-    push_mac_field_or_nil(L, m.sta_mac, "staMac");
-    lua_pushinteger(L, m.vlan_tag);
-    lua_setfield(L, -2, "vlanTag");
-    lua_pushinteger(L, m.msdu_type);
-    lua_setfield(L, -2, "msduType");
-    lua_pushinteger(L, m.restart_count);
-    lua_setfield(L, -2, "restartCount");
-    lua_pushinteger(L, m.broadcast_direction);
-    lua_setfield(L, -2, "broadcastDirection");
-    lua_pushinteger(L, m.route_hops_left);
-    lua_setfield(L, -2, "routeHopsLeft");
-    lua_pushinteger(L, m.business_id);
-    lua_setfield(L, -2, "businessId");
-    lua_pushinteger(L, m.app_packet_type);
-    lua_setfield(L, -2, "appPacketType");
-    lua_pushinteger(L, m.mme_type);
-    lua_setfield(L, -2, "mmeType");
-    lua_pushinteger(L, m.trans_direction_flag);
-    lua_setfield(L, -2, "transDirectionFlag");
-    lua_pushinteger(L, m.total_len);
-    lua_setfield(L, -2, "totalLen");
-    lua_pushboolean(L, m.cascade);
-    lua_setfield(L, -2, "cascade");
-    lua_pushinteger(L, m.cascade_break_len);
-    lua_setfield(L, -2, "cascadeBreakLen");
-    const QByteArray summary = m.summary.toUtf8();
-    lua_pushlstring(L, summary.constData(), summary.size());
-    lua_setfield(L, -2, "summary");
-    push_tei_mac_pairs_lua(L, m.tei_mac_pairs);
-    lua_setfield(L, -2, "teiMacPairs");
-    push_tei_mac_pairs_lua(L, m.orig_srcs);
-    lua_setfield(L, -2, "origSrcs");
-    push_tei_mac_pairs_lua(L, m.orig_dsts);
-    lua_setfield(L, -2, "origDsts");
-    if (m.topo_event.kind != TopoEventKind::Other) {
-        push_feed_topo_event_table(L, m.topo_event);
-    } else {
-        lua_pushnil(L);
-    }
-    lua_setfield(L, -2, "topoEvent");
-    lua_newtable(L);  // topoExtraEvents
-    for (int i = 0; i < m.topo_extra_events.size(); ++i) {
-        push_feed_topo_event_table(L, m.topo_extra_events[i]);
-        lua_seti(L, -2, i + 1);
-    }
-    lua_setfield(L, -2, "topoExtraEvents");
-    lua_newtable(L);  // meta:关联键 epochMs/ntbTimestamp/arrivalUs
-    lua_pushnumber(L, static_cast<lua_Number>(meta.epoch_ms));
-    lua_setfield(L, -2, "epochMs");
-    lua_pushinteger(L, meta.ntb_timestamp);
-    lua_setfield(L, -2, "ntbTimestamp");
-    lua_pushnumber(L, static_cast<lua_Number>(meta.arrival_us));
-    lua_setfield(L, -2, "arrivalUs");
-    lua_pushinteger(L, meta.net_id);
-    lua_setfield(L, -2, "netId");
-    lua_pushinteger(L, meta.channel);
-    lua_setfield(L, -2, "channel");
-    lua_pushboolean(L, meta.is_rf);
-    lua_setfield(L, -2, "isRf");
-    lua_pushinteger(L, meta.protocol);
-    lua_setfield(L, -2, "protocol");
-    lua_pushboolean(L, meta.accepted);
-    lua_setfield(L, -2, "accepted");
-    lua_pushinteger(L, meta.sof_kind);
-    lua_setfield(L, -2, "sofKind");
-    lua_setfield(L, -2, "meta");
-}
-
 // ---- Lua 绘图绑定: p 表的 C 函数,QPainter* 经 upvalue 传入 ----
 namespace {
 ScriptPainter* painter_upvalue(lua_State* L) {
@@ -1550,7 +1311,28 @@ void LuaBackend::on_msdu_info_impl(const MsduInfo& msdu,
         lua_pop(m_lua, 1);
         return;  // 脚本不订阅 feed:静默忽略
     }
-    push_msdu_info_table(m_lua, msdu, meta);
+    // 形状走脚本 proto 桥(descriptor 驱动全字段 + 旧 feed 别名,
+    // 见 script_proto_bridge.h push_feed_lua);feed 不带 tree/msdu_body
+    namespace pb = bplc::plugin::ipc;
+    pb::MsduInfo proto_msdu;
+    plugin_proto::MsduConvertOptions opt;
+    opt.include_tree = false;
+    if (!plugin_proto::to_proto(msdu, &proto_msdu, opt)) {
+        lua_pop(m_lua, 1);  // on_msdu_info 函数
+        qWarning() << "LuaBackend::on_msdu_info: msdu encode failed";
+        return;
+    }
+    pb::FrameMeta proto_meta;
+    proto_meta.set_epoch_ms(meta.epoch_ms);
+    proto_meta.set_ntb_timestamp(meta.ntb_timestamp);
+    proto_meta.set_arrival_us(meta.arrival_us);
+    proto_meta.set_net_id(meta.net_id);
+    proto_meta.set_channel(meta.channel);
+    proto_meta.set_is_rf(meta.is_rf);
+    proto_meta.set_protocol(meta.protocol);
+    proto_meta.set_accepted(meta.accepted);
+    proto_meta.set_sof_kind(meta.sof_kind);
+    script_proto::push_feed_lua(m_lua, proto_msdu, proto_meta);
     if (guarded_pcall(m_lua, 1, 0) != LUA_OK) {
         qWarning() << "LuaBackend::on_msdu_info:"
                    << pop_lua_error(m_lua);

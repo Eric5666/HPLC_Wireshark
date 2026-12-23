@@ -41,6 +41,26 @@ void push_lua(lua_State* L, const google::protobuf::Message& msg);
 bool from_lua(lua_State* L, int idx, google::protobuf::Message* msg,
               QString* err);
 
+/// @brief MsduInfoFeed → JS 对象(on_msdu_info 的 msdu 参数)
+/// @details 形状与 parse 桥一致:proto MsduInfo 全字段 camelCase
+///          (msduSrcTei/msduSrcMac 数字等),meta 挂 .meta(FrameMeta
+///          全字段)。旧 feed 形状保留为别名叠加,旧脚本零改动:
+///          srcTei/dstTei/sendType 数字别名,srcMac/dstMac/staMac 与
+///          topoEvent.ccoMac/senderMac、学习对 mac 为
+///          "aa:bb:.." 字符串(0 → null),topoEvent.kind 为可读
+///          字符串、kind=OTHER 时 topoEvent=null,routes/upRoutes
+///          元素另带 child/parent、sta/nextHop,leaves 为字符串数组。
+///          同名冲突处(staMac/ccoMac/senderMac/kind/leaves/mac)
+///          旧表示胜出;其余桥字段(msduSrcMac 数字等)照常可读。
+///          新增 proto 字段自动进 feed 脚本面。
+QJSValue feed_to_js(QJSEngine& engine,
+                    const google::protobuf::Message& msdu,
+                    const google::protobuf::Message& meta);
+
+/// @brief MsduInfoFeed → Lua 表压栈(形状同 feed_to_js;null 为 nil)
+void push_feed_lua(lua_State* L, const google::protobuf::Message& msdu,
+                   const google::protobuf::Message& meta);
+
 /// @brief 脚本字段树最大嵌套层数(js/lua 共用,与转换层预算一致)
 constexpr int kMaxScriptFieldDepth = 64;
 

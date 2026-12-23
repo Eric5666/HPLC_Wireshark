@@ -4,7 +4,11 @@
 ///          displayContext)进脚本;parse 返回 msduState 跨帧重组回传、
 ///          msdu 标量/学习对、topoEvent 回 TOPO(TopoState 在网数)、
 ///          fields severity;字段树深度上限 64 触发拒绝不崩且后端
-///          可继续用;旧形状脚本(只 summary/fields)行为不变。
+///          可继续用;旧形状脚本(只 summary/fields)行为不变;
+///          on_msdu_info 桥形状(proto 全字段 msduSrcTei/msduSrcMac
+///          数字/meta.sofKind/tree 空)+ 旧 feed 别名(srcTei/srcMac
+///          字符串/staMac null/kind 字符串/routes child/topoEvent
+///          null)同对象共存。
 ///          JS 与 Lua 各一遍。
 #include <QFile>
 #include <QGuiApplication>
@@ -12,6 +16,7 @@
 #include <cstdio>
 
 #include "js_backend.h"
+#include "plugin_ipc.h"
 #include "lua_backend.h"
 #include "plugin_manifest.h"
 #include "topo_state.h"
@@ -27,6 +32,15 @@ void check(bool ok, const QString& name, const QString& detail = {}) {
 }
 
 const char* kJs = R"JS(
+var feedSeen = "";
+function on_msdu_info(m) {
+  feedSeen += [m.msduSrcTei, m.srcTei, m.srcMac, typeof m.msduSrcMac,
+    m.staMac === null ? "null" : m.staMac, m.teiMacPairs[0].mac,
+    m.topoEvent ? m.topoEvent.kind : "null",
+    m.topoEvent ? m.topoEvent.routes[0].child + "/" +
+                  m.topoEvent.routes[0].tei + "/" + m.topoEvent.ccoMac : "-",
+    m.meta.sofKind, m.tree.length].join("|") + ";";
+}
 function get_info() { return {protocolId: "SCRIPTPROTO", displayName: "sp"}; }
 function parse(frame) {
   if (frame.data[0] === 0xDD) {  // 深嵌套 fields:应被深度上限拒绝
@@ -44,7 +58,7 @@ function parse(frame) {
   st.complete = st.receivedCount >= 2;
   return {
     accept: true,
-    summary: "seen:" + seen,
+    summary: "seen:" + seen + " feed:" + feedSeen,
     mpdu: {frameType: 1, srcTei: 5, dstTei: 1, netId: 0xCDA1D5},
     msdu: {present: true, simpleHead: true, srcTei: 5, dstTei: 1,
            mmeType: 0x0011,
@@ -60,6 +74,20 @@ function parse(frame) {
 )JS";
 
 const char* kLua = R"LUA(
+feedSeen = ""
+function on_msdu_info(m)
+  local topo = "null"
+  local route = "-"
+  if m.topoEvent then
+    topo = m.topoEvent.kind
+    route = m.topoEvent.routes[1].child .. "/" ..
+            m.topoEvent.routes[1].tei .. "/" .. m.topoEvent.ccoMac
+  end
+  feedSeen = feedSeen .. table.concat({
+    m.msduSrcTei, m.srcTei, m.srcMac, type(m.msduSrcMac),
+    m.staMac or "null", m.teiMacPairs[1].mac, topo, route,
+    m.meta.sofKind, #m.tree}, "|") .. ";"
+end
 function get_info() return {protocolId = "SCRIPTPROTO", displayName = "sp"} end
 function parse(frame)
   if frame.data[1] == 0xDD then
@@ -77,7 +105,7 @@ function parse(frame)
   st.complete = st.receivedCount >= 2
   return {
     accept = true,
-    summary = "seen:" .. seen,
+    summary = "seen:" .. seen .. " feed:" .. feedSeen,
     mpdu = {frameType = 1, srcTei = 5, dstTei = 1, netId = 0xCDA1D5},
     msdu = {present = true, simpleHead = true, srcTei = 5, dstTei = 1,
             mmeType = 0x0011,
@@ -146,10 +174,35 @@ void run_case(const QString& runtime, const QString& entry,
     ParseFilter filter;
     filter.allow_sof = true;
 
+    // on_msdu_info 桥形状 + 旧别名:带 topo 一帧、无 topo 一帧
+    {
+        MsduInfo feed;
+        feed.present = true;
+        feed.msdu_src_tei = 5;
+        feed.msdu_src_mac = 0x665544332211ULL;  // "11:22:33:44:55:66"
+        feed.sta_mac = 0;                       // 旧别名 staMac = null/nil
+        feed.tei_mac_pairs.append({5, 0x665544332211ULL});
+        feed.topo_event.kind = TopoEventKind::AssocCnf;
+        feed.topo_event.cco_mac = 0xFFEEDDCCBBAAULL;
+        feed.topo_event.routes.append({5, 1});
+        plugin_ipc::MsduFeedMeta meta;
+        meta.sof_kind = 6;
+        backend->on_msdu_info(feed, meta);
+        feed.topo_event = TopoEvent{};  // kind=Other → topoEvent null/nil
+        backend->on_msdu_info(feed, meta);
+    }
+
     ParseResult r = backend->parse(frame, state, filter, &err);
     check(err.isEmpty() && r.accept, runtime + " parse1", err);
     check(r.msdu.summary.contains(QStringLiteral("3|5|true|7|1|1|1")),
           runtime + " frame full fields in", r.msdu.summary);
+    check(r.msdu.summary.contains(QStringLiteral(
+              "feed:5|5|11:22:33:44:55:66|number|null|"
+              "11:22:33:44:55:66|assocCnf|5/5/aa:bb:cc:dd:ee:ff|6|0;"
+              "5|5|11:22:33:44:55:66|number|null|"
+              "11:22:33:44:55:66|null|-|6|0;")),
+          runtime + " on_msdu_info bridge shape + legacy aliases",
+          r.msdu.summary);
     check(state.received_count == 2 && state.buffer.size() == 2
               && quint8(state.buffer[1]) == 0xAB && state.complete
               && state.expected_len == 4 && state.reasm_proto == 1,

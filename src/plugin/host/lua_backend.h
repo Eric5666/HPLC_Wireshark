@@ -89,8 +89,9 @@ public:
     void notify_frame_selected(qint64 frameIndex, bool force_history) override;
     /// @brief A-1 feed:调用脚本全局函数 on_msdu_info(msdu)
     /// @details 只发给声明了 subscribe_msdu_info 的插件;函数未定义时静默
-    ///          忽略。msdu 形状与 JS 的 on_msdu_info 对齐(标量+摘要+学习对
-    ///          +拓扑事件+meta;无字段树、无原始 MSDU 体)。须快速返回。
+    ///          忽略。msdu 形状与 JS 的 on_msdu_info 对齐(脚本 proto 桥
+    ///          push_feed_lua:proto 全字段 + 旧 feed 别名,null 为 nil;
+    ///          无字段树、无原始 MSDU 体)。须快速返回。
     void on_msdu_info(const MsduInfo& msdu,
                       const plugin_ipc::MsduFeedMeta& meta) override;
     /// @brief A-2:调用脚本全局函数 on_parser_activated(active)

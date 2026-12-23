@@ -633,6 +633,201 @@ bool scalar_from_lua(lua_State* L, int idx, Message* msg,
     return false;
 }
 
+
+// ---------------- MsduInfoFeed → 脚本(桥形状 + 旧别名) ----------------
+// 底座是 descriptor 驱动的 proto 全字段对象;旧 feed 形状(srcTei /
+// MAC 字符串 / kind 字符串 / topoEvent=null 等)以别名叠加,旧脚本
+// 零改动,新脚本读桥字段(msduSrcTei/msduSrcMac 数字等)。同名冲突
+// 处旧表示胜出(staMac/ccoMac/senderMac/kind/leaves/学习对 mac)。
+
+const FieldDescriptor* field_of(const Message& msg, const char* name) {
+    return msg.GetDescriptor()->FindFieldByName(name);
+}
+
+qint64 get_int(const Message& msg, const char* name) {
+    const FieldDescriptor* f = field_of(msg, name);
+    if (!f) return 0;
+    const Reflection* r = msg.GetReflection();
+    if (f->cpp_type() == FieldDescriptor::CPPTYPE_UINT32)
+        return qint64(r->GetUInt32(msg, f));
+    if (f->cpp_type() == FieldDescriptor::CPPTYPE_ENUM)
+        return qint64(r->GetEnumValue(msg, f));
+    return qint64(r->GetInt32(msg, f));
+}
+
+quint64 get_u64(const Message& msg, const char* name) {
+    const FieldDescriptor* f = field_of(msg, name);
+    return f ? msg.GetReflection()->GetUInt64(msg, f) : 0;
+}
+
+// MAC 48-bit → "aa:bb:cc:dd:ee:ff"(帧内字节序,旧 feed 惯例)
+QString format_mac(quint64 v) {
+    QString s;
+    for (int i = 0; i < 6; ++i) {
+        s += QStringLiteral("%1").arg((v >> (8 * i)) & 0xFF, 2, 16,
+                                      QChar('0'));
+        if (i < 5) s += QLatin1Char(':');
+    }
+    return s;
+}
+
+const char* topo_kind_name(int kind) {
+    static const char* kNames[] = {
+        "discoverList", "assocReq",    "assocCnf",  "assocGatherInd",
+        "assocInd",     "changeProxyReq", "changeProxyCnf", "leaveInd",
+        "successRate",  "ccoRestart",  "staRestart", "other",
+        "channelInfo",  "powerOff",    "powerOn"};
+    return (kind >= 0 && kind < int(sizeof(kNames) / sizeof(kNames[0])))
+               ? kNames[kind]
+               : "other";
+}
+
+constexpr int kTopoKindOther = 11;
+
+// --- JS 叠加 ---
+QJSValue mac_or_null(quint64 mac) {
+    return mac == 0 ? QJSValue(QJSValue::NullValue)
+                    : QJSValue(format_mac(mac));
+}
+
+// 学习对数组元素 mac 数字 → 字符串/null(旧形状)
+void overlay_pairs_js(QJSValue arr, const Message& msg, const char* name) {
+    const FieldDescriptor* f = field_of(msg, name);
+    if (!f || !arr.isArray()) return;
+    const Reflection* r = msg.GetReflection();
+    const int n = r->FieldSize(msg, f);
+    for (int i = 0; i < n; ++i) {
+        QJSValue elem = arr.property(i);
+        elem.setProperty(QStringLiteral("mac"),
+                         mac_or_null(get_u64(
+                             r->GetRepeatedMessage(msg, f, i), "mac")));
+        arr.setProperty(i, elem);
+    }
+}
+
+// routes/upRoutes 元素另带旧键 child/parent、sta/nextHop
+void overlay_routes_js(QJSValue arr, const Message& topo, const char* name,
+                       const char* k1, const char* k2) {
+    const FieldDescriptor* f = field_of(topo, name);
+    if (!f || !arr.isArray()) return;
+    const Reflection* r = topo.GetReflection();
+    const int n = r->FieldSize(topo, f);
+    for (int i = 0; i < n; ++i) {
+        const Message& pair = r->GetRepeatedMessage(topo, f, i);
+        QJSValue elem = arr.property(i);
+        elem.setProperty(QString::fromLatin1(k1),
+                         QJSValue(int(get_int(pair, "tei"))));
+        elem.setProperty(QString::fromLatin1(k2),
+                         QJSValue(int(get_int(pair, "value"))));
+        arr.setProperty(i, elem);
+    }
+}
+
+void overlay_topo_js(QJSEngine& e, QJSValue evt, const Message& topo) {
+    evt.setProperty(QStringLiteral("kind"),
+                    QJSValue(QString::fromLatin1(
+                        topo_kind_name(int(get_int(topo, "kind"))))));
+    evt.setProperty(QStringLiteral("ccoMac"),
+                    mac_or_null(get_u64(topo, "cco_mac")));
+    evt.setProperty(QStringLiteral("senderMac"),
+                    mac_or_null(get_u64(topo, "sender_mac")));
+    overlay_pairs_js(evt.property(QStringLiteral("nodes")), topo, "nodes");
+    overlay_routes_js(evt.property(QStringLiteral("routes")), topo,
+                      "routes", "child", "parent");
+    overlay_routes_js(evt.property(QStringLiteral("upRoutes")), topo,
+                      "up_routes", "sta", "nextHop");
+    const FieldDescriptor* leaves = field_of(topo, "leaves");
+    if (leaves) {
+        const Reflection* r = topo.GetReflection();
+        const int n = r->FieldSize(topo, leaves);
+        QJSValue arr = e.newArray(n);
+        for (int i = 0; i < n; ++i)
+            arr.setProperty(i, QJSValue(format_mac(
+                                   r->GetRepeatedUInt64(topo, leaves, i))));
+        evt.setProperty(QStringLiteral("leaves"), arr);
+    }
+}
+
+// --- Lua 叠加(表在栈顶;lua_getfield/setfield,自建表无元方法) ---
+void lua_set_mac_or_nil(lua_State* L, quint64 mac, const char* key) {
+    if (mac == 0) {
+        lua_pushnil(L);
+    } else {
+        const QByteArray m = format_mac(mac).toUtf8();
+        lua_pushlstring(L, m.constData(), m.size());
+    }
+    lua_setfield(L, -2, key);
+}
+
+void overlay_pairs_lua(lua_State* L, const Message& msg, const char* name,
+                       const char* key) {
+    const FieldDescriptor* f = field_of(msg, name);
+    if (!f) return;
+    lua_getfield(L, -1, key);  // 数组表
+    if (!lua_istable(L, -1)) { lua_pop(L, 1); return; }
+    const Reflection* r = msg.GetReflection();
+    const int n = r->FieldSize(msg, f);
+    for (int i = 0; i < n; ++i) {
+        lua_rawgeti(L, -1, i + 1);
+        if (lua_istable(L, -1)) {
+            lua_set_mac_or_nil(
+                L, get_u64(r->GetRepeatedMessage(msg, f, i), "mac"), "mac");
+            lua_rawseti(L, -2, i + 1);
+        } else {
+            lua_pop(L, 1);
+        }
+    }
+    lua_setfield(L, -2, key);
+}
+
+void overlay_routes_lua(lua_State* L, const Message& topo, const char* name,
+                        const char* key, const char* k1, const char* k2) {
+    const FieldDescriptor* f = field_of(topo, name);
+    if (!f) return;
+    lua_getfield(L, -1, key);
+    if (!lua_istable(L, -1)) { lua_pop(L, 1); return; }
+    const Reflection* r = topo.GetReflection();
+    const int n = r->FieldSize(topo, f);
+    for (int i = 0; i < n; ++i) {
+        const Message& pair = r->GetRepeatedMessage(topo, f, i);
+        lua_rawgeti(L, -1, i + 1);
+        if (lua_istable(L, -1)) {
+            lua_pushinteger(L, lua_Integer(get_int(pair, "tei")));
+            lua_setfield(L, -2, k1);
+            lua_pushinteger(L, lua_Integer(get_int(pair, "value")));
+            lua_setfield(L, -2, k2);
+            lua_rawseti(L, -2, i + 1);
+        } else {
+            lua_pop(L, 1);
+        }
+    }
+    lua_setfield(L, -2, key);
+}
+
+// evt 表在栈顶
+void overlay_topo_lua(lua_State* L, const Message& topo) {
+    lua_pushstring(L, topo_kind_name(int(get_int(topo, "kind"))));
+    lua_setfield(L, -2, "kind");
+    lua_set_mac_or_nil(L, get_u64(topo, "cco_mac"), "ccoMac");
+    lua_set_mac_or_nil(L, get_u64(topo, "sender_mac"), "senderMac");
+    overlay_pairs_lua(L, topo, "nodes", "nodes");
+    overlay_routes_lua(L, topo, "routes", "routes", "child", "parent");
+    overlay_routes_lua(L, topo, "up_routes", "upRoutes", "sta", "nextHop");
+    const FieldDescriptor* leaves = field_of(topo, "leaves");
+    if (leaves) {
+        const Reflection* r = topo.GetReflection();
+        const int n = r->FieldSize(topo, leaves);
+        lua_newtable(L);
+        for (int i = 0; i < n; ++i) {
+            const QByteArray m =
+                format_mac(r->GetRepeatedUInt64(topo, leaves, i)).toUtf8();
+            lua_pushlstring(L, m.constData(), m.size());
+            lua_rawseti(L, -2, i + 1);
+        }
+        lua_setfield(L, -2, "leaves");
+    }
+}
+
 } // namespace
 
 namespace script_proto {
@@ -651,6 +846,115 @@ void push_lua(lua_State* L, const Message& msg) {
 
 bool from_lua(lua_State* L, int idx, Message* msg, QString* err) {
     return message_from_lua(L, idx, msg, err, 0);
+}
+
+QJSValue feed_to_js(QJSEngine& engine, const Message& msdu,
+                    const Message& meta) {
+    QJSValue o = message_to_js(engine, msdu, 0);
+    o.setProperty(QStringLiteral("meta"), message_to_js(engine, meta, 0));
+    // 旧 feed 别名
+    o.setProperty(QStringLiteral("srcTei"),
+                  QJSValue(int(get_int(msdu, "msdu_src_tei"))));
+    o.setProperty(QStringLiteral("dstTei"),
+                  QJSValue(int(get_int(msdu, "msdu_dst_tei"))));
+    o.setProperty(QStringLiteral("sendType"),
+                  QJSValue(int(get_int(msdu, "msdu_send_type"))));
+    o.setProperty(QStringLiteral("srcMac"),
+                  mac_or_null(get_u64(msdu, "msdu_src_mac")));
+    o.setProperty(QStringLiteral("dstMac"),
+                  mac_or_null(get_u64(msdu, "msdu_dst_mac")));
+    o.setProperty(QStringLiteral("staMac"),
+                  mac_or_null(get_u64(msdu, "sta_mac")));
+    overlay_pairs_js(o.property(QStringLiteral("teiMacPairs")), msdu,
+                     "tei_mac_pairs");
+    overlay_pairs_js(o.property(QStringLiteral("origSrcs")), msdu,
+                     "orig_srcs");
+    overlay_pairs_js(o.property(QStringLiteral("origDsts")), msdu,
+                     "orig_dsts");
+    const FieldDescriptor* topo_f = field_of(msdu, "topo_event");
+    if (topo_f) {
+        const Message& topo =
+            msdu.GetReflection()->GetMessage(msdu, topo_f);
+        if (get_int(topo, "kind") == kTopoKindOther) {
+            o.setProperty(QStringLiteral("topoEvent"),
+                          QJSValue(QJSValue::NullValue));
+        } else {
+            QJSValue evt = o.property(QStringLiteral("topoEvent"));
+            overlay_topo_js(engine, evt, topo);
+            o.setProperty(QStringLiteral("topoEvent"), evt);
+        }
+    }
+    const FieldDescriptor* extra_f = field_of(msdu, "topo_extra_events");
+    if (extra_f) {
+        const Reflection* r = msdu.GetReflection();
+        QJSValue arr = o.property(QStringLiteral("topoExtraEvents"));
+        const int n = r->FieldSize(msdu, extra_f);
+        for (int i = 0; i < n && arr.isArray(); ++i) {
+            QJSValue evt = arr.property(i);
+            overlay_topo_js(engine, evt,
+                            r->GetRepeatedMessage(msdu, extra_f, i));
+            arr.setProperty(i, evt);
+        }
+        o.setProperty(QStringLiteral("topoExtraEvents"), arr);
+    }
+    return o;
+}
+
+void push_feed_lua(lua_State* L, const Message& msdu, const Message& meta) {
+    push_message_lua(L, msdu, 0);  // msdu 表在栈顶
+    push_message_lua(L, meta, 0);
+    lua_setfield(L, -2, "meta");
+    // 旧 feed 别名
+    lua_pushinteger(L, lua_Integer(get_int(msdu, "msdu_src_tei")));
+    lua_setfield(L, -2, "srcTei");
+    lua_pushinteger(L, lua_Integer(get_int(msdu, "msdu_dst_tei")));
+    lua_setfield(L, -2, "dstTei");
+    lua_pushinteger(L, lua_Integer(get_int(msdu, "msdu_send_type")));
+    lua_setfield(L, -2, "sendType");
+    lua_set_mac_or_nil(L, get_u64(msdu, "msdu_src_mac"), "srcMac");
+    lua_set_mac_or_nil(L, get_u64(msdu, "msdu_dst_mac"), "dstMac");
+    lua_set_mac_or_nil(L, get_u64(msdu, "sta_mac"), "staMac");
+    overlay_pairs_lua(L, msdu, "tei_mac_pairs", "teiMacPairs");
+    overlay_pairs_lua(L, msdu, "orig_srcs", "origSrcs");
+    overlay_pairs_lua(L, msdu, "orig_dsts", "origDsts");
+    const FieldDescriptor* topo_f = field_of(msdu, "topo_event");
+    if (topo_f) {
+        const Message& topo =
+            msdu.GetReflection()->GetMessage(msdu, topo_f);
+        if (get_int(topo, "kind") == kTopoKindOther) {
+            lua_pushnil(L);
+            lua_setfield(L, -2, "topoEvent");
+        } else {
+            lua_getfield(L, -1, "topoEvent");
+            if (lua_istable(L, -1)) {
+                overlay_topo_lua(L, topo);
+                lua_setfield(L, -2, "topoEvent");
+            } else {
+                lua_pop(L, 1);
+            }
+        }
+    }
+    const FieldDescriptor* extra_f = field_of(msdu, "topo_extra_events");
+    if (extra_f) {
+        const Reflection* r = msdu.GetReflection();
+        lua_getfield(L, -1, "topoExtraEvents");
+        if (lua_istable(L, -1)) {
+            const int n = r->FieldSize(msdu, extra_f);
+            for (int i = 0; i < n; ++i) {
+                lua_rawgeti(L, -1, i + 1);
+                if (lua_istable(L, -1)) {
+                    overlay_topo_lua(
+                        L, r->GetRepeatedMessage(msdu, extra_f, i));
+                    lua_rawseti(L, -2, i + 1);
+                } else {
+                    lua_pop(L, 1);
+                }
+            }
+            lua_setfield(L, -2, "topoExtraEvents");
+        } else {
+            lua_pop(L, 1);
+        }
+    }
 }
 
 } // namespace script_proto

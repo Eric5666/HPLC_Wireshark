@@ -590,189 +590,6 @@ static QJSValue build_topo_event_object(QJSEngine& eng, const TopoEvent& e) {
     return evt;
 }
 
-// ---- A-1 feed 转换:与 parse() 的 topoEvent 转换分开 ----
-// feed 须携带完整 TopoEvent(proto 全字段,含 Qt 编解码丢的那些),而
-// build_topo_event_object 只转 parse() 展示用的子集;共用会改 parse()
-// 的脚本可见形状(超出 A-1 范围),故 feed 用独立转换,字段全量。
-// MAC 惯例与 topoEvent 一致:0 值置 null,否则 "aa:bb:cc:dd:ee:ff"。
-
-static void set_mac_prop(QJSValue& o, const QString& key, quint64 mac) {
-    if (mac == 0)
-        o.setProperty(key, QJSValue(QJSValue::NullValue));
-    else
-        o.setProperty(key, QJSValue(format_mac_evt(mac)));
-}
-
-static QJSValue tei_mac_pairs_to_js(QJSEngine& eng, const QVector<TeiMacPair>& pairs) {
-    QJSValue arr = eng.newArray(pairs.size());
-    for (int i = 0; i < pairs.size(); ++i) {
-        QJSValue p = eng.newObject();
-        p.setProperty(QStringLiteral("tei"), QJSValue(pairs[i].tei));
-        set_mac_prop(p, QStringLiteral("mac"), pairs[i].mac);
-        arr.setProperty(i, p);
-    }
-    return arr;
-}
-
-template <typename T>
-static QJSValue tei_value_pairs_to_js(QJSEngine& eng,
-                               const QVector<QPair<quint16, T>>& pairs) {
-    QJSValue arr = eng.newArray(pairs.size());
-    for (int i = 0; i < pairs.size(); ++i) {
-        QJSValue p = eng.newObject();
-        p.setProperty(QStringLiteral("tei"), QJSValue(pairs[i].first));
-        p.setProperty(QStringLiteral("value"), QJSValue(int(pairs[i].second)));
-        arr.setProperty(i, p);
-    }
-    return arr;
-}
-
-/// @brief TopoEvent(全字段) → JS 对象(供 feed 的 topoEvent/topoExtraEvents)
-static QJSValue build_feed_topo_event_object(QJSEngine& eng, const TopoEvent& e) {
-    QJSValue evt = eng.newObject();
-    evt.setProperty(QStringLiteral("kind"), QJSValue(topo_kind_name(e.kind)));
-    evt.setProperty(QStringLiteral("nid"), QJSValue(e.nid));
-    set_mac_prop(evt, QStringLiteral("ccoMac"), e.cco_mac);
-    evt.setProperty(QStringLiteral("nodes"), tei_mac_pairs_to_js(eng, e.nodes));
-    QJSValue js_routes = eng.newArray(e.routes.size());
-    for (int i = 0; i < e.routes.size(); ++i) {
-        QJSValue r = eng.newObject();
-        r.setProperty(QStringLiteral("child"), QJSValue(e.routes[i].first));
-        r.setProperty(QStringLiteral("parent"), QJSValue(e.routes[i].second));
-        js_routes.setProperty(i, r);
-    }
-    evt.setProperty(QStringLiteral("routes"), js_routes);
-    QJSValue js_up = eng.newArray(e.up_routes.size());
-    for (int i = 0; i < e.up_routes.size(); ++i) {
-        QJSValue r = eng.newObject();
-        r.setProperty(QStringLiteral("sta"), QJSValue(e.up_routes[i].first));
-        r.setProperty(QStringLiteral("nextHop"), QJSValue(e.up_routes[i].second));
-        js_up.setProperty(i, r);
-    }
-    evt.setProperty(QStringLiteral("upRoutes"), js_up);
-    evt.setProperty(QStringLiteral("discoverSrcTei"),
-                    QJSValue(e.discover_src_tei));
-    QJSValue js_nb = eng.newArray(e.neighbor_teis.size());
-    for (int i = 0; i < e.neighbor_teis.size(); ++i)
-        js_nb.setProperty(i, QJSValue(e.neighbor_teis[i]));
-    evt.setProperty(QStringLiteral("neighborTeis"), js_nb);
-    evt.setProperty(QStringLiteral("neighborTeisPresent"),
-                    QJSValue(e.neighbor_teis_present));
-    QJSValue js_leaves = eng.newArray(e.leaves.size());
-    for (int i = 0; i < e.leaves.size(); ++i)
-        js_leaves.setProperty(i, QJSValue(format_mac_evt(e.leaves[i])));
-    evt.setProperty(QStringLiteral("leaves"), js_leaves);
-    QJSValue js_cr = eng.newArray(e.comm_rates.size());
-    for (int i = 0; i < e.comm_rates.size(); ++i) {
-        QJSValue c = eng.newObject();
-        c.setProperty(QStringLiteral("tei"), QJSValue(e.comm_rates[i].tei));
-        c.setProperty(QStringLiteral("down"), QJSValue(e.comm_rates[i].down));
-        c.setProperty(QStringLiteral("up"), QJSValue(e.comm_rates[i].up));
-        js_cr.setProperty(i, c);
-    }
-    evt.setProperty(QStringLiteral("commRates"), js_cr);
-    evt.setProperty(QStringLiteral("isRf"), QJSValue(e.is_rf));
-    evt.setProperty(QStringLiteral("isRfKnown"), QJSValue(e.is_rf_known));
-    evt.setProperty(QStringLiteral("rssiEntries"),
-                    tei_value_pairs_to_js(eng, e.rssi_entries));
-    evt.setProperty(QStringLiteral("neighborRates"),
-                    tei_value_pairs_to_js(eng, e.neighbor_rates));
-    evt.setProperty(QStringLiteral("neighborSnrs"),
-                    tei_value_pairs_to_js(eng, e.neighbor_snrs));
-    evt.setProperty(QStringLiteral("proxyTei"), QJSValue(e.proxy_tei));
-    evt.setProperty(QStringLiteral("proxyUpRate"), QJSValue(e.proxy_up_rate));
-    evt.setProperty(QStringLiteral("proxyDownRate"), QJSValue(e.proxy_down_rate));
-    evt.setProperty(QStringLiteral("minLinkRate"), QJSValue(e.min_link_rate));
-    evt.setProperty(QStringLiteral("rfHop"), QJSValue(e.rf_hop));
-    evt.setProperty(QStringLiteral("rfRole"), QJSValue(e.rf_role));
-    evt.setProperty(QStringLiteral("linkType"), QJSValue(e.link_type));
-    evt.setProperty(QStringLiteral("moduleType"), QJSValue(e.module_type));
-    evt.setProperty(QStringLiteral("nodeLinkTypes"),
-                    tei_value_pairs_to_js(eng, e.node_link_types));
-    evt.setProperty(QStringLiteral("proxyCommRate"), QJSValue(e.proxy_comm_rate));
-    evt.setProperty(QStringLiteral("proxyDownCommRate"),
-                    QJSValue(e.proxy_down_comm_rate));
-    evt.setProperty(QStringLiteral("minCommRate"), QJSValue(e.min_comm_rate));
-    QJSValue js_child = eng.newArray(e.child_teis.size());
-    for (int i = 0; i < e.child_teis.size(); ++i)
-        js_child.setProperty(i, QJSValue(e.child_teis[i]));
-    evt.setProperty(QStringLiteral("childTeis"), js_child);
-    evt.setProperty(QStringLiteral("restartCount"), QJSValue(e.restart_count));
-    set_mac_prop(evt, QStringLiteral("senderMac"), e.sender_mac);
-    evt.setProperty(QStringLiteral("desc"), QJSValue(e.desc));
-    evt.setProperty(QStringLiteral("epochMs"),
-                    QJSValue(static_cast<double>(e.epoch_ms)));
-    evt.setProperty(QStringLiteral("frameIndex"),
-                    QJSValue(static_cast<double>(e.frame_index)));
-    return evt;
-}
-
-/// @brief MsduInfo + feed 元信息 → JS 对象(供 on_msdu_info(msdu))
-/// @details 元信息挂 msdu.meta(关联键 epochMs/ntbTimestamp/arrivalUs);
-///          0xFF 类哨兵按原值透传(255/65535,不断言);字段树与原始 MSDU 体
-///          不在 feed 里,对象里也没有这两个属性。
-static QJSValue build_msdu_info_object(QJSEngine& eng, const MsduInfo& m,
-                                       const plugin_ipc::MsduFeedMeta& meta) {
-    QJSValue o = eng.newObject();
-    o.setProperty(QStringLiteral("present"), QJSValue(m.present));
-    o.setProperty(QStringLiteral("simpleHead"), QJSValue(m.simple_head));
-    o.setProperty(QStringLiteral("msduSeq"), QJSValue(m.msdu_seq));
-    o.setProperty(QStringLiteral("srcTei"), QJSValue(m.msdu_src_tei));
-    o.setProperty(QStringLiteral("dstTei"), QJSValue(m.msdu_dst_tei));
-    o.setProperty(QStringLiteral("sendType"), QJSValue(m.msdu_send_type));
-    set_mac_prop(o, QStringLiteral("srcMac"), m.msdu_src_mac);
-    set_mac_prop(o, QStringLiteral("dstMac"), m.msdu_dst_mac);
-    set_mac_prop(o, QStringLiteral("staMac"), m.sta_mac);
-    o.setProperty(QStringLiteral("vlanTag"), QJSValue(m.vlan_tag));
-    o.setProperty(QStringLiteral("msduType"), QJSValue(m.msdu_type));
-    o.setProperty(QStringLiteral("restartCount"), QJSValue(m.restart_count));
-    o.setProperty(QStringLiteral("broadcastDirection"),
-                  QJSValue(m.broadcast_direction));
-    o.setProperty(QStringLiteral("routeHopsLeft"), QJSValue(m.route_hops_left));
-    o.setProperty(QStringLiteral("businessId"), QJSValue(m.business_id));
-    o.setProperty(QStringLiteral("appPacketType"), QJSValue(m.app_packet_type));
-    o.setProperty(QStringLiteral("mmeType"), QJSValue(m.mme_type));
-    o.setProperty(QStringLiteral("transDirectionFlag"),
-                  QJSValue(m.trans_direction_flag));
-    o.setProperty(QStringLiteral("totalLen"), QJSValue(m.total_len));
-    o.setProperty(QStringLiteral("cascade"), QJSValue(m.cascade));
-    o.setProperty(QStringLiteral("cascadeBreakLen"),
-                  QJSValue(m.cascade_break_len));
-    o.setProperty(QStringLiteral("summary"), QJSValue(m.summary));
-    o.setProperty(QStringLiteral("teiMacPairs"),
-                  tei_mac_pairs_to_js(eng, m.tei_mac_pairs));
-    o.setProperty(QStringLiteral("origSrcs"),
-                  tei_mac_pairs_to_js(eng, m.orig_srcs));
-    o.setProperty(QStringLiteral("origDsts"),
-                  tei_mac_pairs_to_js(eng, m.orig_dsts));
-    if (m.topo_event.kind != TopoEventKind::Other)
-        o.setProperty(QStringLiteral("topoEvent"),
-                      build_feed_topo_event_object(eng, m.topo_event));
-    else
-        o.setProperty(QStringLiteral("topoEvent"),
-                      QJSValue(QJSValue::NullValue));
-    QJSValue js_extra = eng.newArray(m.topo_extra_events.size());
-    for (int i = 0; i < m.topo_extra_events.size(); ++i)
-        js_extra.setProperty(
-            i, build_feed_topo_event_object(eng, m.topo_extra_events[i]));
-    o.setProperty(QStringLiteral("topoExtraEvents"), js_extra);
-    QJSValue js_meta = eng.newObject();
-    js_meta.setProperty(QStringLiteral("epochMs"),
-                        QJSValue(static_cast<double>(meta.epoch_ms)));
-    js_meta.setProperty(QStringLiteral("ntbTimestamp"),
-                        QJSValue(meta.ntb_timestamp));
-    js_meta.setProperty(QStringLiteral("arrivalUs"),
-                        QJSValue(static_cast<double>(meta.arrival_us)));
-    js_meta.setProperty(QStringLiteral("netId"), QJSValue(meta.net_id));
-    js_meta.setProperty(QStringLiteral("channel"), QJSValue(meta.channel));
-    js_meta.setProperty(QStringLiteral("isRf"), QJSValue(meta.is_rf));
-    js_meta.setProperty(QStringLiteral("protocol"), QJSValue(meta.protocol));
-    js_meta.setProperty(QStringLiteral("accepted"), QJSValue(meta.accepted));
-    js_meta.setProperty(QStringLiteral("sofKind"), QJSValue(meta.sof_kind));
-    o.setProperty(QStringLiteral("meta"), js_meta);
-    return o;
-}
-
 QString JsBackend::call_text_function(const char* name, QString* err) {
     CallGuard guard(m_watchdog);  // M10:超时打断死循环
     const QJSValue fn =
@@ -811,8 +628,28 @@ void JsBackend::on_msdu_info(const MsduInfo& msdu,
     const QJSValue fn =
         m_engine.globalObject().property(QStringLiteral("on_msdu_info"));
     if (!fn.isCallable()) return;  // 脚本不订阅 feed:静默忽略
-    const QJSValue r =
-        fn.call(QJSValueList{build_msdu_info_object(m_engine, msdu, meta)});
+    // 形状走脚本 proto 桥(descriptor 驱动全字段 + 旧 feed 别名,
+    // 见 script_proto_bridge.h feed_to_js);feed 不带 tree/msdu_body
+    namespace pb = bplc::plugin::ipc;
+    pb::MsduInfo proto_msdu;
+    plugin_proto::MsduConvertOptions opt;
+    opt.include_tree = false;
+    if (!plugin_proto::to_proto(msdu, &proto_msdu, opt)) {
+        qWarning() << "JsBackend::on_msdu_info: msdu encode failed";
+        return;
+    }
+    pb::FrameMeta proto_meta;
+    proto_meta.set_epoch_ms(meta.epoch_ms);
+    proto_meta.set_ntb_timestamp(meta.ntb_timestamp);
+    proto_meta.set_arrival_us(meta.arrival_us);
+    proto_meta.set_net_id(meta.net_id);
+    proto_meta.set_channel(meta.channel);
+    proto_meta.set_is_rf(meta.is_rf);
+    proto_meta.set_protocol(meta.protocol);
+    proto_meta.set_accepted(meta.accepted);
+    proto_meta.set_sof_kind(meta.sof_kind);
+    const QJSValue r = fn.call(QJSValueList{
+        script_proto::feed_to_js(m_engine, proto_msdu, proto_meta)});
     QString err;
     if (!check_error(r, &err, QStringLiteral("on_msdu_info")))
         qWarning() << "JsBackend::on_msdu_info:" << err;
