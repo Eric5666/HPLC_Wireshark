@@ -115,6 +115,22 @@ struct I18nRegMarket {
         trl::register_en("变量", "Variable");
         trl::register_en("值", "Value");
         trl::register_en("说明", "Description");
+        trl::register_en("未审核", "Unreviewed");
+        trl::register_en("未审核：%1", "Unreviewed: %1");
+        trl::register_en("社区插件（未审核），来源仓库：%1",
+                         "Community Plugin (Unreviewed), Source Repository: %1");
+        trl::register_en("安装未审核插件", "Install Unreviewed Plugin");
+        trl::register_en("「%1」来自社区仓库 %2，未经官方审核，可能包含恶意代码。\n仅在信任作者时安装。",
+                         "\"%1\" Comes from the Community Repository %2 and Has Not Been Reviewed; It May Contain Malicious Code.\nInstall Only If You Trust the Author.");
+        trl::register_en("这是原生（C++）插件：将以主程序同等权限运行，不受脚本沙箱限制，风险更高。",
+                         "This Is a Native (C++) Plugin: It Runs with the Same Privileges as the App, Outside the Script Sandbox, and Carries a Higher Risk.");
+        trl::register_en("是否继续安装？", "Continue Installing?");
+        trl::register_en("官方列表：离线缓存", "Official List: Offline Cache");
+        trl::register_en("官方列表：内置副本", "Official List: Built-In Copy");
+        trl::register_en("官方列表：加载失败", "Official List: Load Failed");
+        trl::register_en("社区插件：缓存", "Community Plugins: Cache");
+        trl::register_en("社区插件：GitHub 限流，显示缓存", "Community Plugins: GitHub Rate Limited, Showing Cache");
+        trl::register_en("社区插件：加载失败", "Community Plugins: Load Failed");
     }
 };
 static I18nRegMarket g_i18n_reg;
@@ -196,6 +212,9 @@ PluginMarketDialog::PluginMarketDialog(QWidget* parent)
     : QDialog(parent) {
     setup_ui();
     m_market = new PluginMarket(this);
+    m_loader = new MarketLoader(this);
+    connect(m_loader, &MarketLoader::loaded, this,
+            &PluginMarketDialog::on_market_loaded);
     connect(m_market, &PluginMarket::feed_ready, this,
             &PluginMarketDialog::on_feed_ready);
     connect(m_market, &PluginMarket::feed_error, this,
@@ -237,7 +256,7 @@ PluginMarketDialog::PluginMarketDialog(QWidget* parent)
                 }
             });
     refresh_installed();
-    on_refresh();
+    start_load(false);   // 打开对话框:社区结果在缓存 TTL 内直接用缓存
     rebuild_list();
 }
 
@@ -335,6 +354,16 @@ void PluginMarketDialog::setup_ui() {
     m_d_meta->setTextFormat(Qt::PlainText);
     m_d_meta->setOpenExternalLinks(false);
     dl->addWidget(m_d_meta);
+    // 社区条目来源仓库:链接由 owner/repo 校验后拼接(非 feed 原文),点击仍走确认
+    m_d_repo = new QLabel(detail);
+    m_d_repo->setWordWrap(true);
+    m_d_repo->setTextFormat(Qt::RichText);
+    m_d_repo->setOpenExternalLinks(false);
+    m_d_repo->setTextInteractionFlags(Qt::LinksAccessibleByMouse);
+    m_d_repo->setVisible(false);
+    connect(m_d_repo, &QLabel::linkActivated, this,
+            [this](const QString& link) { on_readme_anchor_clicked(QUrl(link)); });
+    dl->addWidget(m_d_repo);
     auto* btns = new QHBoxLayout();
     m_btn_install = new QPushButton(trl::L("安装"), detail);
     m_btn_uninstall = new QPushButton(trl::L("卸载"), detail);
@@ -422,6 +451,30 @@ void PluginMarketDialog::on_feed_ready(const QList<MarketPlugin>& plugins) {
     rebuild_list();  // 末尾按实际列表行数更新计数(含平台过滤)
 }
 
+void PluginMarketDialog::on_market_loaded(const MarketLoadResult& r) {
+    QStringList notes;
+    switch (r.official_tier) {
+    case MarketTier::Cache:    notes << trl::L("官方列表：离线缓存"); break;
+    case MarketTier::Embedded: notes << trl::L("官方列表：内置副本"); break;
+    case MarketTier::None:
+        notes << trl::L("官方列表：加载失败") +
+                     (r.official_error.isEmpty() ? QString()
+                                                 : QStringLiteral(" (") + r.official_error + QLatin1Char(')'));
+        break;
+    default: break;
+    }
+    if (r.topic_rate_limited)
+        notes << trl::L("社区插件：GitHub 限流，显示缓存");
+    else if (r.topic_tier == MarketTier::Cache && !r.topic_error.isEmpty())
+        notes << trl::L("社区插件：缓存");
+    else if (r.topic_tier == MarketTier::None && !r.topic_error.isEmpty())
+        notes << trl::L("社区插件：加载失败");
+    m_status_note = notes.isEmpty() ? QString()
+                                    : QStringLiteral("  ·  ") + notes.join(QStringLiteral("  ·  "));
+    m_feed = r.plugins;
+    rebuild_list();
+}
+
 void PluginMarketDialog::on_feed_error(const QString& error) {
     m_status->setText(trl::L("市场加载失败") + QStringLiteral(": ") + error);
 }
@@ -468,7 +521,8 @@ QWidget* make_card(const QString& icon_key, const QString& title,
                    const QString& sub, const QString& desc,
                    const QString& badge, bool badge_update = false,
                    QPushButton** update_btn_out = nullptr,
-                   QLabel** badge_out = nullptr) {
+                   QLabel** badge_out = nullptr,
+                   const QString& badge_bg = QStringLiteral("#6a6a6a")) {
     auto* w = new QWidget();
     auto* h = new QHBoxLayout(w);
     h->setContentsMargins(6, 6, 6, 6);
@@ -507,9 +561,9 @@ QWidget* make_card(const QString& icon_key, const QString& title,
     } else if (!badge.isEmpty()) {
         auto* b = new QLabel(badge.toHtmlEscaped(), w);
         b->setStyleSheet(QStringLiteral(
-            "QLabel { background-color: #6a6a6a; color: #ffffff; "
+            "QLabel { background-color: %1; color: #ffffff; "
             "border-radius: 9px; padding: 2px 8px; "
-            "font-weight: bold; font-size: 11px; }"));
+            "font-weight: bold; font-size: 11px; }").arg(badge_bg));
         h->addWidget(b, 0, Qt::AlignVCenter);
         if (badge_out) *badge_out = b;
     }
@@ -619,7 +673,10 @@ void PluginMarketDialog::rebuild_list() {
                     trl::L("版本") + ": " +
                     (lat ? lat->version : QStringLiteral("-")) + "  " +
                     trl::L("分类") + ": " + category_name(p.category),
-                p.localized_desc(en), QString());
+                p.localized_desc(en),
+                // 社区(GitHub topic 发现)条目:橙色「未审核」徽标
+                p.origin == MarketOrigin::Unofficial ? trl::L("未审核") : QString(),
+                false, nullptr, nullptr, QStringLiteral("#c26a00"));
             auto* it = new QListWidgetItem(m_list);
             QSize _sh = card->sizeHint();
             _sh.setWidth(qMax(240, m_list->viewport()->width() - 4));
@@ -638,7 +695,7 @@ void PluginMarketDialog::rebuild_list() {
             }
         }
     }
-    m_status->setText(trl::L("%1 个插件").arg(m_rows.size()));
+    m_status->setText(trl::L("%1 个插件").arg(m_rows.size()) + m_status_note);
     update_detail();
 }
 
@@ -650,10 +707,14 @@ void PluginMarketDialog::on_search_changed(const QString&) { rebuild_list(); }
 void PluginMarketDialog::on_filter_changed(int) { rebuild_list(); }
 
 void PluginMarketDialog::on_refresh() {
+    start_load(true);   // 「刷新」:社区结果忽略缓存 TTL,强制走远端
+    rebuild_list();
+}
+
+void PluginMarketDialog::start_load(bool force_remote) {
     m_status->setText(trl::L("正在加载市场..."));
     refresh_installed();
-    m_market->fetch_feed(PluginMarket::default_feed_url());
-    rebuild_list();
+    m_loader->load(PluginMarket::default_feed_url(), force_remote);
 }
 
 void PluginMarketDialog::on_install_from_file() {
@@ -672,6 +733,13 @@ QString PluginMarketDialog::source_label(const QString& source) const {
     if (source.startsWith(QStringLiteral(
             "https://raw.githubusercontent.com/aron566/BPLC_Plugin_Market/")))
         return trl::L("官方市场");
+    // 社区仓库(topic 发现):source 为 raw.githubusercontent.com/<owner>/<repo>/...
+    const QString raw_prefix = QStringLiteral("https://raw.githubusercontent.com/");
+    if (source.startsWith(raw_prefix)) {
+        const QStringList seg = source.mid(raw_prefix.size()).split(QLatin1Char('/'));
+        if (seg.size() >= 2)
+            return trl::L("未审核：%1").arg(seg[0] + QLatin1Char('/') + seg[1]);
+    }
     return source;
 }
 
@@ -890,6 +958,7 @@ void PluginMarketDialog::update_detail() {
         m_d_icon->clear();
         m_d_name->setText(trl::L("未选择插件"));
         m_d_meta->clear();
+        m_d_repo->setVisible(false);
         set_versions_text(QString());
         m_readme->clear();
         rebuild_settings_tab(nullptr);
@@ -905,6 +974,7 @@ void PluginMarketDialog::update_detail() {
 
     const InstalledPlugin* ip = nullptr;
     const MarketPlugin* mp = nullptr;
+    m_d_repo->setVisible(false);
     if (e.is_installed_group) {
         ip = &m_installed[e.installed_index];
         const InstalledPlugin& p = *ip;
@@ -959,6 +1029,16 @@ void PluginMarketDialog::update_detail() {
             "\n" + trl::L("分类") + ": " + category_name(p.category) + "\n" +
             trl::L("平台") + ": " + plat_txt + "\n" +
             trl::L("来源") + ": " + source_label(p.source));
+        if (p.origin == MarketOrigin::Unofficial && !p.repo_url.isEmpty()) {
+            const QString full = p.repo_url.mid(QStringLiteral("https://github.com/").size());
+            m_d_repo->setText(
+                QStringLiteral("<span style=\"color:#c26a00;font-weight:bold\">%1</span>")
+                    .arg(trl::L("社区插件（未审核），来源仓库：%1")
+                             .arg(QStringLiteral("<a href=\"%1\">%2</a>")
+                                      .arg(p.repo_url.toHtmlEscaped(),
+                                           full.toHtmlEscaped()))));
+            m_d_repo->setVisible(true);
+        }
         // 历史版本不展示:最新版本已在上面「版本」字段显示
         set_versions_text(QString());
         m_btn_install->setText(trl::L("安装"));
@@ -984,9 +1064,31 @@ void PluginMarketDialog::on_install_clicked() {
             if (p.versions[i].version == lat->version) { idx = i; break; }
         }
         if (idx < 0) return;
+        if (p.origin == MarketOrigin::Unofficial &&
+            !confirm_unofficial_install(p, p.versions[idx]))
+            return;
         m_market->install_market_plugin(p, idx);
         return;
     }
+}
+
+bool PluginMarketDialog::confirm_unofficial_install(const MarketPlugin& p,
+                                                    const MarketVersion& v) {
+    const bool en = trl::enabled();
+    const QString repo = p.repo_url.isEmpty()
+                             ? p.source
+                             : p.repo_url.mid(QStringLiteral("https://github.com/").size());
+    QString text = trl::L("「%1」来自社区仓库 %2，未经官方审核，可能包含恶意代码。\n仅在信任作者时安装。")
+                       .arg(p.localized_name(en), repo);
+    // native 插件(带 abi / 平台标注的二进制包)不受脚本沙箱约束,单独加重提示
+    const bool native = !v.abi.isEmpty() || !v.platforms.isEmpty();
+    if (native) text += QStringLiteral("\n\n") + trl::L("这是原生（C++）插件：将以主程序同等权限运行，不受脚本沙箱限制，风险更高。");
+    text += QStringLiteral("\n\n") + trl::L("是否继续安装？");
+    QMessageBox box(native ? QMessageBox::Critical : QMessageBox::Warning,
+                    trl::L("安装未审核插件"), text,
+                    QMessageBox::Yes | QMessageBox::No, this);
+    box.setDefaultButton(QMessageBox::No);
+    return box.exec() == QMessageBox::Yes;
 }
 
 void PluginMarketDialog::on_uninstall_clicked() {

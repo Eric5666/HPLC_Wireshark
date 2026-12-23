@@ -11,6 +11,7 @@
 #include <QMap>
 #include <functional>
 
+#include "market_discovery.h"
 #include "plugin_market.h"
 
 class QCheckBox;
@@ -40,6 +41,8 @@ public:
 
 private slots:
     void on_feed_ready(const QList<MarketPlugin>& plugins);
+    /// @brief MarketLoader 加载完成:官方 + 社区条目,记录数据来源层级供状态栏展示
+    void on_market_loaded(const MarketLoadResult& result);
     void on_feed_error(const QString& error);
     void on_text_ready(const QString& url, const QString& text);
     void on_text_error(const QString& url, const QString& error);
@@ -69,6 +72,11 @@ private:
     };
 
     void setup_ui();
+    /// @brief 加载市场数据(force_remote=true:「刷新」,社区结果忽略缓存 TTL)
+    void start_load(bool force_remote);
+    /// @brief 社区(未审核)插件安装前确认;native 插件提示更高风险。返回 true=继续
+    bool confirm_unofficial_install(const MarketPlugin& p,
+                                    const MarketVersion& v);
     void refresh_installed();
     QString category_name(const QString& cat) const;
     QString source_label(const QString& source) const;
@@ -83,6 +91,9 @@ private:
     QWidget* make_setting_widget(const PluginSetting& s, const QVariant& cur);
 
     PluginMarket* m_market = nullptr;
+    MarketLoader* m_loader = nullptr;
+    /// @brief 状态栏附注:数据来自缓存/内置副本、社区发现限流等
+    QString m_status_note;
     QList<MarketPlugin>    m_feed;
     QList<InstalledPlugin> m_installed;
     QList<RowEntry>        m_rows;
@@ -99,6 +110,8 @@ private:
     QLabel*      m_d_icon = nullptr;
     QLabel*      m_d_name = nullptr;
     QLabel*      m_d_meta = nullptr;
+    /// @brief 社区条目:「未审核」提示 + 来源仓库链接(点击经确认后打开)
+    QLabel*      m_d_repo = nullptr;
     QLabel*      m_d_versions = nullptr;
     /// @brief 设置版本提示文本,为空时隐藏标签(不在布局留空白行)
     void set_versions_text(const QString& t);
