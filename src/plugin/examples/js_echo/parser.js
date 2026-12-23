@@ -1,5 +1,7 @@
 // js_echo/parser.js — Example JS plugin
 // Plugin API v1: get_info() + parse(frame)
+// frame also carries meta/mpdu (full proto fields)/msduState/filter/
+// displayContext; return may add msduState/msdu/topoEvent (see HOST_API.md §4)
 
 function get_info() {
     return {

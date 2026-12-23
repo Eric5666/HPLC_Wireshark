@@ -129,6 +129,41 @@ Notified when the user selects a frame in the main window's packet list.
 | `mpdu` | object | host-decoded MPDU scalars: `ok, frameType, srcTei, dstTei, netId, netType, fchCrcOk, pbCrcOk` |
 | `msduPresent` | boolean | frame carries a complete (reassembled) MSDU |
 | `msduSummary` | string | MSDU summary, e.g. `"MMeDiscoverNodeList"`, empty if none |
+| `meta` | object | full `PhysicalMeta` from the published `plugin_wire.proto`, camelCase keys (`timestamp`, `channel`, `isRf`, `epochMs`, ...) |
+| `mpdu` | object | full `MpduInfo` proto fields, camelCase (legacy `ok` plus `frameType`, `srcTei`, ..., `sofKind`, `sofStations`) |
+| `msduState` | object | cross-frame reassembly state (`buffer` byte array, `receivedCount`, `expectedLen`, `complete`, `reasmProto`) |
+| `filter` | object | `ParseFilter` proto fields (`allowSof`, `nidMask`, `teiList`, ...) |
+| `displayContext` | object | `{rowIndex, nowMs}` host display-time context |
+
+Script object shapes are driven by the published `.proto` descriptor
+(snake_case field names become camelCase; `bytes` are number arrays;
+enums are numbers, except `topoEvent.kind` which also accepts the
+readable string). New proto fields appear automatically; unknown keys
+in returned objects are ignored.
+
+`parse(frame)` may additionally return:
+
+- `msduState`: updated reassembly state, carried to the next frame
+  (script parsers can now do cross-frame reassembly).
+- `msdu`: `MsduInfo` proto fields (camelCase; legacy feed aliases
+  `srcTei`/`dstTei`/`srcMac`/`dstMac`/`sendType` also accepted),
+  including `teiMacPairs` learning pairs and `topoExtraEvents`.
+  Unset scalar fields keep host sentinel defaults.
+- `topoEvent`: one topology event (same shape as `frame.topoEvent`,
+  `kind` string or number, MACs as `"aa:bb:.."` strings or numbers,
+  `routes` as `{child,parent}` or `{tei,value}`); equivalent to
+  `msdu.topoEvent`. This drives the host TOPO view and online counts
+  exactly like a built-in parser event.
+- `fields[]` nodes may carry `severity` (0 none, 1 hint, 2 warning,
+  3 error). Field-tree nesting is capped at 64 levels in both JS and
+  Lua; deeper trees are rejected with an error, the backend stays
+  usable.
+- `mpdu` may carry any `MpduInfo` proto field, not just the legacy
+  four.
+
+Graphics `on_event(type, x, y, button, modifiers, delta, width,
+height)` gained trailing `width`/`height` arguments (resize size);
+older scripts ignoring them are unaffected.
 
 `mpdu` values are pass-through scalars from the host's own decoder:
 plugins must not re-parse raw bytes for these fields. Full MSDU field
@@ -150,6 +185,10 @@ is reserved (see §5).
 
 - v1 (2026-10-01): single decoded-frame entry, `index`/`epochMs`/
   `topoEvent`, `host.jumpToFrame`, `on_frame_selected`.
+- v1 (2026-12-23): js/lua proto unification — full proto-shaped
+  `meta`/`mpdu`/`msduState`/`filter`/`displayContext` in, `msduState`
+  return, `msdu`/`topoEvent` return channel to TOPO, `severity`,
+  64-level field-tree cap in JS. All additive; old scripts unchanged.
 - v1 (2026-10-02): scalar pass-through added (`accepted`,
   `rejectReason`, host-decoded `mpdu`, `msduPresent`/`msduSummary`);
   JS side no longer re-parses MPDU bytes. Contract published in this file.
