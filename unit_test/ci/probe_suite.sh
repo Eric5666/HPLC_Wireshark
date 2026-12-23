@@ -422,6 +422,13 @@ p_plugin_msdu_feed_probe() {   # A-1: MsduInfo feed(manager → 订阅插件,pro
         "$UT/protocol-nw/learn-probe/crafted/craft_cascade.bin") && OUT="$LOGD/msdu-feed.out" \
         && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
 }
+p_plugin_ext_topo_probe() {   # 字段契约 P2:Ext 解析器→TOPO 端到端(在线/离线/在网数/不填 topo 与 OTHER 不假复活/simple_head 信道观测/导出回填变体)
+    build plugin/ext-topo-probe || return 1
+    local d; d=$(rundir ext-topo)
+    cp "$UT/plugin/ext-topo-probe/build/ext_topo_probe/ext_topo_probe" "$d/" || return 1
+    (cd "$d" && ASAN_OPTIONS=detect_container_overflow=0:detect_leaks=0 run ext-topo 120 ./ext_topo_probe) && OUT="$LOGD/ext-topo.out" \
+        && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
+}
 p_plugin_parser_activation_probe() {   # A-2:外置解析器激活通知(ParserActivated)发送门控,选择应用时确定窗口显示、不等首帧
     build plugin/parser-activation-probe || return 1
     local d; d=$(rundir parser-activation)
