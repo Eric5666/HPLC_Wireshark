@@ -15,6 +15,7 @@
 #include <QMutex>
 #include <QString>
 #include <QtGlobal>
+#include "../common/plugin_versions.h"
 #include "plugin_wire.pb.h"
 
 namespace plugin_ipc {
@@ -39,7 +40,7 @@ using Envelope = ::bplc::plugin::ipc::Envelope;
 ///        支持版本——插件清单/Hello 的 api_version 是其要求的最低宿主
 ///        api,宿主 api >= 声明值即加载、无上限,往后版本自动兼容旧插件;
 ///        声明高于宿主才拒绝(文案写明双方版本)。
-constexpr int kApiVersion = 1;
+constexpr int kApiVersion = kPluginHostApiVersion;
 
 /// @brief IPC Protobuf Envelope / 载荷格式版本。
 /// @details 与 kApiVersion 分开:kApiVersion 是插件清单声明的 API 级别;本项
@@ -60,10 +61,10 @@ constexpr int kApiVersion = 1;
 // v10: ParseResponse 统一布局 {seq,ok,result,msdu}
 // v11: 全部消息体 payload 换 plugin_wire.proto message(统一契约);
 //      Hello 增 min_host_wire,HelloAck 增 host 版本;Error=40 退役 reserved
-constexpr int kWireFormatVersion = 11;
+constexpr int kWireFormatVersion = kPluginHostWireVersion;
 
 /// @brief 宿主接受的最小 wire 版本(旧架构 v<=10 不兼容,拒绝)
-constexpr int kMinSupportedWireVersion = 11;
+constexpr int kMinSupportedWireVersion = kPluginMinSupportedWireVersion;
 
 
 /// @brief plugin_status_changed 状态串唯一来源(manager 发、MainWindow/

@@ -1012,6 +1012,7 @@ jobs:
       # ext-topo:字段契约 P2,Ext 解析器→TOPO 端到端(在线/离线/在网数、不填 topo 与 kind=OTHER 不假复活、simple_head 信道观测、导出回填变体)
       # script-proto:js/lua 统一,脚本 proto 桥(frame 全量/msduState 回传/topoEvent 回 TOPO/深度上限/severity/旧脚本不变/on_msdu_info 桥形状+旧别名)
       # compat:统一 protobuf 阶段4,兼容口径(模拟未来宿主 api2/wire12 加载旧插件/未知能力位忽略/旧版 Hello/能力降级标注)
+      # manifest-version:清单 min_app/min_wire + api_version 最低要求(满足接受/不足拒绝文案含双方版本/旧清单无字段接受/feed 预检与包内复检拒装)
       # zip-stream:zip 流式导出导入 + CSV 字段树列,含换页插件帧导出重剖(成功出树/失败降级占位/无回调旧行为/MsduState 顺序推进/不可用熔断)
       # frame-dispatcher-lifetime:FrameDispatcher 构造→shutdown→析构 50 轮,ASan+UBSan 构建(77b89dc 释放后使用回归)
       # i18n-concurrency:CONFIG+=tsan(-fsanitize=thread)构建,TSAN_OPTIONS=halt_on_error=1;
@@ -1034,6 +1035,7 @@ jobs:
           plugin/ext-topo-probe
           plugin/script-proto-probe
           plugin/compat-probe
+          plugin/manifest-version-probe
           plugin/proto-convert-probe
           plugin/proto-wire-probe
           plugin/native-byte-probe

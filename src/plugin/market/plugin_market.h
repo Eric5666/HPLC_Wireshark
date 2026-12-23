@@ -8,7 +8,8 @@
 ///                       "author", "readme_url",
 ///                       "versions": [
 ///                         { "version", "url", "sha256", "size",
-///                           "min_app_version", "updated_at" } ] } ] }
+///                           "min_app_version", "min_api_version",
+///                           "min_wire_version", "updated_at" } ] } ] }
 ///   插件包为 zip,内含 plugin.json(清单,见 common/plugin_manifest.h)
 ///   与入口脚本。安装目录(插件包总目录):
 ///     <主程序安装目录>/plugins/<name>/
@@ -16,7 +17,9 @@
 ///   "source", "updated_at" }。README 优先读插件目录下 README.md,
 ///   其次拉取 feed 的 readme_url。
 ///   校验链(当前):feed 必须提供 sha256(缺失/格式错拒装)并校验下载包 + 清单合法性 +
-///   min_app_version 兼容性。Ed25519 官方签名为后续步骤,见 docs/MARKET.md。
+///   min_app_version/min_api_version/min_wire_version 最小版本兼容性
+///   (feed 预检 + 安装包内 plugin.json 同名字段复检)。Ed25519 官方签名
+///   为后续步骤,见 docs/MARKET.md。
 #ifndef BPLC_PLUGIN_MARKET_H
 #define BPLC_PLUGIN_MARKET_H
 
@@ -34,7 +37,9 @@ struct MarketVersion {
     QString url;
     QString sha256;          ///< 包 sha256 hex(小写)
     qint64  size = 0;
-    QString min_app_version; ///< 要求宿主最低版本
+    QString min_app_version; ///< 要求最低主程序版本(空=不声明)
+    int     min_api_version = 0;  ///< 要求最低宿主 api(0=不声明;plugin.json api_version 同口径)
+    int     min_wire_version = 0; ///< 要求最低宿主 wire(0=不声明)
     QString updated_at;      ///< 版本更新时间(ISO 日期,可空)
     QStringList platforms;   ///< 适用平台(如 linux-x86_64);空=全平台(脚本插件)
     QString abi;             ///< native 插件 ABI(如 qt6.10.1-mingw-x64);脚本插件为空

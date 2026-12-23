@@ -436,6 +436,13 @@ p_plugin_script_proto_probe() {   # js/lua 统一:脚本 proto 桥(frame 全量/
     (cd "$d" && ASAN_OPTIONS=detect_container_overflow=0:detect_leaks=0 run script-proto 120 ./script_proto_probe) && OUT="$LOGD/script-proto.out" \
         && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
 }
+p_plugin_manifest_version_probe() {   # manifest 最小版本声明:满足接受/不足拒绝文案含双方版本/旧清单无字段接受/feed 预检与包内复检拒装
+    build plugin/manifest-version-probe || return 1
+    local d; d=$(rundir manifest-version)
+    cp "$UT/plugin/manifest-version-probe/build/manifest_version_probe/manifest_version_probe" "$d/" || return 1
+    (cd "$d" && run manifest-version 120 ./manifest_version_probe) && OUT="$LOGD/manifest-version.out" \
+        && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
+}
 p_plugin_compat_probe() {   # 统一 protobuf 阶段4:兼容口径(模拟未来宿主加载旧插件/未知能力位忽略/旧版 Hello/降级标注)
     build plugin/compat-probe || return 1
     local d; d=$(rundir compat)

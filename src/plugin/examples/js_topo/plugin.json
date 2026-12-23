@@ -1,5 +1,7 @@
 {
   "api_version": 1,
+  "min_wire_version": 11,
+  "min_app_version": "2.4.3",
   "author": "bplc",
   "description": "拓扑图形插件:消费解析器拓扑事件,与原版TOPO对齐(NID选择/映射表/帧记录过滤/悬浮成功率/邻居表双击/主题跟随/图缩放平移/一键适应视图)。",
   "description_en": "Topology graphics plugin: consumes parser topo events, aligned with the native TOPO page (NID selector, mapping table, frame-record filter, hover success rates, neighbor-table double-click, theme follow, graph zoom & pan, fit-to-view).",

@@ -382,6 +382,29 @@ bool PluginManager::start_plugin(const PluginManifest& m) {
     // 注意:只 gate 清单/市场层的 enabled,绝不 gate 运行时内部的
     // PluginRuntime::disabled(崩溃/断连置位,重启应复活,见 R1)。
     if (!m.enabled) return false;
+    // 最小版本声明把关(api_version/min_wire_version/min_app_version):
+    // 宿主 >= 声明即加载、无上限;不足不启动 host,登记未加载并经状态
+    // 信号报出双方版本,不静默。登记 known 清单供 restart_all 在宿主
+    // 升级后重试。
+    {
+        QString rej = plugin_ipc::api_version_rejection(m.api_version);
+        if (rej.isEmpty())
+            rej = plugin_manifest_min_rejection(
+                m, QCoreApplication::applicationVersion(),
+                plugin_ipc::kWireFormatVersion);
+        if (!rej.isEmpty()) {
+            qWarning() << "PluginManager: not loading" << m.name << "-" << rej;
+            m_not_loaded.insert(m.protocol_id);
+            {
+                QWriteLocker wl(&m_plugins_lock);
+                m_known_manifests.insert(m.protocol_id, m);
+            }
+            emit plugin_status_changed(
+                m.protocol_id,
+                QString::fromLatin1(plugin_ipc::kStatusDisabledPrefix) + rej);
+            return false;
+        }
+    }
     m_not_loaded.remove(m.protocol_id);  // 重新加载中:不再属未加载
     ensure_ipc_thread();
     auto* rt = new PluginRuntime;

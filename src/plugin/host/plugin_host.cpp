@@ -52,9 +52,17 @@ bool PluginHost::start(QString* err) {
         *err = QStringLiteral("bad manifest: %1").arg(m_manifest.error);
         return false;
     }
-    // api_version 是插件要求的最低宿主 api:宿主 >= 声明值即加载
+    // api_version/min_wire_version 是插件要求的最低宿主版本:宿主 >=
+    // 声明值即加载。min_app_version 由主进程 manager 把关(host 子进程
+    // 不知道主程序版本,此处传空跳过该项)。
     if (const QString r =
             plugin_ipc::api_version_rejection(m_manifest.api_version);
+        !r.isEmpty()) {
+        *err = r;
+        return false;
+    }
+    if (const QString r = plugin_manifest_min_rejection(
+            m_manifest, QString(), plugin_ipc::kWireFormatVersion);
         !r.isEmpty()) {
         *err = r;
         return false;
@@ -140,7 +148,10 @@ void PluginHost::on_connected() {
     hello.set_protocol_id(m_manifest.protocol_id.toStdString());
     hello.set_wire_version(uint32_t(plugin_ipc::kWireFormatVersion));
     hello.set_capabilities(caps);
-    hello.set_min_host_wire(uint32_t(plugin_ipc::kMinSupportedWireVersion));
+    // min_host_wire 声明清单 min_wire_version 与最小支持的较大者:
+    // manager 侧 hello_version_rejection 据此再把关一次(双方版本文案)。
+    hello.set_min_host_wire(uint32_t(qMax(plugin_ipc::kMinSupportedWireVersion,
+                                          m_manifest.min_wire_version)));
     send_message(plugin_ipc::MsgType::Hello,
                  plugin_ipc::serialize_message(hello));
 }

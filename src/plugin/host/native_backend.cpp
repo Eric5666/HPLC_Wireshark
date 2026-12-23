@@ -20,9 +20,16 @@ T* query(bplc_plugin::IPlugin* root, InterfaceKind kind) {
 NativeBackend::~NativeBackend() { shutdown(); }
 
 bool NativeBackend::initialize(const PluginManifest& m, QString* err) {
-    // api_version 是插件要求的最低宿主 api:宿主 >= 声明值即加载
+    // api_version/min_wire_version 是插件要求的最低宿主版本:宿主 >=
+    // 声明值即加载(min_app_version 由主进程 manager 把关)。
     if (const QString r =
             plugin_ipc::api_version_rejection(m.api_version);
+        !r.isEmpty()) {
+        *err = r;
+        return false;
+    }
+    if (const QString r = plugin_manifest_min_rejection(
+            m, QString(), plugin_ipc::kWireFormatVersion);
         !r.isEmpty()) {
         *err = r;
         return false;

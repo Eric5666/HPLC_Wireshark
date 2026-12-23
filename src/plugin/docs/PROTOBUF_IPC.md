@@ -63,6 +63,20 @@ Envelope 由 `plugin_ipc::encode_frame` / `decode_frame` 统一编码和校验�
   支持（11，旧架构）拒绝；高于宿主照常接受，新功能靠能力位区分、
   不靠版本号猜。HelloAck 回 `host_wire_version`/`host_api_version`
   供插件做降级判断。
+- 清单最小版本声明（`plugin.json`）：`api_version`（必填，要求的
+  最低宿主 api）、`min_wire_version`（可选整数，要求的最低宿主
+  wire，缺省 0=不声明）、`min_app_version`（可选点分数字串，要求
+  的最低主程序版本，缺省空=不声明，与市场 feed 同名字段同语义）。
+  三者都是最低要求：宿主 ≥ 声明即加载/安装、无上限；不足拒绝且
+  文案含双方版本（如 `min_wire_version too new: plugin requires
+  host wire >= 12, host wire 11`）。旧清单无新字段行为不变。写了
+  但形态非法（负数/非整数/非点分数字）按无效清单拒绝，不静默当
+  未声明。把关点：manager 加载前（api/wire/app 全查，拒绝登记
+  未加载并经状态信号报出）、plugin-host 与三后端（api/wire 复核）、
+  Hello `min_host_wire` 取清单 `min_wire_version` 与最小支持的较
+  大者供 manager 再查、市场安装（feed `min_api_version`/
+  `min_wire_version`/`min_app_version` 下载前预检 + 包内清单复检，
+  离线安装同复检）。示例插件声明当前值（wire 11 / app 2.4.3）。
 - 未知字段（proto3 默认容忍）、未知 `message_type`（忽略计数）、
   未知能力位（见下）都不拒绝、不停用插件。
 - 只增不改：proto 字段只用新字段号，删除字段须 `reserved` 号与名，

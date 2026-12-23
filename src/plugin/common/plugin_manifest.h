@@ -7,6 +7,9 @@
 ///     "runtime": "native",           // native | lua | js (Phase1 仅 native)
 ///     "entry": "libmyproto.so",      // 入口文件(相对插件目录)
 ///     "api_version": 1,              // 要求的最低宿主 api(宿主 >= 即加载,无上限)
+///     "min_wire_version": 11,        // 要求的最低宿主 wire(可选,缺省 0=不声明)
+///     "min_app_version": "2.4.3",    // 要求的最低主程序版本(可选,缺省空=不声明;
+///                                    // 与市场 feed 同名字段同语义)
 ///     "protocol_id": "MYPROTO_2024", // 协议唯一标识(解析器插件必填)
 ///     "display_name": "My Protocol", // 显示名(中文界面用)
 ///     "display_name_en": "My Protocol", // 显示名英文(可选,缺省回退 display_name)
@@ -75,7 +78,9 @@ struct PluginManifest {
     QString runtime;       ///< native | lua | js
     QString abi;           ///< native 插件 ABI 展示标识(qt/编译器/架构段;不作加载门槛)
     QString entry;         ///< 入口文件名(相对插件目录)
-    int     api_version = 0;
+    int     api_version = 0;   ///< 要求的最低宿主 api(必填,>0)
+    int     min_wire_version = 0; ///< 要求的最低宿主 wire(可选,0=不声明)
+    QString min_app_version;   ///< 要求的最低主程序版本(可选,空=不声明)
     QString protocol_id;   ///< 解析器插件的协议标识
     QString display_name;
     QString display_name_en;  ///< 英文显示名(可选,缺省回退 display_name)
@@ -266,6 +271,54 @@ inline bool plugin_meta_enabled(const QString& plugin_dir) {
     return o.value(QStringLiteral("enabled")).toBool(true);
 }
 
+
+/// @brief 点分数字版本比较: <0(a<b) 0(==) >0(a>b);非数字段按 0
+inline int plugin_version_compare(const QString& a, const QString& b) {
+    const auto pa = a.split(QLatin1Char('.'));
+    const auto pb = b.split(QLatin1Char('.'));
+    const int n = qMax(pa.size(), pb.size());
+    for (int i = 0; i < n; ++i) {
+        const int va = i < pa.size() ? pa[i].toInt() : 0;
+        const int vb = i < pb.size() ? pb[i].toInt() : 0;
+        if (va != vb) return va < vb ? -1 : 1;
+    }
+    return 0;
+}
+
+/// @brief 点分数字版本格式校验(每段非空纯数字,至少一段)
+inline bool plugin_version_is_valid(const QString& v) {
+    if (v.isEmpty()) return false;
+    for (const QString& part : v.split(QLatin1Char('.'))) {
+        if (part.isEmpty()) return false;
+        for (const QChar c : part)
+            if (!c.isDigit()) return false;
+    }
+    return true;
+}
+
+/// @brief 清单最小版本声明判定(min_wire_version/min_app_version;空串=接受)
+/// @details 兼容口径:声明是插件要求的最低宿主版本,宿主 >= 即接受、
+///          无上限;不足拒绝且文案写明双方版本。未声明(0/空,旧清单)
+///          恒接受。api_version 的判定走 plugin_ipc::api_version_rejection
+///          (同一口径),调用方三项合并。host_app_version 为空表示调用方
+///          不知道主程序版本(如 plugin-host 子进程),跳过 min_app 一项——
+///          该项由主进程 manager 与市场安装校验把关,不静默放行到加载。
+inline QString plugin_manifest_min_rejection(const PluginManifest& m,
+                                             const QString& host_app_version,
+                                             int host_wire) {
+    if (m.min_wire_version > host_wire)
+        return QStringLiteral(
+                   "min_wire_version too new: plugin requires host wire >= %1, host wire %2")
+            .arg(m.min_wire_version)
+            .arg(host_wire);
+    if (!m.min_app_version.isEmpty() && !host_app_version.isEmpty() &&
+        plugin_version_compare(host_app_version, m.min_app_version) < 0)
+        return QStringLiteral(
+                   "min_app_version too new: plugin requires host app >= %1, host app %2")
+            .arg(m.min_app_version, host_app_version);
+    return QString();
+}
+
 /// @brief 从插件目录读取并校验 plugin.json
 inline PluginManifest read_plugin_manifest(const QString& plugin_dir) {
     PluginManifest m;
@@ -299,6 +352,27 @@ inline PluginManifest read_plugin_manifest(const QString& plugin_dir) {
     }
     m.entry        = o.value(QStringLiteral("entry")).toString();
     m.api_version  = o.value(QStringLiteral("api_version")).toInt(0);
+    // 最小版本声明(可选):写了就必须是合法形态,写错按无效清单拒绝,
+    // 不静默当未声明(否则插件以为声明了、宿主却没把关)。
+    {
+        const QJsonValue mw = o.value(QStringLiteral("min_wire_version"));
+        if (!mw.isUndefined()) {
+            if (!mw.isDouble() || mw.toDouble() < 0 ||
+                mw.toDouble() != int(mw.toDouble())) {
+                m.error = QStringLiteral("invalid 'min_wire_version' (non-negative integer expected)");
+                return m;
+            }
+            m.min_wire_version = mw.toInt();
+        }
+        const QJsonValue ma = o.value(QStringLiteral("min_app_version"));
+        if (!ma.isUndefined()) {
+            if (!ma.isString() || !plugin_version_is_valid(ma.toString())) {
+                m.error = QStringLiteral("invalid 'min_app_version' (dotted numeric version expected)");
+                return m;
+            }
+            m.min_app_version = ma.toString();
+        }
+    }
     m.protocol_id  = o.value(QStringLiteral("protocol_id")).toString();
     m.display_name = o.value(QStringLiteral("display_name")).toString(m.name);
     m.display_name_en = o.value(QStringLiteral("display_name_en")).toString(m.display_name);

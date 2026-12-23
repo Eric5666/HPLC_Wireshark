@@ -687,9 +687,16 @@ int LuaBackend::sandbox_path_resolve_count() { return g_sandbox_path_resolve_cou
 void LuaBackend::reset_sandbox_path_resolve_count() { g_sandbox_path_resolve_count.store(0); }
 
 bool LuaBackend::initialize(const PluginManifest& m, QString* err) {
-    // api_version 是插件要求的最低宿主 api:宿主 >= 声明值即加载
+    // api_version/min_wire_version 是插件要求的最低宿主版本:宿主 >=
+    // 声明值即加载(min_app_version 由主进程 manager 把关)。
     if (const QString r =
             plugin_ipc::api_version_rejection(m.api_version);
+        !r.isEmpty()) {
+        *err = r;
+        return false;
+    }
+    if (const QString r = plugin_manifest_min_rejection(
+            m, QString(), plugin_ipc::kWireFormatVersion);
         !r.isEmpty()) {
         *err = r;
         return false;

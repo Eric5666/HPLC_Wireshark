@@ -1,5 +1,7 @@
 {
   "api_version": 1,
+  "min_wire_version": 11,
+  "min_app_version": "2.4.3",
   "author": "bplc",
   "description": "报表插件:统计帧类型计数与 TEI 分布,输出 JSON 报表。",
   "description_en": "Report plugin: counts frame types and TEI distribution, outputs a JSON report.",

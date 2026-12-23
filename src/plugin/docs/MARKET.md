@@ -44,6 +44,8 @@ Entry point: **Plugins → Plugin marketplace** menu in the main window.
       "sha256": "<hex>",
       "size": 2400,
       "min_app_version": "1.3.0",
+      "min_api_version": 1,
+      "min_wire_version": 11,
       "updated_at": "2026-10-02",
       "platforms": ["linux-x86_64"]
     }]
@@ -130,8 +132,12 @@ plugin.json   # manifest, see common/plugin_manifest.h
    chars); entries without a valid `sha256` are refused before download.
    Download zip → verify **sha256** against the feed value
    (mismatch = rejected) → unzip to temp dir → validate `plugin.json`
-   (manifest + entry file must exist) → check `min_app_version` against the
-   running app version → check `platforms` against the running platform
+   (manifest + entry file must exist) → check minimum-version declarations
+   (feed `min_app_version`/`min_api_version`/`min_wire_version` before
+   download, then the package's own `plugin.json` `min_app_version`/
+   `api_version`/`min_wire_version` re-checked before deploy; host >=
+   declared installs with no upper bound, otherwise refused with both
+   versions in the message) → check `platforms` against the running platform
    → copy to the install dir.
 2. Offline install (`Install from file...`): same chain minus sha256
    (no feed to compare against) — manifest validity and entry-file
@@ -186,7 +192,9 @@ binary only runs on its own OS/arch. Script plugins (js/lua) need no
 - sha256 of the downloaded package vs the feed (market installs);
   a feed entry without `sha256` is not installable.
 - Manifest + entry-file validation for every install.
-- `min_app_version` compatibility check before market installs.
+- Minimum-version compatibility check before market installs (feed
+  `min_app_version`/`min_api_version`/`min_wire_version` pre-check plus
+  in-package `plugin.json` re-check; offline installs get the re-check).
 - `platforms` compatibility check before market installs.
 
 **Not yet implemented:** Ed25519 official-signature verification of

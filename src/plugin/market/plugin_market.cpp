@@ -27,6 +27,7 @@
 #include <memory>
 
 #include "i18n.h"
+#include "plugin_versions.h"
 #include "miniz.h"  // 3rdparty/miniz, public domain, zip 解包
 #include "net_size_cap.h"
 #include "updatemirror.h"
@@ -419,6 +420,10 @@ QList<MarketPlugin> PluginMarket::parse_feed(const QByteArray& json,
             v.size = qint64(vo.value(QStringLiteral("size")).toDouble());
             v.min_app_version =
                 vo.value(QStringLiteral("min_app_version")).toString();
+            v.min_api_version =
+                vo.value(QStringLiteral("min_api_version")).toInt(0);
+            v.min_wire_version =
+                vo.value(QStringLiteral("min_wire_version")).toInt(0);
             v.updated_at = vo.value(QStringLiteral("updated_at")).toString();
             for (const QJsonValue& pv :
                  vo.value(QStringLiteral("platforms")).toArray())
@@ -463,6 +468,26 @@ void PluginMarket::install_market_plugin(const MarketPlugin& plugin,
             trl::L("需要主程序版本 >= %1（当前 %2）")
                 .arg(v.min_app_version,
                      QCoreApplication::applicationVersion()),
+            plugin.name);
+        return;
+    }
+    // feed 最小版本预检(api/wire):宿主 >= 声明即装、无上限;不足在
+    // 下载前拒绝,文案含双方版本。包内 plugin.json 安装时再复检。
+    if (v.min_api_version > kPluginHostApiVersion) {
+        emit install_finished(
+            false,
+            QStringLiteral("min_api_version too new: plugin requires host api >= %1, host api %2")
+                .arg(v.min_api_version)
+                .arg(kPluginHostApiVersion),
+            plugin.name);
+        return;
+    }
+    if (v.min_wire_version > kPluginHostWireVersion) {
+        emit install_finished(
+            false,
+            QStringLiteral("min_wire_version too new: plugin requires host wire >= %1, host wire %2")
+                .arg(v.min_wire_version)
+                .arg(kPluginHostWireVersion),
             plugin.name);
         return;
     }
@@ -598,6 +623,24 @@ void PluginMarket::finish_install_from_zip(const QString& zip_path,
         emit install_finished(
             false, trl::L("安装包名称不匹配：%1").arg(m.name), name);
         return;
+    }
+    // 包内清单最小版本复检(市场/离线安装共用):feed 没声明或声明与
+    // 包不一致时以包内 plugin.json 为准;宿主 >= 声明即装,不足拒装
+    // 且文案含双方版本,不部署。
+    {
+        QString rej;
+        if (m.api_version > kPluginHostApiVersion)
+            rej = QStringLiteral("api_version too new: plugin requires >= %1, host api %2")
+                      .arg(m.api_version)
+                      .arg(kPluginHostApiVersion);
+        if (rej.isEmpty())
+            rej = plugin_manifest_min_rejection(
+                m, QCoreApplication::applicationVersion(),
+                kPluginHostWireVersion);
+        if (!rej.isEmpty()) {
+            emit install_finished(false, rej, name);
+            return;
+        }
     }
     if (deploy_staged(staged, m.name, ctx, &err)) {
         emit install_progress(trl::L("已安装 %1 %2").arg(m.name, m.version));
@@ -1031,15 +1074,8 @@ int PluginMarket::unzip_call_count() { return g_unzip_call_count; }
 void PluginMarket::reset_unzip_call_count() { g_unzip_call_count = 0; }
 
 int PluginMarket::compare_version(const QString& a, const QString& b) {
-    const auto pa = a.split(QLatin1Char('.'));
-    const auto pb = b.split(QLatin1Char('.'));
-    const int n = qMax(pa.size(), pb.size());
-    for (int i = 0; i < n; ++i) {
-        const int va = i < pa.size() ? pa[i].toInt() : 0;
-        const int vb = i < pb.size() ? pb[i].toInt() : 0;
-        if (va != vb) return va < vb ? -1 : 1;
-    }
-    return 0;
+    // 与清单 min_app_version 判定共用同一实现(见 plugin_manifest.h)
+    return plugin_version_compare(a, b);
 }
 
 bool PluginMarket::app_version_ok(const QString& min_app_version) {
