@@ -8,6 +8,12 @@
 /// @note 不进契约的字段:PhysicalMeta::frame_time(由 epoch_ms 重建)、
 ///       local_rx_ms(reader 本地采样,恒置 0)。MsduFieldNode::tmpl
 ///       (const char* 字面量)以 string 往返,回程 intern 到进程内驻留表。
+/// @note 缺省归一:proto 侧 topo_event 缺席或全缺省(空 message)、
+///       topo_extra_events 空元素、ParseResult 的 msdu/beacon 缺席时,
+///       from_proto 保留 C++ 默认(kind=Other 与各哨兵),不按 proto
+///       缺省值转换——proto3 枚举缺省 0=DiscoverList,无条件转换会
+///       产生幻影拓扑事件。已填 message 内的标量无 presence,缺失
+///       字段按 proto 缺省 0 读,插件须显式写哨兵值(见 .proto 注释)。
 #ifndef BPLC_PLUGIN_PROTO_CONVERT_H
 #define BPLC_PLUGIN_PROTO_CONVERT_H
 

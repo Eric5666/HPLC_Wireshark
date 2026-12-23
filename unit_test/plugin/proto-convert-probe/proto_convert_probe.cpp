@@ -4,7 +4,9 @@
 ///          九字段与 sof_stations/TopoEvent 全字段——此前 QDataStream
 ///          丢弃的字段),经 proto 序列化字节往返后逐字段断言相等。
 ///          另验:feed 选项不带 tree、字段树深度/节点预算拒绝、
-///          未知 proto 字段容忍(旧插件读新契约不崩)。
+///          未知 proto 字段容忍(旧插件读新契约不崩)、proto 缺省
+///          方向归一(字段契约 P0:不填 topo_event 不得产生幻影
+///          DiscoverList,保留 C++ 默认 kind=Other 与哨兵)。
 ///          预期输出 `RESULT: ALL PASS (0 failures)`,exit 0。
 #include "plugin_proto_convert.h"
 
@@ -508,6 +510,119 @@ int main(int argc, char** argv) {
         for (int i = 0; i < kMaxTreeDepth + 5; ++i) pc = pc->add_children();
         MsduFieldNode back;
         check(!from_proto(p, &back), "tree depth budget (read)");
+    }
+    {   // 缺省方向归一(字段契约 P0):proto 侧不填 topo_event 时保留
+        // C++ 默认,不得按 proto 缺省 kind=0 产生幻影 DiscoverList。
+        // 旧代码(无条件转换)下本组断言 FAIL(kind=DiscoverList、
+        // proxy_tei=0、restart_count=0)。
+        auto msdu_from_wire = [](const wire::MsduInfo& p, MsduInfo* out) {
+            wire::MsduInfo q;
+            return q.ParseFromString(p.SerializeAsString())
+                && from_proto(q, out);
+        };
+        auto is_default_topo = [](const TopoEvent& e) {
+            return e.kind == TopoEventKind::Other
+                && e.proxy_tei == kTeiInvalid && e.restart_count == -1
+                && e.link_type == -1 && e.module_type == 0xFF
+                && e.proxy_up_rate == -1 && e.frame_index == -1
+                && e.nodes.isEmpty() && e.leaves.isEmpty();
+        };
+        {   // 不填 topo_event(插件自然写法)
+            wire::MsduInfo p;
+            p.set_present(true);
+            p.set_simple_head(true);
+            MsduInfo m;
+            check(msdu_from_wire(p, &m) && m.present && m.simple_head
+                  && is_default_topo(m.topo_event)
+                  && m.topo_extra_events.isEmpty(),
+                  "absent topo_event -> C++ default Other (no phantom)");
+        }
+        {   // topo_event 在场但全缺省(mutable 后未填任何字段)
+            wire::MsduInfo p;
+            p.set_present(true);
+            p.mutable_topo_event();
+            MsduInfo m;
+            check(msdu_from_wire(p, &m) && is_default_topo(m.topo_event),
+                  "empty topo_event -> C++ default Other (no phantom)");
+        }
+        {   // 裸 kind=DISCOVER_LIST:proto3 零值不序列化,与不填不可区分
+            wire::MsduInfo p;
+            p.set_present(true);
+            p.mutable_topo_event()->set_kind(
+                wire::TOPO_EVENT_KIND_DISCOVER_LIST);
+            MsduInfo m;
+            check(msdu_from_wire(p, &m) && is_default_topo(m.topo_event),
+                  "bare kind=DISCOVER_LIST -> Other (must carry payload)");
+        }
+        {   // 真实 DiscoverList(带载荷)不被归一吞掉
+            wire::MsduInfo p;
+            p.set_present(true);
+            auto* t = p.mutable_topo_event();
+            t->set_kind(wire::TOPO_EVENT_KIND_DISCOVER_LIST);
+            auto* n = t->add_nodes();
+            n->set_tei(2);
+            n->set_mac(0xAABBCCDDEEFFULL);
+            MsduInfo m;
+            check(msdu_from_wire(p, &m)
+                  && m.topo_event.kind == TopoEventKind::DiscoverList
+                  && m.topo_event.nodes.size() == 1
+                  && m.topo_event.nodes[0].tei == 2,
+                  "real DiscoverList with payload preserved");
+        }
+        {   // topo_extra_events 空元素归一为默认 Other,条数保留;
+            // 非空元素照常转换
+            wire::MsduInfo p;
+            p.set_present(true);
+            p.add_topo_extra_events();
+            auto* x = p.add_topo_extra_events();
+            x->set_kind(wire::TOPO_EVENT_KIND_LEAVE_IND);
+            x->add_leaves(0xAABBCCDDEEFFULL);
+            MsduInfo m;
+            check(msdu_from_wire(p, &m) && m.topo_extra_events.size() == 2
+                  && is_default_topo(m.topo_extra_events[0])
+                  && m.topo_extra_events[1].kind == TopoEventKind::LeaveInd
+                  && m.topo_extra_events[1].leaves.size() == 1,
+                  "empty topo_extra_events element -> default Other");
+        }
+        {   // 显式 kind=OTHER 但标量未填:kind 照读,标量按 proto 缺省 0
+            // (无 presence,宿主不猜;插件须显式写哨兵,见 .proto 注释。
+            // TOPO 侧 proxy_tei=0 不作信道观测,由 ext-topo 探针钉死)
+            wire::MsduInfo p;
+            p.set_present(true);
+            p.set_simple_head(true);
+            p.mutable_topo_event()->set_kind(wire::TOPO_EVENT_KIND_OTHER);
+            MsduInfo m;
+            check(msdu_from_wire(p, &m)
+                  && m.topo_event.kind == TopoEventKind::Other
+                  && m.topo_event.proxy_tei == 0
+                  && m.topo_event.restart_count == 0,
+                  "explicit OTHER bare: scalars read proto default 0");
+        }
+        {   // ParseResult 不填 msdu/beacon:保留 C++ 默认哨兵
+            wire::ParseResult p;
+            p.set_accept(true);
+            wire::ParseResult q;
+            ParseResult r;
+            check(q.ParseFromString(p.SerializeAsString())
+                  && from_proto(q, &r) && r.accept
+                  && !r.msdu.present && r.msdu.msdu_src_tei == -1
+                  && r.msdu.restart_count == kRestartCountInvalid
+                  && r.msdu.mme_type == kMMeTypeNone
+                  && is_default_topo(r.msdu.topo_event)
+                  && !r.beacon.present
+                  && is_default_topo(r.beacon.topo_event),
+                  "absent msdu/beacon -> C++ defaults");
+        }
+        {   // BplcFrame 不填 topo_event:同口径
+            wire::BplcFrame p;
+            p.set_data("frame");
+            wire::BplcFrame q;
+            BplcFrame f;
+            const bool parsed = q.ParseFromString(p.SerializeAsString());
+            if (parsed) from_proto(q, &f);
+            check(parsed && is_default_topo(f.topo_event),
+                  "absent BplcFrame topo_event -> C++ default Other");
+        }
     }
     {   // 未知字段容忍:新契约多出字段,旧读端不崩(最小版本兼容地基)
         wire::MsduState p;

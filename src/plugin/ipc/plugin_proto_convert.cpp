@@ -522,6 +522,23 @@ bool to_proto(const MsduInfo& in, pb::MsduInfo* out, MsduConvertOptions opt) {
     // msdu_body 槽(29)不在此填:本体走 ParseResult.msdu_body,feed 不带。
     return true;
 }
+// topo_event 缺席或全缺省(空 message)时保留 C++ 默认(kind=Other 及
+// proxy_tei=0xFFFF / restart_count=-1 等哨兵),不按 proto 缺省值转换:
+// proto3 枚举缺省 0=DiscoverList,无条件转换会让"不填 topo_event"的
+// 插件每帧产生一条空 DiscoverList 幻影事件进 TOPO(simple_head 时
+// proxy_tei=0 还会触发信道旁路建 Online 占位、假复活离线节点)。
+// 裸 kind=DISCOVER_LIST 不上线(proto3 零值不序列化),与不填不可区分,
+// 同样归一为无事件;真实 DiscoverList 必须带载荷字段。
+// topo_extra_events 的空元素同理归一为默认 Other(条数保留)。
+void topo_event_from_proto_or_default(bool present, const pb::TopoEvent& in,
+                                      TopoEvent* out) {
+    if (!present || in.ByteSizeLong() == 0) {
+        *out = TopoEvent{};
+        return;
+    }
+    from_proto(in, out);
+}
+
 bool from_proto(const pb::MsduInfo& in, MsduInfo* out) {
     out->cascade_break_len = in.cascade_break_len();
     out->present = in.present();
@@ -558,12 +575,13 @@ bool from_proto(const pb::MsduInfo& in, MsduInfo* out) {
     fill_pairs_from_proto(in.tei_mac_pairs(), &out->tei_mac_pairs);
     fill_pairs_from_proto(in.orig_srcs(), &out->orig_srcs);
     fill_pairs_from_proto(in.orig_dsts(), &out->orig_dsts);
-    from_proto(in.topo_event(), &out->topo_event);
+    topo_event_from_proto_or_default(in.has_topo_event(), in.topo_event(),
+                                     &out->topo_event);
     out->topo_extra_events.clear();
     out->topo_extra_events.reserve(in.topo_extra_events_size());
     for (const pb::TopoEvent& q : in.topo_extra_events()) {
         TopoEvent e;
-        from_proto(q, &e);
+        topo_event_from_proto_or_default(true, q, &e);
         out->topo_extra_events.append(std::move(e));
     }
     return true;
@@ -591,7 +609,8 @@ void from_proto(const pb::BplcFrame& in, BplcFrame* out) {
     out->raw_wire = from_std_bytes(in.raw_wire());
     out->decoded_index = in.decoded_index();
     out->decoded_epoch_ms = in.decoded_epoch_ms();
-    from_proto(in.topo_event(), &out->topo_event);
+    topo_event_from_proto_or_default(in.has_topo_event(), in.topo_event(),
+                                     &out->topo_event);
     out->accepted = in.accepted();
     from_proto(in.mpdu(), &out->mpdu);
     out->msdu_summary = from_std(in.msdu_summary());
@@ -656,9 +675,20 @@ bool from_proto(const pb::ParseResult& in, ParseResult* out) {
     from_proto(in.meta(), &out->meta);
     from_proto(in.mpdu(), &out->mpdu);
     out->msdu_body = from_std_bytes(in.msdu_body());
-    if (!from_proto(in.msdu(), &out->msdu)) return false;
+    // msdu/beacon 子 message 缺席时保留 C++ 默认(present=false 及
+    // msdu_src_tei=-1 / restart_count=0xFF / mme_type=0xFFFF 等哨兵),
+    // 不按 proto 全零值转换(与 topo_event 缺席同口径)。
+    if (in.has_msdu()) {
+        if (!from_proto(in.msdu(), &out->msdu)) return false;
+    } else {
+        out->msdu = MsduInfo{};
+    }
     out->msdu_raw_base = in.msdu_raw_base();
-    if (!from_proto(in.beacon(), &out->beacon)) return false;
+    if (in.has_beacon()) {
+        if (!from_proto(in.beacon(), &out->beacon)) return false;
+    } else {
+        out->beacon = MsduInfo{};
+    }
     out->arrival_us = in.arrival_us();
     out->raw_wire = from_std_bytes(in.raw_wire());
     out->accept = in.accept();
