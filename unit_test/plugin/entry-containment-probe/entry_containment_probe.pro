@@ -15,6 +15,7 @@ include($$REPO/3rdparty/protobuf/protobuf.pri)
 SOURCES += entry_containment_probe.cpp \
     $$REPO/src/plugin/host/lua_backend.cpp \
     $$REPO/src/plugin/host/js_backend.cpp \
+    $$REPO/src/plugin/host/script_proto_bridge.cpp \
     $$REPO/src/plugin/host/native_backend.cpp \
     $$REPO/src/plugin/ipc/plugin_proto_convert.cpp \
     $$REPO/src/plugin/ipc/plugin_wire.pb.cc \
@@ -24,6 +25,7 @@ SOURCES += entry_containment_probe.cpp \
 HEADERS += $$REPO/src/plugin/host/plugin_backend.h \
     $$REPO/src/plugin/host/lua_backend.h \
     $$REPO/src/plugin/host/js_backend.h \
+    $$REPO/src/plugin/host/script_proto_bridge.h \
     $$REPO/src/plugin/host/native_backend.h \
     $$REPO/src/plugin/host/script_painter.h
 

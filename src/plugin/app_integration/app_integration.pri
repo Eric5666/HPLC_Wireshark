@@ -18,6 +18,7 @@ HEADERS += \
     $$PWD/plugin_panels.h \
     $$PWD/../host/plugin_backend.h \
     $$PWD/../host/js_backend.h \
+    $$PWD/../host/script_proto_bridge.h \
     $$PWD/../host/lua_backend.h \
     $$PWD/../host/native_backend.h \
     $$PWD/../host/script_painter.h
@@ -27,6 +28,7 @@ SOURCES += \
     $$PWD/plugin_panels.cpp \
     $$PWD/../host/plugin_backend.cpp \
     $$PWD/../host/js_backend.cpp \
+    $$PWD/../host/script_proto_bridge.cpp \
     $$PWD/../host/lua_backend.cpp \
     $$PWD/../host/native_backend.cpp \
     $$PWD/../host/script_painter.cpp

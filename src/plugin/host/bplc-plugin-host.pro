@@ -26,6 +26,7 @@ HEADERS += \
     plugin_backend.h \
     native_backend.h \
     js_backend.h \
+    script_proto_bridge.h \
     lua_backend.h \
     script_painter.h \
     ../plugin_api/iplugin.h \
@@ -52,6 +53,7 @@ SOURCES += \
     plugin_backend.cpp \
     native_backend.cpp \
     js_backend.cpp \
+    script_proto_bridge.cpp \
     lua_backend.cpp \
     script_painter.cpp \
     ../ipc/plugin_wire.pb.cc \

@@ -12,6 +12,7 @@ include(../../../3rdparty/protobuf/protobuf.pri)
 
 SOURCES += render_topo_shot.cpp \
     ../host/js_backend.cpp \
+    ../host/script_proto_bridge.cpp \
     ../host/lua_backend.cpp \
     ../host/native_backend.cpp \
     ../ipc/plugin_proto_convert.cpp \
@@ -21,6 +22,7 @@ SOURCES += render_topo_shot.cpp \
 
 HEADERS += ../host/plugin_backend.h \
     ../host/js_backend.h \
+    ../host/script_proto_bridge.h \
     ../host/lua_backend.h \
     ../host/native_backend.h \
     ../host/script_painter.h

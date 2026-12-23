@@ -13,6 +13,7 @@ SOURCES += replay_gui_main.cpp \
     replay_gui.cpp \
     ../../common/i18n.cpp \
     ../host/js_backend.cpp \
+    ../host/script_proto_bridge.cpp \
     ../host/lua_backend.cpp \
     ../host/native_backend.cpp \
     ../ipc/plugin_proto_convert.cpp \
@@ -23,6 +24,7 @@ SOURCES += replay_gui_main.cpp \
 HEADERS += replay_gui.h \
     ../host/plugin_backend.h \
     ../host/js_backend.h \
+    ../host/script_proto_bridge.h \
     ../host/lua_backend.h \
     ../host/native_backend.h \
     ../host/script_painter.h
