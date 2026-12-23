@@ -944,7 +944,10 @@ void TopoState::apply(const TopoEvent& e) {
 
 void TopoState::apply_channel_info(quint16 reporter_tei, const TopoEvent& e) {
     if (!reporter_tei || reporter_tei == kTeiInvalid) return;
-    const bool has_observation = e.proxy_tei != kTeiInvalid
+    // proxy_tei=0 不是有效代理 TEI(未分配;外置解析器未填时 proto
+    // 缺省为 0),与 kTeiInvalid 同样不构成观测,防假复活/parent 校正为 0。
+    const bool has_proxy_tei = e.proxy_tei != kTeiInvalid && e.proxy_tei != 0;
+    const bool has_observation = has_proxy_tei
         || e.proxy_up_rate >= 0 || e.proxy_down_rate >= 0
         || e.proxy_comm_rate >= 0 || e.proxy_down_comm_rate >= 0
         || e.min_comm_rate >= 0 || e.neighbor_teis_present
@@ -966,7 +969,7 @@ void TopoState::apply_channel_info(quint16 reporter_tei, const TopoEvent& e) {
                               e.sender_mac, e.epoch_ms, e.frame_index);
     // 站点属性(表217/表126):代理上行/下行接收率、最小接收率、RF 跳数、角色 + parent_tei 校正
     // 站点属性直报的代理 TEI 比路由推导权威;节点不存在时据此建占位(站点属性自带 proxy/role 身份)
-    if (e.proxy_tei != kTeiInvalid) {
+    if (has_proxy_tei) {
         TopoNode& node = nodes[reporter_tei];   // operator[] 自动创建(站点属性即身份来源)
         if (node.tei == 0) node.tei = reporter_tei;
         node.is_rf = true;                       // RFDL 站点属性来自无线发现列表(无线媒介)
