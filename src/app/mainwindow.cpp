@@ -88,6 +88,7 @@ MainWindow::MainWindow(QWidget* parent)
       m_splitter_main(nullptr), m_table_packets(nullptr),
       m_splitter_bottom(nullptr), m_tree_protocol(nullptr),
       m_hex_view(nullptr), m_lbl_hex_title(nullptr),
+      m_split_hex(nullptr), m_raw_view(nullptr),
       m_status_left(nullptr), m_status_mid(nullptr), m_status_right(nullptr),
       m_capture(nullptr), m_model(nullptr),
       m_flush_timer(nullptr), m_status_timer(nullptr),
@@ -204,7 +205,10 @@ void MainWindow::build_ui() {
     m_btn_stop  = new QToolButton(m_toolbar); m_btn_stop->setText(trl::L("停止"));        m_toolbar->addWidget(m_btn_stop);
     m_btn_pause = new QToolButton(m_toolbar); m_btn_pause->setText(trl::L("暂停"));
     m_btn_pause->setCheckable(true);                                                                   m_toolbar->addWidget(m_btn_pause);
-    m_btn_clear = new QToolButton(m_toolbar); m_btn_clear->setText(trl::L("清空"));        m_toolbar->addWidget(m_btn_clear);
+    m_btn_clear = new QToolButton(m_toolbar);
+    m_btn_clear->setObjectName(QStringLiteral("ClearButton"));
+    m_btn_clear->setText(trl::L("清空"));
+    m_toolbar->addWidget(m_btn_clear);
     m_toolbar->addSeparator();
     m_btn_export = new QToolButton(m_toolbar);  m_btn_export->setText(trl::L("导出"));     m_toolbar->addWidget(m_btn_export);
     m_btn_settings = new QToolButton(m_toolbar);m_btn_settings->setText(trl::L("设置"));    m_toolbar->addWidget(m_btn_settings);
@@ -305,6 +309,7 @@ void MainWindow::build_ui() {
     m_split_hex = new QSplitter(Qt::Horizontal, hex_pane);
     m_hex_view  = new HexView(hex_pane);
     m_raw_view  = new QPlainTextEdit(m_split_hex);
+    m_raw_view->setObjectName(QStringLiteral("RawDataView"));
     m_raw_view->setReadOnly(true);
     m_raw_view->setLineWrapMode(QPlainTextEdit::NoWrap);
     QFont mono(QStringLiteral("Consolas"));
@@ -581,6 +586,9 @@ void MainWindow::on_clear() {
     if (m_topo_window) m_topo_window->show_live();
     m_tree_protocol->clear();
     m_hex_view->clear();
+    // RAW DATA 与 hex/协议树同属选中帧详情,清空时一并清显示与右键复制缓存
+    if (m_raw_view) m_raw_view->clear();
+    m_raw_bytes.clear();
     m_status_left->setText(QStringLiteral("Cleared"));
 }
 
