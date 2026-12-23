@@ -12,6 +12,7 @@
 #include "appconfig.h"
 #include "updatemirror.h"
 #include "exportservice.h"
+#include "tree_redissect.h"  // CSV 字段树列:换页插件帧导出重剖会话
 #include "zip_stream.h"
 #include "capturecontroller.h"
 #include "mcp_launcher.h"
@@ -584,8 +585,14 @@ void MainWindow::on_clear() {
 }
 
 void MainWindow::on_export() {
-    // 格式选择 + 后台流式导出见 ExportService;导出期间 on_flush_buffer 暂停 append
-    m_export->export_model(this, m_model);
+    // 格式选择 + 后台流式导出见 ExportService;导出期间 on_flush_buffer 暂停 append。
+    // CSV 字段树列注入重剖工厂:按导出时当前协议选择建会话(仅外置选择
+    // 才建,探针模式失败不禁用插件/不停采集);帧不记归属,选择已变更
+    // 时可能用错解析器,限制见 tree_redissect.h。
+    m_export->export_model(this, m_model, [] {
+        return make_tree_redissect_fn(
+            decode_protocol_selection(appcfg::protocol()));
+    });
 }
 
 void MainWindow::on_settings() {

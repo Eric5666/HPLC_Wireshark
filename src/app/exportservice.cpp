@@ -51,9 +51,6 @@ qint64 for_each_snapshot_entry(const PacketListModel::ExportSnapshot& snap, Fn&&
     return n;
 }
 
-/// 导出格式
-enum class ExportFormat { Bin, Text, Csv };
-
 // TEI→MAC 映射表(与 PacketListModel 内部一致)
 using TeiMacMap = QHash<quint32, QHash<quint16, quint64>>;
 
@@ -210,15 +207,11 @@ static QStringList csv_row(const PacketEntry& e, const TeiMacMap& macs) {
     return c;
 }
 
-/// @brief 导出结果:实际处理的帧数与写文件是否成功
-struct ExportResult {
-    qint64 frames = 0;     ///< 交给 writer 的帧数(与快照总数比对,不符即有块丢失)
-    bool   io_ok = false;  ///< 文件打开与写入均无错误
-};
-
 /// @brief 完整字段树 → 缩进文本(CSV 可选列;与界面协议树同构建器,含 MPDU 头)
 /// @details 离屏 QTreeWidgetItem 在导出工作线程构建(不挂控件);构建器按协议
-///          缓存复用。插件帧渲染 dissect_fields;拒收帧同界面口径。
+///          缓存复用。插件帧渲染 dissect_fields(换页后为空时经重剖回调
+///          重新解剖,失败保留占位文案);拒收帧同界面口径。msdu.tree
+///          是内置 MSDU 树,插件帧不渲染它(双轨口径见 exportservice.h)。
 ///          线程说明:QTreeWidgetItem 非 QWidget,构建器只 setText/setForeground/
 ///          setFont,不碰控件与事件循环;Qt 未明文保证其线程安全,故每导出
 ///          线程独占一个 renderer、条目不跨线程共享。100k 帧基准见探针
@@ -227,7 +220,15 @@ struct ExportResult {
 ///          无 QTreeWidgetItem 的文本渲染。
 class TreeTextRenderer {
 public:
-    QString render(const PacketEntry& e) {
+    QString render(const PacketEntry& e,
+                   const FieldTreeRedissectFn& redissect = {}) {
+        // 插件位帧一律先经重剖回调(按导出顺序推进其 MsduState,与原
+        // 采集同序;热区帧/拒收帧的结果不用,只为状态不跳帧)。无回调
+        // 时行为不变。回调失败/无树时下方保留降级占位文案,不静默丢。
+        QVector<DissectField> redissected;
+        const bool have_redissected =
+            (e.protocol & kProtocolPluginBit) && redissect
+            && redissect(e, &redissected) && !redissected.isEmpty();
         QTreeWidgetItem root;
         if (!e.accepted) {
             root.setText(0, QStringLiteral("Dropped Frame"));
@@ -256,6 +257,8 @@ public:
                           e.meta.frame_time.toString("yyyy-MM-dd HH:mm:ss.zzz"));
             if (!e.dissect_fields.isEmpty()) {
                 render_dissect(&root, e.dissect_fields);
+            } else if (have_redissected) {
+                render_dissect(&root, redissected);
             } else if (e.protocol & kProtocolPluginBit) {
                 tree_add_item(&root, "Protocol",
                               trl::L("(插件字段树需重新解剖：该帧已换页，点击本行重新获取)"));
@@ -309,9 +312,10 @@ private:
 
 }  // namespace
 
-QString field_tree_text(const PacketEntry& e) {
+QString field_tree_text(const PacketEntry& e,
+                        const FieldTreeRedissectFn& redissect) {
     thread_local TreeTextRenderer renderer;  // 构建器缓存按线程,导出/探针共用
-    return renderer.render(e);
+    return renderer.render(e, redissect);
 }
 
 QString zip_inner_entry_name(const QString& zip_path, const QString& ext) {
@@ -321,23 +325,31 @@ QString zip_inner_entry_name(const QString& zip_path, const QString& ext) {
 
 namespace {
 struct ExportOptions {
-    ExportFormat fmt = ExportFormat::Bin;
+    ExportFileFormat fmt = ExportFileFormat::Bin;
     bool compress_zip = false;   ///< 打包为 .zip(内层同名条目)
     bool csv_tree = false;       ///< CSV 附完整字段树列
+    FieldTreeRedissectFn redissect;  ///< 字段树重剖会话(仅 csv_tree 用)
 };
+}  // namespace
 
-/// @brief 工作线程导出:遍历快照盘块 + 热区,流式写文件(不阻塞 GUI)
-ExportResult run_export(const PacketListModel::ExportSnapshot& snap,
-                        const QString& path, const ExportOptions& opt) {
-    ExportResult r;
-    const ExportFormat fmt = opt.fmt;
+/// @brief 同步导出:遍历快照盘块 + 热区,流式写文件(工作线程/探针共用)
+ExportFileResult export_snapshot_to_file(
+    const PacketListModel::ExportSnapshot& snap, const QString& path,
+    ExportFileFormat fmt, bool compress_zip, bool csv_tree,
+    const FieldTreeRedissectFn& redissect) {
+    ExportOptions opt;
+    opt.fmt = fmt;
+    opt.compress_zip = compress_zip;
+    opt.csv_tree = csv_tree;
+    opt.redissect = redissect;
+    ExportFileResult r;
     // 压缩导出:推式写 ZIP 条目设备(内部线程压缩);否则直写文件
     std::unique_ptr<QIODevice> dev;
     ZipEntryWriterDevice* zip_dev = nullptr;
     if (opt.compress_zip) {
         const QString entry = zip_inner_entry_name(
-            path, fmt == ExportFormat::Text ? QStringLiteral(".txt")
-                  : fmt == ExportFormat::Csv ? QStringLiteral(".csv")
+            path, fmt == ExportFileFormat::Text ? QStringLiteral(".txt")
+                  : fmt == ExportFileFormat::Csv ? QStringLiteral(".csv")
                                              : QStringLiteral(".bin"));
         auto* z = new ZipEntryWriterDevice(path, entry);
         zip_dev = z;
@@ -347,13 +359,13 @@ ExportResult run_export(const PacketListModel::ExportSnapshot& snap,
     }
     QIODevice& out = *dev;
     if (!out.open(QIODevice::WriteOnly)) return r;
-    if (fmt == ExportFormat::Text) {
+    if (fmt == ExportFileFormat::Text) {
         playback::RawHexWriter w(&out);
         r.frames = for_each_snapshot_entry(snap, [&w](const PacketEntry& e) { w.add(e); });
-    } else if (fmt == ExportFormat::Bin) {
+    } else if (fmt == ExportFileFormat::Bin) {
         playback::PlaybackBinWriter w(&out);
         r.frames = for_each_snapshot_entry(snap, [&w](const PacketEntry& e) { w.add(e); });
-    } else {   // ExportFormat::Csv
+    } else {   // ExportFileFormat::Csv
         QTextStream ts(&out);
         // 本地编码存储(Windows 中文系统=GBK/ANSI 代码页),Excel 直接打开不乱码
         ts.setEncoding(QStringConverter::System);
@@ -364,7 +376,7 @@ ExportResult run_export(const PacketListModel::ExportSnapshot& snap,
         TreeTextRenderer tree_renderer;
         const auto emit_row = [&](const PacketEntry& e) {
             QStringList cells = csv_row(e, snap.tei_mac);
-            if (opt.csv_tree) cells << tree_renderer.render(e);
+            if (opt.csv_tree) cells << tree_renderer.render(e, opt.redissect);
             for (int i = 0; i < cells.size(); ++i) {
                 if (i) ts << ',';
                 ts << csv_escape_cell(cells[i]);
@@ -382,11 +394,12 @@ ExportResult run_export(const PacketListModel::ExportSnapshot& snap,
     }
     return r;
 }
-}  // namespace
 
 ExportService::ExportService(QObject* parent) : QObject(parent) {}
 
-void ExportService::export_model(QWidget* dialog_parent, PacketListModel* model) {
+void ExportService::export_model(
+    QWidget* dialog_parent, PacketListModel* model,
+    const FieldTreeRedissectFactory& redissect_factory) {
     if (!model) return;
     if (model->total_count() == 0) {
         emit status_changed(trl::L("无可导出的帧"));
@@ -398,9 +411,9 @@ void ExportService::export_model(QWidget* dialog_parent, PacketListModel* model)
     dlg.setWindowTitle(trl::L("导出为文件"));
     auto* form = new QFormLayout(&dlg);
     auto* cmb_fmt = new QComboBox(&dlg);
-    cmb_fmt->addItem(trl::L("回放文件 (*.bin)"), int(ExportFormat::Bin));
-    cmb_fmt->addItem(trl::L("裸 hex 文本 (*.txt)"), int(ExportFormat::Text));
-    cmb_fmt->addItem(trl::L("CSV 表格 (*.csv)"), int(ExportFormat::Csv));
+    cmb_fmt->addItem(trl::L("回放文件 (*.bin)"), int(ExportFileFormat::Bin));
+    cmb_fmt->addItem(trl::L("裸 hex 文本 (*.txt)"), int(ExportFileFormat::Text));
+    cmb_fmt->addItem(trl::L("CSV 表格 (*.csv)"), int(ExportFileFormat::Csv));
     form->addRow(trl::L("导出格式"), cmb_fmt);
     auto* chk_zip = new QCheckBox(trl::L("压缩为 ZIP 文件"), &dlg);
     form->addRow(QString(), chk_zip);
@@ -417,9 +430,9 @@ void ExportService::export_model(QWidget* dialog_parent, PacketListModel* model)
         QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
     form->addRow(buttons);
     const auto ext_of = [&]() {
-        const auto fmt = ExportFormat(cmb_fmt->currentData().toInt());
-        QString ext = fmt == ExportFormat::Text ? QStringLiteral(".txt")
-                    : fmt == ExportFormat::Csv  ? QStringLiteral(".csv")
+        const auto fmt = ExportFileFormat(cmb_fmt->currentData().toInt());
+        QString ext = fmt == ExportFileFormat::Text ? QStringLiteral(".txt")
+                    : fmt == ExportFileFormat::Csv  ? QStringLiteral(".csv")
                                                 : QStringLiteral(".bin");
         if (chk_zip->isChecked()) ext += QStringLiteral(".zip");
         return ext;
@@ -440,7 +453,7 @@ void ExportService::export_model(QWidget* dialog_parent, PacketListModel* model)
                  + QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss");
         edt_path->setText(base + ext_of());
         chk_tree->setEnabled(
-            ExportFormat(cmb_fmt->currentData().toInt()) == ExportFormat::Csv);
+            ExportFileFormat(cmb_fmt->currentData().toInt()) == ExportFileFormat::Csv);
     };
     QObject::connect(cmb_fmt, &QComboBox::currentIndexChanged, &dlg,
                      [&refresh_path](int) { refresh_path(); });
@@ -465,9 +478,13 @@ void ExportService::export_model(QWidget* dialog_parent, PacketListModel* model)
     refresh_path();
     if (dlg.exec() != QDialog::Accepted) return;
     ExportOptions opt;
-    opt.fmt = ExportFormat(cmb_fmt->currentData().toInt());
+    opt.fmt = ExportFileFormat(cmb_fmt->currentData().toInt());
     opt.compress_zip = chk_zip->isChecked();
-    opt.csv_tree = chk_tree->isChecked() && opt.fmt == ExportFormat::Csv;
+    opt.csv_tree = chk_tree->isChecked() && opt.fmt == ExportFileFormat::Csv;
+    // 重剖会话在 GUI 线程建(读当前协议选择/建解析器),只在导出工作
+    // 线程顺序使用;仅 CSV 字段树列需要,其余格式不建
+    if (opt.csv_tree && redissect_factory)
+        opt.redissect = redissect_factory();
     QString f = edt_path->text().trimmed();
     if (f.isEmpty()) return;
     if (!f.endsWith(ext_of(), Qt::CaseInsensitive)) f += ext_of();
@@ -477,11 +494,11 @@ void ExportService::export_model(QWidget* dialog_parent, PacketListModel* model)
     m_exporting = true;   // 暂停 flush 进模型,保证快照一致 + 线程安全
     emit status_changed(trl::L("正在导出 %1 帧...").arg(total));
 
-    auto* watcher = new QFutureWatcher<ExportResult>(this);
-    connect(watcher, &QFutureWatcher<ExportResult>::finished, this,
+    auto* watcher = new QFutureWatcher<ExportFileResult>(this);
+    connect(watcher, &QFutureWatcher<ExportFileResult>::finished, this,
             [this, watcher, f, total]() {
         m_exporting = false;
-        const ExportResult res = watcher->result();
+        const ExportFileResult res = watcher->result();
         watcher->deleteLater();
         QFile out(f);
         if (!res.io_ok) {
@@ -497,7 +514,8 @@ void ExportService::export_model(QWidget* dialog_parent, PacketListModel* model)
         }
     });
     watcher->setFuture(QtConcurrent::run([snap, f, opt]() {
-        return run_export(snap, f, opt);
+        return export_snapshot_to_file(snap, f, opt.fmt, opt.compress_zip,
+                                       opt.csv_tree, opt.redissect);
     }));
 }
 
