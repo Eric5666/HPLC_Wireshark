@@ -443,6 +443,13 @@ p_plugin_manifest_version_probe() {   # manifest 最小版本声明:满足接受
     (cd "$d" && run manifest-version 120 ./manifest_version_probe) && OUT="$LOGD/manifest-version.out" \
         && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
 }
+p_plugin_market_discovery_probe() {   # 插件市场 GitHub topic 社区发现 + 三级回落(远端→缓存→内置),注入假网络不联网
+    build plugin/market-discovery-probe || return 1
+    local d; d=$(rundir market-discovery)
+    cp "$UT/plugin/market-discovery-probe/build/market_discovery_probe/market_discovery_probe" "$d/" || return 1
+    (cd "$d" && run market-discovery 120 ./market_discovery_probe) && OUT="$LOGD/market-discovery.out" \
+        && has "RESULT: ALL PASS (79 checks)" && lacks "FAIL:"
+}
 p_plugin_compat_probe() {   # 统一 protobuf 阶段4:兼容口径(模拟未来宿主加载旧插件/未知能力位忽略/旧版 Hello/降级标注)
     build plugin/compat-probe || return 1
     local d; d=$(rundir compat)

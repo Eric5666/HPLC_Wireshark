@@ -1,0 +1,561 @@
+/// @file market_discovery_probe.cpp
+/// @brief 插件市场 GitHub topic 社区发现 + 三级回落回归探针(src/plugin/market/market_discovery.*)
+/// @details 不联网:MarketLoader 的 fetcher / official_fetcher 注入为本地假实现(QTimer 异步回调),
+///          仅最后一组用默认 fetcher 读 file:// feed(BPLC_ALLOW_FILE_FEED=1,不经镜像解析)。
+///          覆盖:GitHub 搜索 JSON 解析(上限/归档/非法 owner·name·branch/去重/错误体)、
+///          限流判定、社区条目标记(未审核/作者缺省/sha256 过滤/来源地址)、官方同名优先、
+///          缓存原子写读、回落顺序(远端 → 缓存 → 内置)、topic TTL / 强制刷新 / 限流保留结果、
+///          topic 关闭、镜像改写、并发上限、重入作废。
+///          预期输出 `RESULT: ALL PASS (N checks)`,exit 0。
+#include <QCoreApplication>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QEventLoop>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QMap>
+#include <QTemporaryDir>
+#include <QTimer>
+#include <QUrl>
+#include <cstdio>
+
+#include "market_discovery.h"
+#include "plugin_market.h"
+
+namespace {
+int g_checks = 0;
+int g_fails = 0;
+
+void check(bool cond, const char* msg) {
+    ++g_checks;
+    if (cond) {
+        std::printf("ok: %s\n", msg);
+    } else {
+        ++g_fails;
+        std::printf("FAIL: %s\n", msg);
+    }
+    std::fflush(stdout);
+}
+
+const QString kSha(64, QLatin1Char('a'));
+const QString kOfficialUrl =
+    QStringLiteral("https://raw.githubusercontent.com/aron566/BPLC_Plugin_Market/main/market.json");
+const QString kRaw = QStringLiteral("https://raw.githubusercontent.com/");
+
+QJsonObject version_obj(const QString& ver, const QString& sha = kSha,
+                        const QString& url = QString(), const QString& abi = QString()) {
+    QJsonObject v{{"version", ver},
+                  {"url", url.isEmpty() ? "https://example.invalid/pkg-" + ver + ".zip" : url},
+                  {"sha256", sha},
+                  {"size", 10}};
+    if (!abi.isEmpty()) {
+        v["abi"] = abi;
+        v["platforms"] = QJsonArray{PluginMarket::current_platform()};
+    }
+    return v;
+}
+
+QJsonObject plugin_obj(const QString& name, const QJsonArray& versions,
+                       const QString& author = QString(),
+                       const QString& readme = QString()) {
+    QJsonObject o{{"name", name}, {"display_name", name}, {"versions", versions}};
+    if (!author.isEmpty()) o["author"] = author;
+    if (!readme.isEmpty()) o["readme_url"] = readme;
+    return o;
+}
+
+QByteArray feed_bytes(const QJsonArray& plugins) {
+    return QJsonDocument(QJsonObject{{"version", 1}, {"plugins", plugins}}).toJson();
+}
+
+QJsonObject repo_item(const QString& owner, const QString& name,
+                      const QString& branch = QStringLiteral("main"),
+                      bool archived = false) {
+    return QJsonObject{{"name", name},
+                       {"full_name", owner + "/" + name},
+                       {"owner", QJsonObject{{"login", owner}}},
+                       {"default_branch", branch},
+                       {"html_url", "https://evil.example/" + name},
+                       {"archived", archived}};
+}
+
+QByteArray search_bytes(const QJsonArray& items) {
+    return QJsonDocument(QJsonObject{{"total_count", items.size()},
+                                     {"incomplete_results", false},
+                                     {"items", items}})
+        .toJson();
+}
+
+/// 假网络:url → 结果;异步回调(QTimer 0 ms),记录调用与在途峰值
+struct FakeNet {
+    QMap<QString, MarketFetchResult> routes;
+    QStringList calls;
+    int search_calls = 0;
+    int in_flight = 0;
+    int peak = 0;
+    int delay_ms = 0;
+
+    MarketFetchFn fn() {
+        return [this](const QString& url, std::function<void(const MarketFetchResult&)> done) {
+            calls << url;
+            if (url.startsWith(QStringLiteral("https://api.github.com/"))) ++search_calls;
+            ++in_flight;
+            peak = qMax(peak, in_flight);
+            MarketFetchResult r;
+            if (routes.contains(url)) {
+                r = routes.value(url);
+            } else {
+                r.http_status = 404;
+                r.error = QStringLiteral("404 Not Found");
+            }
+            QTimer::singleShot(delay_ms, [this, r, done]() {
+                --in_flight;
+                done(r);
+            });
+        };
+    }
+};
+
+MarketFetchResult ok_body(const QByteArray& body, const QString& mirror = QString()) {
+    MarketFetchResult r;
+    r.ok = true;
+    r.http_status = 200;
+    r.body = body;
+    r.mirror_prefix = mirror;
+    return r;
+}
+
+MarketFetchResult fail(const QString& why, int status = 0, bool rate = false) {
+    MarketFetchResult r;
+    r.error = why;
+    r.http_status = status;
+    r.rate_limited = rate;
+    return r;
+}
+
+/// 跑一次 load,等 loaded(最多 5 s)
+bool run_load(MarketLoader& l, bool force, MarketLoadResult* out, int* emitted = nullptr) {
+    QEventLoop loop;
+    int n = 0;
+    auto c = QObject::connect(&l, &MarketLoader::loaded, [&](const MarketLoadResult& r) {
+        ++n;
+        *out = r;
+        loop.quit();
+    });
+    QTimer::singleShot(5000, &loop, &QEventLoop::quit);
+    l.load(kOfficialUrl, force);
+    if (n == 0) loop.exec();
+    QObject::disconnect(c);
+    if (emitted) *emitted = n;
+    return n > 0;
+}
+
+const MarketPlugin* find(const QList<MarketPlugin>& l, const QString& name) {
+    for (const MarketPlugin& p : l)
+        if (p.name == name) return &p;
+    return nullptr;
+}
+
+QString repo_raw(const QString& owner, const QString& name) {
+    return kRaw + owner + "/" + name + "/main/market.json";
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+    QCoreApplication app(argc, argv);
+    QCoreApplication::setApplicationName(QStringLiteral("BPLC_MarketDiscoveryProbe"));
+    QCoreApplication::setApplicationVersion(QStringLiteral("1.3.0"));
+    QTemporaryDir tmp;
+    check(tmp.isValid(), "temp dir");
+    // 默认缓存目录也指到临时目录,绝不写用户数据目录
+    qputenv("BPLC_MARKET_CACHE_DIR", QFile::encodeName(tmp.filePath("default-cache")));
+
+    // ---------------- 1. topic 配置 ----------------
+    qputenv("BPLC_MARKET_TOPIC", "");
+    check(market_discovery::default_topic().isEmpty(), "BPLC_MARKET_TOPIC empty disables discovery");
+    qputenv("BPLC_MARKET_TOPIC", "my-topic");
+    check(market_discovery::default_topic() == "my-topic", "BPLC_MARKET_TOPIC overrides topic");
+    check(market_discovery::is_valid_topic("bplc-plugin") &&
+              !market_discovery::is_valid_topic("Bad Topic") &&
+              !market_discovery::is_valid_topic("x&q=stars:>1") &&
+              !market_discovery::is_valid_topic(""),
+          "topic validation");
+    check(market_discovery::search_url("bplc-plugin") ==
+              "https://api.github.com/search/repositories?q=topic:bplc-plugin&sort=updated&per_page=100",
+          "search URL");
+    check(market_discovery::cache_dir() == tmp.filePath("default-cache"),
+          "BPLC_MARKET_CACHE_DIR overrides cache dir");
+
+    // ---------------- 2. GitHub 搜索 JSON 解析 ----------------
+    {
+        QJsonArray items{repo_item("alice", "bplc-a"),
+                         repo_item("bob", "bplc-b", "dev/v2"),
+                         repo_item("carol", "old", "main", true),       // 归档:跳过
+                         repo_item("../x", "evil"),                     // 非法 owner
+                         repo_item("dave", ".."),                       // 非法 name
+                         repo_item("erin", "r", "a/../b"),              // 非法 branch
+                         repo_item("frank", "r", "-x y"),               // 非法 branch
+                         repo_item("Alice", "BPLC-A")};                 // 大小写重复:去重
+        QString err;
+        const QList<MarketTopicRepo> repos = market_discovery::parse_search(search_bytes(items), &err);
+        check(err.isEmpty() && repos.size() == 2, "search: 2 valid repos kept (archived/unsafe/dup skipped)");
+        check(repos.size() == 2 && repos[0].full_name == "alice/bplc-a" &&
+                  repos[1].default_branch == "dev/v2",
+              "search: order and default_branch kept");
+        check(repos.size() == 2 && repos[0].html_url == "https://github.com/alice/bplc-a",
+              "search: html_url rebuilt from owner/name (response html_url ignored)");
+        check(repos.size() == 2 &&
+                  market_discovery::raw_market_url(repos[1]) ==
+                      "https://raw.githubusercontent.com/bob/bplc-b/dev/v2/market.json",
+              "raw market.json URL");
+        QJsonArray many;
+        for (int i = 0; i < 80; ++i) many.append(repo_item("u" + QString::number(i), "r"));
+        check(market_discovery::parse_search(search_bytes(many), &err).size() ==
+                  market_discovery::kTopicMaxRepos,
+              "search: capped at kTopicMaxRepos (50)");
+        err.clear();
+        market_discovery::parse_search(R"({"message":"API rate limit exceeded"})", &err);
+        check(err.contains("API rate limit exceeded"), "search: error body reported");
+        err.clear();
+        market_discovery::parse_search("not json", &err);
+        check(!err.isEmpty(), "search: invalid JSON reported");
+    }
+
+    // ---------------- 3. 限流判定 ----------------
+    check(market_discovery::is_rate_limited(429, "", ""), "rate limit: 429");
+    check(market_discovery::is_rate_limited(403, "0", ""), "rate limit: 403 + remaining 0");
+    check(market_discovery::is_rate_limited(403, "", "{\"message\":\"API rate limit exceeded for 1.2.3.4\"}"),
+          "rate limit: 403 + rate limit body");
+    check(!market_discovery::is_rate_limited(403, "42", "{\"message\":\"Forbidden\"}"),
+          "rate limit: plain 403 is not rate limit");
+    check(!market_discovery::is_rate_limited(404, "0", ""), "rate limit: 404 is not rate limit");
+
+    // ---------------- 4. 社区条目标记 ----------------
+    {
+        MarketTopicRepo repo;
+        repo.owner = "alice";
+        repo.name = "bplc-a";
+        repo.full_name = "alice/bplc-a";
+        repo.default_branch = "main";
+        repo.html_url = "https://github.com/alice/bplc-a";
+        const QString raw = market_discovery::raw_market_url(repo);
+        const QJsonArray plugins{
+            plugin_obj("comm-a", QJsonArray{version_obj("1.0.0", ""), version_obj("1.1.0")}, "",
+                       "file:///etc/passwd"),
+            plugin_obj("comm-nosha", QJsonArray{version_obj("1.0.0", "xyz")}),
+            plugin_obj("comm-file", QJsonArray{version_obj("1.0.0", kSha, "file:///tmp/p.zip")}),
+            plugin_obj("../evil", QJsonArray{version_obj("1.0.0")}),
+            plugin_obj("comm-b", QJsonArray{version_obj("2.0.0")}, "Bob",
+                       "https://raw.githubusercontent.com/alice/bplc-a/main/README.md")};
+        QStringList dropped;
+        const QList<MarketPlugin> got = market_discovery::parse_unofficial(
+            feed_bytes(plugins), repo, raw, "https://mirror.example/", &dropped);
+        check(got.size() == 2, "unofficial: 2 of 5 entries kept");
+        const MarketPlugin* a = find(got, "comm-a");
+        check(a && a->origin == MarketOrigin::Unofficial, "unofficial: tagged Unofficial");
+        check(a && a->author == "alice", "unofficial: author defaults to repo owner");
+        check(a && a->versions.size() == 1 && a->versions[0].version == "1.1.0",
+              "unofficial: version without sha256 dropped");
+        check(a && a->source == raw && a->repo_url == repo.html_url,
+              "unofficial: source = raw URL, repo_url = repo page");
+        check(a && a->mirror_prefix == "https://mirror.example/", "unofficial: mirror prefix kept");
+        check(a && a->readme_url.isEmpty(), "unofficial: non-http readme_url cleared");
+        const MarketPlugin* b = find(got, "comm-b");
+        check(b && b->author == "Bob" && !b->readme_url.isEmpty(),
+              "unofficial: explicit author / https readme kept");
+        check(dropped.size() == 3 && dropped.join("|").contains("comm-nosha@alice/bplc-a") &&
+                  dropped.join("|").contains("comm-file@") && dropped.join("|").contains("unsafe name"),
+              "unofficial: no-sha / file:// / unsafe-name entries reported as dropped");
+        dropped.clear();
+        check(market_discovery::parse_unofficial("{oops", repo, raw, QString(), &dropped).isEmpty() &&
+                  dropped.size() == 1,
+              "unofficial: invalid market.json dropped");
+        dropped.clear();
+        check(market_discovery::parse_unofficial(R"({"items":[]})", repo, raw, QString(), &dropped).isEmpty() &&
+                  dropped.size() == 1,
+              "unofficial: JSON without plugins array dropped");
+        // 社区 feed 自称 origin/official 无效:来源只由加载器决定
+        const QByteArray spoof = QJsonDocument(QJsonObject{
+            {"plugins", QJsonArray{QJsonObject{{"name", "comm-s"}, {"origin", "official"},
+                                               {"versions", QJsonArray{version_obj("1.0.0")}}}}}}).toJson();
+        const QList<MarketPlugin> sp =
+            market_discovery::parse_unofficial(spoof, repo, raw, QString(), nullptr);
+        check(sp.size() == 1 && sp[0].origin == MarketOrigin::Unofficial,
+              "unofficial: feed cannot claim official origin");
+    }
+
+    // ---------------- 5. 合并:官方同名优先 ----------------
+    {
+        QString err;
+        QList<MarketPlugin> official = PluginMarket::parse_feed(
+            feed_bytes(QJsonArray{plugin_obj("js-topo", QJsonArray{version_obj("1.0.0")})}), &err,
+            kOfficialUrl);
+        MarketPlugin u1;
+        u1.name = "js-topo";
+        u1.origin = MarketOrigin::Unofficial;
+        u1.repo_url = "https://github.com/mallory/fake";
+        MarketPlugin u2 = u1;
+        u2.name = "comm-a";
+        u2.repo_url = "https://github.com/alice/a";
+        MarketPlugin u3 = u2;
+        u3.repo_url = "https://github.com/bob/b";
+        QStringList dropped;
+        const QList<MarketPlugin> merged =
+            market_discovery::merge(official, QList<MarketPlugin>{u1, u2, u3}, &dropped);
+        check(merged.size() == 2, "merge: official + 1 community entry");
+        const MarketPlugin* t = find(merged, "js-topo");
+        check(t && t->origin == MarketOrigin::Official, "merge: official wins name collision");
+        const MarketPlugin* c = find(merged, "comm-a");
+        check(c && c->repo_url == "https://github.com/alice/a", "merge: first community repo wins duplicate");
+        check(dropped.size() == 2 && dropped[0].contains("shadowed by official") &&
+                  dropped[1].contains("bob/b"),
+              "merge: dropped entries logged");
+    }
+
+    // ---------------- 6. 缓存写读 / 内置副本 ----------------
+    {
+        const QString d = tmp.filePath("cache-io/sub");
+        QString err;
+        check(market_discovery::write_cache(d, "x.json", "first", &err), "cache: write creates dir");
+        check(market_discovery::write_cache(d, "x.json", "second", &err), "cache: overwrite");
+        check(market_discovery::read_cache(d, "x.json") == "second", "cache: read back");
+        check(QDir(d).entryList(QDir::Files | QDir::Hidden).size() == 1,
+              "cache: no temp file left behind (temp + rename)");
+        check(market_discovery::read_cache(d, "missing.json").isEmpty(), "cache: missing file empty");
+        const QByteArray emb = market_discovery::embedded_feed();
+        QString perr;
+        const QList<MarketPlugin> ep = PluginMarket::parse_feed(emb, &perr);
+        check(!emb.isEmpty() && perr.isEmpty() && find(ep, "js-topo") != nullptr,
+              "embedded: official feed compiled in (qrc) and parses");
+    }
+
+    // ---------------- 7. MarketLoader:远端全通 ----------------
+    const QString cache = tmp.filePath("loader-cache");
+    const QString mirror = QStringLiteral("https://mirror.example/");
+    const QByteArray official_feed = feed_bytes(QJsonArray{
+        plugin_obj("js-topo", QJsonArray{version_obj("1.3.0")}, "bplc"),
+        plugin_obj("lua-diag", QJsonArray{version_obj("1.0.0")}, "bplc")});
+    const QJsonArray search_items{repo_item("r1", "p"), repo_item("r2", "p"), repo_item("r3", "p"),
+                                  repo_item("r4", "p"), repo_item("r5", "p"), repo_item("r6", "p")};
+    FakeNet off;
+    off.routes[kOfficialUrl] = ok_body(official_feed, mirror);
+    FakeNet net;
+    net.routes[market_discovery::search_url("bplc-plugin")] = ok_body(search_bytes(search_items));
+    net.routes[mirror + repo_raw("r1", "p")] = ok_body(feed_bytes(QJsonArray{
+        plugin_obj("comm-a", QJsonArray{version_obj("1.0.0")}),
+        plugin_obj("js-topo", QJsonArray{version_obj("9.9.9")})}));   // 冒充官方:被丢
+    net.routes[mirror + repo_raw("r2", "p")] = ok_body(feed_bytes(QJsonArray{
+        plugin_obj("comm-b", QJsonArray{version_obj("1.0.0")})}));
+    // r3: 404(无 market.json)
+    net.routes[mirror + repo_raw("r4", "p")] = ok_body("garbage");
+    net.routes[mirror + repo_raw("r5", "p")] = ok_body(feed_bytes(QJsonArray{
+        plugin_obj("comm-a", QJsonArray{version_obj("2.0.0")})}));   // 与 r1 重名:被丢
+    net.routes[mirror + repo_raw("r6", "p")] = ok_body(feed_bytes(QJsonArray{
+        plugin_obj("comm-native", QJsonArray{version_obj("1.0.0", kSha, QString(), "qt6-gcc-x64")})}));
+
+    auto make_loader = [&](MarketLoader& l) {
+        l.official_fetcher = off.fn();
+        l.fetcher = net.fn();
+        l.cache_dir_override = cache;
+        l.topic_overridden = true;
+        l.topic_override = "bplc-plugin";
+    };
+    MarketLoader loader;
+    make_loader(loader);
+    MarketLoadResult r;
+    check(run_load(loader, false, &r), "loader: remote load finished");
+    check(r.official_tier == MarketTier::Remote && r.topic_tier == MarketTier::Remote,
+          "loader: official and topic both from remote");
+    check(r.plugins.size() == 5, "loader: 2 official + 3 community plugins");
+    check(r.topic_repo_count == 4, "loader: 4 repos with a JSON market.json (404 / garbage skipped)");
+    const MarketPlugin* topo = find(r.plugins, "js-topo");
+    check(topo && topo->origin == MarketOrigin::Official && topo->versions[0].version == "1.3.0",
+          "loader: official js-topo kept over community impostor");
+    const MarketPlugin* ca = find(r.plugins, "comm-a");
+    check(ca && ca->repo_url == "https://github.com/r1/p" && ca->versions[0].version == "1.0.0",
+          "loader: duplicate community name resolved in search order (r1 over r5)");
+    check(ca && ca->source == repo_raw("r1", "p") && ca->mirror_prefix == mirror,
+          "loader: source is raw URL, mirror prefix from official feed");
+    check(net.calls.contains(mirror + repo_raw("r2", "p")) &&
+              !net.calls.contains(repo_raw("r2", "p")),
+          "loader: raw market.json fetched through selected mirror");
+    check(net.calls.contains(market_discovery::search_url("bplc-plugin")),
+          "loader: search API not mirrored");
+    check(r.dropped.join("|").contains("shadowed by official") &&
+              r.dropped.join("|").contains("duplicate of an earlier community repo"),
+          "loader: dropped collisions reported");
+    check(loader.max_in_flight() > 1 && loader.max_in_flight() <= market_discovery::kTopicMaxConcurrent &&
+              net.peak <= market_discovery::kTopicMaxConcurrent,
+          "loader: concurrent repo fetches bounded by kTopicMaxConcurrent (4)");
+    check(QFile::exists(cache + "/official.json") && QFile::exists(cache + "/topic.json"),
+          "loader: official and topic cache written");
+    check(find(r.plugins, "comm-native") != nullptr, "loader: native community plugin listed");
+
+    // ---------------- 8. TTL 内用缓存,不打 API ----------------
+    {
+        const int before = net.search_calls;
+        MarketLoader l2;   // 新实例:证明来自磁盘缓存而不是内存
+        make_loader(l2);
+        check(run_load(l2, false, &r), "ttl: load finished");
+        check(net.search_calls == before, "ttl: fresh cache, search API not called");
+        check(r.topic_tier == MarketTier::Cache && r.topic_error.isEmpty() && r.plugins.size() == 5,
+              "ttl: community plugins served from cache");
+        const MarketPlugin* cn = find(r.plugins, "comm-native");
+        check(cn && cn->origin == MarketOrigin::Unofficial && cn->repo_url == "https://github.com/r6/p",
+              "ttl: cached entries re-tagged Unofficial with repo URL");
+        l2.topic_ttl_secs = 0;   // 过期
+        check(run_load(l2, false, &r) && net.search_calls == before + 1 && r.topic_tier == MarketTier::Remote,
+              "ttl: stale cache triggers remote search");
+        check(run_load(l2, true, &r) && net.search_calls == before + 2,
+              "ttl: refresh (force) always hits remote");
+    }
+
+    // ---------------- 9. 限流:保留上次结果 ----------------
+    {
+        FakeNet limited = net;
+        limited.routes[market_discovery::search_url("bplc-plugin")] =
+            fail("rate limited", 403, true);
+        MarketLoader l3;
+        make_loader(l3);
+        l3.fetcher = limited.fn();
+        check(run_load(l3, true, &r), "rate limit: load finished");
+        check(r.topic_rate_limited && r.topic_tier == MarketTier::Cache && r.plugins.size() == 5,
+              "rate limit: community results kept from cache");
+        // 无磁盘缓存时保留本会话上次结果
+        MarketLoader l4;
+        make_loader(l4);
+        l4.cache_dir_override = tmp.filePath("l4-cache");
+        check(run_load(l4, true, &r) && r.plugins.size() == 5, "rate limit: first load ok (own cache)");
+        QDir(tmp.filePath("l4-cache")).removeRecursively();
+        l4.fetcher = limited.fn();
+        check(run_load(l4, true, &r) && r.topic_tier == MarketTier::Cache && r.plugins.size() == 5,
+              "rate limit: no disk cache, previous in-session results kept");
+    }
+
+    // ---------------- 10. 官方回落:远端 → 缓存 → 内置 ----------------
+    {
+        FakeNet down;
+        down.routes[kOfficialUrl] = fail("Host not found");
+        MarketLoader l5;
+        make_loader(l5);
+        l5.official_fetcher = down.fn();
+        check(run_load(l5, false, &r), "fallback: load finished");
+        check(r.official_tier == MarketTier::Cache && !r.official_error.isEmpty(),
+              "fallback: official remote down -> disk cache");
+        const MarketPlugin* ld = find(r.plugins, "lua-diag");
+        check(ld && ld->origin == MarketOrigin::Official && ld->mirror_prefix == mirror,
+              "fallback: cached feed keeps source mirror prefix");
+        // 缓存损坏 → 内置
+        QFile bad(cache + "/official.json");
+        check(bad.open(QIODevice::WriteOnly | QIODevice::Truncate) && bad.write("{broken") > 0,
+              "fallback: corrupt official cache");
+        bad.close();
+        check(run_load(l5, false, &r) && r.official_tier == MarketTier::Embedded,
+              "fallback: corrupt cache -> embedded copy");
+        const MarketPlugin* et = find(r.plugins, "js-topo");
+        check(et && et->origin == MarketOrigin::Official && et->source == kOfficialUrl,
+              "fallback: embedded entries are official with official source URL");
+        // feed 结构不对(非 plugins 数组)也视为远端失败
+        FakeNet weird;
+        weird.routes[kOfficialUrl] = ok_body(R"({"updates":[]})");
+        l5.official_fetcher = weird.fn();
+        check(run_load(l5, false, &r) && r.official_tier == MarketTier::Embedded,
+              "fallback: remote body without plugins array treated as failure");
+        // 全新缓存目录 + 全部失败 + topic 无缓存 → 内置 + topic None
+        FakeNet nothing;
+        MarketLoader l6;
+        make_loader(l6);
+        l6.cache_dir_override = tmp.filePath("empty-cache");
+        l6.official_fetcher = down.fn();
+        l6.fetcher = nothing.fn();
+        check(run_load(l6, true, &r) && r.official_tier == MarketTier::Embedded &&
+                  r.topic_tier == MarketTier::None && !r.topic_error.isEmpty(),
+              "fallback: offline first run -> embedded official, no community");
+    }
+
+    // ---------------- 11. topic 关闭 / 换 topic ----------------
+    {
+        FakeNet n2 = net;
+        n2.search_calls = 0;
+        MarketLoader l7;
+        make_loader(l7);
+        l7.fetcher = n2.fn();
+        l7.topic_override = "";
+        check(run_load(l7, true, &r) && r.topic_tier == MarketTier::Disabled && n2.search_calls == 0 &&
+                  r.plugins.size() == 2,
+              "disabled: empty topic -> no search, official only");
+        l7.topic_override = "Bad Topic";
+        check(run_load(l7, true, &r) && r.topic_tier == MarketTier::Disabled && n2.search_calls == 0,
+              "disabled: invalid topic never reaches the API");
+        l7.topic_override = "other-topic";   // 缓存是 bplc-plugin 的:不得混用
+        check(run_load(l7, false, &r) && n2.search_calls == 1 && r.topic_tier == MarketTier::None,
+              "topic change: cache of another topic not reused");
+        qputenv("BPLC_MARKET_TOPIC", "");
+        MarketLoader l8;
+        make_loader(l8);
+        l8.topic_overridden = false;
+        l8.fetcher = n2.fn();
+        check(run_load(l8, true, &r) && r.topic_tier == MarketTier::Disabled && n2.search_calls == 1,
+              "disabled: BPLC_MARKET_TOPIC= turns discovery off in the loader");
+    }
+
+    // ---------------- 12. 重入:只发最后一轮 ----------------
+    {
+        FakeNet slow;
+        slow.delay_ms = 50;
+        slow.routes[kOfficialUrl] = ok_body(official_feed);
+        MarketLoader l9;
+        make_loader(l9);
+        l9.official_fetcher = slow.fn();
+        l9.topic_override = "";
+        int n = 0;
+        QObject::connect(&l9, &MarketLoader::loaded, [&](const MarketLoadResult&) { ++n; });
+        l9.load(kOfficialUrl, false);
+        l9.load(kOfficialUrl, true);
+        QEventLoop loop;
+        QTimer::singleShot(400, &loop, &QEventLoop::quit);
+        loop.exec();
+        check(n == 1, "reentry: superseded load does not emit");
+    }
+
+    // ---------------- 13. 默认 fetcher:file:// 官方 feed(不联网) ----------------
+    {
+        qputenv("BPLC_ALLOW_FILE_FEED", "1");
+        const QString path = tmp.filePath("feed/market.json");
+        QDir().mkpath(tmp.filePath("feed"));
+        QFile f(path);
+        check(f.open(QIODevice::WriteOnly) && f.write(official_feed) > 0, "default fetcher: write file feed");
+        f.close();
+        MarketLoader l10;
+        l10.cache_dir_override = tmp.filePath("file-cache");
+        l10.topic_overridden = true;
+        l10.topic_override = "";
+        QEventLoop loop;
+        MarketLoadResult fr;
+        int n = 0;
+        QObject::connect(&l10, &MarketLoader::loaded, [&](const MarketLoadResult& x) {
+            fr = x;
+            ++n;
+            loop.quit();
+        });
+        QTimer::singleShot(5000, &loop, &QEventLoop::quit);
+        l10.load(QUrl::fromLocalFile(path).toString(), false);
+        if (n == 0) loop.exec();
+        check(n == 1 && fr.official_tier == MarketTier::Remote && fr.plugins.size() == 2,
+              "default fetcher: file:// feed loaded as remote");
+        qputenv("BPLC_ALLOW_FILE_FEED", "0");
+        n = 0;
+        l10.load(QStringLiteral("ftp://example.invalid/market.json"), false);
+        if (n == 0) loop.exec();
+        check(n == 1 && fr.official_tier == MarketTier::Cache,
+              "default fetcher: disallowed scheme rejected, falls back to cache");
+    }
+
+    if (g_fails == 0)
+        std::printf("\nRESULT: ALL PASS (%d checks)\n", g_checks);
+    else
+        std::printf("\nRESULT: FAILURES (%d of %d checks failed)\n", g_fails, g_checks);
+    return g_fails == 0 ? 0 : 1;
+}
