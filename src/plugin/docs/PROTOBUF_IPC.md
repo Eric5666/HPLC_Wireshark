@@ -86,6 +86,93 @@ wire 低于 11 拒绝，文案写明双方版本。新增字段只用新字段�
   （上限见下节），丢帧不影响解析；关联显示行用
   `(meta.epoch_ms, meta.ntb_timestamp, meta.arrival_us)`。
 
+## 外置解析器与 TOPO/导入导出
+
+外置（Ext）解析器的 `ParseResult` 与内置解析器走同一条链进 TOPO、
+列表与导出：宿主不另跑内置解析补字段，填什么就显示什么。第三方
+解析器要让 TOPO/导入导出正常工作，按下表填 `ParseResult`
+（字段级注释与哨兵值以 `plugin_wire.proto` 为准，本节是流程口径）。
+
+### TOPO 总闸与拓扑事件
+
+- `mpdu.net_id` 是 TOPO 总闸：为 0 的帧不进 TOPO（事件丢弃、不做
+  信道观测与重启采样），只进帧列表与 feed。事件里的 `nid` 填什么
+  都会被宿主覆写为 `mpdu.net_id`。
+- 拓扑事件填 `msdu.topo_event`（首事件）与 `msdu.topo_extra_events`
+  （多站点帧的其余事件，消费方两者都读）。**不填 = 无拓扑事件**：
+  帧照常进列表/feed，但 TOPO 不产生任何节点变化。proto3 枚举缺省
+  0 是 `DISCOVER_LIST` 不是「无事件」——宿主把缺席或全空的
+  `topo_event`（及 `topo_extra_events` 的空元素）归一为
+  `kind=OTHER` 加哨兵缺省，不产生幻影发现列表；裸
+  `kind=DISCOVER_LIST` 不带载荷字段不上线、与不填不可区分，同样
+  按无事件处理，真实发现列表必须带 `nodes`/`routes` 等载荷。
+  `beacon.topo_event` 不进 TOPO。
+- 每种 `kind` 必填载荷见 `.proto` 枚举注释（关联请求
+  `nodes={(tei 或 0, mac)}`、关联确认/指示/汇总 `nodes+routes+
+  cco_mac`、离网 `leaves`、成功率 `comm_rates`、断电
+  `nodes={(tei,0)}` 或 `leaves`、上电只记录不改状态等）。
+  `CCO_RESTART`/`STA_RESTART`/`CHANNEL_INFO` 是宿主内部生成的
+  记录，解析器不得填。
+- 宿主覆写：事件 `nid`、`epoch_ms`、`frame_index` 以帧为准；
+  `is_rf/is_rf_known` 由 `link_type`、协议与物理介质推导。
+  `desc` 原样保留，进路由变更表。
+- 在网节点数口径：只统计 `status == Online` 的 STA，不含 CCO
+  （TEI=1）、入网中与离线（后两者另行小字显示）。
+
+### 哨兵值必须显式写
+
+proto3 标量无 presence：一旦填了 `msdu`/`topo_event`，没写的标量
+读出来是 0，不是哨兵，宿主无法区分「没填」与「真值 0」、不猜。
+缺失字段必须显式写哨兵：`proxy_tei=0xFFFF`、各速率/
+`link_type`/`restart_count=-1`、`module_type=0xFF`、
+`msdu_src_tei/msdu_dst_tei/msdu_send_type=-1`、
+`msdu.restart_count` 等 0xFF 组、`mme_type=0xFFFF`、
+`total_len=-1`（全表见 `.proto` 注释）。写错的后果是具体的：
+`restart_count` 不写读作 0，会被当真实重启计数采样；
+`link_type` 不写读作 0（载波），在关联确认类事件上会被锁定为
+入网链路。唯一例外：`proxy_tei=0`（TEI 0 未分配）TOPO 按「无
+代理」处理，不建占位节点、不假复活。不填 `msdu`/`beacon` 子
+message 时宿主保留 C++ 缺省（`present=false` 加整组哨兵）。
+
+### simple_head 信道观测与逐帧采样
+
+- `msdu.present=true` 且 `simple_head=true` 时，宿主还从
+  `topo_event` 读信道观测（`neighbor_rates`/`neighbor_snrs`/
+  `rssi_entries`/`proxy_tei` 站点属性），`kind=OTHER` 也读；
+  上报方取 `mpdu.src_tei`。真实观测会把上报节点置在线（离线
+  节点复活并留「信道观测」记录），所以这些字段只能填帧内真实
+  数据；不填观测字段则无此路径，不会凭空建节点或假复活。
+- 每帧 `present=true` 还采样发送方身份
+  （`msdu_src_tei`/`msdu_src_mac`/`restart_count`）：普通数据帧
+  发送方与离线节点吻合时复活该节点（留「普通数据帧」记录），
+  重启计数变化按发送方 MAC 跟踪。身份或计数未知时留
+  `msdu_src_mac=0` / `restart_count=0xFF`，不要填猜测值。
+
+### 导入导出与字段树
+
+- 导出 `.bin`/`.txt` 只存原始帧、不存解析字段与协议 id；导入按
+  当前选中协议重解析，同插件重导入靠重算无损，换协议导入无标记
+  提醒。解析器须把请求帧的 `raw_wire` 与 `payload_for_log` 原样
+  回填到 `ParseResult`，宿主不兜底：两者都空的帧被 `.bin` 导出
+  静默跳过；`payload_for_log` 空还会让裸 hex 文本导出跳过该帧、
+  Hex 视图与字段树坐标无基准。只填 `payload_for_log` 时 `.bin`
+  导出按它重构帧体（时间标注另写），只填 `raw_wire` 时 `.bin`
+  原样导出但裸 hex 文本跳过。
+- 宿主界面协议树与 CSV 字段树列渲染的是 `dissect_fields`
+  （坐标相对 `payload_for_log`）；只填 `msdu.tree` 不渲染，界面
+  显示占位文案。`dissect_fields` 不进换页盘块，换页后宿主重新
+  调解析器解剖该帧重建。
+
+### js/lua 解析器现状
+
+js/lua 脚本解析器的 `parse()` 返回面只有
+`accept/mpdu(frameType/srcTei/dstTei/netId)/summary/fields`，
+没有 `topo_event`/`tei_mac_pairs`/MSDU 标量的回填通道（宿主侧
+回填 `raw_wire`/`payload_for_log`，`msdu.present` 恒 true）。
+因此 js/lua 外置解析器生效时 TOPO 与列表 TEI↔MAC 学习必然为空、
+字段树只有占位文案，这是当前实现边界、无提示，补通道单列待定；
+需要 TOPO 的解析器请走进程外或 native 契约填 `topo_event`。
+
 ## 构建
 
 `3rdparty/protobuf/protobuf.pri` 独立负责 Protobuf C++ runtime 的 include/link
