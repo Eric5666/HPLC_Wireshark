@@ -2,7 +2,9 @@
 /// @brief ZIP 流式导出/导入 + CSV 字段树列探针
 /// @details 覆盖:zip 写读往返(大块流式)、条目名嗅探、zip-slip 条目拒绝、
 ///          解压量上限、ReaderWorker 经工厂透明导入 .zip 回放、
-///          CSV 树格转义后按 RFC4180 解析回读一致、字段树文本含 MPDU 头。
+///          CSV 树格转义后按 RFC4180 解析回读一致、字段树文本含 MPDU 头、
+///          换页插件帧导出重剖(成功出树/失败降级占位/无回调旧行为/
+///          MsduState 顺序推进/不可用熔断/帧重建/CSV 端到端)。
 #include <QApplication>
 #include <QDir>
 #include <QFile>
@@ -10,6 +12,8 @@
 #include <QElapsedTimer>
 
 #include "exportservice.h"
+#include "tree_redissect.h"
+#include "playbackwriter.h"
 #include "serialreader.h"
 #include "zip_stream.h"
 #include "miniz.h"
@@ -53,6 +57,90 @@ static QStringList parse_csv_record(const QString& s) {
     }
     cells << cur;
     return cells;
+}
+
+// ---- 导出重剖假解析器:行为可切换,记录调用与探针模式 ----
+// MsduState 用 buffer 长度计帧:字段树值带 state=N,断言顺序推进
+struct FakeParserState {
+    int calls = 0;
+    bool probe_mode = false;
+    enum Mode { Tree, RejectNormal, Unavailable, NoTree } mode = Tree;
+};
+class FakeParser : public IProtocolParser {
+public:
+    explicit FakeParser(std::shared_ptr<FakeParserState> st)
+        : m_st(std::move(st)) {}
+    ProtocolVariant variant() const override {
+        return ProtocolVariant::GW_2022;
+    }
+    void set_probe_mode(bool probe) override { m_st->probe_mode = probe; }
+    ParseResult parse(const BplcFrame& in, MsduState& msdu,
+                      const ParseFilter&) override {
+        ++m_st->calls;
+        msdu.buffer.append(char(1));  // 状态随调用推进
+        ParseResult r;
+        r.meta = in.meta;
+        r.raw_wire = in.raw_wire;
+        r.payload_for_log = in.data.mid(10);
+        if (m_st->mode == FakeParserState::Unavailable) {
+            r.accept = false;
+            r.reject_reason = QStringLiteral("plugin unavailable");
+            return r;
+        }
+        if (m_st->mode == FakeParserState::RejectNormal) {
+            r.accept = false;
+            r.reject_reason = QStringLiteral("fake reject");
+            return r;
+        }
+        r.accept = true;
+        if (m_st->mode == FakeParserState::NoTree) {
+            // 只填 msdu.tree 不填 dissect_fields:不渲染,应降级占位
+            r.msdu.present = true;
+            MsduFieldNode node;
+            node.name = QStringLiteral("FakeMsduTreeOnly");
+            r.msdu.tree.append(node);
+            return r;
+        }
+        DissectField root(QStringLiteral("FakeRedissected"),
+                          QStringLiteral("state=%1 len=%2")
+                              .arg(msdu.buffer.size())
+                              .arg(in.data.size()));
+        root.children.append(DissectField(QStringLiteral("FakeChild"),
+                                          QStringLiteral("v")));
+        r.dissect_fields.append(root);
+        return r;
+    }
+private:
+    std::shared_ptr<FakeParserState> m_st;
+};
+
+// 插件位帧条目:raw_wire 为完整信封帧,raw_bytes 为纯 MPDU
+static PacketEntry make_plugin_entry(int index, bool with_tree) {
+    PacketEntry e;
+    e.index = index;
+    e.accepted = true;
+    e.protocol = quint8(kProtocolGw2022 | kProtocolPluginBit);
+    e.epoch_ms = 1700000000000LL + index;
+    e.meta.timestamp = quint32(1000 + index);
+    e.meta.frame_time = QDateTime::fromMSecsSinceEpoch(e.epoch_ms);
+    e.meta.epoch_ms = e.epoch_ms;
+    e.raw_bytes = QByteArray(16, char(0x3C));  // 含哨兵字节,验转义还原
+    QByteArray data;
+    const quint16 dlen = quint16(e.raw_bytes.size() + 4);
+    data.append(char(dlen & 0xFF)).append(char(dlen >> 8));
+    data.append(char(e.meta.timestamp & 0xFF))
+        .append(char((e.meta.timestamp >> 8) & 0xFF))
+        .append(char((e.meta.timestamp >> 16) & 0xFF))
+        .append(char((e.meta.timestamp >> 24) & 0xFF));
+    data.append(4, char(0));  // phr/option/channel/isRF
+    data.append(e.raw_bytes);
+    e.raw_wire = QByteArray(1, char(0x3C))
+               + playback::escape_frame_data(data)
+               + QByteArray(1, char(0x3E));
+    if (with_tree)
+        e.dissect_fields.append(
+            DissectField(QStringLiteral("HotTree"), QStringLiteral("h")));
+    return e;
 }
 
 int main(int argc, char** argv) {
@@ -284,7 +372,161 @@ int main(int argc, char** argv) {
           "csv signed exponent untouched");
     CHECK(csv_escape_cell(QStringLiteral("-1+1")) == QStringLiteral("'-1+1"),
           "csv minus expression still escaped");
-    // 10) 可选基准:ZIP_PROBE_BENCH=1 时 100k 帧字段树文本渲染耗时
+    // 10) 换页插件帧导出重剖
+    {
+        const QString placeholder =
+            QStringLiteral("插件字段树需重新解剖");
+        const PacketEntry paged = make_plugin_entry(1, false);
+        // 无回调:旧行为占位文案
+        CHECK(field_tree_text(paged).contains(placeholder),
+              "redissect: no callback keeps placeholder");
+        // 帧重建:raw_wire 还原 data 逐字节(信封 10B + MPDU 16B)
+        {
+            const BplcFrame f = frame_for_redissect(paged);
+            CHECK(f.data.size() == 26 && f.data.mid(10) == paged.raw_bytes,
+                  "redissect: frame data restored from raw_wire");
+            CHECK(f.raw_wire == paged.raw_wire && f.arrival_us == 0,
+                  "redissect: raw_wire kept, arrival_us zero");
+            PacketEntry no_wire = paged;
+            no_wire.raw_wire.clear();
+            const BplcFrame g = frame_for_redissect(no_wire);
+            CHECK(g.data == f.data,
+                  "redissect: envelope rebuild equals raw_wire data");
+            PacketEntry raw = paged;
+            raw.raw_wire.clear();
+            raw.meta.from_raw = true;
+            raw.meta.is_rf = true;
+            const BplcFrame h = frame_for_redissect(raw);
+            CHECK(h.data.size() == 17 && quint8(h.data[0]) == 1
+                      && h.data.mid(1) == raw.raw_bytes,
+                  "redissect: from_raw rebuild isRF+MPDU");
+        }
+        // 成功:出重剖树、无占位、探针模式已开
+        {
+            auto st = std::make_shared<FakeParserState>();
+            auto fn = make_tree_redissect_fn(
+                std::make_unique<FakeParser>(st));
+            const QString tree = field_tree_text(paged, fn);
+            CHECK(tree.contains(QStringLiteral("FakeRedissected"))
+                      && tree.contains(QStringLiteral("FakeChild"))
+                      && !tree.contains(placeholder),
+                  "redissect: paged frame tree rebuilt");
+            CHECK(st->probe_mode, "redissect: probe mode set");
+            CHECK(st->calls == 1, "redissect: parser called once");
+        }
+        // MsduState 顺序推进:热区帧(树在内存)与拒收帧也经回调推进,
+        // 结果只在树为空时采用
+        {
+            auto st = std::make_shared<FakeParserState>();
+            auto fn = make_tree_redissect_fn(
+                std::make_unique<FakeParser>(st));
+            const QString hot =
+                field_tree_text(make_plugin_entry(1, true), fn);
+            CHECK(hot.contains(QStringLiteral("HotTree"))
+                      && !hot.contains(QStringLiteral("FakeRedissected")),
+                  "redissect: hot tree kept, result discarded");
+            PacketEntry rejected = make_plugin_entry(2, false);
+            rejected.accepted = false;
+            rejected.reason = QStringLiteral("fake reject");
+            field_tree_text(rejected, fn);
+            const QString tree =
+                field_tree_text(make_plugin_entry(3, false), fn);
+            CHECK(st->calls == 3
+                      && tree.contains(QStringLiteral("state=3")),
+                  "redissect: msdu state advances in export order");
+        }
+        // 失败降级:正常拒收不熔断,只填 msdu.tree 不渲染
+        {
+            auto st = std::make_shared<FakeParserState>();
+            st->mode = FakeParserState::RejectNormal;
+            auto fn = make_tree_redissect_fn(
+                std::make_unique<FakeParser>(st));
+            CHECK(field_tree_text(paged, fn).contains(placeholder),
+                  "redissect: normal reject keeps placeholder");
+            st->mode = FakeParserState::Tree;
+            CHECK(field_tree_text(paged, fn)
+                      .contains(QStringLiteral("FakeRedissected")),
+                  "redissect: normal reject does not latch");
+            st->mode = FakeParserState::NoTree;
+            const QString tree = field_tree_text(paged, fn);
+            CHECK(tree.contains(placeholder)
+                      && !tree.contains(QStringLiteral("FakeMsduTreeOnly")),
+                  "redissect: msdu.tree only keeps placeholder");
+        }
+        // 插件不可用:占位 + 熔断(余帧不再调解析器)
+        {
+            auto st = std::make_shared<FakeParserState>();
+            st->mode = FakeParserState::Unavailable;
+            auto fn = make_tree_redissect_fn(
+                std::make_unique<FakeParser>(st));
+            CHECK(field_tree_text(paged, fn).contains(placeholder),
+                  "redissect: unavailable keeps placeholder");
+            field_tree_text(make_plugin_entry(2, false), fn);
+            CHECK(st->calls == 1, "redissect: unavailable latches");
+        }
+        // 选择工厂:内置选择/归属条目不在册/归属不符均不建会话;
+        // 注册外置条目后按归属建会话可用
+        {
+            ProtocolSelection builtin;
+            builtin.protocol_id = QStringLiteral("GW_2022");
+            CHECK(!make_tree_redissect_fn(builtin),
+                  "redissect: builtin selection no session");
+            ProtocolSelection ext;
+            ext.protocol_id = QStringLiteral("TREE_EXPORT_FAKE");
+            ext.owner_plugin_id = QStringLiteral("tree-export-probe");
+            CHECK(!make_tree_redissect_fn(ext),
+                  "redissect: unregistered external no session");
+            auto st = std::make_shared<FakeParserState>();
+            CHECK(register_external_parser_provider(
+                      ext.protocol_id, QStringLiteral("fake"),
+                      QStringLiteral("fake"),
+                      [st] { return std::make_unique<FakeParser>(st); },
+                      200, ext.owner_plugin_id),
+                  "redissect: register fake external");
+            ProtocolSelection wrong_owner = ext;
+            wrong_owner.owner_plugin_id = QStringLiteral("someone-else");
+            CHECK(!make_tree_redissect_fn(wrong_owner),
+                  "redissect: owner mismatch no session");
+            auto fn = make_tree_redissect_fn(ext);
+            CHECK(fn && field_tree_text(paged, fn)
+                            .contains(QStringLiteral("FakeRedissected")),
+                  "redissect: external selection session works");
+            CHECK(unregister_parser_for_owner(ext.protocol_id,
+                                              ext.owner_plugin_id),
+                  "redissect: unregister fake external");
+        }
+        // CSV 端到端:带会话出重剖树,无会话占位(ASCII 标记断言,
+        // 占位文案本身已在 field_tree_text 层断言)
+        {
+            PacketListModel::ExportSnapshot snap;
+            snap.hot = {make_plugin_entry(1, false),
+                        make_plugin_entry(2, true)};
+            snap.total = 2;
+            auto st = std::make_shared<FakeParserState>();
+            auto fn = make_tree_redissect_fn(
+                std::make_unique<FakeParser>(st));
+            const QString csv_path = dir + QStringLiteral("/tree.csv");
+            const ExportFileResult r = export_snapshot_to_file(
+                snap, csv_path, ExportFileFormat::Csv, false, true, fn);
+            QFile f(csv_path);
+            CHECK(r.io_ok && r.frames == 2
+                      && f.open(QIODevice::ReadOnly),
+                  "redissect: csv export ok");
+            const QByteArray csv = f.readAll();
+            CHECK(csv.contains("FakeRedissected")
+                      && csv.contains("HotTree")
+                      && csv.contains("state=1"),
+                  "redissect: csv contains redissected tree");
+            const QString csv2_path = dir + QStringLiteral("/tree2.csv");
+            const ExportFileResult r2 = export_snapshot_to_file(
+                snap, csv2_path, ExportFileFormat::Csv, false, true);
+            QFile f2(csv2_path);
+            CHECK(r2.io_ok && f2.open(QIODevice::ReadOnly)
+                      && !f2.readAll().contains("FakeRedissected"),
+                  "redissect: csv without session no redissected tree");
+        }
+    }
+    // 11) 可选基准:ZIP_PROBE_BENCH=1 时 100k 帧字段树文本渲染耗时
     if (qEnvironmentVariableIsSet("ZIP_PROBE_BENCH")) {
         PacketEntry e;
         e.accepted = false;
