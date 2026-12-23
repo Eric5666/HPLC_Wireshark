@@ -64,8 +64,6 @@ struct I18nRegPluginMarket {
                          "Cannot Set File Permissions: %1");
         trl::register_en("无法设置目录权限：%1",
                          "Cannot Set Directory Permissions: %1");
-        trl::register_en("插件列表超出大小上限",
-                         "Plugin Feed Exceeds the Size Limit");
         trl::register_en("文本超出大小上限",
                          "Text Exceeds the Size Limit");
         trl::register_en("插件列表解析错误：%1",

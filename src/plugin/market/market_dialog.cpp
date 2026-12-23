@@ -86,7 +86,6 @@ struct I18nRegMarket {
         trl::register_en("图形", "Graphics");
         trl::register_en("协议解析", "Protocol");
         trl::register_en("正在加载市场...", "Loading marketplace...");
-        trl::register_en("市场加载失败", "Marketplace load failed");
         trl::register_en("请选择插件包 (*.zip)", "Select plugin package (*.zip)");
         trl::register_en("插件包", "Plugin packages");
         trl::register_en("安装成功", "Installed successfully");
