@@ -2,9 +2,22 @@ syntax = "proto3";
 
 package bplc.plugin.ipc;
 
-// Versioned protobuf envelope used inside the existing 4-byte big-endian
-// length-prefixed QLocalSocket stream. The payload is the message-specific body;
-// existing Qt domain-object codecs are retained for this wire-format migration.
+// Published plugin contract (wire 11): this .proto is the ONLY contract
+// across the plugin boundary -- native / js / lua / third-party processes
+// all encode/decode by it; no structs or Qt codecs cross the boundary.
+// Compatibility (user decision 2026-12-21): minimum-supported-version
+// only. Plugins declare the minimum host api/wire they require; a host
+// at or above that loads them with no upper bound, and host evolution
+// must keep old plugins working. Fields are append-only: new fields
+// take new numbers, deleted fields reserve number and name, types and
+// meanings never change (new meaning = new field); MsgType numbers and
+// capability bits are likewise append-only, retired numbers (40) are
+// never reused. Unknown fields / message types / capability bits are
+// tolerated, never a rejection reason. See src/plugin/docs/PROTOBUF_IPC.md.
+//
+// Versioned protobuf envelope used inside the 4-byte big-endian
+// length-prefixed QLocalSocket stream. The payload is the
+// message-specific protobuf message named in plugin_ipc::MsgType.
 message Envelope {
   uint32 wire_format_version = 1;
   uint32 message_type = 2;
@@ -17,9 +30,9 @@ message Envelope {
 // codec silently drops cascade / cascade_break_len / orig_srcs / orig_dsts /
 // topo_extra_events / trans_direction_flag; the proto carries all six).
 // Field set (user 2026-12-07): scalars + summary + TEI/MAC learning pairs +
-// topo events, WITHOUT the field tree and WITHOUT the raw MSDU body.
-// Field numbers are stable API once shipped; excluded slots are reserved
-// (tree = 23, msdu_body = 29) so they can be added later without renumbering.
+// topo events, WITHOUT the field tree and WITHOUT the raw MSDU body
+// (tree = 23 / msdu_body = 29 slots exist for the ParseResult path and
+// stay empty in the feed). Field numbers are stable API once shipped.
 //
 // Who gets it / how to subscribe: only plugins that declare
 // "subscribe_msdu_info": true in plugin.json (Hello capability bit1,

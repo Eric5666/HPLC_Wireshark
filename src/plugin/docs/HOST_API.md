@@ -20,9 +20,15 @@ Any new `host.*` API must be agreed here before implementation.
   frame object or a host-to-script callback.
 - **Errors**: invalid arguments are ignored silently (no exception in
   the script). Host logs the misuse; the script keeps running.
-- **Versioning**: `plugin.json` carries `api_version`. Host-Control v1
-  is `api_version: 1`. New `host.*` methods bump the contract version
-  in this document; hosts advertise the contract version they implement.
+- **Versioning**: `plugin.json` carries `api_version`, the **minimum**
+  host api the plugin requires (minimum-supported-version rule, same
+  as the wire contract in `PROTOBUF_IPC.md`): a host with api >= the
+  declared value loads the plugin, with no upper bound, and host
+  evolution must keep old plugins working. Host-Control v1 is
+  `api_version: 1`; new `host.*` methods and callbacks are additive
+  only (new names, trailing optional arguments), never renames or
+  semantic changes. A plugin requiring a newer host is rejected with
+  a message naming both versions.
 
 ## 2. Script → host (`host.*`)
 
@@ -89,6 +95,7 @@ tab; current variables:
 | `BPLC_PLUGIN_DIR` | Absolute path of this plugin's directory |
 | `BPLC_DATA_DIR` | Host app-data root (`QStandardPaths::AppDataLocation`) |
 | `BPLC_LANG` | UI language: `zh` or `en` (follows the app's language setting) |
+| `BPLC_THEME` | UI theme: `dark` or `light` |
 
 ```js
 const lang = host.getEnv("BPLC_LANG");  // "zh" | "en"
@@ -97,6 +104,19 @@ const lang = host.getEnv("BPLC_LANG");  // "zh" | "en"
 ```lua
 local dir = host.getEnv("BPLC_PLUGIN_DIR")
 ```
+
+### `host.showTable(title, columns, rows): void` — implemented (JS only)
+
+Ask the main window to pop up a table dialog. `columns` is a string
+array, `rows` an array of string arrays. Lua has no equivalent yet.
+
+### `host.sendPluginMessage(toName, topic, text): void` — implemented
+
+Send a plugin-bus message to the plugin named `toName` (main-process
+relay, see `PluginMessage` in `PROTOBUF_IPC.md`). `text` is UTF-8 on
+the JS side; Lua strings are raw bytes. Limits: 1 MiB per message,
+100 messages/second/sender; excess is dropped and counted. Unknown
+target names are silently dropped.
 
 ## 3. Host → script (`on_*`)
 
@@ -114,6 +134,49 @@ Notified when the user selects a frame in the main window's packet list.
 - The host only calls this when the selection resolves to a valid
   decoded frame.
 
+### `on_msdu_info(msdu): void` — implemented (subscribers only)
+
+MsduInfo feed (A-1): called once per accepted frame with
+`msdu.present == true`, only for plugins declaring
+`"subscribe_msdu_info": true`. Best-effort, no reply; return quickly.
+Undefined = silently ignored. The same broadcast reaches subscribers
+whether a built-in or an external (Ext) parser produced the result;
+`msdu.meta.protocol` bit `0x80` marks external origin.
+
+Shape: the script proto bridge shape — every `MsduInfo` field from
+the published `plugin_wire.proto`, camelCase (`msduSrcTei`,
+`msduSrcMac` as a number, `teiMacPairs`, `topoExtraEvents`, ...),
+plus `msdu.meta` with every `FrameMeta` field (`epochMs`,
+`ntbTimestamp`, `arrivalUs`, `netId`, `channel`, `isRf`, `protocol`,
+`accepted`, `sofKind`). `tree`/`msduBody` are always empty arrays
+(the feed never carries the field tree or raw MSDU body). New proto
+fields appear automatically.
+
+Legacy feed names are kept as aliases on the same object, so old
+scripts work unchanged. Where a legacy name collides with a bridge
+name, the legacy representation wins:
+
+| field | bridge shape | legacy alias (same object) |
+|---|---|---|
+| source/dest TEI, send type | `msduSrcTei`/`msduDstTei`/`msduSendType` (number) | `srcTei`/`dstTei`/`sendType` (number) |
+| source/dest MAC | `msduSrcMac`/`msduDstMac` (number, 0 = unknown) | `srcMac`/`dstMac` (`"aa:bb:.."` string, `null`/`nil` = unknown) |
+| station MAC | — (legacy wins) | `staMac` (string or `null`/`nil`) |
+| learning pairs | `teiMacPairs`/`origSrcs`/`origDsts`: `{tei, mac}` | same keys, but `mac` is the string form (`null`/`nil` = 0) |
+| topo event | `topoEvent`/`topoExtraEvents[]`: full `TopoEvent` fields | `kind` is the readable string (`"assocCnf"`); `ccoMac`/`senderMac` string-or-null; `nodes[].mac` string-or-null; `routes[]` also carries `child`/`parent`, `upRoutes[]` also `sta`/`nextHop` (bridge `tei`/`value` kept); `leaves` is a string array |
+| no topo event | — (legacy wins) | `topoEvent` is `null`/`nil` when `kind` is OTHER — including `simple_head` channel-observation payloads riding in `topo_event`, which scripts therefore cannot see (process-out/native subscribers get them on the wire) |
+
+### Other callbacks — implemented
+
+- `on_parser_activated(active: boolean)`: this plugin's external
+  parser became (`true`) / stopped being (`false`) the active parser.
+  Only sent to `provides_windows` plugins; decided at selection time,
+  not first frame. Open/close your own windows accordingly.
+- `on_dissect_reset()`: new capture/replay/protocol switch/import;
+  clear cross-frame state.
+- `on_plugin_message(from, topic, text)`: plugin-bus message
+  addressed to this plugin (`from` is the sender's manifest name,
+  host-verified). JS `text` is UTF-8 decoded; Lua receives raw bytes.
+
 ## 4. Decoded frame object delivered to `parse(frame)` (v1 fields)
 
 | field | type | meaning |
@@ -123,10 +186,9 @@ Notified when the user selects a frame in the main window's packet list.
 | `arrivalUs` | number | capture timestamp (µs) |
 | `index` | number | 1-based decoded frame number (0 = raw, undecodable) |
 | `epochMs` | number | decoded frame time (epoch ms) |
-| `topoEvent` | object\|null | topology event carried by this frame (null = none) |
+| `topoEvent` | object\|null | topology event carried by this frame (null = none); display subset in legacy shape (`kind` readable string, MACs as `"aa:bb:.."` strings, `routes` as `{child,parent}`) — not the full feed `topoEvent` of §3 |
 | `accepted` | boolean | whether the host accepted the frame |
 | `rejectReason` | string | drop reason (`accepted=false`), empty otherwise |
-| `mpdu` | object | host-decoded MPDU scalars: `ok, frameType, srcTei, dstTei, netId, netType, fchCrcOk, pbCrcOk` |
 | `msduPresent` | boolean | frame carries a complete (reassembled) MSDU |
 | `msduSummary` | string | MSDU summary, e.g. `"MMeDiscoverNodeList"`, empty if none |
 | `meta` | object | full `PhysicalMeta` from the published `plugin_wire.proto`, camelCase keys (`timestamp`, `channel`, `isRf`, `epochMs`, ...) |
@@ -185,10 +247,14 @@ is reserved (see §5).
 
 - v1 (2026-10-01): single decoded-frame entry, `index`/`epochMs`/
   `topoEvent`, `host.jumpToFrame`, `on_frame_selected`.
+- v1 (2026-10-02): scalar pass-through added (`accepted`,
+  `rejectReason`, host-decoded `mpdu`, `msduPresent`/`msduSummary`);
+  JS side no longer re-parses MPDU bytes. Contract published in this file.
 - v1 (2026-12-23): js/lua proto unification — full proto-shaped
   `meta`/`mpdu`/`msduState`/`filter`/`displayContext` in, `msduState`
   return, `msdu`/`topoEvent` return channel to TOPO, `severity`,
   64-level field-tree cap in JS. All additive; old scripts unchanged.
-- v1 (2026-10-02): scalar pass-through added (`accepted`,
-  `rejectReason`, host-decoded `mpdu`, `msduPresent`/`msduSummary`);
-  JS side no longer re-parses MPDU bytes. Contract published in this file.
+- v1 (2026-12-23): `on_msdu_info` moved to the script proto bridge
+  shape with legacy feed aliases (§3); versioning restated as
+  minimum-supported-version; `host.showTable`/`sendPluginMessage`,
+  `BPLC_THEME` and the remaining `on_*` callbacks documented.

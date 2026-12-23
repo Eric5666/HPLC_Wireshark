@@ -6,7 +6,7 @@
 ///     "version": "1.0.0",            // 语义化版本
 ///     "runtime": "native",           // native | lua | js (Phase1 仅 native)
 ///     "entry": "libmyproto.so",      // 入口文件(相对插件目录)
-///     "api_version": 1,              // 插件 API 版本(须与主程序一致)
+///     "api_version": 1,              // 要求的最低宿主 api(宿主 >= 即加载,无上限)
 ///     "protocol_id": "MYPROTO_2024", // 协议唯一标识(解析器插件必填)
 ///     "display_name": "My Protocol", // 显示名(中文界面用)
 ///     "display_name_en": "My Protocol", // 显示名英文(可选,缺省回退 display_name)
@@ -84,7 +84,7 @@ struct PluginManifest {
     QString author;
     bool    graphics = false;  ///< 是否提供图形能力(Phase3)
     bool    has_parser = false;         ///< 提供外置解析器(握手能力位 bit0,进下拉框)
-    bool    subscribe_msdu_info = false; ///< 订阅 MsduInfo feed(握手能力位 bit1;A-1,尚未实现)
+    bool    subscribe_msdu_info = false; ///< 订阅 MsduInfo feed(握手能力位 bit1;A-1)
     bool    provides_windows = false;   ///< 外置解析器自带窗口(握手能力位 bit2,供 A-2 判断)
     QString panel;           ///< 主界面功能面板类型(可选): topo|replay|diag|report|stats
     QString panel_function;  ///< 文本类面板调用的脚本函数名(可选,如 get_replay_data)

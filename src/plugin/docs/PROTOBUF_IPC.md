@@ -31,11 +31,16 @@ Envelope 由 `plugin_ipc::encode_frame` / `decode_frame` 统一编码和校验�
 | 11 | `ParseResponse` | host→app | 解析应答（`{seq, ok, result, msdu_state}`） |
 | 12 | `MsduInfoFeed` | app→host | A-1 MsduInfo feed，best-effort，只发声明 `subscribe_msdu_info` 的插件 |
 | 13 | `ParserActivated` | app→host | A-2 外置解析器激活/切回通知，best-effort |
-| 20 / 21 | `Ping` / `Pong` | 双向 | 心跳 |
+| 20 | `Ping` | app→host | 心跳 |
+| 21 | `Pong` | host→app | 心跳应答（seq 不符只计数、不停用） |
 | 30 | `Shutdown` | app→host | 优雅退出 |
 | 31 | `ResetDissector` | app→host | A-9 解剖重置广播，best-effort |
 | 40 | （退役 reserved） | — | 原 Error 死类型已退役，编号永不复用 |
-| 50–54 | `RenderRequest` 等 | 双向 | 图形插件渲染/事件/请求重绘 |
+| 50 | `RenderRequest` | app→host | 图形插件请求重绘 `{seq, width, height}` |
+| 51 | `RenderResponse` | host→app | `{seq, ok, image_png}` PNG 字节 |
+| 52 | `GraphicsEventMsg` | app→host | `{seq, event}` 鼠标/滚轮/缩放 |
+| 53 | `EventAck` | host→app | `{seq, needs_redraw}` |
+| 54 | `RequestRedraw` | host→app | 插件主动请求重绘，best-effort |
 | 60 | `PluginMessage` | 双向 | 插件总线：`{from, to, topic, payload}`，主程序中转、按插件名寻址，payload 上限 1 MiB、每发送方 100 条/秒，超限丢弃计数 |
 
 ## 消息体与兼容性
@@ -47,10 +52,50 @@ Envelope 由 `plugin_ipc::encode_frame` / `decode_frame` 统一编码和校验�
 节点 10000 预算在转换层执行，超限按损坏响应停用插件。旧 Qt
 `QDataStream` 编解码（`plugin_serialization`）已删除。
 
-兼容只设最小支持版本：插件在 Hello 声明最低要求的 api/wire
-（`min_host_wire`），宿主 ≥ 即加载、无上限，宿主演进有义务保持兼容；
-wire 低于 11 拒绝，文案写明双方版本。新增字段只用新字段号，
-`message_type` 编号稳定、只增不改。
+兼容只设最小支持版本（用户 2026-12-21 定版）：
+
+- 清单 `api_version` 与 Hello 的 `api_version`/`min_host_wire` 都是
+  插件要求的**最低**宿主版本；宿主 api/wire ≥ 声明值即加载、无上限，
+  往后版本自动兼容旧插件，宿主演进有义务保持兼容。声明高于宿主
+  才拒绝，拒绝文案（HelloAck `reason` 与插件状态）写明双方版本，
+  不静默。`min_host_wire` 缺席（0）按 `wire_version` 对待。
+- Envelope `wire_format_version` 与 Hello `wire_version` 低于最小
+  支持（11，旧架构）拒绝；高于宿主照常接受，新功能靠能力位区分、
+  不靠版本号猜。HelloAck 回 `host_wire_version`/`host_api_version`
+  供插件做降级判断。
+- 未知字段（proto3 默认容忍）、未知 `message_type`（忽略计数）、
+  未知能力位（见下）都不拒绝、不停用插件。
+- 只增不改：proto 字段只用新字段号，删除字段须 `reserved` 号与名，
+  禁止改类型/改语义（改义用新字段）；`message_type` 编号与能力位
+  位号稳定、只增不改，退役编号（如 40）永不复用；枚举只尾部追加，
+  0 值语义不变。兼容断言见 `unit_test/plugin/compat-probe`
+  （含模拟未来宿主 api=2/wire=12 加载旧插件）与 `proto-wire-probe`。
+
+### 能力位与能力不足降级
+
+Hello `capabilities` 是 quint32 位掩码，清单声明、host 生成、
+manager 只信线上的值；未声明按 0 对待。已知位：
+
+| 位 | 名称 | 清单字段 | 作用 |
+|---|---|---|---|
+| bit0 | `has_parser` | `has_parser` | 注册外置解析器、进协议下拉框（Ext） |
+| bit1 | `subscribe_msdu_info` | `subscribe_msdu_info` | 订阅 MsduInfo feed |
+| bit2 | `provides_windows` | `provides_windows` | 外置解析器自带窗口，宿主隐藏自有五视图 |
+
+未知位（未来能力）一律忽略、不拒绝：已知位照常生效，只有未知位
+的插件照常 ready、只是不注册解析器。能力不足的降级口径（现状，
+无额外 UI 标注，插件列表状态即标注）：
+
+- 无 `has_parser`：不注册、不进下拉框，仍 ready，可作面板/二次
+  分析/feed 订阅者。
+- 无 `subscribe_msdu_info`：一条 feed 都收不到，其余功能不受影响。
+- 无 `provides_windows`：外置解析器生效时宿主**不**隐藏五视图，
+  也不发 `ParserActivated` 开窗通知（TOPO 独立窗口恒不受影响）。
+- 清单声明 `graphics: true` 但后端无图形（js/lua 无 `render`、
+  native 无图形接口）：后端 `initialize` 明确失败并点名原因，
+  插件不加载——不静默降级。native 有图形接口但
+  `has_graphics()` 返回 false 时，进程内面板降级为 stats、
+  解析保留。未声明 `graphics` 的插件正常加载（缺省面板 stats，清单 `panel` 可另行声明）。
 
 ## 订阅 MsduInfo feed（二次分析）
 
@@ -67,8 +112,10 @@ wire 低于 11 拒绝，文案写明双方版本。新增字段只用新字段�
    一致，未声明的插件一条 feed 都收不到。
 2. 进程外插件在 socket 上收 MsgType 12 帧，payload 按
    `MsduInfoFeed` 解码；进程内插件对应入口：js/lua 脚本定义全局
-   `on_msdu_info(msdu)`（元信息挂 `msdu.meta`，字段名 camelCase），
-   native 插件实现 `IMsduFeedPlugin::on_msdu_info`（收到的是同一
+   `on_msdu_info(msdu)`（元信息挂 `msdu.meta`；形状走脚本 proto
+   桥——proto `MsduInfo`/`FrameMeta` 全字段 camelCase，旧 feed
+   字段名保留为别名，差异表见 `HOST_API.md` §3），native 插件
+   实现 `IMsduFeedPlugin::on_msdu_info`（收到的是同一
    `MsduInfoFeed` 的 protobuf 字节）。
 
 发送口径：
@@ -165,13 +212,18 @@ message 时宿主保留 C++ 缺省（`present=false` 加整组哨兵）。
 
 ### js/lua 解析器现状
 
-js/lua 脚本解析器的 `parse()` 返回面只有
-`accept/mpdu(frameType/srcTei/dstTei/netId)/summary/fields`，
-没有 `topo_event`/`tei_mac_pairs`/MSDU 标量的回填通道（宿主侧
-回填 `raw_wire`/`payload_for_log`，`msdu.present` 恒 true）。
-因此 js/lua 外置解析器生效时 TOPO 与列表 TEI↔MAC 学习必然为空、
-字段树只有占位文案，这是当前实现边界、无提示，补通道单列待定；
-需要 TOPO 的解析器请走进程外或 native 契约填 `topo_event`。
+js/lua 脚本与进程外/native 同一契约（脚本 proto 桥，descriptor
+驱动）：`parse(frame)` 入参带 proto 全量 `meta`/`mpdu`/
+`msduState`/`filter`/`displayContext`；返回可带 `msdu`
+（`MsduInfo` 全字段，含 `teiMacPairs` 学习对与
+`topoExtraEvents`）、顶层 `topoEvent`（等价 `msdu.topoEvent`，
+驱动 TOPO 与在网数）、`msduState` 跨帧重组回传、`fields`
+（含 `severity`，深度上限 64）。旧形状（只
+`accept/summary/fields`、旧字段名别名）行为不变。宿主侧回填
+`raw_wire`/`payload_for_log`，`msdu.present` 恒 true。字段形状
+与别名表见 `HOST_API.md` §3/§4；`frame.topoEvent` 入参仍是
+展示子集（kind/MAC 字符串形状），与 feed 的全量 `topoEvent`
+不同，见 HOST_API 差异表。
 
 ## 构建
 
