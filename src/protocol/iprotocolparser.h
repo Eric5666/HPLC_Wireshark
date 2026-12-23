@@ -151,6 +151,12 @@ public:
     /// @brief 显示时间上下文(分发器在 parse 前调;内置解析器存下供显示时间判定用,
     ///        插件解析器默认忽略,主界面对其结果沿用旧 NTB 差算法)
     virtual void set_display_context(const DisplayContext&) {}
+    /// @brief 探针模式:只读重剖(如导出字段树重剖),失败不产生生命周期副作用
+    /// @details 采集路径的解析失败(插件崩溃/超时/协议错误)会禁用插件并由
+    ///          MainWindow 停采集;探针模式下同类失败只让本次重剖失败降级,
+    ///          不禁用插件、不发状态信号、不停采集——插件是否真失效由采集
+    ///          路径自己的解析去判定。内置解析器无此副作用,默认忽略。
+    virtual void set_probe_mode(bool) {}
     /// @brief 解析一帧 BplcFrame → ParseResult
     virtual ParseResult parse(const BplcFrame& in, MsduState& msdu,
                               const ParseFilter& f) = 0;

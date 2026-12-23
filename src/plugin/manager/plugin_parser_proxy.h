@@ -10,6 +10,11 @@
 
 #include "iprotocolparser.h"
 
+/// @brief 插件不可用(未就绪/崩溃/超时/注销)时代理拒收的统一原因文案
+/// @details 与插件正常拒帧(accept=false + 插件自带原因)区分:导出重剖
+///          会话据此熔断,不再逐帧等超时;改文案须同步该判定。
+inline constexpr const char* kPluginUnavailableReason = "plugin unavailable";
+
 /// @brief 插件解析器代理
 class PluginParserProxy : public IProtocolParser {
 public:
@@ -21,6 +26,8 @@ public:
     void set_display_context(const DisplayContext& ctx) override {
         m_display = ctx;
     }
+    /// @brief 探针模式(导出重剖):超时/协议错误不禁用插件、不触发停采集
+    void set_probe_mode(bool probe) override { m_probe = probe; }
     ParseResult parse(const BplcFrame& in, MsduState& msdu,
                       const ParseFilter& f) override;
 
@@ -30,6 +37,7 @@ public:
 private:
     QString m_protocol_id;
     DisplayContext m_display;  ///< 分发器 parse 前填,透传给插件
+    bool m_probe = false;      ///< 探针模式:失败只降级,不禁用插件(见 IProtocolParser)
     // 无内置回退成员:插件失效即拒收并由 MainWindow 停采集(用户
     // 2026-12-19 定),不静默换内置解析器续跑。
 };

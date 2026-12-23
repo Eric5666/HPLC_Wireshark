@@ -22,10 +22,11 @@ ParseResult PluginParserProxy::parse(const BplcFrame& in, MsduState& msdu,
     // 内置/插件来回切换共用同一重组状态的问题。插件正常拒帧
     // (accept=false)走 parse_via_plugin 正常返回,不在此列。
     ParseResult r;
-    if (!PluginManager::instance().parse_via_plugin(m_protocol_id, in, msdu, f, &r, m_display)) {
+    if (!PluginManager::instance().parse_via_plugin(m_protocol_id, in, msdu, f, &r,
+                                                    m_display, m_probe)) {
         r.accept = false;
         if (r.reject_reason.isEmpty())
-            r.reject_reason = QStringLiteral("plugin unavailable");
+            r.reject_reason = QString::fromLatin1(kPluginUnavailableReason);
     }
     return r;
 }

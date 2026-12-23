@@ -1108,7 +1108,7 @@ bool PluginManager::parse_via_plugin(const QString& protocol_id,
                                    const BplcFrame& frame, MsduState& msdu,
                                    const ParseFilter& filter,
                                    ParseResult* result,
-                                   const DisplayContext& display) {
+                                   const DisplayContext& display, bool probe) {
     PluginRuntime* rt = find_runtime(protocol_id);
     if (!rt) return false;
     // 退役/禁用/未就绪:不再发请求(socket 只由 IPC 线程触碰,这里不读 rt->socket)
@@ -1161,6 +1161,10 @@ bool PluginManager::parse_via_plugin(const QString& protocol_id,
                                   : QStringLiteral("plugin parse timeout/crash");
         if (rt->retired.load()) return false;   // stop_all 主动停机,不算超时
         if (rt->disabled.load() || !rt->connected.load()) return false;  // 已停用/断线:状态已另行上报
+        // 探针模式(导出重剖):失败只降级本次重剖,不禁用/注销/发状态——
+        // 否则导出一次超时就会经 MainWindow 停掉正在进行的采集。插件若
+        // 真失效,采集路径下一次解析会走下方正常禁用+停采集判定。
+        if (probe) return false;
         // 超时很可能意味着 host 挂了;响应损坏说明插件不守协议:都禁用插件
         // 注意:不能在 worker 线程直接调 disable_plugin(涉及信号),标记即可;
         // 注册表注销是纯互斥操作,可在工作线程内同步完成(见下);排队的 GUI

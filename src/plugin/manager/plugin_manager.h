@@ -198,11 +198,16 @@ public:
     QString plugin_display_name(const QString& protocol_id) const;
 
     /// @brief 经插件解析一帧(阻塞,worker 线程调用)
+    /// @param probe 探针模式(导出字段树重剖等只读重剖):超时/响应损坏
+    ///              只让本次调用失败,不禁用插件、不注销注册表、不发
+    ///              plugin_status_changed——导出不应误触发停采集,插件
+    ///              是否真失效由采集路径自己的解析判定
     /// @return ok=false 时 result.accept=false 且 reject_reason 置错误信息
     bool parse_via_plugin(const QString& protocol_id,
                         const BplcFrame& frame, MsduState& msdu,
                         const ParseFilter& filter, ParseResult* result,
-                        const DisplayContext& display = DisplayContext());
+                        const DisplayContext& display = DisplayContext(),
+                        bool probe = false);
 
     /// @brief A-1 MsduInfo feed:把一次内置解析结果广播给订阅者(任意线程
     ///        调用,典型是解析 worker 线程;best-effort,永不阻塞)
