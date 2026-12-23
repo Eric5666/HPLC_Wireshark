@@ -169,10 +169,11 @@ void ProtocolTree::show_packet(const PacketEntry& e) {
     }
     tree_add_item(phys, "FrameTime", e.meta.frame_time.toString("yyyy-MM-dd HH:mm:ss.zzz"));
 
-    // 协议段字段树三态分派:
-    //   ① 插件通用字段树非空 → 通用渲染(在线插件帧/已重新解剖的换页帧)
-    //   ② 插件位帧且字段树为空(换页后 dissect_fields 不落盘) → 挂重新解剖提示节点,
-    //      不画内置树(否则用户会把插件协议帧当内置协议读且字段全错位)
+    // 协议段字段树三态分派(渲染来源是 dissect_fields,不是 msdu.tree):
+    //   ① 插件通用字段树非空 → 通用渲染(热区插件帧)
+    //   ② 插件位帧且字段树为空(换页后 dissect_fields 不落盘) → 挂提示节点,
+    //      不画内置树(否则用户会把插件协议帧当内置协议读且字段全错位);
+    //      界面点击重剖未实现,CSV 导出字段树列会重剖重建(tree_redissect)
     //   ③ 内置解析帧(dissect_fields 恒空、无插件位) → 按 e.protocol 分派的协议构建器
     if (!e.dissect_fields.isEmpty()) {
         render_dissect_fields(root, e.dissect_fields, e.raw_bytes.size());

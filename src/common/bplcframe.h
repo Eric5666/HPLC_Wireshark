@@ -486,7 +486,7 @@ struct PacketEntry {
     QByteArray   raw_bytes;    ///< 原始字节,用于 HexView 显示
     QString      search_text;  ///< 可搜索全文缓存(小写;EntryBuilder/反序列化时填充,过滤匹配用)
     quint16      name_set = 0xFFFF;  ///< 字段/消息名字集合编号(name_index.h;0xFFFF=未索引,过滤退回遍历树)
-    QVector<DissectField> dissect_fields; ///< 插件通用字段树(内置解析为空;仅协议树视图消费,不落盘)
+    QVector<DissectField> dissect_fields; ///< 插件通用字段树(内置解析为空;界面协议树与 CSV 字段树列的渲染来源,msdu.tree 不供插件帧渲染;不落盘,换页后导出时重剖重建)
 
     PacketEntry()
         : index(0), epoch_ms(0), delta_us(0), accepted(false),
