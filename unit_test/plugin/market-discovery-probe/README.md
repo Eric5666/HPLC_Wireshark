@@ -9,6 +9,9 @@
 - 社区条目（`parse_unofficial`）：标为 `MarketOrigin::Unofficial`、author 缺省为仓库 owner、
   source = raw market.json 地址、只留 sha256 合法且包地址为 http(s) 的版本、非法名称整条丢弃、
   非 http(s) 的 readme_url 清空、feed 自称 official 无效。
+- 社区条目最小版本：`min_api_version` / `min_wire_version` / `min_app_version` 原样保留、条目照常列出；
+  宿主不足时 `install_market_plugin` 在下载前同步拒装，文案含双方版本（与官方条目同一预检；
+  包内 plugin.json 复检见 manifest-version-probe）。
 - 合并（`merge`）：官方同名优先，社区重名先到先得，丢弃项写日志与 `dropped`。
 - 缓存（`write_cache` / `read_cache`）：QSaveFile 临时文件 + 改名，不留临时文件；内置副本 qrc 可解析。
 - `MarketLoader`（注入假网络，QTimer 异步回调，不联网）：
@@ -26,4 +29,4 @@ QT_ROOT=/path/to/Qt/6.11.3/gcc_64 bash build.sh
 ```
 
 无输入文件（feed / 搜索结果现场合成；缓存写在临时目录，`BPLC_MARKET_CACHE_DIR` 指向临时目录）。
-预期：`RESULT: ALL PASS (79 checks)`，exit 0。CI 由 `unit_test/ci/probe_suite.sh` 登记并钉死检查数。
+预期：`RESULT: ALL PASS (83 checks)`，exit 0。CI 由 `unit_test/ci/probe_suite.sh` 登记并钉死检查数。

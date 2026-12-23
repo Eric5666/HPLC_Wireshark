@@ -138,6 +138,12 @@ Rules applied to community entries:
   (来源/Source, also stored in `meta.json`) is the raw `market.json` URL.
 - Feeds cannot mark themselves official: the origin is decided by where
   the entry was found.
+- Minimum versions apply to community entries exactly as to official ones:
+  `min_app_version` / `min_api_version` / `min_wire_version` in a community
+  `market.json` are kept, the entry is still listed, and installing is
+  refused before download when the host is older (message shows both
+  versions); the package's own `plugin.json` is re-checked before deploy
+  (see [Install flow](#install-flow)).
 
 ### How it appears
 

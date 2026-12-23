@@ -3,7 +3,8 @@
 /// @details 不联网:MarketLoader 的 fetcher / official_fetcher 注入为本地假实现(QTimer 异步回调),
 ///          仅最后一组用默认 fetcher 读 file:// feed(BPLC_ALLOW_FILE_FEED=1,不经镜像解析)。
 ///          覆盖:GitHub 搜索 JSON 解析(上限/归档/非法 owner·name·branch/去重/错误体)、
-///          限流判定、社区条目标记(未审核/作者缺省/sha256 过滤/来源地址)、官方同名优先、
+///          限流判定、社区条目标记(未审核/作者缺省/sha256 过滤/来源地址)、
+///          社区条目最小版本(min_api/min_wire/min_app 保留并在下载前拒装)、官方同名优先、
 ///          缓存原子写读、回落顺序(远端 → 缓存 → 内置)、topic TTL / 强制刷新 / 限流保留结果、
 ///          topic 关闭、镜像改写、并发上限、重入作废。
 ///          预期输出 `RESULT: ALL PASS (N checks)`,exit 0。
@@ -23,6 +24,7 @@
 
 #include "market_discovery.h"
 #include "plugin_market.h"
+#include "plugin_versions.h"
 
 namespace {
 int g_checks = 0;
@@ -284,6 +286,58 @@ int main(int argc, char** argv) {
             market_discovery::parse_unofficial(spoof, repo, raw, QString(), nullptr);
         check(sp.size() == 1 && sp[0].origin == MarketOrigin::Unofficial,
               "unofficial: feed cannot claim official origin");
+    }
+
+    // ---------------- 4b. 社区条目最小版本(min_api/min_wire/min_app)----------------
+    // 社区 market.json 经 parse_feed 读入,最小版本字段原样保留、条目照常列出;
+    // 安装走与官方同一 install_market_plugin 预检:宿主不足在下载前同步拒装,
+    // 文案含双方版本(包内 plugin.json 复检由 manifest-version-probe 覆盖)。
+    {
+        MarketTopicRepo repo;
+        repo.owner = "carol";
+        repo.name = "bplc-min";
+        repo.full_name = "carol/bplc-min";
+        repo.default_branch = "main";
+        repo.html_url = "https://github.com/carol/bplc-min";
+        QJsonObject vw = version_obj("1.0.0");
+        vw["min_wire_version"] = kPluginHostWireVersion + 1;
+        QJsonObject va = version_obj("1.0.0");
+        va["min_api_version"] = kPluginHostApiVersion + 1;
+        QJsonObject vp = version_obj("1.0.0");
+        vp["min_app_version"] = "9.9.9";
+        const QJsonArray plugins{plugin_obj("comm-wire", QJsonArray{vw}),
+                                 plugin_obj("comm-api", QJsonArray{va}),
+                                 plugin_obj("comm-app", QJsonArray{vp})};
+        const QList<MarketPlugin> got = market_discovery::parse_unofficial(
+            feed_bytes(plugins), repo, market_discovery::raw_market_url(repo), QString(), nullptr);
+        const MarketPlugin* w = find(got, "comm-wire");
+        const MarketPlugin* a = find(got, "comm-api");
+        const MarketPlugin* p = find(got, "comm-app");
+        check(got.size() == 3 && w && a && p &&
+                  w->versions[0].min_wire_version == kPluginHostWireVersion + 1 &&
+                  a->versions[0].min_api_version == kPluginHostApiVersion + 1 &&
+                  p->versions[0].min_app_version == "9.9.9",
+              "unofficial min-version: min_wire/min_api/min_app kept, entries still listed");
+        auto refused = [](const MarketPlugin* mp, const QString& needle1, const QString& needle2) {
+            PluginMarket mk;
+            bool done = false, ok = true;
+            QString err;
+            QObject::connect(&mk, &PluginMarket::install_finished,
+                             [&](bool r, const QString& e, const QString&) {
+                                 done = true; ok = r; err = e;
+                             });
+            mk.install_market_plugin(*mp, 0);
+            // 同步 emit = 下载前拒绝(未发起网络请求)
+            return done && !ok && err.contains(needle1) && err.contains(needle2);
+        };
+        check(w && refused(w, QStringLiteral("host wire >= %1").arg(kPluginHostWireVersion + 1),
+                           QStringLiteral("host wire %1").arg(kPluginHostWireVersion)),
+              "unofficial min-version: min_wire too new refused before download, both versions");
+        check(a && refused(a, QStringLiteral("host api >= %1").arg(kPluginHostApiVersion + 1),
+                           QStringLiteral("host api %1").arg(kPluginHostApiVersion)),
+              "unofficial min-version: min_api too new refused before download, both versions");
+        check(p && refused(p, QStringLiteral("9.9.9"), QStringLiteral("1.3.0")),
+              "unofficial min-version: min_app too new refused before download, both versions");
     }
 
     // ---------------- 5. 合并:官方同名优先 ----------------
