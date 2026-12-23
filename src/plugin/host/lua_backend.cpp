@@ -688,9 +688,10 @@ void LuaBackend::reset_sandbox_path_resolve_count() { g_sandbox_path_resolve_cou
 
 bool LuaBackend::initialize(const PluginManifest& m, QString* err) {
     // api_version 是插件要求的最低宿主 api:宿主 >= 声明值即加载
-    if (m.api_version > plugin_ipc::kApiVersion) {
-        *err = QStringLiteral("api_version too new: plugin requires >= %1, host api %2")
-                   .arg(m.api_version).arg(plugin_ipc::kApiVersion);
+    if (const QString r =
+            plugin_ipc::api_version_rejection(m.api_version);
+        !r.isEmpty()) {
+        *err = r;
         return false;
     }
     m_lua = luaL_newstate();

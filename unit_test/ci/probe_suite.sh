@@ -436,6 +436,13 @@ p_plugin_script_proto_probe() {   # js/lua 统一:脚本 proto 桥(frame 全量/
     (cd "$d" && ASAN_OPTIONS=detect_container_overflow=0:detect_leaks=0 run script-proto 120 ./script_proto_probe) && OUT="$LOGD/script-proto.out" \
         && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
 }
+p_plugin_compat_probe() {   # 统一 protobuf 阶段4:兼容口径(模拟未来宿主加载旧插件/未知能力位忽略/旧版 Hello/降级标注)
+    build plugin/compat-probe || return 1
+    local d; d=$(rundir compat)
+    cp "$UT/plugin/compat-probe/build/compat_probe/compat_probe" "$d/" || return 1
+    (cd "$d" && ASAN_OPTIONS=detect_container_overflow=0:detect_leaks=0 run compat 120 ./compat_probe) && OUT="$LOGD/compat.out" \
+        && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
+}
 p_plugin_parser_activation_probe() {   # A-2:外置解析器激活通知(ParserActivated)发送门控,选择应用时确定窗口显示、不等首帧
     build plugin/parser-activation-probe || return 1
     local d; d=$(rundir parser-activation)

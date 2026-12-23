@@ -176,19 +176,20 @@ inline QByteArray encode_envelope(quint8 type, const QByteArray& payload,
 ///          双方版本;wire 高于宿主版本照常接受(proto 未知字段容忍,
 ///          新功能靠能力位区分)——往后版本自动兼容旧插件的落点。
 inline bool decode_envelope(const QByteArray& encoded, quint8* type,
-                            QByteArray* payload, QString* error = nullptr) {
+                            QByteArray* payload, QString* error,
+                            int min_supported_wire, int host_wire) {
     Envelope envelope;
     if (!envelope.ParseFromArray(encoded.constData(), encoded.size())) {
         if (error) *error = QStringLiteral("invalid protobuf envelope");
         return false;
     }
-    if (envelope.wire_format_version() < uint32_t(kMinSupportedWireVersion)) {
+    if (envelope.wire_format_version() < uint32_t(min_supported_wire)) {
         if (error)
             *error = QStringLiteral(
                 "wire_format_version %1 below minimum supported %2 (host wire %3)")
                          .arg(envelope.wire_format_version())
-                         .arg(kMinSupportedWireVersion)
-                         .arg(kWireFormatVersion);
+                         .arg(min_supported_wire)
+                         .arg(host_wire);
         return false;
     }
     if (envelope.message_type() > 0xFFu) {
@@ -199,6 +200,56 @@ inline bool decode_envelope(const QByteArray& encoded, quint8* type,
     if (payload) *payload = QByteArray(envelope.payload().data(),
                                        int(envelope.payload().size()));
     return true;
+}
+
+/// @brief decode_envelope 的生产口径重载(最小支持/宿主版本取常量)
+/// @details 带参版是兼容探针的注入点:以模拟的未来宿主版本
+///          (host_api/host_wire 更高)验证旧插件仍被接受,不改
+///          生产版本号。判定逻辑只有这一处,探针与生产共用。
+inline bool decode_envelope(const QByteArray& encoded, quint8* type,
+                            QByteArray* payload, QString* error = nullptr) {
+    return decode_envelope(encoded, type, payload, error,
+                           kMinSupportedWireVersion, kWireFormatVersion);
+}
+
+/// @brief api 最小支持判定:声明最低要求 <= 宿主 api 即接受(空串)
+/// @details 拒绝文案写明双方版本。host_api 可注入(兼容探针模拟
+///          未来宿主);生产调用方不传,取 kApiVersion。
+inline QString api_version_rejection(int declared_min_api,
+                                     int host_api = kApiVersion) {
+    if (declared_min_api <= host_api) return QString();
+    return QStringLiteral(
+               "api_version too new: plugin requires >= %1, host api %2")
+        .arg(declared_min_api)
+        .arg(host_api);
+}
+
+/// @brief Hello 版本最小支持判定(空串 = 接受)
+/// @details api/min_host_wire 是插件要求的最低宿主版本,宿主 >=
+///          即接受、无上限;wire_version 低于最小支持(旧架构)
+///          拒绝。min_host_wire=0(未声明)按 wire_version 对待。
+///          拒绝文案写明双方版本。host_*/min_supported 可注入,
+///          兼容探针以此模拟未来宿主加载旧插件。
+inline QString hello_version_rejection(
+    int api_ver, int wire_ver, int min_host_wire,
+    int host_api = kApiVersion, int host_wire = kWireFormatVersion,
+    int min_supported_wire = kMinSupportedWireVersion) {
+    if (const QString r = api_version_rejection(api_ver, host_api);
+        !r.isEmpty())
+        return r;
+    if (wire_ver < min_supported_wire)
+        return QStringLiteral(
+                   "wire_version %1 below minimum supported %2 (host wire %3)")
+            .arg(wire_ver)
+            .arg(min_supported_wire)
+            .arg(host_wire);
+    const int min_host = min_host_wire != 0 ? min_host_wire : wire_ver;
+    if (min_host > host_wire)
+        return QStringLiteral(
+                   "plugin requires host wire >= %1, host wire %2")
+            .arg(min_host)
+            .arg(host_wire);
+    return QString();
 }
 
 /// @brief 编码一个带长度头的 IPC 帧。

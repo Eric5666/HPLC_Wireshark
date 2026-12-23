@@ -709,9 +709,7 @@ void PluginManager::handle_message(const QString& plugin_id,
         const int api_ver = int(hello.api_version());
         const QString proto = QString::fromStdString(hello.protocol_id());
         const int wire_ver = int(hello.wire_version());
-        const int min_host_wire = hello.min_host_wire() != 0
-                                      ? int(hello.min_host_wire())
-                                      : wire_ver;
+        const int min_host_wire = int(hello.min_host_wire());
         const quint32 caps = hello.capabilities();
         if (rt->ready.load()) {
             // 重复 Hello:已就绪运行时再握手一律忽略,不重写能力位/
@@ -736,17 +734,9 @@ void PluginManager::handle_message(const QString& plugin_id,
         if (proto != rt->manifest.protocol_id)
             reason = QStringLiteral("protocol_id mismatch: plugin=%1 manifest=%2")
                          .arg(proto, rt->manifest.protocol_id);
-        else if (api_ver > plugin_ipc::kApiVersion)
-            reason = QStringLiteral("api_version too new: plugin requires >= %1, host api %2")
-                         .arg(api_ver).arg(plugin_ipc::kApiVersion);
-        else if (wire_ver < plugin_ipc::kMinSupportedWireVersion)
-            reason = QStringLiteral("wire_version %1 below minimum supported %2 (host wire %3)")
-                         .arg(wire_ver)
-                         .arg(plugin_ipc::kMinSupportedWireVersion)
-                         .arg(plugin_ipc::kWireFormatVersion);
-        else if (min_host_wire > plugin_ipc::kWireFormatVersion)
-            reason = QStringLiteral("plugin requires host wire >= %1, host wire %2")
-                         .arg(min_host_wire).arg(plugin_ipc::kWireFormatVersion);
+        else
+            reason = plugin_ipc::hello_version_rejection(
+                api_ver, wire_ver, min_host_wire);
         const bool ok = reason.isEmpty();
         // 注册唯一 id:manager 在握手时赋予 = 插件的注册名(manifest.name,非
         // 线上 name 字段——id 须由 manager 自有清单定,不能由对端自报)。
