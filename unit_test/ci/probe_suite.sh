@@ -422,7 +422,7 @@ p_app_plugin_autotest() {   # 主程序 CONFIG+=plugin_autotest:回放后给各�
     (cd "$b" && run plugin-autotest 900 ./BPLC_STA_Monitor -platform offscreen --plugins-dir "$REPO/src/plugin/examples" \
         --replay "$RT" --plugin-autotest "$shots") || return 1
     OUT="$LOGD/plugin-autotest.out"
-    has "[autotest] reader finished" "[autotest] shoot start" || return 1
+    has "[autotest] reader finished" "[autotest] shoot start" "[autotest] clear raw data PASS" || return 1
     local n; n=$(ls "$shots"/plugin_*.png 2>/dev/null | wc -l)
     if [ -s "$shots/main.png" ] && [ "$n" -ge 1 ]; then echo "  ok: 截图 main.png + $n 张 plugin_*.png"; ls -la "$shots" | sed 's/^/    | /'
     else echo "  FAIL: 截图缺失(main.png / plugin_*.png=$n)"; ls -la "$shots" 2>&1 | sed 's/^/    | /'; return 1; fi

@@ -12,8 +12,10 @@
 #include <QApplication>
 #include <QDebug>
 #include <QDir>
+#include <QPlainTextEdit>
 #include <QTabWidget>
 #include <QTimer>
+#include <QToolButton>
 
 PluginAutotest::PluginAutotest(MainWindow* window, const QString& shot_dir)
     : QObject(window), m_window(window), m_shot_dir(shot_dir) {}
@@ -116,7 +118,22 @@ void PluginAutotest::shoot_tick() {
         m_shoot_timer->deleteLater();
         m_shoot_timer = nullptr;
         m_window->grab().save(QStringLiteral("%1/main.png").arg(m_shot_dir));
-        qApp->quit();
+        // 回归:选中帧后点「清空」,RAW DATA 显示必须随协议树/hex 一并清空
+        auto* raw = m_window->findChild<QPlainTextEdit*>(QStringLiteral("RawDataView"));
+        auto* clear_btn = m_window->findChild<QToolButton*>(QStringLiteral("ClearButton"));
+        const bool raw_before = raw && !raw->toPlainText().isEmpty();
+        if (clear_btn) clear_btn->click();
+        const bool raw_cleared = raw && raw->toPlainText().isEmpty();
+        if (raw_before && clear_btn && raw_cleared) {
+            qInfo() << "[autotest] clear raw data PASS";
+            qApp->quit();
+        } else {
+            qWarning() << "[autotest] clear raw data FAIL"
+                       << "raw_before=" << raw_before
+                       << "clear_btn=" << (clear_btn != nullptr)
+                       << "raw_cleared=" << raw_cleared;
+            qApp->exit(1);
+        }
         return;
     }
     // 显示下一个 tab 并触发一次刷新
