@@ -67,7 +67,9 @@
 ///   function render(p, w, h)  // p: ScriptPainter
 ///   function on_event(type, x, y, button, modifiers, delta) -> bool(needs_redraw)
 ///   type: 0=press 1=release 2=move 3=wheel 4=resize 5=leave 6=dblclick
-/// @note JS 插件不支持 SOF 跨帧重组(Phase2 限制),MsduState 透传不使用。
+/// @note js/lua 统一阶段:frame 另带 meta/mpdu 全字段/msduState/filter/
+///       displayContext(proto 契约 camelCase 形状,见 HOST_API.md §4);
+///       返回可带 msduState(跨帧重组回传)/msdu{...}/topoEvent(回 TOPO)。
 #ifndef BPLC_JS_BACKEND_H
 #define BPLC_JS_BACKEND_H
 
@@ -179,6 +181,9 @@ public:
     QString protocol_id() const override;
     ParseResult parse(const BplcFrame& frame, MsduState& msdu,
                       const ParseFilter& filter, QString* err) override;
+    void set_display_context(const DisplayContext& ctx) override {
+        m_display = ctx;
+    }
     // topoEvent 挂在 parse(frame) 的 frame.topoEvent 上(单入口,无独立侧信道)
 
     // ---- 图形(Phase3) ----
@@ -218,7 +223,7 @@ public:
 
 private:
     bool convert_fields(const QJSValue& js_fields, QVector<MsduFieldNode>* out,
-                        QString* err);
+                        QString* err, int depth = 0);
     /// @brief 脚本异常 → err;被看门狗打断时给出超时说明
     bool check_error(const QJSValue& v, QString* err,
                      const QString& ctx) const;
@@ -241,6 +246,7 @@ private:
     bool m_has_graphics = false;
     QString m_protocol_id;
     QString m_display_name;
+    DisplayContext m_display;  ///< parse 前宿主注入(frame.displayContext)
 };
 
 #endif // BPLC_JS_BACKEND_H

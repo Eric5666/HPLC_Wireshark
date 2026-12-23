@@ -16,7 +16,10 @@
 
 #include "plugin_env.h"
 #include "plugin_ipc.h"
+#include "plugin_proto_convert.h"
+#include "plugin_wire.pb.h"
 #include "script_painter.h"
+#include "script_proto_bridge.h"
 
 extern "C" {
 #include "lua.h"
@@ -1172,7 +1175,9 @@ bool LuaBackend::handle_graphics_event_impl(const GraphicsEvent& e, QString* err
     lua_pushinteger(m_lua, e.button);
     lua_pushinteger(m_lua, e.modifiers);
     lua_pushinteger(m_lua, e.delta_y);
-    if (guarded_pcall(m_lua, 6, 1) != LUA_OK) {
+    lua_pushinteger(m_lua, e.width);
+    lua_pushinteger(m_lua, e.height);
+    if (guarded_pcall(m_lua, 8, 1) != LUA_OK) {
         *err = QStringLiteral("on_event: %1").arg(pop_lua_error(m_lua));
         return false;
     }
@@ -1231,6 +1236,10 @@ bool LuaBackend::convert_fields(QVector<MsduFieldNode>* out, QString* err, int d
         node.rel_len = lua_isinteger(m_lua, -1)
             ? static_cast<int>(lua_tointeger(m_lua, -1)) : 0;
         lua_pop(m_lua, 1);
+        raw_getfield(m_lua, -1, "severity");
+        node.severity = lua_isinteger(m_lua, -1)
+            ? static_cast<quint8>(lua_tointeger(m_lua, -1)) : 0;
+        lua_pop(m_lua, 1);
         // children 可选(递归)
         if (raw_getfield(m_lua, -1, "children") == LUA_TTABLE) {
             if (!convert_fields(&node.children, err, depth + 1)) {
@@ -1247,8 +1256,6 @@ bool LuaBackend::convert_fields(QVector<MsduFieldNode>* out, QString* err, int d
 
 ParseResult LuaBackend::parse_impl(const BplcFrame& frame, MsduState& msdu,
                               const ParseFilter& filter, QString* err) {
-    Q_UNUSED(msdu);   // Phase2:Lua 插件不支持跨帧重组
-    Q_UNUSED(filter);
     ParseResult r;
     r.meta = frame.meta;
     r.raw_wire = frame.raw_wire;
@@ -1262,7 +1269,8 @@ ParseResult LuaBackend::parse_impl(const BplcFrame& frame, MsduState& msdu,
         r.accept = false; r.reject_reason = *err;
         return r;
     }
-    // frame 表
+    // frame 表(旧字段形状不变;js/lua 统一阶段新增 proto 契约全量
+    // 字段:meta/mpdu 全字段/msduState/filter/displayContext)
     lua_newtable(m_lua);
     push_byte_table(m_lua, frame.data);
     lua_setfield(m_lua, -2, "data");
@@ -1270,6 +1278,31 @@ ParseResult LuaBackend::parse_impl(const BplcFrame& frame, MsduState& msdu,
     lua_setfield(m_lua, -2, "rawWire");
     lua_pushnumber(m_lua, static_cast<lua_Number>(frame.arrival_us));
     lua_setfield(m_lua, -2, "arrivalUs");
+    {
+        namespace pb = bplc::plugin::ipc;
+        pb::PhysicalMeta meta;
+        plugin_proto::to_proto(frame.meta, &meta);
+        script_proto::push_lua(m_lua, meta);
+        lua_setfield(m_lua, -2, "meta");
+        pb::MpduInfo mpdu;
+        plugin_proto::to_proto(frame.mpdu, &mpdu);
+        script_proto::push_lua(m_lua, mpdu);
+        lua_pushboolean(m_lua, true);  // 旧形状 mpdu.ok 保留
+        lua_setfield(m_lua, -2, "ok");
+        lua_setfield(m_lua, -2, "mpdu");
+        pb::MsduState state;
+        plugin_proto::to_proto(msdu, &state);
+        script_proto::push_lua(m_lua, state);
+        lua_setfield(m_lua, -2, "msduState");
+        pb::ParseFilter flt;
+        plugin_proto::to_proto(filter, &flt);
+        script_proto::push_lua(m_lua, flt);
+        lua_setfield(m_lua, -2, "filter");
+        pb::DisplayContext ctx;
+        plugin_proto::to_proto(m_display, &ctx);
+        script_proto::push_lua(m_lua, ctx);
+        lua_setfield(m_lua, -2, "displayContext");
+    }
     // 主程序解码信息(单入口):帧序号/时间戳/本帧拓扑事件(无事件=nil)
     lua_pushnumber(m_lua, static_cast<lua_Number>(frame.decoded_index));
     lua_setfield(m_lua, -2, "index");
@@ -1281,29 +1314,11 @@ ParseResult LuaBackend::parse_impl(const BplcFrame& frame, MsduState& msdu,
         lua_pushnil(m_lua);
     }
     lua_setfield(m_lua, -2, "topoEvent");
-    // 标量透传:主程序解析真值(接受状态/MPDU/MSDU 摘要)
+    // 标量透传:主程序解析真值(接受状态/MSDU 摘要)
     lua_pushboolean(m_lua, frame.accepted);
     lua_setfield(m_lua, -2, "accepted");
     lua_pushstring(m_lua, frame.error_reason.toUtf8().constData());
     lua_setfield(m_lua, -2, "rejectReason");
-    lua_newtable(m_lua);  // mpdu
-    lua_pushboolean(m_lua, true);
-    lua_setfield(m_lua, -2, "ok");
-    lua_pushinteger(m_lua, frame.mpdu.frame_type);
-    lua_setfield(m_lua, -2, "frameType");
-    lua_pushinteger(m_lua, frame.mpdu.src_tei);
-    lua_setfield(m_lua, -2, "srcTei");
-    lua_pushinteger(m_lua, frame.mpdu.dst_tei);
-    lua_setfield(m_lua, -2, "dstTei");
-    lua_pushinteger(m_lua, frame.mpdu.net_id);
-    lua_setfield(m_lua, -2, "netId");
-    lua_pushinteger(m_lua, frame.mpdu.net_type);
-    lua_setfield(m_lua, -2, "netType");
-    lua_pushboolean(m_lua, frame.mpdu.fch_crc_ok);
-    lua_setfield(m_lua, -2, "fchCrcOk");
-    lua_pushboolean(m_lua, frame.mpdu.pb_crc_ok);
-    lua_setfield(m_lua, -2, "pbCrcOk");
-    lua_setfield(m_lua, -2, "mpdu");
     lua_pushboolean(m_lua, frame.msdu_present);
     lua_setfield(m_lua, -2, "msduPresent");
     lua_pushstring(m_lua, frame.msdu_summary.toUtf8().constData());
@@ -1320,39 +1335,97 @@ ParseResult LuaBackend::parse_impl(const BplcFrame& frame, MsduState& msdu,
         r.accept = false; r.reject_reason = *err;
         return r;
     }
+    const int result_idx = lua_absindex(m_lua, -1);
+    auto reject = [&](const QString& reason) {
+        lua_pop(m_lua, 1);  // result 表
+        r.accept = false;
+        r.reject_reason = reason;
+        return r;
+    };
 
-    raw_getfield(m_lua, -1, "accept");
+    raw_getfield(m_lua, result_idx, "accept");
     r.accept = lua_toboolean(m_lua, -1);
     lua_pop(m_lua, 1);
     if (!r.accept) {
-        r.reject_reason = table_str("rejectReason",
-                                    QStringLiteral("rejected by plugin"));
-        lua_pop(m_lua, 1);  // result 表
-        return r;
+        const QString reason = table_str("rejectReason",
+                                         QStringLiteral("rejected by plugin"));
+        return reject(reason);
     }
 
-    // mpdu 可选
-    if (raw_getfield(m_lua, -1, "mpdu") == LUA_TTABLE) {
-        r.mpdu.frame_type = static_cast<quint8>(table_uint("frameType"));
-        r.mpdu.src_tei = static_cast<quint16>(table_uint("srcTei"));
-        r.mpdu.dst_tei = static_cast<quint16>(table_uint("dstTei"));
-        r.mpdu.net_id = static_cast<quint32>(table_uint("netId"));
-    } else if (!frame.data.isEmpty()) {
-        r.mpdu.frame_type = 1;
+    // mpdu 可选(proto 全字段可填,旧四字段形状不变)
+    if (raw_getfield(m_lua, result_idx, "mpdu") == LUA_TTABLE) {
+        namespace pb = bplc::plugin::ipc;
+        pb::MpduInfo proto_mpdu;
+        plugin_proto::to_proto(r.mpdu, &proto_mpdu);
+        const bool ok = script_proto::from_lua(m_lua, -1, &proto_mpdu, err);
+        lua_pop(m_lua, 1);
+        if (!ok) return reject(*err);
+        plugin_proto::from_proto(proto_mpdu, &r.mpdu);
+    } else {
+        lua_pop(m_lua, 1);
+        if (!frame.data.isEmpty()) r.mpdu.frame_type = 1;
     }
-    lua_pop(m_lua, 1);  // mpdu 或 nil
 
+    // MSDU:旧 summary/fields 形状 + 新 msdu 表(proto MsduInfo 全字段,
+    // 含 topoEvent/topoExtraEvents/学习对)。先以 C++ 默认预填 proto
+    // (哨兵值),脚本未填字段保留哨兵不读 0。
     r.msdu.present = true;
     r.msdu.summary = table_str("summary");
-    if (raw_getfield(m_lua, -1, "fields") == LUA_TTABLE) {
+    const int msdu_t = raw_getfield(m_lua, result_idx, "msdu");
+    const bool has_msdu = (msdu_t == LUA_TTABLE);
+    lua_pop(m_lua, 1);
+    const int topo_t = raw_getfield(m_lua, result_idx, "topoEvent");
+    const bool has_topo = (topo_t == LUA_TTABLE);
+    lua_pop(m_lua, 1);
+    if (has_msdu || has_topo) {
+        namespace pb = bplc::plugin::ipc;
+        pb::MsduInfo proto_msdu;
+        if (!plugin_proto::to_proto(r.msdu, &proto_msdu))
+            return reject(QStringLiteral("msdu defaults encode failed"));
+        if (has_msdu) {
+            raw_getfield(m_lua, result_idx, "msdu");
+            const bool ok =
+                script_proto::from_lua(m_lua, -1, &proto_msdu, err);
+            lua_pop(m_lua, 1);
+            if (!ok) return reject(*err);
+        }
+        if (has_topo) {
+            raw_getfield(m_lua, result_idx, "topoEvent");
+            const bool ok = script_proto::from_lua(
+                m_lua, -1, proto_msdu.mutable_topo_event(), err);
+            lua_pop(m_lua, 1);
+            if (!ok) return reject(*err);
+        }
+        MsduInfo decoded;
+        if (!plugin_proto::from_proto(proto_msdu, &decoded))
+            return reject(
+                QStringLiteral("msdu result exceeds field-tree budget"));
+        const QString summary = r.msdu.summary;
+        r.msdu = decoded;
+        if (!summary.isEmpty()) r.msdu.summary = summary;
+        r.msdu.present = true;
+    }
+    if (raw_getfield(m_lua, result_idx, "fields") == LUA_TTABLE) {
         if (!convert_fields(&r.msdu.tree, err)) {
-            lua_pop(m_lua, 2);  // fields + result
-            r.accept = false; r.reject_reason = *err;
+            lua_pop(m_lua, 1);  // fields
             r.msdu.tree.clear();
-            return r;
+            return reject(*err);
         }
     }
     lua_pop(m_lua, 1);  // fields 或 nil
+    // 跨帧重组状态回传(可选)
+    if (raw_getfield(m_lua, result_idx, "msduState") == LUA_TTABLE) {
+        namespace pb = bplc::plugin::ipc;
+        pb::MsduState proto_state;
+        plugin_proto::to_proto(msdu, &proto_state);
+        const bool ok =
+            script_proto::from_lua(m_lua, -1, &proto_state, err);
+        lua_pop(m_lua, 1);
+        if (!ok) return reject(*err);
+        plugin_proto::from_proto(proto_state, &msdu);
+    } else {
+        lua_pop(m_lua, 1);
+    }
     lua_pop(m_lua, 1);  // result 表
     return r;
 }

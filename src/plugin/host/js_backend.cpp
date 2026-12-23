@@ -9,7 +9,10 @@
 
 #include "plugin_env.h"
 #include "plugin_ipc.h"
+#include "plugin_proto_convert.h"
+#include "plugin_wire.pb.h"
 #include "script_painter.h"
+#include "script_proto_bridge.h"
 
 namespace {
 // QByteArray → JS 数字数组
@@ -20,18 +23,6 @@ QJSValue byte_array_to_js(QJSEngine& e, const QByteArray& b) {
     return arr;
 }
 
-quint16 js_uint16(const QJSValue& o, const char* k, quint16 d = 0) {
-    const QJSValue v = o.property(QString::fromLatin1(k));
-    return v.isNumber() ? static_cast<quint16>(v.toUInt()) : d;
-}
-quint8 js_uint8(const QJSValue& o, const char* k, quint8 d = 0) {
-    const QJSValue v = o.property(QString::fromLatin1(k));
-    return v.isNumber() ? static_cast<quint8>(v.toUInt()) : d;
-}
-quint32 js_uint32(const QJSValue& o, const char* k, quint32 d = 0) {
-    const QJSValue v = o.property(QString::fromLatin1(k));
-    return v.isNumber() ? static_cast<quint32>(v.toUInt()) : d;
-}
 
 // TopoEventKind → JS 可读字符串
 QString topo_kind_name(TopoEventKind k) {
@@ -328,13 +319,21 @@ bool JsBackend::handle_graphics_event(const GraphicsEvent& e, QString* err) {
     if (!m_has_graphics || !m_on_event_fn.isCallable()) return false;
     const QJSValue r = m_on_event_fn.call(QJSValueList{
         QJSValue(static_cast<int>(e.type)), QJSValue(e.x), QJSValue(e.y),
-        QJSValue(e.button), QJSValue(e.modifiers), QJSValue(e.delta_y)});
+        QJSValue(e.button), QJSValue(e.modifiers), QJSValue(e.delta_y),
+        QJSValue(e.width), QJSValue(e.height)});
     if (!check_error(r, err, QStringLiteral("on_event"))) return false;
     return r.toBool();
 }
 
 bool JsBackend::convert_fields(const QJSValue& js_fields,
-                              QVector<MsduFieldNode>* out, QString* err) {
+                              QVector<MsduFieldNode>* out, QString* err,
+                              int depth) {
+    // 深度上限与 Lua/转换层一致(64):无上限递归可被深嵌套 fields 撑爆栈
+    if (depth >= script_proto::kMaxScriptFieldDepth) {
+        *err = QStringLiteral("fields nested too deep (max %1 levels)")
+                   .arg(script_proto::kMaxScriptFieldDepth);
+        return false;
+    }
     if (!js_fields.isArray()) {
         *err = QStringLiteral("fields must be an array");
         return false;
@@ -349,9 +348,11 @@ bool JsBackend::convert_fields(const QJSValue& js_fields,
         node.rel_start = rs.isNumber() ? rs.toInt() : -1;
         const QJSValue rl = jf.property("relLen");
         node.rel_len = rl.isNumber() ? rl.toInt() : 0;
+        const QJSValue sev = jf.property("severity");
+        node.severity = sev.isNumber() ? static_cast<quint8>(sev.toUInt()) : 0;
         const QJSValue children = jf.property("children");
         if (!children.isUndefined()) {
-            if (!convert_fields(children, &node.children, err)) return false;
+            if (!convert_fields(children, &node.children, err, depth + 1)) return false;
         }
         out->append(node);
     }
@@ -360,8 +361,6 @@ bool JsBackend::convert_fields(const QJSValue& js_fields,
 
 ParseResult JsBackend::parse(const BplcFrame& frame, MsduState& msdu,
                              const ParseFilter& filter, QString* err) {
-    Q_UNUSED(msdu);   // Phase2:JS 插件不支持跨帧重组
-    Q_UNUSED(filter);
     CallGuard guard(m_watchdog);  // M10:超时打断死循环
     ParseResult r;
     r.meta = frame.meta;
@@ -369,24 +368,35 @@ ParseResult JsBackend::parse(const BplcFrame& frame, MsduState& msdu,
     r.arrival_us = frame.arrival_us;
     r.payload_for_log = frame.data;
 
-    // 构造 frame 对象
+    // 构造 frame 对象(旧字段形状不变;js/lua 统一阶段新增 proto 契约
+    // 全量字段:meta/mpdu 全字段/msduState/filter/displayContext,
+    // 形状由 plugin_wire.proto descriptor 驱动,camelCase 键)
     QJSValue js_frame = m_engine.newObject();
     js_frame.setProperty("data", byte_array_to_js(m_engine, frame.data));
     js_frame.setProperty("rawWire", byte_array_to_js(m_engine, frame.raw_wire));
     js_frame.setProperty("arrivalUs",
                          QJSValue(static_cast<double>(frame.arrival_us)));
-
-    // MPDU:主程序解析真值直接透传(插件无需重复解析 raw 字节)
-    QJSValue js_mpdu = m_engine.newObject();
-    js_mpdu.setProperty("ok", QJSValue(true));
-    js_mpdu.setProperty("frameType", QJSValue(frame.mpdu.frame_type));
-    js_mpdu.setProperty("srcTei", QJSValue(frame.mpdu.src_tei));
-    js_mpdu.setProperty("dstTei", QJSValue(frame.mpdu.dst_tei));
-    js_mpdu.setProperty("netId", QJSValue(frame.mpdu.net_id));
-    js_mpdu.setProperty("netType", QJSValue(frame.mpdu.net_type));
-    js_mpdu.setProperty("fchCrcOk", QJSValue(frame.mpdu.fch_crc_ok));
-    js_mpdu.setProperty("pbCrcOk", QJSValue(frame.mpdu.pb_crc_ok));
-    js_frame.setProperty("mpdu", js_mpdu);
+    {
+        namespace pb = bplc::plugin::ipc;
+        pb::PhysicalMeta meta;
+        plugin_proto::to_proto(frame.meta, &meta);
+        js_frame.setProperty("meta", script_proto::to_js(m_engine, meta));
+        pb::MpduInfo mpdu;
+        plugin_proto::to_proto(frame.mpdu, &mpdu);
+        QJSValue js_mpdu = script_proto::to_js(m_engine, mpdu);
+        js_mpdu.setProperty("ok", QJSValue(true));  // 旧形状保留
+        js_frame.setProperty("mpdu", js_mpdu);
+        pb::MsduState state;
+        plugin_proto::to_proto(msdu, &state);
+        js_frame.setProperty("msduState", script_proto::to_js(m_engine, state));
+        pb::ParseFilter flt;
+        plugin_proto::to_proto(filter, &flt);
+        js_frame.setProperty("filter", script_proto::to_js(m_engine, flt));
+        pb::DisplayContext ctx;
+        plugin_proto::to_proto(m_display, &ctx);
+        js_frame.setProperty("displayContext",
+                             script_proto::to_js(m_engine, ctx));
+    }
 
     // 标量透传:接受状态/丢弃原因/MSDU 摘要
     js_frame.setProperty("accepted", QJSValue(frame.accepted));
@@ -427,20 +437,66 @@ ParseResult JsBackend::parse(const BplcFrame& frame, MsduState& msdu,
         return r;
     }
 
-    // MPDU 基础字段(可选)
+    // MPDU 字段(可选;proto 全字段可填,旧四字段形状不变)
     const QJSValue mpdu = res.property("mpdu");
     if (mpdu.isObject()) {
-        r.mpdu.frame_type = js_uint8(mpdu, "frameType");
-        r.mpdu.src_tei = js_uint16(mpdu, "srcTei");
-        r.mpdu.dst_tei = js_uint16(mpdu, "dstTei");
-        r.mpdu.net_id = js_uint32(mpdu, "netId");
+        namespace pb = bplc::plugin::ipc;
+        pb::MpduInfo proto_mpdu;
+        plugin_proto::to_proto(r.mpdu, &proto_mpdu);
+        if (!script_proto::from_js(mpdu, &proto_mpdu, err)) {
+            r.accept = false;
+            r.reject_reason = *err;
+            return r;
+        }
+        plugin_proto::from_proto(proto_mpdu, &r.mpdu);
     } else if (!frame.data.isEmpty()) {
         r.mpdu.frame_type = 1;
     }
 
-    // MSDU 字段树
+    // MSDU:旧 summary/fields 形状 + 新 msdu 对象(proto MsduInfo 全字段,
+    // 含 topoEvent/topoExtraEvents/学习对,回 TOPO 与列表学习)。
+    // 先以 C++ 默认预填 proto(哨兵值),脚本未填字段保留哨兵不读 0。
     r.msdu.present = true;
     r.msdu.summary = res.property("summary").toString();
+    const QJSValue msdu_obj = res.property("msdu");
+    const QJSValue topo_obj = res.property("topoEvent");
+    if (msdu_obj.isObject() || topo_obj.isObject()) {
+        namespace pb = bplc::plugin::ipc;
+        pb::MsduInfo proto_msdu;
+        if (!plugin_proto::to_proto(r.msdu, &proto_msdu)) {
+            *err = QStringLiteral("msdu defaults encode failed");
+            r.accept = false;
+            r.reject_reason = *err;
+            return r;
+        }
+        if (msdu_obj.isObject()
+            && !script_proto::from_js(msdu_obj, &proto_msdu, err)) {
+            r.accept = false;
+            r.reject_reason = *err;
+            return r;
+        }
+        if (topo_obj.isObject()) {
+            // 顶层 topoEvent 便捷入口:等价 msdu.topoEvent
+            if (!script_proto::from_js(topo_obj,
+                                       proto_msdu.mutable_topo_event(),
+                                       err)) {
+                r.accept = false;
+                r.reject_reason = *err;
+                return r;
+            }
+        }
+        MsduInfo decoded;
+        if (!plugin_proto::from_proto(proto_msdu, &decoded)) {
+            *err = QStringLiteral("msdu result exceeds field-tree budget");
+            r.accept = false;
+            r.reject_reason = *err;
+            return r;
+        }
+        const QString summary = r.msdu.summary;
+        r.msdu = decoded;
+        if (!summary.isEmpty()) r.msdu.summary = summary;
+        r.msdu.present = true;
+    }
     const QJSValue fields = res.property("fields");
     if (!fields.isUndefined()) {
         if (!convert_fields(fields, &r.msdu.tree, err)) {
@@ -449,6 +505,19 @@ ParseResult JsBackend::parse(const BplcFrame& frame, MsduState& msdu,
             r.msdu.tree.clear();
             return r;
         }
+    }
+    // 跨帧重组状态回传(可选):脚本改 frame.msduState 后原样回或新对象
+    const QJSValue state_obj = res.property("msduState");
+    if (state_obj.isObject()) {
+        namespace pb = bplc::plugin::ipc;
+        pb::MsduState proto_state;
+        plugin_proto::to_proto(msdu, &proto_state);
+        if (!script_proto::from_js(state_obj, &proto_state, err)) {
+            r.accept = false;
+            r.reject_reason = *err;
+            return r;
+        }
+        plugin_proto::from_proto(proto_state, &msdu);
     }
     return r;
 }

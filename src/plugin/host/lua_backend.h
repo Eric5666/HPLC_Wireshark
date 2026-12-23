@@ -65,6 +65,9 @@ public:
     QString protocol_id() const override;
     ParseResult parse(const BplcFrame& frame, MsduState& msdu,
                       const ParseFilter& filter, QString* err) override;
+    void set_display_context(const DisplayContext& ctx) override {
+        m_display = ctx;
+    }
     // topoEvent 挂在 parse(frame) 的 frame.topoEvent 上(单入口,无独立侧信道)
 
     // ---- 图形(Phase3) ----
@@ -135,6 +138,7 @@ private:
     QString m_plugin_dir;  ///< 插件目录(设置/环境变量用)
     QString m_protocol_id;
     QString m_display_name;
+    DisplayContext m_display;  ///< parse 前宿主注入(frame.displayContext)
 };
 
 #endif // BPLC_LUA_BACKEND_H
