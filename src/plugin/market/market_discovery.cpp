@@ -2,6 +2,8 @@
 /// @brief 插件市场数据源实现:官方 feed + GitHub topic 社区发现,三级回落(见 market_discovery.h)
 #include "market_discovery.h"
 
+#include <algorithm>
+
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
@@ -63,11 +65,19 @@ bool valid_branch(const QString& s) {
            !s.contains(QStringLiteral("//"));
 }
 
-bool is_http_url(const QString& url) {
+/// 社区条目只认 https(官方 feed 不受此限)
+bool is_https_url(const QString& url) {
     const QUrl u(url);
-    const QString scheme = u.scheme().toLower();
-    return (scheme == QStringLiteral("http") || scheme == QStringLiteral("https")) &&
-           !u.host().isEmpty();
+    return u.scheme().toLower() == QStringLiteral("https") && !u.host().isEmpty();
+}
+
+/// 官方仓库:不进 topic 社区列表(官方条目只从官方 feed 陈列,不重复)
+bool is_official_repo(const QString& full_name) {
+    static const char* const kOfficial[] = {"aron566/BPLC_Plugin_Market",
+                                            "aron566/HPLC_Wireshark"};
+    for (const char* o : kOfficial)
+        if (full_name.compare(QLatin1String(o), Qt::CaseInsensitive) == 0) return true;
+    return false;
 }
 
 /// feed 至少是含 plugins 数组的对象(与镜像探活 looks_like_manifest 一致)
@@ -103,7 +113,7 @@ bool market_discovery::is_valid_topic(const QString& topic) {
 
 QString market_discovery::search_url(const QString& topic) {
     return QStringLiteral("https://api.github.com/search/repositories?q=topic:%1"
-                          "&sort=updated&per_page=%2")
+                          "&sort=stars&order=desc&per_page=%2")
         .arg(topic)
         .arg(kTopicPerPage);
 }
@@ -128,10 +138,11 @@ QList<MarketTopicRepo> market_discovery::parse_search(const QByteArray& json,
     }
     QSet<QString> seen;
     for (const QJsonValue& iv : root.value(QStringLiteral("items")).toArray()) {
-        if (out.size() >= cap) break;
         const QJsonObject o = iv.toObject();
+        // fork / 归档 / 禁用仓库不陈列(fork 多为原仓的复制,易被用来抢注同名)
         if (o.value(QStringLiteral("archived")).toBool() ||
-            o.value(QStringLiteral("disabled")).toBool())
+            o.value(QStringLiteral("disabled")).toBool() ||
+            o.value(QStringLiteral("fork")).toBool())
             continue;
         MarketTopicRepo r;
         r.owner = o.value(QStringLiteral("owner")).toObject()
@@ -144,12 +155,20 @@ QList<MarketTopicRepo> market_discovery::parse_search(const QByteArray& json,
             continue;
         }
         r.full_name = r.owner + QLatin1Char('/') + r.name;
+        if (is_official_repo(r.full_name)) continue;
         if (seen.contains(r.full_name.toLower())) continue;
         seen.insert(r.full_name.toLower());
         // 主页地址自行拼接(不信任响应里的 html_url)
         r.html_url = QStringLiteral("https://github.com/") + r.full_name;
+        r.stars = qMax(0, o.value(QStringLiteral("stargazers_count")).toInt());
         out.append(r);
     }
+    // stars 多者在前(同名社区条目按此顺序取舍);同星数保持响应顺序
+    std::stable_sort(out.begin(), out.end(),
+                     [](const MarketTopicRepo& a, const MarketTopicRepo& b) {
+                         return a.stars > b.stars;
+                     });
+    if (out.size() > cap) out = out.mid(0, cap);
     return out;
 }
 
@@ -190,22 +209,23 @@ QList<MarketPlugin> market_discovery::parse_unofficial(const QByteArray& json,
                 *dropped << QStringLiteral("%1@%2: unsafe name").arg(p.name, repo.full_name);
             continue;
         }
-        // 社区条目:只留可校验的版本(sha256 合法 + http(s) 包地址)
+        // 社区条目:只留可校验的版本(sha256 合法 + https 包地址)
         QList<MarketVersion> kept;
         for (const MarketVersion& v : p.versions)
-            if (PluginMarket::is_sha256_hex(v.sha256) && is_http_url(v.url))
+            if (PluginMarket::is_sha256_hex(v.sha256) && is_https_url(v.url))
                 kept.append(v);
         if (kept.isEmpty()) {
             if (dropped)
-                *dropped << QStringLiteral("%1@%2: no version with valid sha256")
+                *dropped << QStringLiteral("%1@%2: no version with valid sha256 and https url")
                                 .arg(p.name, repo.full_name);
             continue;
         }
         p.versions = kept;
         p.origin = MarketOrigin::Unofficial;
         p.repo_url = repo.html_url;
-        if (p.author.trimmed().isEmpty()) p.author = repo.owner;
-        if (!p.readme_url.isEmpty() && !is_http_url(p.readme_url)) p.readme_url.clear();
+        // 署名一律为仓库 owner:包自述的 author 可冒充,不予采信
+        p.author = repo.owner;
+        if (!p.readme_url.isEmpty() && !is_https_url(p.readme_url)) p.readme_url.clear();
         out.append(p);
     }
     return out;
@@ -363,7 +383,7 @@ MarketFetchFn MarketLoader::default_official_fetcher() {
     return [self, plain](const QString& url,
                          std::function<void(const MarketFetchResult&)> done) {
         if (!self) return;
-        // 与 PluginMarket::fetch_feed / 应用更新同一镜像策略(mirror_mode/mirror_list)
+        // 与应用更新同一镜像策略(mirror_mode/mirror_list)
         auto* resolver = new UpdateMirrorResolver(self);
         QObject::connect(resolver, &UpdateMirrorResolver::resolved, self,
                          [resolver, plain, done](const QString& effective_url,
@@ -438,7 +458,8 @@ void MarketLoader::load_official(const std::shared_ptr<Run>& run) {
             const QByteArray feed =
                 QJsonDocument(c.value(QStringLiteral("feed")).toObject()).toJson();
             QString perr;
-            const QString src = c.value(QStringLiteral("source")).toString(run->feed_url);
+            // source 固定为本次请求的官方地址,不取缓存文件里的值(缓存可被本地改写)
+            const QString src = run->feed_url;
             const QString mp = c.value(QStringLiteral("mirror_prefix")).toString();
             const QList<MarketPlugin> list = PluginMarket::parse_feed(feed, &perr, src, mp);
             if (perr.isEmpty() && looks_like_feed(feed)) {

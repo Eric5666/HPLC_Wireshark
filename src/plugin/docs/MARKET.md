@@ -121,21 +121,39 @@ from public GitHub repositories tagged with a topic (default
    ```
 
 3. Add the topic **`bplc-plugin`** to the repository (*About → Topics* on
-   GitHub). The repository must be public and not archived.
+   GitHub). The repository must be public, not archived and not a fork
+   (forks are not listed); the official repositories
+   (`aron566/BPLC_Plugin_Market`, `aron566/HPLC_Wireshark`) are never listed
+   as community entries, so official plugins are shown once, from the
+   official feed.
 
 Rules applied to community entries:
 
-- Every version **must** carry a valid `sha256` and an `http(s)` package
-  URL; other versions are dropped, and a plugin with no remaining version
+- Every version **must** carry a valid `sha256` and an `https` package
+  URL (plain `http` is refused for community entries; the official feed is
+  unchanged); other versions are dropped, and a plugin with no remaining version
   is not listed. The downloaded zip is verified against `sha256` exactly as
   for official plugins (*Install flow*).
 - `name` must satisfy `plugin_name_is_safe`. If the name is already used
   by the official feed, the community entry is dropped (official wins); if
-  two community repositories use the same name, the most recently updated
-  repository (search order) wins. Dropped entries are logged
-  (`[market] topic: drop ...`).
-- `author` defaults to the repository owner. The plugin's source
-  (来源/Source, also stored in `meta.json`) is the raw `market.json` URL.
+  two community repositories use the same name, the repository with more
+  stars wins (search results are sorted by stars). Dropped entries are
+  logged (`[market] topic: drop ...`).
+- `author` is always the repository owner; an `author` written in the
+  community `market.json` is ignored, so it cannot impersonate someone
+  else. `display_name` / `description` are the package's own words: the
+  detail panel says they have not been reviewed. `readme_url` must be
+  `https`.
+- The plugin's source (来源/Source, stored in `meta.json` as `source`) is
+  the raw `market.json` URL, and the repository is stored as
+  `origin_repo` (`owner/repo`).
+- **Identity is the source.** Updates are offered only from the entry with
+  the same name *and* the same source: an official install
+  (no `origin_repo`, including offline installs) only follows the official
+  feed, a community install only follows the repository it came from
+  (`PluginMarket::feed_entry_for` / `update_for`). A same-named entry from
+  another repository is never offered as an update and never replaces the
+  installed plugin through the update button.
 - Feeds cannot mark themselves official: the origin is decided by where
   the entry was found.
 - Minimum versions apply to community entries exactly as to official ones:
@@ -157,8 +175,10 @@ since they run with the app's privileges outside the script sandbox.
 
 ### Fetching, limits and mirrors
 
-- Search: `https://api.github.com/search/repositories?q=topic:<topic>&sort=updated&per_page=100`
-  (anonymous; GitHub allows ~10 searches per minute per IP).
+- Search: `https://api.github.com/search/repositories?q=topic:<topic>&sort=stars&order=desc&per_page=100`
+  (anonymous; GitHub allows ~10 searches per minute per IP). Results are
+  ordered by stars; forks, archived/disabled and official repositories are
+  skipped.
 - At most 50 repositories are used; `market.json` is fetched from
   `https://raw.githubusercontent.com/<owner>/<repo>/<default_branch>/market.json`,
   at most 4 at a time, 1 MiB per file. Owner, repository and branch names
@@ -185,7 +205,10 @@ when the official list came from the offline cache or the built-in copy,
 and when community results came from the cache.
 
 Keep `src/plugin/market/embedded/market.json` in sync with
-`BPLC_Plugin_Market/market.json` when the official feed changes.
+`BPLC_Plugin_Market/market.json` when the official feed changes (the
+source commit is noted in `market_embedded.qrc`). When the official list
+comes from the disk cache, its source is always the requested official
+feed URL, never the `source` stored in the cache file.
 
 ### Configuration
 
@@ -361,8 +384,9 @@ trusted code).
 ## API notes
 
 - `PluginMarket` lives on the GUI thread; downloads are async via
-  `QNetworkAccessManager` (`feed_ready`/`feed_error`,
-  `install_progress`/`install_finished`).
+  `QNetworkAccessManager` (`install_progress`/`install_finished`). The
+  feed itself is loaded by `MarketLoader` (`market_discovery.h`), which
+  emits `loaded` once per load.
 - Static helpers (`parse_feed`, `verify_sha256`, `unzip_to_dir`,
   `compare_version`, `app_version_ok`) are unit-testable without a GUI.
 - The main window loads plugin dirs in order: CLI `--plugins-dir`

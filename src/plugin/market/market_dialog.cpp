@@ -119,6 +119,8 @@ struct I18nRegMarket {
         trl::register_en("未审核：%1", "Unreviewed: %1");
         trl::register_en("社区插件（未审核），来源仓库：%1",
                          "Community Plugin (Unreviewed), Source Repository: %1");
+        trl::register_en("名称与简介为包自述，未经审阅",
+                         "Name and Description Are the Package's Own Words and Have Not Been Reviewed");
         trl::register_en("安装未审核插件", "Install Unreviewed Plugin");
         trl::register_en("「%1」来自社区仓库 %2，未经官方审核，可能包含恶意代码。\n仅在信任作者时安装。",
                          "\"%1\" Comes from the Community Repository %2 and Has Not Been Reviewed; It May Contain Malicious Code.\nInstall Only If You Trust the Author.");
@@ -215,10 +217,6 @@ PluginMarketDialog::PluginMarketDialog(QWidget* parent)
     m_loader = new MarketLoader(this);
     connect(m_loader, &MarketLoader::loaded, this,
             &PluginMarketDialog::on_market_loaded);
-    connect(m_market, &PluginMarket::feed_ready, this,
-            &PluginMarketDialog::on_feed_ready);
-    connect(m_market, &PluginMarket::feed_error, this,
-            &PluginMarketDialog::on_feed_error);
     connect(m_market, &PluginMarket::text_ready, this,
             &PluginMarketDialog::on_text_ready);
     connect(m_market, &PluginMarket::text_error, this,
@@ -446,11 +444,6 @@ QString PluginMarketDialog::category_name(const QString& cat) const {
     return cat;
 }
 
-void PluginMarketDialog::on_feed_ready(const QList<MarketPlugin>& plugins) {
-    m_feed = plugins;
-    rebuild_list();  // 末尾按实际列表行数更新计数(含平台过滤)
-}
-
 void PluginMarketDialog::on_market_loaded(const MarketLoadResult& r) {
     QStringList notes;
     switch (r.official_tier) {
@@ -473,10 +466,6 @@ void PluginMarketDialog::on_market_loaded(const MarketLoadResult& r) {
                                     : QStringLiteral("  ·  ") + notes.join(QStringLiteral("  ·  "));
     m_feed = r.plugins;
     rebuild_list();
-}
-
-void PluginMarketDialog::on_feed_error(const QString& error) {
-    m_status->setText(trl::L("市场加载失败") + QStringLiteral(": ") + error);
 }
 
 void PluginMarketDialog::on_install_progress(const QString& text) {
@@ -790,15 +779,9 @@ void PluginMarketDialog::update_readme_tab(const InstalledPlugin* ip,
             }
         }
     }
+    // 已装插件只借用同来源条目的 README(同名不同源不算同一插件)
     const MarketPlugin* fmp = mp;
-    if (!fmp && ip) {
-        for (const MarketPlugin& p : m_feed) {
-            if (p.name == ip->manifest.name) {
-                fmp = &p;
-                break;
-            }
-        }
-    }
+    if (!fmp && ip) fmp = PluginMarket::feed_entry_for(*ip, m_feed);
     if (fmp && !fmp->readme_url.isEmpty()) {
         const QString url = fmp->readme_url;
         if (m_readme_cache.contains(url)) {
@@ -1036,7 +1019,9 @@ void PluginMarketDialog::update_detail() {
                     .arg(trl::L("社区插件（未审核），来源仓库：%1")
                              .arg(QStringLiteral("<a href=\"%1\">%2</a>")
                                       .arg(p.repo_url.toHtmlEscaped(),
-                                           full.toHtmlEscaped()))));
+                                           full.toHtmlEscaped()))) +
+                QStringLiteral("<br><span style=\"color:#c26a00\">%1</span>")
+                    .arg(trl::L("名称与简介为包自述，未经审阅")));
             m_d_repo->setVisible(true);
         }
         // 历史版本不展示:最新版本已在上面「版本」字段显示
@@ -1054,9 +1039,16 @@ void PluginMarketDialog::update_detail() {
 
 void PluginMarketDialog::on_install_clicked() {
     if (m_current_name.isEmpty()) return;
-    // 已安装且有更新 → 装最新兼容版;未安装 → 装最新兼容版
+    // 已安装且有更新 → 装同来源条目的最新兼容版;未安装 → 装最新兼容版
+    const MarketPlugin* src = nullptr;
+    for (const InstalledPlugin& ip : m_installed)
+        if (ip.manifest.name == m_current_name) {
+            src = PluginMarket::feed_entry_for(ip, m_feed);
+            if (!src) return;  // 已装但无同来源条目:不拿别的来源顶替
+            break;
+        }
     for (const MarketPlugin& p : m_feed) {
-        if (p.name != m_current_name) continue;
+        if (src ? &p != src : p.name != m_current_name) continue;
         const MarketVersion* lat = p.latest_compatible();
         if (!lat) return;
         int idx = -1;

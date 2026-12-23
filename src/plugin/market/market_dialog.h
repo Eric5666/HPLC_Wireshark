@@ -40,10 +40,8 @@ public:
     void set_reload_cb(std::function<void()> cb);
 
 private slots:
-    void on_feed_ready(const QList<MarketPlugin>& plugins);
     /// @brief MarketLoader 加载完成:官方 + 社区条目,记录数据来源层级供状态栏展示
     void on_market_loaded(const MarketLoadResult& result);
-    void on_feed_error(const QString& error);
     void on_text_ready(const QString& url, const QString& text);
     void on_text_error(const QString& url, const QString& error);
     /// @brief README 里的链接点击:只放行 http/https,且先弹确认(L7)

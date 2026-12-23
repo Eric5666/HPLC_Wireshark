@@ -310,40 +310,6 @@ QString PluginMarket::resolve_market_url(const QString& url,
     return mirror_prefix + url;
 }
 
-void PluginMarket::fetch_feed(const QString& url) {
-    // 同应用更新共用区域识别/镜像探活策略;市场 feed 用顶层 plugins 键校验。
-    auto* resolver = new UpdateMirrorResolver(this);
-    connect(resolver, &UpdateMirrorResolver::resolved, this,
-            [this, resolver, url](const QString& effective_url,
-                                  const QString& mirror_prefix) {
-        resolver->deleteLater();
-        QNetworkRequest req{QUrl(effective_url)};
-        req.setHeader(QNetworkRequest::UserAgentHeader,
-                      QStringLiteral("BPLC_STA_Monitor/") +
-                          QCoreApplication::applicationVersion());
-        QNetworkReply* rep = m_nam->get(req);
-        netcap::cap_reply_size(rep, netcap::kMaxManifestBytes);
-        connect(rep, &QNetworkReply::finished, this,
-                [this, rep, url, mirror_prefix]() {
-            rep->deleteLater();
-            if (netcap::size_exceeded(rep)) {
-                emit feed_error(trl::L("插件列表超出大小上限"));
-                return;
-            }
-            if (rep->error() != QNetworkReply::NoError) {
-                emit feed_error(rep->errorString());
-                return;
-            }
-            QString err;
-            const QList<MarketPlugin> plugins =
-                parse_feed(rep->readAll(), &err, url, mirror_prefix);
-            if (!err.isEmpty()) emit feed_error(err);
-            else emit feed_ready(plugins);
-        });
-    });
-    resolver->resolve(url, QStringLiteral("plugins"));
-}
-
 /// @brief 拉取任意文本(README markdown 等,异步,经 text_ready/text_error)
 bool PluginMarket::is_allowed_text_url(const QString& url) {
     const QString scheme = QUrl(url).scheme().toLower();
@@ -513,6 +479,7 @@ void PluginMarket::install_market_plugin(const MarketPlugin& plugin,
     ctx.name = plugin.name;
     ctx.sha256 = v.sha256;
     ctx.source = plugin.source.isEmpty() ? default_feed_url() : plugin.source;
+    ctx.origin_repo = origin_repo_of(plugin);
     ctx.updated_at = v.updated_at;
     const QString package_url = resolve_market_url(v.url, plugin.mirror_prefix);
     emit install_progress(trl::L("正在下载 %1").arg(package_url));
@@ -735,14 +702,17 @@ bool PluginMarket::write_meta_json(const QString& plugin_dir,
             *err = trl::L("无法写入 meta.json：%1").arg(plugin_dir);
         return false;
     }
-    mf.write(QJsonDocument(QJsonObject{
-                               {QStringLiteral("enabled"), true},
-                               {QStringLiteral("installed_at"),
-                                QDateTime::currentDateTimeUtc().toString(Qt::ISODate)},
-                               {QStringLiteral("source"), ctx.source},
-                               {QStringLiteral("updated_at"), ctx.updated_at},
-                           })
-                 .toJson());
+    QJsonObject meta{
+        {QStringLiteral("enabled"), true},
+        {QStringLiteral("installed_at"),
+         QDateTime::currentDateTimeUtc().toString(Qt::ISODate)},
+        {QStringLiteral("source"), ctx.source},
+        {QStringLiteral("updated_at"), ctx.updated_at},
+    };
+    // 社区安装记下来源仓库:更新只对同一仓库提示(身份即来源,防同名抢注顶替)
+    if (!ctx.origin_repo.isEmpty())
+        meta.insert(QStringLiteral("origin_repo"), ctx.origin_repo);
+    mf.write(QJsonDocument(meta).toJson());
     return true;
 }
 
@@ -763,6 +733,7 @@ QList<InstalledPlugin> PluginMarket::installed_plugins() const {
             const QJsonObject mo =
                 QJsonDocument::fromJson(mf.readAll()).object();
             ip.source = mo.value(QStringLiteral("source")).toString();
+            ip.origin_repo = mo.value(QStringLiteral("origin_repo")).toString();
             ip.installed_at =
                 mo.value(QStringLiteral("installed_at")).toString();
             ip.updated_at = mo.value(QStringLiteral("updated_at")).toString();
@@ -817,15 +788,32 @@ bool PluginMarket::uninstall(const QString& name) {
     return ok;
 }
 
-const MarketVersion* PluginMarket::update_for(
-    const InstalledPlugin& inst, const QList<MarketPlugin>& feed) {
+QString PluginMarket::origin_repo_of(const MarketPlugin& p) {
+    static const QString kGh = QStringLiteral("https://github.com/");
+    if (p.origin != MarketOrigin::Unofficial || !p.repo_url.startsWith(kGh)) return {};
+    return p.repo_url.mid(kGh.size());
+}
+
+const MarketPlugin* PluginMarket::feed_entry_for(const InstalledPlugin& inst,
+                                                 const QList<MarketPlugin>& feed) {
     for (const MarketPlugin& p : feed) {
         if (p.name != inst.manifest.name) continue;
-        const MarketVersion* lat = p.latest_compatible();
-        if (lat && compare_version(lat->version, inst.manifest.version) > 0)
-            return lat;
-        return nullptr;
+        const QString repo = origin_repo_of(p);
+        // 官方条目 ↔ 官方/离线安装;社区条目 ↔ 同一仓库安装。来源不同即不同插件。
+        if (repo.isEmpty() ? inst.origin_repo.isEmpty()
+                           : repo.compare(inst.origin_repo, Qt::CaseInsensitive) == 0)
+            return &p;
     }
+    return nullptr;
+}
+
+const MarketVersion* PluginMarket::update_for(
+    const InstalledPlugin& inst, const QList<MarketPlugin>& feed) {
+    const MarketPlugin* p = feed_entry_for(inst, feed);
+    if (!p) return nullptr;
+    const MarketVersion* lat = p->latest_compatible();
+    if (lat && compare_version(lat->version, inst.manifest.version) > 0)
+        return lat;
     return nullptr;
 }
 

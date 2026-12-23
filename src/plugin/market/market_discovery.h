@@ -4,13 +4,17 @@
 ///   官方 feed(BPLC_Plugin_Market/market.json)之外,按 GitHub topic(默认 bplc-plugin)
 ///   搜索公开仓库,读取各仓库根目录的 market.json(与官方 feed 同一格式,复用
 ///   PluginMarket::parse_feed),标为「未审核」(MarketOrigin::Unofficial)并入市场列表。
-///   - 搜索:https://api.github.com/search/repositories?q=topic:<topic>&sort=updated&per_page=100
+///   - 搜索:https://api.github.com/search/repositories?q=topic:<topic>&sort=stars&order=desc&per_page=100
+///     (按 stars 降序;fork / 归档 / 禁用仓库与官方仓库不陈列)
 ///     (匿名调用,10 次/分钟;403+x-ratelimit-remaining:0 或 429 视为限流,保留上次结果)
 ///   - 每个仓库:https://raw.githubusercontent.com/<owner>/<repo>/<default_branch>/market.json
 ///     (最多 kTopicMaxRepos 个仓库,单文件 ≤ 1 MiB,并发 ≤ kTopicMaxConcurrent;
 ///     raw 地址按官方 feed 选中的镜像前缀改写,与 mirror_mode/mirror_list 一致)
-///   - 社区条目:只保留 sha256 合法且 url 为 http(s) 的版本;author 缺省为仓库 owner;
-///     source = 该 raw 地址;与官方同名时丢弃社区条目(官方优先,日志记录)
+///   - 社区条目:只保留 sha256 合法且 url 为 https 的版本;author 一律为仓库 owner
+///     (包自述的 author 不采信);source = 该 raw 地址;与官方同名时丢弃社区条目
+///     (官方优先,日志记录);社区之间同名取 stars 多者。
+///   - 身份即来源:安装时 meta.json 记 origin_repo(owner/repo),更新只对同一仓库
+///     提示(PluginMarket::feed_entry_for / update_for),同名不同源不顶替。
 ///   - 回落:官方 feed 远端失败 → market-cache/official.json → 编译进来的内置副本
 ///     (:/market/market.json);topic 结果在 TTL(默认 6 h)内直接用缓存,
 ///     「刷新」强制走远端,远端失败/限流 → 缓存(不论新旧)→ 本次会话上次结果。
@@ -54,6 +58,7 @@ struct MarketTopicRepo {
     QString full_name;       ///< owner/name
     QString default_branch;
     QString html_url;        ///< https://github.com/owner/name
+    int     stars = 0;       ///< stargazers_count(排序用)
 };
 
 /// @brief 数据来源层级(状态栏展示)
@@ -86,7 +91,8 @@ QString default_topic();
 bool is_valid_topic(const QString& topic);
 /// @brief GitHub 搜索 API 地址
 QString search_url(const QString& topic);
-/// @brief 解析 GitHub 搜索 JSON;跳过 owner/name/branch 不合法的条目;最多 cap 个
+/// @brief 解析 GitHub 搜索 JSON;跳过 owner/name/branch 不合法、fork/归档/禁用及官方仓库;
+///        按 stars 降序(同星数保持原序),最多 cap 个
 QList<MarketTopicRepo> parse_search(const QByteArray& json, QString* err,
                                     int cap = kTopicMaxRepos);
 /// @brief 仓库根目录 market.json 的 raw 地址
@@ -95,8 +101,9 @@ QString raw_market_url(const MarketTopicRepo& repo);
 bool is_rate_limited(int http_status, const QByteArray& remaining_header,
                      const QByteArray& body);
 /// @brief 解析某仓库 market.json 并标为社区条目
-/// @details 版本只留 sha256 合法、url 为 http(s) 的;无可用版本/名称不安全的整条丢弃
-///          (原因写入 dropped)。author 缺省为 owner,source = raw_url,repo_url = html_url。
+/// @details 版本只留 sha256 合法、url 为 https 的;无可用版本/名称不安全的整条丢弃
+///          (原因写入 dropped)。author = owner,readme 仅 https,source = raw_url,
+///          repo_url = html_url。
 QList<MarketPlugin> parse_unofficial(const QByteArray& json,
                                      const MarketTopicRepo& repo,
                                      const QString& raw_url,
@@ -121,7 +128,7 @@ QByteArray embedded_feed();
 
 /// @brief 市场数据加载器:官方 feed + topic 社区插件,三级回落
 /// @details GUI 线程使用。fetcher / official_fetcher 可注入(测试用,不联网);
-///          默认 official_fetcher 走 UpdateMirrorResolver(与 PluginMarket::fetch_feed 同策略),
+///          默认 official_fetcher 走 UpdateMirrorResolver(与应用更新同一镜像策略),
 ///          默认 fetcher 走 QNetworkAccessManager + 1 MiB 上限。
 class MarketLoader : public QObject {
     Q_OBJECT
