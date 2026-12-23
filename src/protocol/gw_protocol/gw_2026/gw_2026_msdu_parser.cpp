@@ -648,7 +648,7 @@ static bool try_uplink_confirm(QVector<MsduFieldNode>& out, const QByteArray& b,
     if (b.size() < 2 || get_bits(b, 1, 4, 1) == 0) return false;
     MsduFieldNode n;
     n.name = trl::L_en("上行报文格式");
-    n.value = trl::L("确认报文(表16)");
+    n.value = trl::L("确认报文(HDC2.0-4.3 表16)");
     out.append(n);
     if (b.size() < 4) {
         add_app_head_fields(out, b, app_base);
@@ -5097,7 +5097,7 @@ struct I18nReg {
         trl::register_en("方向位 [1b]", "Direction Bit [1b]");
         trl::register_en("确认位 [1b]", "Confirm Bit [1b]");
         trl::register_en("上行报文格式", "Uplink Format");
-        trl::register_en("确认报文(表16)", "Confirm Message (Table 16)");
+        trl::register_en("确认报文(HDC2.0-4.3 表16)", "Confirm Message (HDC2.0-4.3 Table 16)");
         // HDC2.0-4.3 表46-56 采集任务数据汇聚/数据项抄读汇聚(0x00E7/0x00E8)
         trl::register_en("数据项个数", "Data Item Count");
         trl::register_en("数据项个数n", "Data Item Count n");

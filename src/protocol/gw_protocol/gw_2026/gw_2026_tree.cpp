@@ -20,8 +20,8 @@ struct I18nReg {
         trl::register_en("非重传报文", "Non-Retransmitted Frame");
         trl::register_en("不加密", "Not Encrypted");
         trl::register_en("加密", "Encrypted");
-        trl::register_en("信道评估帧无数据物理块, 表9 无 PB 字段",
-                         "No Data PB in Channel Sounding Frame (Table 9 Has No PB Field)");
+        trl::register_en("信道评估帧无数据物理块, HDC2.0-4.2 表9 无 PB 字段",
+                         "No Data PB in Channel Sounding Frame (HDC2.0-4.2 Table 9 Has No PB Field)");
         // 无线 MCS 释义(4-1 表48:分集次数/调制方式/码率)
         trl::register_en("分集4次 BPSK 码率1/2", "Diversity 4, BPSK, Code Rate 1/2");
         trl::register_en("分集2次 BPSK 码率1/2", "Diversity 2, BPSK, Code Rate 1/2");
@@ -469,7 +469,7 @@ void GW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
             }
         } else if (sof_st == GW_2026_SofDataType::SOUND) {
             // ===== 信道评估帧（表9）：无数据物理块 =====
-            tree_add_item(sof, "PB", QStringLiteral("0 B (%1)").arg(trl::L("信道评估帧无数据物理块, 表9 无 PB 字段")));
+            tree_add_item(sof, "PB", QStringLiteral("0 B (%1)").arg(trl::L("信道评估帧无数据物理块, HDC2.0-4.2 表9 无 PB 字段")));
         } else {
             // ===== 单站点数据帧（表7）：现状逻辑保持不变 =====
             // 逐 PB 块渲染:国网 PB 头 1B + 数据 pb_size-4 B + CRC24 3B

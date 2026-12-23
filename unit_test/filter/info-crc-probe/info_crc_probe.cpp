@@ -12,6 +12,7 @@
 #include <QVector>
 #include "bplcframe.h"
 #include "packetlistmodel.h"
+#include "info_text.h"   // Info 文案唯一实现(列表与 CSV 导出共用)
 #include "gw_protocol/gw_2026/gw_2026_tree.h"   // GW_2026_SofDataType(类型值用枚举,不写裸数字)
 
 static int g_fails = 0;
@@ -100,6 +101,23 @@ int main(int argc, char** argv) {
         gw_tda.mpdu.sof_data_type = quint8(GW_2026_SofDataType::TDA);
         model.append_packets(QVector<PacketEntry>{gw_ofdma, gw_tda});
     }
+    {
+        // 14-18:物理层速率/块大小段(载波 TMI + PBNum + PBSize;无线 MCS + Option + PBNum + PBSize;
+        // 信标无线 MCS + Option + PBSize 不显示 PBNum;pb_size=0 省略 PBSize)
+        PacketEntry plc = sof_entry(1, {true}, true, 1, 0x00);
+        plc.mpdu.pb_size = 136;                                   // 14: 载波 SOF
+        PacketEntry rf = sof_entry(1, {true}, true, 1, 0x00);
+        rf.meta.is_rf = true; rf.meta.option = 2;
+        rf.mpdu.mcs = 3; rf.mpdu.pb_size = 72;                    // 15: 无线 SOF
+        PacketEntry rf0 = rf; rf0.mpdu.pb_size = 0;               // 16: 无线 SOF 查表无效
+        PacketEntry bcn = sof_entry(1, {}, false, 1, 0x00);
+        bcn.mpdu.frame_type = quint8(MpduFrameType::Beacon);
+        bcn.meta.is_rf = true; bcn.meta.option = 3;
+        bcn.mpdu.mcs = 1; bcn.mpdu.pb_size = 40;                  // 17: 无线信标
+        PacketEntry bcp = bcn; bcp.meta.is_rf = false;
+        bcp.mpdu.tmi = 4; bcp.mpdu.pb_size = 520;                 // 18: 载波信标
+        model.append_packets(QVector<PacketEntry>{plc, rf, rf0, bcn, bcp});
+    }
     model.set_display_filter(QString());
     const auto info = [&](int row) {
         return model.data(model.index(row, PacketListModel::COL_INFO), Qt::DisplayRole).toString();
@@ -139,6 +157,47 @@ int main(int argc, char** argv) {
     check(info(13).contains(QStringLiteral("TDA下行")) &&
               !info(13).contains(QStringLiteral("trigger")),
           "GW TDA downlink by sof_kind, not NW byte4 type");
+
+    check(info(14).contains(QStringLiteral("TMI=9 PBNum=1 PBSize=136B"))
+              && !info(14).contains(QStringLiteral("Option")),
+          "carrier SOF info: TMI + PBNum + PBSize, no Option");
+    check(info(15).contains(QStringLiteral("MCS=3 Option=2 PBNum=1 PBSize=72B"))
+              && !info(15).contains(QStringLiteral("TMI")),
+          "RF SOF info: MCS + Option + PBNum + PBSize, no TMI");
+    check(info(16).contains(QStringLiteral("MCS=3 Option=2 PBNum=1"))
+              && !info(16).contains(QStringLiteral("PBSize")),
+          "RF SOF pb_size=0 omits PBSize");
+    check(info(17).endsWith(QStringLiteral("MCS=1 Option=3 PBSize=40B"))
+              && !info(17).contains(QStringLiteral("PBNum")),
+          "RF beacon info: MCS + Option + PBSize, no PBNum");
+    check(info(18).endsWith(QStringLiteral("TMI=4 PBNum=1 PBSize=520B"))
+              && !info(18).contains(QStringLiteral("Option")),
+          "carrier beacon info unchanged: TMI + PBNum=1 + PBSize");
+
+    // 列表 Info 与 CSV 导出同源(导出 csv_row 直接调用 pbcrc::info_text):
+    // 默认 SOF 带 CRC 文案,信标带速率/PBSize,未接受帧为丢弃原因
+    {
+        PacketEntry d = sof_entry(2, {true, false}, false, 1, 0x00);
+        check(pbcrc::info_text(d).contains(QStringLiteral("CRC FAIL(1/2)")),
+              "shared info_text: default SOF carries CRC FAIL (CSV export)");
+        PacketEntry ok = sof_entry(2, {true, true}, true, 1, 0x00);
+        check(pbcrc::info_text(ok).contains(QStringLiteral("CRC OK")),
+              "shared info_text: default SOF carries CRC OK (CSV export)");
+        PacketEntry bcn = sof_entry(1, {}, false, 1, 0x00);
+        bcn.mpdu.frame_type = quint8(MpduFrameType::Beacon);
+        bcn.meta.is_rf = true; bcn.meta.option = 3; bcn.mpdu.mcs = 1; bcn.mpdu.pb_size = 40;
+        check(pbcrc::info_text(bcn).endsWith(QStringLiteral("src=5 ts=0 MCS=1 Option=3 PBSize=40B")),
+              "shared info_text: beacon full text (CSV export)");
+        PacketEntry rej; rej.accepted = false; rej.reason = QStringLiteral("FCH CRC FAIL");
+        check(pbcrc::info_text(rej) == QStringLiteral("FCH CRC FAIL"),
+              "shared info_text: rejected frame shows reason");
+        bool same = true;
+        for (int r = 0; r < model.rowCount(); ++r) {
+            const QString m = info(r);
+            if (m.isEmpty()) { same = false; break; }
+        }
+        check(same && model.rowCount() == 19, "model Info rows all rendered via shared info_text");
+    }
 
     std::printf("RESULT: %s (%d failures)\n", g_fails == 0 ? "ALL PASS" : "FAIL", g_fails);
     return g_fails == 0 ? 0 : 1;

@@ -108,7 +108,7 @@ QString assemble(const QByteArray& body, MpduInfo& info, MsduState& msdu,
             const int n_sites = (sn_code >= 1 && sn_code <= 3) ? (sn_code + 1) : 0;
             if (n_sites == 0) {
                 info.pb_num = 0; info.pb_size = 0; info.sof_stations.clear();
-                return trl::L("OFDMA/TDA 站点数为保留值 0(表10/表12 仅定义 1-3)");
+                return trl::L("OFDMA/TDA 站点数为保留值 0(HDC2.0-4.2 表10/表12 仅定义 1-3)");
             }
             info.sof_stations.clear();
             int blk = 32;   // PB 起点:FC 16B + eFC 16B(表11/13 固定 16 字节)
@@ -222,7 +222,7 @@ QString assemble(const QByteArray& body, MpduInfo& info, MsduState& msdu,
         }
         if (quint8(sof_dt) > quint8(GW_2026_SofDataType::TDA)) {   // 保留子类型(表7 仅定义 DATA..TDA)
             info.pb_num = 0; info.pb_size = 0;
-            return trl::L("帧子类型为保留值(表7 仅定义 0-3)");
+            return trl::L("帧子类型为保留值(HDC2.0-4.2 表7 仅定义 0-3)");
         }
 
         info.sof_tf_symbol_pos = (quint8) get_bits_unchecked(p, 7, 3, 2);
@@ -320,14 +320,14 @@ QString assemble(const QByteArray& body, MpduInfo& info, MsduState& msdu,
 namespace {
 struct I18nRegSof {
     I18nRegSof() {
-        trl::register_en("OFDMA/TDA 站点数为保留值 0(表10/表12 仅定义 1-3)",
-                         "OFDMA/TDA Station Count Is Reserved Value 0 (Tables 10/12 Define 1-3 Only)");
+        trl::register_en("OFDMA/TDA 站点数为保留值 0(HDC2.0-4.2 表10/表12 仅定义 1-3)",
+                         "OFDMA/TDA Station Count Is Reserved Value 0 (HDC2.0-4.2 Tables 10/12 Define 1-3 Only)");
         trl::register_en("OFDMA/TDA eFC 截断(帧长 %1B，需至少 32B)",
                          "OFDMA/TDA eFC Truncated (Frame Length %1B, At Least 32B Required)");
         trl::register_en("OFDMA/TDA eFC CRC24 错(calc=%1 rx=%2)",
                          "OFDMA/TDA eFC CRC24 Error (calc=%1 rx=%2)");
-        trl::register_en("帧子类型为保留值(表7 仅定义 0-3)",
-                         "Frame Subtype Is Reserved Value (Table 7 Defines 0-3 Only)");
+        trl::register_en("帧子类型为保留值(HDC2.0-4.2 表7 仅定义 0-3)",
+                         "Frame Subtype Is Reserved Value (HDC2.0-4.2 Table 7 Defines 0-3 Only)");
         trl::register_en("OFDMA PB 大小越界(copy_mode=%1 → %2B，协议限 72/136/264)",
                          "OFDMA PB Size Out of Range (copy_mode=%1 → %2B, Spec Allows 72/136/264 Only)");
         trl::register_en("TDA PB 大小非法(copy_mode=%1 → %2B，协议限 72/136/264/520)",

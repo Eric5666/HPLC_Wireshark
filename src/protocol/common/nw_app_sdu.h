@@ -267,7 +267,7 @@ inline void check_header(QVector<MsduFieldNode>& tree, int cci_idx, int bh_idx, 
     QVector<MsduFieldNode>& bh = tree[bh_idx].children;
     if (ctrl_rsv != 0) warn(bh, "RSVBits1", trl::L("不符:保留位应为 0"));
     if (quint8(app[7]) != 1) warn(bh, "Application Version", trl::L("不符:本版本应用版本号固定为 1"));
-    if (!bid_defined && pt < 0xE) warn(bh, "Business ID (BID)", trl::L("不符:表9 未定义此端口号、帧类型与业务标识组合"));
+    if (!bid_defined && pt < 0xE) warn(bh, "Business ID (BID)", trl::L("不符:SPLC 第5部分 表9 未定义此端口号、帧类型与业务标识组合"));
 }
 
 /// 透传类业务数据单元(region = [region_off, region_end),APP 内偏移)
@@ -512,8 +512,8 @@ inline void register_i18n() {
     trl::register_en("不符:报文端口号应为 0x11 或 0x13", "Mismatch: port number should be 0x11 or 0x13");
     trl::register_en("不符:应用层报文标识符固定为 0x0101", "Mismatch: application packet ID is fixed at 0x0101");
     trl::register_en("不符:本版本应用版本号固定为 1", "Mismatch: application version is fixed at 1");
-    trl::register_en("不符:表9 未定义此端口号、帧类型与业务标识组合",
-                     "Mismatch: port / frame type / business ID combination not defined in Table 9");
+    trl::register_en("不符:SPLC 第5部分 表9 未定义此端口号、帧类型与业务标识组合",
+                     "Mismatch: port / frame type / business ID combination not defined in SPLC Part 5 Table 9");
     trl::register_en("位置不唯一(%1 处候选),按业务报文域整段处理",
                      "Position ambiguous (%1 candidates), whole region treated as business data");
 }

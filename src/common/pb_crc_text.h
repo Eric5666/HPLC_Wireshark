@@ -139,4 +139,17 @@ inline QString single_station_crc_text(const MpduInfo& mpdu, quint8 mask) {
     return pb_crc_state_text(mpdu, mask);
 }
 
+// ── Info 列物理层速率/块大小文案(列表 Info 列与 CSV 导出共用) ──────────
+/// 速率段:载波 "TMI=n";无线 "MCS=n Option=k"(Option 取物理头 meta.option)
+inline QString phy_rate_text(const PacketEntry& e) {
+    if (e.meta.is_rf)
+        return QStringLiteral("MCS=%1 Option=%2").arg(e.mpdu.mcs).arg(e.meta.option);
+    return QStringLiteral("TMI=%1").arg(e.mpdu.tmi);
+}
+
+/// 块大小段:" PBSize=nB";pb_size<=0(查表无效)时返回空,不占位
+inline QString pb_size_text(const MpduInfo& m) {
+    return m.pb_size > 0 ? QStringLiteral(" PBSize=%1B").arg(m.pb_size) : QString();
+}
+
 }  // namespace pbcrc
