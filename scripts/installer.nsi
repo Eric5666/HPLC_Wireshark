@@ -138,6 +138,18 @@ Section "$(SEC_MAIN_NAME)" SEC_MAIN
   File /oname=docs\BPLC_STA_Monitor_User_Manual_EN.pdf "${SRC}\docs\BPLC_STA_Monitor_User_Manual_EN.pdf"
   File /oname=wireshark_support_plugins\Wireshark插件使用说明.pdf "${SRC}\wireshark_support_plugins\Wireshark插件使用说明.pdf"
   File /oname=wireshark_support_plugins\Wireshark_Plugin_Manual_EN.pdf "${SRC}\wireshark_support_plugins\Wireshark_Plugin_Manual_EN.pdf"
+  ; 插件 SDK(sdk/):上面的通配 File 排除 *.h/*.cpp(防开发产物入包),
+  ; SDK 的 plugin_api 头与 native 示例源码须显式列出,否则装完只有
+  ; .proto/文档/脚本示例、native 开发件缺失(.proto/.md/.json/.js/.lua/
+  ; .pro 不在排除表,已随通配入包)。package_ci.sh/package.sh 经
+  ; scripts/package_sdk.sh 生成 release/sdk,缺失时 makensis 直接失败。
+  SetOutPath "$INSTDIR\sdk\plugin_api"
+  File "${SRC}\sdk\plugin_api\*.h"
+  SetOutPath "$INSTDIR\sdk\examples\echo_parser"
+  File "${SRC}\sdk\examples\echo_parser\*.cpp"
+  SetOutPath "$INSTDIR\sdk\examples\cpp_coverage"
+  File "${SRC}\sdk\examples\cpp_coverage\*.cpp"
+  SetOutPath "$INSTDIR"
   WriteRegStr HKCU "Software\BPLC_STA_Monitor" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\BPLC_STA_Monitor" \
     "DisplayName" "BPLC STA Monitor"

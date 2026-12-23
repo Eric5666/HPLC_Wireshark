@@ -86,6 +86,9 @@ for f in frame_wrap.sh frame_wrap_gui.py README.md; do
     fi
 done
 echo "frame_wrap 分发件自检通过: 3 个"
+# 附插件 SDK(sdk/:发布 .proto + plugin_api 头 + 开发指南 + 示例源码,
+# 第三方照 sdk/docs/PLUGIN_SDK.md 写插件;AppImage 复用 AppDir 一并带上)
+bash scripts/package_sdk.sh AppDir/sdk
 # ldd 收集所有 .so 依赖(含 Qt6):主程序、插件宿主、崩溃转储辅助进程
 for exe in BPLC_STA_Monitor bplc-plugin-host hplc_mcp_server crashpad_handler; do
     [ -f "AppDir/usr/bin/$exe" ] || continue
@@ -266,6 +269,7 @@ LD_LIBRARY_PATH=../lib ./hplc_mcp_server --listen 127.0.0.1 --port 9477 \\
 - \`tools/frame_wrap/\` — 原始报文 → 0x3C/0x3E 封装 txt GUI 工具
   (Linux 用 \`./tools/frame_wrap/frame_wrap.sh\` 启动,需 python3 + tkinter)
 - \`docs/\` — 用户手册(中英文)
+- \`sdk/\` — 插件开发 SDK(发布契约 \`plugin_wire.proto\`、\`plugin_api\` 头、示例源码;开发指南 \`sdk/docs/PLUGIN_SDK.md\`)
 
 ## 详细文档
 

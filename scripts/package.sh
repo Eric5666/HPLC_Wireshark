@@ -128,6 +128,10 @@ for f in frame_wrap.bat frame_wrap_gui.py README.md; do
     fi
 done
 echo "frame_wrap 分发件自检通过: 3 个"
+# 附插件 SDK(sdk/:发布 .proto + plugin_api 头 + 开发指南 + 示例源码,
+# 第三方照 sdk/docs/PLUGIN_SDK.md 写插件)。注意 installer.nsi 的通配
+# File 排除 *.h/*.cpp,SDK 的头与示例源码在 installer.nsi 里显式列出。
+bash scripts/package_sdk.sh release/sdk
 # 本软件使用说明书(中英文)md → pdf 附带
 mkdir -p release/docs
 # 协议文档不随包:search_protocol_docs 仅检索用户自备 docs_dir
