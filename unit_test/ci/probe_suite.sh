@@ -429,6 +429,13 @@ p_plugin_ext_topo_probe() {   # 字段契约 P2:Ext 解析器→TOPO 端到端(�
     (cd "$d" && ASAN_OPTIONS=detect_container_overflow=0:detect_leaks=0 run ext-topo 120 ./ext_topo_probe) && OUT="$LOGD/ext-topo.out" \
         && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
 }
+p_plugin_script_proto_probe() {   # js/lua 统一:脚本 proto 桥(frame 全量/msduState 回传/topoEvent 回 TOPO/深度上限/severity/旧脚本不变)
+    build plugin/script-proto-probe || return 1
+    local d; d=$(rundir script-proto)
+    cp "$UT/plugin/script-proto-probe/build/script_proto_probe/script_proto_probe" "$d/" || return 1
+    (cd "$d" && ASAN_OPTIONS=detect_container_overflow=0:detect_leaks=0 run script-proto 120 ./script_proto_probe) && OUT="$LOGD/script-proto.out" \
+        && has "RESULT: ALL PASS (0 failures)" && lacks " FAIL"
+}
 p_plugin_parser_activation_probe() {   # A-2:外置解析器激活通知(ParserActivated)发送门控,选择应用时确定窗口显示、不等首帧
     build plugin/parser-activation-probe || return 1
     local d; d=$(rundir parser-activation)
