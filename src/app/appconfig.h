@@ -254,7 +254,10 @@ inline void ensure_default_file() {
         "; 插件心跳空闲间隔(毫秒):超过该时长无活动则按此间隔发 Ping\n"
         "heartbeat_idle_ms=30000\n"
         "; 插件心跳超时(毫秒):超过该时长未收到 Pong 则禁用插件\n"
-        "heartbeat_timeout_ms=15000\n";
+        "heartbeat_timeout_ms=15000\n"
+        "; 插件市场社区发现:GitHub topic(仓库带该 topic 且根目录有 market.json 即出现在市场,标为未审核)\n"
+        "; 留空=关闭社区发现(离线/内网环境);环境变量 BPLC_MARKET_TOPIC 优先\n"
+        "market_topic=bplc-plugin\n";
     QFile f(path);
     if (f.open(QIODevice::WriteOnly)) f.write(tmpl);
 }
@@ -368,6 +371,13 @@ inline QString default_crash_db_path() {
 }
 
 // ---- plugin ----
+/// @brief 插件市场社区发现的 GitHub topic(默认 bplc-plugin;留空=关闭)
+inline QString plugin_market_topic() {
+    ensure_default_file();
+    return settings().value(QStringLiteral("plugin/market_topic"),
+                            QStringLiteral("bplc-plugin")).toString().trimmed();
+}
+
 /// @brief 插件心跳活动间隔(ms):有解析/图形活动时 Ping 的间隔(默认 5000)
 inline int plugin_heartbeat_interval_ms() {
     ensure_default_file();

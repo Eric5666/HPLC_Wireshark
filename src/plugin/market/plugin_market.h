@@ -45,6 +45,9 @@ struct MarketVersion {
     QString abi;             ///< native 插件 ABI(如 qt6.10.1-mingw-x64);脚本插件为空
 };
 
+/// @brief 市场条目来源:官方 feed / GitHub topic 发现的社区仓库(未审核)
+enum class MarketOrigin { Official, Unofficial };
+
 /// @brief 市场 feed 中的一个插件
 struct MarketPlugin {
     QString name;
@@ -57,6 +60,8 @@ struct MarketPlugin {
     QString readme_url;      ///< README markdown 地址(可空)
     QString source;          ///< feed 来源 URL(解析时填充,保留原始地址)
     QString mirror_prefix;   ///< feed 探活选中的镜像前缀,用于 README/插件包链接
+    MarketOrigin origin = MarketOrigin::Official; ///< 来源(见 market_discovery.h)
+    QString repo_url;        ///< 社区条目的来源仓库主页(https://github.com/<owner>/<repo>)
     QList<MarketVersion> versions;
 
     const MarketVersion* latest() const {

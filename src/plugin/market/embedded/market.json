@@ -1,0 +1,240 @@
+{
+  "version": 1,
+  "updated": "2026-10-10T00:00:00Z",
+  "plugins": [
+    {
+      "name": "js-topo",
+      "display_name": "JS 拓扑视图(测试)",
+      "display_name_en": "JS Topology View (test)",
+      "description": "拓扑图形插件:显示 CCO/STA 网络拓扑,支持点击选择节点。",
+      "description_en": "Topology graphics plugin: displays CCO/STA network topology with clickable nodes.",
+      "category": "graphics",
+      "author": "bplc",
+      "readme_url": "https://raw.githubusercontent.com/aron566/BPLC_Plugin_Market/main/readme/js-topo.md",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "url": "https://github.com/aron566/BPLC_Plugin_Market/raw/main/plugins/js-topo/js-topo-1.0.0.zip",
+          "sha256": "e43bcfd16e729dd5d5d88aa081b39598498bf86172782c6285518567f2b23483",
+          "size": 11234,
+          "min_app_version": "1.3.0",
+          "updated_at": "2026-09-28",
+          "platforms": [],
+          "abi": ""
+        },
+        {
+          "version": "1.1.0",
+          "url": "https://github.com/aron566/BPLC_Plugin_Market/raw/main/plugins/js-topo/js-topo-1.1.0.zip",
+          "sha256": "028dd35b2d4da572752e09b8fac08fb16e2117232cc26490d3fce9d5e815a1dd",
+          "size": 11234,
+          "min_app_version": "1.3.0",
+          "updated_at": "2026-10-02",
+          "platforms": [],
+          "abi": ""
+        },
+        {
+          "version": "1.2.0",
+          "url": "https://github.com/aron566/BPLC_Plugin_Market/raw/main/plugins/js-topo/js-topo-1.2.0.zip",
+          "sha256": "baf7b8136eafa03cdfe915d6b8ad21cb8ac239c543e00bcd1988497c23ce6158",
+          "size": 13942,
+          "min_app_version": "1.3.0",
+          "updated_at": "2026-10-02",
+          "platforms": [],
+          "abi": ""
+        },
+        {
+          "version": "1.3.0",
+          "url": "https://github.com/aron566/BPLC_Plugin_Market/raw/main/plugins/js-topo/js-topo-1.3.0.zip",
+          "sha256": "5bbe31d7970e57b473ae1bec68d63514eaca65b0ed727672c306613e4fbf133e",
+          "size": 14110,
+          "min_app_version": "1.3.0",
+          "updated_at": "2026-10-02",
+          "platforms": [],
+          "abi": ""
+        },
+        {
+          "version": "1.4.0",
+          "url": "https://github.com/aron566/BPLC_Plugin_Market/raw/main/plugins/js-topo/js-topo-1.4.0.zip",
+          "sha256": "22931719af1832bf6b42fc1caf51a7b091b305aea68970cea8437c90422220e9",
+          "size": 14666,
+          "min_app_version": "1.3.0",
+          "updated_at": "2026-10-10",
+          "platforms": [],
+          "abi": ""
+        }
+      ]
+    },
+    {
+      "name": "lua-diag",
+      "display_name": "Lua 帧诊断(测试)",
+      "display_name_en": "Lua Frame Diagnostics (test)",
+      "description": "诊断插件:检查帧长度、TEI、全零载荷等异常。",
+      "description_en": "Diagnostic plugin: checks frame length, TEI, all-zero payload anomalies.",
+      "category": "diagnosis",
+      "author": "bplc",
+      "readme_url": "https://raw.githubusercontent.com/aron566/BPLC_Plugin_Market/main/readme/lua-diag.md",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "url": "https://github.com/aron566/BPLC_Plugin_Market/raw/main/plugins/lua-diag/lua-diag-1.0.0.zip",
+          "sha256": "3917feb36a03c8895fef0f1a5c10c4e518cfe0aa0f457c9042e2753f5bbe6679",
+          "size": 2678,
+          "min_app_version": "1.3.0",
+          "updated_at": "2026-09-28",
+          "platforms": [],
+          "abi": ""
+        },
+        {
+          "version": "1.1.0",
+          "url": "https://github.com/aron566/BPLC_Plugin_Market/raw/main/plugins/lua-diag/lua-diag-1.1.0.zip",
+          "sha256": "4833993581fbd82360c3d838ca960fb1c9c4ee95aa29ff151dec8cdad3a3d974",
+          "size": 2676,
+          "min_app_version": "1.3.0",
+          "updated_at": "2026-10-02",
+          "platforms": [],
+          "abi": ""
+        }
+      ]
+    },
+    {
+      "name": "lua-report",
+      "display_name": "Lua 统计报表(测试)",
+      "display_name_en": "Lua Statistics Report (test)",
+      "description": "报表插件:统计帧类型与 TEI 分布,生成 JSON 报表。",
+      "description_en": "Report plugin: statistics on frame types and TEI distribution, generates JSON report.",
+      "category": "report",
+      "author": "bplc",
+      "readme_url": "https://raw.githubusercontent.com/aron566/BPLC_Plugin_Market/main/readme/lua-report.md",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "url": "https://github.com/aron566/BPLC_Plugin_Market/raw/main/plugins/lua-report/lua-report-1.0.0.zip",
+          "sha256": "fcda7af67fdacd3145bddbe41197ae75fc4b262c712f2f71a1bd1ace4960503c",
+          "size": 2614,
+          "min_app_version": "1.3.0",
+          "updated_at": "2026-09-28",
+          "platforms": [],
+          "abi": ""
+        },
+        {
+          "version": "1.1.0",
+          "url": "https://github.com/aron566/BPLC_Plugin_Market/raw/main/plugins/lua-report/lua-report-1.1.0.zip",
+          "sha256": "301c564fd4d5ce87183d501e5163799a042b693ed9d38463aa4f8851b8abf0d4",
+          "size": 2614,
+          "min_app_version": "1.3.0",
+          "updated_at": "2026-10-02",
+          "platforms": [],
+          "abi": ""
+        }
+      ]
+    },
+    {
+      "name": "cpp-coverage",
+      "display_name": "C++ 信号覆盖",
+      "display_name_en": "C++ Signal Coverage",
+      "description": "信号覆盖插件:全网节点在一张图上展示,每节点自带覆盖圈,圈内为其邻居表覆盖范围,节点颜色表示通信成功率。点击节点可切换选中。",
+      "description_en": "Signal coverage plugin: all nodes on one map, each with its own coverage circle from its neighbor table; node colors show comm success rates. Click a node to select.",
+      "category": "graphics",
+      "author": "BPLC Team",
+      "readme_url": "https://raw.githubusercontent.com/aron566/BPLC_Plugin_Market/main/readme/cpp-coverage.md",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "url": "https://github.com/aron566/BPLC_Plugin_Market/raw/main/plugins/cpp-coverage/cpp-coverage-1.0.0.zip",
+          "sha256": "52281fd8390c8c58bcfb73464d314b10e952aa2e7da0ec6095bdb807a6e54cfd",
+          "size": 55715,
+          "min_app_version": "1.3.0",
+          "updated_at": "2026-10-02",
+          "platforms": [
+            "linux-x86_64"
+          ],
+          "abi": ""
+        },
+        {
+          "version": "1.1.0",
+          "url": "https://github.com/aron566/BPLC_Plugin_Market/raw/main/plugins/cpp-coverage/cpp-coverage-1.1.0.zip",
+          "sha256": "80251652a60f3434032122b41636583e6a5d96c5969f5198ff253dc87d8e5029",
+          "size": 55948,
+          "min_app_version": "1.3.0",
+          "updated_at": "2026-10-03",
+          "platforms": [
+            "linux-x86_64"
+          ],
+          "abi": "qt6-gcc-x64"
+        },
+        {
+          "version": "1.2.0",
+          "url": "https://github.com/aron566/BPLC_Plugin_Market/raw/main/plugins/cpp-coverage/cpp-coverage-1.2.0.zip",
+          "sha256": "4d1c237a781bf73f84303ede18cb4f0f85051380f65f32081652d0e7279f21d6",
+          "size": 48428,
+          "min_app_version": "1.3.0",
+          "updated_at": "2026-10-02",
+          "platforms": [
+            "windows-x86_64"
+          ],
+          "abi": "qt6-mingw-x64"
+        },
+        {
+          "version": "1.3.0",
+          "url": "https://github.com/aron566/BPLC_Plugin_Market/raw/main/plugins/cpp-coverage/cpp-coverage-1.3.0.zip",
+          "sha256": "790db169d11a4028b0f93131939350c6e4f26bcabfd7c82076337176a8d7430a",
+          "size": 48479,
+          "min_app_version": "1.3.1",
+          "updated_at": "2026-10-04",
+          "platforms": [
+            "windows-x86_64"
+          ],
+          "abi": {
+            "windows-x86_64": "qt6-mingw-x64",
+            "linux-x86_64": "qt6-gcc-x64"
+          }
+        },
+        {
+          "version": "1.4.5",
+          "url": "https://github.com/aron566/BPLC_Plugin_Market/raw/main/plugins/cpp-coverage/cpp-coverage-1.4.5.zip",
+          "sha256": "83cbfdd52aabaaee46c28fe407e951df88266df19cdd11a27e04b4e7c31024ce",
+          "size": 73048,
+          "min_app_version": "1.3.1",
+          "updated_at": "2026-10-06",
+          "platforms": [
+            "windows-x86_64"
+          ],
+          "abi": {
+            "windows-x86_64": "qt6-mingw-x64-l23003f800280158",
+            "linux-x86_64": "qt6-gcc-x64-l23003f800280158"
+          }
+        },
+        {
+          "version": "1.4.6",
+          "url": "https://github.com/aron566/BPLC_Plugin_Market/raw/main/plugins/cpp-coverage/cpp-coverage-1.4.6.zip",
+          "sha256": "e054d8613730a88e444add6add0f19969fc20c630d4364574dc0ea9ddef9da3f",
+          "size": 93050,
+          "min_app_version": "1.4.0",
+          "updated_at": "2026-10-10",
+          "platforms": [
+            "linux-x86_64"
+          ],
+          "abi": {
+            "windows-x86_64": "qt6-mingw-x64-l23003f800280158",
+            "linux-x86_64": "qt6-gcc-x64-l23003f800280158"
+          }
+        },
+        {
+          "version": "1.4.7",
+          "url": "https://github.com/aron566/BPLC_Plugin_Market/raw/main/plugins/cpp-coverage/cpp-coverage-1.4.7.zip",
+          "sha256": "fd0325a50c190d4b2af0d9f51f7ed74449c614d90a9d46c7c2cb9faa72afaadc",
+          "size": 80185,
+          "min_app_version": "1.3.1",
+          "updated_at": "2026-10-10",
+          "platforms": [
+            "windows-x86_64"
+          ],
+          "abi": {
+            "windows-x86_64": "qt6-mingw-x64-l23003f800280158",
+            "linux-x86_64": "qt6-gcc-x64-l23003f800280158"
+          }
+        }
+      ]
+    }
+  ]
+}
