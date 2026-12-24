@@ -2,6 +2,7 @@
 /// @brief A-6 回归:Reader 两处构造点(3C 回放 bin / 裸 hex)必填信封头字段
 ///        (epoch_ms/timestamp/phr_mcs/option/channel/is_rf),与协议解析器
 ///        decode_envelope 的复核值恒等(同字节同公式覆盖)。
+///          L5:DROP 行(短帧/双 0x3C 垃圾/超长)同样预填信封字段。
 /// @details 旧实现好帧路径只填 frame_time/local_rx_ms/frame_ts_is_ntb/
 ///          has_time_tag,host 侧插件看到的 meta.timestamp/channel/is_rf
 ///          全是 0/默认值。本探针用 3 帧合成 BEACON(FCH CRC24 有效)走真实
@@ -173,10 +174,97 @@ static void run_raw_hex() {
     check_run(frames, "rawhex");
 }
 
+
+/// L5:DROP 路径信封预填——短帧/双 0x3C 垃圾/超长帧的 meta 须与
+/// 好帧同口径(timestamp/phr_mcs/option/channel/is_rf 尽力预填)。
+static QByteArray envelope_head(quint32 ntb, quint8 phr, quint8 opt,
+                                quint8 ch, bool rf) {
+    QByteArray d;
+    d.append(char(0)).append(char(0));   // dlen 占位
+    d.append(char(ntb & 0xFF)).append(char((ntb >> 8) & 0xFF))
+     .append(char((ntb >> 16) & 0xFF)).append(char((ntb >> 24) & 0xFF));
+    d.append(char(phr)).append(char(opt)).append(char(ch))
+     .append(char(rf ? 1 : 0));
+    return d;
+}
+
+static QVector<BplcFrame> run_bin(const QByteArray& content) {
+    QTemporaryDir dir;
+    QFile f(dir.filePath("in.bin"));
+    QVector<BplcFrame> frames;
+    if (!f.open(QIODevice::WriteOnly)) return frames;
+    f.write(playback::bcd_time_tag(base_ms()));
+    f.write(content);
+    f.close();
+    ReaderWorker w;
+    QObject::connect(&w, &ReaderWorker::frame_ready,
+                     [&](const BplcFrame& fr, quint64) { frames.append(fr); });
+    ReaderConfig cfg;
+    cfg.mode = ReaderMode::FilePlayback;
+    cfg.file_path = f.fileName();
+    w.start_reading(cfg);
+    return frames;
+}
+
+static void check_drop_meta(const QVector<BplcFrame>& frames, const char* tag,
+                            quint32 ntb, quint8 phr, quint8 opt, quint8 ch,
+                            bool rf) {
+    char buf[256];
+    std::snprintf(buf, sizeof(buf), "%s: 恰 1 条 DROP 行", tag);
+    check(frames.size() == 1 && !frames[0].accepted, buf);
+    if (frames.size() != 1) return;
+    const PhysicalMeta& m = frames[0].meta;
+    std::snprintf(buf, sizeof(buf), "%s: DROP timestamp/channel/is_rf 预填", tag);
+    check(m.timestamp == ntb && m.channel == ch && m.is_rf == rf, buf);
+    std::snprintf(buf, sizeof(buf), "%s: DROP phr_mcs/option 预填", tag);
+    check(m.phr_mcs == phr && m.option == opt, buf);
+}
+
+static void run_drop() {
+    // 短帧:data 15B(<26)但信封头完整
+    {
+        QByteArray data = envelope_head(0xAABBCCDD, 0x51, 0x52, 7, true);
+        data.append(QByteArray(5, char(0x11)));
+        QByteArray wire;
+        wire.append(char(0x3C)).append(playback::escape_frame_data(data))
+            .append(char(0x3E));
+        check_drop_meta(run_bin(wire), "drop-short",
+                        0xAABBCCDD, 0x51, 0x52, 7, true);
+    }
+    // 双 0x3C 垃圾:首 0x3C 后 12B 信封样字节,次 0x3C 起好帧
+    {
+        QByteArray garbage = envelope_head(0x11223344, 0x61, 0x62, 3, false);
+        garbage.append(QByteArray(2, char(0x22)));
+        QByteArray content;
+        content.append(char(0x3C))
+               .append(playback::escape_frame_data(garbage));
+        content.append(build_wire(kFrames[0]));
+        const QVector<BplcFrame> frames = run_bin(content);
+        check(frames.size() == 2, "drop-garbage: DROP + 好帧共 2 行");
+        if (frames.size() == 2) {
+            QVector<BplcFrame> first{frames[0]};
+            check_drop_meta(first, "drop-garbage",
+                            0x11223344, 0x61, 0x62, 3, false);
+            check(frames[1].accepted, "drop-garbage: 好帧照常接受");
+        }
+    }
+    // 超长帧:帧体 >4KiB,信封头在前 10B
+    {
+        QByteArray data = envelope_head(0x55667788, 0x71, 0x72, 9, true);
+        data.append(QByteArray(5000, char(0x33)));
+        QByteArray wire;
+        wire.append(char(0x3C)).append(playback::escape_frame_data(data))
+            .append(char(0x3E));
+        check_drop_meta(run_bin(wire), "drop-overlong",
+                        0x55667788, 0x71, 0x72, 9, true);
+    }
+}
+
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
     run_3c();
     run_raw_hex();
+    run_drop();
     if (g_fail) {
         std::printf("reader_envelope_probe: FAILURES (%d failures)\n", g_fail);
         return 1;

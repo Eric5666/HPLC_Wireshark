@@ -14,6 +14,40 @@
 #include <chrono>
 #include <cstring>
 
+namespace {
+
+/// @brief 信封头字段预填(L5 统一口径):所有 reader 构造路径共用
+/// @details 布局 [len 2B][NTB 4B][phr_mcs 1B][option 1B][channel 1B]
+///          [isRF 1B][MPDU],与协议解析器 decode_envelope 同口径。
+///          好帧(3C/raw-hex)与 DROP 行(双 0x3C 垃圾/短帧/超长)一律
+///          按可得字节尽力预填:>=6B 填 timestamp,>=10B 填媒介头
+///          四字段;不足保持默认 0。旧实现 DROP 路径不填 channel/is_rf
+///          (短帧只填 timestamp/is_rf),插件/feed 看到的 DROP 行
+///          meta 与好帧口径不一致。垃圾帧字节无可信语义,预填仅供
+///          显示参考,不碰时间链。
+void prefill_envelope_meta(PhysicalMeta& meta, const QByteArray& data) {
+    if (data.size() < 6) return;
+    const quint8* b = reinterpret_cast<const quint8*>(data.constData());
+    meta.timestamp = (quint32)b[2] | ((quint32)b[3] << 8)
+                   | ((quint32)b[4] << 16) | ((quint32)b[5] << 24);
+    if (data.size() >= 10) {
+        meta.phr_mcs = b[6];
+        meta.option  = b[7];
+        meta.channel = b[8];
+        meta.is_rf   = b[9] != 0;
+    }
+}
+
+/// @brief 从 raw_wire(0x3C...0x3E)反转义出帧体供信封预填;无哨兵返回空
+QByteArray wire_body_unescaped(const QByteArray& wire) {
+    if (wire.size() < 2 || (quint8)wire[0] != 0x3C ||
+        (quint8)wire[wire.size() - 1] != 0x3E)
+        return QByteArray();
+    return playback::unescape_frame_data(wire.mid(1, wire.size() - 2));
+}
+
+} // namespace
+
 ReaderWorker::ReaderWorker(QObject* parent) : QObject(parent),
     m_serial(nullptr), m_file(nullptr),
     m_get3c(false), m_frame_rx_us(0), m_playback_base_ms(-1), m_first_frame(false),
@@ -272,6 +306,8 @@ void ReaderWorker::emit_drop_frame(const QByteArray& wire, const QString& reason
     drop.meta.epoch_ms = drop.meta.frame_time.toMSecsSinceEpoch();
     drop.meta.frame_ts_is_ntb = true;
     drop.meta.local_rx_ms = QDateTime::currentMSecsSinceEpoch();
+    prefill_envelope_meta(drop.meta,
+                          data.isEmpty() ? wire_body_unescaped(wire) : data);
     drop.arrival_us = arrival_us;
     drop.accepted = false;
     drop.error_reason = reason;
@@ -308,6 +344,7 @@ void ReaderWorker::flush_suppressed_overlong_drop() {
     drop.meta.epoch_ms = drop.meta.frame_time.toMSecsSinceEpoch();
     drop.meta.frame_ts_is_ntb = true;
     drop.meta.local_rx_ms = QDateTime::currentMSecsSinceEpoch();
+    prefill_envelope_meta(drop.meta, wire_body_unescaped(drop.raw_wire));
     drop.arrival_us = m_frame_rx_us;
     drop.accepted = false;
     drop.error_reason = shown;
@@ -407,6 +444,7 @@ void ReaderWorker::try_extract_frame() {
                     drop.meta.frame_time = QDateTime::currentDateTime();  // 垃圾无可信时间,回退本地时刻
                     drop.meta.epoch_ms = drop.meta.frame_time.toMSecsSinceEpoch();
                     drop.meta.frame_ts_is_ntb = true;
+                    prefill_envelope_meta(drop.meta, drop.data);
                     drop.arrival_us = (m_cfg.mode == ReaderMode::SerialPort) ? steady_us() : 0;
                     drop.accepted = false;
                     drop.error_reason = trl::L("DROP:双 0x3C 成帧垃圾");
@@ -460,6 +498,7 @@ void ReaderWorker::try_extract_frame() {
                 drop.meta.frame_time = QDateTime::currentDateTime();
                 drop.meta.epoch_ms = drop.meta.frame_time.toMSecsSinceEpoch();
                 drop.meta.frame_ts_is_ntb = true;
+                prefill_envelope_meta(drop.meta, drop.data);
                 drop.arrival_us = m_frame_rx_us;
                 drop.accepted = false;
                 drop.error_reason = trl::L("DROP:双 0x3C 成帧垃圾");
@@ -509,14 +548,7 @@ void ReaderWorker::try_extract_frame() {
             drop.meta.frame_time = QDateTime::currentDateTime();
             drop.meta.epoch_ms = drop.meta.frame_time.toMSecsSinceEpoch();
             drop.meta.frame_ts_is_ntb = true;
-            if (unesc.size() >= 6) {
-                drop.meta.timestamp = (quint32)(quint8)unesc[2]
-                    | ((quint32)(quint8)unesc[3] << 8)
-                    | ((quint32)(quint8)unesc[4] << 16)
-                    | ((quint32)(quint8)unesc[5] << 24);
-            }
-            if (unesc.size() >= 10)
-                drop.meta.is_rf = ((quint8)unesc[9] != 0);
+            prefill_envelope_meta(drop.meta, unesc);
             drop.arrival_us = m_frame_rx_us;
             drop.accepted = false;
             drop.error_reason = trl::L("DROP:帧长小于 FCH(16B)");
@@ -617,17 +649,7 @@ void ReaderWorker::try_extract_frame() {
         // [len 2B][NTB 4B][phr_mcs 1B][option 1B][channel 1B][isRF 1B][MPDU]
         // 解析器复核时以同一字节同一公式覆盖,两边恒一致。
         bf.meta.epoch_ms = bf.meta.frame_time.toMSecsSinceEpoch();
-        if (unesc.size() >= 6) {
-            const quint8* b = reinterpret_cast<const quint8*>(unesc.constData());
-            bf.meta.timestamp = (quint32)b[2] | ((quint32)b[3] << 8)
-                              | ((quint32)b[4] << 16) | ((quint32)b[5] << 24);
-            if (unesc.size() >= 10) {
-                bf.meta.phr_mcs = b[6];
-                bf.meta.option  = b[7];
-                bf.meta.channel = b[8];
-                bf.meta.is_rf   = b[9] != 0;
-            }
-        }
+        prefill_envelope_meta(bf.meta, unesc);
         ++m_frame_count;
         emit_frame(bf);
     }
@@ -708,14 +730,7 @@ void ReaderWorker::process_raw_hex_line(const QByteArray& line) {
         bf.data       = data;  // 反转义后的 [dlen][ts][media][MPDU]
         // 信封头字段必填(同 3C 路径口径):[len 2B][NTB 4B][媒介头 4B]
         bf.meta.epoch_ms = bf.meta.frame_time.toMSecsSinceEpoch();
-        bf.meta.timestamp = ts_le2;
-        if (data.size() >= 10) {
-            const quint8* b = reinterpret_cast<const quint8*>(data.constData());
-            bf.meta.phr_mcs = b[6];
-            bf.meta.option  = b[7];
-            bf.meta.channel = b[8];
-            bf.meta.is_rf   = b[9] != 0;
-        }
+        prefill_envelope_meta(bf.meta, data);
         emit_frame(bf);
         return;
     }
