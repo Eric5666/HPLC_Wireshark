@@ -57,6 +57,7 @@
 
 | 路径 | 说明 |
 |---|---|
+| `market-aggregate/` | 插件市场社区插件聚合目录（`dist/community.json`）的生成脚本 + GitHub Actions 工作流，**须装到官方市场仓库 BPLC_Plugin_Market 才生效**，见 [`market-aggregate/README.md`](market-aggregate/README.md) |
 | `nsis-3.09/`、`nsis.zip` | NSIS 3.x 便携版，供 `scripts/package.sh` 打 Windows 安装包（被 `.gitignore` 忽略，仅本地存在） |
 | `__pycache__/` | Python 缓存，勿入库 |
 

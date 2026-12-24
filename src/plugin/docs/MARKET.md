@@ -201,7 +201,9 @@ GitHub search only as a fallback.
    `https://raw.githubusercontent.com/aron566/BPLC_Plugin_Market/dist/community.json`.
    A workflow in the official market repository runs every 30 minutes,
    does the topic search, reads every tagged repository's `market.json`
-   with the same rules as the client and writes:
+   with the same rules as the client and writes (script, workflow and
+   installation steps: `tools/market-aggregate/`, to be installed in
+   `aron566/BPLC_Plugin_Market`):
 
    ```json
    {
