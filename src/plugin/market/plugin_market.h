@@ -45,6 +45,9 @@ struct MarketVersion {
     QString abi;             ///< native 插件 ABI(如 qt6.10.1-mingw-x64);脚本插件为空
 };
 
+/// @brief 市场条目来源:官方 feed / GitHub topic 发现的社区仓库(未审核)
+enum class MarketOrigin { Official, Unofficial };
+
 /// @brief 市场 feed 中的一个插件
 struct MarketPlugin {
     QString name;
@@ -57,6 +60,8 @@ struct MarketPlugin {
     QString readme_url;      ///< README markdown 地址(可空)
     QString source;          ///< feed 来源 URL(解析时填充,保留原始地址)
     QString mirror_prefix;   ///< feed 探活选中的镜像前缀,用于 README/插件包链接
+    MarketOrigin origin = MarketOrigin::Official; ///< 来源(见 market_discovery.h)
+    QString repo_url;        ///< 社区条目的来源仓库主页(https://github.com/<owner>/<repo>)
     QList<MarketVersion> versions;
 
     const MarketVersion* latest() const {
@@ -80,6 +85,7 @@ struct InstalledPlugin {
     bool    enabled = true;
     QString dir;             ///< 插件目录绝对路径
     QString source;          ///< 安装来源:feed URL | offline | file
+    QString origin_repo;     ///< 社区安装的来源仓库 owner/repo(meta.json origin_repo;空=官方/离线)
     QString installed_at;    ///< 安装时间(ISO)
     QString updated_at;      ///< 所装版本的更新时间(ISO,可空)
 };
@@ -96,8 +102,6 @@ public:
     /// @brief 默认远端 feed 地址(BPLC_Plugin_Market/market.json)
     static QString default_feed_url();
 
-    /// @brief 拉取远端 feed(异步,经 feed_ready/feed_error 回传)
-    void fetch_feed(const QString& url);
     /// @brief 解析 feed JSON(静态,便于测试)
     /// @param source_url feed 来源 URL,写入各 MarketPlugin::source
     static QList<MarketPlugin> parse_feed(const QByteArray& json, QString* err,
@@ -130,7 +134,22 @@ public:
     bool set_enabled(const QString& name, bool enabled);
     /// @brief 卸载(删除插件目录)
     bool uninstall(const QString& name);
-    /// @brief 该插件在 feed 中是否有更新(返回新版本,无则 nullptr)
+    /// @brief 社区条目的来源仓库 owner/repo(取自 repo_url;官方条目为空)
+    static QString origin_repo_of(const MarketPlugin& p);
+    /// @brief 已装插件在 feed 中对应的条目:同名且同来源(身份即来源)
+    /// @details 官方条目只对应官方/离线安装(origin_repo 为空);社区条目只对应
+    ///          从同一仓库安装的插件(owner/repo 不区分大小写)。来源不同的同名条目
+    ///          不算同一插件,既不提示更新也不借用其 README。无则 nullptr。
+    static const MarketPlugin* feed_entry_for(const InstalledPlugin& inst,
+                                              const QList<MarketPlugin>& feed);
+    /// @brief 已装插件与市场条目是否同一来源(官方 ↔ 官方/离线;社区 ↔ 同一 owner/repo,不区分大小写)
+    static bool same_source(const InstalledPlugin& inst, const MarketPlugin& p);
+    /// @brief 安装 p 会替换的已装插件:同名但来源不同(安装目录按插件名,装上即顶替)
+    /// @details 同名同来源 = 正常更新,返回 nullptr;未装同名插件也返回 nullptr。
+    ///          界面据此弹「将替换已安装的 X(来源 …)」确认后再装。
+    static const InstalledPlugin* replace_target(const MarketPlugin& p,
+                                                 const QList<InstalledPlugin>& installed);
+    /// @brief 该插件在 feed 中是否有更新(只看 feed_entry_for 的同来源条目;无则 nullptr)
     static const MarketVersion* update_for(const InstalledPlugin& inst,
                                            const QList<MarketPlugin>& feed);
 
@@ -183,8 +202,6 @@ public:
     static bool plugin_dir_enabled(const QString& plugin_dir);
 
 signals:
-    void feed_ready(const QList<MarketPlugin>& plugins);
-    void feed_error(const QString& error);
     void text_ready(const QString& url, const QString& text);
     void text_error(const QString& url, const QString& error);
     void install_progress(const QString& text);
@@ -196,6 +213,7 @@ private:
         QString name;        ///< 期望的插件名(离线安装解包后才知道)
         QString sha256;      ///< 期望的 sha256(离线安装为空)
         QString source;      ///< 来源(feed URL / file)
+        QString origin_repo; ///< 社区安装的来源仓库 owner/repo(官方/离线为空)
         QString updated_at;  ///< 版本更新时间(可空)
     };
     /// @brief 完成一次安装:先校验 sha256(市场安装),再解包、读清单、比对名称、部署

@@ -1,0 +1,8 @@
+<RCC>
+    <!-- 官方 feed 内置副本:远端与磁盘缓存都不可用时的最后回落(见 market_discovery.h)。
+         快照来源 aron566/BPLC_Plugin_Market@047a39d8 market.json,随官方 feed 更新时同步
+         (2026-12-23 已核对:与官方 main 头 047a39d8 的 market.json 逐字节一致)。 -->
+    <qresource prefix="/market">
+        <file alias="market.json">embedded/market.json</file>
+    </qresource>
+</RCC>

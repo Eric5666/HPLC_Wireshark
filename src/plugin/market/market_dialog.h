@@ -11,6 +11,7 @@
 #include <QMap>
 #include <functional>
 
+#include "market_discovery.h"
 #include "plugin_market.h"
 
 class QCheckBox;
@@ -39,8 +40,8 @@ public:
     void set_reload_cb(std::function<void()> cb);
 
 private slots:
-    void on_feed_ready(const QList<MarketPlugin>& plugins);
-    void on_feed_error(const QString& error);
+    /// @brief MarketLoader 加载完成:官方 + 社区条目,记录数据来源层级供状态栏展示
+    void on_market_loaded(const MarketLoadResult& result);
     void on_text_ready(const QString& url, const QString& text);
     void on_text_error(const QString& url, const QString& error);
     /// @brief README 里的链接点击:只放行 http/https,且先弹确认(L7)
@@ -64,11 +65,19 @@ private:
     struct RowEntry {
         bool        is_installed_group;  ///< true=已安装分组,false=市场分组
         QString     name;                ///< 插件 name
+        QString     key;                 ///< 行唯一键:已安装 "installed#<name>";市场 entry_key(社区同名按 owner/repo 并列)
         int         feed_index = -1;     ///< feed 下标(市场分组)
         int         installed_index = -1;///< installed 下标(已安装分组)
     };
 
     void setup_ui();
+    /// @brief 加载市场数据(force_remote=true:「刷新」,社区结果忽略缓存 TTL)
+    void start_load(bool force_remote);
+    /// @brief 社区(未审核)插件安装前确认;native 插件提示更高风险。返回 true=继续
+    bool confirm_unofficial_install(const MarketPlugin& p,
+                                    const MarketVersion& v);
+    /// @brief 安装会替换另一来源的同名已装插件时确认。返回 true=继续
+    bool confirm_replace(const MarketPlugin& p, const InstalledPlugin& old);
     void refresh_installed();
     QString category_name(const QString& cat) const;
     QString source_label(const QString& source) const;
@@ -83,6 +92,9 @@ private:
     QWidget* make_setting_widget(const PluginSetting& s, const QVariant& cur);
 
     PluginMarket* m_market = nullptr;
+    MarketLoader* m_loader = nullptr;
+    /// @brief 状态栏附注:数据来自缓存/内置副本、社区发现限流等
+    QString m_status_note;
     QList<MarketPlugin>    m_feed;
     QList<InstalledPlugin> m_installed;
     QList<RowEntry>        m_rows;
@@ -90,6 +102,8 @@ private:
     /// @details 状态变化时只改这个 label 的文字,不重建整个列表。
     QMap<QString, QLabel*> m_badge_labels;
     QString                m_current_name;
+    /// @brief 当前选中的市场条目下标(m_feed);已安装行 / 未选中为 -1
+    int                    m_current_feed_index = -1;
 
     QLineEdit*   m_search = nullptr;
     QComboBox*   m_filter = nullptr;
@@ -99,6 +113,8 @@ private:
     QLabel*      m_d_icon = nullptr;
     QLabel*      m_d_name = nullptr;
     QLabel*      m_d_meta = nullptr;
+    /// @brief 社区条目:「未审核」提示 + 来源仓库链接(点击经确认后打开)
+    QLabel*      m_d_repo = nullptr;
     QLabel*      m_d_versions = nullptr;
     /// @brief 设置版本提示文本,为空时隐藏标签(不在布局留空白行)
     void set_versions_text(const QString& t);
