@@ -65,6 +65,7 @@ private:
     struct RowEntry {
         bool        is_installed_group;  ///< true=已安装分组,false=市场分组
         QString     name;                ///< 插件 name
+        QString     key;                 ///< 行唯一键:已安装 "installed#<name>";市场 entry_key(社区同名按 owner/repo 并列)
         int         feed_index = -1;     ///< feed 下标(市场分组)
         int         installed_index = -1;///< installed 下标(已安装分组)
     };
@@ -75,6 +76,8 @@ private:
     /// @brief 社区(未审核)插件安装前确认;native 插件提示更高风险。返回 true=继续
     bool confirm_unofficial_install(const MarketPlugin& p,
                                     const MarketVersion& v);
+    /// @brief 安装会替换另一来源的同名已装插件时确认。返回 true=继续
+    bool confirm_replace(const MarketPlugin& p, const InstalledPlugin& old);
     void refresh_installed();
     QString category_name(const QString& cat) const;
     QString source_label(const QString& source) const;
@@ -99,6 +102,8 @@ private:
     /// @details 状态变化时只改这个 label 的文字,不重建整个列表。
     QMap<QString, QLabel*> m_badge_labels;
     QString                m_current_name;
+    /// @brief 当前选中的市场条目下标(m_feed);已安装行 / 未选中为 -1
+    int                    m_current_feed_index = -1;
 
     QLineEdit*   m_search = nullptr;
     QComboBox*   m_filter = nullptr;

@@ -114,7 +114,6 @@ struct I18nRegMarket {
         trl::register_en("变量", "Variable");
         trl::register_en("值", "Value");
         trl::register_en("说明", "Description");
-        trl::register_en("未审核", "Unreviewed");
         trl::register_en("未审核：%1", "Unreviewed: %1");
         trl::register_en("社区插件（未审核），来源仓库：%1",
                          "Community Plugin (Unreviewed), Source Repository: %1");
@@ -132,6 +131,11 @@ struct I18nRegMarket {
         trl::register_en("社区插件：缓存", "Community Plugins: Cache");
         trl::register_en("社区插件：GitHub 限流，显示缓存", "Community Plugins: GitHub Rate Limited, Showing Cache");
         trl::register_en("社区插件：加载失败", "Community Plugins: Load Failed");
+        trl::register_en("社区插件：聚合目录", "Community Plugins: Aggregated Catalog");
+        trl::register_en("社区插件：GitHub 实时搜索", "Community Plugins: Live GitHub Search");
+        trl::register_en("替换已安装插件", "Replace Installed Plugin");
+        trl::register_en("将替换已安装的 %1（来源 %2）。\n是否继续？",
+                         "This Will Replace the Installed %1 (Source %2).\nContinue?");
     }
 };
 static I18nRegMarket g_i18n_reg;
@@ -455,9 +459,14 @@ void PluginMarketDialog::on_market_loaded(const MarketLoadResult& r) {
         break;
     default: break;
     }
+    // 社区条目来源:聚合目录 / 实时搜索 / 缓存(限流时注明)/ 加载失败
     if (r.topic_rate_limited)
         notes << trl::L("社区插件：GitHub 限流，显示缓存");
-    else if (r.topic_tier == MarketTier::Cache && !r.topic_error.isEmpty())
+    else if (r.topic_source == MarketTopicSource::Catalog)
+        notes << trl::L("社区插件：聚合目录");
+    else if (r.topic_source == MarketTopicSource::Live)
+        notes << trl::L("社区插件：GitHub 实时搜索");
+    else if (r.topic_tier == MarketTier::Cache)
         notes << trl::L("社区插件：缓存");
     else if (r.topic_tier == MarketTier::None && !r.topic_error.isEmpty())
         notes << trl::L("社区插件：加载失败");
@@ -580,6 +589,7 @@ void PluginMarketDialog::rebuild_list() {
         e.is_installed_group = true;
         e.installed_index = i;
         e.name = m_installed[i].manifest.name;
+        e.key = QStringLiteral("installed#") + e.name;
         if (row_matches(e)) inst_rows.append(e);
     }
     if (!inst_rows.isEmpty()) {
@@ -622,6 +632,7 @@ void PluginMarketDialog::rebuild_list() {
                 connect(upd_btn, &QPushButton::clicked, this,
                         [this, name]() {
                             m_current_name = name;
+                            m_current_feed_index = -1;   // 更新:按已装插件找同来源条目
                             on_install_clicked();
                         });
             }
@@ -635,19 +646,25 @@ void PluginMarketDialog::rebuild_list() {
         }
     }
 
-    // 市场分组(排除已安装)
-    QSet<QString> installed_names;
-    for (const InstalledPlugin& ip : m_installed)
-        installed_names.insert(ip.manifest.name);
+    // 市场分组:排除已装的同名同来源条目(已在已安装分组);另一来源的同名条目照常列出,
+    // 安装时确认替换(安装目录按插件名)
     QList<RowEntry> mkt_rows;
     for (int i = 0; i < m_feed.size(); ++i) {
-        if (installed_names.contains(m_feed[i].name)) continue;
+        bool installed_same = false;
+        for (const InstalledPlugin& ip : m_installed)
+            if (ip.manifest.name == m_feed[i].name &&
+                PluginMarket::same_source(ip, m_feed[i])) {
+                installed_same = true;
+                break;
+            }
+        if (installed_same) continue;
         // 平台过滤:当前运行平台无可用版本的插件不在市场中展示
         if (!m_feed[i].latest_compatible()) continue;
         RowEntry e;
         e.is_installed_group = false;
         e.feed_index = i;
         e.name = m_feed[i].name;
+        e.key = market_discovery::entry_key(m_feed[i]);
         if (row_matches(e)) mkt_rows.append(e);
     }
     if (!mkt_rows.isEmpty()) {
@@ -662,8 +679,10 @@ void PluginMarketDialog::rebuild_list() {
                     (lat ? lat->version : QStringLiteral("-")) + "  " +
                     trl::L("分类") + ": " + category_name(p.category),
                 p.localized_desc(en),
-                // 社区(GitHub topic 发现)条目:橙色「未审核」徽标
-                p.origin == MarketOrigin::Unofficial ? trl::L("未审核") : QString(),
+                // 社区条目:橙色「未审核：owner/repo」徽标(同名社区插件靠它区分)
+                p.origin == MarketOrigin::Unofficial
+                    ? trl::L("未审核：%1").arg(PluginMarket::origin_repo_of(p))
+                    : QString(),
                 false, nullptr, nullptr, QStringLiteral("#c26a00"));
             auto* it = new QListWidgetItem(m_list);
             QSize _sh = card->sizeHint();
@@ -937,6 +956,7 @@ void PluginMarketDialog::update_detail() {
         cur->data(Qt::UserRole).isValid();
     if (!has_sel) {
         m_current_name.clear();
+        m_current_feed_index = -1;
         m_d_icon->clear();
         m_d_name->setText(trl::L("未选择插件"));
         m_d_meta->clear();
@@ -952,6 +972,7 @@ void PluginMarketDialog::update_detail() {
     }
     const RowEntry& e = m_rows[cur->data(Qt::UserRole).toInt()];
     m_current_name = e.name;
+    m_current_feed_index = e.is_installed_group ? -1 : e.feed_index;
     m_d_icon->setPixmap(letter_icon(e.name, 56));
 
     const InstalledPlugin* ip = nullptr;
@@ -1038,29 +1059,44 @@ void PluginMarketDialog::update_detail() {
 
 void PluginMarketDialog::on_install_clicked() {
     if (m_current_name.isEmpty()) return;
-    // 已安装且有更新 → 装同来源条目的最新兼容版;未安装 → 装最新兼容版
+    // 市场行 → 装该条目(按 entry_key 选中,同名社区插件各自一行);
+    // 已安装行「更新」→ 只装同来源条目(身份即来源),无同来源条目则不动
     const MarketPlugin* src = nullptr;
-    for (const InstalledPlugin& ip : m_installed)
-        if (ip.manifest.name == m_current_name) {
-            src = PluginMarket::feed_entry_for(ip, m_feed);
-            if (!src) return;  // 已装但无同来源条目:不拿别的来源顶替
-            break;
-        }
-    for (const MarketPlugin& p : m_feed) {
-        if (src ? &p != src : p.name != m_current_name) continue;
-        const MarketVersion* lat = p.latest_compatible();
-        if (!lat) return;
-        int idx = -1;
-        for (int i = 0; i < p.versions.size(); ++i) {
-            if (p.versions[i].version == lat->version) { idx = i; break; }
-        }
-        if (idx < 0) return;
-        if (p.origin == MarketOrigin::Unofficial &&
-            !confirm_unofficial_install(p, p.versions[idx]))
-            return;
-        m_market->install_market_plugin(p, idx);
-        return;
+    if (m_current_feed_index >= 0 && m_current_feed_index < m_feed.size()) {
+        src = &m_feed[m_current_feed_index];
+    } else {
+        for (const InstalledPlugin& ip : m_installed)
+            if (ip.manifest.name == m_current_name) {
+                src = PluginMarket::feed_entry_for(ip, m_feed);
+                break;
+            }
     }
+    if (!src) return;
+    const MarketPlugin& p = *src;
+    const MarketVersion* lat = p.latest_compatible();
+    if (!lat) return;
+    int idx = -1;
+    for (int i = 0; i < p.versions.size(); ++i) {
+        if (p.versions[i].version == lat->version) { idx = i; break; }
+    }
+    if (idx < 0) return;
+    if (p.origin == MarketOrigin::Unofficial &&
+        !confirm_unofficial_install(p, p.versions[idx]))
+        return;
+    // 同名不同来源:装上会顶替已装插件(安装目录按插件名),先确认
+    if (const InstalledPlugin* old = PluginMarket::replace_target(p, m_installed))
+        if (!confirm_replace(p, *old)) return;
+    m_market->install_market_plugin(p, idx);
+}
+
+bool PluginMarketDialog::confirm_replace(const MarketPlugin& p,
+                                         const InstalledPlugin& old) {
+    const QString text = trl::L("将替换已安装的 %1（来源 %2）。\n是否继续？")
+                             .arg(p.name, source_label(old.source));
+    QMessageBox box(QMessageBox::Warning, trl::L("替换已安装插件"), text,
+                    QMessageBox::Yes | QMessageBox::No, this);
+    box.setDefaultButton(QMessageBox::No);
+    return box.exec() == QMessageBox::Yes;
 }
 
 bool PluginMarketDialog::confirm_unofficial_install(const MarketPlugin& p,

@@ -792,15 +792,26 @@ QString PluginMarket::origin_repo_of(const MarketPlugin& p) {
     return p.repo_url.mid(kGh.size());
 }
 
+bool PluginMarket::same_source(const InstalledPlugin& inst, const MarketPlugin& p) {
+    const QString repo = origin_repo_of(p);
+    // 官方条目 ↔ 官方/离线安装;社区条目 ↔ 同一仓库安装。来源不同即不同插件。
+    return repo.isEmpty() ? inst.origin_repo.isEmpty()
+                          : repo.compare(inst.origin_repo, Qt::CaseInsensitive) == 0;
+}
+
 const MarketPlugin* PluginMarket::feed_entry_for(const InstalledPlugin& inst,
                                                  const QList<MarketPlugin>& feed) {
     for (const MarketPlugin& p : feed) {
-        if (p.name != inst.manifest.name) continue;
-        const QString repo = origin_repo_of(p);
-        // 官方条目 ↔ 官方/离线安装;社区条目 ↔ 同一仓库安装。来源不同即不同插件。
-        if (repo.isEmpty() ? inst.origin_repo.isEmpty()
-                           : repo.compare(inst.origin_repo, Qt::CaseInsensitive) == 0)
-            return &p;
+        if (p.name == inst.manifest.name && same_source(inst, p)) return &p;
+    }
+    return nullptr;
+}
+
+const InstalledPlugin* PluginMarket::replace_target(const MarketPlugin& p,
+                                                    const QList<InstalledPlugin>& installed) {
+    for (const InstalledPlugin& ip : installed) {
+        if (ip.manifest.name != p.name) continue;
+        return same_source(ip, p) ? nullptr : &ip;
     }
     return nullptr;
 }

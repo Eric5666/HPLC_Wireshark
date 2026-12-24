@@ -142,6 +142,13 @@ public:
     ///          不算同一插件,既不提示更新也不借用其 README。无则 nullptr。
     static const MarketPlugin* feed_entry_for(const InstalledPlugin& inst,
                                               const QList<MarketPlugin>& feed);
+    /// @brief 已装插件与市场条目是否同一来源(官方 ↔ 官方/离线;社区 ↔ 同一 owner/repo,不区分大小写)
+    static bool same_source(const InstalledPlugin& inst, const MarketPlugin& p);
+    /// @brief 安装 p 会替换的已装插件:同名但来源不同(安装目录按插件名,装上即顶替)
+    /// @details 同名同来源 = 正常更新,返回 nullptr;未装同名插件也返回 nullptr。
+    ///          界面据此弹「将替换已安装的 X(来源 …)」确认后再装。
+    static const InstalledPlugin* replace_target(const MarketPlugin& p,
+                                                 const QList<InstalledPlugin>& installed);
     /// @brief 该插件在 feed 中是否有更新(只看 feed_entry_for 的同来源条目;无则 nullptr)
     static const MarketVersion* update_for(const InstalledPlugin& inst,
                                            const QList<MarketPlugin>& feed);

@@ -1,5 +1,5 @@
 /// @file market_discovery.cpp
-/// @brief 插件市场数据源实现:官方 feed + GitHub topic 社区发现,三级回落(见 market_discovery.h)
+/// @brief 插件市场数据源实现:官方 feed + 社区插件(聚合目录 → 实时 topic 搜索 → 缓存),见 market_discovery.h
 #include "market_discovery.h"
 
 #include <algorithm>
@@ -37,6 +37,7 @@ struct I18nRegMarketDiscovery {
         trl::register_en("GitHub 搜索结果解析错误：%1", "GitHub Search Result Parse Error: %1");
         trl::register_en("GitHub 接口限流", "GitHub API Rate Limited");
         trl::register_en("无效的 topic：%1", "Invalid Topic: %1");
+        trl::register_en("聚合目录无效：%1", "Invalid Community Catalog: %1");
     }
 };
 const I18nRegMarketDiscovery g_i18n_reg_market_discovery;
@@ -45,6 +46,8 @@ constexpr int kCacheFormat = 1;
 const char kOfficialCacheFile[] = "official.json";
 const char kTopicCacheFile[] = "topic.json";
 const char kEmbeddedFeed[] = ":/market/market.json";
+const char kOfficialCatalog[] =
+    "https://raw.githubusercontent.com/aron566/BPLC_Plugin_Market/dist/community.json";
 
 /// GitHub 登录名:字母数字与连字符,≤ 39
 bool valid_owner(const QString& s) {
@@ -189,7 +192,6 @@ bool market_discovery::is_rate_limited(int http_status,
 QList<MarketPlugin> market_discovery::parse_unofficial(const QByteArray& json,
                                                        const MarketTopicRepo& repo,
                                                        const QString& raw_url,
-                                                       const QString& mirror_prefix,
                                                        QStringList* dropped) {
     QList<MarketPlugin> out;
     if (!looks_like_feed(json)) {
@@ -198,7 +200,7 @@ QList<MarketPlugin> market_discovery::parse_unofficial(const QByteArray& json,
     }
     QString err;
     const QList<MarketPlugin> parsed =
-        PluginMarket::parse_feed(json, &err, raw_url, mirror_prefix);
+        PluginMarket::parse_feed(json, &err, raw_url, QString());   // 社区来源不走镜像
     if (!err.isEmpty()) {
         if (dropped) *dropped << QStringLiteral("*@%1: %2").arg(repo.full_name, err);
         return out;
@@ -231,28 +233,128 @@ QList<MarketPlugin> market_discovery::parse_unofficial(const QByteArray& json,
     return out;
 }
 
+QString market_discovery::entry_key(const MarketPlugin& p) {
+    const QString repo = PluginMarket::origin_repo_of(p);
+    return (repo.isEmpty() ? QStringLiteral("official") : repo.toLower()) +
+           QLatin1Char('#') + p.name;
+}
+
 QList<MarketPlugin> market_discovery::merge(const QList<MarketPlugin>& official,
                                             const QList<MarketPlugin>& unofficial,
                                             QStringList* dropped) {
     QList<MarketPlugin> out = official;
-    QSet<QString> names;
-    for (const MarketPlugin& p : official) names.insert(p.name);
-    QSet<QString> official_names = names;
+    QSet<QString> official_names;
+    QSet<QString> keys;
+    for (const MarketPlugin& p : official) {
+        official_names.insert(p.name);
+        keys.insert(entry_key(p));
+    }
     for (const MarketPlugin& p : unofficial) {
-        if (names.contains(p.name)) {
-            const QString why = official_names.contains(p.name)
-                                    ? QStringLiteral("shadowed by official feed")
-                                    : QStringLiteral("duplicate of an earlier community repo");
+        // 官方同名:隐藏社区条目(官方优先);社区之间同名按来源仓库并列(键不同)
+        QString why;
+        if (official_names.contains(p.name))
+            why = QStringLiteral("shadowed by official feed");
+        else if (keys.contains(entry_key(p)))
+            why = QStringLiteral("duplicate name in the same repo");
+        if (!why.isEmpty()) {
             const QString line = QStringLiteral("%1@%2: %3")
-                                     .arg(p.name, p.repo_url.mid(19), why);
+                                     .arg(p.name, PluginMarket::origin_repo_of(p), why);
             qInfo("[market] topic: drop %s", qPrintable(line));
             if (dropped) *dropped << line;
             continue;
         }
-        names.insert(p.name);
+        keys.insert(entry_key(p));
         out.append(p);
     }
     return out;
+}
+
+QString market_discovery::default_catalog_url() {
+    return QString::fromLatin1(kOfficialCatalog);
+}
+
+QStringList market_discovery::catalog_urls() {
+    const QString env = qEnvironmentVariable("BPLC_MARKET_CATALOG").trimmed();
+    if (env.compare(QStringLiteral("off"), Qt::CaseInsensitive) == 0) return {};
+    QStringList out;
+    if (!env.isEmpty()) out << env;
+    if (!out.contains(default_catalog_url())) out << default_catalog_url();
+    return out;
+}
+
+bool market_discovery::is_official_catalog_url(const QString& url) {
+    return url == default_catalog_url();
+}
+
+bool market_discovery::parse_catalog(const QByteArray& json, const QString& topic,
+                                     qint64 now_secs, QList<MarketTopicRepo>* repos,
+                                     QList<QByteArray>* feeds, QString* err) {
+    auto fail = [err](const QString& why) {
+        if (err) *err = trl::L("聚合目录无效：%1").arg(why);
+        return false;
+    };
+    QJsonParseError pe;
+    const QJsonDocument doc = QJsonDocument::fromJson(json, &pe);
+    if (pe.error != QJsonParseError::NoError || !doc.isObject())
+        return fail(QStringLiteral("not a JSON object"));
+    const QJsonObject root = doc.object();
+    if (root.value(QStringLiteral("version")).toInt(-1) != kCatalogFormat)
+        return fail(QStringLiteral("unsupported version"));
+    if (root.value(QStringLiteral("topic")).toString() != topic)
+        return fail(QStringLiteral("topic mismatch"));
+    const QDateTime gen = QDateTime::fromString(
+        root.value(QStringLiteral("generated")).toString(), Qt::ISODate);
+    if (!gen.isValid()) return fail(QStringLiteral("missing generated time"));
+    const qint64 age = now_secs - gen.toSecsSinceEpoch();
+    if (age > kCatalogMaxAgeSecs) return fail(QStringLiteral("stale (older than 48 h)"));
+    if (age < -kCatalogMaxSkewSecs) return fail(QStringLiteral("generated in the future"));
+    const QJsonArray items = root.value(QStringLiteral("plugins")).toArray();
+    if (items.isEmpty()) return fail(QStringLiteral("empty"));
+
+    struct Item { MarketTopicRepo repo; QByteArray feed; };
+    QList<Item> ok;
+    QSet<QString> seen;
+    for (const QJsonValue& iv : items) {
+        const QJsonObject o = iv.toObject();
+        const QStringList seg = o.value(QStringLiteral("repo")).toString().split(QLatin1Char('/'));
+        if (seg.size() != 2) continue;
+        MarketTopicRepo r;
+        r.owner = seg[0];
+        r.name = seg[1];
+        r.default_branch = o.value(QStringLiteral("default_branch")).toString();
+        // 与实时发现同一规则:owner/name/branch 白名单,owner 字段须与 repo 一致
+        if (!valid_owner(r.owner) || !valid_repo_name(r.name) ||
+            !valid_branch(r.default_branch) ||
+            o.value(QStringLiteral("owner")).toString().compare(r.owner, Qt::CaseInsensitive) != 0) {
+            qWarning("[market] catalog: skip entry with unsafe repo/owner/branch");
+            continue;
+        }
+        r.full_name = r.owner + QLatin1Char('/') + r.name;
+        if (is_official_repo(r.full_name) || seen.contains(r.full_name.toLower())) continue;
+        // 来源地址必须由 repo 推出,不采信目录里任意写的地址
+        if (o.value(QStringLiteral("source")).toString() != raw_market_url(r)) {
+            qWarning("[market] catalog: skip %s, source not derived from repo",
+                     qPrintable(r.full_name));
+            continue;
+        }
+        if (!o.value(QStringLiteral("entries")).isArray()) continue;
+        seen.insert(r.full_name.toLower());
+        r.html_url = QStringLiteral("https://github.com/") + r.full_name;
+        r.stars = qMax(0, o.value(QStringLiteral("stars")).toInt());
+        r.pushed = o.value(QStringLiteral("pushed")).toString();
+        const QJsonObject feed{{QStringLiteral("version"), 1},
+                               {QStringLiteral("plugins"), o.value(QStringLiteral("entries"))}};
+        ok.append(Item{r, QJsonDocument(feed).toJson(QJsonDocument::Compact)});
+    }
+    if (ok.isEmpty()) return fail(QStringLiteral("no valid repository"));
+    std::stable_sort(ok.begin(), ok.end(),
+                     [](const Item& a, const Item& b) { return a.repo.stars > b.repo.stars; });
+    if (ok.size() > kTopicMaxRepos) ok = ok.mid(0, kTopicMaxRepos);
+    for (const Item& it : ok) {
+        if (repos) repos->append(it.repo);
+        if (feeds) feeds->append(it.feed);
+    }
+    return true;
 }
 
 QString market_discovery::cache_dir() {
@@ -297,6 +399,7 @@ QByteArray market_discovery::embedded_feed() {
 /// 一轮加载的状态(按值共享给异步回调;generation 不符即作废)
 struct MarketLoader::Run {
     quint64 gen = 0;
+    QStringList catalogs;   ///< 依次尝试的聚合目录地址
     QString feed_url;
     bool    force = false;
     QString cache_dir;
@@ -350,7 +453,11 @@ MarketFetchFn MarketLoader::default_fetcher() {
         }
         req.setTransferTimeout(20000);
         QNetworkReply* rep = self->m_nam->get(req);
-        netcap::cap_reply_size(rep, market_discovery::kMaxRepoFeedBytes);
+        // 聚合目录(最多 50 个仓库的 feed 合在一起)上限放宽到 8 MiB;其余 1 MiB
+        const bool catalog = url.endsWith(QStringLiteral("/community.json")) ||
+                             market_discovery::catalog_urls().contains(url);
+        netcap::cap_reply_size(rep, catalog ? market_discovery::kMaxCatalogBytes
+                                            : market_discovery::kMaxRepoFeedBytes);
         QObject::connect(rep, &QNetworkReply::finished, self, [rep, done]() {
             rep->deleteLater();
             MarketFetchResult r;
@@ -501,6 +608,63 @@ void MarketLoader::load_topic(const std::shared_ptr<Run>& run) {
         finish(run);
         return;
     }
+    // 1. 聚合目录(官方仓库 dist/community.json);BPLC_MARKET_CATALOG=off 跳过
+    run->catalogs = market_discovery::catalog_urls();
+    if (run->catalogs.isEmpty()) run->result.catalog_error = QStringLiteral("off");
+    try_catalog(run, 0);
+}
+
+void MarketLoader::try_catalog(const std::shared_ptr<Run>& run, int index) {
+    if (index >= run->catalogs.size()) {
+        load_topic_live(run);   // 2. 聚合目录都不可用 → 实时 GitHub 搜索
+        return;
+    }
+    const QString url = run->catalogs[index];
+    // 镜像只用于官方仓库的聚合目录(与官方 feed 同一前缀);自定义地址原样请求
+    const QString fetch_url = market_discovery::is_official_catalog_url(url)
+                                  ? PluginMarket::resolve_market_url(url, run->mirror_prefix)
+                                  : url;
+    QPointer<MarketLoader> self(this);
+    fetcher(fetch_url, [self, run, index, url](const MarketFetchResult& r) {
+        if (!self || run->gen != self->m_generation) return;
+        QString err = r.error;
+        QList<MarketTopicRepo> repos;
+        QList<QByteArray> feeds;
+        if (r.ok &&
+            market_discovery::parse_catalog(r.body, run->topic,
+                                            QDateTime::currentSecsSinceEpoch(), &repos,
+                                            &feeds, &err)) {
+            QJsonArray entries;
+            for (int i = 0; i < repos.size(); ++i) {
+                const MarketTopicRepo& repo = repos[i];
+                run->unofficial += market_discovery::parse_unofficial(
+                    feeds[i], repo, market_discovery::raw_market_url(repo), &run->dropped);
+                entries.append(QJsonObject{
+                    {QStringLiteral("owner"), repo.owner},
+                    {QStringLiteral("name"), repo.name},
+                    {QStringLiteral("default_branch"), repo.default_branch},
+                    {QStringLiteral("stars"), repo.stars},
+                    {QStringLiteral("feed"), QJsonDocument::fromJson(feeds[i]).object()}});
+            }
+            run->result.catalog_url = url;
+            run->result.catalog_error.clear();
+            run->result.topic_repo_count = repos.size();
+            run->result.topic_tier = MarketTier::Remote;
+            run->result.topic_source = MarketTopicSource::Catalog;
+            self->m_last_topic = run->unofficial;
+            self->write_topic_cache(run, entries, QStringLiteral("catalog"));
+            self->finish(run);
+            return;
+        }
+        if (err.isEmpty()) err = QStringLiteral("fetch failed");
+        run->result.catalog_error = err;
+        qWarning("[market] catalog %s unusable (%s), trying next source",
+                 qPrintable(url), qPrintable(err));
+        self->try_catalog(run, index + 1);
+    });
+}
+
+void MarketLoader::load_topic_live(const std::shared_ptr<Run>& run) {
     // 未强制刷新且缓存在 TTL 内:直接用缓存,不打 GitHub API(匿名 10 次/分钟)
     if (!run->force) {
         const QJsonObject c = read_cache_object(run->cache_dir, kTopicCacheFile);
@@ -555,12 +719,12 @@ void MarketLoader::topic_from_cache_or_keep(const std::shared_ptr<Run>& run,
             const QByteArray feed =
                 QJsonDocument(e.value(QStringLiteral("feed")).toObject()).toJson();
             run->unofficial += market_discovery::parse_unofficial(
-                feed, repo, market_discovery::raw_market_url(repo),
-                run->mirror_prefix, &run->dropped);
+                feed, repo, market_discovery::raw_market_url(repo), &run->dropped);
             ++repos;
         }
         run->result.topic_repo_count = repos;
         run->result.topic_tier = MarketTier::Cache;
+        run->result.topic_source = MarketTopicSource::Cache;
         finish(run);
         return;
     }
@@ -568,6 +732,7 @@ void MarketLoader::topic_from_cache_or_keep(const std::shared_ptr<Run>& run,
         // 无磁盘缓存(如缓存目录不可写):保留本会话上次结果,不清空列表
         run->unofficial = m_last_topic;
         run->result.topic_tier = MarketTier::Cache;
+        run->result.topic_source = MarketTopicSource::Session;
     } else {
         run->result.topic_tier = MarketTier::None;
     }
@@ -592,21 +757,21 @@ void MarketLoader::pump_repos(const std::shared_ptr<Run>& run) {
         m_max_in_flight = qMax(m_max_in_flight, run->in_flight);
         const MarketTopicRepo repo = run->repos[idx];
         const QString raw = market_discovery::raw_market_url(repo);
-        // raw 地址按官方 feed 选中的镜像前缀改写(api.github.com 不走镜像)
-        const QString url = PluginMarket::resolve_market_url(raw, run->mirror_prefix);
+        // 社区来源不走镜像:只请求官方 raw 地址(镜像可同改 feed 与 sha256)
         QPointer<MarketLoader> self(this);
-        fetcher(url, [self, run, idx, repo, raw](const MarketFetchResult& r) {
+        fetcher(raw, [self, run, idx, repo, raw](const MarketFetchResult& r) {
             if (!self || run->gen != self->m_generation) return;
             --run->in_flight;
             ++run->done;
             if (r.ok) {
                 run->per_repo[idx] = market_discovery::parse_unofficial(
-                    r.body, repo, raw, run->mirror_prefix, &run->dropped);
+                    r.body, repo, raw, &run->dropped);
                 if (looks_like_feed(r.body)) {
                     run->cache_entries[idx] = QJsonObject{
                         {QStringLiteral("owner"), repo.owner},
                         {QStringLiteral("name"), repo.name},
                         {QStringLiteral("default_branch"), repo.default_branch},
+                        {QStringLiteral("stars"), repo.stars},
                         {QStringLiteral("feed"), QJsonDocument::fromJson(r.body).object()}};
                 }
             } else {
@@ -633,11 +798,19 @@ void MarketLoader::finish_topic_remote(const std::shared_ptr<Run>& run) {
     }
     run->result.topic_repo_count = repos;
     run->result.topic_tier = MarketTier::Remote;
+    run->result.topic_source = MarketTopicSource::Live;
     m_last_topic = run->unofficial;
+    write_topic_cache(run, entries, QStringLiteral("search"));
+    finish(run);
+}
+
+void MarketLoader::write_topic_cache(const std::shared_ptr<Run>& run,
+                                     const QJsonArray& entries, const QString& via) {
     const QJsonObject wrap{
         {QStringLiteral("format"), kCacheFormat},
         {QStringLiteral("fetched_at"), double(QDateTime::currentSecsSinceEpoch())},
         {QStringLiteral("topic"), run->topic},
+        {QStringLiteral("via"), via},
         {QStringLiteral("repos"), entries}};
     QString werr;
     if (!market_discovery::write_cache(run->cache_dir,
@@ -645,7 +818,6 @@ void MarketLoader::finish_topic_remote(const std::shared_ptr<Run>& run) {
                                        QJsonDocument(wrap).toJson(QJsonDocument::Compact),
                                        &werr))
         qWarning("[market] topic cache write failed: %s", qPrintable(werr));
-    finish(run);
 }
 
 void MarketLoader::finish(const std::shared_ptr<Run>& run) {
@@ -655,9 +827,10 @@ void MarketLoader::finish(const std::shared_ptr<Run>& run) {
     run->result.plugins =
         market_discovery::merge(run->official, run->unofficial, &run->dropped);
     run->result.dropped = run->dropped;
-    qInfo("[market] loaded: official=%d (tier %d), community=%d from %d repos (tier %d)",
+    qInfo("[market] loaded: official=%d (tier %d), community=%d from %d repos (tier %d, source %d)",
           int(run->official.size()), int(run->result.official_tier),
           int(run->result.plugins.size() - run->official.size()),
-          run->result.topic_repo_count, int(run->result.topic_tier));
+          run->result.topic_repo_count, int(run->result.topic_tier),
+          int(run->result.topic_source));
     emit loaded(run->result);
 }
