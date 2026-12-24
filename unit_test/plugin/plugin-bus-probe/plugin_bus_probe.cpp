@@ -282,6 +282,43 @@ int main(int argc, char** argv) {
         if (qstrcmp(argv[i], "--socket") == 0) return fake_host_main(argc, argv);
 
     QApplication app(argc, argv);
+
+    // --- (0) L7 滑动窗口:固定窗口边界 2x 突发不得放行 ---
+    // t=900 放行 100 条(旧固定窗口 [900,1900));t=1900 旧窗口过期
+    // 会再放行 100 条,1 秒区间 [901,1900] 内共 200 条。滑动窗口下
+    // t=1900 时 t=900 的 100 条恰满 1 秒淘汰,应放行;改在 t=1899
+    // 试探:900 的条目未满 1 秒,第 101 条必须被限流。
+    {
+        using plugin_ipc::PluginMessageRateLimiter;
+        using plugin_ipc::PluginMessageVerdict;
+        PluginMessageRateLimiter lim;
+        int allowed = 0;
+        for (int i = 0; i < 100; ++i)
+            if (lim.check_at(QStringLiteral("s"), 1, 900) ==
+                PluginMessageVerdict::kAllow)
+                ++allowed;
+        check("sliding window: 100 admitted at t=900", allowed == 100);
+        check("sliding window: 101st at t=1899 rate limited (no 2x burst)",
+              lim.check_at(QStringLiteral("s"), 1, 1899) ==
+                  PluginMessageVerdict::kRateLimited);
+        check("sliding window: admitted again at t=1900 after expiry",
+              lim.check_at(QStringLiteral("s"), 1, 1900) ==
+                  PluginMessageVerdict::kAllow);
+        check("sliding window: other sender unaffected",
+              lim.check_at(QStringLiteral("other"), 1, 1899) ==
+                  PluginMessageVerdict::kAllow);
+        bool warn = false;
+        check("sliding window: oversized verdict + warn once",
+              lim.check_at(QStringLiteral("s"),
+                           plugin_ipc::kMaxPluginMessagePayloadBytes + 1,
+                           1900, &warn) == PluginMessageVerdict::kOversized &&
+                  warn);
+        warn = true;
+        lim.check_at(QStringLiteral("s"),
+                     plugin_ipc::kMaxPluginMessagePayloadBytes + 1, 1901,
+                     &warn);
+        check("sliding window: warn throttled within 1s", !warn);
+    }
     const QString host = QCoreApplication::applicationDirPath() + QStringLiteral("/bplc-plugin-host");
     QFile::remove(host);
     check("fake host installed as bplc-plugin-host",

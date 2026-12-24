@@ -13,6 +13,7 @@
 #include <QHash>
 #include <QIODevice>
 #include <QMutex>
+#include <QQueue>
 #include <QString>
 #include <QtGlobal>
 #include "../common/plugin_versions.h"
@@ -407,16 +408,18 @@ constexpr int kPluginMessageRatePerSecond = 100;
 
 /// @brief 总线限流裁决
 enum class PluginMessageVerdict {
-    kAllow,        ///< 放行(已计入本窗口配额)
+    kAllow,        ///< 放行(已计入滑动窗口配额)
     kOversized,    ///< payload 超 kMaxPluginMessagePayloadBytes,丢弃(不占配额)
-    kRateLimited,  ///< 本窗口配额已满,丢弃
+    kRateLimited,  ///< 最近 1 秒配额已满,丢弃
 };
 
-/// @brief 插件总线每发送方固定窗口限流器(主进程侧共用)
-/// @details 窗口自过期后首条消息起算 1 秒:窗口内至多放行
-///          kPluginMessageRatePerSecond 条,快速突发恰好放行上限条数
-///          (确定性,探针可断言精确值)。超限/超大丢弃的告警节流:
-///          每发送方每窗口至多告警一次(check 的 warn 出参)。
+/// @brief 插件总线每发送方滑动窗口限流器(主进程侧共用)
+/// @details 滑动窗口日志:任意 1 秒区间内至多放行
+///          kPluginMessageRatePerSecond 条(旧固定窗口在窗口边界可
+///          放行 2 倍突发,L7 整改)。每发送方只留最近 1 秒内已放行
+///          条目的时刻队列(至多上限条),过期即淘汰。快速突发恰好
+///          放行上限条数(确定性,探针可断言精确值)。超限/超大丢弃
+///          的告警节流:每发送方每秒至多告警一次(check 的 warn 出参)。
 ///          线程:host 来源在 manager IPC 线程收包点限流(入 GUI 队列
 ///          之前),进程内来源经 send_plugin_message(任意线程契约),
 ///          故内部加锁,不依赖调用方线程。
@@ -429,36 +432,43 @@ public:
     /// @brief 检查一条总线消息是否放行
     /// @param sender 发送方插件名(限流键)
     /// @param payload_bytes payload 字节数
-    /// @param warn 出参:本次丢弃是否应告警(每窗口每发送方至多一次);
+    /// @param warn 出参:本次丢弃是否应告警(每秒每发送方至多一次);
     ///             放行时恒为 false
     PluginMessageVerdict check(const QString& sender, qsizetype payload_bytes,
                                bool* warn = nullptr) {
+        return check_at(sender, payload_bytes, m_clock.elapsed(), warn);
+    }
+
+    /// @brief 同 check,但时刻由调用方给出(探针确定性断言窗口边界)
+    /// @param now_ms 单调毫秒时刻(与 QElapsedTimer::elapsed 同口径)
+    PluginMessageVerdict check_at(const QString& sender,
+                                  qsizetype payload_bytes, qint64 now_ms,
+                                  bool* warn = nullptr) {
         if (warn) *warn = false;
         QMutexLocker lock(&m_mutex);
-        const qint64 now = m_clock.elapsed();
         Window& w = m_windows[sender];
-        if (w.start_ms < 0 || now - w.start_ms >= 1000) {
-            w.start_ms = now;
-            w.count = 0;
-            w.warned = false;
-        }
-        if (payload_bytes > kMaxPluginMessagePayloadBytes) {
-            if (warn && !w.warned) { *warn = true; w.warned = true; }
-            return PluginMessageVerdict::kOversized;
-        }
-        if (w.count >= kPluginMessageRatePerSecond) {
-            if (warn && !w.warned) { *warn = true; w.warned = true; }
-            return PluginMessageVerdict::kRateLimited;
-        }
-        ++w.count;
+        while (!w.admitted_ms.isEmpty() &&
+               now_ms - w.admitted_ms.head() >= 1000)
+            w.admitted_ms.dequeue();
+        auto drop = [&](PluginMessageVerdict v) {
+            if (warn && now_ms - w.last_warn_ms >= 1000) {
+                *warn = true;
+                w.last_warn_ms = now_ms;
+            }
+            return v;
+        };
+        if (payload_bytes > kMaxPluginMessagePayloadBytes)
+            return drop(PluginMessageVerdict::kOversized);
+        if (w.admitted_ms.size() >= kPluginMessageRatePerSecond)
+            return drop(PluginMessageVerdict::kRateLimited);
+        w.admitted_ms.enqueue(now_ms);
         return PluginMessageVerdict::kAllow;
     }
 
 private:
     struct Window {
-        qint64 start_ms = -1;  ///< 窗口起点(elapsed ms);-1 = 尚无窗口
-        int count = 0;         ///< 本窗口已放行条数
-        bool warned = false;   ///< 本窗口已告警(丢弃告警节流)
+        QQueue<qint64> admitted_ms;    ///< 最近 1 秒内已放行时刻(升序)
+        qint64 last_warn_ms = -1000;   ///< 上次丢弃告警时刻(节流)
     };
     QElapsedTimer m_clock;
     QHash<QString, Window> m_windows;
