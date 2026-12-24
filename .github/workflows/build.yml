@@ -56,7 +56,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
         with:
-          submodules: recursive
+          submodules: true
 
       - name: 解析版本号
         id: ver
@@ -310,7 +310,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
         with:
-          submodules: recursive
+          submodules: true
 
       - name: 解析版本号
         id: ver
@@ -541,7 +541,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
         with:
-          submodules: recursive
+          submodules: true
 
       - name: update_json_release 自测
         shell: bash
@@ -619,7 +619,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
         with:
-          submodules: recursive
+          submodules: true
 
       - name: 安装 Qt 6.11.3
         uses: jurplel/install-qt-action@v4

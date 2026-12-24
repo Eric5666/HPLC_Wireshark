@@ -35,7 +35,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
         with:
-          submodules: recursive
+          submodules: true
 
       - name: Install Qt 6.11.3 and build dependencies
         uses: jurplel/install-qt-action@v4
@@ -626,7 +626,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
         with:
-          submodules: recursive
+          submodules: true
 
       # 3rdparty/lua-5.4.* 不入库(.gitignore),CI 里没有源码可编 ⇒ 用发行版 lua5.4
       - name: Install Lua 5.4
@@ -773,7 +773,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
         with:
-          submodules: recursive
+          submodules: true
 
       - name: Install Qt 6.11.3
         uses: jurplel/install-qt-action@v4
@@ -866,7 +866,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
         with:
-          submodules: recursive
+          submodules: true
 
       - name: Install Qt 6.11.3
         uses: jurplel/install-qt-action@v4
@@ -914,7 +914,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
         with:
-          submodules: recursive
+          submodules: true
 
       - name: Install Qt 6.11.3
         uses: jurplel/install-qt-action@v4
@@ -1079,7 +1079,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
         with:
-          submodules: recursive
+          submodules: true
 
       - name: Install Qt 6.11.3
         uses: jurplel/install-qt-action@v4
@@ -1169,7 +1169,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
         with:
-          submodules: recursive
+          submodules: true
       - name: Install Qt 6.11.3
         uses: jurplel/install-qt-action@v4
         with:
@@ -1191,7 +1191,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
         with:
-          submodules: recursive
+          submodules: true
       - name: Install Qt 6.11.3 + MinGW 13.1.0
         uses: jurplel/install-qt-action@v4
         with:
