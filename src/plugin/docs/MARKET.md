@@ -86,6 +86,15 @@ Override for dev/test: env var `BPLC_MARKET_FEED_URL` (supports `file://`).
 
 Market feed requests use the same `app/mirror_mode` and `app/mirror_list` strategy as application updates. In `auto` mode, China egress selects the first mirror that returns a valid feed (`plugins` JSON key); other regions use the origin URL, and failures fall back to the origin. The selected prefix also rewrites feed-provided README and package URLs for that feed. Non-HTTP(S) feeds (for example local `file://` test feeds) bypass mirror resolution.
 
+**Mirror rule — 社区来源不走镜像，只走官方地址；镜像只用于官方 feed/聚合文件.**
+Mirrors are used only for files of the official market repository: the
+official `market.json` and the aggregated community catalog
+(`dist/community.json`, see below). Community sources — a repository's raw
+`market.json`, and the README / package URLs inside it — are always
+requested from their own (origin) address, never through a mirror, because
+a mirror could rewrite a feed and its `sha256` together. (Same approach as
+magpie: third-party repositories are never mirrored.)
+
 ## Community plugins (GitHub topic discovery)
 
 Besides the official feed, the marketplace discovers **community plugins**
@@ -135,10 +144,13 @@ Rules applied to community entries:
   is not listed. The downloaded zip is verified against `sha256` exactly as
   for official plugins (*Install flow*).
 - `name` must satisfy `plugin_name_is_safe`. If the name is already used
-  by the official feed, the community entry is dropped (official wins); if
-  two community repositories use the same name, the repository with more
-  stars wins (search results are sorted by stars). Dropped entries are
-  logged (`[market] topic: drop ...`).
+  by the official feed, the community entry is hidden (official wins). If
+  two community repositories use the same name, **both are listed side by
+  side**, each keyed by its repository (`market_discovery::entry_key`:
+  `owner/repo#name`, distinct from the plugin name) and shown with an
+  `未审核：owner/repo` badge, ordered by stars; only a repeated name inside
+  the same repository is dropped. Dropped entries are logged
+  (`[market] topic: drop ...`).
 - `author` is always the repository owner; an `author` written in the
   community `market.json` is ignored, so it cannot impersonate someone
   else. `display_name` / `description` are the package's own words: the
@@ -152,8 +164,15 @@ Rules applied to community entries:
   (no `origin_repo`, including offline installs) only follows the official
   feed, a community install only follows the repository it came from
   (`PluginMarket::feed_entry_for` / `update_for`). A same-named entry from
-  another repository is never offered as an update and never replaces the
-  installed plugin through the update button.
+  another repository is never offered as an update.
+- **Installing a same-named plugin from another source replaces the
+  installed one.** The install directory is keyed by plugin name
+  (`plugins/<name>/`), so explicitly installing a same-named entry from a
+  different source (another repository, or official vs community) asks
+  first — "将替换已安装的 X（来源 …） / This Will Replace the Installed X
+  (Source …)" — and then replaces it; `meta.json` then records the new
+  source. Same name + same source is a normal update
+  (`PluginMarket::replace_target` / `same_source`).
 - Feeds cannot mark themselves official: the origin is decided by where
   the entry was found.
 - Minimum versions apply to community entries exactly as to official ones:
@@ -166,43 +185,86 @@ Rules applied to community entries:
 ### How it appears
 
 Community entries are listed in the MARKETPLACE group with an orange
-**未审核 / Unreviewed** badge; the detail panel shows
+**未审核：owner/repo / Unreviewed: owner/repo** badge; the detail panel shows
 "社区插件（未审核） / Community Plugin (Unreviewed)" with a link to the
 source repository (opened only after a confirmation). Installing (or
 updating) one asks for confirmation that the plugin has not been reviewed;
 native plugins (versions with `abi` / `platforms`) get a stronger warning,
 since they run with the app's privileges outside the script sandbox.
 
-### Fetching, limits and mirrors
+### Where community entries come from
 
-- Search: `https://api.github.com/search/repositories?q=topic:<topic>&sort=stars&order=desc&per_page=100`
-  (anonymous; GitHub allows ~10 searches per minute per IP). Results are
-  ordered by stars; forks, archived/disabled and official repositories are
-  skipped.
-- At most 50 repositories are used; `market.json` is fetched from
-  `https://raw.githubusercontent.com/<owner>/<repo>/<default_branch>/market.json`,
-  at most 4 at a time, 1 MiB per file. Owner, repository and branch names
-  are validated before the URL is built.
-- Raw URLs are rewritten with the mirror prefix selected for the official
-  feed (`app/mirror_mode`, `app/mirror_list`); the search API is not
-  mirrored.
-- Rate limiting (HTTP 429, or 403 with `x-ratelimit-remaining: 0`) keeps
-  the previous results (disk cache, else the results of the current
-  session) and the status line says so.
+Same design as magpie's plugin catalog: an aggregated catalog first, live
+GitHub search only as a fallback.
+
+1. **Aggregated catalog** —
+   `https://raw.githubusercontent.com/aron566/BPLC_Plugin_Market/dist/community.json`.
+   A workflow in the official market repository runs every 30 minutes,
+   does the topic search, reads every tagged repository's `market.json`
+   with the same rules as the client and writes:
+
+   ```json
+   {
+     "version": 1,
+     "generated": "2026-12-24T02:00:00Z",
+     "topic": "bplc-plugin",
+     "plugins": [{
+       "repo": "owner/name", "owner": "owner", "default_branch": "main",
+       "stars": 3, "pushed": "2026-12-20T08:00:00Z",
+       "source": "https://raw.githubusercontent.com/owner/name/main/market.json",
+       "entries": [ /* the repository's market.json "plugins" */ ]
+     }]
+   }
+   ```
+
+   It lives in the official repository, so it may be fetched through the
+   official feed's mirror prefix (mirror rule above). The client rejects the
+   whole catalog when `version` ≠ 1, `topic` differs, `generated` is missing,
+   older than 48 h or more than 1 h in the future, or `plugins` is empty.
+   Each entry is then re-validated exactly like live discovery: `repo` must
+   be a valid `owner/name` whose owner matches `owner`, `default_branch`
+   must be valid, `source` must equal the raw URL derived from `repo`,
+   official and duplicate repositories are skipped, and `entries` go
+   through the same filter (`sha256`, `https`, safe name, owner as author,
+   `min_*` kept). Repositories are ordered by stars.
+2. **Live GitHub search** — only when no catalog is usable (unless the
+   topic cache is still fresh, see below):
+   `https://api.github.com/search/repositories?q=topic:<topic>&sort=stars&order=desc&per_page=100`
+   (anonymous; GitHub allows ~10 searches per minute per IP). Forks,
+   archived/disabled and official repositories are skipped. At most 50
+   repositories are used; `market.json` is fetched from
+   `https://raw.githubusercontent.com/<owner>/<repo>/<default_branch>/market.json`
+   (origin only, never mirrored), at most 4 at a time, 1 MiB per file.
+   Owner, repository and branch names are validated before the URL is built.
+3. **Disk cache** (`market-cache/topic.json`, any age), then the results of
+   the current session, then no community entries.
+
+Rate limiting (HTTP 429, or 403 with `x-ratelimit-remaining: 0`) keeps the
+previous results. The status line says where the community entries came
+from: 聚合目录 / Aggregated Catalog, GitHub 实时搜索 / Live GitHub Search,
+缓存 / Cache (or rate limited), or 加载失败 / Load Failed.
+
+Env `BPLC_MARKET_CATALOG=<url>` puts another catalog URL in front of the
+official one (tried first, not mirrored; on failure the official catalog is
+tried next); `BPLC_MARKET_CATALOG=off` skips the catalog and forces live
+search. Authors do not need to do anything for the catalog: tagging the
+repository with the topic is enough (it appears within ~30 minutes, or
+immediately through live search when the catalog is unavailable).
 
 ### Three-tier fallback and cache
 
 | Data | 1. Remote | 2. Disk cache | 3. Last resort |
 |---|---|---|---|
 | Official feed | fetched on every dialog open / Refresh | `market-cache/official.json` | copy compiled into the app (`:/market/market.json`, `market_embedded.qrc`) |
-| Topic results | when the cache is older than 6 h, or on **Refresh** | `market-cache/topic.json` (any age when remote fails) | results of the current session, else none |
+| Community entries | aggregated catalog on every open / Refresh; live search when the catalog is unusable and the cache is older than 6 h (or on **Refresh**) | `market-cache/topic.json` (any age when remote fails) | results of the current session, else none |
 
 The cache lives in `BPLC_DATA_DIR/market-cache/` (`QStandardPaths::AppDataLocation`)
-and is written atomically (temporary file + rename, `QSaveFile`). Opening
-the dialog uses fresh topic results from the cache without calling the
-API; the **Refresh** button forces a remote search. The status line shows
-when the official list came from the offline cache or the built-in copy,
-and when community results came from the cache.
+and is written atomically (temporary file + rename, `QSaveFile`); a catalog
+or live result both refresh `topic.json`. When the catalog is unusable,
+opening the dialog uses fresh topic results from the cache without calling
+the search API; the **Refresh** button forces a live search. The status line
+shows when the official list came from the offline cache or the built-in
+copy, and where community results came from.
 
 Keep `src/plugin/market/embedded/market.json` in sync with
 `BPLC_Plugin_Market/market.json` when the official feed changes (the
@@ -217,6 +279,7 @@ feed URL, never the `source` stored in the cache file.
 | env `BPLC_MARKET_TOPIC` | (unset) | Topic to search. Set to an empty value to **disable** community discovery. Takes precedence over the config file. |
 | config `[plugin] market_topic` | `bplc-plugin` | Same, persistent; empty = disabled (offline / intranet sites). |
 | env `BPLC_MARKET_CACHE_DIR` | `BPLC_DATA_DIR/market-cache` | Cache directory override (tests). |
+| env `BPLC_MARKET_CATALOG` | (unset) | Extra community catalog URL tried before the official `dist/community.json`; `off` = skip catalogs, live search only. |
 | env `BPLC_MARKET_FEED_URL` | official URL | Official feed override (unchanged). |
 
 An invalid topic (allowed: `[a-z0-9][a-z0-9-]{0,49}`) disables discovery.
