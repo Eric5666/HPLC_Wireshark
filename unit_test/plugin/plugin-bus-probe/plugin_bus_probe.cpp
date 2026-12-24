@@ -19,14 +19,14 @@
 ///            的 from 被覆写为 bus-a,信号 from 同为 bus-a;
 ///          - bus-a 自寻址:信号照常发出,但 host→host 不直投
 ///            (bus-a 的 bus.txt 无 self 行);
-///          - 防灌限额(1 MiB/条、100 条/秒/发送方):超大 payload 经
+///          - 防灌限额(512 KiB/条、100 条/秒/发送方):超大 payload 经
 ///            send 入口返回 false 且不投递,经 route 整条丢弃(信号
 ///            不发、目标收不到);同发送方突发 150 条恰放行 100 条且
 ///            目标恰收 100 条,另一发送方不受影响;
 ///          - host 洪泛 150 条:入口限流(IPC 线程入 GUI 队列之前)
 ///            恰放行 100、入口丢弃计数恰 50;
-///          - 近上限 payload(cap-4KiB)经 send 投递成功,恰好上限
-///            (加头部超帧)被装帧核算拒绝返回 false,不断开;
+///          - 近上限/恰好上限 payload(cap=512 KiB)经 send 投递成功
+///            (cap 小于帧上限 1 MiB,加头部仍装得进),不断开;
 ///          - 不读数据的接收方:投递背压丢弃计数 >0,主进程写缓冲
 ///            不无界上涨,其他目标投递不受影响;
 ///          - 含 NUL 的 payload 经 route 字节原样到达(bus_raw.bin
@@ -236,8 +236,7 @@ int fake_host_main(int argc, char** argv) {
         bus_msg.set_payload(body.constData(), size_t(body.size()));
         const QByteArray p = plugin_ipc::serialize_message(bus_msg);
         if (parts.at(2) == QStringLiteral("@oversized")) {
-            // 总线 payload 上限(1 MiB)与 IPC 帧上限 kMaxIpcFrame 同为
-            // 1 MiB:超限 payload 的帧 encode_frame 根本编不出来,真实
+            // 总线 payload 上限(512 KiB):超限 payload 经入口核算拒绝,真实
             // host 发不出;恶意 host 手写原始帧则在 manager IPC 线程被
             // 帧长守卫拦下(停用+断开),到不了 route。此处手写原始帧
             // 模拟恶意 host,断言目标收不到、信号不发。route 内的超限
@@ -457,7 +456,9 @@ int main(int argc, char** argv) {
     check("flood: bus-b received exactly 100",
           read_file(b_bus).count(QStringLiteral("|flood|")) == 100);
 
-    // --- (10) 近上限装帧核算:cap-4KiB 投递成功,恰好 cap 拒绝 ---
+    // --- (10) 近上限装帧核算:cap-4KiB 与恰好 cap 均投递成功 ---
+    check("bus payload cap is 512 KiB",
+          plugin_ipc::kMaxPluginMessagePayloadBytes == 512 * 1024);
     spin_for(1100);  // probe 发送方窗口过期
     check("near-cap payload (cap-4KiB) send accepted",
           pm.send_plugin_message(
@@ -473,14 +474,18 @@ int main(int argc, char** argv) {
                          f.readAll().contains("probe|nearcap|");
               },
               15000));
-    check("exact-cap payload refused by frame-fit check",
-          !pm.send_plugin_message(
+    check("exact-cap payload accepted (cap < frame limit)",
+          pm.send_plugin_message(
               QStringLiteral("bus-b"), QStringLiteral("probe"),
               QStringLiteral("exactcap"),
               QByteArray(plugin_ipc::kMaxPluginMessagePayloadBytes, 'z')));
     spin_for(500);
-    check("exact-cap not delivered, bus-b still connected",
-          !read_file(b_bus).contains(QStringLiteral("exactcap")) &&
+    check("exact-cap delivered, bus-b still connected",
+          spin_until([&] {
+              QFile f(b_dir + QStringLiteral("/bus_raw.bin"));
+              return f.open(QIODevice::ReadOnly) &&
+                     f.readAll().contains("probe|exactcap|");
+          }, 15000) &&
               pm.is_plugin_protocol(QStringLiteral("BUS_B")));
 
     // --- (10b) 超帧 RenderResponse:流式丢弃,连接与后续投递不受影响 ---

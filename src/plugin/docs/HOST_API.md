@@ -114,7 +114,7 @@ array, `rows` an array of string arrays. Lua has no equivalent yet.
 
 Send a plugin-bus message to the plugin named `toName` (main-process
 relay, see `PluginMessage` in `PROTOBUF_IPC.md`). `text` is UTF-8 on
-the JS side; Lua strings are raw bytes. Limits: 1 MiB per message,
+the JS side; Lua strings are raw bytes. Limits: 512 KiB per message,
 100 messages/second/sender; excess is dropped and counted. Unknown
 target names are silently dropped.
 

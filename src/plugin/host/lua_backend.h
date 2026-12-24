@@ -32,7 +32,7 @@
 /// 主界面 → 插件通知:
 ///   host.sendPluginMessage(toName, topic, text)  -- 插件间通讯:按插件
 ///     名发消息(主进程总线中转,目标不存在静默丢弃);text 按字节原样
-///     发送(Lua 字符串是字节串,含 NUL 不截断);主进程限额 1 MiB/条、
+///     发送(Lua 字符串是字节串,含 NUL 不截断);主进程限额 512 KiB/条、
 ///     100 条/秒/发送方,超限静默丢弃
 ///   on_plugin_message(from, topic, text)  -- 收到其他插件的总线消息;
 ///     text 为 payload 字节原样;未定义时静默忽略

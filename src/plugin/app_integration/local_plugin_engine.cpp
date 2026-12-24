@@ -423,7 +423,7 @@ void LocalPluginEngine::send_plugin_message(const QString& to,
                        << from << "topic" << topic << "payload"
                        << payload.size() << "bytes:"
                        << (verdict == plugin_ipc::PluginMessageVerdict::kOversized
-                               ? "oversized (cap 1 MiB)"
+                               ? "oversized (cap 512 KiB)"
                                : "rate limited (100/s per sender)");
         return;
     }

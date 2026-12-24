@@ -365,16 +365,16 @@ inline QString socket_name(const QString& plugin_id, quint64 seq = 0) {
 }
 
 /// @brief 插件总线单条 payload 上限(字节);超限消息在主进程入口直接丢弃
-/// @details 总线 payload 约定为 UTF-8 JSON 文本(见 ipluginbus.h),1 MiB
+/// @details 总线 payload 约定为 UTF-8 JSON 文本(见 ipluginbus.h),512 KiB
 ///          对插件间控制/状态消息绰绰有余;设上限是防出错或恶意插件用
-///          巨型 payload 灌主线程与目标插件。数值取 1 MiB,评审定。
-constexpr int kMaxPluginMessagePayloadBytes = 1024 * 1024;
+///          巨型 payload 灌主线程与目标插件。数值 512 KiB,维护者 2026-12-24 定。
+constexpr int kMaxPluginMessagePayloadBytes = 512 * 1024;
 
 /// @brief 总线消息整帧是否装得进 IPC 帧上限(payload 上限之外再算头部)
-/// @details payload 上限与 kMaxIpcFrame 同为 1 MiB,但帧还要装
+/// @details payload 上限 512 KiB 小于 kMaxIpcFrame(1 MiB),帧还要装
 ///          Protobuf Envelope 头与 PluginMessage 的 from/to/topic 三个
 ///          string(UTF-8 字节 + tag/长度 varint)及 payload 字段头:
-///          恰好 1 MiB 的 payload 永远编不出来。发送端(host 总线回调、
+///          from/to/topic 异常长时仍可能编不出来。发送端(host 总线回调、
 ///          manager 投递)先按本函数核算拒绝,避免 encode 失败被误判为
 ///          连接故障而 abort 断开、插件被停用。核算按 proto 实际编码
 ///          长度(ByteSizeLong 口径):空 string 字段不占字节。

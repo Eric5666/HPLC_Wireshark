@@ -3,7 +3,7 @@
 /// @details 寻址用插件名(plugin.json 的 name),topic 自定义,
 ///          payload 为不透明字节(约定 UTF-8 JSON)。目标不存在时
 ///          主进程静默丢弃。防灌限额(主进程入口强制,超限静默
-///          丢弃):单条 payload 至多 1 MiB,每发送方至多 100 条/秒。
+///          丢弃):单条 payload 至多 512 KiB,每发送方至多 100 条/秒。
 ///          脚本 API 形态按后端而异:Lua 字节串原样,JS UTF-8 文本。
 #ifndef BPLC_IPLUGINBUS_H
 #define BPLC_IPLUGINBUS_H

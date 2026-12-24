@@ -134,7 +134,7 @@ public slots:
     /// @brief 主界面主题切换(GUI 线程调用,排队到工作线程更新各后端 ui_dark)
     void notify_theme_changed(bool dark);
     /// @brief 向本引擎的目标插件投递一条总线消息(按插件名,排队到工作线程)
-    /// @details 防灌与 manager 入口同限额(payload 超 1 MiB 或发送方超
+    /// @details 防灌与 manager 入口同限额(payload 超 512 KiB 或发送方超
     ///          100 条/秒丢弃,告警节流):进程内→进程内路径不经 manager,
     ///          须在此设防。GUI 线程调用。
     void send_plugin_message(const QString& to, const QString& from,

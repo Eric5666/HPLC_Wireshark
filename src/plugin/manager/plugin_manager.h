@@ -251,7 +251,7 @@ public:
     /// @details 目标是 ready && !disabled && !retired && connected 的
     ///          运行时才经 post_message 排队发出;同名多运行时取先到
     ///          的一个(arch 语义)。总线不算解析活动,不调
-    ///          touch_activity。防灌:payload 超 1 MiB 或发送方超
+    ///          touch_activity。防灌:payload 超 512 KiB 或发送方超
     ///          100 条/秒直接丢弃(见 plugin_ipc 限流器,告警节流)。
     /// @return true = 已排队发出;false = 目标不存在/未就绪/超限丢弃
     bool send_plugin_message(const QString& to_name, const QString& from_name,
@@ -433,7 +433,7 @@ private:
     int m_hb_interval_ms = 5000;
     int m_hb_idle_ms = 30000;
     int m_hb_timeout_ms = 15000;
-    plugin_ipc::PluginMessageRateLimiter m_bus_limiter;  ///< 总线防灌:1 MiB/条 + 100 条/秒/发送方(IPC/GUI 线程共用,内部加锁)
+    plugin_ipc::PluginMessageRateLimiter m_bus_limiter;  ///< 总线防灌:512 KiB/条 + 100 条/秒/发送方(IPC/GUI 线程共用,内部加锁)
     std::atomic<quint64> m_bus_ingress_dropped{0};   ///< 入口限流丢弃数(诊断)
     std::atomic<quint64> m_bus_delivery_dropped{0};  ///< 投递背压丢弃数(诊断)
     std::atomic<quint64> m_bus_framefit_dropped{0};  ///< 整帧装不下丢弃数(诊断)

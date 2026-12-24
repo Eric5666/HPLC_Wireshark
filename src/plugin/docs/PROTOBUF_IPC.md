@@ -41,7 +41,7 @@ Envelope 由 `plugin_ipc::encode_frame` / `decode_frame` 统一编码和校验�
 | 52 | `GraphicsEventMsg` | app→host | `{seq, event}` 鼠标/滚轮/缩放 |
 | 53 | `EventAck` | host→app | `{seq, needs_redraw}` |
 | 54 | `RequestRedraw` | host→app | 插件主动请求重绘，best-effort |
-| 60 | `PluginMessage` | 双向 | 插件总线：`{from, to, topic, payload}`，主程序中转、按插件名寻址，payload 上限 1 MiB、每发送方 100 条/秒，超限丢弃计数 |
+| 60 | `PluginMessage` | 双向 | 插件总线：`{from, to, topic, payload}`，主程序中转、按插件名寻址，payload 上限 512 KiB、每发送方 100 条/秒，超限丢弃计数 |
 
 ## 消息体与兼容性
 

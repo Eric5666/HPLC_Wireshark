@@ -372,7 +372,7 @@ Lua 同形（`frame.data` 是 1-based 数组，字段名相同）。要点：
 
 插件间通讯经主程序中转、按插件 `name` 寻址，无直接 socket：
 `PluginMessage{from,to,topic,payload}`，`from` 由主程序覆写
-防冒充，目标不存在静默丢弃。限额：单条 payload ≤1 MiB、每
+防冒充，目标不存在静默丢弃。限额：单条 payload ≤512 KiB、每
 发送方 ≤100 条/秒，超限丢弃计数。入口：native
 `IPluginBusAware`（`set_bus_sender` 注入发送函数 +
 `on_plugin_message(from,topic,payload字节)`）；脚本

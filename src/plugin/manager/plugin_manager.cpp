@@ -683,7 +683,7 @@ void PluginManager::on_host_ready_read(PluginRuntime* rt) {
                                << rt->manifest.name << "topic" << topic
                                << "payload" << mp.size() << "bytes:"
                                << (verdict == plugin_ipc::PluginMessageVerdict::kOversized
-                                       ? "oversized (cap 1 MiB)"
+                                       ? "oversized (cap 512 KiB)"
                                        : "rate limited (100/s per sender)");
                 continue;
             }
@@ -1044,7 +1044,7 @@ bool PluginManager::send_plugin_message(const QString& to_name,
                        << from_name << "topic" << topic << "payload"
                        << payload.size() << "bytes:"
                        << (verdict == plugin_ipc::PluginMessageVerdict::kOversized
-                               ? "oversized (cap 1 MiB)"
+                               ? "oversized (cap 512 KiB)"
                                : "rate limited (100/s per sender)");
         return false;
     }

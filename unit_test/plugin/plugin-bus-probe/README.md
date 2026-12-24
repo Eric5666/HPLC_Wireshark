@@ -32,9 +32,9 @@
 3. `bus-a` 发给 `bus-b` 且 `from` 冒充 `evil-name`：`bus-b`
    收到的 `from` 被覆写为 `bus-a`，信号 `from` 同为 `bus-a`；
 4. `bus-a` 自寻址：信号照常发出，但 host→host 不直投；
-5. 防灌限额（1 MiB/条、100 条/秒/发送方）：超大 payload 经
+5. 防灌限额（512 KiB/条、100 条/秒/发送方）：超大 payload 经
    `send_plugin_message` 返回 false 且不投递；`bus-c` 手写超大
-   原始帧（总线 payload 上限与 IPC 帧上限同为 1 MiB，真实 host
+   原始帧（总线 payload 上限 512 KiB，真实 host
    编不出此帧）被帧长守卫拦截，目标收不到、信号不发；同发送方
    突发 150 条恰放行 100、目标恰收 100，另一发送方不受影响；
 6. 含 NUL 的 payload 经 route 字节原样到达（`bus_raw.bin` 核对）。

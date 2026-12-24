@@ -89,7 +89,7 @@ bool PluginHost::start(QString* err) {
     m_backend->set_bus_send_callback(
         [self](const QString& to, const QString& topic,
                const QByteArray& payload) {
-            // 装帧核算先行:payload 上限与帧上限同为 1 MiB,近上限
+            // 装帧核算先行:payload 上限 512 KiB、帧上限 1 MiB,近上限
             // payload 加头部必然超帧;本地拒绝告警,不进 encode 失败
             // 路径(更不断开连接)。
             if (!plugin_ipc::plugin_message_fits_frame(
