@@ -79,5 +79,27 @@ do
     check(blob:find("SNID High (RF", 1, true) ~= nil and blob:find("RSV2 [4b] (byte12 bit0-3)", 1, true) == nil,
           "R2 无线 SPLC SOF: byte12 bit0 渲染为 SPLC-4 表45 SNID 高位")
 end
+
+-- 站点能力 RF 跳数 + 精简条目坐标:cap 内容 byte11=0xA5(高 4b 跳数 10),
+-- lite 内容 byte10=0x17(跳数 7/频段 1),CSMA 开始 byte11-14,长度 byte15-16=500。
+-- 节点 range 字节值钉住坐标(与 MAC 字节 0x11..0x66 均不同,错位 2B 必红)。
+do
+    set_encap(47)
+    local pinfo = { cols = { protocol = "", info = "", src = "", dst = "" } }
+    local root = make_tree("root")
+    fnw.dissector(beacon(2, {
+        { 0x01, hex_bytes("01024001 112233445566 34a5 64000000 00000000") },
+        { 0x0E, hex_bytes("02300421 112233445566 17 04030201 f401") },
+    }), pinfo, root)
+    local hops = find_items(root, "RF Link Hop")
+    check(#hops == 2 and hops[1].range:uint() == 0xA5 and hops[2].range:uint() == 0x17,
+          "B1 站点能力/精简条目 RF Link Hop 节点坐标 byte11/byte10")
+    local ntb = find_items(root, "CSMA Slot Start (NTB)")
+    check(#ntb == 1 and ntb[1].range:le_uint() == 0x01020304,
+          "B2 精简条目 CSMA 开始 NTB 坐标 byte11-14")
+    local slen = find_items(root, "CSMA Slot Length")
+    check(#slen == 1 and slen[1].range:le_uint() == 500,
+          "B3 精简条目 CSMA 长度坐标 byte15-16")
+end
 print(string.format("VERSION FALLBACK SMOKE RESULT: %d passed, %d failed", pass, fail))
 smoke_ok = (fail == 0)

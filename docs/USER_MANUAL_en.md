@@ -298,6 +298,9 @@ Click `Apply` or press Enter to apply the filter. The filter affects existing an
 | MSDU/MMe/APP summary | Summary text | `assoc`, `event` |
 | Frame index | Decimal substring | `42` |
 | Dropped frame | `drop`, `err`, or rejection reason | `drop` |
+| Field name | `f:` prefix, field-tree node names only, Chinese or English | `f:calendar` |
+| Message name | `msg:` prefix, message names only, Chinese or English | `msg:Assoc` |
+| Substring or name | `f+:` prefix, plain substring search or a field/message name hit | `f+:calendar` |
 
 Examples:
 
@@ -324,6 +327,8 @@ hplc & beacon
 ```
 
 Shows HPLC BEACON frames only.
+
+Plain terms search summary and other columns only; they do not match field or message names by default. `f:` searches field-tree node names only and `msg:` searches message names only; both accept Chinese or English, and a Chinese term can match the English node name. `f+:` means a plain substring hit or a field/message name hit, so `f+:calendar` can match summary columns as well as fields or messages whose names contain that word. Names are normalized, so index or bit-width variants do not count as name hits.
 
 ## 7. Export
 

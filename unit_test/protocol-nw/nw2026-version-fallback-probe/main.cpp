@@ -22,6 +22,7 @@
 #include "crc.h"
 #include "i18n.h"
 #include "nw_2026_parser.h"
+#include "nw_2021_parser.h"
 #include "nw_2026_msdu_parser.h"
 #include "nw_2026_tree.h"
 #include <QTreeWidgetItem>
@@ -121,6 +122,16 @@ static QByteArray nw_sof_v1(const QByteArray& mac, bool is_rf, int version = 1, 
 
 static ParseResult parse26(const QByteArray& mpdu, bool is_rf) {
     NW_2026_Parser p; MsduState st; ParseFilter f;
+    BplcFrame in;
+    in.data = QByteArray(1, char(is_rf ? 1 : 0)) + mpdu;
+    in.meta.from_raw = true;
+    in.meta.has_time_tag = false;
+    in.meta.frame_time = QDateTime::currentDateTime();
+    return p.parse(in, st, f);
+}
+
+static ParseResult parse21(const QByteArray& mpdu, bool is_rf) {
+    NW_2021_Parser p; MsduState st; ParseFilter f;
     BplcFrame in;
     in.data = QByteArray(1, char(is_rf ? 1 : 0)) + mpdu;
     in.meta.from_raw = true;
@@ -278,6 +289,43 @@ int main(int argc, char** argv) {
         }
     }
     trl::set_enabled(false);
+
+    // ---------- 站点能力 RF 跳数 + 精简条目坐标(NW_2021/NW_2026 两侧) ----------
+    // 站点能力(计量自动化系统双模通信技术规范第2部分 表144 / SPLC 第4部分 表61):
+    //   内容 byte11 高 4b = 链路上 RF 跳数(此处 0xA),低 4b 为代理 TEI 高位;
+    //   尾部 32b 为该条目唯一保留字段 RSV0。
+    // 精简条目(计量自动化系统双模通信技术规范第2部分 表155 / SPLC 第4部分 表74):
+    //   内容 byte10 = RF 跳数 7 + 载波频段 1,byte11-14 CSMA 开始 NTB,byte15-16 长度 500。
+    {
+        const QVector<Item> cap_lite = {
+            {0x01, QByteArray::fromHex("01024001" "112233445566" "34a5" "64000000" "00000000")},
+            {0x0E, QByteArray::fromHex("02300421" "112233445566" "17" "04030201" "f401")},
+        };
+        const ParseResult r26 = parse26(nw_beacon(2, cap_lite), false);
+        const ParseResult r21 = parse21(nw_beacon(1, cap_lite), false);
+        const struct { const char* tag; const ParseResult* r; } sides[] = {
+            {"NW_2026", &r26}, {"NW_2021", &r21}};
+        for (const auto& s : sides) {
+            const MsduFieldNode* mg = find_first(s.r->beacon.tree, QStringLiteral("Beacon Mgmt Info"));
+            const bool shape = s.r->accept && s.r->beacon.present && mg && mg->children.size() == 3;
+            check(qPrintable(QStringLiteral("%1 站点能力+精简条目信标 accept").arg(QLatin1String(s.tag))), shape);
+            if (!shape) continue;
+            const MsduFieldNode* cap = &mg->children[1];
+            const MsduFieldNode* lite = &mg->children[2];
+            check(qPrintable(QStringLiteral("%1 站点能力 RFLinkHop=10 且尾部保留为 RSV0").arg(QLatin1String(s.tag))),
+                  child(cap, "RFLinkHop") && child(cap, "RFLinkHop")->value == QLatin1String("10")
+                  && child(cap, "RSV0") && !child(cap, "RSV1"));
+            check(qPrintable(QStringLiteral("%1 精简条目 RFLinkHop=7 CarrierBand=1").arg(QLatin1String(s.tag))),
+                  child(lite, "RFLinkHop") && child(lite, "RFLinkHop")->value == QLatin1String("7")
+                  && child(lite, "CarrierBand")
+                  && child(lite, "CarrierBand")->value.startsWith(QLatin1String("1 - ")));
+            check(qPrintable(QStringLiteral("%1 精简条目 CSMA 开始/长度坐标 byte11/15").arg(QLatin1String(s.tag))),
+                  child(lite, "CSMASlotStartNTB")
+                  && child(lite, "CSMASlotStartNTB")->value.contains(QLatin1String("01020304"))
+                  && child(lite, "CSMASlotLen")
+                  && child(lite, "CSMASlotLen")->value.startsWith(QLatin1String("500")));
+        }
+    }
 
     const auto cmp = [&](const QString& path, const QStringList& got, const char* tag) {
         if (write_golden) {
