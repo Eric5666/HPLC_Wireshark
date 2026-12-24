@@ -2,14 +2,14 @@
   "updates": {
     "linux": {
       "changelog": "南网信标站点能力补RF跳数，精简条目坐标修正<br/>网站与手册补过滤前缀说明",
-      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.4.4/BPLC_STA_Monitor_v2.4.4_linux_x86_64.tar.gz",
-      "latest-version": "2.4.4",
+      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.4.5/BPLC_STA_Monitor_v2.4.5_linux_x86_64.tar.gz",
+      "latest-version": "2.4.5",
       "mandatory-update": false
     },
     "windows": {
       "changelog": "南网信标站点能力补RF跳数，精简条目坐标修正<br/>网站与手册补过滤前缀说明",
-      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.4.4/BPLC_STA_Monitor_Setup_v2.4.4.exe",
-      "latest-version": "2.4.4",
+      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.4.5/BPLC_STA_Monitor_Setup_v2.4.5.exe",
+      "latest-version": "2.4.5",
       "mandatory-update": false
     }
   }
