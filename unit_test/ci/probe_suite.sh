@@ -274,7 +274,7 @@ p_protocol_nw_nw2026_version_fallback_probe() {   # NW_2026 会话 BPLC(v1)帧:B
     local D="$UT/protocol-nw/nw2026-version-fallback-probe"
     build protocol-nw/nw2026-version-fallback-probe && run nw2026-version-fallback 30 \
         "$D/build/probe/nw2026_version_fallback_probe" "$D/golden.txt" "$D/golden_en.txt" \
-        && has "RESULT: ALL PASS (40 checks)" && lacks " FAIL"
+        && has "RESULT: ALL PASS (48 checks)" && lacks " FAIL"
 }
 p_protocol_nw_nw2026_ul_probe() {
     build protocol-nw/nw2026-ul-probe && run nw2026-ul 30 "$UT/protocol-nw/nw2026-ul-probe/build/probe/nw2026_ul_probe" \

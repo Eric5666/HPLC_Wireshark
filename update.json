@@ -1,13 +1,13 @@
 {
   "updates": {
     "linux": {
-      "changelog": "信息列补块大小与无线选项，导出与列表信息列同源<br/>清空一并清原始数据显示，提示文案裸表号补文档名",
+      "changelog": "南网信标站点能力补RF跳数，精简条目坐标修正<br/>网站与手册补过滤前缀说明",
       "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.4.4/BPLC_STA_Monitor_v2.4.4_linux_x86_64.tar.gz",
       "latest-version": "2.4.4",
       "mandatory-update": false
     },
     "windows": {
-      "changelog": "信息列补块大小与无线选项，导出与列表信息列同源<br/>清空一并清原始数据显示，提示文案裸表号补文档名",
+      "changelog": "南网信标站点能力补RF跳数，精简条目坐标修正<br/>网站与手册补过滤前缀说明",
       "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.4.4/BPLC_STA_Monitor_Setup_v2.4.4.exe",
       "latest-version": "2.4.4",
       "mandatory-update": false

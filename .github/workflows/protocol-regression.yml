@@ -737,9 +737,9 @@ jobs:
           lua5.4 test/lua-smoke/run.lua nw_2021 app_smoke_nw2021.lua | tee "$RUNNER_TEMP/nw2021-app-smoke.out"
           grep -qF "APP SMOKE RESULT: 268 passed, 0 failed" "$RUNNER_TEMP/nw2021-app-smoke.out"
           lua5.4 test/lua-smoke/run.lua nw_2026 version_fallback_nw2026.lua | tee "$RUNNER_TEMP/nw2026-version-fallback.out"
-          grep -qF "VERSION FALLBACK SMOKE RESULT: 10 passed, 0 failed" "$RUNNER_TEMP/nw2026-version-fallback.out"
+          grep -qF "VERSION FALLBACK SMOKE RESULT: 13 passed, 0 failed" "$RUNNER_TEMP/nw2026-version-fallback.out"
           lua5.4 test/lua-smoke/run.lua nw_2021 version_fallback_nw2021.lua | tee "$RUNNER_TEMP/nw2021-version-fallback.out"
-          grep -qF "VERSION FALLBACK NW2021 ROUTING RESULT: 6 passed, 0 failed" "$RUNNER_TEMP/nw2021-version-fallback.out"
+          grep -qF "VERSION FALLBACK NW2021 ROUTING RESULT: 9 passed, 0 failed" "$RUNNER_TEMP/nw2021-version-fallback.out"
 
       # 南网应用层真机 tshark 端到端(test/lua-tshark):用例直接取 test/lua-smoke 的 CASES(同源),
       # 构造载波 SOF + 标准 MAC 长帧头 + MSDU 的 pcap,真实 tshark 加载插件(公共模块同目录加载),

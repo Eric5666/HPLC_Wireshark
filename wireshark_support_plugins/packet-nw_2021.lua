@@ -553,7 +553,7 @@ f.beacon_bpcs_calc = ProtoField.uint32 ("nw_2021.beacon.bpcs_calc", TA("BPCS 计
 f.beacon_bpcs_ok = ProtoField.bool ("nw_2021.beacon.bpcs_ok", TA("BPCS 校验通过", "BPCS Check Passed"), 8, nil, 0x01)
 f.beacon_bpcs_rsv = ProtoField.uint8 ("nw_2021.beacon.bpcs_rsv", TA("保留字节", "Reserved Byte"), base.HEX)
 
--- 站点能力条目 (0x01, 内容 20B)
+-- 站点能力条目 (0x01, 计量自动化系统双模通信技术规范第2部分 表144, 内容 20B)
 f.ent_net_level = ProtoField.uint8 ("nw_2021.beacon.cap.net_level", TA("层级数", "Level"), base.DEC, nil, 0x3F)
 f.ent_sta_line = ProtoField.uint8 ("nw_2021.beacon.cap.sta_line", TA("站点相线", "STA Line"), base.DEC, phase_all_vals, 0xC0)
 f.ent_tei = ProtoField.uint16 ("nw_2021.beacon.cap.tei", TA("TEI", "TEI"), base.DEC)
@@ -561,6 +561,7 @@ f.ent_role = ProtoField.uint8 ("nw_2021.beacon.cap.role", TA("角色", "Role"), 
 f.ent_beacon_usage = ProtoField.uint8 ("nw_2021.beacon.cap.beacon_usage", TA("信标使用标志", "Beacon Usage Flag"), base.DEC, {[0]=T("不使用信标评估信道","Not used for estimation"),[1]=T("使用信标评估信道","Used for estimation")})
 f.ent_sta_mac = ProtoField.ether ("nw_2021.beacon.cap.sta_mac", TA("发送信标站点MAC", "Beacon TX STA MAC"), base.NONE)
 f.ent_pco_tei = ProtoField.uint16 ("nw_2021.beacon.cap.pco_tei", TA("代理站点TEI", "Proxy TEI"), base.DEC)
+f.ent_rf_hop = ProtoField.uint8 ("nw_2021.beacon.cap.rf_hop", TA("链路上RF跳数", "RF Link Hop"), base.DEC, nil, 0xF0)
 f.ent_path_rate = ProtoField.uint32 ("nw_2021.beacon.cap.path_rate", TA("路径最低通信成功率", "Path Min Comm Rate"), base.DEC)
 f.ent_cap_rsv = ProtoField.bytes ("nw_2021.beacon.cap.rsv", TA("保留", "Reserved"), base.NONE)
 
@@ -611,11 +612,11 @@ f.ent_rfc_channel = ProtoField.uint8 ("nw_2021.beacon.rfc.channel", TA("目标�
 f.ent_rfc_option = ProtoField.uint8 ("nw_2021.beacon.rfc.option", TA("目标信道option", "Target Option"), base.DEC, nil, 0x03)
 f.ent_rfc_rsv = ProtoField.uint8 ("nw_2021.beacon.rfc.rsv", TA("保留", "Reserved"), base.HEX, nil, 0xFC)
 f.ent_rfc_remain = ProtoField.uint32 ("nw_2021.beacon.rfc.remain", TA("信道切换剩余时间", "Switch Remain Time"), base.DEC)
--- 精简信标站点信息及时隙条目 (0x0E, 表155, 内容 17B)
+-- 精简信标站点信息及时隙条目 (0x0E, 计量自动化系统双模通信技术规范第2部分 表155, 内容 17B)
 f.ent_lite_tei = ProtoField.uint16 ("nw_2021.beacon.lite.tei", TA("发送信标站点TEI", "Beacon STA TEI"), base.DEC)
 f.ent_lite_pcotei = ProtoField.uint16 ("nw_2021.beacon.lite.pcotei", TA("代理站点TEI", "Proxy TEI"), base.DEC)
 f.ent_lite_role = ProtoField.uint8 ("nw_2021.beacon.lite.role", TA("角色", "Role"), base.DEC, role_vals, 0x0F)
-f.ent_lite_level = ProtoField.uint8 ("nw_2021.beacon.lite.level", TA("层级数", "Level"), base.DEC)
+f.ent_lite_level = ProtoField.uint8 ("nw_2021.beacon.lite.level", TA("层级数", "Level"), base.DEC, nil, 0xF0)
 f.ent_lite_mac = ProtoField.ether ("nw_2021.beacon.lite.mac", TA("发送信标站点MAC", "Beacon STA MAC"))
 f.ent_lite_hop = ProtoField.uint8 ("nw_2021.beacon.lite.hop", TA("链路RF跳数", "RF Link Hop"), base.DEC, nil, 0x0F)
 f.ent_lite_band = ProtoField.uint8 ("nw_2021.beacon.lite.band", TA("载波频段", "Carrier Band"), base.DEC, lite_band_vals, 0x30)
@@ -1011,7 +1012,7 @@ nw.fields = {
     f.beacon_entry_cnt, f.beacon_ent_type, f.beacon_ent_len, f.beacon_ent_data,
     f.beacon_bpcs, f.beacon_bpcs_calc, f.beacon_bpcs_ok, f.beacon_bpcs_rsv,
     f.ent_net_level, f.ent_sta_line, f.ent_tei, f.ent_role, f.ent_beacon_usage,
-    f.ent_sta_mac, f.ent_pco_tei, f.ent_path_rate, f.ent_cap_rsv,
+    f.ent_sta_mac, f.ent_pco_tei, f.ent_rf_hop, f.ent_path_rate, f.ent_cap_rsv,
     f.ent_nc_beacon_cnt, f.ent_c_beacon_cnt, f.ent_csma_line_cnt,
     f.ent_proxy_beacon_cnt, f.ent_beacon_slot_len, f.ent_csma_slot_size,
     f.ent_bcsma_line_cnt, f.ent_bcsma_lid, f.ent_tdma_slot_len, f.ent_tdma_lid,
@@ -1412,7 +1413,7 @@ end
 -- 信标帧载荷 (固定头 6B + 管理信息 + BPCS + 保留字节 + PB CRC24)
 -- =========================================================================
 
--- 站点能力条目 (0x01, 内容 20B)
+-- 站点能力条目 (0x01, 计量自动化系统双模通信技术规范第2部分 表144, 内容 20B)
 local function dissect_entry_sta_cap(tvb, tree, off)
     tree:add(f.ent_net_level, tvb(off, 1))
     tree:add(f.ent_sta_line, tvb(off, 1))
@@ -1424,6 +1425,7 @@ local function dissect_entry_sta_cap(tvb, tree, off)
     -- 记录 TEI ↔ MAC 映射
     record_tei_mac(tei, mac_to_str(tvb, off + 4))
     add_tei12(tree, f.ent_pco_tei, tvb, off + 10)
+    tree:add(f.ent_rf_hop, tvb(off + 11, 1))
     add_le(tree, f.ent_path_rate, tvb, off + 12, 4):append_text(" %")
     tree:add(f.ent_cap_rsv, tvb(off + 16, 4))
 end
@@ -1507,7 +1509,7 @@ local function dissect_entry_rf_channel_change(tvb, tree, off)
     add_le(tree, f.ent_rfc_remain, tvb, off + 2, 4):append_text(" ms")
 end
 
--- 精简信标站点信息及时隙条目 (0x0E, 表155, 内容 17B)
+-- 精简信标站点信息及时隙条目 (0x0E, 计量自动化系统双模通信技术规范第2部分 表155, 内容 17B)
 local function dissect_entry_lite_sta_slot(tvb, tree, off)
     -- TEI(0,0,12)/代理站点TEI(1,4,12):12b 跨 nibble,取 LE16 后移位
     tree:add(f.ent_lite_tei, tvb(off, 2), band(tvb(off, 2):le_uint(), 0x0FFF))
@@ -1515,11 +1517,11 @@ local function dissect_entry_lite_sta_slot(tvb, tree, off)
     tree:add(f.ent_lite_role, tvb(off + 3, 1))
     tree:add(f.ent_lite_level, tvb(off + 3, 1))
     tree:add(f.ent_lite_mac, tvb(off + 4, 6))
-    tree:add(f.ent_lite_hop, tvb(off + 8, 1))
-    tree:add(f.ent_lite_band, tvb(off + 8, 1))
-    tree:add(f.ent_lite_rsv, tvb(off + 8, 1))
-    add_le(tree, f.ent_lite_slot_ntb, tvb, off + 9, 4)
-    add_le(tree, f.ent_lite_slot_len, tvb, off + 13, 2):append_text(" ms")
+    tree:add(f.ent_lite_hop, tvb(off + 10, 1))
+    tree:add(f.ent_lite_band, tvb(off + 10, 1))
+    tree:add(f.ent_lite_rsv, tvb(off + 10, 1))
+    add_le(tree, f.ent_lite_slot_ntb, tvb, off + 11, 4)
+    add_le(tree, f.ent_lite_slot_len, tvb, off + 15, 2):append_text(" ms")
 end
 
 -- 信标管理信息 (首字节条目数, 随后 头+长度+内容), 返回下一个 offset

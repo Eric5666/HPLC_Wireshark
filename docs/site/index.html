@@ -1266,6 +1266,10 @@ mingw32-make -j4
         <h3>显示过滤器语法</h3>
         <p style="margin-bottom:12px"><code>&amp;</code> 为与、<code>|</code> 为或，<code>&amp;</code> 优先级高于 <code>|</code>，
           暂不支持括号嵌套。<code>a &amp; b | c</code> 等价于 <code>(a 且 b) 或 c</code>。</p>
+        <p style="margin-bottom:12px">普通词只搜摘要等列，默认不匹配字段名或消息名。
+          <code>f:</code> 只搜字段树节点名，<code>msg:</code> 只搜消息名，两者中英文均可，中文词可反查命中英文节点（如 <code>f:万年历</code>）。
+          <code>f+:</code> 表示普通子串搜索或字段名、消息名任一命中（如 <code>f+:calendar</code> 既可命中摘要等列，也可命中名称含该词的字段或消息）。
+          名称已经归一化，序号、位宽等变体不作为名称命中依据。</p>
         <div class="code-block" style="margin-top:0"><span class="cmt"># 仅 NetID cda1d5 的信标帧</span>
 beacon &amp; cda1d5
 <span class="cmt"># (SOF 且源/目的含 sta-2) 或所有 ACK</span>
@@ -1273,7 +1277,12 @@ sof &amp; sta-2 | ack
 <span class="cmt"># 指定网络的协调帧</span>
 coord &amp; 0xcda1d5
 <span class="cmt"># HPLC 信标（排除 HRF）</span>
-hplc &amp; beacon</div>
+hplc &amp; beacon
+<span class="cmt"># 字段名含万年历 / 消息名为 Assoc</span>
+f:万年历
+msg:Assoc
+<span class="cmt"># 子串或字段/消息名含 calendar</span>
+f+:calendar</div>
       </div>
       <div class="card reveal">
         <div class="card-ico">⌨</div>

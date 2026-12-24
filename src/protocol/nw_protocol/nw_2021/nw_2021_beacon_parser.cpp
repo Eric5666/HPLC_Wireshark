@@ -99,7 +99,7 @@ static const int kBeaconLoadRfSpecN = int(sizeof(kBeaconLoadRfSpec) / sizeof(kBe
 
 // ── 信标条目字段表(相对条目内容 it,即条目头/长度之后) ──
 
-// 站点能力条目 0x01(表33,内容 20B)
+// 站点能力条目 0x01(计量自动化系统双模通信技术规范第2部分 表144,内容 20B;载波侧旧编号表33)
 static const FieldSpec kStaCapSpec[] = {
     {"NetLevel",               0, 0, 6,  Fmt::DEC},   // 层级数
     {"STALine",                0, 6, 2,  Fmt::DEC},   // 相线
@@ -108,9 +108,9 @@ static const FieldSpec kStaCapSpec[] = {
     {"BeaconUsageFlag",        3, 0, 8,  Fmt::DEC},   // 信标使用标志
     {"SourceMAC",              4, 0, 48, Fmt::MAC},   // 发送信标站点 MAC
     {"PCOTEI",                10, 0, 12, Fmt::DEC},   // 代理站点 TEI
-    {"RSV0",                  11, 4, 4,  Fmt::DEC},   // 保留
+    {"RFLinkHop",             11, 4, 4,  Fmt::DEC},   // 链路上 RF 跳数
     {"LinkMinCommSuccessRate", 12, 0, 32, Fmt::DEC},  // 路径最低通信成功率
-    {"RSV1",                  16, 0, 32, Fmt::DEC},   // 保留
+    {"RSV0",                  16, 0, 32, Fmt::DEC},   // 保留
 };
 static const int kStaCapSpecN = int(sizeof(kStaCapSpec) / sizeof(kStaCapSpec[0]));
 
@@ -179,7 +179,7 @@ static const FieldSpec kRfChannelChangeSpec[] = {
 };
 static const int kRfChannelChangeSpecN = int(sizeof(kRfChannelChangeSpec) / sizeof(kRfChannelChangeSpec[0]));
 
-// 精简信标站点信息及时隙条目 0x0E(表155,内容 17B;表142 分配 0x0E)
+// 精简信标站点信息及时隙条目 0x0E(计量自动化系统双模通信技术规范第2部分 表155,内容 17B;同规范第2部分 表142 分配 0x0E)
 static const FieldSpec kLiteStaSlotSpec[] = {
     {"TEI",              0, 0, 12, Fmt::DEC},   // 发送信标站点 TEI
     {"PCOTEI",           1, 4, 12, Fmt::DEC},   // 代理站点 TEI
@@ -187,10 +187,10 @@ static const FieldSpec kLiteStaSlotSpec[] = {
     {"Level",            3, 4, 4,  Fmt::DEC},   // 层级数
     {"BeaconSTAMAC",     4, 0, 48, Fmt::MAC},   // 发送信标站点 MAC
     {"RFLinkHop",       10, 0, 4,  Fmt::DEC},   // 链路上 RF 跳数(表155 byte12,内容坐标=12-2)
-    {"CarrierBand",     10, 4, 2,  Fmt::DEC},   // 载波频段(表156)(表155 byte12 bit4-5)
-    {"RSV0",            10, 6, 2,  Fmt::DEC},   // 保留(表155 byte12 bit6-7)
-    {"CSMASlotStartNTB",11, 0, 32, Fmt::HEX8},  // CSMA 时隙开始时间(NTB)(表155 byte13-16)
-    {"CSMASlotLen",     15, 0, 16, Fmt::DEC},   // CSMA 时隙长度(毫秒)(表155 byte17-18)
+    {"CarrierBand",     10, 4, 2,  Fmt::DEC},   // 载波频段(计量自动化系统双模通信技术规范第2部分 表156;表155 byte12 bit4-5)
+    {"RSV0",            10, 6, 2,  Fmt::DEC},   // 保留(计量自动化系统双模通信技术规范第2部分 表155 byte12 bit6-7)
+    {"CSMASlotStartNTB",11, 0, 32, Fmt::HEX8},  // CSMA 时隙开始时间(NTB)(计量自动化系统双模通信技术规范第2部分 表155 byte13-16)
+    {"CSMASlotLen",     15, 0, 16, Fmt::DEC},   // CSMA 时隙长度(毫秒)(计量自动化系统双模通信技术规范第2部分 表155 byte17-18)
 };
 static const int kLiteStaSlotSpecN = int(sizeof(kLiteStaSlotSpec) / sizeof(kLiteStaSlotSpec[0]));
 
@@ -351,7 +351,7 @@ MsduInfo NW_2021_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
             grp.children.append(ln);
 
             switch (head_type) {
-            case NW_2021_BeaconItemType::STA_CAPABILITY: {  // 站点能力条目(表33)
+            case NW_2021_BeaconItemType::STA_CAPABILITY: {  // 站点能力条目(计量自动化系统双模通信技术规范第2部分 表144)
                 add_fields(grp.children, it, 0, kStaCapSpec, kStaCapSpecN, abs0);
                 annotate_unit(grp.children, "LinkMinCommSuccessRate", QStringLiteral("%"));
                 for (auto& ch : grp.children) {
@@ -488,7 +488,7 @@ MsduInfo NW_2021_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
                 annotate_unit(grp.children, "SwitchRemainTime", QStringLiteral("ms"));
                 break;
             }
-            case NW_2021_BeaconItemType::LITE_STA_SLOT: {  // 精简信标站点信息及时隙条目(表155)
+            case NW_2021_BeaconItemType::LITE_STA_SLOT: {  // 精简信标站点信息及时隙条目(计量自动化系统双模通信技术规范第2部分 表155)
                 add_fields(grp.children, it, 0, kLiteStaSlotSpec, kLiteStaSlotSpecN, abs0);
                 annotate_unit(grp.children, "CSMASlotLen", QStringLiteral("ms"));
                 for (auto& ch : grp.children) {
@@ -496,7 +496,7 @@ MsduInfo NW_2021_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
                         const quint8 r = (quint8)get_bits(it, 3, 0, 4);
                         ch.value = QStringLiteral("%1 - %2").arg(r).arg(role_name(r));
                     } else if (ch.name.startsWith(QStringLiteral("CarrierBand"))) {
-                        const quint8 b = (quint8)get_bits(it, 8, 4, 2);
+                        const quint8 b = (quint8)get_bits(it, 10, 4, 2);
                         ch.value = QStringLiteral("%1 - %2").arg(b).arg(lite_band_name(b));
                     }
                 }
