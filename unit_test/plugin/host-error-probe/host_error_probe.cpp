@@ -16,8 +16,8 @@
 ///          - 第二次 parse 正常拒帧:reject_reason 精确为固定文本、
 ///            插件仍注册(M8 旧布局此处乱码并误判协议错误停用);
 ///          - 第三次 parse 正常 accept=true;
-///          - 总线近上限:插件回发恰好 1 MiB payload 被 host 装帧
-///            核算本地拒绝(无信号、不断开),cap-4KiB 正常到达,
+///          - 总线近上限:插件回发恰好 cap(512 KiB)与 cap-4KiB
+///            payload 均正常到达(cap 小于帧上限,装帧核算放行),
 ///            之后 parse 仍应答。
 ///          build.sh 构建探针 + thrower 动态库 + bplc-plugin-host
 ///          (PLUGIN_HOST 环境变量已给则复用),并把 host 与动态库拷到
@@ -170,15 +170,19 @@ int main(int argc, char** argv) {
     check("third parse answered", ok3);
     check("third parse accept=true", r3.accept);
 
-    // --- (4) 总线恰好上限:host 本地拒绝,无信号、插件不断开 ---
+    // --- (4) 总线恰好上限 cap=512 KiB:正常到达、插件不断开 ---
     check("trigger exact-cap bus send",
           pm.send_plugin_message(QStringLiteral("a10-thrower"),
                                  QStringLiteral("probe"),
                                  QStringLiteral("send-exactcap"),
                                  QByteArrayLiteral("go")));
-    spin_for(1000);
-    check("exact-cap bus message not signalled",
-          !bus_topics.contains(QStringLiteral("exactcap")));
+    check("exact-cap bus message signalled with full payload",
+          spin_until(
+              [&] {
+                  const int i = bus_topics.indexOf(QStringLiteral("exactcap"));
+                  return i >= 0 && bus_sizes.at(i) == 512 * 1024;
+              },
+              10000));
     check("plugin still registered after exact-cap bus send",
           pm.is_plugin_protocol(QStringLiteral("THROWER")));
 
@@ -192,7 +196,7 @@ int main(int argc, char** argv) {
           spin_until(
               [&] {
                   const int i = bus_topics.indexOf(QStringLiteral("nearcap"));
-                  return i >= 0 && bus_sizes.at(i) == 1024 * 1024 - 4096;
+                  return i >= 0 && bus_sizes.at(i) == 512 * 1024 - 4096;
               },
               10000));
     check("plugin still registered after near-cap bus send",

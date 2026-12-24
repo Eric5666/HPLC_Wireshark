@@ -87,10 +87,10 @@ public:
                            size_t /*payload_len*/) override {
         if (!m_send) return;
         if (topic == "send-exactcap")
-            m_send("probe", "exactcap", std::string(1024 * 1024, 'z'));
+            m_send("probe", "exactcap", std::string(512 * 1024, 'z'));
         else if (topic == "send-nearcap")
             m_send("probe", "nearcap",
-                   std::string(1024 * 1024 - 4096, 'y'));
+                   std::string(512 * 1024 - 4096, 'y'));
     }
 
 private:
