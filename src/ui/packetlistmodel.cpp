@@ -813,6 +813,13 @@ bool PacketListModel::entry_at(int visible_row, PacketEntry& out) const {
     return true;
 }
 
+bool PacketListModel::entry_by_index(qint64 frame_index, PacketEntry& out) const {
+    // 帧序号 1-based 且与全局行号一一对应(清空后序号与行号同步归零)
+    if (frame_index < 1 || frame_index > m_total) return false;
+    out = locate(int(frame_index - 1));
+    return out.index == frame_index;
+}
+
 void PacketListModel::set_display_filter(const QString& expr) {
     if (m_filter == expr) return;
     m_filter = expr;

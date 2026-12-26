@@ -68,7 +68,7 @@ int main(int argc, char* argv[]) {
         ToolbarIcon::Start, ToolbarIcon::Stop, ToolbarIcon::Pause,
         ToolbarIcon::Clear, ToolbarIcon::Export, ToolbarIcon::Settings,
         ToolbarIcon::Topology, ToolbarIcon::AutoFit, ToolbarIcon::Apply,
-        ToolbarIcon::Goto, ToolbarIcon::Update,
+        ToolbarIcon::Goto, ToolbarIcon::Update, ToolbarIcon::StarLayout,
     };
     for (const ToolbarIcon which : all) {
         const QImage normal = toolbar_icons::render(which, 64).toImage();

@@ -116,6 +116,10 @@ public:
     /// @return 行号越界返回 false,否则拷贝到 out 并返回 true
     bool entry_at(int visible_row, PacketEntry& out) const;
 
+    /// @brief 按全局帧序号取条目拷贝(信道时间轴悬浮/点击用,不受过滤影响)
+    /// @return 序号越界或与条目序号不符返回 false
+    bool entry_by_index(qint64 frame_index, PacketEntry& out) const;
+
 public slots:
     void append_packets(QVector<PacketEntry> entries);  // 按值:move 语义,避免 PacketEntry 深拷贝
     void append_packet(const PacketEntry& entry);

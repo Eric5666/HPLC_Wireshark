@@ -10,6 +10,7 @@
 #   - toolbaricons.h/.cpp         工具栏彩色多色字体图标(子集字体见 iconfont/)
 #   - serialwatch.h               串口拔插差集/防抖纯逻辑(可探针)
 #   - serialportwatcher.h/.cpp    串口拔插轮询监视(枚举差集 + 防抖通知)
+#   - channeltimeline.h/.cpp      顶部信道时间轴(双泳道占用窗,ImPlot/QPainter 双绘制层)
 #
 # 依赖:common, protocol, io, ui(全模块)
 
@@ -28,7 +29,8 @@ HEADERS += \
     $$PWD/theme.h \
     $$PWD/toolbaricons.h \
     $$PWD/serialwatch.h \
-    $$PWD/serialportwatcher.h
+    $$PWD/serialportwatcher.h \
+    $$PWD/channeltimeline.h
 
 SOURCES += \
     $$PWD/mainwindow.cpp \
@@ -42,7 +44,8 @@ SOURCES += \
     $$PWD/frame_wrap_launcher.cpp \
     $$PWD/theme.cpp \
     $$PWD/toolbaricons.cpp \
-    $$PWD/serialportwatcher.cpp
+    $$PWD/serialportwatcher.cpp \
+    $$PWD/channeltimeline.cpp
 
 # QDarkStyleSheet 深色主题资源(MIT,见 qdarkstyle/LICENSE.rst)
 RESOURCES += $$PWD/qdarkstyle/darkstyle.qrc
@@ -50,3 +53,6 @@ RESOURCES += $$PWD/qdarkstyle/darkstyle.qrc
 RESOURCES += $$PWD/toolbaricons.qrc
 
 INCLUDEPATH += $$PWD
+
+# 信道时间轴绘制层:Dear ImGui + ImPlot(3rdparty,MIT;含 Qt OpenGL 模块)
+include($$PWD/../../3rdparty/implot/implot.pri)

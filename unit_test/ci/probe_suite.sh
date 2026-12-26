@@ -390,12 +390,26 @@ p_wireshark_lua_gw2026_app_payload_probe() {   # Lua app_spec 与 C++ 同 golden
 p_wireshark_lua_lang_path_test() {   # Wireshark Lua 插件语言文件路径 + system_is_chinese(不需要 Wireshark)
     run lang-path 120 bash "$UT/wireshark-lua/lang-path-test/run.sh" && has "RESULT: ALL PASS (81/81 passed, 0 failures)"
 }
+p_topo_topo_anim_probe() {   # 拓扑帧动画纯逻辑:ACK 归一/采样合并/星形布局/弧线/帧分类
+    build topo/topo-anim-probe || return 1
+    local d; d=$(rundir topo-anim)
+    cp "$UT/topo/topo-anim-probe/build/topo_anim_probe/topo_anim_probe" "$d/" || return 1
+    (cd "$d" && run topo-anim 120 ./topo_anim_probe) && OUT="$LOGD/topo-anim.out" \
+        && has "topo_anim_probe: OK (41 checks, 0 failures)" && lacks "FAIL "
+}
 p_app_toolbar_serial_probe() {   # 工具栏彩色字体图标渲染/禁用灰 + 串口拔插差集/防抖假快照
     build app/toolbar-serial-probe || return 1
     local d; d=$(rundir toolbar-serial)
     cp "$UT/app/toolbar-serial-probe/build/toolbar_serial_probe/toolbar_serial_probe" "$d/" || return 1
     (cd "$d" && run toolbar-serial 120 ./toolbar_serial_probe) && OUT="$LOGD/toolbar-serial.out" \
-        && has "toolbar_serial_probe: OK (55 checks, 0 failures)" && lacks "FAIL "
+        && has "toolbar_serial_probe: OK (58 checks, 0 failures)" && lacks "FAIL "
+}
+p_app_pipeline_timeline_probe() {   # 流水线状态机 + 信道时间轴数据层/控件 + 百万帧聚合耗时
+    build app/pipeline-timeline-probe || return 1
+    local d; d=$(rundir pipeline-timeline)
+    cp "$UT/app/pipeline-timeline-probe/build/pipeline_timeline_probe/pipeline_timeline_probe" "$d/" || return 1
+    (cd "$d" && run pipeline-timeline 180 ./pipeline_timeline_probe) && OUT="$LOGD/pipeline-timeline.out" \
+        && has "pipeline_timeline_probe: OK (73 checks, 0 failures)" && lacks "FAIL "
 }
 p_app_mirror_probe() {   # 更新镜像解析:需联网(raw.githubusercontent / cloudflare trace / country.is / ipwho.is)
     build app/mirror-probe || return 1

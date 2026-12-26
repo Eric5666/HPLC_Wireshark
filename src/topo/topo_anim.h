@@ -1,0 +1,240 @@
+/// @file topo_anim.h
+/// @brief 拓扑图帧动画的纯逻辑:ACK 失败归一、采样合并、星形布局、弧线轨迹
+/// @details 只依赖 QtCore/QtGui 几何类型,不碰 QWidget/解析器/盘块,供
+///          unit_test 探针直接断言。帧事件由 topo_input 转换处归一后经
+///          TopoWindow::notify_frame_event 旁路送入,不进拓扑状态机。
+#ifndef BPLC_TOPO_ANIM_H
+#define BPLC_TOPO_ANIM_H
+
+#include <QHash>
+#include <QPointF>
+#include <QVector>
+#include <QtGlobal>
+#include <cmath>
+
+/// @brief 拓扑图布局风格(界面可选,写入配置)
+enum class TopoLayoutStyle {
+    Hierarchy,  ///< 层次布局:CCO 顶层,STA 按层级向下展开
+    Star,       ///< 星形布局:CCO 居中,STA 按层级成环环绕
+};
+
+/// @brief 帧动画类别(信标等不产生动画,归一处直接不生成事件)
+enum class TopoFrameAnimKind {
+    Data,       ///< 单播数据帧:蜜蜂源→目的
+    Ack,        ///< 选择确认(含南网 SACK):蜜蜂接收方→原发送方(反向飞回)
+    Broadcast,  ///< 广播帧:发送方喇叭 + 声波脉冲,不飞蜜蜂
+};
+
+/// @brief ACK 接收结果归一(只认 ACK 自身证据,无证据不打叉)
+enum class TopoAckOutcome {
+    Unknown,   ///< 无可用证据(如南网 SACK 无逐块状态、保留取值):不打叉
+    AllOk,     ///< ACK 证据表明全部 PB 接收成功
+    PbFailed,  ///< ACK 证据表明至少一块 PB 没收对:接收节点打红叉
+};
+
+/// @brief 一帧归一后的动画事件(旁路接口参数,枚举不用裸数字)
+struct TopoFrameAnimEvent {
+    TopoFrameAnimKind kind = TopoFrameAnimKind::Data;
+    quint32 nid = 0;                 ///< 所属网络(与当前显示 NID 不符时不播)
+    quint16 src_tei = 0;             ///< 发送方(Data/Broadcast 为源;Ack 为确认方即接收节点)
+    quint16 dst_tei = 0;             ///< 接收方(Broadcast 无单一目的,填广播 TEI)
+    TopoAckOutcome ack_outcome = TopoAckOutcome::Unknown;  ///< 仅 Ack 有效
+    quint8 failed_pb_mask = 0;       ///< 没收对的 PB 位图(bit i = 第 i 块;0=不知哪几块)
+    int pb_index_base = 1;           ///< PB 编号起点:国网 PB1 起,南网 PB0 起
+};
+
+/// @brief ACK 字段所属协议族(各族 RxRes/RxStatus/RxPBNum 语义不同,归一判据)
+enum class TopoAckFamily {
+    Gw2022,  ///< 国网 2022:载波有 RxRes+RxStatus+RxPBNum(块数原值);无线只有 RxRes
+    Gw2026,  ///< 国网 2026:无 RxRes(恒 0),RxPBNum 为块数-1,RxStatus 为通过位图
+    Nw,      ///< 南网:RxRes+RxStatus,RxPBNum 不可靠不作块数判据
+};
+
+/// @brief ACK 原始字段(解析器已填的 MpduInfo 子集,归一输入)
+struct TopoAckFields {
+    TopoAckFamily family = TopoAckFamily::Gw2022;
+    bool is_rf = false;
+    quint8 rx_res = 0;     ///< 接收结果:0=全成功 1=有块失败,其余保留
+    quint8 rx_status = 0;  ///< PB 通过位图(bit i 置位=该块 CRC 通过)
+    quint8 rx_pb_num = 0;  ///< 接收 PB 数原始值(语义随协议族,见 TopoAckFamily)
+};
+
+namespace topo_anim {
+
+/// @brief 由通过位图推没收对的块:块数已知时数块内零位;块数未知时只认
+///        最高置位以下的零位(其上零位可能只是块数不足,不作证据)
+inline quint8 failed_mask_from_status(quint8 status, int pb_count) {
+    quint8 mask = 0;
+    if (pb_count > 0) {
+        const int n = qMin(pb_count, 4);
+        for (int i = 0; i < n; ++i)
+            if (!(status & (1u << i))) mask |= quint8(1u << i);
+        return mask;
+    }
+    int highest = -1;
+    for (int i = 0; i < 4; ++i)
+        if (status & (1u << i)) highest = i;
+    for (int i = 0; i < highest; ++i)
+        if (!(status & (1u << i))) mask |= quint8(1u << i);
+    return mask;
+}
+
+/// @brief ACK 失败归一:只认 ACK 证据(RxRes / RxStatus 位图)打叉
+/// @param failed_mask 输出没收对的 PB 位图(不知哪几块时为 0)
+/// @param pb_index_base 输出 PB 编号起点(国网 1,南网 0)
+inline TopoAckOutcome derive_ack_outcome(const TopoAckFields& f,
+                                         quint8& failed_mask, int& pb_index_base) {
+    failed_mask = 0;
+    pb_index_base = (f.family == TopoAckFamily::Nw) ? 0 : 1;
+    // 国网 2022 无线选择确认无 RxStatus 域(解析器填 0),位图不可用,只认 RxRes
+    const bool status_usable = !(f.family == TopoAckFamily::Gw2022 && f.is_rf);
+    int pb_count = 0;  // 0=块数未知
+    if (f.family == TopoAckFamily::Gw2026)
+        pb_count = int(f.rx_pb_num) + 1;              // 2bit:0-3 = 1-4 块
+    else if (f.family == TopoAckFamily::Gw2022 && !f.is_rf
+             && f.rx_pb_num >= 1 && f.rx_pb_num <= 4)
+        pb_count = int(f.rx_pb_num);                  // 3bit 块数原值
+    if (status_usable)
+        failed_mask = failed_mask_from_status(f.rx_status, pb_count);
+    if (f.family == TopoAckFamily::Gw2026) {
+        // 无 RxRes:位图即全部证据,块内有零位即没收对
+        return failed_mask ? TopoAckOutcome::PbFailed : TopoAckOutcome::AllOk;
+    }
+    if (f.rx_res == 1 || failed_mask)
+        return TopoAckOutcome::PbFailed;
+    if (f.rx_res == 0)
+        return TopoAckOutcome::AllOk;
+    return TopoAckOutcome::Unknown;  // RxRes 保留取值且位图无失败证据
+}
+
+/// @brief 星形布局坐标:第 0 个节点居中,其余按环排布(环容量随半径增长)
+/// @param levels 各节点层级(与返回坐标同序;层级决定环号,同层同环)
+/// @return 各节点中心坐标(世界坐标);画布尺寸由调用方按坐标外包算
+inline QVector<QPointF> star_positions(const QVector<int>& levels,
+                                       qreal ring_step, qreal node_pitch) {
+    QVector<QPointF> out(levels.size(), QPointF(0, 0));
+    // 按层级分组保序:层级 L 的节点排在半径 L*ring_step 的环上;
+    // 同环节点过多时环半径外扩,保证相邻节点弧距不小于 node_pitch。
+    QHash<int, QVector<int>> by_level;
+    for (int i = 0; i < levels.size(); ++i)
+        if (levels[i] > 0) by_level[levels[i]].append(i);
+    constexpr qreal kPi = 3.14159265358979323846;
+    for (auto it = by_level.begin(); it != by_level.end(); ++it) {
+        const QVector<int>& idxs = it.value();
+        const int n = idxs.size();
+        qreal radius = it.key() * ring_step;
+        if (n > 1)
+            radius = qMax(radius, node_pitch * n / (2.0 * kPi));
+        // 每环起始角错开半个步距,避免各环节点径向对齐成辐条重叠
+        const qreal start = -kPi / 2.0 + (it.key() % 2) * (kPi / qMax(1, n));
+        for (int k = 0; k < n; ++k) {
+            const qreal ang = start + 2.0 * kPi * k / n;
+            out[idxs[k]] = QPointF(radius * std::cos(ang), radius * std::sin(ang));
+        }
+    }
+    return out;
+}
+
+/// @brief 蜜蜂弧线位置:二次贝塞尔,控制点为中点沿法向偏移(偏移量随弦长)
+/// @param t 进度 0..1(0=源,1=目的)
+inline QPointF arc_point(const QPointF& from, const QPointF& to, qreal t,
+                         qreal bulge_ratio = 0.18) {
+    const QPointF mid = (from + to) / 2.0;
+    const QPointF chord = to - from;
+    const qreal len = std::hypot(chord.x(), chord.y());
+    QPointF ctrl = mid;
+    if (len > 0.0) {
+        // 法向取弦的左侧;反向飞行时弦反向,弧线自动镜像到另一侧,
+        // 去程/回程不重叠。偏移封顶,长距离不飞出画布太远。
+        const QPointF normal(-chord.y() / len, chord.x() / len);
+        ctrl = mid + normal * qMin(len * bulge_ratio, 160.0);
+    }
+    const qreal u = 1.0 - t;
+    return u * u * from + 2.0 * u * t * ctrl + t * t * to;
+}
+
+/// @brief 采样合并器:同方向短窗合并、同屏上限、ACK 失败优先不丢
+/// @details 纯逻辑,时间由调用方注入(ms 单调),探针可 deterministic 断言。
+///          动画时长由调用方按类别给;过期项在 offer/prune 时清掉。
+class AnimSampler {
+public:
+    struct Active {
+        TopoFrameAnimEvent event;
+        qint64 start_ms = 0;
+        qint64 duration_ms = 0;
+        int merged_count = 1;  ///< 合并进来的同方向帧数(含首帧)
+    };
+    enum class OfferResult {
+        Accepted,        ///< 新起一条动画
+        Merged,          ///< 并入已有同方向动画(不新起)
+        DroppedFull,     ///< 同屏已满且非失败帧,丢弃
+        EvictedOldest,   ///< 失败帧挤掉最旧的非失败动画后入场
+    };
+
+    static constexpr int kMaxActive = 24;        ///< 同屏动画上限(约)
+    static constexpr int kHardMaxActive = 48;    ///< 全是失败帧时的硬上限
+    static constexpr qint64 kMergeWindowMs = 150;  ///< 同方向合并窗
+
+    OfferResult offer(const TopoFrameAnimEvent& ev, qint64 now_ms,
+                      qint64 duration_ms) {
+        prune(now_ms);
+        const bool failure = is_failure(ev);
+        // 同方向合并:窗内同 (类别,源,目的) 并入;失败帧并入时升级该条
+        // ( outcome/位图以失败为准),保证红叉证据不被普通帧吞掉。
+        for (Active& a : m_active) {
+            if (a.event.kind == ev.kind && a.event.src_tei == ev.src_tei
+                && a.event.dst_tei == ev.dst_tei
+                && now_ms - a.start_ms <= kMergeWindowMs) {
+                ++a.merged_count;
+                if (failure && !is_failure(a.event)) {
+                    a.event.ack_outcome = ev.ack_outcome;
+                    a.event.failed_pb_mask = ev.failed_pb_mask;
+                    a.event.pb_index_base = ev.pb_index_base;
+                }
+                return OfferResult::Merged;
+            }
+        }
+        if (m_active.size() < kMaxActive) {
+            m_active.append({ev, now_ms, duration_ms, 1});
+            return OfferResult::Accepted;
+        }
+        if (!failure)
+            return OfferResult::DroppedFull;
+        // 失败优先:挤掉最旧的非失败动画;全是失败时在硬上限内直接入场
+        for (int i = 0; i < m_active.size(); ++i) {
+            if (!is_failure(m_active[i].event)) {
+                m_active.remove(i);
+                m_active.append({ev, now_ms, duration_ms, 1});
+                return OfferResult::EvictedOldest;
+            }
+        }
+        if (m_active.size() < kHardMaxActive) {
+            m_active.append({ev, now_ms, duration_ms, 1});
+            return OfferResult::Accepted;
+        }
+        return OfferResult::DroppedFull;
+    }
+
+    /// @brief 清掉已播完的动画
+    void prune(qint64 now_ms) {
+        for (int i = m_active.size() - 1; i >= 0; --i)
+            if (now_ms - m_active[i].start_ms >= m_active[i].duration_ms)
+                m_active.remove(i);
+    }
+
+    void clear() { m_active.clear(); }
+    bool empty() const { return m_active.isEmpty(); }
+    const QVector<Active>& active() const { return m_active; }
+
+    static bool is_failure(const TopoFrameAnimEvent& ev) {
+        return ev.kind == TopoFrameAnimKind::Ack
+            && ev.ack_outcome == TopoAckOutcome::PbFailed;
+    }
+
+private:
+    QVector<Active> m_active;
+};
+
+}  // namespace topo_anim
+
+#endif  // BPLC_TOPO_ANIM_H

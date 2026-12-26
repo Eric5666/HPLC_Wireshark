@@ -8,6 +8,7 @@
 #   - topo_window.h/.cpp    独立窗口 + 层次拓扑图 + 两张表
 
 HEADERS += \
+    $$PWD/topo_anim.h \
     $$PWD/topo_state.h \
     $$PWD/topo_input.h \
     $$PWD/topo_window.h \

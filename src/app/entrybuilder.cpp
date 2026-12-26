@@ -65,6 +65,9 @@ PacketEntry EntryBuilder::build(PreparedEntry& p, qint64 now_ms) {
     if (m_topo_controller && e.mpdu.net_id != 0) {
         const TopoFrameInput topo_frame = make_topo_frame_input(e);
         m_topo_controller->submit_frame(topo_frame);
+        // 拓扑帧动画(蜜蜂/喇叭/ACK 红叉)旁路转发,不进拓扑状态机
+        if (m_anim_sink && !topo_frame.anim_events.isEmpty())
+            m_anim_sink(topo_frame.anim_events);
     }
     e.search_text = join_search_text(e.index, p.search_tail);   // 缓存可搜索全文,过滤匹配复用
     // 插件:喂"解析好的帧"(单入口 parse)——帧序号/时间戳/topoEvent 均已就绪,

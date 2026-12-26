@@ -5,7 +5,7 @@
 ///            replay U+E042 / stop U+E047 / bar_chart U+E26B(备用未用)
 ///            file_upload U+E2C6 / lens U+E3FA / check U+E5CA / sync U+E627
 ///            share U+E80D / check_circle U+E86C / delete U+E872
-///            settings U+E8B8 / view_column U+E8EC / hub U+E9F4(备用未用)
+///            settings U+E8B8 / view_column U+E8EC / hub U+E9F4(星形布局)
 ///          配色为彩色扁平色块(绿/红/琥珀/蓝/紫/青/橙),深浅底均成立;
 ///          图标本体不随主题变色,仅禁用态转灰、选中(On)态加琥珀描边底。
 #include "toolbaricons.h"
@@ -34,6 +34,7 @@ constexpr ushort kCheckCircle = 0xE86C;  // 备用未用(镂空勾与 check 错�
 constexpr ushort kDelete = 0xE872;
 constexpr ushort kSettings = 0xE8B8;
 constexpr ushort kViewColumn = 0xE8EC;
+constexpr ushort kHub = 0xE9F4;
 
 // ---- 扁平色块配色(固定多色,主题切换不重刷) ----
 const QColor kGreen(0x22, 0xC5, 0x5E);
@@ -135,6 +136,14 @@ QList<Layer> layers_of(ToolbarIcon which) {
     case ToolbarIcon::Goto:
         return {{kReplay, kPurple, 1.02, -0.03, 0.02},
                 {kPlayArrow, kOrange, 0.34, 0.21, -0.30}};
+    case ToolbarIcon::StarLayout:
+        // hub 星形连线蓝为底,中心覆橙圆,四周节点覆绿/青圆(节点中心为字形网格坐标)
+        return {{kHub, kBlue, 1.02},
+                {kLens, kOrange, 0.34},
+                {kLens, kGreen, 0.26, 0.0, -0.33},
+                {kLens, kSky, 0.26, -0.33, 0.19},
+                {kLens, kSky, 0.26, 0.33, 0.19},
+                {kLens, kWhite, 0.14}};
     case ToolbarIcon::Update:
         // sync 双弧:青为底,下半裁蓝色
         return {{kSync, kCyan, 1.05},

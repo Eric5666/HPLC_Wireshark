@@ -1,5 +1,84 @@
 #include "topo_input.h"
 
+namespace {
+
+bool valid_tei(quint16 tei) {
+    return tei != 0 && tei != kTeiInvalid && tei != kTeiBroadcast;
+}
+
+/// @brief 本帧归一出动画事件(蜜蜂/喇叭/ACK 红叉);信标等不飞,返回空
+/// @details 只读解析器已填字段,不动解析器与盘块。ACK 失败只认 ACK 自身
+///          证据(RxRes/RxStatus,见 topo_anim::derive_ack_outcome);
+///          南网 SACK 无逐块状态字段,归一为 Unknown(飞回但不打叉)。
+QVector<TopoFrameAnimEvent> make_anim_events(const PacketEntry& e) {
+    QVector<TopoFrameAnimEvent> out;
+    const MpduInfo& m = e.mpdu;
+    const auto frame_type = static_cast<MpduFrameType>(m.frame_type);
+    TopoFrameAnimEvent ev;
+    ev.nid = m.net_id;
+    ev.src_tei = m.src_tei;
+    ev.dst_tei = m.dst_tei;
+    if (frame_type == MpduFrameType::Ack) {
+        if (!valid_tei(ev.src_tei) || !valid_tei(ev.dst_tei)
+            || ev.src_tei == ev.dst_tei)
+            return out;
+        ev.kind = TopoFrameAnimKind::Ack;
+        TopoAckFields f;
+        const quint8 proto = quint8(e.protocol & 0x7F);
+        f.family = (proto == kProtocolGw2026) ? TopoAckFamily::Gw2026
+                 : (proto == kProtocolNw2021 || proto == kProtocolNw2026)
+                     ? TopoAckFamily::Nw
+                     : TopoAckFamily::Gw2022;
+        f.is_rf = e.meta.is_rf;
+        f.rx_res = m.ack_rx_res;
+        f.rx_status = m.ack_rx_status;
+        f.rx_pb_num = m.ack_rx_pb_num;
+        ev.ack_outcome = topo_anim::derive_ack_outcome(
+            f, ev.failed_pb_mask, ev.pb_index_base);
+        out.append(ev);
+        return out;
+    }
+    if (frame_type != MpduFrameType::Sof)
+        return out;  // 信标/协调/搜索/切换帧不飞
+    if (m.sof_kind == MpduInfo::SofKind::NwDlOfdmaSack
+        || m.sof_kind == MpduInfo::SofKind::NwUlOfdmaSack) {
+        // SACK 是确认语义:蜜蜂反向飞回;无逐块状态证据,不打叉
+        if (valid_tei(ev.src_tei) && valid_tei(ev.dst_tei)
+            && ev.src_tei != ev.dst_tei) {
+            ev.kind = TopoFrameAnimKind::Ack;
+            ev.ack_outcome = TopoAckOutcome::Unknown;
+            out.append(ev);
+        }
+        return out;
+    }
+    if (!valid_tei(ev.src_tei))
+        return out;
+    if (m.bc_flag || ev.dst_tei == kTeiBroadcast) {
+        ev.kind = TopoFrameAnimKind::Broadcast;
+        ev.dst_tei = kTeiBroadcast;
+        out.append(ev);
+        return out;
+    }
+    if (!m.sof_stations.isEmpty()) {
+        // 多站点帧(OFDMA/TDA):每站一只蜜蜂,采样合并在视图侧限流
+        for (const SofStationPb& st : m.sof_stations) {
+            if (!valid_tei(st.tei) || st.tei == ev.src_tei) continue;
+            TopoFrameAnimEvent one = ev;
+            one.kind = TopoFrameAnimKind::Data;
+            one.dst_tei = st.tei;
+            out.append(one);
+        }
+        return out;
+    }
+    if (valid_tei(ev.dst_tei) && ev.dst_tei != ev.src_tei) {
+        ev.kind = TopoFrameAnimKind::Data;
+        out.append(ev);
+    }
+    return out;
+}
+
+}  // namespace
+
 TopoFrameInput make_topo_frame_input(const PacketEntry& e) {
     TopoFrameInput frame;
     frame.frame_index = e.index;
@@ -13,6 +92,7 @@ TopoFrameInput make_topo_frame_input(const PacketEntry& e) {
     frame.msdu_src_mac = e.msdu.msdu_src_mac;
     frame.restart_count = int(e.msdu.restart_count);
     frame.frame_kind = e.msdu.topo_event.kind;
+    frame.anim_events = make_anim_events(e);
     auto normalize = [&](TopoEvent& event) {
         event.nid = e.mpdu.net_id;
         if (event.nid == 0) return false;

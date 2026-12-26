@@ -26,6 +26,7 @@ enum class ToolbarIcon {
     Apply,     ///< 应用:绿圆 + 白勾
     Goto,      ///< 跳转:紫回转箭头 + 橙三角
     Update,    ///< 更新:青/蓝双弧
+    StarLayout,///< 星形布局:蓝 hub 连线 + 橙中心 + 绿/青节点(拓扑窗口布局选择)
 };
 
 namespace toolbar_icons {

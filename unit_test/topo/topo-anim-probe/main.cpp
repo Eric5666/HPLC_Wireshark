@@ -1,0 +1,252 @@
+/// @file main.cpp
+/// @brief 拓扑帧动画纯逻辑探针:ACK 归一/采样合并/星形布局/弧线/帧分类
+/// @details 计数钉在 unit_test/ci/probe_suite.sh(p_topo_anim_probe)。
+#include <QCoreApplication>
+#include <QLineF>
+#include <cmath>
+#include <cstdio>
+
+#include "topo_anim.h"
+#include "topo_input.h"
+
+namespace {
+int g_checks = 0;
+int g_failures = 0;
+
+void check(bool ok, const char* what) {
+    ++g_checks;
+    if (!ok) {
+        ++g_failures;
+        std::printf("FAIL %s\n", what);
+    }
+}
+
+TopoAckOutcome derive(TopoAckFamily fam, bool rf, quint8 res, quint8 status,
+                      quint8 pb_num, quint8* mask, int* base) {
+    TopoAckFields f;
+    f.family = fam; f.is_rf = rf; f.rx_res = res;
+    f.rx_status = status; f.rx_pb_num = pb_num;
+    return topo_anim::derive_ack_outcome(f, *mask, *base);
+}
+
+void test_ack_derive() {
+    quint8 mask = 0xFF; int base = -1;
+    // 国网 2026:RxPBNum=块数-1,位图块内零位即失败,PB1 起编号
+    check(derive(TopoAckFamily::Gw2026, false, 0, 0x1, 0, &mask, &base)
+              == TopoAckOutcome::AllOk && mask == 0 && base == 1,
+          "gw2026 1pb ok");
+    check(derive(TopoAckFamily::Gw2026, false, 0, 0x5, 3, &mask, &base)
+              == TopoAckOutcome::PbFailed && mask == 0xA,
+          "gw2026 4pb mask PB2,PB4");
+    check(derive(TopoAckFamily::Gw2026, true, 0, 0x0, 1, &mask, &base)
+              == TopoAckOutcome::PbFailed && mask == 0x3,
+          "gw2026 rf 2pb all failed");
+    check(derive(TopoAckFamily::Gw2026, false, 0, 0x3, 1, &mask, &base)
+              == TopoAckOutcome::AllOk,
+          "gw2026 2pb ok ignores high zero bits");
+    // 国网 2022 载波:RxRes + 位图 + 块数原值
+    check(derive(TopoAckFamily::Gw2022, false, 0, 0x7, 3, &mask, &base)
+              == TopoAckOutcome::AllOk && mask == 0,
+          "gw2022 plc ok");
+    check(derive(TopoAckFamily::Gw2022, false, 1, 0x5, 3, &mask, &base)
+              == TopoAckOutcome::PbFailed && mask == 0x2,
+          "gw2022 plc fail mask PB2");
+    check(derive(TopoAckFamily::Gw2022, false, 1, 0x0, 0, &mask, &base)
+              == TopoAckOutcome::PbFailed && mask == 0,
+          "gw2022 plc fail unknown count no mask");
+    check(derive(TopoAckFamily::Gw2022, false, 2, 0xF, 4, &mask, &base)
+              == TopoAckOutcome::Unknown,
+          "gw2022 plc reserved rxres unknown");
+    // 国网 2022 无线:无位图域(填 0),只认 RxRes,不误打叉
+    check(derive(TopoAckFamily::Gw2022, true, 0, 0x0, 0, &mask, &base)
+              == TopoAckOutcome::AllOk && mask == 0,
+          "gw2022 rf ok no bitmap");
+    check(derive(TopoAckFamily::Gw2022, true, 1, 0x0, 0, &mask, &base)
+              == TopoAckOutcome::PbFailed && mask == 0,
+          "gw2022 rf fail no mask");
+    // 南网:PB0 起编号;块数不可靠,只认最高置位以下的零位
+    check(derive(TopoAckFamily::Nw, false, 0, 0x3, 9, &mask, &base)
+              == TopoAckOutcome::AllOk && base == 0,
+          "nw ok pb0 base");
+    check(derive(TopoAckFamily::Nw, false, 1, 0x5, 9, &mask, &base)
+              == TopoAckOutcome::PbFailed && mask == 0x2,
+          "nw fail mask PB1");
+    check(derive(TopoAckFamily::Nw, false, 1, 0x1, 9, &mask, &base)
+              == TopoAckOutcome::PbFailed && mask == 0,
+          "nw fail above-highest zeros not evidence");
+    check(derive(TopoAckFamily::Nw, false, 7, 0xF, 9, &mask, &base)
+              == TopoAckOutcome::Unknown,
+          "nw reserved rxres unknown");
+}
+
+TopoFrameAnimEvent ev(TopoFrameAnimKind kind, quint16 src, quint16 dst,
+                      TopoAckOutcome outcome = TopoAckOutcome::Unknown) {
+    TopoFrameAnimEvent e;
+    e.kind = kind; e.src_tei = src; e.dst_tei = dst; e.ack_outcome = outcome;
+    return e;
+}
+
+void test_sampler() {
+    using Sampler = topo_anim::AnimSampler;
+    Sampler s;
+    check(s.offer(ev(TopoFrameAnimKind::Data, 1, 2), 0, 600)
+              == Sampler::OfferResult::Accepted, "sampler accept");
+    check(s.offer(ev(TopoFrameAnimKind::Data, 1, 2), 100, 600)
+              == Sampler::OfferResult::Merged
+              && s.active().size() == 1
+              && s.active()[0].merged_count == 2,
+          "sampler same-direction merge");
+    check(s.offer(ev(TopoFrameAnimKind::Data, 2, 1), 100, 600)
+              == Sampler::OfferResult::Accepted,
+          "sampler reverse direction separate");
+    check(s.offer(ev(TopoFrameAnimKind::Data, 1, 2), 200, 600)
+              == Sampler::OfferResult::Accepted,
+          "sampler merge window expired");
+    s.prune(1000);
+    check(s.empty(), "sampler prune expired");
+
+    // 失败帧并入同方向普通帧时升级,不被吞
+    Sampler s2;
+    s2.offer(ev(TopoFrameAnimKind::Ack, 5, 1, TopoAckOutcome::AllOk), 0, 600);
+    TopoFrameAnimEvent fail = ev(TopoFrameAnimKind::Ack, 5, 1,
+                                 TopoAckOutcome::PbFailed);
+    fail.failed_pb_mask = 0x2;
+    check(s2.offer(fail, 50, 600) == Sampler::OfferResult::Merged
+              && Sampler::is_failure(s2.active()[0].event)
+              && s2.active()[0].event.failed_pb_mask == 0x2,
+          "sampler failure upgrades merged");
+
+    // 同屏上限:普通帧丢弃,失败帧挤掉最旧普通帧
+    Sampler s3;
+    for (int i = 0; i < Sampler::kMaxActive; ++i)
+        s3.offer(ev(TopoFrameAnimKind::Data, 1, quint16(10 + i)), 0, 60000);
+    check(s3.offer(ev(TopoFrameAnimKind::Data, 1, 99), 10, 600)
+              == Sampler::OfferResult::DroppedFull,
+          "sampler full drops data");
+    check(s3.offer(ev(TopoFrameAnimKind::Ack, 7, 1,
+                      TopoAckOutcome::PbFailed), 10, 600)
+              == Sampler::OfferResult::EvictedOldest
+              && s3.active().size() == Sampler::kMaxActive,
+          "sampler failure evicts oldest");
+    bool has_fail = false, has_oldest = false;
+    for (const auto& a : s3.active()) {
+        if (Sampler::is_failure(a.event)) has_fail = true;
+        if (a.event.dst_tei == 10) has_oldest = true;
+    }
+    check(has_fail && !has_oldest, "sampler eviction kept failure");
+}
+
+void test_star_and_arc() {
+    const QVector<QPointF> pos =
+        topo_anim::star_positions({0, 1, 1, 1, 1, 2, 2}, 240.0, 176.0);
+    check(pos.size() == 7 && pos[0] == QPointF(0, 0), "star center");
+    bool ring1 = true, ring2 = true, distinct = true;
+    for (int i = 1; i <= 4; ++i)
+        if (std::abs(std::hypot(pos[i].x(), pos[i].y()) - 240.0) > 0.01)
+            ring1 = false;
+    for (int i = 5; i <= 6; ++i)
+        if (std::abs(std::hypot(pos[i].x(), pos[i].y()) - 480.0) > 0.01)
+            ring2 = false;
+    for (int i = 0; i < pos.size(); ++i)
+        for (int j = i + 1; j < pos.size(); ++j)
+            if (QLineF(pos[i], pos[j]).length() < 1.0) distinct = false;
+    check(ring1, "star level1 ring radius");
+    check(ring2, "star level2 ring radius");
+    check(distinct, "star positions distinct");
+    // 同环节点过多时半径外扩保弧距
+    QVector<int> many(1, 0);
+    for (int i = 0; i < 40; ++i) many.append(1);
+    const QVector<QPointF> crowded =
+        topo_anim::star_positions(many, 240.0, 176.0);
+    check(std::hypot(crowded[1].x(), crowded[1].y()) > 1000.0,
+          "star crowded ring expands");
+
+    const QPointF a(0, 0), b(400, 0);
+    check(topo_anim::arc_point(a, b, 0.0) == a, "arc start");
+    check(topo_anim::arc_point(a, b, 1.0) == b, "arc end");
+    const QPointF mid = topo_anim::arc_point(a, b, 0.5);
+    check(std::abs(mid.x() - 200.0) < 0.01 && mid.y() > 10.0,
+          "arc bulges sideways");
+    const QPointF mid_rev = topo_anim::arc_point(b, a, 0.5);
+    check(mid_rev.y() < -10.0, "arc reverse mirrors");
+    check(topo_anim::arc_point(a, a, 0.5) == a, "arc degenerate");
+}
+
+PacketEntry frame(MpduFrameType type, quint16 src, quint16 dst) {
+    PacketEntry e;
+    e.mpdu.frame_type = quint8(type);
+    e.mpdu.src_tei = src;
+    e.mpdu.dst_tei = dst;
+    e.mpdu.net_id = 0x123;
+    return e;
+}
+
+void test_classify() {
+    // 信标不飞
+    check(make_topo_frame_input(frame(MpduFrameType::Beacon, 1, 0xFFF))
+              .anim_events.isEmpty(), "classify beacon none");
+    // 单播数据
+    const auto data = make_topo_frame_input(frame(MpduFrameType::Sof, 1, 5));
+    check(data.anim_events.size() == 1
+              && data.anim_events[0].kind == TopoFrameAnimKind::Data
+              && data.anim_events[0].src_tei == 1
+              && data.anim_events[0].dst_tei == 5
+              && data.anim_events[0].nid == 0x123,
+          "classify data");
+    // 广播:bc_flag 与广播 TEI 任一
+    PacketEntry bc = frame(MpduFrameType::Sof, 1, 0xFFF);
+    check(make_topo_frame_input(bc).anim_events.size() == 1
+              && make_topo_frame_input(bc).anim_events[0].kind
+                     == TopoFrameAnimKind::Broadcast,
+          "classify broadcast tei");
+    PacketEntry bc2 = frame(MpduFrameType::Sof, 3, 5);
+    bc2.mpdu.bc_flag = true;
+    check(make_topo_frame_input(bc2).anim_events[0].kind
+              == TopoFrameAnimKind::Broadcast, "classify broadcast flag");
+    // ACK 反向 + 失败归一(国网 2026 位图)
+    PacketEntry ack = frame(MpduFrameType::Ack, 5, 1);
+    ack.protocol = kProtocolGw2026;
+    ack.mpdu.ack_rx_pb_num = 2;    // 3 块
+    ack.mpdu.ack_rx_status = 0x5;  // PB2 没收对
+    const auto ack_ev = make_topo_frame_input(ack).anim_events;
+    check(ack_ev.size() == 1
+              && ack_ev[0].kind == TopoFrameAnimKind::Ack
+              && ack_ev[0].src_tei == 5 && ack_ev[0].dst_tei == 1
+              && ack_ev[0].ack_outcome == TopoAckOutcome::PbFailed
+              && ack_ev[0].failed_pb_mask == 0x2,
+          "classify ack failure");
+    // 南网 SACK:飞回但不打叉
+    PacketEntry sack = frame(MpduFrameType::Sof, 5, 1);
+    sack.protocol = kProtocolNw2026;
+    sack.mpdu.sof_kind = MpduInfo::SofKind::NwUlOfdmaSack;
+    const auto sack_ev = make_topo_frame_input(sack).anim_events;
+    check(sack_ev.size() == 1
+              && sack_ev[0].kind == TopoFrameAnimKind::Ack
+              && sack_ev[0].ack_outcome == TopoAckOutcome::Unknown,
+          "classify sack unknown outcome");
+    // 多站逐站
+    PacketEntry multi = frame(MpduFrameType::Sof, 1, 0xFFF);
+    multi.mpdu.bc_flag = false;
+    multi.mpdu.dst_tei = 0;
+    SofStationPb st; st.tei = 7; multi.mpdu.sof_stations.append(st);
+    st.tei = 8; multi.mpdu.sof_stations.append(st);
+    const auto multi_ev = make_topo_frame_input(multi).anim_events;
+    check(multi_ev.size() == 2 && multi_ev[0].dst_tei == 7
+              && multi_ev[1].dst_tei == 8, "classify multi-station");
+    // 无效目的不飞
+    check(make_topo_frame_input(frame(MpduFrameType::Sof, 1, 0))
+              .anim_events.isEmpty(), "classify invalid dst none");
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    QCoreApplication app(argc, argv);
+    test_ack_derive();
+    test_sampler();
+    test_star_and_arc();
+    test_classify();
+    std::printf("topo_anim_probe: %s (%d checks, %d failures)\n",
+                g_failures == 0 ? "OK" : "FAIL", g_checks, g_failures);
+    return g_failures == 0 ? 0 : 1;
+}

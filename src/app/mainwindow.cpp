@@ -17,6 +17,8 @@
 #include "mcp_launcher.h"
 #include "frame_wrap_launcher.h"
 #include "toolbaricons.h"
+#include "pipelinewidget.h"
+#include "channeltimeline.h"
 #include "serialportwatcher.h"
 #include "i18n.h"
 #include "topo_window.h"
@@ -55,6 +57,7 @@
 #include <QPushButton>
 #include <QApplication>
 #include <QClipboard>
+#include <QCursor>
 #include <QRegularExpression>
 #include <QString>
 #include <QMessageBox>
@@ -134,6 +137,13 @@ MainWindow::MainWindow(QWidget* parent)
     // 条目构建(GUI 侧):每帧提交拓扑输入 + 喂插件
     m_entry_builder.set_topo_controller(m_topo_controller);
     m_entry_builder.set_plugin_engine(m_plugin_engine);
+    // 拓扑帧动画:EntryBuilder 转发 anim_events 到拓扑窗口(未打开/历史/隐藏时窗口侧自弃)
+    m_entry_builder.set_anim_event_sink(
+        [this](const QVector<TopoFrameAnimEvent>& events) {
+            if (!m_topo_window) return;
+            for (const TopoFrameAnimEvent& ev : events)
+                m_topo_window->notify_frame_event(ev);
+        });
     connect_plugin_feed();   // 插件引擎 → 主界面(跳帧/弹表格)
     connect(m_capture, &CaptureController::status_message,
             this,      &MainWindow::on_status_message);
@@ -368,14 +378,27 @@ void MainWindow::build_ui() {
     m_splitter_bottom->addWidget(hex_pane);
     m_splitter_main->addWidget(m_splitter_bottom);
 
-    setCentralWidget(m_splitter_main);
+    // 信道时间轴:工具栏下方、帧列表上方;显隐由分析菜单勾选并存配置
+    m_timeline = new ChannelTimeline(this);
+    m_timeline->setVisible(appcfg::channel_timeline());
+    auto* central = new QWidget(this);
+    auto* central_layout = new QVBoxLayout(central);
+    central_layout->setContentsMargins(0, 0, 0, 0);
+    central_layout->setSpacing(0);
+    central_layout->addWidget(m_timeline);
+    central_layout->addWidget(m_splitter_main, 1);
+    setCentralWidget(central);
 
     m_status_left = new QLabel(QStringLiteral("Ready"), this);
     m_status_mid = new QLabel(this);   // 状态栏中间:选中两行时间差(不干涉左侧串口状态)
     m_status_mid->setAlignment(Qt::AlignCenter);
     m_status_right = new QLabel(this);
     m_status_right->setAlignment(Qt::AlignRight);
+    m_pipeline = new PipelineWidget(this);
+    statusBar()->setMinimumHeight(38);  // 容纳流水线图标加标签两行,不裁底
+    m_status_mid->setVisible(false);  // 平时流水线占中间,选中两行时时间差让位显示
     statusBar()->addWidget(m_status_left, 1);
+    statusBar()->addWidget(m_pipeline, 1);
     statusBar()->addWidget(m_status_mid, 1);
     statusBar()->addPermanentWidget(m_status_right, 2);
 
@@ -402,6 +425,13 @@ void MainWindow::build_ui() {
     auto* act_filt = menu_analyze->addAction(trl::L("应用显示过滤器"));
     act_filt->setShortcut(QKeySequence("Ctrl+F"));
     connect(act_filt, &QAction::triggered, this, &MainWindow::on_apply_filter);
+    m_act_timeline = menu_analyze->addAction(trl::L("信道时间轴"));
+    m_act_timeline->setCheckable(true);
+    m_act_timeline->setChecked(m_timeline && m_timeline->isVisible());
+    connect(m_act_timeline, &QAction::toggled, this, [this](bool on) {
+        if (m_timeline) m_timeline->setVisible(on);
+        appcfg::set_channel_timeline(on);
+    });
 
     // ---- 工具菜单:报文封装;MCP 相关项单独一个 MCP 菜单 ----
     auto* menu_tools = menuBar()->addMenu(trl::L("工具(&T)"));
@@ -508,6 +538,12 @@ void MainWindow::wire_signals() {
             });
 
     connect(m_model, &PacketListModel::packet_activated, this, &MainWindow::on_row_activated);
+    if (m_timeline) {
+        connect(m_timeline, &ChannelTimeline::frame_clicked,
+                this, &MainWindow::jump_packet_to_frame);
+        connect(m_timeline, &ChannelTimeline::frame_hovered,
+                this, &MainWindow::on_timeline_hovered);
+    }
     connect(m_tree_protocol, &ProtocolTree::ranges_selected,
             this,           &MainWindow::on_ranges_selected);
 
@@ -546,6 +582,7 @@ void MainWindow::on_start() {
         rebuild_dispatcher();
 
     m_entry_builder.restart_delta_chain();
+    m_tl_need_break = true;  // 新采集:信道时间轴起新段(旧帧保留回看)
     m_capture->start(cfg);
     m_status_left->setText(QString("Running: %1")
         .arg(cfg.mode == ReaderMode::SerialPort
@@ -583,6 +620,12 @@ void MainWindow::on_clear() {
     m_topo_hist_active = false;
     if (m_topo_window) m_topo_window->show_live();
     m_tree_protocol->clear();
+    if (m_timeline) m_timeline->clear();
+    reset_timeline_segment();
+    if (m_tl_hover_popup) m_tl_hover_popup->hide();
+    m_tl_hover_index = -1;
+    m_pipe_last_total = 0;
+    m_pipe_fps = 0.0;
     m_hex_view->clear();
     // RAW DATA 与 hex/协议树同属选中帧详情,清空时一并清显示与右键复制缓存
     if (m_raw_view) m_raw_view->clear();
@@ -625,6 +668,7 @@ bool MainWindow::confirm_protocol_rebuild() {
 /// @brief 停止旧解析线程并重建 dispatcher(拖放导入/协议切换共用):
 ///        丢弃积压帧、重置 MSDU 重组与统计,按 config.ini 协议实例化新解析器
 void MainWindow::reset_dispatcher() {
+    m_tl_need_break = true;  // 协议切换/导入:信道时间轴起新段(清空路径已清轴则无操作)
     m_capture->reset_dispatcher();   // 丢弃积压帧 + 按 config.ini 新协议重建解析器
     if (m_plugin_engine) m_plugin_engine->reset_all();  // 新采集/回放:插件状态清零
 }
@@ -746,6 +790,7 @@ void MainWindow::on_flush_buffer() {
     QElapsedTimer append_t;
     append_t.start();
     const int batch_size = entries.size();
+    feed_timeline(entries);
     m_model->append_packets(std::move(entries));
     const qint64 append_us = append_t.nsecsElapsed() / 1000;
 
@@ -1074,16 +1119,157 @@ void MainWindow::refresh_status_bar() {
         .arg(v(Key::KEY_COORD_HPLC)  + v(Key::KEY_COORD_HRF))
         .arg(v(Key::KEY_DROPPED))
         .arg(v(Key::KEY_MSDU_COMPLETE)));
+
+    // 流水线采样:最新帧号取模型总数,帧率由总数差分平滑,队列为待入表深度
+    if (m_pipeline) {
+        const qint64 total_frames = m_model ? m_model->total_count() : 0;
+        const qint64 now_ms = QDateTime::currentMSecsSinceEpoch();
+        if (m_pipe_last_ms > 0 && now_ms > m_pipe_last_ms) {
+            double inst = double(total_frames - m_pipe_last_total) * 1000.0
+                          / double(now_ms - m_pipe_last_ms);
+            if (inst < 0.0) inst = 0.0;  // 清空后总数回落,不产生负帧率
+            m_pipe_fps = m_pipe_fps * 0.6 + inst * 0.4;
+        }
+        m_pipe_last_total = total_frames;
+        m_pipe_last_ms = now_ms;
+        m_pipeline->set_sample(
+            total_frames > 0 ? total_frames : -1, m_pipe_fps,
+            m_pending_count.load(std::memory_order_relaxed),
+            v(Key::KEY_DROPPED),
+            m_capture && m_capture->is_running(), m_paused);
+    }
+}
+
+/// @brief 信道时间轴段状态归零(清空时调用;下一帧从新段起点计)
+void MainWindow::reset_timeline_segment() {
+    m_tl_have_prev = false;
+    m_tl_need_break = false;
+    m_tl_prev_ntb = 0;
+    m_tl_prev_epoch_ms = 0;
+    m_tl_cursor_us = 0;
+}
+
+/// @brief 一批帧喂信道时间轴:段内时间由 NTB 展开,断段条件见下
+/// @details 断段:新采集/协议切换标记、reader 段首标记、NTB 差与本地差
+///          偏差超过 3 秒(NTB 跳变/回绕不可信)。非 NTB 帧(裸 hex 等)
+///          用条目 Delta 累积。占用时长由 frame_len 按媒介换算,ACK 只作
+///          标记不计占用(控件侧口径)。在 on_flush_buffer 批量调用,
+///          导出暂停期间随 pending 延后,与帧列表保持同步。
+void MainWindow::feed_timeline(const QVector<PacketEntry>& entries) {
+    if (!m_timeline) return;
+    using namespace channel_timeline;
+    for (const PacketEntry& e : entries) {
+        bool brk = m_tl_need_break || e.meta.seg_start;
+        qint64 delta_us = 0;
+        if (m_tl_have_prev && !brk) {
+            const qint64 local_ms = e.epoch_ms - m_tl_prev_epoch_ms;
+            if (e.meta.frame_ts_is_ntb) {
+                // NTB 40ns/tick → 微秒(qint32 差,回绕安全)
+                const qint64 ntb_us =
+                    qint64(qint32(e.meta.timestamp - m_tl_prev_ntb)) * 40 / 1000;
+                if (qAbs(local_ms - ntb_us / 1000) > 3000)
+                    brk = true;  // NTB 跳变与本地差过大:断段,不连轴
+                else
+                    delta_us = ntb_us;
+            } else {
+                delta_us = e.delta_us > 0 ? e.delta_us : local_ms * 1000;
+            }
+        }
+        if (brk || !m_tl_have_prev) {
+            if (!m_timeline->model().empty()) m_timeline->segment_break();
+            m_tl_cursor_us = 0;
+            m_tl_need_break = false;
+        } else {
+            m_tl_cursor_us += qMax<qint64>(delta_us, 0);
+        }
+
+        Frame fr;
+        fr.frame_index = e.index;
+        fr.start_us = m_tl_cursor_us;
+        fr.medium = e.meta.is_rf ? Medium::Wireless : Medium::Carrier;
+        fr.duration_us = duration_us_from_frame_len(e.mpdu.frame_len, fr.medium);
+        switch (static_cast<MpduFrameType>(e.mpdu.frame_type)) {
+            case MpduFrameType::Beacon: fr.frame_type = FrameType::Beacon; break;
+            case MpduFrameType::Sof:    fr.frame_type = FrameType::Sof;    break;
+            case MpduFrameType::Ack:    fr.frame_type = FrameType::Ack;    break;
+            case MpduFrameType::Coord:  fr.frame_type = FrameType::Coord;  break;
+            case MpduFrameType::Search: fr.frame_type = FrameType::Search; break;
+            case MpduFrameType::Switch: fr.frame_type = FrameType::Switch; break;
+            default:                    fr.frame_type = FrameType::Other;  break;
+        }
+        fr.is_ack = fr.frame_type == FrameType::Ack;
+        bool pb_crc_bad = false;
+        for (bool ok : e.mpdu.pb_crc_oks) pb_crc_bad = pb_crc_bad || !ok;
+        for (const SofStationPb& st : e.mpdu.sof_stations)
+            for (bool ok : st.pb_crc_oks) pb_crc_bad = pb_crc_bad || !ok;
+        fr.is_error = !e.accepted
+                      || (e.mpdu.fch_crc_checked && !e.mpdu.fch_crc_ok)
+                      || pb_crc_bad;
+        fr.src = e.mpdu.src_tei;
+        fr.dst = e.mpdu.dst_tei;
+        fr.nid = e.mpdu.net_id;
+        m_timeline->append_frame(fr);
+
+        m_tl_prev_ntb = e.meta.timestamp;
+        m_tl_prev_epoch_ms = e.epoch_ms;
+        m_tl_have_prev = true;
+    }
+}
+
+/// @brief 时间轴悬浮停留:按帧号取帧出摘要浮窗(同帧缓存不重查模型)
+void MainWindow::on_timeline_hovered(qint64 frame_index) {
+    if (frame_index != m_tl_hover_index) {
+        m_tl_hover_index = frame_index;
+        PacketEntry e;
+        if (m_model && m_model->entry_by_index(frame_index, e)) {
+            QStringList lines;
+            lines << trl::L("帧 #%1 %2 %3")
+                         .arg(e.index)
+                         .arg(e.mpdu.frame_type_name(),
+                              trl::L(e.meta.is_rf ? "无线" : "载波"));
+            lines << trl::L("源 %1 目的 %2 网络 %3")
+                         .arg(e.mpdu.src_tei)
+                         .arg(e.mpdu.dst_tei)
+                         .arg(QString::number(e.mpdu.net_id, 16));
+            const QString summary = e.msdu.present ? e.msdu.summary
+                                                   : e.beacon.summary;
+            if (!summary.isEmpty()) lines << summary;
+            if (!e.accepted && !e.reason.isEmpty()) lines << e.reason;
+            m_tl_hover_text = lines.join(QLatin1Char('\n'));
+        } else {
+            m_tl_hover_text = trl::L("帧 #%1").arg(frame_index);
+        }
+    }
+    if (!m_tl_hover_popup) {
+        m_tl_hover_popup = new QLabel(this, Qt::ToolTip | Qt::FramelessWindowHint);
+        m_tl_hover_popup->setFrameStyle(QFrame::Box | QFrame::Plain);
+        m_tl_hover_popup->setMargin(6);
+        m_tl_hover_hide = new QTimer(this);
+        m_tl_hover_hide->setSingleShot(true);
+        connect(m_tl_hover_hide, &QTimer::timeout,
+                m_tl_hover_popup, &QWidget::hide);
+    }
+    m_tl_hover_popup->setText(m_tl_hover_text);
+    m_tl_hover_popup->adjustSize();
+    m_tl_hover_popup->move(QCursor::pos() + QPoint(14, 18));
+    m_tl_hover_popup->show();
+    m_tl_hover_hide->start(4000);
 }
 
 void MainWindow::update_selection_delta() {
     if (!m_status_mid || !m_model || !m_table_packets) return;
+    // 状态栏中间互斥:选中两行显示时间差,否则恢复流水线动画
+    auto show_delta = [this](bool on) {
+        m_status_mid->setVisible(on);
+        if (m_pipeline) m_pipeline->setVisible(!on);
+        if (!on) m_status_mid->clear();
+    };
     const QModelIndexList rows = m_table_packets->selectionModel()->selectedRows();
-    if (rows.size() != 2) { m_status_mid->clear(); return; }
+    if (rows.size() != 2) { show_delta(false); return; }
     int r0 = rows[0].row(), r1 = rows[1].row();
     if (r0 > r1) { const int t = r0; r0 = r1; r1 = t; }
     PacketEntry a, b;
-    if (!m_model->entry_at(r0, a) || !m_model->entry_at(r1, b)) { m_status_mid->clear(); return; }
+    if (!m_model->entry_at(r0, a) || !m_model->entry_at(r1, b)) { show_delta(false); return; }
 
     // NTB 差(µs):帧内 NTB 为 40ns/tick → tick×40/1000 µs(qint32 差,回绕安全)
     const qint64 ntb_delta_us =
@@ -1105,6 +1291,7 @@ void MainWindow::update_selection_delta() {
     if (neg) v.prepend(QLatin1Char('-'));
     const QString src = use_ntb ? QStringLiteral("NTB") : trl::L("本地时间");
     m_status_mid->setText(QStringLiteral("ΔT: %1 (%2)").arg(v, src));
+    show_delta(true);
 }
 
 void MainWindow::open_topo_window() {
@@ -1198,6 +1385,10 @@ struct I18nRegMainWindow {
                          "Serial port %1 disconnected, capture stopped");
         trl::register_en("串口 %1 已断开,采集已停止: %2",
                          "Serial port %1 disconnected, capture stopped: %2");
+        trl::register_en("信道时间轴", "Channel Timeline");
+        trl::register_en("帧 #%1 %2 %3", "Frame #%1 %2 %3");
+        trl::register_en("源 %1 目的 %2 网络 %3",
+                         "Source %1 Destination %2 Network %3");
     }
 };
 const I18nRegMainWindow g_i18n_reg_mainwindow;

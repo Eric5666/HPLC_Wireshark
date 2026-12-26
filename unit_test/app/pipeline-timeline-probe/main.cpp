@@ -1,0 +1,336 @@
+/// @file main.cpp
+/// @brief 流水线状态机 + 信道时间轴数据层/控件探针
+/// @details 覆盖:帧长单位换算(载波 10us/无线 100us,12-bit 上限 4095)、
+///          ACK 不重复计数、重叠区间并集占用率、断段不连、像素聚合、
+///          点击定位、流水状态机、控件信号/回看跟随、100 万帧聚合耗时。
+#include "channeltimeline.h"
+#include "i18n.h"
+#include "pipelinewidget.h"
+
+#include <QApplication>
+#include <QElapsedTimer>
+#include <QMouseEvent>
+#include <QWheelEvent>
+#include <cmath>
+#include <cstdio>
+
+static int g_checks = 0;
+static int g_failures = 0;
+
+#define CHECK(cond, msg)                                              \
+    do {                                                              \
+        ++g_checks;                                                   \
+        if (!(cond)) {                                                \
+            ++g_failures;                                             \
+            std::printf("FAIL %s:%d %s\n", __FILE__, __LINE__, msg);  \
+        }                                                             \
+    } while (0)
+
+#define CHECK_NEAR(a, b, eps, msg) \
+    CHECK(std::abs((a) - (b)) <= (eps), msg)
+
+using channel_timeline::Frame;
+using channel_timeline::FrameType;
+using channel_timeline::Medium;
+using channel_timeline::Model;
+
+static Frame make_frame(qint64 idx, qint64 start, qint64 dur, Medium medium,
+                        FrameType type = FrameType::Sof, bool ack = false,
+                        bool error = false) {
+    Frame f;
+    f.frame_index = idx;
+    f.start_us = start;
+    f.duration_us = dur;
+    f.medium = medium;
+    f.frame_type = type;
+    f.is_ack = ack;
+    f.is_error = error;
+    f.src = 1;
+    f.dst = 2;
+    f.nid = 0x1234;
+    return f;
+}
+
+static void test_frame_len() {
+    using channel_timeline::duration_us_from_frame_len;
+    CHECK(duration_us_from_frame_len(0, Medium::Carrier) == 0, "len0 carrier");
+    CHECK(duration_us_from_frame_len(1, Medium::Carrier) == 10, "len1 carrier 10us");
+    CHECK(duration_us_from_frame_len(1, Medium::Wireless) == 100, "len1 wireless 100us");
+    CHECK(duration_us_from_frame_len(4095, Medium::Carrier) == 40950, "len4095 carrier");
+    CHECK(duration_us_from_frame_len(4095, Medium::Wireless) == 409500, "len4095 wireless");
+    CHECK(duration_us_from_frame_len(8191, Medium::Carrier) == 40950, "len clamp 4095");
+    CHECK(channel_timeline::kFrameLenMax == 4095, "12bit max");
+}
+
+static void test_occupancy_ack_overlap() {
+    Model m;
+    // 载波:[0,100) 与 [50,150) 重叠,并集 150;ACK [0,1000) 不计数
+    m.append_frame(make_frame(0, 0, 100, Medium::Carrier));
+    m.append_frame(make_frame(1, 50, 100, Medium::Carrier));
+    m.append_frame(make_frame(2, 0, 1000, Medium::Carrier, FrameType::Ack, true));
+    // 无线:[0,200)
+    m.append_frame(make_frame(3, 0, 200, Medium::Wireless));
+    CHECK_NEAR(m.occupancy(Medium::Carrier, 1000, 1000), 0.15, 1e-9,
+               "union occupancy carrier ack excluded");
+    CHECK_NEAR(m.occupancy(Medium::Wireless, 1000, 1000), 0.20, 1e-9,
+               "occupancy wireless");
+    // 窗口裁剪:[100,200) 内载波并集为 [100,150)=50
+    CHECK_NEAR(m.occupancy(Medium::Carrier, 100, 200), 0.5, 1e-9,
+               "occupancy window clip");
+    CHECK_NEAR(m.occupancy(Medium::Carrier, 0, 1000), 0.0, 1e-9,
+               "occupancy zero window");
+}
+
+static void test_segment_break() {
+    Model m;
+    m.append_frame(make_frame(0, 0, 100, Medium::Carrier));   // 段0 [0,100)
+    m.segment_break();
+    m.append_frame(make_frame(1, 0, 100, Medium::Carrier));   // 段1 全局 [100,200)
+    CHECK(m.latest_end_us() == 200, "segment base continues axis");
+    CHECK(m.breaks().size() == 1 && m.breaks()[0] == 100, "break recorded");
+    // 两段各占 100,并集不跨段合并错误:总占用 200/200=1
+    CHECK_NEAR(m.occupancy(Medium::Carrier, 200, 200), 1.0, 1e-9,
+               "segment occupancy sum");
+    // 重叠跨段不连:段0 [0,300),断段后段1 [0,100) 全局 [300,400);
+    // 若误连成并集仍是 400;改用间隙验证:段0 [0,100),段1 起点接 100,
+    // 聚合断段列标记存在
+    auto cols = m.aggregate(Medium::Carrier, 0, 200, 2);
+    CHECK(cols.size() == 2 && cols[1].segment_break, "aggregate break column");
+    m.clear();
+    CHECK(m.empty() && m.latest_end_us() == 0, "clear resets");
+}
+
+static void test_aggregate() {
+    Model m;
+    // [0,1000) 切 10 列,每列 100us
+    m.append_frame(make_frame(10, 0, 250, Medium::Carrier, FrameType::Beacon));
+    m.append_frame(make_frame(11, 100, 100, Medium::Carrier, FrameType::Sof,
+                              false, true));  // 与上一帧在列1重叠,错误
+    m.append_frame(make_frame(12, 500, 10, Medium::Carrier, FrameType::Ack, true));
+    m.append_frame(make_frame(13, 500, 100, Medium::Wireless));
+    auto cols = m.aggregate(Medium::Carrier, 0, 1000, 10);
+    CHECK(cols.size() == 10, "aggregate column count");
+    CHECK_NEAR(cols[0].occupancy, 1.0, 1e-9, "col0 full");
+    CHECK(cols[0].dominant == FrameType::Beacon, "col0 dominant beacon");
+    CHECK(cols[0].frame_count == 1 && cols[0].first_index == 10 &&
+              cols[0].last_index == 10,
+          "col0 count/index");
+    CHECK(cols[1].overlap > 1.9, "col1 overlap deepened");
+    CHECK(cols[1].has_error, "col1 error flag");
+    CHECK_NEAR(cols[2].occupancy, 0.5, 1e-9, "col2 half");
+    CHECK(cols[5].has_ack && cols[5].frame_count == 0 &&
+              cols[5].occupancy == 0.0,
+          "ack marker not counted");
+    CHECK(cols[9].occupancy == 0.0 && cols[9].first_index == -1, "empty col");
+    auto wcols = m.aggregate(Medium::Wireless, 0, 1000, 10);
+    CHECK_NEAR(wcols[5].occupancy, 1.0, 1e-9, "wireless lane separate");
+    CHECK(m.aggregate(Medium::Carrier, 0, 1000, 0).empty(), "zero columns");
+}
+
+static void test_hit_test() {
+    Model m;
+    m.append_frame(make_frame(0, 0, 1000, Medium::Carrier));
+    m.append_frame(make_frame(1, 400, 100, Medium::Carrier));  // 嵌套短帧
+    m.append_frame(make_frame(2, 400, 100, Medium::Carrier, FrameType::Ack, true));
+    m.append_frame(make_frame(3, 0, 1000, Medium::Wireless));
+    CHECK(m.hit_test(Medium::Carrier, 450).value_or(-1) == 1,
+          "hit nested shortest non-ack");
+    CHECK(m.hit_test(Medium::Carrier, 100).value_or(-1) == 0, "hit outer");
+    CHECK(m.hit_test(Medium::Wireless, 450).value_or(-1) == 3, "hit lane");
+    CHECK(!m.hit_test(Medium::Carrier, 1000).has_value(), "hit end exclusive");
+    CHECK(!m.hit_test(Medium::Carrier, 5000).has_value(), "hit none");
+}
+
+static void test_tick_step() {
+    using channel_timeline::tick_step_us;
+    CHECK(tick_step_us(800) == 100, "tick us");
+    CHECK(tick_step_us(10'000'000) == 2'000'000, "tick s span");
+    CHECK(tick_step_us(50'000) == 10'000, "tick ms span");
+    CHECK(tick_step_us(0) == 1, "tick zero");
+}
+
+static void test_pipeline_machine() {
+    using namespace pipeline;
+    Machine mach;
+    CHECK(mach.state() == State::Idle, "pipeline idle init");
+    Sample s;
+    s.latest_frame = 42;
+    s.fps = 100.0;
+    s.queue_depth = 10;
+    s.dropped_total = 0;
+    s.running = true;
+    mach.set_sample(s);
+    CHECK(mach.state() == State::Running, "pipeline running");
+    CHECK(speed_nodes_per_sec(0.0) == 0.0, "speed zero fps");
+    CHECK(speed_nodes_per_sec(10.0) < speed_nodes_per_sec(100.0) &&
+              speed_nodes_per_sec(100.0) < speed_nodes_per_sec(1000.0),
+          "speed log monotonic");
+    CHECK(speed_nodes_per_sec(1e9) <= 3.2, "speed capped");
+    const double phase0 = mach.phase();
+    mach.advance(0.5);
+    CHECK(mach.phase() != phase0, "phase advances running");
+    // 暂停停住
+    s.paused = true;
+    mach.set_sample(s);
+    CHECK(mach.state() == State::Paused, "pipeline paused");
+    const double phase1 = mach.phase();
+    mach.advance(1.0);
+    CHECK(mach.phase() == phase1, "phase frozen paused");
+    CHECK(mach.speed() == 0.0, "speed zero paused");
+    // 空闲
+    s.running = false;
+    s.paused = false;
+    mach.set_sample(s);
+    CHECK(mach.state() == State::Idle, "pipeline idle");
+    // 丢帧闪红与衰减
+    s.running = true;
+    s.dropped_total = 3;
+    mach.set_sample(s);
+    CHECK(mach.drop_flash() == 1.0, "drop flash triggered");
+    mach.advance(2.0);
+    CHECK(mach.drop_flash() == 0.0, "drop flash decayed");
+    s.dropped_total = 3;  // 不增长不闪
+    mach.set_sample(s);
+    CHECK(mach.drop_flash() == 0.0, "no flash without new drops");
+    CHECK(queue_fraction(0) == 0.0, "queue fraction zero");
+    CHECK(queue_fraction(kQueueFullDepth) == 1.0, "queue fraction full");
+    CHECK(queue_fraction(kQueueFullDepth * 4) == 1.0, "queue fraction clamp");
+    CHECK(queue_fraction(10) > 0.0 && queue_fraction(10) < 1.0,
+          "queue fraction mid");
+}
+
+static void test_widgets() {
+    PipelineWidget pw;
+    pw.resize(560, 34);
+    pw.show();
+    pw.set_sample(7, 50.0, 3, 0, true, false);
+    CHECK(pw.state() == pipeline::State::Running, "widget running");
+    pw.set_sample(7, 0.0, 0, 1, true, true);
+    CHECK(pw.state() == pipeline::State::Paused, "widget paused");
+    pw.grab();  // 绘制路径冒烟(offscreen)
+    CHECK(true, "pipeline paint smoke");
+
+    ChannelTimeline tl;
+    tl.set_force_painter(true);
+    CHECK(tl.renderer_name() == QStringLiteral("qpainter"), "force painter");
+    tl.resize(900, 140);
+    tl.show();
+    QApplication::processEvents();
+    qint64 clicked = -1;
+    qint64 hovered = -1;
+    QObject::connect(&tl, &ChannelTimeline::frame_clicked,
+                     [&clicked](qint64 i) { clicked = i; });
+    QObject::connect(&tl, &ChannelTimeline::frame_hovered,
+                     [&hovered](qint64 i) { hovered = i; });
+    tl.set_view(0, 1'000'000);  // 1s 窗回看
+    CHECK(!tl.live_follow(), "set_view pauses follow");
+    tl.append_frame(make_frame(5, 100'000, 200'000, Medium::Carrier));
+    tl.append_frame(make_frame(6, 100'000, 200'000, Medium::Wireless));
+    QApplication::processEvents();
+    tl.grab();
+    CHECK(true, "timeline paint smoke");
+
+    // 点击定位:画布内坐标经事件过滤器(子画布为唯一 QWidget 子控件区)
+    QWidget* canvas = nullptr;
+    for (QObject* child : tl.children()) {
+        auto* w = qobject_cast<QWidget*>(child);
+        if (w && w->height() > 50) canvas = w;
+    }
+    CHECK(canvas != nullptr, "canvas found");
+    if (canvas) {
+        // 载波泳道中部:x 对应约 200ms 处(帧 [100ms,300ms) 内)
+        const int plot_w = canvas->width() - 44 - 8;
+        const int x = 44 + int(plot_w * 0.2);
+        const int y = 18 + (canvas->height() - 24) / 4;
+        QMouseEvent press(QEvent::MouseButtonPress, QPointF(x, y),
+                          QPointF(x, y), Qt::LeftButton, Qt::LeftButton,
+                          Qt::NoModifier);
+        QApplication::sendEvent(canvas, &press);
+        CHECK(clicked == 5, "click emits frame_clicked");
+        QMouseEvent move(QEvent::MouseMove, QPointF(x, y), QPointF(x, y),
+                         Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(canvas, &move);
+        // 悬浮停留 150ms 后发信号:等事件循环推进
+        QElapsedTimer wait;
+        wait.start();
+        while (hovered < 0 && wait.elapsed() < 2000) {
+            QApplication::processEvents();
+        }
+        CHECK(hovered == 5, "hover emits after dwell");
+        // 滚轮回看暂停跟随,回到实时恢复
+        tl.go_live();
+        CHECK(tl.live_follow(), "go_live resumes");
+        QWheelEvent wheel(QPointF(x, y), QPointF(x, y), QPoint(0, 0),
+                          QPoint(0, 120), Qt::NoButton, Qt::NoModifier,
+                          Qt::NoScrollPhase, false);
+        QApplication::sendEvent(canvas, &wheel);
+        CHECK(!tl.live_follow(), "wheel pauses follow");
+        const qint64 span_before = tl.view_span_us();
+        QWheelEvent ctrl_wheel(QPointF(x, y), QPointF(x, y), QPoint(0, 0),
+                               QPoint(0, 120), Qt::NoButton,
+                               Qt::ControlModifier, Qt::NoScrollPhase, false);
+        QApplication::sendEvent(canvas, &ctrl_wheel);
+        CHECK(tl.view_span_us() < span_before, "ctrl wheel zooms in");
+    }
+    tl.clear();
+    CHECK(tl.model().empty() && tl.live_follow(), "clear resets live");
+
+    // 默认绘制层:有 GL 平台走 ImPlot,offscreen 自动回退 QPainter
+    ChannelTimeline tl2;
+    tl2.resize(900, 140);
+    tl2.append_frame(make_frame(1, 0, 500'000, Medium::Carrier));
+    tl2.show();
+    QApplication::processEvents();
+    const bool offscreen =
+        QGuiApplication::platformName() == QStringLiteral("offscreen");
+    CHECK(tl2.renderer_name() ==
+              (offscreen ? QStringLiteral("qpainter")
+                         : QStringLiteral("implot")),
+          "default renderer selection");
+    const QPixmap shot = tl2.grab();
+    CHECK(!shot.isNull() && shot.width() > 0, "default renderer grab");
+    std::printf("renderer: %s platform: %s\n",
+                qPrintable(tl2.renderer_name()),
+                qPrintable(QGuiApplication::platformName()));
+}
+
+static void test_perf_million() {
+    Model m;
+    const int n = 1'000'000;
+    for (int i = 0; i < n; ++i) {
+        // 每 100us 一帧载波(时长 50us),共 100 秒
+        m.append_frame(make_frame(i, qint64(i) * 100, 50, Medium::Carrier));
+    }
+    QElapsedTimer timer;
+    timer.start();
+    auto cols = m.aggregate(Medium::Carrier, 0, qint64(n) * 100, 1200);
+    const qint64 agg_ms = timer.elapsed();
+    std::printf("perf: aggregate 1M frames into 1200 cols: %lld ms\n",
+                (long long)agg_ms);
+    CHECK(cols.size() == 1200, "perf columns");
+    CHECK_NEAR(cols[600].occupancy, 0.5, 0.01, "perf occupancy sane");
+    CHECK(agg_ms < 1000, "perf aggregate under 1s");
+    timer.restart();
+    const double occ = m.occupancy(Medium::Carrier, 10'000'000);
+    const qint64 occ_ms = timer.elapsed();
+    std::printf("perf: occupancy 10s window over 1M frames: %lld ms (%.3f)\n",
+                (long long)occ_ms, occ);
+    CHECK_NEAR(occ, 0.5, 0.01, "perf occupancy value");
+    CHECK(occ_ms < 1000, "perf occupancy under 1s");
+}
+
+int main(int argc, char** argv) {
+    QApplication app(argc, argv);
+    test_frame_len();
+    test_occupancy_ack_overlap();
+    test_segment_break();
+    test_aggregate();
+    test_hit_test();
+    test_tick_step();
+    test_pipeline_machine();
+    test_widgets();
+    test_perf_million();
+    std::printf("pipeline_timeline_probe: %s (%d checks, %d failures)\n",
+                g_failures == 0 ? "OK" : "FAIL", g_checks, g_failures);
+    return g_failures == 0 ? 0 : 1;
+}

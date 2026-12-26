@@ -178,6 +178,10 @@ The list follows the newest frame by default. Scrolling upward suspends automati
 
 Selecting two rows (hold Ctrl or Shift) shows the time difference between the two frames in the center of the status bar (frame-internal NTB difference preferred, falling back to local time when the deviation is too large).
 
+### 4.2.1 Channel Timeline
+
+Above the frame list sits the channel timeline: carrier and wireless swimlanes where each solid block is a frame's channel occupancy window converted from its frame length, colored by frame type (beacon/SOF/ACK/coord/search/switch). Error frames get a red edge, overlapping occupancy deepens, and ACKs are small markers that do not double-count occupancy. The header shows per-medium occupancy over the last 1 s and 10 s. While following live traffic new frames enter from the right; use the wheel to look back, drag to pan, Ctrl+wheel to zoom around the cursor, and the Back to Live button to resume following. Clicking a block jumps to that frame; hovering shows its summary. Clearing, starting a new capture, or switching protocol breaks the segment (marked on the axis; occupancy never connects across segments). Toggle Analyze > Channel Timeline to collapse or expand it; the state is stored as `app/channel_timeline` in `config.ini`.
+
 ### 4.3 Protocol Tree
 
 The protocol tree contains:
@@ -220,6 +224,8 @@ The left side shows current status, source, replay progress, or errors. The righ
 
 `MSDU` counts reassembled MSDUs. `Total` is the sum of statistics categories and is not necessarily equal to the number of rows in the frame list.
 
+The center of the status bar is a receive-pipeline animation: Receive, Parse, Dispatch, and Table nodes with token particles whose speed follows the frame rate, plus the latest frame index, frames per second, pending queue depth, and dropped count on the right. The Table node flashes red when the dropped count grows; the animation stops and grays out when idle or paused. Selecting two rows replaces it with the time difference between the frames; clearing the selection restores the pipeline.
+
 ### 4.6 TOPO Topology Window
 
 Click the toolbar `Topology` button to open a standalone window that visualizes the network structure:
@@ -235,6 +241,8 @@ Click the toolbar `Topology` button to open a standalone window that visualizes 
 - When a device powers back on and sends an association request again, the old node state for the same MAC is removed first, avoiding duplicate "online" and "joining" states for one device.
 - The right-hand `TEI-to-MAC` table lists the TEI and MAC mapping of each node.
 - Topology data refreshes with incoming frames (throttled to ~200 ms to avoid lag during high-rate replay).
+- Frame animation: in live mode data frames fly as a bee along an arc toward the destination node, broadcast or management frames get a megaphone marker, and failed ACKs get a red cross; at high frame rates same-kind events are sampled and merged instead of playing every frame. Nothing plays during history replay, pause, or while the window is hidden.
+- Star layout: with many nodes, children are arranged in a star around their parent to reduce edge crossings; drag to pan and wheel to zoom as usual.
 
 ### 4.7 TOPO History Replay Debugging
 

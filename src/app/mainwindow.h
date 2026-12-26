@@ -43,6 +43,8 @@ class QDragEnterEvent;
 class QDropEvent;
 
 class McpLauncher;
+class PipelineWidget;
+class ChannelTimeline;
 class PacketListModel;
 class ExportService;
 class CaptureController;
@@ -130,6 +132,9 @@ private:
     void reset_dispatcher();               // 停止旧解析+重建 dispatcher(拖放导入/协议切换共用)
     bool confirm_protocol_rebuild();       // 协议变更提示,返回是否立即生效
     void update_selection_delta();  // 选中两行算时间差(NTB 优先,与本地差>3s 时降级本地时间)
+    void feed_timeline(const QVector<PacketEntry>& entries);  // 一批帧喂信道时间轴(段内 NTB 展开/断段判定)
+    void on_timeline_hovered(qint64 frame_index);  // 时间轴悬浮 → 摘要浮窗(缓存最近一帧)
+    void reset_timeline_segment();  // 清空/新采集:时间轴断段状态归零(下一帧起新段)
     void open_topo_window();        // 打开/聚焦拓扑独立窗口(多 NID 下拉切换)
     void setup_plugin_ui();         // 插件 dock/菜单/引擎(主界面调用插件展示功能界面)
     void connect_plugin_feed();     // 插件引擎 → 主界面(跳帧/弹表格)
@@ -168,8 +173,15 @@ private:
     QByteArray     m_raw_bytes;       ///< 当前帧原始字节(右键复制用)
 
     QLabel*        m_status_left;
-    QLabel*        m_status_mid;    ///< 状态栏中间:选中两行时间差显示
+    QLabel*        m_status_mid;    ///< 状态栏中间:选中两行时间差(选中时让位显示,平时隐藏)
+    PipelineWidget* m_pipeline = nullptr;  ///< 状态栏中间:收帧流水线动画(时间差显示时隐藏)
     QLabel*        m_status_right;
+    ChannelTimeline* m_timeline = nullptr;  ///< 工具栏下方帧列表上方:信道时间轴(可折叠)
+    QAction*       m_act_timeline = nullptr;  ///< 分析菜单「信道时间轴」勾选项
+    QLabel*        m_tl_hover_popup = nullptr;  ///< 时间轴悬浮摘要浮窗
+    QTimer*        m_tl_hover_hide = nullptr;   ///< 浮窗自动隐藏
+    qint64         m_tl_hover_index = -1;       ///< 浮窗缓存的帧序号
+    QString        m_tl_hover_text;             ///< 浮窗缓存的摘要文本
 
     CaptureController* m_capture;   ///< 采集控制(Reader + 解析 dispatcher)
     PacketListModel* m_model;
@@ -199,6 +211,18 @@ private:
 
     EntryBuilder     m_entry_builder;  ///< 条目构建(序号/Delta 链,GUI 侧补齐预构建条目)
     std::atomic<int> m_pending_count{0};  ///< pending 帧数(原子,阈值触发同步 flush 用)
+
+    // 流水线采样:帧率由模型总数差分平滑(refresh_status_bar 周期喂入)
+    qint64 m_pipe_last_total = 0;   ///< 上次采样的模型总帧数
+    qint64 m_pipe_last_ms = 0;      ///< 上次采样时刻(epoch ms,0=未采样)
+    double m_pipe_fps = 0.0;        ///< 平滑后每秒帧数
+
+    // 信道时间轴段内时间展开:NTB 40ns/tick 累积,断段后从新段起点计
+    bool    m_tl_have_prev = false;   ///< 已有上一帧可算段内增量
+    bool    m_tl_need_break = false;  ///< 下一帧起新段(新采集/协议切换后)
+    quint32 m_tl_prev_ntb = 0;        ///< 上一帧 NTB tick
+    qint64  m_tl_prev_epoch_ms = 0;   ///< 上一帧本地时刻(epoch ms)
+    qint64  m_tl_cursor_us = 0;       ///< 当前段内游标(下一帧起始,微秒)
 };
 
 #endif  // BPLC_MAINWINDOW_H

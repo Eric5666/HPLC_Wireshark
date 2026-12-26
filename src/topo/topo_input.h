@@ -2,6 +2,7 @@
 #define BPLC_TOPO_INPUT_H
 
 #include "bplcframe.h"
+#include "topo_anim.h"
 #include <QMetaType>
 #include <QVector>
 
@@ -24,6 +25,10 @@ struct TopoFrameInput {
     quint64 msdu_src_mac = 0;
     int restart_count = -1;
     TopoEventKind frame_kind = TopoEventKind::Other;
+    /// Frame-animation events normalized from this frame (bee/megaphone/
+    /// ACK red-cross); empty for beacons and other non-animated frames.
+    /// Bypass channel for the topology view only; never fed to TopoState.
+    QVector<TopoFrameAnimEvent> anim_events;
 };
 Q_DECLARE_METATYPE(TopoFrameInput)
 

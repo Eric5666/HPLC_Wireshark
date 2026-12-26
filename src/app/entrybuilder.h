@@ -8,9 +8,12 @@
 
 #include "bplcframe.h"
 #include "iprotocolparser.h"
+#include "topo_anim.h"
 #include <QMetaType>
 #include <QSharedPointer>
 #include <QString>
+#include <QVector>
+#include <functional>
 
 class TopoController;
 class LocalPluginEngine;
@@ -43,6 +46,13 @@ public:
     void set_topo_controller(TopoController* c) { m_topo_controller = c; }
     /// @brief 插件引擎(可空):每帧喂"解析好的帧"
     void set_plugin_engine(LocalPluginEngine* e) { m_plugin_engine = e; }
+    /// @brief 拓扑帧动画事件回调(可空):make_topo_frame_input 的 anim_events
+    ///        原样转发,MainWindow 接到 TopoWindow::notify_frame_event;
+    ///        只在 GUI 线程 build() 内同步调用,回调须轻量(采样合并在窗口侧)
+    void set_anim_event_sink(
+        std::function<void(const QVector<TopoFrameAnimEvent>&)> sink) {
+        m_anim_sink = std::move(sink);
+    }
 
     /// @brief 完成一帧:分配序号、定时间/Delta、拼搜索文本、分发拓扑/插件
     /// @param p      预构建条目(entry 被移走)
@@ -57,6 +67,7 @@ public:
 private:
     TopoController*    m_topo_controller = nullptr;
     LocalPluginEngine* m_plugin_engine = nullptr;
+    std::function<void(const QVector<TopoFrameAnimEvent>&)> m_anim_sink;
     int     m_index_counter = 0;     ///< 已分配的最大帧序号
     quint32 m_last_ntb = 0;          ///< 上一帧帧内 NTB(tick),插件解析器 Delta 回退用
     bool    m_have_last_ntb = false;
