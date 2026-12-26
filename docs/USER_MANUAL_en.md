@@ -143,7 +143,9 @@ Requirements and notes:
 | Topology | Opens the TOPO topology window (per-NID topology, route-change log) |
 | Display filter | Applies a filter expression to the frame list |
 
-Note: in the current `v1.3.0` source state, the toolbar `Settings` button is not connected to the settings dialog. Language, theme, and serial parameters can still be changed in the `Start` dialog or by editing `config.ini`.
+Toolbar buttons show colorful multi-color font icons beside their labels (Start/Stop/Pause/Clear/Export/Settings/Topology/Auto fit/Apply/Goto, and the Update Now button when a new version is available); Pause shows an amber border and tint while active, disabled icons turn gray, and icon colors stay the same in dark and light themes.
+
+Serial port plug/unplug events raise a system notification through the system tray (with port name and device description; falls back to the status bar when the tray is unavailable). Turn it off with "System notification on serial port plug/unplug" in the settings dialog (`app/serial_notify` in `config.ini`). The port list refreshes automatically while the settings dialog is open. If the port is unplugged during capture, capture stops with a notification and a status-bar message; there is no auto-reconnect — click Start again after re-plugging.
 
 ### 4.2 Frame List
 

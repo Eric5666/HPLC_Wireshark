@@ -45,6 +45,8 @@ signals:
     void parsed(const PreparedEntryPtr& p);
     void status_message(const QString& s);
     void error_occurred(const QString& e);
+    /// @brief 采集中串口资源错误(拔出):界面停采集+通知+状态栏明示
+    void serial_resource_error(const QString& port_name, const QString& message);
     void progress_percent(int p);
 
 private:

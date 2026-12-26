@@ -390,6 +390,13 @@ p_wireshark_lua_gw2026_app_payload_probe() {   # Lua app_spec 与 C++ 同 golden
 p_wireshark_lua_lang_path_test() {   # Wireshark Lua 插件语言文件路径 + system_is_chinese(不需要 Wireshark)
     run lang-path 120 bash "$UT/wireshark-lua/lang-path-test/run.sh" && has "RESULT: ALL PASS (81/81 passed, 0 failures)"
 }
+p_app_toolbar_serial_probe() {   # 工具栏彩色字体图标渲染/禁用灰 + 串口拔插差集/防抖假快照
+    build app/toolbar-serial-probe || return 1
+    local d; d=$(rundir toolbar-serial)
+    cp "$UT/app/toolbar-serial-probe/build/toolbar_serial_probe/toolbar_serial_probe" "$d/" || return 1
+    (cd "$d" && run toolbar-serial 120 ./toolbar_serial_probe) && OUT="$LOGD/toolbar-serial.out" \
+        && has "toolbar_serial_probe: OK (55 checks, 0 failures)" && lacks "FAIL "
+}
 p_app_mirror_probe() {   # 更新镜像解析:需联网(raw.githubusercontent / cloudflare trace / country.is / ipwho.is)
     build app/mirror-probe || return 1
     local f=0 one

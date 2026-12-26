@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/toolbar-icons">
+        <file alias="material-icons-subset.ttf">iconfont/material-icons-subset.ttf</file>
+    </qresource>
+</RCC>

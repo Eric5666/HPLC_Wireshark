@@ -20,6 +20,7 @@ class QDockWidget;
 class QTabWidget;
 #include "iprotocolparser.h"
 #include "commconfigdialog.h"
+#include "serialwatch.h"
 #include "topo_state.h"
 #include "topo_controller.h"
 
@@ -35,6 +36,8 @@ class QPlainTextEdit;
 class QSplitter;
 class QStatusBar;
 class QCheckBox;
+class QSystemTrayIcon;
+class SerialPortWatcher;
 class QPushButton;
 class QDragEnterEvent;
 class QDropEvent;
@@ -107,6 +110,10 @@ private slots:
     void on_download_failed(const QString& url, const QString& error);  // 更新下载失败(QSimpleUpdater::downloadFailed,重命名/网络错误/超限三路)
     void on_mirror_resolved(const QString& effectiveUrl, const QString& prefix); // 更新加速解析完成 → 正式发起检查
     void on_plugin_loaded(const PluginLoadedInfo& info);  // 插件就绪 → 建功能面板
+    void on_serial_ports_changed(const SerialSnapshot& added,
+                                 const SerialSnapshot& removed);  ///< 串口拔插确认 → 系统通知
+    void on_serial_resource_error(const QString& port_name,
+                                  const QString& message);  ///< 采集中串口断开 → 停采集+通知
     void on_choose_plugin_dir();                  // 插件菜单:选择插件目录
     void on_open_plugin_market();                 // 插件菜单:插件市场
 
@@ -126,6 +133,9 @@ private:
     void open_topo_window();        // 打开/聚焦拓扑独立窗口(多 NID 下拉切换)
     void setup_plugin_ui();         // 插件 dock/菜单/引擎(主界面调用插件展示功能界面)
     void connect_plugin_feed();     // 插件引擎 → 主界面(跳帧/弹表格)
+    void setup_tray();              // 常驻托盘图标(系统通知载体;不支持时回退状态栏)
+    void notify_user(const QString& title, const QString& body, bool warning = false);
+    void watch_dialog_ports(CommConfigDialog& dlg);  // 对话框开着时串口列表自动刷新
 
 signals:
 
@@ -172,6 +182,8 @@ private:
     QStringList   m_plugin_search_dirs;           ///< 插件搜索目录(市场安装目录+命令行目录)
     TopoWindow*    m_topo_window = nullptr;       ///< 拓扑独立窗口(懒创建)
     McpLauncher*   m_mcp_launcher = nullptr;      ///< MCP 小工具启动器(MCP 菜单)
+    SerialPortWatcher* m_serial_watcher = nullptr;  ///< 串口拔插轮询监视
+    QSystemTrayIcon* m_tray = nullptr;              ///< 常驻托盘图标(拔插/断开通知)
     TopoController* m_topo_controller = nullptr;
     quint64        m_topo_request_id = 0;
     bool   m_topo_hist_active = false;            ///< TOPO 历史回放(冻结)模式

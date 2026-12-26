@@ -24,6 +24,7 @@
 #include <QSerialPortInfo>
 #include <QSettings>
 #include <QSerialPort>
+#include <QSignalBlocker>
 
 CommConfigDialog::CommConfigDialog(QWidget* parent, const ReaderConfig& initial)
     : QDialog(parent),
@@ -31,7 +32,7 @@ CommConfigDialog::CommConfigDialog(QWidget* parent, const ReaderConfig& initial)
       m_cmb_baud_rate(nullptr), m_cmb_data_bits(nullptr),
       m_cmb_stop_bits(nullptr), m_cmb_parity(nullptr),
       m_edt_file_path(nullptr), m_btn_browse(nullptr),
-      m_chk_auto_check(nullptr),
+      m_chk_auto_check(nullptr), m_chk_serial_notify(nullptr),
       m_cmb_protocol(nullptr) {
     setWindowTitle(trl::L("通讯口设置"));
     setMinimumWidth(420);
@@ -64,11 +65,15 @@ void CommConfigDialog::build_ui() {
     m_cmb_port_name = new QComboBox(port_group);
     m_cmb_port_name->setEditable(true);
     {
-        const auto ports = QSerialPortInfo::availablePorts();
-        for (const auto& p : ports) {
-            m_cmb_port_name->addItem(p.portName() + " - " + p.description(), p.portName());
+        SerialSnapshot snapshot;
+        for (const auto& p : QSerialPortInfo::availablePorts()) {
+            QString description = p.description().trimmed();
+            if (description.isEmpty()) description = p.manufacturer().trimmed();
+            snapshot.append({p.portName(), description});
         }
+        refresh_ports(serial_watch::normalized(snapshot));
         if (m_cmb_port_name->count() == 0) {
+            // 无可用串口时给手工常用口名兜底(可编辑,插上后列表自动刷新)
             m_cmb_port_name->addItem("COM1");
             m_cmb_port_name->addItem("COM3");
             m_cmb_port_name->addItem("/dev/ttyUSB0");
@@ -151,6 +156,14 @@ void CommConfigDialog::build_ui() {
     m_chk_auto_check->setChecked(appcfg::auto_check());
     connect(m_chk_auto_check, &QCheckBox::toggled, this,
             [](bool on) { appcfg::set_auto_check(on); });
+
+    // 串口拔插系统通知(config.ini app/serial_notify,默认开启;
+    // 关闭只关拔插通知,采集中串口断开仍停采集并提示)
+    m_chk_serial_notify = new QCheckBox(trl::L("串口拔插系统通知"), opt_group);
+    opt_lay->addWidget(m_chk_serial_notify);
+    m_chk_serial_notify->setChecked(appcfg::serial_notify());
+    connect(m_chk_serial_notify, &QCheckBox::toggled, this,
+            [](bool on) { appcfg::set_serial_notify(on); });
 
     // 协议/Protocol:列表完全来自协议注册表(IProtocolProvider 自述 id/显示名/排序)
     // 界面不硬编码任何协议名;插件协议按其 plugin.json 的 display_name 显示
@@ -240,6 +253,31 @@ void CommConfigDialog::build_ui() {
     on_source_type_changed();
 }
 
+/// @brief 用最新枚举快照重填串口下拉框,保留当前选择/手工输入
+/// @details 对话框开着时由 SerialPortWatcher::snapshot_changed 驱动;
+///          当前口被拔出时保留其口名文本(重新插上后自动回到列表),
+///          不擅自改选别的口,避免误采其它设备。
+void CommConfigDialog::refresh_ports(const SerialSnapshot& snapshot) {
+    if (!m_cmb_port_name) return;
+    const QString current_data = m_cmb_port_name->currentData().toString();
+    const QString current_text = m_cmb_port_name->currentText();
+    const QString keep_name = !current_data.isEmpty()
+        ? current_data : current_text.section(QStringLiteral(" - "), 0, 0).trimmed();
+    QSignalBlocker blocker(m_cmb_port_name);
+    m_cmb_port_name->clear();
+    for (const SerialPortEntry& e : snapshot) {
+        const QString label = e.description.isEmpty()
+            ? e.name : e.name + QStringLiteral(" - ") + e.description;
+        m_cmb_port_name->addItem(label, e.name);
+    }
+    const int idx = keep_name.isEmpty() ? -1 : m_cmb_port_name->findData(keep_name);
+    if (idx >= 0) {
+        m_cmb_port_name->setCurrentIndex(idx);
+    } else if (!keep_name.isEmpty()) {
+        m_cmb_port_name->setEditText(keep_name);
+    }
+}
+
 void CommConfigDialog::load_initial(const ReaderConfig& c) {
     int idx = m_cmb_source_type->findData(int(c.mode));
     if (idx >= 0) m_cmb_source_type->setCurrentIndex(idx);
@@ -327,6 +365,7 @@ struct I18nRegCommConfig {
         trl::register_en("路径:", "Path:");
         trl::register_en("其他", "Other");
         trl::register_en("启动时自动检查更新", "Auto-check for updates at startup");
+        trl::register_en("串口拔插系统通知", "System notification on serial port plug/unplug");
         trl::register_en("开始捕获", "Start Capture");
         trl::register_en("取消", "Cancel");
         trl::register_en("二进制文件 (*.bin *.bin.zip *.zip);;所有 (*.*)",

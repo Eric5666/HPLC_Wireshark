@@ -1,0 +1,45 @@
+/// @file serialportwatcher.cpp
+/// @brief 串口拔插轮询监视实现
+#include "serialportwatcher.h"
+
+#include <QSerialPortInfo>
+#include <QTimer>
+
+SerialPortWatcher::SerialPortWatcher(QObject* parent) : QObject(parent) {
+    m_timer = new QTimer(this);
+    connect(m_timer, &QTimer::timeout, this, &SerialPortWatcher::poll);
+}
+
+SerialSnapshot SerialPortWatcher::enumerate() {
+    SerialSnapshot out;
+    const QList<QSerialPortInfo> ports = QSerialPortInfo::availablePorts();
+    out.reserve(ports.size());
+    for (const QSerialPortInfo& info : ports) {
+        QString description = info.description().trimmed();
+        if (description.isEmpty())
+            description = info.manufacturer().trimmed();
+        out.append({info.portName(), description});
+    }
+    return serial_watch::normalized(out);
+}
+
+void SerialPortWatcher::start(int interval_ms) {
+    poll();  // 启动快照:防抖器首喂作基线,不通知
+    m_timer->start(interval_ms);
+}
+
+void SerialPortWatcher::stop() {
+    m_timer->stop();
+}
+
+void SerialPortWatcher::poll() {
+    const SerialSnapshot snap = enumerate();
+    const bool raw_changed = !m_has_snapshot || snap != m_snapshot;
+    m_snapshot = snap;
+    m_has_snapshot = true;
+    if (raw_changed)
+        emit snapshot_changed(m_snapshot);
+    const serial_watch::SerialDebouncer::Result result = m_debouncer.feed(snap);
+    if (result.confirmed && (!result.added.isEmpty() || !result.removed.isEmpty()))
+        emit ports_changed(result.added, result.removed);
+}

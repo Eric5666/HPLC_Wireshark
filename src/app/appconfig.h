@@ -223,6 +223,8 @@ inline void ensure_default_file() {
         "theme=auto\n"
         "; 启动时自动检查更新(true=检查 / false=不检查)\n"
         "auto_check=true\n"
+        "; 串口拔插系统通知(true=托盘通知 / false=不通知;采集中断开仍提示)\n"
+        "serial_notify=true\n"
         "; 更新下载加速:auto=按出口IP区域自动(中国IP走代理)/ native=始终原生GitHub / proxy=始终走代理\n"
         "mirror_mode=auto\n"
         "; 代理前缀列表(逗号分隔,按序探活取首个可用;留空=内置 ghfast.top/gh-proxy.com/ghproxy.net)\n"
@@ -326,6 +328,15 @@ inline QStringList mirror_list() {
 }
 inline void set_auto_check(bool v) {
     settings().setValue(QStringLiteral("app/auto_check"), v);
+}
+
+/// @brief 串口拔插是否发系统通知(config.ini app/serial_notify,默认开)
+inline bool serial_notify() {
+    ensure_default_file();
+    return settings().value(QStringLiteral("app/serial_notify"), true).toBool();
+}
+inline void set_serial_notify(bool v) {
+    settings().setValue(QStringLiteral("app/serial_notify"), v);
 }
 
 /// 协议变体:gw_2022=国网双模标准2022 / nw_2021=南网双模2021报批版

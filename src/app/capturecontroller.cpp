@@ -19,6 +19,8 @@ CaptureController::CaptureController(QObject* parent) : QObject(parent) {
             this,     &CaptureController::status_message);
     connect(m_reader, &SerialReader::error_occurred,
             this,     &CaptureController::error_occurred);
+    connect(m_reader, &SerialReader::serial_resource_error,
+            this,     &CaptureController::serial_resource_error);
     connect(m_reader, &SerialReader::progress_percent,
             this,     &CaptureController::progress_percent);
 }

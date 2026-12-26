@@ -79,11 +79,15 @@ signals:
     void frame_ready(BplcFrame frame, quint64 credit_gen);
     void status_message(QString msg);
     void error_occurred(QString err);
+    /// @brief 采集中串口资源错误(拔出/设备消失):worker 已自停,
+    ///        界面据此停采集并系统通知+状态栏明示(每会话至多一次)
+    void serial_resource_error(QString port_name, QString message);
     void finished();
     void progress_percent(int percent);   ///< 文件回放进度(0-100)
 
 private slots:
     void on_serial_ready_read();
+    void on_serial_error(QSerialPort::SerialPortError error);
 
 private:
     friend class ReaderWorkerTestAccess;
@@ -125,6 +129,7 @@ private:
     quint32      m_last_ntb;      ///< 上一帧帧内 NTB(回放时间轴 tick 差)
     qint64       m_last_ft;       ///< 上一帧 frame_time(回放时间轴基准)
     bool         m_running;
+    bool         m_resource_error_reported = false;  ///< 本会话资源错误已上报(防重复通知)
     /// @brief 本次运行是否已被取消(stop() 或新的 start() 改了当前会话号)
     bool aborted() const { return m_current_session.load() != m_run_session; }
     std::atomic<quint64> m_session_gen{0};     ///< 会话号生成器
@@ -170,6 +175,8 @@ signals:
     void frame_ready(BplcFrame frame, quint64 credit_gen);
     void status_message(QString msg);
     void error_occurred(QString err);
+    /// @brief 采集中串口资源错误(转发 worker,见 ReaderWorker 同名信号)
+    void serial_resource_error(QString port_name, QString message);
     void progress_percent(int percent);
     void finished();   ///< 采集/回放结束(worker 完成)
 

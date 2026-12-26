@@ -7,6 +7,9 @@
 #   - entrybuilder.h/.cpp         帧条目构建(解析线程预构建 + GUI 补序号/时间)
 #   - exportservice.h/.cpp        导出(回放 bin / 裸 hex / CSV,工作线程流式写)
 #   - capturecontroller.h/.cpp    采集控制(SerialReader + FrameDispatcher 生命周期与连线)
+#   - toolbaricons.h/.cpp         工具栏彩色多色字体图标(子集字体见 iconfont/)
+#   - serialwatch.h               串口拔插差集/防抖纯逻辑(可探针)
+#   - serialportwatcher.h/.cpp    串口拔插轮询监视(枚举差集 + 防抖通知)
 #
 # 依赖:common, protocol, io, ui(全模块)
 
@@ -22,7 +25,10 @@ HEADERS += \
     $$PWD/mcp_launcher.h \
     $$PWD/frame_wrap_launcher.h \
     $$PWD/net_size_cap.h \
-    $$PWD/theme.h
+    $$PWD/theme.h \
+    $$PWD/toolbaricons.h \
+    $$PWD/serialwatch.h \
+    $$PWD/serialportwatcher.h
 
 SOURCES += \
     $$PWD/mainwindow.cpp \
@@ -34,9 +40,13 @@ SOURCES += \
     $$PWD/updatemirror.cpp \
     $$PWD/mcp_launcher.cpp \
     $$PWD/frame_wrap_launcher.cpp \
-    $$PWD/theme.cpp
+    $$PWD/theme.cpp \
+    $$PWD/toolbaricons.cpp \
+    $$PWD/serialportwatcher.cpp
 
 # QDarkStyleSheet 深色主题资源(MIT,见 qdarkstyle/LICENSE.rst)
 RESOURCES += $$PWD/qdarkstyle/darkstyle.qrc
+# 工具栏图标字体子集(Material Icons 1.017,Apache-2.0,见 iconfont/)
+RESOURCES += $$PWD/toolbaricons.qrc
 
 INCLUDEPATH += $$PWD

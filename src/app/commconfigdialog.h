@@ -5,6 +5,7 @@
 
 #include <QDialog>
 #include "serialreader.h"
+#include "serialwatch.h"
 
 class QComboBox;
 class QLineEdit;
@@ -18,6 +19,9 @@ public:
                               const ReaderConfig& initial = ReaderConfig());
 
     ReaderConfig config() const { return m_cfg; }
+
+    /// @brief 串口列表自动刷新(对话框开着时拔插即更新,保留当前选择/输入)
+    void refresh_ports(const SerialSnapshot& snapshot);
 
 signals:
     /// @brief 主题切换(深色?)→ 供主界面通知插件跟随 BPLC_THEME
@@ -41,6 +45,7 @@ private:
     QLineEdit*    m_edt_file_path;
     QPushButton*  m_btn_browse;
     QCheckBox*    m_chk_auto_check;
+    QCheckBox*    m_chk_serial_notify;  ///< 串口拔插系统通知开关
     QComboBox*    m_cmb_protocol;   ///< 协议选择(国网 GW_2022 / 南网 NW_2021)
 
     ReaderConfig  m_cfg;

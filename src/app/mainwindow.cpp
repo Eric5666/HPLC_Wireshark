@@ -16,6 +16,8 @@
 #include "capturecontroller.h"
 #include "mcp_launcher.h"
 #include "frame_wrap_launcher.h"
+#include "toolbaricons.h"
+#include "serialportwatcher.h"
 #include "i18n.h"
 #include "topo_window.h"
 #include "plugin_panels.h"
@@ -64,6 +66,7 @@
 #include <QDropEvent>
 
 #include <QIcon>
+#include <QSystemTrayIcon>
 
 namespace {
 // 当前版本与仓库信息(介绍页见 kIntroPageUrl;更新检查地址见 config.ini [general] update_url)
@@ -136,6 +139,14 @@ MainWindow::MainWindow(QWidget* parent)
             this,      &MainWindow::on_status_message);
     connect(m_capture, &CaptureController::error_occurred,
             this,      &MainWindow::on_error);
+    connect(m_capture, &CaptureController::serial_resource_error,
+            this,      &MainWindow::on_serial_resource_error);
+    // 常驻托盘 + 串口拔插监视(轮询枚举差集,启动快照不通知,防抖确认才报)
+    setup_tray();
+    m_serial_watcher = new SerialPortWatcher(this);
+    connect(m_serial_watcher, &SerialPortWatcher::ports_changed,
+            this, &MainWindow::on_serial_ports_changed);
+    m_serial_watcher->start();
     connect(m_capture, &CaptureController::progress_percent,
             this,      [this](int p) {
                 m_status_left->setText(trl::L("回放进度: %1%").arg(p));
@@ -193,22 +204,36 @@ void MainWindow::build_ui() {
     m_toolbar = addToolBar(QStringLiteral("Main"));
     m_toolbar->setMovable(false);
     m_toolbar->setIconSize(QSize(16, 16));
+    // 彩色多色字体图标 + 文字并排(固定配色,主题切换不重刷;禁用转灰)
+    m_toolbar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    auto set_btn_icon = [](QToolButton* btn, ToolbarIcon which) {
+        btn->setIcon(toolbar_icons::icon(which));
+        btn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    };
 
-    m_btn_start = new QToolButton(m_toolbar); m_btn_start->setText(trl::L("开始"));       m_toolbar->addWidget(m_btn_start);
-    m_btn_stop  = new QToolButton(m_toolbar); m_btn_stop->setText(trl::L("停止"));        m_toolbar->addWidget(m_btn_stop);
+    m_btn_start = new QToolButton(m_toolbar); m_btn_start->setText(trl::L("开始"));       set_btn_icon(m_btn_start, ToolbarIcon::Start);    m_toolbar->addWidget(m_btn_start);
+    m_btn_stop  = new QToolButton(m_toolbar); m_btn_stop->setText(trl::L("停止"));        set_btn_icon(m_btn_stop, ToolbarIcon::Stop);      m_toolbar->addWidget(m_btn_stop);
     m_btn_pause = new QToolButton(m_toolbar); m_btn_pause->setText(trl::L("暂停"));
-    m_btn_pause->setCheckable(true);                                                                   m_toolbar->addWidget(m_btn_pause);
+    m_btn_pause->setCheckable(true);
+    set_btn_icon(m_btn_pause, ToolbarIcon::Pause);
+    // 暂停选中态:琥珀边框加淡底(深浅主题通用;图标 On 态另有琥珀描边底)
+    m_btn_pause->setStyleSheet(QStringLiteral(
+        "QToolButton:checked { border: 1px solid #f59e0b; border-radius: 4px;"
+        " background-color: rgba(245, 158, 11, 0.18); }"));
+    m_toolbar->addWidget(m_btn_pause);
     m_btn_clear = new QToolButton(m_toolbar);
     m_btn_clear->setObjectName(QStringLiteral("ClearButton"));
     m_btn_clear->setText(trl::L("清空"));
+    set_btn_icon(m_btn_clear, ToolbarIcon::Clear);
     m_toolbar->addWidget(m_btn_clear);
     m_toolbar->addSeparator();
-    m_btn_export = new QToolButton(m_toolbar);  m_btn_export->setText(trl::L("导出"));     m_toolbar->addWidget(m_btn_export);
-    m_btn_settings = new QToolButton(m_toolbar);m_btn_settings->setText(trl::L("设置"));    m_toolbar->addWidget(m_btn_settings);
-    m_btn_topo = new QToolButton(m_toolbar);    m_btn_topo->setText(trl::L("拓扑"));        m_toolbar->addWidget(m_btn_topo);
+    m_btn_export = new QToolButton(m_toolbar);  m_btn_export->setText(trl::L("导出"));     set_btn_icon(m_btn_export, ToolbarIcon::Export);  m_toolbar->addWidget(m_btn_export);
+    m_btn_settings = new QToolButton(m_toolbar);m_btn_settings->setText(trl::L("设置"));    set_btn_icon(m_btn_settings, ToolbarIcon::Settings); m_toolbar->addWidget(m_btn_settings);
+    m_btn_topo = new QToolButton(m_toolbar);    m_btn_topo->setText(trl::L("拓扑"));        set_btn_icon(m_btn_topo, ToolbarIcon::Topology);  m_toolbar->addWidget(m_btn_topo);
     // 自动调整列宽:按内容自适应各列宽度
     auto* btn_autofit = new QToolButton(m_toolbar);
     btn_autofit->setText(trl::L("自动列宽"));
+    set_btn_icon(btn_autofit, ToolbarIcon::AutoFit);
     btn_autofit->setToolTip(trl::L("按内容自动调整列表各列宽度"));
     connect(btn_autofit, &QToolButton::clicked, this, [this] {
         // 性能护栏:resizeColumnsToContents() → QTableView::sizeHintForColumn()
@@ -235,6 +260,7 @@ void MainWindow::build_ui() {
     m_toolbar->addWidget(m_edt_filter);
     m_btn_apply_filter = new QToolButton(m_toolbar);
     m_btn_apply_filter->setText(trl::L("应用"));
+    set_btn_icon(m_btn_apply_filter, ToolbarIcon::Apply);
     m_toolbar->addWidget(m_btn_apply_filter);
     // 跳转帧序号:输入序号回车/点击跳转,直接定位到该帧(应用按钮右侧)
     m_toolbar->addWidget(new QLabel(trl::L("  跳转帧:"), m_toolbar));
@@ -244,6 +270,7 @@ void MainWindow::build_ui() {
     m_toolbar->addWidget(m_edt_goto);
     m_btn_goto = new QToolButton(m_toolbar);
     m_btn_goto->setText(trl::L("跳转"));
+    set_btn_icon(m_btn_goto, ToolbarIcon::Goto);
     m_toolbar->addWidget(m_btn_goto);
 
     m_splitter_main = new QSplitter(Qt::Vertical, this);
@@ -425,7 +452,10 @@ void MainWindow::build_ui() {
 
     // 发现新版本时在菜单栏右上角显示的"立即更新"按钮(默认隐藏;VSCode 风格蓝底)
     m_btn_update = new QToolButton(this);
-    m_btn_update->setText(QStringLiteral("● ") + trl::L("立即更新"));
+    m_btn_update->setText(trl::L("立即更新"));
+    m_btn_update->setIcon(toolbar_icons::icon(ToolbarIcon::Update));
+    m_btn_update->setIconSize(QSize(16, 16));
+    m_btn_update->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     m_btn_update->setCursor(Qt::PointingHandCursor);
     m_btn_update->setToolTip(trl::L("发现新版本,点击下载安装"));
     m_btn_update->setStyleSheet(QStringLiteral(
@@ -447,6 +477,7 @@ void MainWindow::wire_signals() {
     connect(m_btn_pause,       &QToolButton::toggled, this, &MainWindow::on_pause);
     connect(m_btn_clear,       &QToolButton::clicked, this, &MainWindow::on_clear);
     connect(m_btn_export,      &QToolButton::clicked, this, &MainWindow::on_export);
+    connect(m_btn_settings,    &QToolButton::clicked, this, &MainWindow::on_settings);
     connect(m_btn_topo,        &QToolButton::clicked, this, &MainWindow::open_topo_window);
     connect(m_btn_apply_filter, &QToolButton::clicked, this, &MainWindow::on_apply_filter);
     connect(m_edt_filter,      &QLineEdit::returnPressed, this, &MainWindow::on_apply_filter);
@@ -500,6 +531,7 @@ void MainWindow::on_start() {
     ReaderConfig init = CaptureController::load_config();
     const QString old_proto = appcfg::protocol();
     CommConfigDialog dlg(this, init);
+    watch_dialog_ports(dlg);
     if (m_plugin_engine)
         connect(&dlg, &CommConfigDialog::theme_changed,
                 m_plugin_engine, &LocalPluginEngine::notify_theme_changed);
@@ -567,6 +599,7 @@ void MainWindow::on_settings() {
     ReaderConfig init = CaptureController::load_config();
     const QString old_proto = appcfg::protocol();
     CommConfigDialog dlg(this, init);
+    watch_dialog_ports(dlg);
     if (m_plugin_engine)
         connect(&dlg, &CommConfigDialog::theme_changed,
                 m_plugin_engine, &LocalPluginEngine::notify_theme_changed);
@@ -935,6 +968,95 @@ void MainWindow::on_error(const QString& e) {
     m_status_left->setText(trl::L("[错误] ") + e);
 }
 
+/// @brief 常驻托盘图标:系统通知载体(拔插/采集中断开),双击/菜单回主窗口
+/// @details 托盘不可用(GNOME 无扩展等)时对象照常创建但不显示,
+///          notify_user 回退状态栏;关闭主窗口行为不变(不最小化到托盘)。
+void MainWindow::setup_tray() {
+    m_tray = new QSystemTrayIcon(QIcon(QStringLiteral(":/icons/app.png")), this);
+    m_tray->setToolTip(QStringLiteral("BPLC STA Monitor"));
+    auto* menu = new QMenu(this);
+    auto* act_show = menu->addAction(trl::L("显示主窗口"));
+    connect(act_show, &QAction::triggered, this, [this]() {
+        showNormal();
+        raise();
+        activateWindow();
+    });
+    auto* act_quit = menu->addAction(trl::L("退出"));
+    connect(act_quit, &QAction::triggered, qApp, &QApplication::quit);
+    m_tray->setContextMenu(menu);
+    connect(m_tray, &QSystemTrayIcon::activated, this,
+            [this](QSystemTrayIcon::ActivationReason reason) {
+        if (reason == QSystemTrayIcon::DoubleClick
+            || reason == QSystemTrayIcon::Trigger) {
+            showNormal();
+            raise();
+            activateWindow();
+        }
+    });
+    if (QSystemTrayIcon::isSystemTrayAvailable())
+        m_tray->show();
+}
+
+/// @brief 系统通知:托盘 showMessage(Win 横幅/Linux 通知中心),
+///        不支持时回退状态栏;状态栏始终留痕,通知消失后仍可查。
+void MainWindow::notify_user(const QString& title, const QString& body, bool warning) {
+    if (m_status_left) {
+        m_status_left->setText(body);
+        m_status_left->setToolTip(body);
+    }
+    if (m_tray && QSystemTrayIcon::isSystemTrayAvailable()
+        && QSystemTrayIcon::supportsMessages()) {
+        m_tray->showMessage(title, body,
+                            warning ? QSystemTrayIcon::Warning
+                                    : QSystemTrayIcon::Information,
+                            6000);
+    }
+}
+
+namespace {
+/// @brief 拔插文案条目:口名 + 设备描述(描述为空只写口名)
+QString serial_port_label(const SerialPortEntry& e) {
+    return e.description.isEmpty()
+        ? e.name
+        : QStringLiteral("%1 (%2)").arg(e.name, e.description);
+}
+}  // namespace
+
+/// @brief 串口拔插防抖确认 → 系统通知(开关关时不报;文案带口名+描述)
+void MainWindow::on_serial_ports_changed(const SerialSnapshot& added,
+                                         const SerialSnapshot& removed) {
+    if (!appcfg::serial_notify()) return;
+    QStringList lines;
+    for (const SerialPortEntry& e : added)
+        lines.append(trl::L("串口已插入: %1").arg(serial_port_label(e)));
+    for (const SerialPortEntry& e : removed)
+        lines.append(trl::L("串口已拔出: %1").arg(serial_port_label(e)));
+    if (lines.isEmpty()) return;
+    const QString title = (!added.isEmpty() && !removed.isEmpty())
+        ? trl::L("串口变化")
+        : (!added.isEmpty() ? trl::L("串口已插入") : trl::L("串口已拔出"));
+    notify_user(title, lines.join(QStringLiteral("\n")));
+}
+
+/// @brief 采集中串口资源错误(拔出/设备消失):停采集 + 通知 + 状态栏明示
+/// @details 不受拔插通知开关控制:这是采集失败,必须让用户知道已停。
+///          不自动重连(插回后由用户重新开始)。
+void MainWindow::on_serial_resource_error(const QString& port_name,
+                                         const QString& message) {
+    if (m_capture) m_capture->stop();
+    const QString body = message.isEmpty()
+        ? trl::L("串口 %1 已断开,采集已停止").arg(port_name)
+        : trl::L("串口 %1 已断开,采集已停止: %2").arg(port_name, message);
+    notify_user(trl::L("串口已断开"), body, true);
+}
+
+/// @brief 通讯设置对话框开着时,串口列表随拔插自动刷新
+void MainWindow::watch_dialog_ports(CommConfigDialog& dlg) {
+    if (!m_serial_watcher) return;
+    connect(m_serial_watcher, &SerialPortWatcher::snapshot_changed,
+            &dlg, &CommConfigDialog::refresh_ports);
+}
+
 void MainWindow::refresh_status_bar() {
     auto* stats = m_capture->statistics();
     if (!stats) return;
@@ -1064,6 +1186,18 @@ struct I18nRegMainWindow {
         trl::register_en("正在检查更新…", "Checking for updates…");
         trl::register_en("检查更新完成:暂无可更新版本(若网络不可达请检查连接)", "Update check complete: no new version available (check your connection if the network is unreachable)");
         trl::register_en("[状态] ", "[Status] ");
+        trl::register_en("显示主窗口", "Show Main Window");
+        trl::register_en("退出", "Quit");
+        trl::register_en("串口已插入: %1", "Serial port plugged in: %1");
+        trl::register_en("串口已拔出: %1", "Serial port unplugged: %1");
+        trl::register_en("串口已插入", "Serial port plugged in");
+        trl::register_en("串口已拔出", "Serial port unplugged");
+        trl::register_en("串口变化", "Serial ports changed");
+        trl::register_en("串口已断开", "Serial port disconnected");
+        trl::register_en("串口 %1 已断开,采集已停止",
+                         "Serial port %1 disconnected, capture stopped");
+        trl::register_en("串口 %1 已断开,采集已停止: %2",
+                         "Serial port %1 disconnected, capture stopped: %2");
     }
 };
 const I18nRegMainWindow g_i18n_reg_mainwindow;

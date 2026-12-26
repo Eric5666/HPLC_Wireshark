@@ -62,6 +62,7 @@ void ReaderWorker::start_session(const ReaderConfig& cfg, quint64 session) {
     // 新会话头一秒的 DROP 会被误抑制(计数串到上一会话)。
     m_last_overlong_drop_us = 0;
     m_overlong_drop_suppressed = 0;
+    m_resource_error_reported = false;
     m_last_local_ms = 0;   // 每次启动重置断段判断基准
     m_pending_seg_start = true;   // 新采集段首帧标 seg_start(含停止→恢复)
 
@@ -79,6 +80,7 @@ void ReaderWorker::start_session(const ReaderConfig& cfg, quint64 session) {
             return;
         }
         connect(m_serial, &QSerialPort::readyRead, this, &ReaderWorker::on_serial_ready_read);
+        connect(m_serial, &QSerialPort::errorOccurred, this, &ReaderWorker::on_serial_error);
         emit status_message(trl::L("串口 %1 @ %2 已打开").arg(cfg.serial_name).arg(cfg.baud_rate));
     } else if (cfg.mode == ReaderMode::FilePlayback) {
         QString open_err;
@@ -183,7 +185,12 @@ void ReaderWorker::stop_reading() {
     // 停止前把被抑制的计数汇入最后一条 DROP 行:否则这些帧只计入了
     // m_frame_count,用户永远看不到"另有 N 帧超长被抑制"。
     flush_suppressed_overlong_drop();
-    if (m_serial)   { m_serial->close(); m_serial->deleteLater(); m_serial = nullptr; }
+    if (m_serial) {
+        m_serial->disconnect(this);  // 主动关闭不算资源错误,先断信号
+        m_serial->close();
+        m_serial->deleteLater();
+        m_serial = nullptr;
+    }
     if (m_file)     { m_file->close(); m_file->deleteLater(); m_file = nullptr; }
     emit finished();
 }
@@ -215,6 +222,20 @@ void ReaderWorker::on_serial_ready_read() {
         m_frame_rx_us = steady_us();
     m_in_buf.append(chunk);
     try_extract_frame();
+}
+
+/// @brief 串口错误:仅资源错误(拔出/设备消失)停采集并上报;
+///        其余错误(奇偶/帧/溢出等)不打断采集,维持原行为。
+void ReaderWorker::on_serial_error(QSerialPort::SerialPortError error) {
+    if (error != QSerialPort::ResourceError) return;
+    if (!m_serial || sender() != m_serial) return;
+    if (m_resource_error_reported || aborted()) return;
+    m_resource_error_reported = true;
+    const QString port_name = m_cfg.serial_name;
+    const QString message = m_serial->errorString();
+    emit error_occurred(trl::L("串口 %1 资源错误: %2").arg(port_name, message));
+    emit serial_resource_error(port_name, message);
+    stop_reading();  // 设备已消失:关口停采集(finished 随之发出)
 }
 
 int ReaderWorker::last_bcd_tag_offset(const QByteArray& buf) {
@@ -750,6 +771,8 @@ SerialReader::SerialReader(QObject* parent) : QObject(parent), m_thread(nullptr)
     connect(m_worker, &ReaderWorker::frame_ready,    this, &SerialReader::on_frame);
     connect(m_worker, &ReaderWorker::status_message, this, &SerialReader::on_status);
     connect(m_worker, &ReaderWorker::error_occurred, this, &SerialReader::on_error);
+    connect(m_worker, &ReaderWorker::serial_resource_error,
+            this, &SerialReader::serial_resource_error);
     connect(m_worker, &ReaderWorker::progress_percent, this, &SerialReader::on_progress);
     connect(m_worker, &ReaderWorker::finished, this, &SerialReader::finished);
 
@@ -800,6 +823,7 @@ struct I18nRegSerialReader {
     I18nRegSerialReader() {
         trl::register_en("打开串口失败: %1", "Failed to open serial port: %1");
         trl::register_en("串口 %1 @ %2 已打开", "Serial port %1 @ %2 opened");
+        trl::register_en("串口 %1 资源错误: %2", "Serial port %1 resource error: %2");
         trl::register_en("打开文件失败: %1", "Failed to open file: %1");
         trl::register_en("文件读取失败(压缩包可能损坏或解压超限): %1",
                          "Failed to read file (archive may be corrupted or exceed the decompression limit): %1");
