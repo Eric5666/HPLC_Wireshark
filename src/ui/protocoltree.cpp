@@ -8,6 +8,8 @@
 #include <QDebug>
 
 namespace {
+/// @brief 协议树列类别(列身份判断用枚举,不用裸数字)
+enum class TreeColumn { Field = 0, Value = 1 };
 struct I18nRegProtocolTree {
     I18nRegProtocolTree() {
         trl::register_en("(插件字段树需重新解剖：该帧已换页，点击本行重新获取)",
@@ -21,8 +23,8 @@ ProtocolTree::ProtocolTree(QWidget* parent) : QTreeWidget(parent) {
     setColumnCount(2);
     setHeaderLabels({QStringLiteral("Field"), QStringLiteral("Value")});
     setUniformRowHeights(true);
-    header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
-    header()->setSectionResizeMode(1, QHeaderView::Stretch);
+    header()->setSectionResizeMode(int(TreeColumn::Field), QHeaderView::ResizeToContents);
+    header()->setSectionResizeMode(int(TreeColumn::Value), QHeaderView::Stretch);
     setAlternatingRowColors(true);
     // 构建器不预设:Builder 在 builder_for() 中按帧协议懒创建并缓存
 
@@ -82,8 +84,8 @@ static void render_dissect_fields(QTreeWidgetItem* parent,
                                   int raw_bytes_size) {
     for (const DissectField& f : fields) {
         QTreeWidgetItem* it = new QTreeWidgetItem(parent);
-        it->setText(0, f.name);
-        it->setText(1, f.value);
+        it->setText(int(TreeColumn::Field), f.name);
+        it->setText(int(TreeColumn::Value), f.value);
         int s = f.start, l = f.len;
         if (s < 0) { s = -1; l = 0; }  // 负坐标统一归一化,避免原样写入后高亮/取字节越界
         // 越界降级为"无字节映射",避免 setData 出界后高亮越界读取。
@@ -98,11 +100,11 @@ static void render_dissect_fields(QTreeWidgetItem* parent,
         it->setData(0, kRoleLen, l);
         tree_apply_type_color(it, f.name, f.value);
         if (static_cast<FieldSeverity>(f.severity) >= FieldSeverity::Error) {
-            it->setForeground(0, QColor(0xd0, 0x30, 0x30));
-            it->setForeground(1, QColor(0xd0, 0x30, 0x30));
+            it->setForeground(int(TreeColumn::Field), QColor(0xd0, 0x30, 0x30));
+            it->setForeground(int(TreeColumn::Value), QColor(0xd0, 0x30, 0x30));
         } else if (static_cast<FieldSeverity>(f.severity) == FieldSeverity::Warning) {
-            it->setForeground(0, QColor(0xb0, 0x70, 0x00));
-            it->setForeground(1, QColor(0xb0, 0x70, 0x00));
+            it->setForeground(int(TreeColumn::Field), QColor(0xb0, 0x70, 0x00));
+            it->setForeground(int(TreeColumn::Value), QColor(0xb0, 0x70, 0x00));
         }
         if (!f.children.isEmpty())
             render_dissect_fields(it, f.children, raw_bytes_size);

@@ -80,6 +80,8 @@ inline void migrate_ini_groups(const QString& path) {
     f.close();
 
     const char kLf = 10;
+    /// @brief ini 迁移时当前行所属段类别(状态判断用枚举,不用裸数字)
+    enum class IniSection { Other, General, App };
     QList<QByteArray> lines;
     {
         int start = 0;
@@ -122,16 +124,16 @@ inline void migrate_ini_groups(const QString& path) {
     bool appSeen = false;
     {
         QByteArray name; bool isGroup = false;
-        int mode = 0;  // 0=其它 1=general 2=app
+        IniSection mode = IniSection::Other;
         for (const QByteArray& line : lines) {
             if (parse_header(line, &name, &isGroup)) {
-                if (is_named(name, "general")) mode = 1;
-                else if (!isGroup && is_named(name, "app")) { mode = 2; appSeen = true; }
-                else mode = 0;
+                if (is_named(name, "general")) mode = IniSection::General;
+                else if (!isGroup && is_named(name, "app")) { mode = IniSection::App; appSeen = true; }
+                else mode = IniSection::Other;
                 continue;
             }
-            if (mode == 1) generalBody.append(line);
-            else if (mode == 2) appBody.append(line);
+            if (mode == IniSection::General) generalBody.append(line);
+            else if (mode == IniSection::App) appBody.append(line);
         }
     }
     if (generalBody.isEmpty()) return;   // 已是 [app] 格式或无 general 段, 无需迁移(幂等)
@@ -148,7 +150,7 @@ inline void migrate_ini_groups(const QString& path) {
     bool appWritten = false;
     {
         QByteArray name; bool isGroup = false;
-        int mode = 0;
+        IniSection mode = IniSection::Other;
         for (const QByteArray& line : lines) {
             if (parse_header(line, &name, &isGroup)) {
                 if (is_named(name, "general")) {
@@ -162,7 +164,7 @@ inline void migrate_ini_groups(const QString& path) {
                         }
                         appWritten = true;
                     }
-                    mode = 1;
+                    mode = IniSection::General;
                     continue;   // 丢弃 general 段头
                 }
                 if (!isGroup && is_named(name, "app")) {
@@ -173,15 +175,15 @@ inline void migrate_ini_groups(const QString& path) {
                         out.append(l);
                     }
                     appWritten = true;
-                    mode = 2;
+                    mode = IniSection::App;
                     continue;
                 }
                 out.append(line);
-                mode = 0;
+                mode = IniSection::Other;
                 continue;
             }
-            if (mode == 1) continue;                  // 丢弃 general 段内容
-            if (mode == 2) { out.append(line); continue; }
+            if (mode == IniSection::General) continue;  // 丢弃 general 段内容
+            if (mode == IniSection::App) { out.append(line); continue; }
             out.append(line);
         }
     }

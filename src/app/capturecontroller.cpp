@@ -57,8 +57,7 @@ void CaptureController::reset_dispatcher() {
 
 ReaderConfig CaptureController::load_config() {
     ReaderConfig c;                       // 来源:config.ini [reader]
-    int mode = appcfg::reader_mode();
-    c.mode = ReaderMode(mode);
+    c.mode = ReaderMode(appcfg::reader_mode());
     c.serial_name = appcfg::reader_com();
     c.baud_rate   = appcfg::reader_baud();
     c.file_path   = appcfg::reader_file();

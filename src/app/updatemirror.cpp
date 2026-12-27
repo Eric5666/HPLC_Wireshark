@@ -30,6 +30,8 @@ constexpr int kProbeTimeoutMs   = 4500;   // 清单探活(原生/每个镜像)
 const char* kTraceUrl     = BPLC_MIRROR_TRACE_URL;
 const char* kCountryIsUrl = BPLC_MIRROR_COUNTRY_IS_URL;
 const char* kIpwhoUrl     = BPLC_MIRROR_IPWHO_URL;
+/// @brief HTTP 状态码(结果判断用枚举,不用裸数字)
+enum class HttpStatus { Ok = 200 };
 } // namespace
 
 UpdateMirrorResolver::UpdateMirrorResolver(QObject* parent)
@@ -166,7 +168,7 @@ void UpdateMirrorResolver::on_region(const QString& countryCode) {
 void UpdateMirrorResolver::probe_native() {
     get(m_url, kProbeTimeoutMs, [this](QNetworkReply* r) {
         const bool ok = r->error() == QNetworkReply::NoError
-            && r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200
+            && HttpStatus(r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt()) == HttpStatus::Ok
             && looks_like_manifest(r->readAll(), m_manifest_key);
         if (ok) {
             qInfo("[update-mirror] native URL reachable, using native");
@@ -187,7 +189,7 @@ void UpdateMirrorResolver::probe_mirror(int index) {
     const QString prefix = m_mirrors.at(index);
     get(prefix + m_url, kProbeTimeoutMs, [this, index, prefix](QNetworkReply* r) {
         const bool ok = r->error() == QNetworkReply::NoError
-            && r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200
+            && HttpStatus(r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt()) == HttpStatus::Ok
             && looks_like_manifest(r->readAll(), m_manifest_key);
         if (ok) {
             qInfo("[update-mirror] mirror selected: %s", qPrintable(prefix));

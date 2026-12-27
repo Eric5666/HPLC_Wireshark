@@ -298,9 +298,9 @@ void CommConfigDialog::load_initial(const ReaderConfig& c) {
 }
 
 void CommConfigDialog::on_source_type_changed() {
-    int mode = m_cmb_source_type->currentData().toInt();
-    bool is_serial = (mode == int(ReaderMode::SerialPort));
-    bool is_file   = (mode != int(ReaderMode::SerialPort));
+    const ReaderMode mode = ReaderMode(m_cmb_source_type->currentData().toInt());
+    bool is_serial = (mode == ReaderMode::SerialPort);
+    bool is_file   = (mode != ReaderMode::SerialPort);
 
     QGroupBox* port_group = qobject_cast<QGroupBox*>(m_cmb_port_name->parentWidget()->parentWidget());
     if (port_group) port_group->setEnabled(is_serial);
@@ -310,9 +310,9 @@ void CommConfigDialog::on_source_type_changed() {
 }
 
 void CommConfigDialog::on_browse_file() {
-    int mode = m_cmb_source_type->currentData().toInt();
+    const ReaderMode mode = ReaderMode(m_cmb_source_type->currentData().toInt());
     QString filter;
-    if (mode == int(ReaderMode::FilePlayback))
+    if (mode == ReaderMode::FilePlayback)
         filter = trl::L("二进制文件 (*.bin *.bin.zip *.zip);;所有 (*.*)");
     else
         filter = trl::L("Hex 文本 (*.txt *.hex *.txt.zip *.hex.zip *.zip);;所有 (*.*)");
@@ -321,10 +321,10 @@ void CommConfigDialog::on_browse_file() {
 }
 
 void CommConfigDialog::on_accept() {
-    int mode = m_cmb_source_type->currentData().toInt();
-    m_cfg.mode = ReaderMode(mode);
+    const ReaderMode mode = ReaderMode(m_cmb_source_type->currentData().toInt());
+    m_cfg.mode = mode;
 
-    if (mode == int(ReaderMode::SerialPort)) {
+    if (mode == ReaderMode::SerialPort) {
         m_cfg.serial_name = m_cmb_port_name->currentData().toString();
         if (m_cfg.serial_name.isEmpty())
             m_cfg.serial_name = m_cmb_port_name->currentText().section(' ', 0, 0);

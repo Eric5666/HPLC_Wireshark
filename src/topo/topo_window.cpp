@@ -301,10 +301,23 @@ QString anomaly_kind_name(TopoAnomalyKind k) {
     return trl::L("其他");
 }
 
-/// @brief 异常/冲突表列号:双击行为按列区分(首次帧/首次时间 → 首次,其余 → 最近一次)
-enum {
-    kAnomColFirstFrame = 0,   ///< 首次帧
-    kAnomColFirstTime  = 7,   ///< 首次时间
+/// @brief 异常/冲突表列类别:双击行为按列区分(首次帧/首次时间 → 首次,其余 → 最近一次)
+enum class AnomColumn {
+    FirstFrame = 0,   ///< 首次帧
+    FirstTime  = 7,   ///< 首次时间
+};
+
+/// @brief TEI→MAC 表列类别(列身份判断用枚举,不用裸数字)
+enum class TeiMacColumn {
+    Tei = 0, Mac, Link, DualMode, Status, Level, ProxyTei, Neighbors,
+};
+
+/// @brief 历史追溯数据角色(异常/路由表首列 item 的 data 角色)
+enum class HistoryRole {
+    LastFrame  = Qt::UserRole,      ///< 最近一次帧序号(路由表:该行帧序号)
+    LastMs     = Qt::UserRole + 1,  ///< 最近一次时间 ms(路由表:该行时间)
+    FirstFrame = Qt::UserRole + 2,  ///< 首次帧序号(仅异常表)
+    FirstMs    = Qt::UserRole + 3,  ///< 首次时间 ms(仅异常表)
 };
 
 /// @brief 中→英注册(文件级,仅新增条目;重复注册无害)
@@ -1092,7 +1105,7 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
     m_teimac_table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     m_teimac_table->verticalHeader()->setVisible(false);
     // 邻居表列(索引 7)用 HTML 代理渲染多色 TEI
-    m_teimac_table->setItemDelegateForColumn(7, new NeighborHtmlDelegate(this));
+    m_teimac_table->setItemDelegateForColumn(int(TeiMacColumn::Neighbors), new NeighborHtmlDelegate(this));
     // 双击邻居表单元格 → 弹出独立窗口显示邻居 TEI/MAC/层级
     connect(m_teimac_table, &QTableView::doubleClicked,
             this, &TopoWindow::on_teimac_double_clicked);
@@ -1180,15 +1193,15 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
     // 双击 → 追溯到帧:双击「首次帧」列跳首次出现的帧,双击「最近帧」(或其它列)跳最近一次的帧
     connect(m_anom_table, &QTableView::doubleClicked, this, [this](const QModelIndex& idx) {
         if (!idx.isValid() || !m_anom_model) return;
-        auto* it = m_anom_model->item(idx.row(), kAnomColFirstFrame);
+        auto* it = m_anom_model->item(idx.row(), int(AnomColumn::FirstFrame));
         if (!it) return;
         // 首次:第 0 列「首次帧」或第 7 列「首次时间」;其余列一律按"最近一次"处理
-        const bool to_first = (idx.column() == kAnomColFirstFrame
-                            || idx.column() == kAnomColFirstTime);
-        const qint64 frame = to_first ? it->data(Qt::UserRole + 2).toLongLong()
-                                      : it->data(Qt::UserRole).toLongLong();
-        const qint64 ms = to_first ? it->data(Qt::UserRole + 3).toLongLong()
-                                   : it->data(Qt::UserRole + 1).toLongLong();
+        const bool to_first = (AnomColumn(idx.column()) == AnomColumn::FirstFrame
+                            || AnomColumn(idx.column()) == AnomColumn::FirstTime);
+        const qint64 frame = to_first ? it->data(int(HistoryRole::FirstFrame)).toLongLong()
+                                      : it->data(int(HistoryRole::LastFrame)).toLongLong();
+        const qint64 ms = to_first ? it->data(int(HistoryRole::FirstMs)).toLongLong()
+                                   : it->data(int(HistoryRole::LastMs)).toLongLong();
         if (frame >= 0) emit request_history(frame, ms);
     });
     auto* anom_panel = new QWidget(this);
@@ -1474,9 +1487,9 @@ void TopoWindow::fit_tables_once() {
         // 手动适配时改 Interactive 量一次内容宽并记住宽度,
         // 后续重建保持定宽,下次手动适配再重测(只随手动点击调整一次,
         // 不跟随刷新自适应;不还原回 Stretch,否则量出的宽度当场作废)。
-        const bool is_teimac_col7 = (view == m_teimac_table && cols > 7);
+        const bool is_teimac_col7 = (view == m_teimac_table && cols > int(TeiMacColumn::Neighbors));
         if (is_teimac_col7)
-            hh->setSectionResizeMode(7, QHeaderView::Interactive);
+            hh->setSectionResizeMode(int(TeiMacColumn::Neighbors), QHeaderView::Interactive);
         // 只处理"固定宽度(Interactive)"的列:ResizeToContents 的列本来就随内容自适应,
         // 其余 Stretch 的列随窗口伸缩,不在此处理。
         QVector<int> fixed_cols;
@@ -1490,7 +1503,7 @@ void TopoWindow::fit_tables_once() {
             else if (hh->sectionSize(c) > kMaxColWidth) hh->resizeSection(c, kMaxColWidth);
         }
         if (is_teimac_col7)
-            m_teimac_col7_fit_width = hh->sectionSize(7);
+            m_teimac_col7_fit_width = hh->sectionSize(int(TeiMacColumn::Neighbors));
     }
 }
 
@@ -1555,10 +1568,10 @@ void TopoWindow::rebuild_anomaly_table() {
             auto* c0 = new QStandardItem(QString::number(a.first_frame));
             // 双击追溯:UserRole 存最近一次(帧/时间),UserRole+2/+3 存首次(帧/时间),
             // 由双击列号选择(首次帧列 → 首次;最近帧列/其它列 → 最近)
-            c0->setData(QVariant::fromValue(a.last_frame), Qt::UserRole);
-            c0->setData(QVariant::fromValue(a.last_ms), Qt::UserRole + 1);
-            c0->setData(QVariant::fromValue(a.first_frame), Qt::UserRole + 2);
-            c0->setData(QVariant::fromValue(a.first_ms), Qt::UserRole + 3);
+            c0->setData(QVariant::fromValue(a.last_frame), int(HistoryRole::LastFrame));
+            c0->setData(QVariant::fromValue(a.last_ms), int(HistoryRole::LastMs));
+            c0->setData(QVariant::fromValue(a.first_frame), int(HistoryRole::FirstFrame));
+            c0->setData(QVariant::fromValue(a.first_ms), int(HistoryRole::FirstMs));
             // "次数"列在各类里含义不同(A/B/NID 冲突次数、C 往返次数、D 差异组合数):
             // 逐类给文本与说明,避免把"往返 20 次"误读成"重启 20 次"
             QString trips_txt = QString::number(a.trips);
@@ -1840,8 +1853,8 @@ void TopoWindow::append_routes_rows(const TopoState* st, const QString& filter,
         // 首列序号:对应主界面帧列表的帧序号;UserRole 存帧序号/时间点供双击追溯
         // (过滤可能跳过行,不能用行号反推事件下标)
         QStandardItem* seq_item = new QStandardItem(QString::number(e.frame_index));
-        seq_item->setData(e.frame_index, Qt::UserRole);
-        seq_item->setData(e.epoch_ms, Qt::UserRole + 1);
+        seq_item->setData(e.frame_index, int(HistoryRole::LastFrame));
+        seq_item->setData(e.epoch_ms, int(HistoryRole::LastMs));
         row << seq_item
             << new QStandardItem(time)
             << new QStandardItem(kind)
@@ -1857,8 +1870,8 @@ void TopoWindow::on_routes_double_clicked(const QModelIndex& idx) {
     if (!idx.isValid() || !m_routes_model) return;
     const QStandardItem* seq_item = m_routes_model->item(idx.row(), 0);
     if (!seq_item) return;
-    const qint64 frame = seq_item->data(Qt::UserRole).toLongLong();
-    const qint64 ms = seq_item->data(Qt::UserRole + 1).toLongLong();
+    const qint64 frame = seq_item->data(int(HistoryRole::LastFrame)).toLongLong();
+    const qint64 ms = seq_item->data(int(HistoryRole::LastMs)).toLongLong();
     if (frame < 0) return;
     emit request_history(frame, ms);
 }
@@ -1872,7 +1885,7 @@ void TopoWindow::on_teimac_double_clicked(const QModelIndex& idx) {
     const quint16 sta_tei = (quint16)tei_item->data(Qt::UserRole).toUInt();
 
     // 非邻居表列(TEI/MAC/入网链路/双模/状态/层级/代理 TEI)双击 → 跳转到 TOPO 图对应 STA
-    if (idx.column() != 7) {
+    if (TeiMacColumn(idx.column()) != TeiMacColumn::Neighbors) {
         if (sta_tei != 0)
             m_graph->focus_node(sta_tei);
         return;
@@ -2040,7 +2053,7 @@ void TopoWindow::highlight_history_row() {
     // 首列 UserRole 存帧序号(过滤可能跳行,不能按行号反推)
     for (int r = 0; r < m_routes_model->rowCount(); ++r) {
         const QStandardItem* seq_item = m_routes_model->item(r, 0);
-        if (seq_item && seq_item->data(Qt::UserRole).toLongLong() == m_hist_frame) {
+        if (seq_item && seq_item->data(int(HistoryRole::LastFrame)).toLongLong() == m_hist_frame) {
             m_routes_table->selectRow(r);  // 该行双击时本就可见,不强制滚动
             return;
         }
@@ -2109,12 +2122,12 @@ void TopoWindow::rebuild_teimac_table() {
     // 重新设置一次,保证列宽策略始终生效。
     // 例外:手动适配过(m_teimac_col7_fit_width >= 0)时保持 Interactive
     // 定宽,不回 Stretch,宽度只随下次手动适配重测。
-    if (m_teimac_table->horizontalHeader()->count() > 7) {
+    if (m_teimac_table->horizontalHeader()->count() > int(TeiMacColumn::Neighbors)) {
         if (m_teimac_col7_fit_width >= 0) {
-            m_teimac_table->horizontalHeader()->setSectionResizeMode(7, QHeaderView::Interactive);
-            m_teimac_table->horizontalHeader()->resizeSection(7, m_teimac_col7_fit_width);
+            m_teimac_table->horizontalHeader()->setSectionResizeMode(int(TeiMacColumn::Neighbors), QHeaderView::Interactive);
+            m_teimac_table->horizontalHeader()->resizeSection(int(TeiMacColumn::Neighbors), m_teimac_col7_fit_width);
         } else {
-            m_teimac_table->horizontalHeader()->setSectionResizeMode(7, QHeaderView::Stretch);
+            m_teimac_table->horizontalHeader()->setSectionResizeMode(int(TeiMacColumn::Neighbors), QHeaderView::Stretch);
         }
     }
 
