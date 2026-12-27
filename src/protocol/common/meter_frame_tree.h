@@ -46,41 +46,41 @@ void tree_trunc(QVector<MsduFieldNode>& fr, const Ctx& c, int off, int end, int 
 ///   ver = 0(版本未知:自动识别 / GW_2026 保留规约类型):按 2007 表;2007 未定义而 1997 定义的取值注明 1997 含义。
 inline QString fc645_name(int fc, int ver) {
     auto n07 = [](int f) -> QString {
-        switch (f) {
-        case 0x03: return trl::L("安全认证");
-        case 0x08: return trl::L("广播校时");
-        case 0x11: return trl::L("读数据");
-        case 0x12: return trl::L("读后续数据");
-        case 0x13: return trl::L("读通信地址");
-        case 0x14: return trl::L("写数据");
-        case 0x15: return trl::L("写通信地址");
-        case 0x16: return trl::L("冻结命令");
-        case 0x17: return trl::L("更改通信速率");
-        case 0x18: return trl::L("修改密码");
-        case 0x19: return trl::L("最大需量清零");
-        case 0x1A: return trl::L("电表清零");
-        case 0x1B: return trl::L("事件清零");
-        case 0x1C: return trl::L("跳合闸、报警、保电");
-        case 0x1D: return trl::L("多功能端子输出控制");
+        switch (Dlt645FunctionCode2007(f)) {
+        case Dlt645FunctionCode2007::SecurityAuthentication: return trl::L("安全认证");
+        case Dlt645FunctionCode2007::BroadcastTimeSync: return trl::L("广播校时");
+        case Dlt645FunctionCode2007::ReadData: return trl::L("读数据");
+        case Dlt645FunctionCode2007::ReadFollowingData: return trl::L("读后续数据");
+        case Dlt645FunctionCode2007::ReadCommAddress: return trl::L("读通信地址");
+        case Dlt645FunctionCode2007::WriteData: return trl::L("写数据");
+        case Dlt645FunctionCode2007::WriteCommAddress: return trl::L("写通信地址");
+        case Dlt645FunctionCode2007::Freeze: return trl::L("冻结命令");
+        case Dlt645FunctionCode2007::ChangeBaudRate: return trl::L("更改通信速率");
+        case Dlt645FunctionCode2007::ChangePassword: return trl::L("修改密码");
+        case Dlt645FunctionCode2007::ClearMaxDemand: return trl::L("最大需量清零");
+        case Dlt645FunctionCode2007::ClearMeter: return trl::L("电表清零");
+        case Dlt645FunctionCode2007::ClearEvent: return trl::L("事件清零");
+        case Dlt645FunctionCode2007::TripCloseAlarmPower: return trl::L("跳合闸、报警、保电");
+        case Dlt645FunctionCode2007::MultifunctionTerminal: return trl::L("多功能端子输出控制");
         default: return QString();
         }
     };
     auto n97 = [](int f) -> QString {
-        switch (f) {
-        case 0x01: return trl::L("读数据");
-        case 0x02: return trl::L("读后续数据");
-        case 0x03: return trl::L("重读数据");
-        case 0x04: return trl::L("写数据");
-        case 0x08: return trl::L("广播校时");
-        case 0x0A: return trl::L("写设备地址");
-        case 0x0C: return trl::L("更改通信速率");
-        case 0x0F: return trl::L("修改密码");
-        case 0x10: return trl::L("最大需量清零");
+        switch (Dlt645FunctionCode1997(f)) {
+        case Dlt645FunctionCode1997::ReadData: return trl::L("读数据");
+        case Dlt645FunctionCode1997::ReadFollowingData: return trl::L("读后续数据");
+        case Dlt645FunctionCode1997::RereadData: return trl::L("重读数据");
+        case Dlt645FunctionCode1997::WriteData: return trl::L("写数据");
+        case Dlt645FunctionCode1997::BroadcastTimeSync: return trl::L("广播校时");
+        case Dlt645FunctionCode1997::WriteDeviceAddress: return trl::L("写设备地址");
+        case Dlt645FunctionCode1997::ChangeBaudRate: return trl::L("更改通信速率");
+        case Dlt645FunctionCode1997::ChangePassword: return trl::L("修改密码");
+        case Dlt645FunctionCode1997::ClearMaxDemand: return trl::L("最大需量清零");
         default: return QString();
         }
     };
-    QString m = (ver == 1997) ? n97(fc) : n07(fc);
-    if (m.isEmpty() && ver == 0 && !n97(fc).isEmpty()) m = trl::L("保留(DL/T 645—1997：%1)").arg(n97(fc));
+    QString m = (Dlt645Version(ver) == Dlt645Version::V1997) ? n97(fc) : n07(fc);
+    if (m.isEmpty() && Dlt645Version(ver) == Dlt645Version::Unknown && !n97(fc).isEmpty()) m = trl::L("保留(DL/T 645—1997：%1)").arg(n97(fc));
     if (m.isEmpty()) m = trl::L("保留");
     return vm(hexb(fc), m);
 }
@@ -129,7 +129,7 @@ int tree_645(QVector<MsduFieldNode>& fr, const Ctx& c, int p, int end, int ver =
     }
     const int e = c.u8(p + 11 + L);
     const int ie = Ops::add(fr, c, trl::L_en("结束符"), hexb(e), p + 11 + L, 1, end);
-    if (e != 0x16) { Ops::err(fr, ie, Ops::req(QStringLiteral("0x16"))); ok = false; }
+    if (e != int(DltFrameMarker::End)) { Ops::err(fr, ie, Ops::req(QStringLiteral("0x16"))); ok = false; }
     if (ok) Ops::addv(fr, c, trl::L_en("校验结果"), trl::L("校验正确"), p, 12 + L, end);
     return p + 12 + L;
 }
@@ -183,7 +183,7 @@ Head698 tree_698_head(QVector<MsduFieldNode>& fr, const Ctx& c, int p, int end, 
                  vm(QString::number((cv >> 3) & 1), (cv & 0x08) ? trl::L("扰码") : trl::L("不扰码")), o, 1, end);
         const int fn = cv & 0x07;
         Ops::add(k, c, trl::L_en("功能码 [3b]"),
-                 vm(QString::number(fn), fn == 1 ? trl::L("链路管理") : fn == 3 ? trl::L("用户数据") : trl::L("保留")),
+                 vm(QString::number(fn), Dlt698FunctionCode(fn) == Dlt698FunctionCode::LinkManagement ? trl::L("链路管理") : Dlt698FunctionCode(fn) == Dlt698FunctionCode::UserData ? trl::L("用户数据") : trl::L("保留")),
                  o, 1, end);
         if (ic >= 0) fr[ic].children = k;
     }
@@ -202,8 +202,8 @@ Head698 tree_698_head(QVector<MsduFieldNode>& fr, const Ctx& c, int p, int end, 
                         o, 1, end);
         const int at = (af >> 6) & 3;
         Ops::add(k, c, trl::L_en("地址类型 [2b]"),
-                 vm(QString::number(at), at == 0 ? trl::L("单地址") : at == 1 ? trl::L("通配地址")
-                                         : at == 2 ? trl::L("组地址") : trl::L("广播地址")), o, 1, end);
+                 vm(QString::number(at), Dlt698AddressType(at) == Dlt698AddressType::Single ? trl::L("单地址") : Dlt698AddressType(at) == Dlt698AddressType::Wildcard ? trl::L("通配地址")
+                                         : Dlt698AddressType(at) == Dlt698AddressType::Group ? trl::L("组地址") : trl::L("广播地址")), o, 1, end);
         if (ext && alen < 2) { Ops::err(k, iext, trl::L("地址长度 %1 字节，容不下扩展逻辑地址与服务器地址").arg(alen)); r.ok = false; }
         if (iaf >= 0) fr[iaf].children = k;
     }
@@ -287,40 +287,40 @@ inline QString kind_name(MeterFrameKind k) {
 // 见 Modbus over Serial Line Specification and Implementation Guide V1.02 §2.2「MODBUS Addressing rules」、
 // §2.5.1「RTU Transmission Mode」及附录 B「LRC/CRC Generation」
 inline QString modbus_fc_name(int fc) {
-    switch (fc) {
-    case 0x01: return trl::L("读线圈");
-    case 0x02: return trl::L("读离散输入");
-    case 0x03: return trl::L("读保持寄存器");
-    case 0x04: return trl::L("读输入寄存器");
-    case 0x05: return trl::L("写单个线圈");
-    case 0x06: return trl::L("写单个寄存器");
-    case 0x0F: return trl::L("写多个线圈");
-    case 0x10: return trl::L("写多个寄存器");
-    case 0x17: return trl::L("读写多个寄存器");
-    case 0x07: return trl::L("读异常状态");
-    case 0x08: return trl::L("诊断");
-    case 0x0B: return trl::L("读通信事件计数");
-    case 0x0C: return trl::L("读通信事件记录");
-    case 0x11: return trl::L("报告从站标识");
-    case 0x14: return trl::L("读文件记录");
-    case 0x15: return trl::L("写文件记录");
-    case 0x16: return trl::L("屏蔽写寄存器");
-    case 0x18: return trl::L("读 FIFO 队列");
-    case 0x2B: return trl::L("封装接口传输");
+    switch (ModbusFunctionCode(fc)) {
+    case ModbusFunctionCode::ReadCoils: return trl::L("读线圈");
+    case ModbusFunctionCode::ReadDiscreteInputs: return trl::L("读离散输入");
+    case ModbusFunctionCode::ReadHoldingRegisters: return trl::L("读保持寄存器");
+    case ModbusFunctionCode::ReadInputRegisters: return trl::L("读输入寄存器");
+    case ModbusFunctionCode::WriteSingleCoil: return trl::L("写单个线圈");
+    case ModbusFunctionCode::WriteSingleRegister: return trl::L("写单个寄存器");
+    case ModbusFunctionCode::WriteMultipleCoils: return trl::L("写多个线圈");
+    case ModbusFunctionCode::WriteMultipleRegisters: return trl::L("写多个寄存器");
+    case ModbusFunctionCode::ReadWriteMultipleRegisters: return trl::L("读写多个寄存器");
+    case ModbusFunctionCode::ReadExceptionStatus: return trl::L("读异常状态");
+    case ModbusFunctionCode::Diagnostics: return trl::L("诊断");
+    case ModbusFunctionCode::GetCommEventCounter: return trl::L("读通信事件计数");
+    case ModbusFunctionCode::GetCommEventLog: return trl::L("读通信事件记录");
+    case ModbusFunctionCode::ReportSlaveId: return trl::L("报告从站标识");
+    case ModbusFunctionCode::ReadFileRecord: return trl::L("读文件记录");
+    case ModbusFunctionCode::WriteFileRecord: return trl::L("写文件记录");
+    case ModbusFunctionCode::MaskWriteRegister: return trl::L("屏蔽写寄存器");
+    case ModbusFunctionCode::ReadFifoQueue: return trl::L("读 FIFO 队列");
+    case ModbusFunctionCode::EncapsulatedInterface: return trl::L("封装接口传输");
     default: return trl::L("未知功能码");
     }
 }
 inline QString modbus_ex_name(int ec) {
-    switch (ec) {
-    case 0x01: return trl::L("非法功能");
-    case 0x02: return trl::L("非法数据地址");
-    case 0x03: return trl::L("非法数据值");
-    case 0x04: return trl::L("从站设备故障");
-    case 0x05: return trl::L("确认(已受理)");
-    case 0x06: return trl::L("从站设备忙");
-    case 0x08: return trl::L("存储奇偶差错");
-    case 0x0A: return trl::L("网关路径不可用");
-    case 0x0B: return trl::L("网关目标设备响应失败");
+    switch (ModbusExceptionCode(ec)) {
+    case ModbusExceptionCode::IllegalFunction: return trl::L("非法功能");
+    case ModbusExceptionCode::IllegalDataAddress: return trl::L("非法数据地址");
+    case ModbusExceptionCode::IllegalDataValue: return trl::L("非法数据值");
+    case ModbusExceptionCode::SlaveDeviceFailure: return trl::L("从站设备故障");
+    case ModbusExceptionCode::Acknowledge: return trl::L("确认(已受理)");
+    case ModbusExceptionCode::SlaveDeviceBusy: return trl::L("从站设备忙");
+    case ModbusExceptionCode::MemoryParityError: return trl::L("存储奇偶差错");
+    case ModbusExceptionCode::GatewayPathUnavailable: return trl::L("网关路径不可用");
+    case ModbusExceptionCode::GatewayTargetFailed: return trl::L("网关目标设备响应失败");
     default: return trl::L("未知异常码");
     }
 }
@@ -341,7 +341,7 @@ int tree_modbus(QVector<MsduFieldNode>& fr, const Ctx& c, int q, int flen) {
     bool ok = true;
     auto bad = [&](int i, const QString& why) { Ops::err(fr, i, why); ok = false; };
     const int addr = c.u8(q);
-    const int ia = Ops::add(fr, c, trl::L_en("从站地址"), addr == 0 ? vm(QStringLiteral("0"), trl::L("广播")) : QString::number(addr),
+    const int ia = Ops::add(fr, c, trl::L_en("从站地址"), addr == int(ModbusSlaveAddress::Broadcast) ? vm(QStringLiteral("0"), trl::L("广播")) : QString::number(addr),
                             q, 1, end);
     if (addr > 247) bad(ia, Ops::req(QStringLiteral("0-247")));
     const int fc = c.u8(q + 1);
@@ -369,8 +369,8 @@ int tree_modbus(QVector<MsduFieldNode>& fr, const Ctx& c, int q, int flen) {
         }
     } else if (!modbus_fc_known(fc)) {
         if (dlen > 0) Ops::addv(fr, c, trl::L_en("数据"), Ops::hex(c, b, dlen), b, dlen, end);
-    } else if (fc <= 0x04) {
-        const bool reg = fc >= 0x03;
+    } else if (fc <= int(ModbusFunctionCode::ReadInputRegisters)) {
+        const bool reg = fc >= int(ModbusFunctionCode::ReadHoldingRegisters);
         // 短于结构最小长(响应:地址+功能码+字节数+CRC = 5B)走 lenbad,避免字节数节点压在 CRC 上
         if (flen < 5) lenbad(5);
         else if (flen == 8) {
@@ -381,31 +381,31 @@ int tree_modbus(QVector<MsduFieldNode>& fr, const Ctx& c, int q, int flen) {
             if (reg) modbus_regs<Ops>(fr, c, trl::L_en("寄存器值 %1"), b + 1, flen - 5, end);
             else if (flen > 5) Ops::addv(fr, c, trl::L_en("数据"), Ops::hex(c, b + 1, flen - 5), b + 1, flen - 5, end);
         }
-    } else if (fc == 0x05 || fc == 0x06) {
+    } else if (fc == int(ModbusFunctionCode::WriteSingleCoil) || fc == int(ModbusFunctionCode::WriteSingleRegister)) {
         if (flen != 8) lenbad(8);
-        else if (fc == 0x05) {
+        else if (fc == int(ModbusFunctionCode::WriteSingleCoil)) {
             Ops::add(fr, c, trl::L_en("输出地址"), Ops::hexnum(be16(d, c.n, b), 4), b, 2, end);
             const int v = be16(d, c.n, b + 2);
-            const int iv = Ops::add(fr, c, trl::L_en("输出值"), v == 0xFF00 ? vm(Ops::hexnum(v, 4), QStringLiteral("ON"))
-                                    : v == 0x0000 ? vm(Ops::hexnum(v, 4), QStringLiteral("OFF")) : Ops::hexnum(v, 4), b + 2, 2, end);
-            if (v != 0xFF00 && v != 0x0000) bad(iv, Ops::req(QStringLiteral("0xFF00/0x0000")));
+            const int iv = Ops::add(fr, c, trl::L_en("输出值"), v == int(ModbusCoilValue::On) ? vm(Ops::hexnum(v, 4), QStringLiteral("ON"))
+                                    : v == int(ModbusCoilValue::Off) ? vm(Ops::hexnum(v, 4), QStringLiteral("OFF")) : Ops::hexnum(v, 4), b + 2, 2, end);
+            if (v != int(ModbusCoilValue::On) && v != int(ModbusCoilValue::Off)) bad(iv, Ops::req(QStringLiteral("0xFF00/0x0000")));
         } else {
             Ops::add(fr, c, trl::L_en("寄存器地址"), Ops::hexnum(be16(d, c.n, b), 4), b, 2, end);
             Ops::add(fr, c, trl::L_en("寄存器值"), Ops::hexnum(be16(d, c.n, b + 2), 4), b + 2, 2, end);
         }
-    } else if ((fc == 0x0F || fc == 0x10) && flen < 8) {
+    } else if ((fc == int(ModbusFunctionCode::WriteMultipleCoils) || fc == int(ModbusFunctionCode::WriteMultipleRegisters)) && flen < 8) {
         // 短于结构最小长(响应:地址+功能码+起始地址2+数量2+CRC = 8B)走 lenbad,避免起始地址/数量节点压 CRC、越过帧末
         lenbad(8);
-    } else if (fc == 0x0F || fc == 0x10) {
+    } else if (fc == int(ModbusFunctionCode::WriteMultipleCoils) || fc == int(ModbusFunctionCode::WriteMultipleRegisters)) {
         Ops::add(fr, c, trl::L_en("起始地址"), Ops::hexnum(be16(d, c.n, b), 4), b, 2, end);
         const int qty = be16(d, c.n, b + 2);
         Ops::add(fr, c, trl::L_en("数量"), QString::number(qty), b + 2, 2, end);
         if (flen != 8) {
             const int actual = flen - 9;
             const int ib = bytecount(b + 4, actual);
-            const int need = (fc == 0x10) ? qty * 2 : (qty + 7) / 8;
+            const int need = (fc == int(ModbusFunctionCode::WriteMultipleRegisters)) ? qty * 2 : (qty + 7) / 8;
             if (c.u8(b + 4) != need) bad(ib, trl::L("数量 %1 需 %2 字节，字节数为 %3").arg(qty).arg(need).arg(c.u8(b + 4)));
-            if (fc == 0x10) modbus_regs<Ops>(fr, c, trl::L_en("寄存器值 %1"), b + 5, actual, end);
+            if (fc == int(ModbusFunctionCode::WriteMultipleRegisters)) modbus_regs<Ops>(fr, c, trl::L_en("寄存器值 %1"), b + 5, actual, end);
             else if (actual > 0) Ops::addv(fr, c, trl::L_en("数据"), Ops::hex(c, b + 5, actual), b + 5, actual, end);
         }
     } else {   // 0x17
@@ -436,19 +436,19 @@ int tree_modbus(QVector<MsduFieldNode>& fr, const Ctx& c, int q, int flen) {
 // IEC 62056-53 COSEM 应用层:xDLMS APDU 标签(GET/SET/ACTION/EVENT-NOTIFICATION 请求/响应、
 // glo-/ded-/general- 加密 APDU、Exception-Response);AARQ/AARE/RLRQ/RLRE 为 ACSE APDU
 inline QString dlms_tag_name(int tag) {
-    switch (tag) {
-    case 0x60: return QStringLiteral("AARQ");
-    case 0x61: return QStringLiteral("AARE");
-    case 0x62: return QStringLiteral("RLRQ");
-    case 0x63: return QStringLiteral("RLRE");
-    case 0xC0: return QStringLiteral("Get-Request");
-    case 0xC1: return QStringLiteral("Set-Request");
-    case 0xC2: return QStringLiteral("Event-Notification-Request");
-    case 0xC3: return QStringLiteral("Action-Request");
-    case 0xC4: return QStringLiteral("Get-Response");
-    case 0xC5: return QStringLiteral("Set-Response");
-    case 0xC7: return QStringLiteral("Action-Response");
-    case 0xD8: return QStringLiteral("Exception-Response");
+    switch (DlmsApduTag(tag)) {
+    case DlmsApduTag::Aarq: return QStringLiteral("AARQ");
+    case DlmsApduTag::Aare: return QStringLiteral("AARE");
+    case DlmsApduTag::Rlrq: return QStringLiteral("RLRQ");
+    case DlmsApduTag::Rlre: return QStringLiteral("RLRE");
+    case DlmsApduTag::GetRequest: return QStringLiteral("Get-Request");
+    case DlmsApduTag::SetRequest: return QStringLiteral("Set-Request");
+    case DlmsApduTag::EventNotificationRequest: return QStringLiteral("Event-Notification-Request");
+    case DlmsApduTag::ActionRequest: return QStringLiteral("Action-Request");
+    case DlmsApduTag::GetResponse: return QStringLiteral("Get-Response");
+    case DlmsApduTag::SetResponse: return QStringLiteral("Set-Response");
+    case DlmsApduTag::ActionResponse: return QStringLiteral("Action-Response");
+    case DlmsApduTag::ExceptionResponse: return QStringLiteral("Exception-Response");
     default: break;
     }
     const char* glo[] = {"glo-get-request", "glo-set-request", "glo-event-notification-request", "glo-action-request",
@@ -456,12 +456,12 @@ inline QString dlms_tag_name(int tag) {
     const char* ded[] = {"ded-get-request", "ded-set-request", "ded-event-notification-request", "ded-action-request",
                          "ded-get-response", "ded-set-response", nullptr, "ded-action-response"};
     const char* gen = nullptr;
-    if (tag >= 0xC8 && tag <= 0xCF) gen = glo[tag - 0xC8];
-    else if (tag >= 0xD0 && tag <= 0xD7) gen = ded[tag - 0xD0];
-    else if (tag == 0xDB) gen = "general-glo-ciphering";
-    else if (tag == 0xDC) gen = "general-ded-ciphering";
-    else if (tag == 0xDD) gen = "general-ciphering";
-    if ((tag >= 0xC8 && tag <= 0xCF) || (tag >= 0xD0 && tag <= 0xD7) || (tag >= 0xDB && tag <= 0xDD))
+    if (tag >= int(DlmsApduTag::GloFirst) && tag <= int(DlmsApduTag::GloLast)) gen = glo[tag - int(DlmsApduTag::GloFirst)];
+    else if (tag >= int(DlmsApduTag::DedFirst) && tag <= int(DlmsApduTag::DedLast)) gen = ded[tag - int(DlmsApduTag::DedFirst)];
+    else if (tag == int(DlmsApduTag::GeneralGloCiphering)) gen = "general-glo-ciphering";
+    else if (tag == int(DlmsApduTag::GeneralDedCiphering)) gen = "general-ded-ciphering";
+    else if (tag == int(DlmsApduTag::GeneralCiphering)) gen = "general-ciphering";
+    if ((tag >= int(DlmsApduTag::GloFirst) && tag <= int(DlmsApduTag::GloLast)) || (tag >= int(DlmsApduTag::DedFirst) && tag <= int(DlmsApduTag::DedLast)) || (tag >= int(DlmsApduTag::GeneralGloCiphering) && tag <= int(DlmsApduTag::GeneralCiphering)))
         return trl::L("加密 APDU (%1)").arg(gen ? QString::fromLatin1(gen) : hexb(tag));
     return trl::L("未知 APDU");
 }
@@ -477,13 +477,13 @@ inline QString dlms_type_name(int tag, int t) {
     static const char* const act_rsp[] = {"Normal", "With-Pblock", "With-List", "Next-Pblock"};
     const char* const* tbl = nullptr;
     int cnt = 0;
-    switch (tag) {
-    case 0xC0: tbl = get_req; cnt = 3; break;
-    case 0xC1: tbl = set_req; cnt = 5; break;
-    case 0xC3: tbl = act_req; cnt = 6; break;
-    case 0xC4: tbl = get_rsp; cnt = 3; break;
-    case 0xC5: tbl = set_rsp; cnt = 5; break;
-    case 0xC7: tbl = act_rsp; cnt = 4; break;
+    switch (DlmsApduTag(tag)) {
+    case DlmsApduTag::GetRequest: tbl = get_req; cnt = 3; break;
+    case DlmsApduTag::SetRequest: tbl = set_req; cnt = 5; break;
+    case DlmsApduTag::ActionRequest: tbl = act_req; cnt = 6; break;
+    case DlmsApduTag::GetResponse: tbl = get_rsp; cnt = 3; break;
+    case DlmsApduTag::SetResponse: tbl = set_rsp; cnt = 5; break;
+    case DlmsApduTag::ActionResponse: tbl = act_rsp; cnt = 4; break;
     default: break;
     }
     const QString m = (tbl && t >= 1 && t <= cnt) ? QString::fromLatin1(tbl[t - 1]) : trl::L("保留");
@@ -496,8 +496,8 @@ bool tree_dlms_apdu(QVector<MsduFieldNode>& fr, const Ctx& c, int p, int e) {
     if (p >= e) return true;
     const int tag = c.u8(p);
     Ops::add(fr, c, trl::L_en("APDU 标签"), vm(hexb(tag), dlms_tag_name(tag)), p, 1, e);
-    const bool req = tag == 0xC0 || tag == 0xC1 || tag == 0xC3;
-    const bool rsp = tag == 0xC4 || tag == 0xC5 || tag == 0xC7;
+    const bool req = tag == int(DlmsApduTag::GetRequest) || tag == int(DlmsApduTag::SetRequest) || tag == int(DlmsApduTag::ActionRequest);
+    const bool rsp = tag == int(DlmsApduTag::GetResponse) || tag == int(DlmsApduTag::SetResponse) || tag == int(DlmsApduTag::ActionResponse);
     if (!req && !rsp) {
         if (e - p > 1) Ops::addv(fr, c, trl::L_en("APDU 数据"), Ops::hex(c, p + 1, e - p - 1), p + 1, e - p - 1, e);
         return true;
@@ -514,12 +514,12 @@ bool tree_dlms_apdu(QVector<MsduFieldNode>& fr, const Ctx& c, int p, int e) {
     if (p + 3 > e) return apdu_short(p + 2, 3);
     Ops::add(fr, c, trl::L_en("调用标识与优先级"), hexb(c.u8(p + 2)), p + 2, 1, e);
     int r = p + 3;
-    if (req && t == 1) {
+    if (req && DlmsApduType(t) == DlmsApduType::Normal) {
         if (p + 12 > e) { tree_trunc<Ops>(fr, c, p + 3, e, 12, e - p); return false; }
         Ops::add(fr, c, trl::L_en("类标识 Class ID"), QString::number(be16(d, c.n, p + 3)), p + 3, 2, e);
         Ops::add(fr, c, QStringLiteral("OBIS"), QStringLiteral("%1-%2:%3.%4.%5*%6").arg(c.u8(p + 5)).arg(c.u8(p + 6))
                      .arg(c.u8(p + 7)).arg(c.u8(p + 8)).arg(c.u8(p + 9)).arg(c.u8(p + 10)), p + 5, 6, e);
-        Ops::add(fr, c, tag == 0xC3 ? trl::L_en("方法标识") : trl::L_en("属性标识"), QString::number(c.u8(p + 11)), p + 11, 1, e);
+        Ops::add(fr, c, tag == int(DlmsApduTag::ActionRequest) ? trl::L_en("方法标识") : trl::L_en("属性标识"), QString::number(c.u8(p + 11)), p + 11, 1, e);
         r = p + 12;
     }
     if (r < e) Ops::addv(fr, c, trl::L_en("其余数据"), Ops::hex(c, r, e - r), r, e - r, e);
@@ -539,21 +539,21 @@ QString hdlc_addr_text(const Ctx& c, int p, int len) {
 }
 inline QString hdlc_ctrl_text(int ctl) {
     const int pf = (ctl >> 4) & 1;
-    if ((ctl & 1) == 0)
+    if ((ctl & 1) == int(HdlcControlFrameKind::InformationLowBit))
         return trl::L("I 帧 N(S)=%1 N(R)=%2 P/F=%3").arg((ctl >> 1) & 7).arg((ctl >> 5) & 7).arg(pf);
-    if ((ctl & 3) == 1) {
+    if ((ctl & 3) == int(HdlcControlFrameKind::SupervisoryLowBits)) {
         const int s = ctl & 0x0F;
-        const QString nm = s == 0x01 ? QStringLiteral("RR") : s == 0x05 ? QStringLiteral("RNR") : trl::L("S 帧");
+        const QString nm = HdlcSupervisoryType(s) == HdlcSupervisoryType::ReceiveReady ? QStringLiteral("RR") : HdlcSupervisoryType(s) == HdlcSupervisoryType::ReceiveNotReady ? QStringLiteral("RNR") : trl::L("S 帧");
         return QStringLiteral("%1 N(R)=%2 P/F=%3").arg(nm).arg((ctl >> 5) & 7).arg(pf);
     }
     QString nm;
-    switch (ctl & 0xEF) {
-    case 0x83: nm = QStringLiteral("SNRM"); break;
-    case 0x43: nm = QStringLiteral("DISC"); break;
-    case 0x63: nm = QStringLiteral("UA"); break;
-    case 0x0F: nm = QStringLiteral("DM"); break;
-    case 0x87: nm = QStringLiteral("FRMR"); break;
-    case 0x03: nm = QStringLiteral("UI"); break;
+    switch (HdlcUnnumberedType(ctl & 0xEF)) {
+    case HdlcUnnumberedType::Snrm: nm = QStringLiteral("SNRM"); break;
+    case HdlcUnnumberedType::Disc: nm = QStringLiteral("DISC"); break;
+    case HdlcUnnumberedType::Ua: nm = QStringLiteral("UA"); break;
+    case HdlcUnnumberedType::Dm: nm = QStringLiteral("DM"); break;
+    case HdlcUnnumberedType::Frmr: nm = QStringLiteral("FRMR"); break;
+    case HdlcUnnumberedType::Ui: nm = QStringLiteral("UI"); break;
     default: nm = trl::L("未知 U 帧"); break;
     }
     return QStringLiteral("%1 P/F=%2").arg(nm).arg(pf);
@@ -570,7 +570,7 @@ int tree_hdlc(QVector<MsduFieldNode>& fr, const Ctx& c, int q, int close) {
     const int fmt = be16(d, c.n, q + 1);
     const int type = fmt >> 12;
     const int it = Ops::add(fr, c, trl::L_en("帧类型 [4b]"), QStringLiteral("0x%1").arg(type, 0, 16), q + 1, 1, end);
-    if (type != 0xA) { Ops::err(fr, it, Ops::req(QStringLiteral("0xA"))); ok = false; }
+    if (HdlcFrameFormatType(type) != HdlcFrameFormatType::Type3) { Ops::err(fr, it, Ops::req(QStringLiteral("0xA"))); ok = false; }
     const int seg = (fmt >> 11) & 1;
     Ops::add(fr, c, trl::L_en("分段位 S [1b]"), vm(QString::number(seg), seg ? trl::L("有后续分段") : trl::L("未分段")), q + 1, 1, end);
     const int L = fmt & 0x7FF;
@@ -598,11 +598,11 @@ int tree_hdlc(QVector<MsduFieldNode>& fr, const Ctx& c, int q, int close) {
         if (ie > p) {
             const int g = Ops::addv(fr, c, trl::L_en("信息域"), Ops::hex(c, p, ie - p), p, ie - p, end);
             // 只有 I 帧 / UI 帧的信息域承载 LLC + APDU;SNRM/UA 等 U 帧信息域为参数协商,只出 hex
-            if ((ctl & 1) == 0 || (ctl & 0xEF) == 0x03) {
+            if ((ctl & 1) == int(HdlcControlFrameKind::InformationLowBit) || (ctl & 0xEF) == int(HdlcUnnumberedType::Ui)) {
                 QVector<MsduFieldNode> k;
                 int a = p;
-                if (ie - a >= 3 && c.u8(a) == 0xE6 && (c.u8(a + 1) == 0xE6 || c.u8(a + 1) == 0xE7) && c.u8(a + 2) == 0x00) {
-                    Ops::add(k, c, trl::L_en("LLC 头"), vm(Ops::hex(c, a, 3), c.u8(a + 1) == 0xE6 ? trl::L("命令") : trl::L("响应")),
+                if (ie - a >= 3 && c.u8(a) == int(LlcHeaderByte::Command) && (c.u8(a + 1) == int(LlcHeaderByte::Command) || c.u8(a + 1) == int(LlcHeaderByte::Response)) && c.u8(a + 2) == int(LlcHeaderByte::ControlUi)) {
+                    Ops::add(k, c, trl::L_en("LLC 头"), vm(Ops::hex(c, a, 3), c.u8(a + 1) == int(LlcHeaderByte::Command) ? trl::L("命令") : trl::L("响应")),
                              a, 3, end);
                     a += 3;
                 }
@@ -631,12 +631,12 @@ int tree_wrapper(QVector<MsduFieldNode>& fr, const Ctx& c, int q, int flen) {
     const int end = q + flen;
     const int ver = be16(d, c.n, q);
     const int iv = Ops::add(fr, c, trl::L_en("版本号"), Ops::hexnum(ver, 4), q, 2, end);
-    if (ver != 0x0001) Ops::err(fr, iv, Ops::req(QStringLiteral("0x0001")));
+    if (ver != int(DlmsWrapperVersion::Version1)) Ops::err(fr, iv, Ops::req(QStringLiteral("0x0001")));
     Ops::add(fr, c, trl::L_en("源 wPort"), QString::number(be16(d, c.n, q + 2)), q + 2, 2, end);
     Ops::add(fr, c, trl::L_en("目的 wPort"), QString::number(be16(d, c.n, q + 4)), q + 4, 2, end);
     const int len = be16(d, c.n, q + 6);
     const int il = Ops::add(fr, c, trl::L_en("数据长度"), QString::number(len), q + 6, 2, end);
-    bool ok = ver == 0x0001;
+    bool ok = ver == int(DlmsWrapperVersion::Version1);
     if (q + 8 + len != end) {
         Ops::err(fr, il, trl::L("数据长度字段为 %1，实际剩余 %2 字节").arg(len).arg(qMax(0, end - q - 8)));
         ok = false;

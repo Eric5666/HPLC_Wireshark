@@ -1,6 +1,7 @@
 /// @file protocol_tree_builder.cpp
 /// @brief 协议树公共渲染工具实现(加节点/位域节点/MSDU 字段树渲染)
 #include "protocol_tree_builder.h"
+#include "common/msdu_crc_state.h"
 #include <QTreeWidget>   // 实现 TU 恒带 Widgets:完整类型(头文件无 Widgets 时仅前置声明)
 #include <QColor>
 
@@ -131,27 +132,27 @@ static quint64 parse_leading_number(const QString& v) {
     return any ? x : 0;
 }
 
-int tree_type_field_category(const QString& name) {
+TypeFieldCategory tree_type_field_category(const QString& name) {
     if (name.startsWith(QLatin1String("MMType")) || name.startsWith(QLatin1String("MMe Type")))
-        return 0;
+        return TypeFieldCategory::Mme;
     if (name.startsWith(QLatin1String("Business ID (BID)")) || name.startsWith(QLatin1String("Packet ID"))
         || name.startsWith(QLatin1String("Packet Type")))
-        return 1;
+        return TypeFieldCategory::App;
     if (name.startsWith(QLatin1String("MSDUType")) || name.startsWith(QLatin1String("MSDU Type")))
-        return 2;
-    return -1;
+        return TypeFieldCategory::Msdu;
+    return TypeFieldCategory::None;
 }
 
-QColor tree_type_field_color(int category, quint64 value) {
+QColor tree_type_field_color(TypeFieldCategory category, quint64 value) {
     // 类别不同相位区间错开;同类别同数值同色,不同数值尽量不同色
-    const int hue = int((value * 47 + quint64(category) * 137) % 360);
+    const int hue = int((value * 47 + quint64(int(category)) * 137) % 360);
     return QColor::fromHsv(hue, 200, 190);
 }
 
 void tree_apply_type_color(QTreeWidgetItem* it, const QString& name,
                            const QString& value) {
-    const int cat = tree_type_field_category(name);
-    if (cat < 0) return;
+    const TypeFieldCategory cat = tree_type_field_category(name);
+    if (cat == TypeFieldCategory::None) return;
     const QColor c = tree_type_field_color(cat, parse_leading_number(value));
     it->setForeground(0, c);
     it->setForeground(1, c);
@@ -169,10 +170,10 @@ void tree_render_msdu(QTreeWidgetItem* parent, const QVector<MsduFieldNode>& nod
         tree_apply_type_color(it, n.name, n.value);
         // 错误字段标红:与插件字段树 DissectField::severity 同色(protocoltree.cpp render_dissect_fields)
         // severity 2(警告)橙色,同插件树;1(提示)不着色,同插件树
-        if (n.severity >= 3) {
+        if (n.severity >= quint8(FieldSeverity::Error)) {
             it->setForeground(0, QColor(0xd0, 0x30, 0x30));
             it->setForeground(1, QColor(0xd0, 0x30, 0x30));
-        } else if (n.severity == 2) {
+        } else if (n.severity == quint8(FieldSeverity::Warning)) {
             it->setForeground(0, QColor(0xb0, 0x70, 0x00));
             it->setForeground(1, QColor(0xb0, 0x70, 0x00));
         }

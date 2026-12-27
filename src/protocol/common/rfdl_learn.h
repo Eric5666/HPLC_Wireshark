@@ -11,12 +11,15 @@
 ///          (0x0055 等)的 nodes 不含 TEI=0 占位,不受影响。
 #include "bplcframe.h"
 
+/// 发现列表发送方 TEI 占位值(载荷头只带 MAC,TEI 待 MPDU 源 TEI 回填;非协议取值)
+constexpr quint16 kTeiPlaceholder = 0;
+
 inline void rfdl_bind_sender_event(TopoEvent& e, quint16 src_tei, QVector<TeiMacPair>& pairs) {
     if (e.kind != TopoEventKind::DiscoverList) return;
-    const bool valid = src_tei != 0 && src_tei < kTeiBroadcast;
+    const bool valid = src_tei != kTeiPlaceholder && src_tei < kTeiBroadcast;
     for (int i = e.nodes.size() - 1; i >= 0; --i) {
         TeiMacPair& p = e.nodes[i];
-        if (p.tei != 0) continue;
+        if (p.tei != kTeiPlaceholder) continue;
         if (!valid || !p.mac) { e.nodes.remove(i); continue; }
         p.tei = src_tei;
         bool dup = false;

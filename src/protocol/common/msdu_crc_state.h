@@ -13,6 +13,14 @@
 
 #include "bplcframe.h"
 
+/// @brief 字段树节点严重度(MsduFieldNode::severity / DissectField::severity 同语义;盘块序列化为 quint8)
+enum class FieldSeverity : quint8 {
+    None    = 0,  ///< 无
+    Hint    = 1,  ///< 提示(不着色)
+    Warning = 2,  ///< 警告(橙色,不进整行标红判据)
+    Error   = 3,  ///< 错误(标红)
+};
+
 /// @brief MSDU CRC32 三态
 enum class MsduCrcState {
     NotAvailable, ///< 无 CRC 节点/字节不足 4B(如单跳简头、截断):维持现状解析,不因缺失标红
@@ -152,7 +160,7 @@ inline bool msdu_crc_allows_learning(const MsduInfo& msdu, bool pb_fallback_ok) 
 /// @brief 子树内是否有标红字段(severity >= 3)
 inline bool app_subtree_has_error(const QVector<MsduFieldNode>& nodes) {
     for (const MsduFieldNode& n : nodes)
-        if (n.severity >= 3 || app_subtree_has_error(n.children)) return true;
+        if (n.severity >= quint8(FieldSeverity::Error) || app_subtree_has_error(n.children)) return true;
     return false;
 }
 
@@ -167,7 +175,7 @@ inline bool app_check_failed_scan(const QVector<MsduFieldNode>& nodes) {
     for (const MsduFieldNode& n : nodes) {
         if (!in_app && n.name.startsWith(QLatin1String("Channel Control Info"))) in_app = true;
         if (in_app) {
-            if (n.severity >= 3 || app_subtree_has_error(n.children)) return true;
+            if (n.severity >= quint8(FieldSeverity::Error) || app_subtree_has_error(n.children)) return true;
         } else if (app_check_failed_scan(n.children)) {
             return true;
         }
@@ -179,7 +187,7 @@ inline bool app_check_failed_scan(const QVector<MsduFieldNode>& nodes) {
 inline bool beacon_pb_crc_failed(const QVector<MsduFieldNode>& nodes) {
     for (const MsduFieldNode& n : nodes) {
         if (n.name == QLatin1String("PB CRC24")
-            && (n.severity >= 3 || n.value.contains(QLatin1String("FAIL")))) return true;
+            && (n.severity >= quint8(FieldSeverity::Error) || n.value.contains(QLatin1String("FAIL")))) return true;
         if (beacon_pb_crc_failed(n.children)) return true;
     }
     return false;

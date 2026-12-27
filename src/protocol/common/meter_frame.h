@@ -38,6 +38,193 @@ namespace meter_frame {
 /// 帧规约种类(Dlms = DLMS/COSEM HDLC 帧,DlmsWrapper = IEC 62056-47 wrapper)
 enum class MeterFrameKind { None = 0, Dlt645, Dlt698, Modbus, Dlms, DlmsWrapper };
 
+/// DL/T 645 / DL/T 698.45 帧定界字节(DL/T 645—2007《多功能电能表通信协议》「帧结构」、
+/// DL/T 698.45—2017《面向对象的用电信息数据交换协议》链路层「帧结构」;仓库无两规约原件,
+/// 表号未核实,不引表号)
+enum class DltFrameMarker : quint8 {
+    Preamble = 0xFE,  ///< 前导字节
+    Start    = 0x68,  ///< 起始符
+    End      = 0x16,  ///< 结束符
+};
+
+/// DL/T 645 版本(功能码名称分派;Unknown = 自动识别/保留规约类型,按 2007 表)
+enum class Dlt645Version : int { Unknown = 0, V1997 = 1997, V2007 = 2007 };
+
+/// DL/T 645—2007 控制码 C 功能码 D4-D0(DL/T 645—2007「帧结构」控制码 C;表号未核实,不引表号)
+enum class Dlt645FunctionCode2007 : quint8 {
+    SecurityAuthentication = 0x03,  ///< 安全认证
+    BroadcastTimeSync      = 0x08,  ///< 广播校时
+    ReadData               = 0x11,  ///< 读数据
+    ReadFollowingData      = 0x12,  ///< 读后续数据
+    ReadCommAddress        = 0x13,  ///< 读通信地址
+    WriteData              = 0x14,  ///< 写数据
+    WriteCommAddress       = 0x15,  ///< 写通信地址
+    Freeze                 = 0x16,  ///< 冻结命令
+    ChangeBaudRate         = 0x17,  ///< 更改通信速率
+    ChangePassword         = 0x18,  ///< 修改密码
+    ClearMaxDemand         = 0x19,  ///< 最大需量清零
+    ClearMeter             = 0x1A,  ///< 电表清零
+    ClearEvent             = 0x1B,  ///< 事件清零
+    TripCloseAlarmPower    = 0x1C,  ///< 跳合闸、报警、保电
+    MultifunctionTerminal  = 0x1D,  ///< 多功能端子输出控制
+};
+
+/// DL/T 645—1997 控制码 C 功能码 D4-D0(DL/T 645—1997《多功能电能表通信规约》「帧格式」;表号未核实,不引表号)
+enum class Dlt645FunctionCode1997 : quint8 {
+    ReadData          = 0x01,  ///< 读数据
+    ReadFollowingData = 0x02,  ///< 读后续数据
+    RereadData        = 0x03,  ///< 重读数据
+    WriteData         = 0x04,  ///< 写数据
+    BroadcastTimeSync = 0x08,  ///< 广播校时
+    WriteDeviceAddress = 0x0A,  ///< 写设备地址
+    ChangeBaudRate    = 0x0C,  ///< 更改通信速率
+    ChangePassword    = 0x0F,  ///< 修改密码
+    ClearMaxDemand    = 0x10,  ///< 最大需量清零
+};
+
+/// DL/T 698.45—2017 控制域 C 功能码 bit0-2(链路层「帧结构」;表号未核实,不引表号)
+enum class Dlt698FunctionCode : quint8 {
+    LinkManagement = 1,  ///< 链路管理
+    UserData       = 3,  ///< 用户数据
+};
+
+/// DL/T 698.45—2017 地址标志 AF 地址类型 bit6-7(链路层「帧结构」;表号未核实,不引表号)
+enum class Dlt698AddressType : quint8 {
+    Single    = 0,  ///< 单地址
+    Wildcard  = 1,  ///< 通配地址
+    Group     = 2,  ///< 组地址
+    Broadcast = 3,  ///< 广播地址
+};
+
+/// Modbus 公共功能码(Modbus Application Protocol Specification V1.1b3 §5.1「Public Function
+/// Code Definition」、§6「Function codes descriptions」)
+enum class ModbusFunctionCode : quint8 {
+    ReadCoils              = 0x01,  ///< 读线圈
+    ReadDiscreteInputs     = 0x02,  ///< 读离散输入
+    ReadHoldingRegisters   = 0x03,  ///< 读保持寄存器
+    ReadInputRegisters     = 0x04,  ///< 读输入寄存器
+    WriteSingleCoil        = 0x05,  ///< 写单个线圈
+    WriteSingleRegister    = 0x06,  ///< 写单个寄存器
+    ReadExceptionStatus    = 0x07,  ///< 读异常状态
+    Diagnostics            = 0x08,  ///< 诊断
+    GetCommEventCounter    = 0x0B,  ///< 读通信事件计数
+    GetCommEventLog        = 0x0C,  ///< 读通信事件记录
+    WriteMultipleCoils     = 0x0F,  ///< 写多个线圈
+    WriteMultipleRegisters = 0x10,  ///< 写多个寄存器
+    ReportSlaveId          = 0x11,  ///< 报告从站标识
+    ReadFileRecord         = 0x14,  ///< 读文件记录
+    WriteFileRecord        = 0x15,  ///< 写文件记录
+    MaskWriteRegister      = 0x16,  ///< 屏蔽写寄存器
+    ReadWriteMultipleRegisters = 0x17,  ///< 读写多个寄存器
+    ReadFifoQueue          = 0x18,  ///< 读 FIFO 队列
+    EncapsulatedInterface  = 0x2B,  ///< 封装接口传输
+};
+
+/// Modbus 异常码(Modbus Application Protocol Specification V1.1b3 §7「MODBUS Exception Responses」)
+enum class ModbusExceptionCode : quint8 {
+    IllegalFunction        = 0x01,  ///< 非法功能
+    IllegalDataAddress     = 0x02,  ///< 非法数据地址
+    IllegalDataValue       = 0x03,  ///< 非法数据值
+    SlaveDeviceFailure     = 0x04,  ///< 从站设备故障
+    Acknowledge            = 0x05,  ///< 确认(已受理)
+    SlaveDeviceBusy        = 0x06,  ///< 从站设备忙
+    MemoryParityError      = 0x08,  ///< 存储奇偶差错
+    GatewayPathUnavailable = 0x0A,  ///< 网关路径不可用
+    GatewayTargetFailed    = 0x0B,  ///< 网关目标设备响应失败
+};
+
+/// Modbus 封装接口传输 MEI 类型(V1.1b3 §6.21;仅 0x0E 有长度结构)
+enum class ModbusMeiType : quint8 {
+    ReadDeviceIdentification = 0x0E,  ///< 读设备标识
+};
+
+/// Modbus 诊断子功能(V1.1b3 §6.8;仅 0x0000 回送任意数据有整段长度结构)
+enum class ModbusDiagnosticsSubfunction : quint16 {
+    ReturnQueryData = 0x0000,  ///< 回送查询数据
+};
+
+/// Modbus 从站地址特殊值(Modbus over Serial Line Specification V1.02 §2.2「MODBUS Addressing rules」)
+enum class ModbusSlaveAddress : quint8 {
+    Broadcast = 0,  ///< 广播
+};
+
+/// Modbus 写单个线圈输出值(V1.1b3 §6.5)
+enum class ModbusCoilValue : quint16 {
+    Off = 0x0000,
+    On  = 0xFF00,
+};
+
+/// DLMS/COSEM HDLC 帧定界与帧格式类型(IEC 62056-46 数据链路层「帧格式」;表号未核实,不引表号)
+enum class HdlcFrameMarker : quint8 {
+    Flag = 0x7E,  ///< 起止标志
+};
+enum class HdlcFrameFormatType : quint8 {
+    Type3 = 0xA,  ///< IEC 62056-46 只定义类型 3
+};
+
+/// HDLC 控制域帧类低位判据(IEC 62056-46 控制域:bit0=0 为 I 帧,低 2 位=01 为 S 帧,其余为 U 帧)
+enum class HdlcControlFrameKind : quint8 {
+    InformationLowBit  = 0,  ///< (ctl & 1) == 0:I 帧
+    SupervisoryLowBits = 1,  ///< (ctl & 3) == 1:S 帧
+};
+
+/// HDLC 监督帧(S 帧)类型(IEC 62056-46 控制域;表号未核实,不引表号)
+enum class HdlcSupervisoryType : quint8 {
+    ReceiveReady    = 0x01,  ///< RR
+    ReceiveNotReady = 0x05,  ///< RNR
+};
+
+/// HDLC 无编号帧(U 帧)类型,控制域屏蔽 P/F 位后比较(IEC 62056-46 控制域;表号未核实,不引表号)
+enum class HdlcUnnumberedType : quint8 {
+    Ui   = 0x03,
+    Dm   = 0x0F,
+    Disc = 0x43,
+    Ua   = 0x63,
+    Snrm = 0x83,
+    Frmr = 0x87,
+};
+
+/// LLC 头字节(IEC 62056-46 信息域 LLC 头;命令/响应取既有文案,控制字节名称未核实,见存疑清单)
+enum class LlcHeaderByte : quint8 {
+    ControlUi = 0x00,
+    Command   = 0xE6,  ///< 命令
+    Response  = 0xE7,  ///< 响应
+};
+
+/// DLMS/COSEM wrapper 版本(IEC 62056-47 COSEM 传输层「wrapper」协议数据单元;表号未核实,不引表号)
+enum class DlmsWrapperVersion : quint16 {
+    Version1 = 0x0001,
+};
+
+/// DLMS/COSEM APDU 标签(IEC 62056-53 COSEM 应用层 xDLMS/ACSE APDU;表号未核实,不引表号)。
+/// GloFirst..GloLast / DedFirst..DedLast 为加密 APDU 标签区间界。
+enum class DlmsApduTag : quint8 {
+    Aarq = 0x60,
+    Aare = 0x61,
+    Rlrq = 0x62,
+    Rlre = 0x63,
+    GetRequest  = 0xC0,
+    SetRequest  = 0xC1,
+    EventNotificationRequest = 0xC2,
+    ActionRequest  = 0xC3,
+    GetResponse    = 0xC4,
+    SetResponse    = 0xC5,
+    ActionResponse = 0xC7,
+    GloFirst = 0xC8,
+    GloLast  = 0xCF,
+    DedFirst = 0xD0,
+    DedLast  = 0xD7,
+    ExceptionResponse = 0xD8,
+    GeneralGloCiphering = 0xDB,
+    GeneralDedCiphering = 0xDC,
+    GeneralCiphering    = 0xDD,
+};
+
+/// xDLMS 请求/响应类型(IEC 62056-53;各标签类型表首项均为 Normal,见 meter_frame_tree.h)
+enum class DlmsApduType : quint8 {
+    Normal = 1,
+};
+
 /// 越界读按 0(与解析器 ctx.u8 一致)
 inline int u8(const quint8* d, int n, int off) { return (off >= 0 && off < n) ? int(d[off]) : 0; }
 
@@ -61,22 +248,22 @@ inline int cs645(const quint8* d, int n, int off, int len) {
 /// p 起连续 0xFE 个数(不越过 end)
 inline int fe_count(const quint8* d, int n, int p, int end) {
     int k = 0;
-    while (p + k < end && u8(d, n, p + k) == 0xFE) ++k;
+    while (p + k < end && u8(d, n, p + k) == int(DltFrameMarker::Preamble)) ++k;
     return k;
 }
 
 /// 645 帧结构:p 与 p+7 均为 0x68(p+7 < end)
 inline bool is645(const quint8* d, int n, int p, int end) {
-    return p + 7 < end && u8(d, n, p) == 0x68 && u8(d, n, p + 7) == 0x68;
+    return p + 7 < end && u8(d, n, p) == int(DltFrameMarker::Start) && u8(d, n, p + 7) == int(DltFrameMarker::Start);
 }
 
 /// 698 帧末结束符位置(0x16 所在字节);不像 698 返回 -1。need_hcs:还要求 HCS 正确
 inline int find698_last(const quint8* d, int n, int p, int end, bool need_hcs) {
-    if (p + 3 > end || u8(d, n, p) != 0x68) return -1;
+    if (p + 3 > end || u8(d, n, p) != int(DltFrameMarker::Start)) return -1;
     const int lraw = u8(d, n, p + 1) | (u8(d, n, p + 2) << 8);
     const int flen = (lraw & 0x3FFF) * ((lraw & 0x4000) ? 1024 : 1);
     const int last = p + 1 + flen;
-    if (flen < 3 || last >= end || u8(d, n, last) != 0x16) return -1;
+    if (flen < 3 || last >= end || u8(d, n, last) != int(DltFrameMarker::End)) return -1;
     if (!need_hcs) return last;
     const int alen = (u8(d, n, p + 4) & 0x0F) + 1;
     const int hcs = p + 6 + alen;
@@ -88,7 +275,7 @@ inline int find698_last(const quint8* d, int n, int p, int end, bool need_hcs) {
 /// 698 帧头 HCS 校验(不看 L):起始符 0x68 + AF 给出的地址长度下帧头完整且 HCS 正确 ⇒ 返回 HCS 偏移,否则 -1。
 /// 用于「声明 698 但长度域 L 指向数据之外 / 所指字节不是 0x16」的判定:帧头可信 ⇒ 报 L 与实际不符(而非整帧无法识别)。
 inline int hdr698_hcs(const quint8* d, int n, int p, int end) {
-    if (p + 5 > end || u8(d, n, p) != 0x68) return -1;
+    if (p + 5 > end || u8(d, n, p) != int(DltFrameMarker::Start)) return -1;
     const int alen = (u8(d, n, p + 4) & 0x0F) + 1;
     const int hcs = p + 6 + alen;
     if (hcs + 2 > end) return -1;
@@ -108,7 +295,7 @@ inline int valid645_end(const quint8* d, int n, int q, int end) {
     const int L = u8(d, n, q + 9);
     const int fe = q + 12 + L;
     if (fe > end) return -1;
-    if (cs645(d, n, q, 10 + L) != u8(d, n, q + 10 + L) || u8(d, n, q + 11 + L) != 0x16) return -1;
+    if (cs645(d, n, q, 10 + L) != u8(d, n, q + 10 + L) || u8(d, n, q + 11 + L) != int(DltFrameMarker::End)) return -1;
     return fe;
 }
 /// 698 完整校验通过(自动识别用):结构 + HCS + FCS 均正确。返回结束符位置,否则 -1
@@ -131,17 +318,17 @@ inline int crc16_modbus_at(const quint8* d, int n, int off, int len) {
 }
 /// 字段树逐字段拆解的功能码(非异常):01/02/03/04/05/06/0F/10/17;其余公共功能码只出名称 + 数据 hex
 inline bool modbus_fc_known(int fc) {
-    switch (fc) {
-    case 0x01: case 0x02: case 0x03: case 0x04: case 0x05: case 0x06: case 0x0F: case 0x10: case 0x17: return true;
+    switch (ModbusFunctionCode(fc)) {
+    case ModbusFunctionCode::ReadCoils: case ModbusFunctionCode::ReadDiscreteInputs: case ModbusFunctionCode::ReadHoldingRegisters: case ModbusFunctionCode::ReadInputRegisters: case ModbusFunctionCode::WriteSingleCoil: case ModbusFunctionCode::WriteSingleRegister: case ModbusFunctionCode::WriteMultipleCoils: case ModbusFunctionCode::WriteMultipleRegisters: case ModbusFunctionCode::ReadWriteMultipleRegisters: return true;
     default: return false;
     }
 }
 /// 公共功能码白名单(Modbus Application Protocol Specification V1.1b3 §5.1「Public Function Code Definition」):
 /// 01/02/03/04/05/06/07/08/0B/0C/0F/10/11/14/15/16/17/18/2B(用户 2026-12-14 裁定:自动识别只认白名单及其异常响应)
 inline bool modbus_fc_public(int fc) {
-    switch (fc) {
-    case 0x01: case 0x02: case 0x03: case 0x04: case 0x05: case 0x06: case 0x07: case 0x08: case 0x0B: case 0x0C:
-    case 0x0F: case 0x10: case 0x11: case 0x14: case 0x15: case 0x16: case 0x17: case 0x18: case 0x2B: return true;
+    switch (ModbusFunctionCode(fc)) {
+    case ModbusFunctionCode::ReadCoils: case ModbusFunctionCode::ReadDiscreteInputs: case ModbusFunctionCode::ReadHoldingRegisters: case ModbusFunctionCode::ReadInputRegisters: case ModbusFunctionCode::WriteSingleCoil: case ModbusFunctionCode::WriteSingleRegister: case ModbusFunctionCode::ReadExceptionStatus: case ModbusFunctionCode::Diagnostics: case ModbusFunctionCode::GetCommEventCounter: case ModbusFunctionCode::GetCommEventLog:
+    case ModbusFunctionCode::WriteMultipleCoils: case ModbusFunctionCode::WriteMultipleRegisters: case ModbusFunctionCode::ReportSlaveId: case ModbusFunctionCode::ReadFileRecord: case ModbusFunctionCode::WriteFileRecord: case ModbusFunctionCode::MaskWriteRegister: case ModbusFunctionCode::ReadWriteMultipleRegisters: case ModbusFunctionCode::ReadFifoQueue: case ModbusFunctionCode::EncapsulatedInterface: return true;
     default: return false;
     }
 }
@@ -178,23 +365,23 @@ inline int modbus_len(const quint8* d, int n, int q, int end) {
         if (!modbus_fc_public(fc & 0x7F)) return -1;
         cand[nc++] = 5;
     } else {
-        switch (fc) {
-        case 0x01: case 0x02: case 0x03: case 0x04: cand[nc++] = 8; cand[nc++] = 5 + u8(d, n, q + 2); break;
-        case 0x05: case 0x06: cand[nc++] = 8; break;
-        case 0x07: cand[nc++] = 4; cand[nc++] = 5; break;
-        case 0x08:
+        switch (ModbusFunctionCode(fc)) {
+        case ModbusFunctionCode::ReadCoils: case ModbusFunctionCode::ReadDiscreteInputs: case ModbusFunctionCode::ReadHoldingRegisters: case ModbusFunctionCode::ReadInputRegisters: cand[nc++] = 8; cand[nc++] = 5 + u8(d, n, q + 2); break;
+        case ModbusFunctionCode::WriteSingleCoil: case ModbusFunctionCode::WriteSingleRegister: cand[nc++] = 8; break;
+        case ModbusFunctionCode::ReadExceptionStatus: cand[nc++] = 4; cand[nc++] = 5; break;
+        case ModbusFunctionCode::Diagnostics:
             cand[nc++] = 8;
-            if (be16(d, n, q + 2) == 0x0000 && end - q >= 6) cand[nc++] = end - q;
+            if (be16(d, n, q + 2) == int(ModbusDiagnosticsSubfunction::ReturnQueryData) && end - q >= 6) cand[nc++] = end - q;
             break;
-        case 0x0B: cand[nc++] = 4; cand[nc++] = 8; break;
-        case 0x0C: case 0x11: cand[nc++] = 4; cand[nc++] = 5 + u8(d, n, q + 2); break;
-        case 0x0F: case 0x10: cand[nc++] = 9 + u8(d, n, q + 6); cand[nc++] = 8; break;
-        case 0x14: case 0x15: cand[nc++] = 5 + u8(d, n, q + 2); break;
-        case 0x16: cand[nc++] = 10; break;
-        case 0x17: cand[nc++] = 13 + u8(d, n, q + 10); cand[nc++] = 5 + u8(d, n, q + 2); break;
-        case 0x18: cand[nc++] = 6; cand[nc++] = 6 + be16(d, n, q + 2); break;
-        case 0x2B:
-            if (u8(d, n, q + 2) != 0x0E) return -1;
+        case ModbusFunctionCode::GetCommEventCounter: cand[nc++] = 4; cand[nc++] = 8; break;
+        case ModbusFunctionCode::GetCommEventLog: case ModbusFunctionCode::ReportSlaveId: cand[nc++] = 4; cand[nc++] = 5 + u8(d, n, q + 2); break;
+        case ModbusFunctionCode::WriteMultipleCoils: case ModbusFunctionCode::WriteMultipleRegisters: cand[nc++] = 9 + u8(d, n, q + 6); cand[nc++] = 8; break;
+        case ModbusFunctionCode::ReadFileRecord: case ModbusFunctionCode::WriteFileRecord: cand[nc++] = 5 + u8(d, n, q + 2); break;
+        case ModbusFunctionCode::MaskWriteRegister: cand[nc++] = 10; break;
+        case ModbusFunctionCode::ReadWriteMultipleRegisters: cand[nc++] = 13 + u8(d, n, q + 10); cand[nc++] = 5 + u8(d, n, q + 2); break;
+        case ModbusFunctionCode::ReadFifoQueue: cand[nc++] = 6; cand[nc++] = 6 + be16(d, n, q + 2); break;
+        case ModbusFunctionCode::EncapsulatedInterface:
+            if (u8(d, n, q + 2) != int(ModbusMeiType::ReadDeviceIdentification)) return -1;
             cand[nc++] = 7;
             { const int r = modbus_mei0e_rsp_len(d, n, q, end); if (r > 0) cand[nc++] = r; }
             break;
@@ -251,16 +438,16 @@ inline bool hdlc_layout(const quint8* d, int n, int q, int close, HdlcLayout& h)
 /// DLMS HDLC 识别:起止标志 0x7E + 帧格式类型 0xA + 地址域合法 + HCS/FCS(CRC-16/X.25,与 698 FCS16 同算法)至少一个正确。
 /// 结束标志候选:帧长度字段给出的位置,其次 [q, end) 末字节。返回结束标志位置,否则 -1
 inline int hdlc_close(const quint8* d, int n, int q, int end) {
-    if (q + 9 > end || u8(d, n, q) != 0x7E) return -1;
+    if (q + 9 > end || u8(d, n, q) != int(HdlcFrameMarker::Flag)) return -1;
     // 帧格式域高 4 位 = 帧格式类型,IEC 62056-46 只定义类型 3(0xA);不符不识别为 HDLC(用户 2026-12-14 裁定)
-    if ((u8(d, n, q + 1) >> 4) != 0xA) return -1;
+    if ((u8(d, n, q + 1) >> 4) != int(HdlcFrameFormatType::Type3)) return -1;
     const int L = be16(d, n, q + 1) & 0x7FF;
     const int c1 = q + 1 + L;
     const int cands[2] = {c1, end - 1};
     for (int i = 0; i < 2; ++i) {
         const int close = cands[i];
         if (i == 1 && close == c1) break;
-        if (close < q + 8 || close >= end || u8(d, n, close) != 0x7E) continue;
+        if (close < q + 8 || close >= end || u8(d, n, close) != int(HdlcFrameMarker::Flag)) continue;
         HdlcLayout h;
         if (!hdlc_layout(d, n, q, close, h)) continue;
         if (h.fcs_ok || (h.has_hcs && h.hcs_ok)) return close;
@@ -273,7 +460,7 @@ inline int hdlc_close(const quint8* d, int n, int q, int end) {
 /// 版本号 0x0001 + 源/目的 wPort + 长度(大端),且 8 + 长度恰为 [q, end) 剩余字节。返回帧末(不含),否则 -1
 inline int wrapper_end(const quint8* d, int n, int q, int end) {
     // 头 8B 即可:数据长度为 0 的 wrapper 合法(此前要求 q+9 ≤ end 漏识别)
-    if (q + 8 > end || be16(d, n, q) != 0x0001) return -1;
+    if (q + 8 > end || be16(d, n, q) != int(DlmsWrapperVersion::Version1)) return -1;
     const int len = be16(d, n, q + 6);
     return (q + 8 + len == end) ? end : -1;
 }

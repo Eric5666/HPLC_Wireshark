@@ -321,6 +321,15 @@ inline void arrival_order_blocks(const AssembleResult& r,
 ///            标准头长度 `p[8] | ((p[9]&0x07)<<8)`;标准头 16B/28B(`p[11]` bit3 MACAddrFlag)。
 ///          用错口径两向都会错:简头帧按南网算会把 span 算长 → 误拒;
 ///          标准头帧按南网算会用体[2..3] 的垃圾当长度 → 误放行坏块字节。
+/// 国网 MSDU 版本字段(字节0 低4位;HDC2.0 4-2 表2/§5.1.3:0 标准帧协议,1 单跳帧协议)
+enum class GwMsduVersion : quint8 { Standard = 0, SingleHop = 1 };
+
+/// 南网 MAC 帧版本字段(bit1-2;SPLC 第4部分 表6:1 本标准协议,2 单跳帧协议,0/3 保留)
+enum class NwMacVersion : quint8 { Standard = 1, SingleHop = 2 };
+
+/// 南网 MAC 帧头标志(bit0;与 NW_2021_MacHeadFlag/NW_2026_MacHeadFlag 同值同义)
+enum class NwMacHeadFlag : quint8 { LongHead = 0, ShortHead = 1 };
+
 enum class SpanLayout {
     Nw,   ///< 南网 BPLC(2021)/SPLC(2026)
     Gw,   ///< 国网 HDC1.0(2022)/HDC2.0(2026)
@@ -337,7 +346,7 @@ inline bool msdu_span_avoids_bad_blocks(const QByteArray& body,
     const quint8* p = reinterpret_cast<const quint8*>(body.constData());
     int span = 0;
     if (layout == SpanLayout::Gw) {
-        if ((p[0] & 0x0F) == 0x01) {
+        if ((p[0] & 0x0F) == quint8(GwMsduVersion::SingleHop)) {
             const int len = (int)p[2] | (((int)p[3] & 0x07) << 8);
             span = 4 + len + 4;
         } else {
@@ -348,11 +357,11 @@ inline bool msdu_span_avoids_bad_blocks(const QByteArray& body,
         }
     } else {
         const quint16 msdu_len = (quint16)p[2] | ((quint16)p[3] << 8);
-        if (((p[0] >> 1) & 0x03) == 2) {
+        if (((p[0] >> 1) & 0x03) == quint8(NwMacVersion::SingleHop)) {
             span = 4 + msdu_len + 4;
         } else {
             if (body.size() < 12) return false;
-            const int mac_hdr_len = ((p[0] & 0x01) == 0) ? 32 : 12;
+            const int mac_hdr_len = ((p[0] & 0x01) == quint8(NwMacHeadFlag::LongHead)) ? 32 : 12;
             span = mac_hdr_len + msdu_len + 4;
         }
     }

@@ -87,13 +87,20 @@ QList<QPair<int, int>> tree_msdu_raw_ranges(const MsduRawMap& m,
 void tree_apply_msdu_range(QTreeWidgetItem* it, const MsduRawMap& m,
                            int rel_start, int rel_len, const QByteArray& msdu_body);
 
+/// 类型字段着色类别(按字段名判断报文类型字段)
+enum class TypeFieldCategory : int {
+    None = -1,  ///< 非类型字段
+    Mme  = 0,   ///< 管理消息类型(MMeType)
+    App  = 1,   ///< 应用层报文类型(APP)
+    Msdu = 2,   ///< MSDU 类型
+};
+
 /// 类型字段着色:按字段名判断报文类型字段类别。
-/// 返回 0=管理消息类型(MMeType) 1=应用层报文类型(APP) 2=MSDU 类型;-1=非类型字段。
-int tree_type_field_category(const QString& name);
+TypeFieldCategory tree_type_field_category(const QString& name);
 
 /// 按类别+数值生成稳定颜色(色相环散列:同类别同数值同色,不同数值尽量不同色),
 /// 供类型字段前景着色,深浅主题下均可读。
-QColor tree_type_field_color(int category, quint64 value);
+QColor tree_type_field_color(TypeFieldCategory category, quint64 value);
 
 /// 给类型字段节点按类别+值着色;非类型字段不动。
 /// 内置 tree_render_msdu 与插件通用渲染共用,保证着色行为一致。

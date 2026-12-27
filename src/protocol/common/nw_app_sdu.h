@@ -20,12 +20,28 @@
 #include "bplcframe.h"
 #include "fieldspec.h"
 #include "i18n.h"
+#include "msdu_crc_state.h"
+#include "nw_app_bid.h"
 #include "nw_meter_frame.h"
 #include <QByteArray>
 #include <QString>
 #include <QVector>
 
 namespace nw_app_sdu {
+
+/// FCH 标准版本号(SPLC 第4部分 表17:2=SPLC;双模第2部分 表118:1=BPLC;其余/未知按 BPLC 布局)
+enum class StdVersion : int { Unknown = -1, Bplc = 1, Splc = 2 };
+
+/// 南网应用版本号(SPLC 第5部分 6.3:本版本固定为 1)
+enum class AppVersion : quint8 { Current = 1 };
+
+/// 透传至模块业务代码(SPLC 第5部分 表15)
+enum class BizCode : quint8 {
+    Transparent645 = 0x00,  ///< 透传 645 报文
+    PreciseTimeSync = 0x01,  ///< 精准对时
+    LoadCurveCollectStore = 0x02,  ///< 负荷曲线采集与存储
+    ModuleMonitor = 0x12,  ///< 模块监测
+};
 
 /// 应用层控制域布局按帧的 FCH 标准版本号分派:
 ///   · 标准版本号 = 2(SPLC,SPLC 第4部分 表17)⇒ SPLC 第5部分 表3:D7~D4 保留 [4b] + D11~D8 任务优先级 [4b];
@@ -44,17 +60,17 @@ struct StdVersionScope {
     StdVersionScope& operator=(const StdVersionScope&) = delete;
 };
 /// 当前帧控制域是否按 SPLC 第5部分 表3(D11~D8 任务优先级)解
-inline bool ctrl_is_splc() { return std_version_ctx() == 2; }
+inline bool ctrl_is_splc() { return StdVersion(std_version_ctx()) == StdVersion::Splc; }
 
 /// 追加叶节点并填相对 msdu_body 的 rel 区间(高亮联动用;abs_off < 0 = 无字节映射)
 inline MsduFieldNode& leaf(QVector<MsduFieldNode>& out, const QString& name, const QString& value,
-                           int abs_off, int len, quint8 severity = 0) {
+                           int abs_off, int len, FieldSeverity severity = FieldSeverity::None) {
     MsduFieldNode n;
     n.name = name;
     n.value = value;
     n.rel_start = abs_off;
     n.rel_len = abs_off < 0 ? 0 : len;
-    n.severity = severity;
+    n.severity = quint8(severity);
     out.append(n);
     return out.last();
 }
@@ -167,20 +183,24 @@ static const FieldSpec kReader91Spec[] = {
 
 /// 业务代码(SPLC 第5部分 表15:0x00 透传 645 报文 0x01 精准对时 0x02 负荷曲线采集与存储 0x12 模块监测)
 inline QString biz_code_name(quint8 code) {
-    switch (code) {
-    case 0x00: return trl::L("透传 645 报文");
-    case 0x01: return trl::L("精准对时");
-    case 0x02: return trl::L("负荷曲线采集与存储");
-    case 0x12: return trl::L("模块监测");
+    switch (BizCode(code)) {
+    case BizCode::Transparent645: return trl::L("透传 645 报文");
+    case BizCode::PreciseTimeSync: return trl::L("精准对时");
+    case BizCode::LoadCurveCollectStore: return trl::L("负荷曲线采集与存储");
+    case BizCode::ModuleMonitor: return trl::L("模块监测");
     default:   return trl::L("保留");
     }
 }
 
 /// 透传家族(SPLC 第5部分 表9):0x11 数据透传至设备 / 并发抄读,0x13 透传至模块 / 站点间通信,0x11 抄控器协议
 inline bool is_transparent(quint8 port, int pt, quint8 bid) {
-    return (pt == 1 && ((port == 0x11 && (bid == 0x00 || bid == 0x02))
-                        || (port == 0x13 && (bid == 0x01 || bid == 0x03))))
-        || (pt == 4 && port == 0x11 && (bid == 0x00 || bid == 0x01));
+    return (NwAppPacketType(pt) == NwAppPacketType::DataForward
+            && ((NwAppPort(port) == NwAppPort::Business
+                 && (bid == quint8(NwDataForwardBid::ToDevice) || bid == quint8(NwDataForwardBid::ConcurrentMeterReading)))
+                || (NwAppPort(port) == NwAppPort::Mgmt
+                    && (bid == quint8(NwDataForwardBid::ToModule) || bid == quint8(NwDataForwardBid::InterStationComm)))))
+        || (NwAppPacketType(pt) == NwAppPacketType::ReaderFrame && NwAppPort(port) == NwAppPort::Business
+            && (bid == quint8(NwReaderFrameBid::CcoProtocol) || bid == quint8(NwReaderFrameBid::SerialForward)));
 }
 
 /// 透传类业务数据单元头布局:字段表、头长(含末尾 2B 声明长度)、长度节点名
@@ -195,14 +215,18 @@ inline Layout mk(const FieldSpec (&s)[N], int hdr, const char* len_name) {
     return Layout{ s, int(N), hdr, len_name };
 }
 inline Layout layout(int pt, quint8 bid, quint8 dir) {
-    if (pt == 1 && bid == 0x02) return dir == 0 ? mk(kParaDnSpec, 18, "Message List Length") : mk(kParaUpSpec, 17, "Message List Length");
-    if (pt == 4 && bid == 0x00) return mk(kReader90Spec, 4, "Message Length");
-    if (pt == 4 && bid == 0x01) return mk(kReader91Spec, 12, "Message Length");
-    if (bid == 0x01) return dir != 0 ? mk(kFwdModUpSpec, 16, "Forward Data Length")
-                                    : mk(kFwdModDnSpec, 16, "Forward Data Length");
-    if (bid == 0x03) return dir != 0 ? mk(kStationUpSpec, 16, "Forward Data Length")
-                                    : mk(kStationDnSpec, 16, "Forward Data Length");
-    return dir != 0 ? mk(kFwdUpSpec, 16, "Forward Data Length") : mk(kFwdDnSpec, 16, "Forward Data Length");
+    const bool up = NwTransDirection(dir) != NwTransDirection::Downlink;
+    if (NwAppPacketType(pt) == NwAppPacketType::DataForward && bid == quint8(NwDataForwardBid::ConcurrentMeterReading))
+        return up ? mk(kParaUpSpec, 17, "Message List Length") : mk(kParaDnSpec, 18, "Message List Length");
+    if (NwAppPacketType(pt) == NwAppPacketType::ReaderFrame && bid == quint8(NwReaderFrameBid::CcoProtocol))
+        return mk(kReader90Spec, 4, "Message Length");
+    if (NwAppPacketType(pt) == NwAppPacketType::ReaderFrame && bid == quint8(NwReaderFrameBid::SerialForward))
+        return mk(kReader91Spec, 12, "Message Length");
+    if (bid == quint8(NwDataForwardBid::ToModule))
+        return up ? mk(kFwdModUpSpec, 16, "Forward Data Length") : mk(kFwdModDnSpec, 16, "Forward Data Length");
+    if (bid == quint8(NwDataForwardBid::InterStationComm))
+        return up ? mk(kStationUpSpec, 16, "Forward Data Length") : mk(kStationDnSpec, 16, "Forward Data Length");
+    return up ? mk(kFwdUpSpec, 16, "Forward Data Length") : mk(kFwdDnSpec, 16, "Forward Data Length");
 }
 
 inline int le16(const QByteArray& d, int off) {
@@ -215,7 +239,7 @@ inline void short_header(QVector<MsduFieldNode>& tree, const QByteArray& app, in
     leaf(tree, QStringLiteral("Channel Control Info + Business Header [12B]"),
          trl::L("非法:应用层报文仅 %1 B,不足报文头 12 B(帧截断) [FAIL]").arg(n)
              + (n > 0 ? QStringLiteral(" %1").arg(hex(app, 0, n)) : QString()),
-         n > 0 ? rel_base : -1, n, 3);
+         n > 0 ? rel_base : -1, n, FieldSeverity::Error);
 }
 
 /// 给首个名字以 prefix 开头的节点追加告警说明(severity 2,橙色;不进整行标红判据)
@@ -223,7 +247,7 @@ inline void warn(QVector<MsduFieldNode>& nodes, const char* prefix, const QStrin
     for (auto& n : nodes) {
         if (!n.name.startsWith(QLatin1String(prefix))) continue;
         n.value += QStringLiteral(" (%1)").arg(why);
-        if (n.severity < 2) n.severity = 2;
+        if (n.severity < quint8(FieldSeverity::Warning)) n.severity = quint8(FieldSeverity::Warning);
         return;
     }
 }
@@ -236,7 +260,7 @@ inline void warn_reserved(QVector<MsduFieldNode>& nodes) {
         const quint64 v = n.value.section(QLatin1Char(' '), 0, 0).toULongLong(&ok, 16);
         if (ok && v != 0) {
             n.value += QStringLiteral(" (%1)").arg(trl::L("不符:保留位应为 0"));
-            if (n.severity < 2) n.severity = 2;
+            if (n.severity < quint8(FieldSeverity::Warning)) n.severity = quint8(FieldSeverity::Warning);
         }
     }
 }
@@ -261,13 +285,13 @@ inline void check_header(QVector<MsduFieldNode>& tree, int cci_idx, int bh_idx, 
     const int ctrl_rsv = splc_ctrl ? (quint8(app[4]) >> 4)
                                    : ((quint8(app[4]) >> 4) | ((quint8(app[5]) & 0x0F) << 4));
     QVector<MsduFieldNode>& cci = tree[cci_idx].children;
-    if (port != 0x11 && port != 0x13) warn(cci, "Port Number", trl::L("不符:报文端口号应为 0x11 或 0x13"));
-    if (pid != 0x0101) warn(cci, "Packet ID", trl::L("不符:应用层报文标识符固定为 0x0101"));
+    if (NwAppPort(port) != NwAppPort::Business && NwAppPort(port) != NwAppPort::Mgmt) warn(cci, "Port Number", trl::L("不符:报文端口号应为 0x11 或 0x13"));
+    if (pid != int(NwAppPacketId::AppPacket)) warn(cci, "Packet ID", trl::L("不符:应用层报文标识符固定为 0x0101"));
     if (quint8(app[3]) != 0) warn(cci, "RSVBits0", trl::L("不符:保留位应为 0"));
     QVector<MsduFieldNode>& bh = tree[bh_idx].children;
     if (ctrl_rsv != 0) warn(bh, "RSVBits1", trl::L("不符:保留位应为 0"));
-    if (quint8(app[7]) != 1) warn(bh, "Application Version", trl::L("不符:本版本应用版本号固定为 1"));
-    if (!bid_defined && pt < 0xE) warn(bh, "Business ID (BID)", trl::L("不符:SPLC 第5部分 表9 未定义此端口号、帧类型与业务标识组合"));
+    if (AppVersion(quint8(app[7])) != AppVersion::Current) warn(bh, "Application Version", trl::L("不符:本版本应用版本号固定为 1"));
+    if (!bid_defined && pt < int(NwAppPacketType::Test)) warn(bh, "Business ID (BID)", trl::L("不符:SPLC 第5部分 表9 未定义此端口号、帧类型与业务标识组合"));
 }
 
 /// 透传类业务数据单元(region = [region_off, region_end),APP 内偏移)
@@ -281,13 +305,13 @@ inline void parse_transparent(QVector<MsduFieldNode>& tree, const QByteArray& ap
     add_fields(du.children, app.left(region_end), region_off, L.spec, L.n, rel_base);   // 读取不越过业务报文域
     warn_reserved(du.children);
     // 并发抄读配置字(SPLC 第5部分 表22)/应答状态(SPLC 第5部分 表24):保留原始字节节点,并嵌套展示有定义的高位字段和独立低位保留字段。
-    if (pt == 1 && bid == 0x02 && du_len >= L.hdr) {
+    if (NwAppPacketType(pt) == NwAppPacketType::DataForward && bid == quint8(NwDataForwardBid::ConcurrentMeterReading) && du_len >= L.hdr) {
         const quint8 b = quint8(app[region_off + 12]);
-        const char* fname = dir == 0 ? "Config Word" : "Response State";
+        const char* fname = NwTransDirection(dir) == NwTransDirection::Downlink ? "Config Word" : "Response State";
         for (auto& n : du.children) {
             if (!n.name.startsWith(QLatin1String(fname))) continue;
             n.value = QStringLiteral("0x%1").arg(QString::number(b, 16).rightJustified(2, QLatin1Char('0')).toUpper());
-            const bool is_cfg_word = dir == 0;
+            const bool is_cfg_word = NwTransDirection(dir) == NwTransDirection::Downlink;
             const FieldSpec* bit_specs = is_cfg_word ? kParaCfgWordBitsSpec : kParaRespStateBitsSpec;
             const int bit_specs_n = is_cfg_word ? kParaCfgWordBitsSpecN : kParaRespStateBitsSpecN;
             add_fields(n.children, app.left(region_end), region_off + 12, bit_specs, bit_specs_n, rel_base);
@@ -304,7 +328,7 @@ inline void parse_transparent(QVector<MsduFieldNode>& tree, const QByteArray& ap
                     } else {
                         bit.value += QStringLiteral(" (%1)").arg(
                             trl::L("不符:应答状态码非 0；规约仅说明 0 为正常应答"));
-                        if (bit.severity < 2) bit.severity = 2;
+                        if (bit.severity < quint8(FieldSeverity::Warning)) bit.severity = quint8(FieldSeverity::Warning);
                     }
                 }
             }
@@ -312,16 +336,18 @@ inline void parse_transparent(QVector<MsduFieldNode>& tree, const QByteArray& ap
         }
     }
     const quint8 code = (du_len >= 14) ? quint8(app[region_off + 13]) : quint8(0xFF);
-    if (pt == 1 && bid == 0x01 && du_len >= 14) {
+    if (NwAppPacketType(pt) == NwAppPacketType::DataForward && bid == quint8(NwDataForwardBid::ToModule) && du_len >= 14) {
         for (auto& n : du.children)
             if (n.name.startsWith(QLatin1String("Business Code (Table 15)")))
                 n.value = QStringLiteral("0x%1 - %2").arg(code, 2, 16, QChar('0')).arg(biz_code_name(code));
     }
     // 透传电表入口:数据透传至设备、并发抄读、透传至模块且业务代码 = 0x00(透传 645 报文)
-    const bool forced = pt == 1 && (bid == 0x00 || bid == 0x02 || (bid == 0x01 && code == 0x00));
+    const bool forced = NwAppPacketType(pt) == NwAppPacketType::DataForward
+        && (bid == quint8(NwDataForwardBid::ToDevice) || bid == quint8(NwDataForwardBid::ConcurrentMeterReading)
+            || (bid == quint8(NwDataForwardBid::ToModule) && BizCode(code) == BizCode::Transparent645));
     if (du_len < L.hdr) {
         leaf(du.children, QStringLiteral("%1 [16b]").arg(QLatin1String(L.len_name)),
-             trl::L("非法:业务数据单元仅 %1 B,不足头长 %2 B(帧截断) [FAIL]").arg(du_len).arg(L.hdr), -1, 0, 3);
+             trl::L("非法:业务数据单元仅 %1 B,不足头长 %2 B(帧截断) [FAIL]").arg(du_len).arg(L.hdr), -1, 0, FieldSeverity::Error);
         return;
     }
     const int declared = le16(app, region_off + L.hdr - 2);
@@ -331,10 +357,10 @@ inline void parse_transparent(QVector<MsduFieldNode>& tree, const QByteArray& ap
         if (!n.name.startsWith(QLatin1String(L.len_name))) continue;
         if (declared > c_avail) {
             n.value = trl::L("%1 - 非法:声明 %1 大于实际可用 %2(帧截断) [FAIL]").arg(declared).arg(c_avail);
-            n.severity = 3;
+            n.severity = quint8(FieldSeverity::Error);
         } else if (declared == 0 && c_avail > 0) {
             n.value = trl::L("0 - 非法:声明长度为 0,其后有 %1 B [FAIL]").arg(c_avail);
-            n.severity = 3;
+            n.severity = quint8(FieldSeverity::Error);
         }
         break;
     }
@@ -346,7 +372,7 @@ inline void parse_transparent(QVector<MsduFieldNode>& tree, const QByteArray& ap
             leaf(du.children, QStringLiteral("TrailingBytes [%1B]").arg(region_end - c_end),
                  hex(app, c_end, region_end - c_end), rel_base + c_end, region_end - c_end);
     };
-    if (pt == 1 && bid == 0x02) {
+    if (NwAppPacketType(pt) == NwAppPacketType::DataForward && bid == quint8(NwDataForwardBid::ConcurrentMeterReading)) {
         // 报文列表对象(SPLC 第5部分 表23):报文条数 + n×[16b(低 12 位 = 报文长度)+ 报文内容]
         MsduFieldNode& obj = group(du.children, trl::L_en("报文列表对象 [%1B]").arg(c_len), QString(), "Message List Object");
         obj.rel_start = c_len > 0 ? rel_base + c_off : -1;
@@ -372,7 +398,7 @@ inline void parse_transparent(QVector<MsduFieldNode>& tree, const QByteArray& ap
                                       .arg(elen).arg(qMax(d_avail, 0))
                  : elen == 0    ? trl::L("0 - 非法:报文长度为 0 [FAIL]")
                                 : QString::number(elen),
-                 rel_base + p, 2, bad ? 3 : 0);
+                 rel_base + p, 2, bad ? FieldSeverity::Error : FieldSeverity::None);
             if (eraw & 0xF000)   // 16b 中高 4 位保留
                 warn(ent.children, "Message Length", trl::L("不符:高 4 位保留应为 0(0x%1)")
                                                  .arg(eraw >> 12, 1, 16).toUpper());
@@ -384,18 +410,18 @@ inline void parse_transparent(QVector<MsduFieldNode>& tree, const QByteArray& ap
         if (got < cnt) {   // 报文条数大于列表内实际能容纳的条目
             MsduFieldNode& c = obj.children[cnt_idx];
             c.value = trl::L("%1 - 非法:报文条数 %1 大于实际 %2 [FAIL]").arg(cnt).arg(got);
-            c.severity = 3;
+            c.severity = quint8(FieldSeverity::Error);
         }
         if (p < c_end)     // 声明条数解析完后列表内仍有剩余字节
             leaf(obj.children, QStringLiteral("ListRemainder [%1B]").arg(c_end - p),
                  trl::L("非法:报文条数之外仍有 %1 B [FAIL] %2").arg(c_end - p).arg(hex(app, p, c_end - p)),
-                 rel_base + p, c_end - p, 3);
+                 rel_base + p, c_end - p, FieldSeverity::Error);
         add_trailing();
         return;
     }
     if (c_len > 0 && !nw_meter_frame::decode(du.children, app, c_off, c_end, rel_base, forced))
         leaf(du.children,
-             QStringLiteral("%1 [%2B]").arg(pt == 4 ? QStringLiteral("MsgData") : QStringLiteral("FwdData")).arg(c_len),
+             QStringLiteral("%1 [%2B]").arg(NwAppPacketType(pt) == NwAppPacketType::ReaderFrame ? QStringLiteral("MsgData") : QStringLiteral("FwdData")).arg(c_len),
              hex(app, c_off, c_len), rel_base + c_off, c_len);
     add_trailing();
 }
@@ -415,7 +441,7 @@ inline int parse_region(QVector<MsduFieldNode>& tree, int bh_idx, const QByteArr
         for (auto& n : tree[bh_idx].children) {
             if (!n.name.startsWith(QLatin1String("Packet Length"))) continue;
             n.value = v;
-            n.severity = 3;
+            n.severity = quint8(FieldSeverity::Error);
             break;
         }
     };
@@ -436,7 +462,7 @@ inline int parse_region(QVector<MsduFieldNode>& tree, int bh_idx, const QByteArr
             region_end = pos;
         };
         auto ext_fail = [&](const QString& why) {
-            leaf(tree, QStringLiteral("Ext Domain"), why, -1, 0, 3);
+            leaf(tree, QStringLiteral("Ext Domain"), why, -1, 0, FieldSeverity::Error);
             region_ok = false;
         };
         if (fwd) {
@@ -463,7 +489,7 @@ inline int parse_region(QVector<MsduFieldNode>& tree, int bh_idx, const QByteArr
             if (found == 1) ext_ok(pos0, v0);
             else if (found == 0) ext_fail(trl::L("非法:扩展域标识置位,但尾部无匹配的扩展域长度字节 [FAIL]"));
             else leaf(tree, QStringLiteral("Ext Domain"),
-                      trl::L("位置不唯一(%1 处候选),按业务报文域整段处理").arg(found), -1, 0, 2);
+                      trl::L("位置不唯一(%1 处候选),按业务报文域整段处理").arg(found), -1, 0, FieldSeverity::Warning);
         }
     }
     if (region_end <= 12) return region_ok ? region_end : -1;

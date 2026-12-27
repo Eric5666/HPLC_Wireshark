@@ -21,6 +21,7 @@
 #include "i18n.h"
 #include "meter_frame.h"
 #include "meter_frame_tree.h"
+#include "msdu_crc_state.h"
 #include <QByteArray>
 #include <QString>
 #include <QVector>
@@ -67,7 +68,7 @@ struct Ops {
     static void err(QVector<MsduFieldNode>& out, int idx, const QString& why) {
         if (idx < 0 || idx >= out.size()) return;
         MsduFieldNode& f = out[idx];
-        f.severity = 3;
+        f.severity = quint8(FieldSeverity::Error);
         f.value = f.value.isEmpty() ? why : QStringLiteral("%1 (%2)").arg(f.value, why);
     }
     static QString hex(const Ctx& c, int off, int len) {
@@ -93,7 +94,7 @@ struct Ops {
 /// 子树内是否有标红字段(severity >= 3)
 inline bool has_error(const QVector<MsduFieldNode>& nodes) {
     for (const MsduFieldNode& n : nodes) {
-        if (n.severity >= 3 || has_error(n.children)) return true;
+        if (n.severity >= quint8(FieldSeverity::Error) || has_error(n.children)) return true;
     }
     return false;
 }
@@ -136,7 +137,7 @@ inline bool decode(QVector<MsduFieldNode>& parent, const QByteArray& app, int of
         return true;
     }
     MeterFrameKind want = hit.kind;
-    if (want == MeterFrameKind::None && c.u8(hit.start) == 0x68)
+    if (want == MeterFrameKind::None && c.u8(hit.start) == int(meter_frame::DltFrameMarker::Start))
         want = meter_frame::is645(d, c.n, hit.start, end) ? MeterFrameKind::Dlt645 : MeterFrameKind::Dlt698;
     if (want != MeterFrameKind::None) {
         if (hit.kind != MeterFrameKind::None)
