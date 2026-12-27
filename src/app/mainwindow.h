@@ -116,7 +116,8 @@ private slots:
     void on_serial_ports_changed(const SerialSnapshot& added,
                                  const SerialSnapshot& removed);  ///< 串口拔插确认 → 系统通知
     void on_serial_resource_error(const QString& port_name,
-                                  const QString& message);  ///< 采集中串口断开 → 停采集+通知
+                                  const QString& message, quint64 session);
+    ///< 采集中串口断开 → 停采集+通知(会话号已在 Reader 层过滤旧会话)
     void on_choose_plugin_dir();                  // 插件菜单:选择插件目录
     void on_open_plugin_market();                 // 插件菜单:插件市场
 
@@ -124,6 +125,7 @@ protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;
+    void closeEvent(QCloseEvent* event) override;
 
 private:
     void build_ui();
@@ -221,7 +223,9 @@ private:
     // 流水线采样:帧率由模型总数差分平滑(refresh_status_bar 周期喂入)
     qint64 m_pipe_last_total = 0;   ///< 上次采样的模型总帧数
     qint64 m_pipe_last_ms = 0;      ///< 上次采样时刻(epoch ms,0=未采样)
-    double m_pipe_fps = 0.0;        ///< 平滑后每秒帧数
+    double m_pipe_fps = 0.0;
+    QString m_last_disconnect_port;  ///< 断开通知去重:口名
+    qint64 m_last_disconnect_ms = 0;  ///< 断开通知去重:时刻        ///< 平滑后每秒帧数
     // 捕获状态采样:最近一帧物理元信息(feed_timeline 批量更新)+帧率/完整度
     // (refresh 周期补齐),只供标题后缀与托盘悬浮,主界面不设方块条
     stat_tiles::Sample m_stat_sample;
@@ -229,7 +233,10 @@ private:
     // 信道时间轴段内时间展开:NTB 40ns/tick 累积,断段后从新段起点计
     bool    m_tl_have_prev = false;   ///< 已有上一帧可算段内增量
     bool    m_tl_need_break = false;  ///< 下一帧起新段(新采集/协议切换后)
-    quint32 m_tl_prev_ntb = 0;        ///< 上一帧 NTB tick
+    quint32 m_tl_prev_ntb = 0;        ///< 上一 NTB 帧 tick(非 NTB 帧不更新)
+    quint32 m_tl_anchor_ntb = 0;      ///< NTB 锚点 tick(段内位置由此展开)
+    qint64  m_tl_anchor_cursor_us = 0;  ///< 锚点帧的段内位置(微秒)
+    bool    m_tl_have_anchor = false;   ///< 已有 NTB 锚点
     qint64  m_tl_prev_epoch_ms = 0;   ///< 上一帧本地时刻(epoch ms)
     qint64  m_tl_cursor_us = 0;       ///< 当前段内游标(下一帧起始,微秒)
 };

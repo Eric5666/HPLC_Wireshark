@@ -159,10 +159,19 @@ void PipelineWidget::paintEvent(QPaintEvent*) {
             p.setBrush(red);
             p.drawRoundedRect(icon_rect.adjusted(-3, -3, 3, 3), 7, 7);
         }
-        const QPixmap pm = toolbar_icons::render(
-            kNodeIcons[i], kIconSize,
-            active ? QIcon::Normal : QIcon::Disabled);
-        p.drawPixmap(icon_rect, pm);
+        // 按设备像素比渲染并缓存,高 DPI 不糊、不逐帧重绘字形
+        const qreal dpr = devicePixelRatioF();
+        const int px = qMax(1, qRound(kIconSize * dpr));
+        const int cache_key = i * 100000 + px * 2 + (active ? 1 : 0);
+        auto it = m_icon_cache.constFind(cache_key);
+        if (it == m_icon_cache.constEnd()) {
+            QPixmap pm = toolbar_icons::render(
+                kNodeIcons[i], px,
+                active ? QIcon::Normal : QIcon::Disabled);
+            pm.setDevicePixelRatio(dpr);
+            it = m_icon_cache.insert(cache_key, pm);
+        }
+        p.drawPixmap(icon_rect, it.value());
         p.setPen(active ? text : dim);
         p.drawText(QRect(cx[i] - kNodeStep / 2, label_y, kNodeStep, label_h),
                    Qt::AlignCenter, trl::L(kNodeLabels[i]));

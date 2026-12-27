@@ -4,6 +4,7 @@
 
 #include <QSerialPortInfo>
 #include <QTimer>
+#include <QtConcurrent>
 
 SerialPortWatcher::SerialPortWatcher(QObject* parent) : QObject(parent) {
     m_timer = new QTimer(this);
@@ -24,16 +25,31 @@ SerialSnapshot SerialPortWatcher::enumerate() {
 }
 
 void SerialPortWatcher::start(int interval_ms) {
+    m_running = true;
     poll();  // 启动快照:防抖器首喂作基线,不通知
     m_timer->start(interval_ms);
 }
 
 void SerialPortWatcher::stop() {
+    m_running = false;
     m_timer->stop();
 }
 
 void SerialPortWatcher::poll() {
-    const SerialSnapshot snap = enumerate();
+    // 枚举移后台线程:Windows 上 availablePorts 同步调用可能卡 GUI;
+    // 上一轮未回跳过本轮,结果按发起顺序到达,不乱序喂防抖器
+    if (m_poll_in_flight) return;
+    m_poll_in_flight = true;
+    (void)QtConcurrent::run([this] {
+        const SerialSnapshot snap = enumerate();
+        QMetaObject::invokeMethod(this, [this, snap] {
+            m_poll_in_flight = false;
+            if (m_running) apply_snapshot(snap);
+        }, Qt::QueuedConnection);
+    });
+}
+
+void SerialPortWatcher::apply_snapshot(const SerialSnapshot& snap) {
     const bool raw_changed = !m_has_snapshot || snap != m_snapshot;
     m_snapshot = snap;
     m_has_snapshot = true;

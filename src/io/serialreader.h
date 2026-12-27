@@ -58,6 +58,7 @@ public:
     quint64 begin_session();
     /// @brief 是否正在采集/回放(线程安全;串口打开、文件/裸hex 回放期间为真)
     bool is_active() const { return m_active.load(); }
+    quint64 current_session() const { return m_current_session.load(); }
     /// @brief 设置帧流背压额度(线程启动前调用;空=不限流)
     void set_flow_credit(std::shared_ptr<FrameCredit> credit) { m_credit = std::move(credit); }
     /// @brief 文件设备工厂:按路径打开只读设备(ZIP 透明解压由注入方实现,
@@ -81,7 +82,8 @@ signals:
     void error_occurred(QString err);
     /// @brief 采集中串口资源错误(拔出/设备消失):worker 已自停,
     ///        界面据此停采集并系统通知+状态栏明示(每会话至多一次)
-    void serial_resource_error(QString port_name, QString message);
+    void serial_resource_error(QString port_name, QString message,
+                               quint64 session);
     void finished();
     void progress_percent(int percent);   ///< 文件回放进度(0-100)
 
@@ -176,7 +178,8 @@ signals:
     void status_message(QString msg);
     void error_occurred(QString err);
     /// @brief 采集中串口资源错误(转发 worker,见 ReaderWorker 同名信号)
-    void serial_resource_error(QString port_name, QString message);
+    void serial_resource_error(QString port_name, QString message,
+                               quint64 session);
     void progress_percent(int percent);
     void finished();   ///< 采集/回放结束(worker 完成)
 
@@ -185,6 +188,8 @@ private slots:
     void on_status(QString s);
     void on_error(QString e);
     void on_progress(int p);
+    void on_serial_resource_error(QString port_name, QString message,
+                                  quint64 session);
 
 private:
     QThread*      m_thread;

@@ -51,13 +51,21 @@ const QColor kWhite(0xFF, 0xFF, 0xFF);
 
 /// @brief 图标字体族名(首次调用时从资源加载;失败返回空串)
 QString load_font_family() {
-    static const QString family = [] {
-        const int id = QFontDatabase::addApplicationFont(
-            QStringLiteral(":/toolbar-icons/material-icons-subset.ttf"));
-        if (id < 0) return QString();
-        const QStringList families = QFontDatabase::applicationFontFamilies(id);
-        return families.isEmpty() ? QString() : families.first();
-    }();
+    static QString family;
+    if (!family.isEmpty()) return family;
+    const int id = QFontDatabase::addApplicationFont(
+        QStringLiteral(":/toolbar-icons/material-icons-subset.ttf"));
+    if (id < 0) {
+        // 失败不缓存:下次调用重试(资源后注册等场景可自愈),并打日志
+        qWarning("toolbar icons: failed to load embedded icon font");
+        return QString();
+    }
+    const QStringList families = QFontDatabase::applicationFontFamilies(id);
+    if (families.isEmpty()) {
+        qWarning("toolbar icons: embedded icon font has no family");
+        return QString();
+    }
+    family = families.first();
     return family;
 }
 
@@ -157,7 +165,18 @@ QPixmap render_normal(ToolbarIcon which, int size, bool on) {
     const QString family = load_font_family();
     QImage image(size, size, QImage::Format_ARGB32_Premultiplied);
     image.fill(Qt::transparent);
-    if (family.isEmpty()) return QPixmap::fromImage(image);
+    if (family.isEmpty()) {
+        // 字体不可用兜底:彩色圆角方块,不留全透明空白
+        QPainter fp(&image);
+        fp.setRenderHint(QPainter::Antialiasing);
+        fp.setPen(Qt::NoPen);
+        fp.setBrush(kBlue);
+        fp.drawRoundedRect(QRectF(size * 0.12, size * 0.12,
+                                  size * 0.76, size * 0.76),
+                           size * 0.18, size * 0.18);
+        fp.end();
+        return QPixmap::fromImage(image);
+    }
     QPainter p(&image);
     p.setRenderHint(QPainter::Antialiasing);
     p.setRenderHint(QPainter::TextAntialiasing);
@@ -234,7 +253,7 @@ QIcon icon(ToolbarIcon which) {
         result.addPixmap(render(which, size, QIcon::Disabled, QIcon::On),
                          QIcon::Disabled, QIcon::On);
     }
-    cache.insert(int(which), result);
+    if (font_loaded()) cache.insert(int(which), result);  // 失败兜底图不缓存
     return result;
 }
 

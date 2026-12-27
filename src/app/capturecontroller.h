@@ -27,7 +27,12 @@ public:
     bool is_running() const { return m_reader->is_running(); }
 
     /// @brief 按配置开始采集/回放
-    void start(const ReaderConfig& cfg) { m_reader->start(cfg); }
+    void start(const ReaderConfig& cfg) {
+        m_serial_name = cfg.serial_name;
+        m_reader->start(cfg);
+    }
+    /// @brief 当前采集串口名(拔插移除判定用;回放时为空)
+    QString serial_name() const { return m_serial_name; }
     /// @brief 停止采集/回放(abort 打断同步回放循环)
     void stop() { m_reader->stop(); }
     /// @brief 停止旧解析线程并按 config.ini 协议重建 dispatcher
@@ -46,12 +51,14 @@ signals:
     void status_message(const QString& s);
     void error_occurred(const QString& e);
     /// @brief 采集中串口资源错误(拔出):界面停采集+通知+状态栏明示
-    void serial_resource_error(const QString& port_name, const QString& message);
+    void serial_resource_error(const QString& port_name,
+                               const QString& message, quint64 session);
     void progress_percent(int p);
 
 private:
     void create_dispatcher();
 
+    QString          m_serial_name;
     SerialReader*    m_reader = nullptr;
     FrameDispatcher* m_dispatch = nullptr;
 };

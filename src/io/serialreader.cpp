@@ -234,7 +234,7 @@ void ReaderWorker::on_serial_error(QSerialPort::SerialPortError error) {
     const QString port_name = m_cfg.serial_name;
     const QString message = m_serial->errorString();
     emit error_occurred(trl::L("串口 %1 资源错误: %2").arg(port_name, message));
-    emit serial_resource_error(port_name, message);
+    emit serial_resource_error(port_name, message, m_run_session);
     stop_reading();  // 设备已消失:关口停采集(finished 随之发出)
 }
 
@@ -772,7 +772,7 @@ SerialReader::SerialReader(QObject* parent) : QObject(parent), m_thread(nullptr)
     connect(m_worker, &ReaderWorker::status_message, this, &SerialReader::on_status);
     connect(m_worker, &ReaderWorker::error_occurred, this, &SerialReader::on_error);
     connect(m_worker, &ReaderWorker::serial_resource_error,
-            this, &SerialReader::serial_resource_error);
+            this, &SerialReader::on_serial_resource_error);
     connect(m_worker, &ReaderWorker::progress_percent, this, &SerialReader::on_progress);
     connect(m_worker, &ReaderWorker::finished, this, &SerialReader::finished);
 
@@ -817,6 +817,14 @@ void SerialReader::on_frame(BplcFrame f, quint64 credit_gen) { emit frame_ready(
 void SerialReader::on_status(QString s) { emit status_message(s); }
 void SerialReader::on_error(QString e)  { emit error_occurred(e); }
 void SerialReader::on_progress(int p)   { emit progress_percent(p); }
+void SerialReader::on_serial_resource_error(QString port_name,
+                                            QString message,
+                                            quint64 session) {
+    // 旧会话排队迟到的断开信号不得停掉新会话:会话号与当前有效
+    // 会话不一致直接丢弃(拔线后马上重开的竞态)
+    if (!m_worker || session != m_worker->current_session()) return;
+    emit serial_resource_error(port_name, message, session);
+}
 namespace {
 // 中→英注册(文件级:数据源状态/错误消息)
 struct I18nRegSerialReader {

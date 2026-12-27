@@ -13,7 +13,7 @@
 #include <QPixmap>
 #include <QString>
 
-/// @brief 工具栏图标枚举(与主窗口工具栏按钮一一对应)
+/// @brief 图标枚举(主工具栏按钮与拓扑窗口布局选择共用)
 enum class ToolbarIcon {
     Start,     ///< 开始:绿圆 + 白三角
     Stop,      ///< 停止:红方块 + 白方块

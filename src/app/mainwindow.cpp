@@ -213,6 +213,18 @@ MainWindow::MainWindow(QWidget* parent)
 
     // 支持拖放文件导入(按扩展名自动判定 .bin 回放 / .txt/.hex 裸 hex)
     setAcceptDrops(true);
+
+    // 恢复停靠布局(示波器/插件 dock 位置与浮动状态);无存档时
+    // 保持默认停靠。浮动单项配置与此并存,restoreState 优先
+    const QByteArray dock_state =
+        appcfg::settings().value(QStringLiteral("app/dock_state")).toByteArray();
+    if (!dock_state.isEmpty()) restoreState(dock_state);
+}
+
+void MainWindow::closeEvent(QCloseEvent* event) {
+    // 保存停靠布局供下次启动恢复
+    appcfg::settings().setValue(QStringLiteral("app/dock_state"), saveState());
+    QMainWindow::closeEvent(event);
 }
 
 MainWindow::~MainWindow() = default;
@@ -1018,10 +1030,16 @@ void MainWindow::jump_packet_to_frame(qint64 frame_index) {
         return;
     if (frame_index > m_model->total_count())
         return;
-    // 有过滤时目标帧可能不可见:先清除(同步),保证能看到上下报文上下文
+    // 有过滤时目标帧可能不可见:先清除(同步),保证能看到上下报文
+    // 上下文;清除须明示,不悄悄改用户过滤(状态栏告知原过滤已清)
     if (m_edt_filter && !m_edt_filter->text().trimmed().isEmpty()) {
+        const QString cleared = m_edt_filter->text().trimmed();
         m_edt_filter->clear();
         m_model->set_display_filter(QString());
+        if (m_status_left)
+            m_status_left->setText(
+                trl::L("已清除显示过滤以定位帧 #%1(原过滤: %2)")
+                    .arg(frame_index).arg(cleared));
     }
     const int row = int(frame_index - 1);
     if (row < 0 || row >= m_model->rowCount())
@@ -1106,7 +1124,10 @@ void MainWindow::update_stat_title() {
     const QString base =
         QStringLiteral("BPLC STA Monitor v%1 — Wireshark style").arg(kAppVersion);
     const stat_tiles::Sample& sample = m_stat_sample;
-    const QString suffix = stat_tiles::format_title_suffix(sample);
+    // 停止采集后不把零帧率停在标题上:恢复原标题
+    const bool running = m_capture && m_capture->is_running();
+    const QString suffix = running
+        ? stat_tiles::format_title_suffix(sample) : QString();
     const QString title = suffix.isEmpty()
         ? base
         : QStringLiteral("%1 | %2").arg(base, suffix);
@@ -1175,6 +1196,16 @@ QString serial_port_label(const SerialPortEntry& e) {
 /// @brief 串口拔插防抖确认 → 系统通知(开关关时不报;文案带口名+描述)
 void MainWindow::on_serial_ports_changed(const SerialSnapshot& added,
                                          const SerialSnapshot& removed) {
+    // 正在采集的口出现在移除列表即按断开处理:Windows 拔出可能只报
+    // 权限错误或不报错,资源错误信号不一定来;停采集并通知(去重)
+    if (m_capture && m_capture->is_running()) {
+        for (const SerialPortEntry& e : removed) {
+            if (e.name == m_capture->serial_name()) {
+                on_serial_resource_error(e.name, QString(), 0);
+                break;
+            }
+        }
+    }
     if (!appcfg::serial_notify()) return;
     QStringList lines;
     for (const SerialPortEntry& e : added)
@@ -1192,8 +1223,16 @@ void MainWindow::on_serial_ports_changed(const SerialSnapshot& added,
 /// @details 不受拔插通知开关控制:这是采集失败,必须让用户知道已停。
 ///          不自动重连(插回后由用户重新开始)。
 void MainWindow::on_serial_resource_error(const QString& port_name,
-                                         const QString& message) {
+                                         const QString& message,
+                                         quint64 /*session*/) {
     if (m_capture) m_capture->stop();
+    // 同一次拔出可能先经移除列表、再经资源错误两路到达,只通知一次
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (port_name == m_last_disconnect_port
+        && now - m_last_disconnect_ms < 5000)
+        return;
+    m_last_disconnect_port = port_name;
+    m_last_disconnect_ms = now;
     const QString body = message.isEmpty()
         ? trl::L("串口 %1 已断开,采集已停止").arg(port_name)
         : trl::L("串口 %1 已断开,采集已停止: %2").arg(port_name, message);
@@ -1254,6 +1293,9 @@ void MainWindow::reset_timeline_segment() {
     m_tl_have_prev = false;
     m_tl_need_break = false;
     m_tl_prev_ntb = 0;
+    m_tl_anchor_ntb = 0;
+    m_tl_anchor_cursor_us = 0;
+    m_tl_have_anchor = false;
     m_tl_prev_epoch_ms = 0;
     m_tl_cursor_us = 0;
 }
@@ -1270,26 +1312,56 @@ void MainWindow::feed_timeline(const QVector<PacketEntry>& entries) {
     for (const PacketEntry& e : entries) {
         bool brk = m_tl_need_break || e.meta.seg_start;
         qint64 delta_us = 0;
+        bool ntb_pos_valid = false;
+        qint64 ntb_pos_us = 0;
         if (m_tl_have_prev && !brk) {
             const qint64 local_ms = e.epoch_ms - m_tl_prev_epoch_ms;
-            if (e.meta.frame_ts_is_ntb) {
-                // NTB 40ns/tick → 微秒(qint32 差,回绕安全)
-                const qint64 ntb_us =
+            if (e.meta.frame_ts_is_ntb && m_tl_have_anchor) {
+                // 段内位置由锚点展开:tick 差一次换算四舍五入,
+                // 不逐帧截断累加(逐帧向零截断百万帧可偏约 1 秒)
+                const qint64 ticks =
+                    qint64(qint32(e.meta.timestamp - m_tl_anchor_ntb));
+                const qint64 ntb_us = (ticks * 40 + (ticks >= 0 ? 500 : -500)) / 1000;
+                const qint64 frame_delta_us =
                     qint64(qint32(e.meta.timestamp - m_tl_prev_ntb)) * 40 / 1000;
-                if (qAbs(local_ms - ntb_us / 1000) > 3000)
+                if (qAbs(local_ms - frame_delta_us / 1000) > 3000)
                     brk = true;  // NTB 跳变与本地差过大:断段,不连轴
-                else
-                    delta_us = ntb_us;
-            } else {
+                else {
+                    ntb_pos_us = m_tl_anchor_cursor_us + ntb_us;
+                    ntb_pos_valid = true;
+                }
+            } else if (!e.meta.frame_ts_is_ntb) {
                 delta_us = e.delta_us > 0 ? e.delta_us : local_ms * 1000;
             }
         }
         if (brk || !m_tl_have_prev) {
             if (!m_timeline->model().empty()) m_timeline->segment_break();
             m_tl_cursor_us = 0;
+            m_tl_have_anchor = false;
             m_tl_need_break = false;
+        } else if (ntb_pos_valid) {
+            // 非 NTB 帧用本地差推进过游标时 NTB 位置可能落后:
+            // 取大者并在落后时重锚,轴不倒退
+            if (ntb_pos_us >= m_tl_cursor_us) {
+                m_tl_cursor_us = ntb_pos_us;
+                // 锚点差接近 qint32 回绕半程前重锚(约 40 秒一锚)
+                const qint64 ticks =
+                    qint64(qint32(e.meta.timestamp - m_tl_anchor_ntb));
+                if (ticks > 1'000'000'000LL) {
+                    m_tl_anchor_ntb = e.meta.timestamp;
+                    m_tl_anchor_cursor_us = m_tl_cursor_us;
+                }
+            } else {
+                m_tl_anchor_ntb = e.meta.timestamp;
+                m_tl_anchor_cursor_us = m_tl_cursor_us;
+            }
         } else {
             m_tl_cursor_us += qMax<qint64>(delta_us, 0);
+        }
+        if (e.meta.frame_ts_is_ntb && !m_tl_have_anchor) {
+            m_tl_anchor_ntb = e.meta.timestamp;
+            m_tl_anchor_cursor_us = m_tl_cursor_us;
+            m_tl_have_anchor = true;
         }
 
         Frame fr;
@@ -1328,7 +1400,9 @@ void MainWindow::feed_timeline(const QVector<PacketEntry>& entries) {
         m_stat_sample.mcs = e.meta.is_rf ? e.mpdu.mcs : -1;
         m_stat_sample.option = e.meta.is_rf ? e.meta.option : -1;
 
-        m_tl_prev_ntb = e.meta.timestamp;
+        // 非 NTB 帧不更新 NTB 前值/锚点:其 timestamp 不是 NTB,
+        // 混入会污染下一 NTB 帧的差值与断段判定
+        if (e.meta.frame_ts_is_ntb) m_tl_prev_ntb = e.meta.timestamp;
         m_tl_prev_epoch_ms = e.epoch_ms;
         m_tl_have_prev = true;
     }
@@ -1538,6 +1612,8 @@ struct I18nRegMainWindow {
                          "Serial port %1 disconnected, capture stopped");
         trl::register_en("串口 %1 已断开,采集已停止: %2",
                          "Serial port %1 disconnected, capture stopped: %2");
+        trl::register_en("已清除显示过滤以定位帧 #%1(原过滤: %2)",
+                         "Display filter cleared to locate frame #%1 (was: %2)");
         trl::register_en("信道时间轴", "Channel Timeline");
         trl::register_en("信道示波器", "Channel Oscilloscope");
         trl::register_en("信道示波器独立展开", "Float Channel Oscilloscope");

@@ -34,9 +34,12 @@ signals:
 
 private slots:
     void poll();
+    void apply_snapshot(const SerialSnapshot& snap);
 
 private:
     QTimer* m_timer = nullptr;
+    bool m_poll_in_flight = false;  ///< 上一轮后台枚举未回,本轮跳过保时序
+    bool m_running = false;
     SerialSnapshot m_snapshot;
     bool m_has_snapshot = false;
     serial_watch::SerialDebouncer m_debouncer;

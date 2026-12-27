@@ -140,6 +140,7 @@ private:
     void sync_timer();
 
     pipeline::Machine m_machine;
+    QHash<int, QPixmap> m_icon_cache;  ///< 节点图标缓存(键含像素比尺寸与激活态)
     QTimer* m_timer = nullptr;
 };
 

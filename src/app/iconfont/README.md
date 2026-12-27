@@ -32,10 +32,10 @@
 | U+E5CA | check | 应用白勾 |
 | U+E627 | sync | 更新双弧 |
 | U+E80D | share | 拓扑连线与节点 |
-| U+E86C | check_circle | 应用绿圆 |
+| U+E86C | check_circle | 备用(未用) |
 | U+E872 | delete | 清空垃圾桶 |
 | U+E8B8 | settings | 设置齿轮 |
 | U+E8EC | view_column | 自动列宽三列 |
-| U+E9F4 | hub | 备用(未用) |
+| U+E9F4 | hub | 星形布局连线 |
 
 绘制逻辑见 `../toolbaricons.cpp`(分层叠色:缩放/偏移/裁剪)。
