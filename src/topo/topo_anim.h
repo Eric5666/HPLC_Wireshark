@@ -42,6 +42,10 @@ struct TopoFrameAnimEvent {
     TopoAckOutcome ack_outcome = TopoAckOutcome::Unknown;  ///< 仅 Ack 有效
     quint8 failed_pb_mask = 0;       ///< 没收对的 PB 位图(bit i = 第 i 块;0=不知哪几块)
     int pb_index_base = 1;           ///< PB 编号起点:国网 PB1 起,南网 PB0 起
+    bool is_relay = false;           ///< 本跳发送方为中继(转发)者:蜜蜂自中继
+                                     ///< 节点出发,带 R 徽标/紫色拖尾/节点光环,
+                                     ///< 与直发帧区分(判据同 Dir 列 R)
+    quint16 orig_src_tei = 0;        ///< 原始发起 TEI(中继帧;0=不知/直发)
 };
 
 /// @brief ACK 字段所属协议族(各族 RxRes/RxStatus/RxPBNum 语义不同,归一判据)
@@ -328,6 +332,7 @@ public:
         for (Active& a : m_active) {
             if (a.event.kind == ev.kind && a.event.src_tei == ev.src_tei
                 && a.event.dst_tei == ev.dst_tei
+                && a.event.is_relay == ev.is_relay
                 && now_ms - a.start_ms <= kMergeWindowMs) {
                 ++a.merged_count;
                 if (failure && !is_failure(a.event)) {

@@ -581,6 +581,39 @@ enum NwCcoInitiatedMme : quint16 {
     NwCcoInitMmeChangeProxyCnf = 0x0037,  ///< 代理变更确认(表108)
 };
 
+/// @brief 合并帧中继:帧级无原始 TEI 且 orig_srcs 非空时,任一有效原始源
+///        ≠ 本跳发送方即中继(发送方为 0 不比较;空源项 tei==0 跳过)
+inline bool merged_relay_frame(const PacketEntry& e) {
+    if (!e.accepted || e.msdu.simple_head || e.msdu.msdu_src_tei > 0
+        || e.msdu.orig_srcs.isEmpty() || e.mpdu.src_tei == 0)
+        return false;
+    for (const auto& p : e.msdu.orig_srcs)
+        if (p.tei != 0 && p.tei != e.mpdu.src_tei) return true;
+    return false;
+}
+
+/// @brief 本跳发送方是否为中继(转发)者:与 Dir 列 R 标记同一口径,
+///        拓扑帧动画据此给中继发的帧单独标记,不另立判据。
+/// @details 中继 = MSDU 头源 TEI≠本跳 TEI,或合并帧任一有效原始源≠本跳
+///          发送方,或 MMe 主体≠本跳发送方且非 CCO 发起类消息(南网关联
+///          确认/关联指示/代理变更确认 CCO 直发不算中继;CCO 当转发者仍算)。
+inline bool is_relay_frame(const PacketEntry& e) {
+    const bool merged_relay = merged_relay_frame(e);
+    if (!e.accepted || !e.msdu.present || e.msdu.simple_head)
+        return merged_relay;
+    const bool relay_orig = (e.mpdu.src_tei != 0)
+                    && (e.msdu.msdu_src_tei > 0)
+                    && (quint16(e.msdu.msdu_src_tei) != e.mpdu.src_tei);
+    const bool cco_initiated = (e.mpdu.src_tei == kTeiCco)
+                    && (e.msdu.mme_type == NwCcoInitMmeAssocCnf
+                        || e.msdu.mme_type == NwCcoInitMmeAssocInd
+                        || e.msdu.mme_type == NwCcoInitMmeChangeProxyCnf);
+    return relay_orig || merged_relay
+        || (e.msdu.sta_mac != 0 && e.msdu.msdu_src_mac != 0
+            && e.msdu.sta_mac != e.msdu.msdu_src_mac
+            && !cco_initiated);
+}
+
 /// @brief Dir 列显示(界面列表 COL_DIR 与 CSV 导出共用):
 ///        广播报文(目的 TEI=0xFFF 且发送类型非单播)按 广播方向+剩余跳数 指示
 ///        ↓[R]N→ / ↑[R]N→ / [R]N→,方向未知/保留→*(中继→*R;广播中继且剩余跳数已知>1→RN→)
@@ -595,13 +628,7 @@ inline QString dir_display(const PacketEntry& e) {
     // 发送方即中继。发送方为 0 不比较(不算不一致);空源项 tei==0 跳过。
     // CCO 专支在后先行返回,故 CCO-only 合并帧可直接判定下行；若发送方
     // 非 0 且不是 CCO，仍由 merged_relay 追加 R。
-    bool merged_relay = false;
-    if (e.accepted && !e.msdu.simple_head && e.msdu.msdu_src_tei <= 0
-        && !e.msdu.orig_srcs.isEmpty() && e.mpdu.src_tei != 0) {
-        for (const auto& p : e.msdu.orig_srcs) {
-            if (p.tei != 0 && p.tei != e.mpdu.src_tei) { merged_relay = true; break; }
-        }
-    }
+    const bool merged_relay = merged_relay_frame(e);
     // 聚合/合并帧且原始源只有 CCO:整帧为 CCO 下行,Dir 显示下行标志。
     // (与 Orig Src 多源分支同门:帧级无原始 TEI 且 orig_srcs 非空;
     //  合并帧 present=false,故此分支须在 present 门之前。tei==0 的
@@ -622,21 +649,8 @@ inline QString dir_display(const PacketEntry& e) {
     }
     if (!e.accepted || !e.msdu.present || e.msdu.simple_head)
         return merged_relay ? QStringLiteral("*R") : QStringLiteral("*");
-    const bool relay_orig = (e.mpdu.src_tei != 0)
-                    && (e.msdu.msdu_src_tei > 0)
-                    && (quint16(e.msdu.msdu_src_tei) != e.mpdu.src_tei);
-    // 中继扩展:MMe 主体(sta_mac)≠ 本跳发送方(msdu_src_mac)的管理帧(代理转发)。
-    // 排除 CCO 作为发起者/回应者直发的消息(不算中继):关联确认(表92)、关联指示(表99)、
-    // 代理变更确认(表108);其余消息(站点间数据帧 mme_type=0xFFFF、CCO 转发的关联请求
-    // 0x0030 等)CCO 当转发者仍标 R。枚举见 NwCcoInitiatedMme(dir_display 跨协议通用)。
-    const bool cco_initiated = (e.mpdu.src_tei == kTeiCco)
-                    && (e.msdu.mme_type == NwCcoInitMmeAssocCnf
-                        || e.msdu.mme_type == NwCcoInitMmeAssocInd
-                        || e.msdu.mme_type == NwCcoInitMmeChangeProxyCnf);
-    const bool relay = relay_orig || merged_relay
-                    || (e.msdu.sta_mac != 0 && e.msdu.msdu_src_mac != 0
-                        && e.msdu.sta_mac != e.msdu.msdu_src_mac
-                        && !cco_initiated);
+    // 中继判定与拓扑动画共用 is_relay_frame(口径见其注释)
+    const bool relay = is_relay_frame(e);
     const quint8 bdir  = e.msdu.broadcast_direction;
     const quint8 hops  = e.msdu.route_hops_left;
     const bool   bcast = (e.msdu.msdu_dst_tei == kTeiBroadcast)

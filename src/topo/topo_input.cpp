@@ -18,11 +18,19 @@ QVector<TopoFrameAnimEvent> make_anim_events(const PacketEntry& e) {
     ev.nid = m.net_id;
     ev.src_tei = m.src_tei;
     ev.dst_tei = m.dst_tei;
+    // 中继发的帧同样动画:发送方为转发者时标记中继(判据与 Dir 列 R
+    // 共用 is_relay_frame),蜜蜂自中继节点飞向下一跳并带 R 标识;
+    // 原始源只作标识信息,不重复画上一跳(上一跳帧到达时已播过)。
+    ev.is_relay = is_relay_frame(e);
+    if (ev.is_relay && e.msdu.msdu_src_tei > 0)
+        ev.orig_src_tei = quint16(e.msdu.msdu_src_tei);
     if (frame_type == MpduFrameType::Ack) {
         if (!valid_tei(ev.src_tei) || !valid_tei(ev.dst_tei)
             || ev.src_tei == ev.dst_tei)
             return out;
         ev.kind = TopoFrameAnimKind::Ack;
+        ev.is_relay = false;  // ACK 是本跳确认,发送方是接收节点而非中继
+        ev.orig_src_tei = 0;
         TopoAckFields f;
         const quint8 proto = quint8(e.protocol & 0x7F);
         f.family = (proto == kProtocolGw2026) ? TopoAckFamily::Gw2026
@@ -46,6 +54,8 @@ QVector<TopoFrameAnimEvent> make_anim_events(const PacketEntry& e) {
         if (valid_tei(ev.src_tei) && valid_tei(ev.dst_tei)
             && ev.src_tei != ev.dst_tei) {
             ev.kind = TopoFrameAnimKind::Ack;
+            ev.is_relay = false;
+            ev.orig_src_tei = 0;
             ev.ack_outcome = TopoAckOutcome::Unknown;
             out.append(ev);
         }

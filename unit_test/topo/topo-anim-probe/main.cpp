@@ -134,6 +134,18 @@ void test_sampler() {
         if (a.event.dst_tei == 10) has_oldest = true;
     }
     check(has_fail && !has_oldest, "sampler eviction kept failure");
+
+    // 中继与直发同方向不互相合并吞掉:中继帧单独成条
+    Sampler s4;
+    s4.offer(ev(TopoFrameAnimKind::Data, 3, 5), 0, 600);
+    TopoFrameAnimEvent relay_ev = ev(TopoFrameAnimKind::Data, 3, 5);
+    relay_ev.is_relay = true;
+    check(s4.offer(relay_ev, 50, 600) == Sampler::OfferResult::Accepted
+              && s4.active().size() == 2,
+          "sampler relay not merged into direct");
+    check(s4.offer(relay_ev, 80, 600) == Sampler::OfferResult::Merged
+              && s4.active().size() == 2,
+          "sampler relay merges with relay");
 }
 
 void test_star_and_arc() {
@@ -281,6 +293,56 @@ void test_classify() {
     const auto multi_ev = make_topo_frame_input(multi).anim_events;
     check(multi_ev.size() == 2 && multi_ev[0].dst_tei == 7
               && multi_ev[1].dst_tei == 8, "classify multi-station");
+    // 中继发的帧也要动画:原始源 != 本跳发送方 => 蜜蜂自中继出发带标记
+    PacketEntry relay = frame(MpduFrameType::Sof, 3, 5);
+    relay.accepted = true;
+    relay.msdu.present = true;
+    relay.msdu.msdu_src_tei = 1;   // 原始源 CCO,本跳由 STA-3 中继转发
+    relay.msdu.msdu_dst_tei = 5;
+    const auto relay_ev = make_topo_frame_input(relay).anim_events;
+    check(relay_ev.size() == 1
+              && relay_ev[0].kind == TopoFrameAnimKind::Data
+              && relay_ev[0].src_tei == 3 && relay_ev[0].dst_tei == 5
+              && relay_ev[0].is_relay && relay_ev[0].orig_src_tei == 1,
+          "classify relay data");
+    // 直发不标中继
+    PacketEntry direct = frame(MpduFrameType::Sof, 3, 5);
+    direct.accepted = true;
+    direct.msdu.present = true;
+    direct.msdu.msdu_src_tei = 3;
+    direct.msdu.msdu_dst_tei = 5;
+    const auto direct_ev = make_topo_frame_input(direct).anim_events;
+    check(direct_ev.size() == 1 && !direct_ev[0].is_relay,
+          "classify direct not relay");
+    // 中继广播:喇叭 + 中继标记
+    PacketEntry relay_bc = frame(MpduFrameType::Sof, 3, 0xFFF);
+    relay_bc.accepted = true;
+    relay_bc.msdu.present = true;
+    relay_bc.msdu.msdu_src_tei = 1;
+    relay_bc.msdu.msdu_dst_tei = 0xFFF;
+    const auto relay_bc_ev = make_topo_frame_input(relay_bc).anim_events;
+    check(relay_bc_ev.size() == 1
+              && relay_bc_ev[0].kind == TopoFrameAnimKind::Broadcast
+              && relay_bc_ev[0].is_relay && relay_bc_ev[0].src_tei == 3,
+          "classify relay broadcast");
+    // 合并帧中继:各段原始源 != 本跳发送方
+    PacketEntry merged = frame(MpduFrameType::Sof, 3, 5);
+    merged.accepted = true;
+    merged.msdu.orig_srcs.append({quint16(7), quint64(0)});
+    const auto merged_ev = make_topo_frame_input(merged).anim_events;
+    check(merged_ev.size() == 1 && merged_ev[0].is_relay,
+          "classify merged relay");
+    // 南网 CCO 直发关联确认不算中继(主体 MAC 不同也不标)
+    PacketEntry cco_cnf = frame(MpduFrameType::Sof, 1, 5);
+    cco_cnf.accepted = true;
+    cco_cnf.msdu.present = true;
+    cco_cnf.msdu.msdu_src_tei = 1;
+    cco_cnf.msdu.mme_type = 0x0031;
+    cco_cnf.msdu.sta_mac = 0x112233445566ULL;
+    cco_cnf.msdu.msdu_src_mac = 0x665544332211ULL;
+    const auto cco_ev = make_topo_frame_input(cco_cnf).anim_events;
+    check(cco_ev.size() == 1 && !cco_ev[0].is_relay,
+          "classify cco initiated not relay");
     // 无效目的不飞
     check(make_topo_frame_input(frame(MpduFrameType::Sof, 1, 0))
               .anim_events.isEmpty(), "classify invalid dst none");

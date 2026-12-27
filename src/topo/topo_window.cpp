@@ -247,6 +247,22 @@ void draw_megaphone(QPainter& p, const QPointF& pos, qreal phase,
     p.restore();
 }
 
+/// @brief 中继 R 徽标(紫底白字,与 Dir 列 R 同义):中继发的帧动画标识
+void draw_relay_badge(QPainter& p, const QPointF& c, qreal r) {
+    p.save();
+    p.setPen(QPen(QColor(255, 255, 255), qMax(1.5, r * 0.14)));
+    p.setBrush(QColor(147, 51, 234));
+    p.drawEllipse(c, r, r);
+    QFont f = p.font();
+    f.setBold(true);
+    f.setPixelSize(qMax(9, int(r * 1.15)));
+    p.setFont(f);
+    p.setPen(QColor(255, 255, 255));
+    p.drawText(QRectF(c.x() - r, c.y() - r, 2 * r, 2 * r),
+               Qt::AlignCenter, QStringLiteral("R"));
+    p.restore();
+}
+
 QString event_kind_name(TopoEventKind k) {
     switch (k) {
         // 可读英文标签,不走共用词典键(parser 侧同键英文为 MMe 标识符)
@@ -375,7 +391,7 @@ struct I18nRegTopoWindow {
         trl::register_en("层次布局", "Hierarchy");
         trl::register_en("星形布局", "Star");
         trl::register_en("帧动画", "Frame animation");
-        trl::register_en("数据帧蜜蜂飞行/广播喇叭/ACK 没收对红叉", "Bee flight for data frames, megaphone for broadcasts, red cross on ACK PB failure");
+        trl::register_en("数据帧蜜蜂飞行/中继转发带R徽标/广播喇叭/ACK 没收对红叉", "Bee flight for data frames, R badge on relay-forwarded frames, megaphone for broadcasts, red cross on ACK PB failure");
         trl::register_en("缩放并居中显示整张拓扑图，并让本窗口各表列宽按内容重新适配", "Zoom to fit and center the whole topology, and refit this window's table columns to contents");
         // 邻居明细表(载波+无线混合,含可靠度评分)
         trl::register_en("信号强度 (dBm)", "Signal Strength (dBm)");
@@ -757,9 +773,21 @@ void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
                                1.0);
         auto sit = m_pos.constFind(ev.src_tei);
         if (sit == m_pos.constEnd()) continue;
+        // 中继出发光环:中继节点先亮一圈紫环再出发,表明本跳由它转发
+        if (ev.is_relay && t < 0.45) {
+            const qreal rt = t / 0.45;
+            QColor ring(147, 51, 234, int(210 * (1.0 - rt)));
+            p.setPen(QPen(ring, 3.5));
+            p.setBrush(Qt::NoBrush);
+            const qreal rr = node_w * (0.30 + 0.42 * rt);
+            p.drawEllipse(sit.value(), rr, rr * node_h / node_w);
+        }
         if (ev.kind == TopoFrameAnimKind::Broadcast) {
             draw_megaphone(p, sit.value() + QPointF(node_w * 0.32, -node_h * 0.34),
                            t, node_w * 0.5);
+            if (ev.is_relay)
+                draw_relay_badge(p, sit.value() + QPointF(-node_w * 0.36, -node_h * 0.38),
+                                 node_w * 0.11);
             continue;
         }
         auto dit = m_pos.constFind(ev.dst_tei);
@@ -770,7 +798,9 @@ void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
             const qreal tt = t - k * 0.035;
             if (tt < 0.0) continue;
             QColor c = (ev.kind == TopoFrameAnimKind::Ack)
-                ? QColor(34, 197, 94) : QColor(250, 197, 46);
+                ? QColor(34, 197, 94)
+                : ev.is_relay ? QColor(168, 85, 247)   // 中继紫色拖尾
+                              : QColor(250, 197, 46);
             c.setAlpha(150 - k * 20);
             p.setPen(Qt::NoPen);
             p.setBrush(c);
@@ -782,6 +812,9 @@ void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
         const qreal angle = std::atan2(ahead.y() - pos.y(), ahead.x() - pos.x());
         // 蜜蜂身长为节点宽一半,世界坐标绘制随视图缩放同步放大缩小
         draw_bee(p, pos, angle, node_w * 0.5, now_ms);
+        if (ev.is_relay)
+            draw_relay_badge(p, pos + QPointF(node_w * 0.20, -node_w * 0.20),
+                             node_w * 0.11);
     }
     // ACK 没收对红叉徽标:接收节点右上角,停留约 1.5s 后段淡出
     for (const FailBadge& b : m_badges) {
@@ -1162,7 +1195,7 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
     });
     top_lay->addWidget(m_layout_combo);
     m_anim_check = new QCheckBox(trl::L("帧动画"), this);
-    m_anim_check->setToolTip(trl::L("数据帧蜜蜂飞行/广播喇叭/ACK 没收对红叉"));
+    m_anim_check->setToolTip(trl::L("数据帧蜜蜂飞行/中继转发带R徽标/广播喇叭/ACK 没收对红叉"));
     m_anim_check->setChecked(appcfg::settings()
         .value(QStringLiteral("topo/frame_anim"), true).toBool());
     m_graph->set_anim_enabled(m_anim_check->isChecked());
