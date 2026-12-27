@@ -13,14 +13,6 @@
 
 #include "bplcframe.h"
 
-/// @brief 字段树节点严重度(MsduFieldNode::severity / DissectField::severity 同语义;盘块序列化为 quint8)
-enum class FieldSeverity : quint8 {
-    None    = 0,  ///< 无
-    Hint    = 1,  ///< 提示(不着色)
-    Warning = 2,  ///< 警告(橙色,不进整行标红判据)
-    Error   = 3,  ///< 错误(标红)
-};
-
 /// @brief MSDU CRC32 三态
 enum class MsduCrcState {
     NotAvailable, ///< 无 CRC 节点/字节不足 4B(如单跳简头、截断):维持现状解析,不因缺失标红
