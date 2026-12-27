@@ -544,8 +544,12 @@ void TopoGraphWidget::relayout() {
             parents.append(root_index);
         }
         QVector<QPointF> centers =
-            topo_anim::star_tree_positions(parents, 170.0, node_w - 25.0);
+            topo_anim::star_tree_positions(parents, 170.0, node_w + 16.0);
         for (QPointF& c : centers) c.setY(c.y() * 0.8);  // 椭圆压扁,适应宽幅画布
+        // 节点框不可重叠:环半径只保同环弧距,跨环/父子/压扁后仍可能
+        // 相交,布局后做矩形碰撞分离(根节点固定居中),间隙 12
+        topo_anim::separate_node_overlaps(centers, node_w + 12.0,
+                                          node_h + 12.0, root_index);
         qreal min_x = 0, min_y = 0, max_x = 0, max_y = 0;
         for (const QPointF& c : centers) {
             min_x = qMin(min_x, c.x()); max_x = qMax(max_x, c.x());

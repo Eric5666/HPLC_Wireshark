@@ -170,6 +170,45 @@ void test_star_and_arc() {
     check(std::hypot(crowded[1].x(), crowded[1].y()) > 900.0,
           "star crowded ring expands");
 
+    // 节点框不可重叠:与主窗口同口径(框 140x118 + 间隙 12,纵向压扁 0.8)
+    auto no_overlap = [](const QVector<QPointF>& pts) {
+        for (int i = 0; i < pts.size(); ++i)
+            for (int j = i + 1; j < pts.size(); ++j)
+                if (std::abs(pts[j].x() - pts[i].x()) < 152.0 - 1e-6
+                    && std::abs(pts[j].y() - pts[i].y()) < 130.0 - 1e-6)
+                    return false;
+        return true;
+    };
+    auto star_pipeline = [](const QVector<int>& parents) {
+        QVector<QPointF> pts =
+            topo_anim::star_tree_positions(parents, 170.0, 156.0);
+        for (QPointF& c : pts) c.setY(c.y() * 0.8);
+        topo_anim::separate_node_overlaps(pts, 152.0, 130.0, 0);
+        return pts;
+    };
+    // 十六节点三层(根 + 五子 + 十孙),旧口径下孙辈与父辈框相交
+    const QVector<QPointF> sixteen = star_pipeline(
+        {-1, 0, 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5});
+    check(no_overlap(sixteen), "star sixteen nodes no overlap");
+    check(sixteen[0] == QPointF(0, 0), "star separation keeps root fixed");
+    // 根下六十个子节点密集环绕
+    QVector<int> dense(1, -1);
+    for (int i = 0; i < 60; ++i) dense.append(0);
+    check(no_overlap(star_pipeline(dense)), "star dense children no overlap");
+    // 全部重合的退化输入也能分开
+    QVector<QPointF> coincident(10, QPointF(0, 0));
+    check(topo_anim::separate_node_overlaps(coincident, 152.0, 130.0, 0)
+              && no_overlap(coincident),
+          "separate coincident points");
+    // 已分离的布局原样不动
+    QVector<QPointF> grid_pts;
+    for (int i = 0; i < 9; ++i)
+        grid_pts.append(QPointF((i % 3) * 200.0, (i / 3) * 200.0));
+    const QVector<QPointF> grid_before = grid_pts;
+    check(topo_anim::separate_node_overlaps(grid_pts, 152.0, 130.0)
+              && grid_pts == grid_before,
+          "separate leaves spaced layout unchanged");
+
     const QPointF a(0, 0), b(400, 0);
     check(topo_anim::arc_point(a, b, 0.0) == a, "arc start");
     check(topo_anim::arc_point(a, b, 1.0) == b, "arc end");

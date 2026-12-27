@@ -204,6 +204,78 @@ inline QVector<QPointF> star_tree_positions(const QVector<int>& parents,
     return out;
 }
 
+/// @brief 节点矩形去重叠:迭代把相交的节点框沿最小穿透轴推开
+/// @param centers 各节点中心坐标(原地修改)
+/// @param min_dx 中心横向最小距(节点框宽 + 间隙)
+/// @param min_dy 中心纵向最小距(节点框高 + 间隙)
+/// @param fixed_index 不动的节点下标(如星形根节点);-1=全部可动
+/// @details 星形径向树的环半径只保证同环弧距,跨环/父子/压扁后仍可能
+///          矩形相交,故布局后必须过这一遍才保证节点框不重叠。网格
+///          分桶只查相邻格,单遍 O(n·邻居);确定性顺序(下标升序),
+///          同输入同输出。重合点按下标奇偶定方向推开。
+/// @return true=已完全分离(任意两框不相交);false=迭代上限内未收敛
+inline bool separate_node_overlaps(QVector<QPointF>& centers,
+                                   qreal min_dx, qreal min_dy,
+                                   int fixed_index = -1) {
+    const int n = centers.size();
+    if (n < 2 || min_dx <= 0.0 || min_dy <= 0.0) return true;
+    constexpr qreal kEps = 1e-6;
+    constexpr int kMaxPasses = 400;
+    for (int pass = 0; pass < kMaxPasses; ++pass) {
+        // 网格分桶:格宽 = 最小距,相交对必在同格或相邻格
+        QHash<qint64, QVector<int>> grid;
+        auto cell_key = [](qint64 cx, qint64 cy) {
+            return (cx << 32) ^ (cy & 0xffffffffLL);
+        };
+        for (int i = 0; i < n; ++i) {
+            const qint64 cx = qint64(std::floor(centers[i].x() / min_dx));
+            const qint64 cy = qint64(std::floor(centers[i].y() / min_dy));
+            grid[cell_key(cx, cy)].append(i);
+        }
+        bool any_overlap = false;
+        for (int i = 0; i < n; ++i) {
+            const qint64 cx = qint64(std::floor(centers[i].x() / min_dx));
+            const qint64 cy = qint64(std::floor(centers[i].y() / min_dy));
+            QVector<int> neigh;
+            for (qint64 gx = cx - 1; gx <= cx + 1; ++gx)
+                for (qint64 gy = cy - 1; gy <= cy + 1; ++gy)
+                    for (int j : grid.value(cell_key(gx, gy)))
+                        if (j > i) neigh.append(j);
+            std::sort(neigh.begin(), neigh.end());
+            for (int j : neigh) {
+                const qreal dx = centers[j].x() - centers[i].x();
+                const qreal dy = centers[j].y() - centers[i].y();
+                const qreal pen_x = min_dx - std::abs(dx);
+                const qreal pen_y = min_dy - std::abs(dy);
+                if (pen_x <= kEps || pen_y <= kEps) continue;
+                any_overlap = true;
+                // 沿穿透较小的轴推开,恰好分离(+eps 防浮点回粘)
+                const bool along_x = pen_x < pen_y;
+                const qreal pen = (along_x ? pen_x : pen_y) + kEps;
+                qreal sign;
+                if (along_x)
+                    sign = (dx != 0.0) ? (dx > 0.0 ? 1.0 : -1.0)
+                                       : ((j % 2) ? 1.0 : -1.0);
+                else
+                    sign = (dy != 0.0) ? (dy > 0.0 ? 1.0 : -1.0)
+                                       : ((j % 2) ? 1.0 : -1.0);
+                const QPointF push = along_x ? QPointF(sign * pen, 0.0)
+                                             : QPointF(0.0, sign * pen);
+                if (i == fixed_index) {
+                    centers[j] += push;
+                } else if (j == fixed_index) {
+                    centers[i] -= push;
+                } else {
+                    centers[i] -= push / 2.0;
+                    centers[j] += push / 2.0;
+                }
+            }
+        }
+        if (!any_overlap) return true;
+    }
+    return false;
+}
+
 /// @brief 蜜蜂弧线位置:二次贝塞尔,控制点为中点沿法向偏移(偏移量随弦长)
 /// @param t 进度 0..1(0=源,1=目的)
 inline QPointF arc_point(const QPointF& from, const QPointF& to, qreal t,
