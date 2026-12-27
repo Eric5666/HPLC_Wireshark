@@ -227,6 +227,8 @@ inline void ensure_default_file() {
         "serial_notify=true\n"
         "; 信道时间轴(true=显示帧列表上方双泳道占用窗 / false=隐藏)\n"
         "channel_timeline=true\n"
+        "; 信道示波器时基(微秒/格,1/2/5 档位,最细 1000=1ms/格)\n"
+        "channel_timeline_timebase_us=1000000\n"
         "; 更新下载加速:auto=按出口IP区域自动(中国IP走代理)/ native=始终原生GitHub / proxy=始终走代理\n"
         "mirror_mode=auto\n"
         "; 代理前缀列表(逗号分隔,按序探活取首个可用;留空=内置 ghfast.top/gh-proxy.com/ghproxy.net)\n"
@@ -357,6 +359,18 @@ inline bool channel_timeline_floating() {
 }
 inline void set_channel_timeline_floating(bool v) {
     settings().setValue(QStringLiteral("app/channel_timeline_floating"), v);
+}
+
+/// @brief 信道示波器时基(微秒/格;控件侧向上落 1/2/5 档并钳 1ms..500s)
+inline qint64 channel_timeline_timebase_us() {
+    ensure_default_file();
+    return settings()
+        .value(QStringLiteral("app/channel_timeline_timebase_us"), 1000000)
+        .toLongLong();
+}
+inline void set_channel_timeline_timebase_us(qint64 v) {
+    settings().setValue(
+        QStringLiteral("app/channel_timeline_timebase_us"), v);
 }
 
 /// 协议变体:gw_2022=国网双模标准2022 / nw_2021=南网双模2021报批版

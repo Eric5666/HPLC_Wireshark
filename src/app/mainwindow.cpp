@@ -57,6 +57,8 @@
 #include <QCheckBox>
 #include <QPushButton>
 #include <QApplication>
+#include <QGuiApplication>
+#include <QScreen>
 #include <QClipboard>
 #include <QCursor>
 #include <QRegularExpression>
@@ -384,6 +386,12 @@ void MainWindow::build_ui() {
     // 独立展开状态存配置,下次启动恢复。关闭按钮不给,显隐只走分析菜单,
     // 避免与菜单勾选不一致(同插件 dock 口径)。
     m_timeline = new ChannelTimeline(this);
+    // 时基档位存配置:启动恢复,变化即存(控件侧落档钳制 1ms..500s/格)
+    m_timeline->set_timebase_div_us(appcfg::channel_timeline_timebase_us());
+    connect(m_timeline, &ChannelTimeline::timebase_changed, this,
+            [](qint64 div_us) {
+                appcfg::set_channel_timeline_timebase_us(div_us);
+            });
     m_timeline_dock = new QDockWidget(trl::L("信道示波器"), this);
     m_timeline_dock->setObjectName(QStringLiteral("ChannelTimelineDock"));
     m_timeline_dock->setWidget(m_timeline);
@@ -871,6 +879,8 @@ QString raw_frame_text(const QByteArray& w) {
 
 void MainWindow::on_row_activated(const PacketEntry& e) {
     m_tree_protocol->show_packet(e);
+    // 列表选中帧在示波器上同步标记(示波器点击跳帧后亦经此跟随)
+    if (m_timeline) m_timeline->set_selected_frame(e.index);
     m_hex_view->set_data(e.raw_bytes);
     m_hex_view->highlight_range(-1, 0);
     // 原始串口帧(0x3C...0x3E)展示,便于复制调试(无 ASCII,带偏移索引)
@@ -1270,6 +1280,7 @@ void MainWindow::feed_timeline(const QVector<PacketEntry>& entries) {
         fr.src = e.mpdu.src_tei;
         fr.dst = e.mpdu.dst_tei;
         fr.nid = e.mpdu.net_id;
+        fr.epoch_ms = e.epoch_ms;  // 墙钟锚点:轴显绝对时刻(无则相对)
         m_timeline->append_frame(fr);
         // 标题/托盘状态取最近一帧:载波 Band=频段号、MCS/Option 为占位不显示;
         // 无线 MCS/Option 有值、Band 无概念不显示;信道两媒介均取 meta.channel
@@ -1286,8 +1297,28 @@ void MainWindow::feed_timeline(const QVector<PacketEntry>& entries) {
     }
 }
 
-/// @brief 时间轴悬浮停留:按帧号取帧出摘要浮窗(同帧缓存不重查模型)
+/// @brief 示波器悬浮停留:出该帧字段树浮窗(摘要头 + 复用 ProtocolTree
+///        构建的字段树,限高可滚;同帧缓存不重建,控件侧 150ms 防抖)
 void MainWindow::on_timeline_hovered(qint64 frame_index) {
+    if (!m_tl_hover_popup) {
+        m_tl_hover_popup = new QWidget(
+            this, Qt::ToolTip | Qt::FramelessWindowHint);
+        auto* layout = new QVBoxLayout(m_tl_hover_popup);
+        layout->setContentsMargins(6, 6, 6, 6);
+        layout->setSpacing(4);
+        m_tl_hover_head = new QLabel(m_tl_hover_popup);
+        m_tl_hover_tree = new ProtocolTree(m_tl_hover_popup);
+        m_tl_hover_tree->setMinimumSize(460, 200);
+        m_tl_hover_tree->setMaximumSize(560, 380);  // 限高,树内滚动
+        layout->addWidget(m_tl_hover_head);
+        layout->addWidget(m_tl_hover_tree);
+        m_tl_hover_hide = new QTimer(this);
+        m_tl_hover_hide->setSingleShot(true);
+        connect(m_tl_hover_hide, &QTimer::timeout,
+                m_tl_hover_popup, &QWidget::hide);
+        // 鼠标移入浮窗可滚动看树,不自动隐藏;移出后短延时隐藏
+        m_tl_hover_popup->installEventFilter(this);
+    }
     if (frame_index != m_tl_hover_index) {
         m_tl_hover_index = frame_index;
         PacketEntry e;
@@ -1305,25 +1336,41 @@ void MainWindow::on_timeline_hovered(qint64 frame_index) {
                                                    : e.beacon.summary;
             if (!summary.isEmpty()) lines << summary;
             if (!e.accepted && !e.reason.isEmpty()) lines << e.reason;
-            m_tl_hover_text = lines.join(QLatin1Char('\n'));
+            m_tl_hover_head->setText(lines.join(QLatin1Char('\n')));
+            m_tl_hover_tree->show_packet(e);
         } else {
-            m_tl_hover_text = trl::L("帧 #%1").arg(frame_index);
+            m_tl_hover_head->setText(trl::L("帧 #%1").arg(frame_index));
+            m_tl_hover_tree->clear();
         }
     }
-    if (!m_tl_hover_popup) {
-        m_tl_hover_popup = new QLabel(this, Qt::ToolTip | Qt::FramelessWindowHint);
-        m_tl_hover_popup->setFrameStyle(QFrame::Box | QFrame::Plain);
-        m_tl_hover_popup->setMargin(6);
-        m_tl_hover_hide = new QTimer(this);
-        m_tl_hover_hide->setSingleShot(true);
-        connect(m_tl_hover_hide, &QTimer::timeout,
-                m_tl_hover_popup, &QWidget::hide);
-    }
-    m_tl_hover_popup->setText(m_tl_hover_text);
     m_tl_hover_popup->adjustSize();
-    m_tl_hover_popup->move(QCursor::pos() + QPoint(14, 18));
+    // 浮窗定位:光标右下,超出屏幕则翻到左/上
+    QPoint pos = QCursor::pos() + QPoint(14, 18);
+    const QRect screen =
+        QGuiApplication::screenAt(QCursor::pos())
+            ? QGuiApplication::screenAt(QCursor::pos())->availableGeometry()
+            : QRect(pos, m_tl_hover_popup->size());
+    if (pos.x() + m_tl_hover_popup->width() > screen.right())
+        pos.setX(QCursor::pos().x() - m_tl_hover_popup->width() - 14);
+    if (pos.y() + m_tl_hover_popup->height() > screen.bottom())
+        pos.setY(QCursor::pos().y() - m_tl_hover_popup->height() - 18);
+    m_tl_hover_popup->move(pos);
     m_tl_hover_popup->show();
-    m_tl_hover_hide->start(4000);
+    m_tl_hover_hide->start(6000);
+}
+
+bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == m_tl_hover_popup) {
+        if (event->type() == QEvent::Enter) {
+            m_tl_hover_hide->stop();
+            return true;
+        }
+        if (event->type() == QEvent::Leave) {
+            m_tl_hover_hide->start(600);
+            return true;
+        }
+    }
+    return QMainWindow::eventFilter(watched, event);
 }
 
 void MainWindow::update_selection_delta() {

@@ -2,7 +2,9 @@
 /// @brief 流水线状态机 + 信道时间轴数据层/控件探针
 /// @details 覆盖:帧长单位换算(载波 10us/无线 100us,12-bit 上限 4095)、
 ///          ACK 不重复计数、重叠区间并集占用率、断段不连、像素聚合、
-///          点击定位、流水状态机、控件信号/回看跟随、100 万帧聚合耗时、
+///          点击定位、时基档位(最细 1ms/格)/双光标测量/吸附/框选落档/
+///          像素列回退/墙钟锚点、流水状态机、控件信号/回看跟随、
+///          100 万帧聚合耗时、
 ///          捕获状态格式化(帧率 K/M、完整度、未知占位)。
 #include "channeltimeline.h"
 #include "i18n.h"
@@ -11,6 +13,7 @@
 
 #include <QApplication>
 #include <QElapsedTimer>
+#include <QKeyEvent>
 #include <QMouseEvent>
 #include <QWheelEvent>
 #include <cmath>
@@ -248,7 +251,12 @@ static void test_widgets() {
                           QPointF(x, y), Qt::LeftButton, Qt::LeftButton,
                           Qt::NoModifier);
         QApplication::sendEvent(canvas, &press);
-        CHECK(clicked == 5, "click emits frame_clicked");
+        CHECK(clicked == -1, "press alone does not jump");
+        QMouseEvent release(QEvent::MouseButtonRelease, QPointF(x, y),
+                            QPointF(x, y), Qt::LeftButton, Qt::NoButton,
+                            Qt::NoModifier);
+        QApplication::sendEvent(canvas, &release);
+        CHECK(clicked == 5, "click release emits frame_clicked");
         QMouseEvent move(QEvent::MouseMove, QPointF(x, y), QPointF(x, y),
                          Qt::NoButton, Qt::NoButton, Qt::NoModifier);
         QApplication::sendEvent(canvas, &move);
@@ -294,6 +302,172 @@ static void test_widgets() {
     std::printf("renderer: %s platform: %s\n",
                 qPrintable(tl2.renderer_name()),
                 qPrintable(QGuiApplication::platformName()));
+}
+
+
+static void test_timebase_steps() {
+    using namespace channel_timeline;
+    const auto& steps = timebase_steps_us();
+    CHECK(steps.front() == 1'000, "finest timebase 1ms per div");
+    CHECK(steps.back() == 500'000'000, "coarsest timebase 500s per div");
+    CHECK(kDivisions == 10, "ten divisions");
+    bool seq = true;
+    for (std::size_t i = 1; i < steps.size(); ++i) {
+        const double ratio = double(steps[i]) / double(steps[i - 1]);
+        if (ratio < 1.99 || ratio > 2.51) seq = false;  // 1/2/5 步进
+    }
+    CHECK(seq, "timebase 1-2-5 sequence");
+    CHECK(timebase_index_for_div(1) == 0, "below finest clamps to 1ms");
+    CHECK(timebase_index_for_div(1'000) == 0, "1ms exact");
+    CHECK(timebase_index_for_div(1'001) == 1, "above 1ms next step 2ms");
+    CHECK(timebase_index_for_div(999'000'000) == int(steps.size()) - 1,
+          "above coarsest clamps");
+    // 框选落档:框宽 30ms -> 总窗不小于框宽的最近档 50ms(5ms/格)
+    CHECK(steps[std::size_t(timebase_index_for_span(30'000))] == 5'000,
+          "box 30ms lands 5ms/div");
+    // 框宽 51ms -> 10ms/格(总窗 100ms)
+    CHECK(steps[std::size_t(timebase_index_for_span(51'000))] == 10'000,
+          "box 51ms lands 10ms/div");
+    CHECK(steps[std::size_t(timebase_index_for_span(10'000'000))] ==
+              1'000'000,
+          "span 10s lands 1s/div");
+}
+
+static void test_measure_snap_column_epoch() {
+    Model m;
+    m.append_frame(make_frame(0, 0, 100, Medium::Carrier));
+    m.append_frame(make_frame(1, 200, 100, Medium::Carrier));
+    m.append_frame(make_frame(2, 0, 400, Medium::Wireless));
+    m.append_frame(make_frame(3, 100, 50, Medium::Carrier,
+                              FrameType::Ack, true));
+    const auto meas = m.measure(0, 400);
+    CHECK(meas.dt_us == 400, "measure dt");
+    CHECK(meas.frame_count == 3, "measure frames non-ack start in range");
+    CHECK_NEAR(meas.carrier_occupancy, 0.5, 1e-9, "measure carrier occ");
+    CHECK_NEAR(meas.wireless_occupancy, 1.0, 1e-9, "measure wireless occ");
+    CHECK(m.measure(400, 0).dt_us == 400, "measure reversed cursors");
+    CHECK(m.measure(100, 100).frame_count == 0, "measure zero dt");
+    // 吸附:靠近帧边吸附,远离不吸附,ACK 边不吸附
+    CHECK(m.snap_time(205, 20) == 200, "snap to frame start");
+    CHECK(m.snap_time(96, 20) == 100, "snap to frame end");
+    CHECK(m.snap_time(160, 20) == 160, "no snap far from edges");
+    CHECK(m.snap_time(148, 5) == 148, "ack edge not snapped");
+    // 像素列回退:间隙处精确未命中,列内有帧起始则命中
+    CHECK(!m.hit_test(Medium::Carrier, 150).has_value(), "gap exact miss");
+    CHECK(m.hit_test_column(Medium::Carrier, 120, 220).value_or(-1) == 1,
+          "column fallback hits started frame");
+    CHECK(m.hit_test_column(Medium::Carrier, 20, 60).value_or(-1) == 0,
+          "column fallback overlap frame");
+    CHECK(!m.hit_test_column(Medium::Wireless, 500, 600).has_value(),
+          "column fallback empty");
+    // 墙钟锚点:段内时刻映射绝对时刻;无锚点为空(显相对时刻)
+    Model w;
+    Frame wf = make_frame(0, 1'000, 100, Medium::Carrier);
+    wf.epoch_ms = 1'700'000'000'000LL;
+    w.append_frame(wf);
+    CHECK(w.epoch_us_at(1'000).value_or(0) == 1'700'000'000'000'000LL,
+          "epoch anchor at frame");
+    CHECK(w.epoch_us_at(3'000).value_or(0) ==
+              1'700'000'000'000'000LL + 2'000,
+          "epoch offset within segment");
+    CHECK(!m.epoch_us_at(0).has_value(), "no epoch anchor relative");
+    // span_of 供选中标记
+    auto sp = m.span_of(1);
+    CHECK(sp && sp->global_start == 200 && sp->global_end == 300,
+          "span_of global interval");
+    CHECK(!m.span_of(99).has_value(), "span_of missing");
+}
+
+static void test_scope_widget() {
+    ChannelTimeline tl;
+    tl.set_force_painter(true);
+    tl.resize(1000, 180);
+    tl.show();
+    QApplication::processEvents();
+    qint64 clicked = -1;
+    QObject::connect(&tl, &ChannelTimeline::frame_clicked,
+                     [&clicked](qint64 i) { clicked = i; });
+    for (int i = 0; i < 20; ++i)
+        tl.append_frame(make_frame(i, i * 10'000, 4'000, Medium::Carrier));
+    // 时基钳制:连放大到最细 1ms/格不再细;设更细值也钳住
+    tl.set_view(0, 1'000'000);
+    for (int i = 0; i < 30; ++i) tl.step_timebase(1);
+    CHECK(tl.timebase_div_us() == 1'000, "zoom in clamps 1ms/div");
+    CHECK(tl.view_span_us() == 10'000, "finest span 10ms");
+    tl.set_timebase_div_us(1);
+    CHECK(tl.timebase_div_us() == 1'000, "set below finest clamps");
+    for (int i = 0; i < 40; ++i) tl.step_timebase(-1);
+    CHECK(tl.timebase_div_us() == 500'000'000, "zoom out clamps 500s/div");
+    // 适配全部:历史 0..194ms -> 20ms/格(总窗 200ms)
+    tl.fit_all();
+    CHECK(tl.timebase_div_us() == 20'000, "fit all lands 20ms/div");
+    CHECK(tl.view_begin_us() == 0, "fit all starts at first frame");
+    // 右界钳制:平移不能拖到最新帧后大片空白
+    tl.set_view(10'000'000, 200'000);
+    CHECK(tl.view_end_us() <= 194'000 + 20'000 + 1, "pan right clamped");
+    // 测量光标
+    tl.set_cursors(0, 100'000);
+    CHECK(tl.measure_mode() && tl.has_cursors(), "cursors set measure on");
+    CHECK(tl.cursor_b_us() - tl.cursor_a_us() == 100'000, "cursor dt");
+    tl.clear_cursors();
+    CHECK(!tl.has_cursors(), "cursors cleared");
+
+    QWidget* canvas = nullptr;
+    for (QObject* child : tl.children()) {
+        auto* w = qobject_cast<QWidget*>(child);
+        if (w && w->height() > 50) canvas = w;
+    }
+    CHECK(canvas != nullptr, "scope canvas found");
+    if (!canvas) return;
+    const int plot_w = canvas->width() - 44 - 8;
+    const int y = 18 + (canvas->height() - 24) / 4;
+    auto send_mouse = [&](QEvent::Type type, int x,
+                          Qt::KeyboardModifiers mods = Qt::NoModifier) {
+        const bool press = type == QEvent::MouseButtonPress;
+        const bool release = type == QEvent::MouseButtonRelease;
+        QMouseEvent ev(type, QPointF(x, y), QPointF(x, y),
+                       (press || release) ? Qt::LeftButton : Qt::NoButton,
+                       type == QEvent::MouseButtonRelease
+                           ? Qt::NoButton
+                           : Qt::LeftButton,
+                       mods);
+        QApplication::sendEvent(canvas, &ev);
+    };
+    // 拖动平移不误跳帧:按下、移动 60px、释放
+    tl.set_view(0, 200'000);
+    clicked = -1;
+    const int x0 = 44 + plot_w / 5;
+    send_mouse(QEvent::MouseButtonPress, x0);
+    send_mouse(QEvent::MouseMove, x0 + 60);
+    send_mouse(QEvent::MouseButtonRelease, x0 + 60);
+    CHECK(clicked == -1, "drag pan does not jump");
+    // Shift 框选放大:框宽约 1/5 窗(40ms)-> 落 5ms/格
+    tl.set_view(0, 200'000);
+    send_mouse(QEvent::MouseButtonPress, 44, Qt::ShiftModifier);
+    send_mouse(QEvent::MouseMove, 44 + plot_w / 5, Qt::ShiftModifier);
+    send_mouse(QEvent::MouseButtonRelease, 44 + plot_w / 5,
+               Qt::ShiftModifier);
+    CHECK(tl.timebase_div_us() == 5'000, "box select lands 5ms/div");
+    // 键盘:加减号缩放、方向平移、Esc 清光标
+    QKeyEvent plus(QEvent::KeyPress, Qt::Key_Plus, Qt::NoModifier);
+    QApplication::sendEvent(canvas, &plus);
+    CHECK(tl.timebase_div_us() == 2'000, "plus zooms in one step");
+    QKeyEvent minus(QEvent::KeyPress, Qt::Key_Minus, Qt::NoModifier);
+    QApplication::sendEvent(canvas, &minus);
+    CHECK(tl.timebase_div_us() == 5'000, "minus zooms out one step");
+    const qint64 begin_before = tl.view_begin_us();
+    QKeyEvent right(QEvent::KeyPress, Qt::Key_Right, Qt::NoModifier);
+    QApplication::sendEvent(canvas, &right);
+    CHECK(tl.view_begin_us() >= begin_before, "right arrow pans");
+    tl.set_cursors(0, 50'000);
+    QKeyEvent esc(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+    QApplication::sendEvent(canvas, &esc);
+    CHECK(!tl.has_cursors(), "esc clears cursors");
+    // 选中标记
+    tl.set_selected_frame(3);
+    CHECK(tl.selected_frame() == 3, "selected frame marker set");
+    tl.grab();
+    CHECK(true, "scope paint smoke");
 }
 
 static void test_perf_million() {
@@ -367,6 +541,9 @@ int main(int argc, char** argv) {
     test_tick_step();
     test_pipeline_machine();
     test_widgets();
+    test_timebase_steps();
+    test_measure_snap_column_epoch();
+    test_scope_widget();
     test_stat_tiles();
     test_perf_million();
     std::printf("pipeline_timeline_probe: %s (%d checks, %d failures)\n",

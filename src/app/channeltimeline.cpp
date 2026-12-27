@@ -10,7 +10,9 @@
 
 #include "i18n.h"
 
+#include <QDateTime>
 #include <QEvent>
+#include <QKeyEvent>
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -31,6 +33,8 @@
 #include <QFileInfo>
 #include <algorithm>
 #include <cmath>
+#include <string>
+#include <vector>
 
 namespace {
 
@@ -47,6 +51,14 @@ const bool kRegistered = [] {
     trl::register_en("搜索", "Search");
     trl::register_en("切换", "Switch");
     trl::register_en("其他", "Other");
+    trl::register_en("测量", "Measure");
+    trl::register_en("适配全部", "Fit All");
+    trl::register_en("时基 %1/格 总窗 %2 · 占用 1s 载波 %3% 无线 %4% · 10s 载波 %5% 无线 %6%",
+                     "Timebase %1/div Span %2 · Occupancy 1s Carrier %3% Wireless %4% · 10s Carrier %5% Wireless %6%");
+    trl::register_en("A %1  B %2  Δt %3  区间帧 %4  占用 载波 %5% 无线 %6%",
+                     "A %1  B %2  Δt %3  Frames %4  Occupancy Carrier %5% Wireless %6%");
+    trl::register_en("测量:拖动 A/B 光标(靠近帧边吸附),Esc 或右键清除",
+                     "Measure: drag cursors A/B (snap to frame edges), Esc or right-click clears");
     return true;
 }();
 
@@ -55,8 +67,6 @@ constexpr int kAxisLeft = 44;
 constexpr int kAxisTop = 18;
 constexpr int kAxisRight = 8;
 constexpr int kAxisBottom = 6;
-constexpr qint64 kMinSpanUs = 1'000;          // 最小缩放窗 1ms
-constexpr qint64 kMaxSpanUs = 3'600'000'000LL;  // 最大缩放窗 1h
 
 using channel_timeline::Column;
 using channel_timeline::FrameType;
@@ -89,14 +99,47 @@ const char* frame_type_label(FrameType t) {
     return "其他";
 }
 
-/// @brief 时间值格式化:按跨度选 us/ms/s 单位
-QString format_time(qint64 us, qint64 span_us) {
-    if (span_us < 2'000) return QStringLiteral("%1us").arg(us);
-    if (span_us < 2'000'000)
-        return QStringLiteral("%1ms").arg(us / 1000.0, 0, 'f',
-                                         span_us < 20'000 ? 2 : 1);
-    return QStringLiteral("%1s").arg(us / 1'000'000.0, 0, 'f',
-                                     span_us < 20'000'000 ? 2 : 1);
+/// @brief 时基/总窗时长格式化(档位值恒为 1/2/5 步进,读数不跳变)
+QString format_span(qint64 us) {
+    if (us < 1000) return QStringLiteral("%1us").arg(us);
+    if (us < 1'000'000) {
+        const double ms = us / 1000.0;
+        return QStringLiteral("%1ms").arg(
+            ms, 0, 'f', us % 1000 == 0 ? 0 : 1);
+    }
+    const double sec = us / 1'000'000.0;
+    return QStringLiteral("%1s").arg(sec, 0, 'f',
+                                     us % 1'000'000 == 0 ? 0 : 1);
+}
+
+/// @brief 时间差格式化(测量读数:us/ms/s 自适应,精度随量级)
+QString format_dt(qint64 us) {
+    const qint64 a = us < 0 ? -us : us;
+    QString v;
+    if (a < 1000) v = QStringLiteral("%1us").arg(a);
+    else if (a < 1'000'000)
+        v = QStringLiteral("%1ms").arg(a / 1000.0, 0, 'f', a < 100'000 ? 2 : 1);
+    else
+        v = QStringLiteral("%1s").arg(a / 1'000'000.0, 0, 'f',
+                                      a < 100'000'000 ? 3 : 1);
+    return us < 0 ? QStringLiteral("-") + v : v;
+}
+
+/// @brief 轴时刻格式化:有墙钟锚点显绝对时刻,否则相对时刻(单位随
+///        时基档固定,缩放时不跳变)
+QString format_axis_time(const channel_timeline::Model& model, qint64 t_us,
+                         qint64 div_us) {
+    if (auto epoch = model.epoch_us_at(t_us)) {
+        const QDateTime dt = QDateTime::fromMSecsSinceEpoch(*epoch / 1000);
+        return dt.toString(div_us < 1'000'000
+                               ? QStringLiteral("hh:mm:ss.zzz")
+                               : QStringLiteral("hh:mm:ss"));
+    }
+    if (div_us < 1'000'000)
+        return QStringLiteral("%1ms").arg(t_us / 1000.0, 0, 'f',
+                                          div_us < 100'000 ? 1 : 0);
+    return QStringLiteral("%1s").arg(t_us / 1'000'000.0, 0, 'f',
+                                     div_us < 10'000'000 ? 1 : 0);
 }
 
 /// @brief 泳道矩形(载波上、无线下)
@@ -122,6 +165,7 @@ public:
     explicit ChannelTimelinePainterCanvas(ChannelTimeline* owner)
         : QWidget(owner), m_owner(owner) {
         setMouseTracking(true);
+        setFocusPolicy(Qt::StrongFocus);
         setMinimumHeight(72);
     }
 
@@ -139,18 +183,40 @@ protected:
                                            QPalette::WindowText);
         p.fillRect(rect(), bg);
 
-        // 时间刻度(顶部)
-        const qint64 step = channel_timeline::tick_step_us(span);
-        p.setPen(dim);
-        for (qint64 t = (begin / step) * step; t <= end; t += step) {
+        // 示波器格线:大格=时基档(对齐到时基整数倍),每大格 5 小格细分;
+        // 标签密度随每格像素宽自适应,窄时隔格标注不重叠
+        const qint64 div = m_owner->timebase_div_us();
+        const double px_per_div =
+            double(plot.width()) / channel_timeline::kDivisions;
+        const int label_every = px_per_div >= 72 ? 1
+                                : px_per_div >= 40 ? 2 : 5;
+        const auto x_of = [&](qint64 t) {
+            return plot.x() +
+                   int(double(t - begin) / span * plot.width());
+        };
+        QColor minor = dim;
+        minor.setAlpha(70);
+        p.setPen(minor);
+        const qint64 minor_step = div / 5;
+        for (qint64 t = (begin / minor_step) * minor_step; t <= end;
+             t += minor_step) {
+            if (t < begin || t % div == 0) continue;
+            const int x = x_of(t);
+            p.drawLine(x, plot.y(), x, plot.bottom());
+        }
+        QColor major = dim;
+        major.setAlpha(150);
+        int div_no = 0;
+        for (qint64 t = (begin / div) * div; t <= end; t += div, ++div_no) {
             if (t < begin) continue;
-            const int x = plot.x() + int(double(t - begin) / span *
-                                         plot.width());
+            const int x = x_of(t);
+            p.setPen(major);
             p.drawLine(x, kAxisTop - 4, x, plot.bottom());
+            if ((t / div) % label_every != 0) continue;
             p.setPen(text);
-            p.drawText(QRect(x - 40, 0, 80, kAxisTop - 2),
-                       Qt::AlignCenter, format_time(t, span));
-            p.setPen(dim);
+            p.drawText(QRect(x - 45, 0, 90, kAxisTop - 2),
+                       Qt::AlignCenter,
+                       format_axis_time(m_owner->m_model, t, div));
         }
 
         // 双泳道像素列聚合矩形(按帧型分批 drawRects,关抗锯齿)
@@ -226,6 +292,76 @@ protected:
             p.drawRoundedRect(lane_frame.adjusted(0, 0, -1, -1), 8, 8);
             p.setRenderHint(QPainter::Antialiasing, false);
         }
+
+        // 叠加层:选中帧标记、悬浮帧描边、十字线、测量光标、框选
+        const auto lane_of = [&](Medium m) { return lane_rect(plot, m); };
+        const auto mark_frame = [&](qint64 index, const QColor& color,
+                                    int width) {
+            auto sp = m_owner->m_model.span_of(index);
+            if (!sp || sp->global_end < begin || sp->global_start > end)
+                return;
+            const QRect lane = lane_of(sp->medium);
+            const int x0 = x_of(std::max(sp->global_start, begin));
+            const int x1 = std::max(
+                x0 + 2, x_of(std::min(sp->global_end, end)));
+            p.setPen(QPen(color, width));
+            p.setBrush(Qt::NoBrush);
+            p.drawRect(QRect(x0, lane.y() + 2, x1 - x0, lane.height() - 4));
+        };
+        if (m_owner->m_selected_frame >= 0)
+            mark_frame(m_owner->m_selected_frame, QColor(0xF5, 0x9E, 0x0B), 2);
+        if (m_owner->m_hover_frame >= 0 &&
+            m_owner->m_hover_frame != m_owner->m_selected_frame)
+            mark_frame(m_owner->m_hover_frame, text, 1);
+        if (m_owner->m_hover_x >= plot.x() &&
+            m_owner->m_hover_x <= plot.right()) {
+            QColor cross = text;
+            cross.setAlpha(160);
+            p.setPen(QPen(cross, 1, Qt::DashLine));
+            p.drawLine(m_owner->m_hover_x, plot.y(), m_owner->m_hover_x,
+                       plot.bottom());
+            const QString label = format_axis_time(
+                m_owner->m_model, m_owner->m_hover_time,
+                m_owner->timebase_div_us());
+            const int tw = p.fontMetrics().horizontalAdvance(label) + 8;
+            const int lx = std::clamp(m_owner->m_hover_x + 6, plot.x(),
+                                      plot.right() - tw);
+            p.setPen(Qt::NoPen);
+            QColor chip = palette().color(QPalette::Window);
+            chip.setAlpha(220);
+            p.setBrush(chip);
+            p.drawRect(QRect(lx, plot.y() + 2, tw, 16));
+            p.setPen(text);
+            p.drawText(QRect(lx, plot.y() + 2, tw, 16), Qt::AlignCenter,
+                       label);
+        }
+        if (m_owner->m_measure_mode) {
+            const struct { std::optional<qint64> t; const char* name;
+                           QColor color; } cursors[2] = {
+                {m_owner->m_cursor_a, "A", QColor(0x22, 0xC5, 0x5E)},
+                {m_owner->m_cursor_b, "B", QColor(0xEF, 0x44, 0x44)}};
+            for (const auto& c : cursors) {
+                if (!c.t || *c.t < begin || *c.t > end) continue;
+                const int x = x_of(*c.t);
+                p.setPen(QPen(c.color, 2));
+                p.drawLine(x, plot.y(), x, plot.bottom());
+                p.setPen(Qt::NoPen);
+                p.setBrush(c.color);
+                p.drawRect(QRect(x - 7, plot.y(), 14, 14));
+                p.setPen(Qt::white);
+                p.drawText(QRect(x - 7, plot.y(), 14, 14),
+                           Qt::AlignCenter, QString::fromLatin1(c.name));
+            }
+        }
+        if (m_owner->m_box_selecting) {
+            const int x0 = std::min(m_owner->m_box_x0, m_owner->m_box_x1);
+            const int x1 = std::max(m_owner->m_box_x0, m_owner->m_box_x1);
+            QColor fill = palette().color(QPalette::Highlight);
+            fill.setAlpha(60);
+            p.setPen(palette().color(QPalette::Highlight));
+            p.setBrush(fill);
+            p.drawRect(QRect(x0, plot.y(), x1 - x0, plot.height()));
+        }
     }
 
 private:
@@ -238,6 +374,7 @@ public:
     explicit ChannelTimelineGlCanvas(ChannelTimeline* owner)
         : QOpenGLWidget(owner), m_owner(owner) {
         setMouseTracking(true);
+        setFocusPolicy(Qt::StrongFocus);
         setMinimumHeight(72);
         QSurfaceFormat fmt;
         fmt.setVersion(3, 3);
@@ -286,11 +423,33 @@ protected:
         const qint64 begin = m_owner->m_view_begin;
         const qint64 span = m_owner->m_view_span;
         const qint64 end = begin + span;
-        // 时间轴单位自适应:us/ms/s
-        double scale = 1.0;
-        const char* unit = "us";
-        if (span >= 2'000'000) { scale = 1e6; unit = "s"; }
-        else if (span >= 2'000) { scale = 1e3; unit = "ms"; }
+        // 时间轴单位随同基档固定:每格<1s 用 ms,否则 s(缩放不跳变)
+        const qint64 div = m_owner->timebase_div_us();
+        double scale = 1e3;
+        const char* unit = "ms";
+        if (div >= 1'000'000) { scale = 1e6; unit = "s"; }
+        // 大格刻度对齐时基整数倍,标签与回退层同口径(绝对/相对时刻);
+        // 标签密度随每格像素宽自适应
+        std::vector<double> tick_values;
+        std::vector<std::string> tick_labels;
+        {
+            const double px_per_div =
+                double(std::max(10, width() - 60)) /
+                channel_timeline::kDivisions;
+            const int label_every = px_per_div >= 72 ? 1
+                                    : px_per_div >= 40 ? 2 : 5;
+            for (qint64 t = (begin / div) * div; t <= end; t += div) {
+                if (t < begin) continue;
+                tick_values.push_back(t / scale);
+                tick_labels.push_back(
+                    (t / div) % label_every == 0
+                        ? format_axis_time(m_owner->m_model, t, div)
+                              .toStdString()
+                        : std::string());
+            }
+        }
+        std::vector<const char*> tick_label_ptrs;
+        for (const auto& l : tick_labels) tick_label_ptrs.push_back(l.c_str());
 
         ImGui::SetNextWindowPos(ImVec2(0, 0));
         ImGui::SetNextWindowSize(io.DisplaySize);
@@ -311,6 +470,10 @@ protected:
             ImPlot::SetupAxisLimits(ImAxis_X1, begin / scale, end / scale,
                                     ImPlotCond_Always);
             ImPlot::SetupAxisLimits(ImAxis_Y1, 0.0, 2.0, ImPlotCond_Always);
+            if (!tick_values.empty())
+                ImPlot::SetupAxisTicks(
+                    ImAxis_X1, tick_values.data(), int(tick_values.size()),
+                    tick_label_ptrs.data());
             const double lane_ticks[2] = {0.5, 1.5};
             const char* lane_labels[2] = {"RF", "PLC"};
             ImPlot::SetupAxisTicks(ImAxis_Y1, lane_ticks, 2, lane_labels);
@@ -364,6 +527,89 @@ protected:
                     if (col.segment_break)
                         draw->AddLine(ImVec2(x, p0.y), ImVec2(x, p1.y),
                                       IM_COL32(160, 160, 160, 180));
+                }
+            }
+            // 叠加层(与回退层一致):小格细分、选中/悬浮描边、十字线、
+            // 测量光标、框选
+            {
+                const auto x_px = [&](qint64 t) {
+                    return ImPlot::PlotToPixels(t / scale, 2.0).x;
+                };
+                const float top = plot_tl.y;
+                const float bottom = plot_br.y;
+                const qint64 minor_step = div / 5;
+                for (qint64 t = (begin / minor_step) * minor_step;
+                     t <= end; t += minor_step) {
+                    if (t < begin || t % div == 0) continue;
+                    const float x = x_px(t);
+                    draw->AddLine(ImVec2(x, top), ImVec2(x, bottom),
+                                  IM_COL32(160, 160, 160, 60));
+                }
+                const auto mark_frame = [&](qint64 index, ImU32 color,
+                                            float width) {
+                    auto sp = m_owner->m_model.span_of(index);
+                    if (!sp || sp->global_end < begin ||
+                        sp->global_start > end)
+                        return;
+                    const double lane_top =
+                        sp->medium == Medium::Carrier ? 2.0 : 1.0;
+                    const ImVec2 a = ImPlot::PlotToPixels(
+                        std::max(sp->global_start, begin) / scale, lane_top);
+                    const ImVec2 b = ImPlot::PlotToPixels(
+                        std::min(sp->global_end, end) / scale, lane_top - 1.0);
+                    draw->AddRect(ImVec2(a.x, a.y + 2),
+                                  ImVec2(std::max(a.x + 2, b.x), b.y - 2),
+                                  color, 0.0f, 0, width);
+                };
+                if (m_owner->m_selected_frame >= 0)
+                    mark_frame(m_owner->m_selected_frame,
+                               IM_COL32(0xF5, 0x9E, 0x0B, 255), 2.0f);
+                if (m_owner->m_hover_frame >= 0 &&
+                    m_owner->m_hover_frame != m_owner->m_selected_frame)
+                    mark_frame(m_owner->m_hover_frame,
+                               IM_COL32(200, 200, 200, 255), 1.0f);
+                if (m_owner->m_hover_x >= int(plot_tl.x) &&
+                    m_owner->m_hover_x <= int(plot_br.x)) {
+                    const float x = float(m_owner->m_hover_x);
+                    draw->AddLine(ImVec2(x, top), ImVec2(x, bottom),
+                                  IM_COL32(200, 200, 200, 160));
+                    const std::string label =
+                        format_axis_time(m_owner->m_model,
+                                         m_owner->m_hover_time, div)
+                            .toStdString();
+                    draw->AddText(ImVec2(x + 6, top + 2),
+                                  IM_COL32(230, 230, 230, 255),
+                                  label.c_str());
+                }
+                if (m_owner->m_measure_mode) {
+                    const struct { std::optional<qint64> t;
+                                   const char* name; ImU32 color; }
+                        cursors[2] = {
+                            {m_owner->m_cursor_a, "A",
+                             IM_COL32(0x22, 0xC5, 0x5E, 255)},
+                            {m_owner->m_cursor_b, "B",
+                             IM_COL32(0xEF, 0x44, 0x44, 255)}};
+                    for (const auto& c : cursors) {
+                        if (!c.t || *c.t < begin || *c.t > end) continue;
+                        const float x = x_px(*c.t);
+                        draw->AddLine(ImVec2(x, top), ImVec2(x, bottom),
+                                      c.color, 2.0f);
+                        draw->AddRectFilled(ImVec2(x - 7, top),
+                                            ImVec2(x + 7, top + 14),
+                                            c.color);
+                        draw->AddText(ImVec2(x - 3, top),
+                                      IM_COL32(255, 255, 255, 255), c.name);
+                    }
+                }
+                if (m_owner->m_box_selecting) {
+                    const float x0 = float(std::min(m_owner->m_box_x0,
+                                                    m_owner->m_box_x1));
+                    const float x1 = float(std::max(m_owner->m_box_x0,
+                                                    m_owner->m_box_x1));
+                    draw->AddRectFilled(ImVec2(x0, top), ImVec2(x1, bottom),
+                                        IM_COL32(80, 140, 255, 60));
+                    draw->AddRect(ImVec2(x0, top), ImVec2(x1, bottom),
+                                  IM_COL32(80, 140, 255, 255));
                 }
             }
             ImPlot::PopPlotClipRect();
@@ -448,13 +694,26 @@ ChannelTimeline::ChannelTimeline(QWidget* parent) : QWidget(parent) {
 
     auto* header = new QHBoxLayout();
     m_occupancy_label = new QLabel(this);
+    m_measure_button = new QPushButton(trl::L("测量"), this);
+    m_measure_button->setCheckable(true);
+    connect(m_measure_button, &QPushButton::toggled, this,
+            [this](bool on) { set_measure_mode(on); });
+    m_fit_button = new QPushButton(trl::L("适配全部"), this);
+    connect(m_fit_button, &QPushButton::clicked, this,
+            [this] { fit_all(); });
     m_live_button = new QPushButton(trl::L("实时"), this);
     m_live_button->setEnabled(false);
     connect(m_live_button, &QPushButton::clicked, this,
             [this] { go_live(); });
     header->addWidget(m_occupancy_label, 1);
+    header->addWidget(m_measure_button);
+    header->addWidget(m_fit_button);
     header->addWidget(m_live_button);
     layout->addLayout(header);
+    // 测量读数行:仅测量模式显示(A/B 时刻、时间差、区间帧数、占用率)
+    m_measure_label = new QLabel(this);
+    m_measure_label->setVisible(false);
+    layout->addWidget(m_measure_label);
 
     // offscreen/minimal 平台不支持 QOpenGLWidget,直接用 QPainter 层
     const QString platform = QGuiApplication::platformName();
@@ -528,6 +787,11 @@ void ChannelTimeline::append_frame(const channel_timeline::Frame& frame) {
 void ChannelTimeline::clear() {
     m_model.clear();
     m_view_begin = 0;
+    m_cursor_a.reset();
+    m_cursor_b.reset();
+    m_selected_frame = -1;
+    m_hover_frame = -1;
+    m_hover_x = -1;
     set_live(true);
     schedule_refresh();
 }
@@ -551,10 +815,126 @@ void ChannelTimeline::set_live(bool live) {
 }
 
 void ChannelTimeline::set_view(qint64 begin_us, qint64 span_us) {
-    m_view_span = std::clamp(span_us, kMinSpanUs, kMaxSpanUs);
+    m_div_index = channel_timeline::timebase_index_for_span(span_us);
+    m_view_span = timebase_div_us() * channel_timeline::kDivisions;
     m_view_begin = std::max<qint64>(0, begin_us);
+    clamp_view();
     set_live(false);
+    emit timebase_changed(timebase_div_us());
     schedule_refresh();
+}
+
+void ChannelTimeline::clamp_view() {
+    // 左界不早于 0;右界钳在最新帧末尾后一格内,不拖出大片空白
+    m_view_begin = std::max<qint64>(0, m_view_begin);
+    if (!m_model.empty()) {
+        const qint64 max_begin = std::max<qint64>(
+            0, m_model.latest_end_us() + timebase_div_us() - m_view_span);
+        m_view_begin = std::min(m_view_begin, max_begin);
+    }
+}
+
+void ChannelTimeline::apply_div_index(int index, qint64 center_us) {
+    const int clamped = std::clamp(
+        index, 0,
+        int(channel_timeline::timebase_steps_us().size()) - 1);
+    if (center_us < 0) center_us = m_view_begin + m_view_span / 2;
+    const double frac =
+        m_view_span > 0
+            ? double(center_us - m_view_begin) / double(m_view_span)
+            : 0.5;
+    m_div_index = clamped;
+    m_view_span = timebase_div_us() * channel_timeline::kDivisions;
+    m_view_begin = center_us - qint64(frac * m_view_span);
+    clamp_view();
+    emit timebase_changed(timebase_div_us());
+    schedule_refresh();
+}
+
+void ChannelTimeline::set_timebase_div_us(qint64 div_us, qint64 center_us) {
+    apply_div_index(channel_timeline::timebase_index_for_div(div_us),
+                    center_us);
+}
+
+void ChannelTimeline::step_timebase(int steps, qint64 center_us) {
+    // 放大=时基变细(序号减小),缩小=变粗;到最细 1ms/格或最粗档钳住
+    apply_div_index(m_div_index - steps, center_us);
+}
+
+void ChannelTimeline::fit_all() {
+    set_live(false);
+    if (m_model.empty()) {
+        m_view_begin = 0;
+        schedule_refresh();
+        return;
+    }
+    const qint64 span =
+        std::max<qint64>(1, m_model.latest_end_us() -
+                                m_model.first_start_us());
+    m_div_index = channel_timeline::timebase_index_for_span(span);
+    m_view_span = timebase_div_us() * channel_timeline::kDivisions;
+    m_view_begin = m_model.first_start_us();
+    clamp_view();
+    emit timebase_changed(timebase_div_us());
+    schedule_refresh();
+}
+
+void ChannelTimeline::pan_by(qint64 delta_us) {
+    if (delta_us == 0) return;
+    set_live(false);
+    m_view_begin += delta_us;
+    clamp_view();
+    schedule_refresh();
+}
+
+void ChannelTimeline::set_measure_mode(bool on) {
+    m_measure_mode = on;
+    if (m_measure_button && m_measure_button->isChecked() != on) {
+        const QSignalBlocker block(m_measure_button);
+        m_measure_button->setChecked(on);
+    }
+    if (on && !m_cursor_a) {
+        m_cursor_a = m_view_begin + m_view_span / 3;
+        m_cursor_b = m_view_begin + m_view_span * 2 / 3;
+    }
+    schedule_refresh();
+}
+
+void ChannelTimeline::set_cursors(qint64 a_us, qint64 b_us) {
+    m_cursor_a = a_us;
+    m_cursor_b = b_us;
+    set_measure_mode(true);
+    schedule_refresh();
+}
+
+void ChannelTimeline::clear_cursors() {
+    m_cursor_a.reset();
+    m_cursor_b.reset();
+    schedule_refresh();
+}
+
+void ChannelTimeline::set_selected_frame(qint64 frame_index) {
+    if (m_selected_frame == frame_index) return;
+    m_selected_frame = frame_index;
+    schedule_refresh();
+}
+
+qint64 ChannelTimeline::plot_width_px() const {
+    if (m_gl_plot_valid && !m_force_painter)
+        return std::max<qint64>(10, qint64(m_gl_plot.width()));
+    return std::max(10, m_canvas->width() - kAxisLeft - kAxisRight);
+}
+
+int ChannelTimeline::time_to_x(qint64 t, int canvas_width) const {
+    double x;
+    if (m_gl_plot_valid && !m_force_painter) {
+        x = m_gl_plot.x() + double(t - m_view_begin) / m_view_span *
+                                m_gl_plot.width();
+    } else {
+        const QRect plot = plot_rect_of(QSize(canvas_width, 100));
+        x = plot.x() + double(t - m_view_begin) / m_view_span * plot.width();
+    }
+    return int(std::lround(x));
 }
 
 void ChannelTimeline::schedule_refresh() {
@@ -575,11 +955,31 @@ void ChannelTimeline::refresh_header() {
     const double c10 = m_model.occupancy(Medium::Carrier, 10'000'000);
     const double w10 = m_model.occupancy(Medium::Wireless, 10'000'000);
     m_occupancy_label->setText(
-        trl::L("占用 1s 载波 %1% 无线 %2% · 10s 载波 %3% 无线 %4%")
+        trl::L("时基 %1/格 总窗 %2 · 占用 1s 载波 %3% 无线 %4% · 10s 载波 %5% 无线 %6%")
+            .arg(format_span(timebase_div_us()), format_span(m_view_span))
             .arg(c1 * 100.0, 0, 'f', 1)
             .arg(w1 * 100.0, 0, 'f', 1)
             .arg(c10 * 100.0, 0, 'f', 1)
             .arg(w10 * 100.0, 0, 'f', 1));
+    if (m_measure_label) {
+        m_measure_label->setVisible(m_measure_mode);
+        if (m_measure_mode && m_cursor_a && m_cursor_b) {
+            const auto m = m_model.measure(*m_cursor_a, *m_cursor_b);
+            m_measure_label->setText(
+                trl::L("A %1  B %2  Δt %3  区间帧 %4  占用 载波 %5% 无线 %6%")
+                    .arg(format_axis_time(m_model, *m_cursor_a,
+                                          timebase_div_us()),
+                         format_axis_time(m_model, *m_cursor_b,
+                                          timebase_div_us()),
+                         format_dt(m.dt_us))
+                    .arg(m.frame_count)
+                    .arg(m.carrier_occupancy * 100.0, 0, 'f', 1)
+                    .arg(m.wireless_occupancy * 100.0, 0, 'f', 1));
+        } else if (m_measure_mode) {
+            m_measure_label->setText(
+                trl::L("测量:拖动 A/B 光标(靠近帧边吸附),Esc 或右键清除"));
+        }
+    }
 }
 
 QSize ChannelTimeline::sizeHint() const { return QSize(900, 128); }
@@ -613,72 +1013,125 @@ bool ChannelTimeline::eventFilter(QObject* watched, QEvent* event) {
     switch (event->type()) {
         case QEvent::Wheel: {
             auto* we = static_cast<QWheelEvent*>(event);
-            const int delta = we->angleDelta().y() != 0
-                                  ? we->angleDelta().y()
-                                  : we->angleDelta().x();
-            if (delta == 0) break;
-            set_live(false);  // 回看暂停跟随
-            if (we->modifiers() & Qt::ControlModifier) {
-                // Ctrl+滚轮:以光标处时间为中心缩放
-                const qint64 center =
-                    x_to_time(int(we->position().x()), m_canvas->width());
-                const double factor = delta > 0 ? 0.8 : 1.25;
-                const qint64 new_span = std::clamp(
-                    qint64(m_view_span * factor), kMinSpanUs, kMaxSpanUs);
-                const double frac =
-                    double(center - m_view_begin) / m_view_span;
-                m_view_begin = std::max<qint64>(
-                    0, center - qint64(frac * new_span));
-                m_view_span = new_span;
-            } else {
-                // 滚轮横向回看:向上看更早,向下看更新
-                const qint64 shift = qint64(m_view_span * 0.1) *
-                                     (delta > 0 ? -1 : 1);
-                m_view_begin = std::max<qint64>(0, m_view_begin + shift);
+            const bool zoom = we->modifiers() & Qt::ControlModifier;
+            const QPoint pixel = we->pixelDelta();
+            const QPoint angle = we->angleDelta();
+            if (zoom) {
+                // Ctrl+滚轮逐档缩放:滚轮一格一档;触控板像素滚动累积
+                // 40px 一档,余数保留不跳档
+                double steps_d = 0.0;
+                if (!pixel.isNull()) {
+                    m_zoom_accum += pixel.y();
+                    steps_d = m_zoom_accum / 40.0;
+                } else if (angle.y() != 0) {
+                    m_zoom_accum += angle.y() / 120.0;
+                    steps_d = m_zoom_accum;
+                }
+                const int steps = int(steps_d);  // 向零截断,余数留存
+                if (steps != 0) {
+                    m_zoom_accum -= zoom && !pixel.isNull()
+                                        ? steps * 40.0
+                                        : steps;
+                    set_live(false);
+                    step_timebase(
+                        steps,
+                        x_to_time(int(we->position().x()),
+                                  m_canvas->width()));
+                }
+            } else if (!pixel.isNull()) {
+                // 触控板平移:像素量按当前时基比例换算时间
+                const double us_per_px =
+                    double(m_view_span) / double(plot_width_px());
+                const int d = pixel.x() != 0 ? pixel.x() : pixel.y();
+                pan_by(-qint64(d * us_per_px));
+            } else if (angle.y() != 0 || angle.x() != 0) {
+                // 滚轮横向回看:一格一档(1 大格),向上看更早
+                const int delta = angle.y() != 0 ? angle.y() : angle.x();
+                pan_by(-qint64(delta / 120.0 * timebase_div_us()));
             }
-            schedule_refresh();
             return true;
+        }
+        case QEvent::MouseButtonDblClick: {
+            // 双击复位:默认时基 + 回到实时
+            auto* me = static_cast<QMouseEvent*>(event);
+            if (me->button() == Qt::LeftButton) {
+                apply_div_index(
+                    channel_timeline::timebase_index_for_div(
+                        channel_timeline::kDefaultTimebaseUs),
+                    -1);
+                go_live();
+                return true;
+            }
+            break;
         }
         case QEvent::MouseButtonPress: {
             auto* me = static_cast<QMouseEvent*>(event);
-            if (me->button() == Qt::LeftButton) {
-                m_dragging = true;
-                m_drag_last_x = int(me->position().x());
-                const auto medium =
-                    y_to_medium(int(me->position().y()), m_canvas->height());
-                if (medium) {
-                    const qint64 t = x_to_time(int(me->position().x()),
-                                               m_canvas->width());
-                    if (auto hit = m_model.hit_test(*medium, t))
-                        emit frame_clicked(*hit);
-                }
+            m_canvas->setFocus();
+            if (me->button() == Qt::RightButton) {
+                clear_cursors();  // 右键清除测量光标
+                return true;
+            }
+            if (me->button() != Qt::LeftButton) break;
+            m_press_x = int(me->position().x());
+            m_press_y = int(me->position().y());
+            m_drag_last_x = m_press_x;
+            m_dragging = true;
+            m_box_selecting = bool(me->modifiers() & Qt::ShiftModifier);
+            m_box_x0 = m_box_x1 = m_press_x;
+            m_drag_cursor = 0;
+            if (m_measure_mode && !m_box_selecting) {
+                // 抓光标线(6px 内)则拖光标,不平移不跳帧
+                const int w = m_canvas->width();
+                if (m_cursor_a &&
+                    std::abs(m_press_x - time_to_x(*m_cursor_a, w)) <= 6)
+                    m_drag_cursor = 1;
+                else if (m_cursor_b &&
+                         std::abs(m_press_x - time_to_x(*m_cursor_b, w)) <= 6)
+                    m_drag_cursor = 2;
             }
             break;
         }
         case QEvent::MouseMove: {
             auto* me = static_cast<QMouseEvent*>(event);
+            const int x = int(me->position().x());
+            const int y = int(me->position().y());
             if (m_dragging && (me->buttons() & Qt::LeftButton)) {
-                const int dx = int(me->position().x()) - m_drag_last_x;
-                m_drag_last_x = int(me->position().x());
-                if (dx != 0) {
-                    set_live(false);
-                    const QRect plot = plot_rect_of(m_canvas->size());
-                    const double us_per_px =
-                        double(m_view_span) / std::max(1, plot.width());
-                    m_view_begin = std::max<qint64>(
-                        0, m_view_begin - qint64(dx * us_per_px));
+                if (m_drag_cursor != 0) {
+                    const qint64 t = x_to_time(x, m_canvas->width());
+                    const qint64 tol = qint64(
+                        8.0 * m_view_span / double(plot_width_px()));
+                    const qint64 snapped = m_model.snap_time(t, tol);
+                    if (m_drag_cursor == 1) m_cursor_a = snapped;
+                    else m_cursor_b = snapped;
                     schedule_refresh();
+                } else if (m_box_selecting) {
+                    m_box_x1 = x;
+                    schedule_refresh();
+                } else {
+                    const int dx = x - m_drag_last_x;
+                    m_drag_last_x = x;
+                    if (dx != 0) {
+                        const double us_per_px =
+                            double(m_view_span) / double(plot_width_px());
+                        pan_by(-qint64(dx * us_per_px));
+                    }
                 }
                 break;
             }
-            // 悬浮:摘要提示 + 停留 150ms 发信号
-            const auto medium =
-                y_to_medium(int(me->position().y()), m_canvas->height());
+            // 悬浮十字线 + 帧命中(精确优先,像素列回退不落空)
+            m_hover_x = x;
+            m_hover_time = x_to_time(x, m_canvas->width());
+            const auto medium = y_to_medium(y, m_canvas->height());
             std::optional<qint64> hit;
             if (medium) {
-                hit = m_model.hit_test(
-                    *medium,
-                    x_to_time(int(me->position().x()), m_canvas->width()));
+                hit = m_model.hit_test(*medium, m_hover_time);
+                if (!hit) {
+                    const qint64 col_us = std::max<qint64>(
+                        1, m_view_span / plot_width_px());
+                    hit = m_model.hit_test_column(
+                        *medium, m_hover_time - col_us / 2,
+                        m_hover_time + col_us / 2 + 1);
+                }
             }
             const qint64 frame = hit.value_or(-1);
             if (frame != m_hover_frame) {
@@ -694,8 +1147,13 @@ bool ChannelTimeline::eventFilter(QObject* watched, QEvent* event) {
                                                 ? "载波"
                                                 : "无线"))
                                 .arg(trl::L(frame_type_label(f->frame_type)))
-                                .arg(format_time(f->start_us, m_view_span))
-                                .arg(format_time(f->duration_us, m_view_span))
+                                .arg(format_axis_time(
+                                    m_model,
+                                    m_model.span_of(frame)
+                                        .value_or(channel_timeline::FrameSpan{})
+                                        .global_start,
+                                    timebase_div_us()))
+                                .arg(format_dt(f->duration_us))
                                 .arg(f->src)
                                 .arg(f->dst)
                                 .arg(f->nid)
@@ -708,15 +1166,78 @@ bool ChannelTimeline::eventFilter(QObject* watched, QEvent* event) {
                     QToolTip::hideText();
                 }
             }
+            schedule_refresh();
             break;
         }
-        case QEvent::MouseButtonRelease:
+        case QEvent::MouseButtonRelease: {
+            auto* me = static_cast<QMouseEvent*>(event);
+            if (me->button() != Qt::LeftButton) break;
+            const int x = int(me->position().x());
+            const int y = int(me->position().y());
+            const bool was_box = m_box_selecting;
+            const bool was_cursor = m_drag_cursor != 0;
             m_dragging = false;
+            m_box_selecting = false;
+            m_drag_cursor = 0;
+            if (was_box) {
+                // 框选放大:落到总窗不小于框宽的最近档,框中心为中心
+                const qint64 t0 = x_to_time(std::min(m_box_x0, x),
+                                            m_canvas->width());
+                const qint64 t1 = x_to_time(std::max(m_box_x0, x),
+                                            m_canvas->width());
+                if (t1 - t0 > 0) {
+                    set_live(false);
+                    apply_div_index(
+                        channel_timeline::timebase_index_for_span(t1 - t0),
+                        (t0 + t1) / 2);
+                }
+                schedule_refresh();
+                break;
+            }
+            // 点击跳帧:释放且位移小才跳,拖动平移/拖光标不误跳
+            if (!was_cursor &&
+                std::abs(x - m_press_x) <= 4 &&
+                std::abs(y - m_press_y) <= 4) {
+                const auto medium = y_to_medium(y, m_canvas->height());
+                if (medium) {
+                    const qint64 t = x_to_time(x, m_canvas->width());
+                    std::optional<qint64> hit =
+                        m_model.hit_test(*medium, t);
+                    if (!hit) {
+                        const qint64 col_us = std::max<qint64>(
+                            1, m_view_span / plot_width_px());
+                        hit = m_model.hit_test_column(
+                            *medium, t - col_us / 2, t + col_us / 2 + 1);
+                    }
+                    if (hit) emit frame_clicked(*hit);
+                }
+            }
             break;
+        }
+        case QEvent::KeyPress: {
+            auto* ke = static_cast<QKeyEvent*>(event);
+            const qint64 div = timebase_div_us();
+            switch (ke->key()) {
+                case Qt::Key_Left: pan_by(-div); return true;
+                case Qt::Key_Right: pan_by(div); return true;
+                case Qt::Key_Plus:
+                case Qt::Key_Equal: set_live(false); step_timebase(1); return true;
+                case Qt::Key_Minus:
+                case Qt::Key_Underscore: set_live(false); step_timebase(-1); return true;
+                case Qt::Key_Escape: clear_cursors(); return true;
+                case Qt::Key_M:
+                    set_measure_mode(!m_measure_mode);
+                    return true;
+                default: break;
+            }
+            break;
+        }
         case QEvent::Leave:
             m_hover_frame = -1;
+            m_hover_x = -1;
             m_hover_timer->stop();
             QToolTip::hideText();
+            schedule_refresh();
             break;
         default:
             break;

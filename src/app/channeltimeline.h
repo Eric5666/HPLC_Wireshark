@@ -47,6 +47,36 @@ inline constexpr int kFrameTypeCount = 7;
 /// @brief frame_len 字段位宽上限(12-bit)
 inline constexpr quint16 kFrameLenMax = 4095;
 
+/// @brief 示波器横轴大格数(固定,时基档位全程一致)
+inline constexpr int kDivisions = 10;
+/// @brief 时基最细档:每格 1 毫秒(用户定:缩小最多到 1ms 一格)
+inline constexpr qint64 kMinTimebaseUs = 1'000;
+/// @brief 时基最粗档:每格 500 秒(总窗 5000 秒,约一小时量级)
+inline constexpr qint64 kMaxTimebaseUs = 500'000'000;
+/// @brief 默认时基:每格 1 秒(总窗 10 秒,与旧默认窗一致)
+inline constexpr qint64 kDefaultTimebaseUs = 1'000'000;
+
+/// @brief 时基档位表(微秒/格):1/2/5 步进,1ms 起至 500s
+inline const std::array<qint64, 18>& timebase_steps_us() {
+    static const std::array<qint64, 18> steps = {
+        1'000, 2'000, 5'000, 10'000, 20'000, 50'000, 100'000,
+        200'000, 500'000,
+        1'000'000, 2'000'000, 5'000'000, 10'000'000, 20'000'000,
+        50'000'000, 100'000'000, 200'000'000, 500'000'000};
+    return steps;
+}
+/// @brief 每格时长 → 档位序号(钳到 [1ms,500s],取不小于入参的最近档)
+inline int timebase_index_for_div(qint64 div_us) {
+    const auto& steps = timebase_steps_us();
+    for (int i = 0; i < int(steps.size()); ++i)
+        if (div_us <= steps[std::size_t(i)]) return i;
+    return int(steps.size()) - 1;
+}
+/// @brief 总窗时长 → 档位序号(取总窗不小于入参的最近档,框选/适配全部用)
+inline int timebase_index_for_span(qint64 span_us) {
+    return timebase_index_for_div((span_us + kDivisions - 1) / kDivisions);
+}
+
 /// @brief 帧长字段值 → 占用时长(微秒):载波 ×10,无线 ×100,超限钳到 4095
 inline qint64 duration_us_from_frame_len(quint16 frame_len, Medium medium) {
     const qint64 v = std::min<quint16>(frame_len, kFrameLenMax);
@@ -65,6 +95,26 @@ struct Frame {
     quint16 src = 0;                      ///< 源 TEI
     quint16 dst = 0;                      ///< 目的 TEI
     quint32 nid = 0;                      ///< 网络标识
+    qint64 epoch_ms = 0;                  ///< 本地接收墙钟(ms since epoch;0=未知)
+};
+
+/// @brief 帧在全局轴上的区间(选中标记/悬浮高亮用)
+struct FrameSpan {
+    qint64 frame_index = -1;
+    qint64 global_start = 0;
+    qint64 global_end = 0;
+    Medium medium = Medium::Carrier;
+    bool is_ack = false;
+};
+
+/// @brief 双光标测量结果(口径:帧数计起始落在 [A,B) 内的非 ACK 帧;
+///        占用率为该媒介非 ACK 占用窗与 [A,B) 求交后的并集 / 时间差,
+///        两媒介分别给出,不做跨媒介合计以免掩盖单信道拥塞)
+struct Measure {
+    qint64 dt_us = 0;
+    qint64 frame_count = 0;
+    double carrier_occupancy = 0.0;
+    double wireless_occupancy = 0.0;
 };
 
 /// @brief 像素列聚合结果(绘制与探针共用)
@@ -98,6 +148,14 @@ public:
             m_frames.begin(), m_frames.end(), s.global_start,
             [](qint64 v, const Stored& e) { return v < e.global_start; });
         m_frames.insert(it, s);
+        ensure_segment_info();
+        SegmentInfo& seg = m_segments[std::size_t(m_segment)];
+        if (!seg.has_epoch && f.epoch_ms > 0) {
+            // 段基址处墙钟 = 本帧墙钟 - 本帧段内起始(墙钟仅 ms 分辨率,
+            // 段内精细位置由 NTB 展开的段内时间给出)
+            seg.epoch_at_base_us = f.epoch_ms * 1000 - f.start_us;
+            seg.has_epoch = true;
+        }
         m_max_duration = std::max(m_max_duration, s.global_end - s.global_start);
         m_latest_end = std::max(m_latest_end, s.global_end);
         m_segment_end = std::max(m_segment_end, s.global_end);
@@ -114,11 +172,13 @@ public:
         ++m_segment;
         m_segment_base = m_segment_end;
         m_breaks.push_back(m_segment_base);
+        ensure_segment_info();
     }
 
     void clear() {
         m_frames.clear();
         m_breaks.clear();
+        m_segments.clear();
         m_segment = 0;
         m_segment_base = 0;
         m_segment_end = 0;
@@ -265,6 +325,99 @@ public:
         return nullptr;
     }
 
+    /// @brief 按帧序号查全局区间(选中标记/悬浮高亮用)
+    std::optional<FrameSpan> span_of(qint64 frame_index) const {
+        for (const Stored& s : m_frames) {
+            if (s.frame.frame_index != frame_index) continue;
+            FrameSpan out;
+            out.frame_index = frame_index;
+            out.global_start = s.global_start;
+            out.global_end = s.global_end;
+            out.medium = s.frame.medium;
+            out.is_ack = s.frame.is_ack;
+            return out;
+        }
+        return std::nullopt;
+    }
+
+    /// @brief 全局时刻 → 墙钟微秒(该段有墙钟锚点时;否则空,轴显相对时刻)
+    std::optional<qint64> epoch_us_at(qint64 global_us) const {
+        const SegmentInfo* seg = nullptr;
+        for (const SegmentInfo& si : m_segments) {
+            if (si.global_base <= global_us) seg = &si;
+            else break;
+        }
+        if (!seg || !seg->has_epoch) return std::nullopt;
+        return seg->epoch_at_base_us + (global_us - seg->global_base);
+    }
+
+    /// @brief 双光标测量:[min,max) 内帧数与分媒介占用率(口径见 Measure)
+    Measure measure(qint64 a_us, qint64 b_us) const {
+        Measure out;
+        const qint64 lo = std::min(a_us, b_us);
+        const qint64 hi = std::max(a_us, b_us);
+        out.dt_us = hi - lo;
+        if (out.dt_us <= 0) return out;
+        for_each_overlapping(lo, hi, [&](const Stored& s) {
+            if (!s.frame.is_ack && s.global_start >= lo &&
+                s.global_start < hi)
+                ++out.frame_count;
+        });
+        out.carrier_occupancy = occupancy(Medium::Carrier, out.dt_us, hi);
+        out.wireless_occupancy = occupancy(Medium::Wireless, out.dt_us, hi);
+        return out;
+    }
+
+    /// @brief 光标吸附:容差内最近的非 ACK 帧占用窗起/止边;无则原值
+    qint64 snap_time(qint64 t_us, qint64 tolerance_us) const {
+        if (tolerance_us <= 0) return t_us;
+        qint64 best = t_us;
+        qint64 best_dist = tolerance_us + 1;
+        for_each_overlapping(t_us - tolerance_us, t_us + tolerance_us + 1,
+                             [&](const Stored& s) {
+            if (s.frame.is_ack) return;
+            for (qint64 edge : {s.global_start, s.global_end}) {
+                const qint64 d = edge >= t_us ? edge - t_us : t_us - edge;
+                if (d < best_dist) { best_dist = d; best = edge; }
+            }
+        });
+        return best;
+    }
+
+    /// @brief 像素列回退命中:列区间内无精确命中时按列取帧
+    /// @details 优先起始落在列内的非 ACK 帧(最早一帧),其次与列相交的
+    ///          非 ACK 帧(占用窗最短者),最后 ACK。远缩放一像素多帧、
+    ///          鼠标落在帧间隙时悬浮不落空。
+    std::optional<qint64> hit_test_column(Medium medium, qint64 col_begin,
+                                          qint64 col_end) const {
+        if (col_end <= col_begin) col_end = col_begin + 1;
+        std::optional<qint64> started, overlapped, ack;
+        qint64 started_at = 0, overlapped_dur = 0;
+        for_each_overlapping(col_begin, col_end, [&](const Stored& s) {
+            if (s.frame.medium != medium) return;
+            if (s.frame.is_ack) {
+                if (!ack) ack = s.frame.frame_index;
+                return;
+            }
+            if (s.global_start >= col_begin && s.global_start < col_end) {
+                if (!started || s.global_start < started_at) {
+                    started = s.frame.frame_index;
+                    started_at = s.global_start;
+                }
+            } else if (s.global_end > col_begin &&
+                       s.global_start < col_end) {
+                const qint64 dur = s.global_end - s.global_start;
+                if (!overlapped || dur < overlapped_dur) {
+                    overlapped = s.frame.frame_index;
+                    overlapped_dur = dur;
+                }
+            }
+        });
+        if (started) return started;
+        if (overlapped) return overlapped;
+        return ack;
+    }
+
 private:
     struct Stored {
         Frame frame;
@@ -286,8 +439,22 @@ private:
         }
     }
 
+    struct SegmentInfo {
+        qint64 global_base = 0;
+        qint64 epoch_at_base_us = 0;
+        bool has_epoch = false;
+    };
+    void ensure_segment_info() {
+        while (int(m_segments.size()) <= m_segment) {
+            SegmentInfo si;
+            si.global_base = m_segments.empty() ? 0 : m_segment_base;
+            m_segments.push_back(si);
+        }
+    }
+
     std::vector<Stored> m_frames;
     std::vector<qint64> m_breaks;
+    std::vector<SegmentInfo> m_segments;
     int m_segment = 0;
     qint64 m_segment_base = 0;
     qint64 m_segment_end = 0;
@@ -310,14 +477,24 @@ inline qint64 tick_step_us(qint64 span_us, int target_ticks = 8) {
 
 }  // namespace channel_timeline
 
-/// @brief 信道时间轴控件(独立控件,由 MainWindow 放入顶部)
+/// @brief 信道示波器控件(独立控件,由 MainWindow 放入顶部容器)
 /// @details 双泳道载波/无线;实心矩形为帧长占用窗,颜色分帧型,错误红边,
-///          重叠加深,ACK 小标记不重复计数;顶部自适应时间刻度(us/ms/s);
-///          头部显示最近 1s/10s 分媒介占用率;滚轮横向回看、拖动平移、
-///          Ctrl+滚轮以光标为中心缩放、回到实时按钮;实时跟随时新帧从
-///          右侧进入,回看暂停跟随。悬浮出摘要,停留 150ms 发
-///          frame_hovered 供 MainWindow 填字段树浮窗;点击发 frame_clicked。
-///          绘制优先 ImPlot(OpenGL),不可用时回退 QPainter;刷新节流。
+///          重叠加深,ACK 小标记不重复计数。横轴固定 10 大格,时基按
+///          1/2/5 档位步进,最细 1ms/格、最粗 500s/格;大格内 5 小格
+///          细分。头部显示时基、总窗与最近 1s/10s 分媒介占用率。
+///          交互:Ctrl+滚轮以光标为中心逐档缩放(触控板像素滚动累积
+///          成档,不跳档),滚轮/拖动平移(右界钳在最新帧后一格内),
+///          Shift+拖动框选放大(落到不小于框宽的最近档),双击复位
+///          默认时基并回到实时,方向键平移、加减号缩放。测量模式下
+///          双光标 A/B 可拖动,靠近帧占用窗起止边吸附,头部读数给
+///          A/B 时刻、时间差、区间帧数与分媒介占用率;Esc 或右键
+///          清除光标。悬浮十字线加时刻读数,悬浮帧描边高亮,远缩放
+///          按像素列回退命中;悬浮停留 150ms 发 frame_hovered 供
+///          MainWindow 出字段树浮窗。点击在释放且位移小时才发
+///          frame_clicked,拖动平移不误跳。列表选中帧经
+///          set_selected_frame 同步标记。时间轴有墙钟锚点时显绝对
+///          时刻,否则显相对时刻。绘制优先 ImPlot(OpenGL),不可用时
+///          回退 QPainter,两层行为一致;刷新节流。
 class ChannelTimeline : public QWidget {
     Q_OBJECT
 public:
@@ -326,7 +503,7 @@ public:
 
     /// @brief 追加一帧(实时跟随时视图随之右移;刷新节流合并)
     void append_frame(const channel_timeline::Frame& frame);
-    /// @brief 清空全部帧与断段,回到实时
+    /// @brief 清空全部帧与断段,回到实时(时基与测量开关保留,光标清除)
     void clear();
     /// @brief 断段:其后帧 start_us 按新段起点计
     void segment_break();
@@ -339,8 +516,32 @@ public:
     qint64 view_begin_us() const { return m_view_begin; }
     qint64 view_end_us() const { return m_view_begin + m_view_span; }
     qint64 view_span_us() const { return m_view_span; }
-    /// @brief 设置视图窗口并暂停跟随(回看定位用)
+    /// @brief 设置视图窗口并暂停跟随(总窗向上落到最近时基档)
     void set_view(qint64 begin_us, qint64 span_us);
+    /// @brief 当前时基(微秒/格,恒在档位表内,最细 1ms)
+    qint64 timebase_div_us() const {
+        return channel_timeline::timebase_steps_us()
+            [std::size_t(m_div_index)];
+    }
+    /// @brief 设置时基(向上落档并钳制;center_us 为缩放中心,-1 取窗中心)
+    void set_timebase_div_us(qint64 div_us, qint64 center_us = -1);
+    /// @brief 逐档缩放:steps>0 放大(时基变细),<0 缩小;到档界钳住
+    void step_timebase(int steps, qint64 center_us = -1);
+    /// @brief 适配全部:时基落到能装下全部历史的最近档并定位到首帧
+    void fit_all();
+    /// @brief 测量模式开关(开时无光标则在窗内三分之一/三分之二处置 A/B)
+    void set_measure_mode(bool on);
+    bool measure_mode() const { return m_measure_mode; }
+    /// @brief 置双光标时刻(全局轴微秒;同时打开测量模式)
+    void set_cursors(qint64 a_us, qint64 b_us);
+    /// @brief 清除双光标(测量模式开关不变)
+    void clear_cursors();
+    bool has_cursors() const { return m_cursor_a.has_value(); }
+    qint64 cursor_a_us() const { return m_cursor_a.value_or(-1); }
+    qint64 cursor_b_us() const { return m_cursor_b.value_or(-1); }
+    /// @brief 列表选中帧同步标记(-1 清除)
+    void set_selected_frame(qint64 frame_index);
+    qint64 selected_frame() const { return m_selected_frame; }
     const channel_timeline::Model& model() const { return m_model; }
     /// @brief 实际绘制层:"implot" 或 "qpainter"(GL 初始化失败自动回退)
     QString renderer_name() const;
@@ -351,10 +552,12 @@ public:
     QSize minimumSizeHint() const override;
 
 signals:
-    /// @brief 悬浮停留 150ms 后发出,MainWindow 据此填字段树浮窗
+    /// @brief 悬浮停留 150ms 后发出,MainWindow 据此出字段树浮窗
     void frame_hovered(qint64 frame_index);
-    /// @brief 点击命中帧时发出
+    /// @brief 点击(释放且位移小)命中帧时发出
     void frame_clicked(qint64 frame_index);
+    /// @brief 时基档位变化(MainWindow 存配置,重启恢复)
+    void timebase_changed(qint64 div_us);
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -363,25 +566,53 @@ private:
     void schedule_refresh();
     void refresh_header();
     void set_live(bool live);
+    void apply_div_index(int index, qint64 center_us);
+    void clamp_view();
+    void pan_by(qint64 delta_us);
     QWidget* canvas() const { return m_canvas; }
     // 画布坐标 → 时间/泳道(画布内坐标;泳道区由绘制层布局常量决定)
     qint64 x_to_time(int x, int canvas_width) const;
+    int time_to_x(qint64 t, int canvas_width) const;
     std::optional<channel_timeline::Medium> y_to_medium(
         int y, int canvas_height) const;
+    qint64 plot_width_px() const;
 
     channel_timeline::Model m_model;
     QWidget* m_canvas = nullptr;
     QLabel* m_occupancy_label = nullptr;
+    QLabel* m_measure_label = nullptr;
+    QPushButton* m_measure_button = nullptr;
+    QPushButton* m_fit_button = nullptr;
     QPushButton* m_live_button = nullptr;
     QTimer* m_refresh_timer = nullptr;
     QTimer* m_hover_timer = nullptr;
     qint64 m_view_begin = 0;
-    qint64 m_view_span = 10'000'000;  // 默认 10 秒窗
+    int m_div_index = channel_timeline::timebase_index_for_div(
+        channel_timeline::kDefaultTimebaseUs);
+    qint64 m_view_span = channel_timeline::kDefaultTimebaseUs *
+                         channel_timeline::kDivisions;
     bool m_live = true;
     bool m_force_painter = false;
+    // 拖动平移/框选/光标拖动状态
     bool m_dragging = false;
+    bool m_box_selecting = false;
     int m_drag_last_x = 0;
+    int m_press_x = 0;
+    int m_press_y = 0;
+    int m_box_x0 = 0;
+    int m_box_x1 = 0;
+    int m_drag_cursor = 0;  // 0 无,1=A,2=B
+    // 悬浮十字线与高亮
     qint64 m_hover_frame = -1;
+    int m_hover_x = -1;
+    qint64 m_hover_time = 0;
+    qint64 m_selected_frame = -1;
+    // 测量双光标
+    bool m_measure_mode = false;
+    std::optional<qint64> m_cursor_a;
+    std::optional<qint64> m_cursor_b;
+    // 触控板像素滚动累积(缩放成档/平移成比例,不跳档)
+    double m_zoom_accum = 0.0;
     QRectF m_gl_plot;            // ImPlot 实际绘图区(px,GL 画布回填)
     bool m_gl_plot_valid = false;
 

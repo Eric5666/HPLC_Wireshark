@@ -121,6 +121,7 @@ private slots:
     void on_open_plugin_market();                 // 插件菜单:插件市场
 
 protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;
 
@@ -134,7 +135,7 @@ private:
     bool confirm_protocol_rebuild();       // 协议变更提示,返回是否立即生效
     void update_selection_delta();  // 选中两行算时间差(NTB 优先,与本地差>3s 时降级本地时间)
     void feed_timeline(const QVector<PacketEntry>& entries);  // 一批帧喂信道时间轴(段内 NTB 展开/断段判定)
-    void on_timeline_hovered(qint64 frame_index);  // 时间轴悬浮 → 摘要浮窗(缓存最近一帧)
+    void on_timeline_hovered(qint64 frame_index);  // 示波器悬浮 → 字段树浮窗(缓存最近一帧)
     void reset_timeline_segment();  // 清空/新采集:时间轴断段状态归零(下一帧起新段)
     void open_topo_window();        // 打开/聚焦拓扑独立窗口(多 NID 下拉切换)
     void setup_plugin_ui();         // 插件 dock/菜单/引擎(主界面调用插件展示功能界面)
@@ -182,10 +183,11 @@ private:
     QDockWidget*   m_timeline_dock = nullptr;  ///< 示波器容器:顶部停靠,可拖出独立展开
     QAction*       m_act_timeline = nullptr;  ///< 分析菜单「信道时间轴」勾选项
     QAction*       m_act_timeline_float = nullptr;  ///< 分析菜单「独立展开」勾选项
-    QLabel*        m_tl_hover_popup = nullptr;  ///< 时间轴悬浮摘要浮窗
+    QWidget*       m_tl_hover_popup = nullptr;  ///< 示波器悬浮字段树浮窗(摘要头+字段树)
+    QLabel*        m_tl_hover_head = nullptr;   ///< 浮窗摘要头
+    ProtocolTree*  m_tl_hover_tree = nullptr;   ///< 浮窗字段树(复用协议树构建,限高可滚)
     QTimer*        m_tl_hover_hide = nullptr;   ///< 浮窗自动隐藏
-    qint64         m_tl_hover_index = -1;       ///< 浮窗缓存的帧序号
-    QString        m_tl_hover_text;             ///< 浮窗缓存的摘要文本
+    qint64         m_tl_hover_index = -1;       ///< 浮窗缓存的帧序号(同帧不重建树)
 
     CaptureController* m_capture;   ///< 采集控制(Reader + 解析 dispatcher)
     PacketListModel* m_model;
