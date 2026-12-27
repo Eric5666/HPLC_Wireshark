@@ -589,7 +589,7 @@ void TopoGraphWidget::relayout() {
             parents.append(root_index);
         }
         QVector<QPointF> centers =
-            topo_anim::star_tree_positions(parents, 145.0, node_w + 16.0);
+            topo_anim::star_tree_positions(parents, 170.0, node_w + 16.0);
         for (QPointF& c : centers) c.setY(c.y() * 0.8);  // 椭圆压扁,适应宽幅画布
         // 节点框不可重叠:环半径只保同环弧距,跨环/父子/压扁后仍可能
         // 相交,布局后做矩形碰撞分离(根节点固定居中),间隙 12

@@ -204,7 +204,7 @@ void test_star_and_arc() {
     };
     auto star_pipeline = [](const QVector<int>& parents) {
         QVector<QPointF> pts =
-            topo_anim::star_tree_positions(parents, 145.0, 156.0);
+            topo_anim::star_tree_positions(parents, 170.0, 156.0);
         for (QPointF& c : pts) c.setY(c.y() * 0.8);
         topo_anim::separate_node_overlaps(pts, 152.0, 130.0, 0);
         return pts;

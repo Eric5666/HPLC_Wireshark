@@ -318,7 +318,45 @@ inline bool separate_node_overlaps(QVector<QPointF>& centers,
         }
         if (!any_overlap) return true;
     }
-    return false;
+    // 兜底网格排布(保证零重叠):迭代预算耗尽仍相交的节点移出,
+    // 逐个放回距原位置最近的空闲格点(格距=分离距,格点彼此
+    // 不相交;已放置有限、格点无限,搜索必终止)
+    QVector<bool> involved(n, false);
+    for (int i = 0; i < n; ++i)
+        for (int j = i + 1; j < n; ++j)
+            if (std::abs(centers[j].x() - centers[i].x()) < min_dx - kEps
+                && std::abs(centers[j].y() - centers[i].y()) < min_dy - kEps)
+                involved[i] = involved[j] = true;
+    QVector<QPointF> placed;
+    for (int i = 0; i < n; ++i)
+        if (!involved[i] || i == fixed_index) placed.append(centers[i]);
+    auto free_at = [&](const QPointF& c) {
+        for (const QPointF& q : placed)
+            if (std::abs(q.x() - c.x()) < min_dx - kEps
+                && std::abs(q.y() - c.y()) < min_dy - kEps)
+                return false;
+        return true;
+    };
+    for (int i = 0; i < n; ++i) {
+        if (!involved[i] || i == fixed_index) continue;
+        const qint64 gx0 = qint64(std::llround(centers[i].x() / min_dx));
+        const qint64 gy0 = qint64(std::llround(centers[i].y() / min_dy));
+        bool done = false;
+        for (qint64 ring = 0; !done; ++ring)
+            for (qint64 gx = gx0 - ring; gx <= gx0 + ring && !done; ++gx)
+                for (qint64 gy = gy0 - ring; gy <= gy0 + ring; ++gy) {
+                    if (qMax(qAbs(gx - gx0), qAbs(gy - gy0)) != ring)
+                        continue;
+                    const QPointF cand(gx * min_dx, gy * min_dy);
+                    if (free_at(cand)) {
+                        centers[i] = cand;
+                        placed.append(cand);
+                        done = true;
+                        break;
+                    }
+                }
+    }
+    return true;
 }
 
 /// @brief 蜜蜂弧线位置:二次贝塞尔,控制点为中点沿法向偏移(偏移量随弦长)

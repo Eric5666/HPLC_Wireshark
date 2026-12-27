@@ -224,10 +224,17 @@ void ReaderWorker::on_serial_ready_read() {
     try_extract_frame();
 }
 
-/// @brief 串口错误:仅资源错误(拔出/设备消失)停采集并上报;
-///        其余错误(奇偶/帧/溢出等)不打断采集,维持原行为。
+/// @brief 串口错误:资源错误与会话内权限错误(Windows 拔出常见形态)
+///        按断开停采集并上报;其余错误打日志留痕不打断采集。
 void ReaderWorker::on_serial_error(QSerialPort::SerialPortError error) {
-    if (error != QSerialPort::ResourceError) return;
+    if (error != QSerialPort::ResourceError
+        && error != QSerialPort::PermissionError) {
+        if (m_serial && sender() == m_serial)
+            qWarning("serial port %s error %d: %s",
+                     qPrintable(m_cfg.serial_name), int(error),
+                     qPrintable(m_serial->errorString()));
+        return;
+    }
     if (!m_serial || sender() != m_serial) return;
     if (m_resource_error_reported || aborted()) return;
     m_resource_error_reported = true;
