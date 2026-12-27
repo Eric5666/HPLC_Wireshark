@@ -23,6 +23,27 @@ API_VERSION 随对外接口变化递增;插件按版本号与所需函数校验(
 
 local M = { API_VERSION = 3 }
 
+-- 类型/状态具名常量表(与 C++ nw_app_bid.h / nw_app_sdu.h 同名枚举同值同义;Lua 无枚举)
+local NwAppPort = { Business = 0x11, Mgmt = 0x13 }              -- SPLC 第5部分 6.1 表1
+local NwAppPacketId = { AppPacket = 0x0101 }                   -- SPLC 第5部分 6.2
+local NwAppPacketType = { AckNack = 0x0, DataForward = 0x1, Command = 0x2,
+    EventReport = 0x3, ReaderFrame = 0x4, BroadcastCmd = 0x5,
+    DataSubscribe = 0x6, Test = 0xE, FactoryFrame = 0xF }      -- SPLC 第5部分 6.3.1.3 表7
+local NwDataForwardBid = { ToDevice = 0x00, ToModule = 0x01,
+    ConcurrentMeterReading = 0x02, InterStationComm = 0x03 }   -- SPLC 第5部分 表9
+local NwReaderFrameBid = { CcoProtocol = 0x00, SerialForward = 0x01 }  -- SPLC 第5部分 表9
+local NwEventReportBid = { MeterEvent = 0x00, PowerOnOff = 0x01, DeviceEvent = 0x02 }  -- SPLC 第5部分 表9
+local NwTransDirection = { Downlink = 0, Uplink = 1 }          -- SPLC 第5部分 表8
+local AppVersion = { Current = 1 }                             -- SPLC 第5部分 6.3 本版本固定 1
+local BizCode = { Transparent645 = 0x00, PreciseTimeSync = 0x01,
+    LoadCurveCollectStore = 0x02, ModuleMonitor = 0x12 }       -- SPLC 第5部分 表15
+local DltFrameMarker = { Start = 0x68 }                        -- DL/T 645/698 起始符(表号未核实)
+local Dlt645Version = { Unknown = 0 }                          -- 与 C++ Dlt645Version 同义
+local RetryFlag = { NoRetry = 0, Retry = 1 }                   -- SPLC 第5部分 表22 配置字 D4/D5
+local ResponseStateCode = { Normal = 0 }                       -- SPLC 第5部分 表24(9.3.2.4:0 正常应答)
+local PowerEventType = { BitmapPowerOff = 1, AddressPowerOff = 3,
+    AddressPowerOn = 4 }                                       -- BPLC-2 §9.6.3 表340/341
+
 local function band(a, b)
     local r, p = 0, 1
     while a > 0 and b > 0 do
@@ -106,10 +127,10 @@ function M.new(ctx)
         return it
     end
     local function biz_code_name(code)
-        if code == 0x00 then return T("透传 645 报文", "DL/T 645 passthrough")
-        elseif code == 0x01 then return T("精准对时", "Precise Time Sync")
-        elseif code == 0x02 then return T("负荷曲线采集与存储", "Load Curve Collection & Storage")
-        elseif code == 0x12 then return T("模块监测", "Module Monitoring") end
+        if code == BizCode.Transparent645 then return T("透传 645 报文", "DL/T 645 passthrough")
+        elseif code == BizCode.PreciseTimeSync then return T("精准对时", "Precise Time Sync")
+        elseif code == BizCode.LoadCurveCollectStore then return T("负荷曲线采集与存储", "Load Curve Collection & Storage")
+        elseif code == BizCode.ModuleMonitor then return T("模块监测", "Module Monitoring") end
         return TA("保留", "Reserved")
     end
 
@@ -227,20 +248,20 @@ function M.new(ctx)
         local kind, _, q = MF.detect(u8, off, endp, MF.NONE, false, true)
         if not forced then
             if kind == MF.NONE then return false end
-            MF.decode(A, T, kids, {}, nil, c, MF.NONE, off, endp, 0)
+            MF.decode(A, T, kids, {}, nil, c, MF.NONE, off, endp, Dlt645Version.Unknown)
             if #kids == 0 or has_err(kids) then return false end
             add_group(tree, tvb, off, endp, MF.kind_name(kind), kids, c, problems)
             return true
         end
         local want = kind
-        if want == MF.NONE and u8(q) == 0x68 then
+        if want == MF.NONE and u8(q) == DltFrameMarker.Start then
             want = MF.is645(u8, q, endp) and MF.DLT645 or MF.DLT698
         end
         if want ~= MF.NONE then
             if kind ~= MF.NONE then
                 A.add(kids, c, string.format(TA("识别为 %s", "Detected as %s"), MF.kind_name(kind)), "", off, endp - off, endp)
             end
-            MF.decode(A, T, kids, {}, nil, c, want, off, endp, 0)
+            MF.decode(A, T, kids, {}, nil, c, want, off, endp, Dlt645Version.Unknown)
         end
         if want == MF.NONE or #kids == 0 then
             kids = {}
@@ -255,14 +276,18 @@ function M.new(ctx)
 
     -- 透传家族(SPLC 第5部分 表9)与业务数据单元头长(含末尾 2B 声明长度)
     local function is_transparent(port, ptype, bid)
-        return (ptype == 1 and ((port == 0x11 and (bid == 0x00 or bid == 0x02))
-                    or (port == 0x13 and (bid == 0x01 or bid == 0x03))))
-            or (ptype == 4 and port == 0x11 and (bid == 0x00 or bid == 0x01))
+        return (ptype == NwAppPacketType.DataForward
+                    and ((port == NwAppPort.Business
+                          and (bid == NwDataForwardBid.ToDevice or bid == NwDataForwardBid.ConcurrentMeterReading))
+                         or (port == NwAppPort.Mgmt
+                             and (bid == NwDataForwardBid.ToModule or bid == NwDataForwardBid.InterStationComm))))
+            or (ptype == NwAppPacketType.ReaderFrame and port == NwAppPort.Business
+                and (bid == NwReaderFrameBid.CcoProtocol or bid == NwReaderFrameBid.SerialForward))
     end
     local function sdu_hdr(ptype, bid, dir)
-        if ptype == 1 and bid == 0x02 then return (dir == 0) and 18 or 17 end
-        if ptype == 4 and bid == 0x00 then return 4 end
-        if ptype == 4 and bid == 0x01 then return 12 end
+        if ptype == NwAppPacketType.DataForward and bid == NwDataForwardBid.ConcurrentMeterReading then return (dir == NwTransDirection.Downlink) and 18 or 17 end
+        if ptype == NwAppPacketType.ReaderFrame and bid == NwReaderFrameBid.CcoProtocol then return 4 end
+        if ptype == NwAppPacketType.ReaderFrame and bid == NwReaderFrameBid.SerialForward then return 12 end
         return 16
     end
 
@@ -273,7 +298,7 @@ function M.new(ctx)
         local du = sized(tree:add(f.app_sdu, tvb(region_off, du_len), string.format("[%dB]", du_len)), "业务数据单元", "Service Data Unit", du_len)
         if du_len < hdr then
             -- 头不足:挂在声明长度字段上、无字节映射(与 C++「Forward Data Length/Message List Length/Message Length [16b]」叶节点同口径)
-            local lf = (ptype == 4) and f.app_msg_len or ((ptype == 1 and bid == 0x02) and f.app_list_len or f.app_fwd_len)
+            local lf = (ptype == NwAppPacketType.ReaderFrame) and f.app_msg_len or ((ptype == NwAppPacketType.DataForward and bid == NwDataForwardBid.ConcurrentMeterReading) and f.app_list_len or f.app_fwd_len)
             local t = du:add(lf,
                 T(string.format("非法:业务数据单元仅 %d B,不足头长 %d B(帧截断) [FAIL]", du_len, hdr),
                   string.format("Illegal: service data unit only %d B, header needs %d B (truncated) [FAIL]", du_len, hdr)))
@@ -281,14 +306,14 @@ function M.new(ctx)
             problems[#problems + 1] = T("长度非法", "Len FAIL")
             return
         end
-        local code = (ptype == 1 and bid == 0x01) and u8t(tvb, region_off + 13) or 0xFF
-        local forced = ptype == 1 and (bid == 0x00 or bid == 0x02 or (bid == 0x01 and code == 0x00))
+        local code = (ptype == NwAppPacketType.DataForward and bid == NwDataForwardBid.ToModule) and u8t(tvb, region_off + 13) or 0xFF
+        local forced = ptype == NwAppPacketType.DataForward and (bid == NwDataForwardBid.ToDevice or bid == NwDataForwardBid.ConcurrentMeterReading or (bid == NwDataForwardBid.ToModule and code == BizCode.Transparent645))
         local r = region_off
-        if ptype == 4 and bid == 0x00 then
+        if ptype == NwAppPacketType.ReaderFrame and bid == NwReaderFrameBid.CcoProtocol then
             -- SPLC 第5部分 表90 抄控器-CCO 协议: 协议类型+序号+报文长度
             du:add(f.app_reader_pt, tvb(r, 1), string.format("0x%02X", u8t(tvb, r)))
             du:add(f.app_reader_seq, tvb(r + 1, 1), string.format("%d", u8t(tvb, r + 1)))
-        elseif ptype == 4 and bid == 0x01 then
+        elseif ptype == NwAppPacketType.ReaderFrame and bid == NwReaderFrameBid.SerialForward then
             -- SPLC 第5部分 表91 数据透传串口转发: 协议类型+启动标志+波特率+序号+保留(3B)+报文长度
             local b1 = u8t(tvb, r + 1)
             du:add(f.app_reader_pt, tvb(r, 1), string.format("0x%02X", u8t(tvb, r)))
@@ -305,21 +330,21 @@ function M.new(ctx)
             -- 地址序:应用层源/目的地址(主节点、电表、站点间通信 STA)一律小端传输,反序显示
             du:add(f.app_fwd_src, tvb(r, 6), meter_addr_to_str(tvb, r))
             du:add(f.app_fwd_dst, tvb(r + 6, 6), meter_addr_to_str(tvb, r + 6))
-            if ptype == 1 and bid == 0x02 then
+            if ptype == NwAppPacketType.DataForward and bid == NwDataForwardBid.ConcurrentMeterReading then
                 -- 配置字(SPLC 第5部分 表22)/应答状态(SPLC 第5部分 表24):保留原始字节父节点,并将有定义字段与低 4 位保留位独立展开。
                 local b12 = u8t(tvb, r + 12)
-                if dir == 0 then
+                if dir == NwTransDirection.Downlink then
                     local cfg_item = du:add(f.app_cfg, tvb(r + 12, 1), string.format("0x%02X", b12))
                     local no_reply = math.floor(b12 / 0x10) % 2
                     local no_reply_item = cfg_item:add(f.app_cfg_unanswered, tvb(r + 12, 1))
                     no_reply_item:set_text(string.format("%s: %d - %s",
                         TA("未应答重试标志 [D4] [1b]", "No-Reply Retry Flag [D4] [1b]"), no_reply,
-                        no_reply == 0 and T("不重试", "No Retry") or T("重试", "Retry")))
+                        no_reply == RetryFlag.NoRetry and T("不重试", "No Retry") or T("重试", "Retry")))
                     local deny_retry = math.floor(b12 / 0x20) % 2
                     local deny_item = cfg_item:add(f.app_cfg_deny_retry, tvb(r + 12, 1))
                     deny_item:set_text(string.format("%s: %d - %s",
                         TA("否认重试标志 [D5] [1b]", "Denial Retry Flag [D5] [1b]"), deny_retry,
-                        deny_retry == 0 and T("不重试", "No Retry") or T("重试", "Retry")))
+                        deny_retry == RetryFlag.NoRetry and T("不重试", "No Retry") or T("重试", "Retry")))
                     local max_retry = math.floor(b12 / 0x40)
                     local max_item = cfg_item:add(f.app_cfg_max_retry, tvb(r + 12, 1))
                     max_item:set_text(string.format("%s: %d",
@@ -340,7 +365,7 @@ function M.new(ctx)
                     local state_item = response_item:add(f.app_resp_code, tvb(r + 12, 1))
                     state_item:set_text(string.format("%s: %d%s",
                         TA("应答状态码 [D7-D4] [4b]", "Response State Code [D7-D4] [4b]"), state,
-                        state == 0 and (" - " .. T("正常应答", "Normal Response")) or ""))
+                        state == ResponseStateCode.Normal and (" - " .. T("正常应答", "Normal Response")) or ""))
                     local reserved = band(b12, 0x0F)
                     local reserved_item = response_item:add(f.app_resp_rsv0, tvb(r + 12, 1))
                     reserved_item:set_text(string.format("%s: 0x%04X",
@@ -348,16 +373,16 @@ function M.new(ctx)
                     if reserved ~= 0 then
                         warn(reserved_item, "不符:保留位应为 0", "Mismatch: reserved bits should be 0")
                     end
-                    if state ~= 0 then
+                    if state ~= ResponseStateCode.Normal then
                         warn(state_item, "不符:应答状态码非 0；规约仅说明 0 为正常应答",
                              "Nonzero response status; the spec only identifies 0 as a normal response")
                     end
                     add_rsv(du, tvb, r + 13, 2, hex_txt(tvb, r + 13, 2), f.app_resp_rsv1, "RSV1")
                 end
-            elseif ptype == 1 and bid == 0x01 then
+            elseif ptype == NwAppPacketType.DataForward and bid == NwDataForwardBid.ToModule then
                 add_rsv(du, tvb, r + 12, 1, string.format("0x%02X", u8t(tvb, r + 12)))
                 du:add(f.app_biz_code, tvb(r + 13, 1), string.format("0x%02X - %s", code, biz_code_name(code)))
-            elseif dir == 0 then
+            elseif dir == NwTransDirection.Downlink then
                 du:add(f.app_fwd_timeout, tvb(r + 12, 1), string.format("%d", u8t(tvb, r + 12)))
                 add_rsv(du, tvb, r + 13, 1, string.format("0x%02X", u8t(tvb, r + 13)))
             else
@@ -368,7 +393,7 @@ function M.new(ctx)
         local declared = le16(tvb, r + hdr - 2)
         local c_off = r + hdr
         local c_avail = region_end - c_off
-        local len_field = (ptype == 4) and f.app_msg_len or ((ptype == 1 and bid == 0x02) and f.app_list_len or f.app_fwd_len)
+        local len_field = (ptype == NwAppPacketType.ReaderFrame) and f.app_msg_len or ((ptype == NwAppPacketType.DataForward and bid == NwDataForwardBid.ConcurrentMeterReading) and f.app_list_len or f.app_fwd_len)
         local len_item = du:add(len_field, tvb(r + hdr - 2, 2), string.format("%d", declared))
         if declared > c_avail then
             len_item:append_text(len_err_text(declared, c_avail))
@@ -386,7 +411,7 @@ function M.new(ctx)
                 add_bytes_sized(du, f.app_trailing, tvb, c_end, region_end - c_end, "多余字节", "Extra Bytes")
             end
         end
-        if ptype == 1 and bid == 0x02 then
+        if ptype == NwAppPacketType.DataForward and bid == NwDataForwardBid.ConcurrentMeterReading then
             -- 报文列表对象(SPLC 第5部分 表23): 报文条数 + n×[16b(低 12 位=报文长度)+报文内容]
             local obj
             if c_len > 0 then
@@ -455,10 +480,10 @@ function M.new(ctx)
         if tvb:len() < 12 then return end
         local port = u8t(tvb, 0)
         local ptype = u8t(tvb, 4) % 16
-        if port ~= 0x11 and port ~= 0x13 then
+        if port ~= NwAppPort.Business and port ~= NwAppPort.Mgmt then
             warn(it.port, "不符:报文端口号应为 0x11 或 0x13", "Mismatch: port number should be 0x11 or 0x13")
         end
-        if le16(tvb, 1) ~= 0x0101 then
+        if le16(tvb, 1) ~= NwAppPacketId.AppPacket then
             warn(it.pid, "不符:应用层报文标识符固定为 0x0101", "Mismatch: application packet ID is fixed at 0x0101")
         end
         if u8t(tvb, 3) ~= 0 then warn(it.rsv, "不符:保留位应为 0", "Mismatch: reserved bits should be 0") end
@@ -470,10 +495,10 @@ function M.new(ctx)
         if it.ctrl_rsv0 and math.floor(u8t(tvb, 4) / 16) ~= 0 then
             warn(it.ctrl_rsv0, "不符:保留位应为 0", "Mismatch: reserved bits should be 0")
         end
-        if u8t(tvb, 7) ~= 1 then
+        if u8t(tvb, 7) ~= AppVersion.Current then
             warn(it.ver, "不符:本版本应用版本号固定为 1", "Mismatch: application version is fixed at 1")
         end
-        if not bid_defined and ptype < 0xE then
+        if not bid_defined and ptype < NwAppPacketType.Test then
             warn(it.bid, "不符:SPLC 第5部分 表9 未定义此端口号、帧类型与业务标识组合",
                  "Mismatch: port / frame type / business ID combination not defined in SPLC Part 5 Table 9")
         end
@@ -566,7 +591,7 @@ function M.new(ctx)
             O.meter(tree, tvb, 12, region_end, problems, false)
         end
         -- 停上电事件上报(表9 主动上报:0x13 端口 + 帧类型 3 + BID 0x01):帧长非法/扩展域定位失败不解体
-        if region_ok and port == 0x13 and ptype == 3 and bid == 0x01 and f.app_pe then
+        if region_ok and port == NwAppPort.Mgmt and ptype == NwAppPacketType.EventReport and bid == NwEventReportBid.PowerOnOff and f.app_pe then
             O.power_event(tree, tvb, 12, region_end, problems)
         end
     end
@@ -578,10 +603,10 @@ function M.new(ctx)
         local blen = endp - off
         if blen < 3 then return end
         local ev = u8t(tvb, off)
-        if ev ~= 1 and ev ~= 3 and ev ~= 4 then return end
+        if ev ~= PowerEventType.BitmapPowerOff and ev ~= PowerEventType.AddressPowerOff and ev ~= PowerEventType.AddressPowerOn then return end
         local g = sized(add_val_span(tree, f.app_pe, tvb, off, blen, string.format("[%dB]", blen)), "停上电事件", "Power On/Off Event", blen)
         g:add(f.app_pe_type, tvb(off, 1), ev)
-        if ev == 1 then
+        if ev == PowerEventType.BitmapPowerOff then
             local start = le16(tvb, off + 1)
             g:add(f.app_pe_start, tvb(off + 1, 2), start)
             if start == 0 or start > 4095 then return end

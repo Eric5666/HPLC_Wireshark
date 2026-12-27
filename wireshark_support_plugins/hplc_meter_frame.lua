@@ -38,6 +38,64 @@ local function TA(zh, en) return en end
 
 M.NONE, M.DLT645, M.DLT698, M.MODBUS, M.DLMS, M.DLMS_WRAPPER = 0, 1, 2, 3, 4, 5
 
+-- 类型/状态/功能码具名常量表(与 C++ meter_frame.h 同名枚举同值同义;Lua 无枚举)
+-- DL/T 645—2007/DL/T 698.45—2017 帧定界字节(表号未核实,不引表号)
+local DltFrameMarker = { Preamble = 0xFE, Start = 0x68, End = 0x16 }
+local Dlt645Version = { Unknown = 0, V1997 = 1997, V2007 = 2007 }
+-- DL/T 645—2007 控制码 C 功能码 D4-D0(表号未核实,不引表号)
+local Dlt645FunctionCode2007 = {
+    SecurityAuthentication = 0x03, BroadcastTimeSync = 0x08, ReadData = 0x11,
+    ReadFollowingData = 0x12, ReadCommAddress = 0x13, WriteData = 0x14,
+    WriteCommAddress = 0x15, Freeze = 0x16, ChangeBaudRate = 0x17,
+    ChangePassword = 0x18, ClearMaxDemand = 0x19, ClearMeter = 0x1A,
+    ClearEvent = 0x1B, TripCloseAlarmPower = 0x1C, MultifunctionTerminal = 0x1D }
+-- DL/T 645—1997 控制码 C 功能码 D4-D0(表号未核实,不引表号)
+local Dlt645FunctionCode1997 = {
+    ReadData = 0x01, ReadFollowingData = 0x02, RereadData = 0x03, WriteData = 0x04,
+    BroadcastTimeSync = 0x08, WriteDeviceAddress = 0x0A, ChangeBaudRate = 0x0C,
+    ChangePassword = 0x0F, ClearMaxDemand = 0x10 }
+-- DL/T 698.45—2017 控制域功能码/地址类型(表号未核实,不引表号)
+local Dlt698FunctionCode = { LinkManagement = 1, UserData = 3 }
+local Dlt698AddressType = { Single = 0, Wildcard = 1, Group = 2, Broadcast = 3 }
+-- Modbus 公共功能码(V1.1b3 §5.1/§6)、异常码(§7)、MEI(§6.21)、诊断子功能(§6.8)
+local ModbusFunctionCode = {
+    ReadCoils = 0x01, ReadDiscreteInputs = 0x02, ReadHoldingRegisters = 0x03,
+    ReadInputRegisters = 0x04, WriteSingleCoil = 0x05, WriteSingleRegister = 0x06,
+    ReadExceptionStatus = 0x07, Diagnostics = 0x08, GetCommEventCounter = 0x0B,
+    GetCommEventLog = 0x0C, WriteMultipleCoils = 0x0F, WriteMultipleRegisters = 0x10,
+    ReportSlaveId = 0x11, ReadFileRecord = 0x14, WriteFileRecord = 0x15,
+    MaskWriteRegister = 0x16, ReadWriteMultipleRegisters = 0x17,
+    ReadFifoQueue = 0x18, EncapsulatedInterface = 0x2B }
+local ModbusExceptionCode = {
+    IllegalFunction = 0x01, IllegalDataAddress = 0x02, IllegalDataValue = 0x03,
+    SlaveDeviceFailure = 0x04, Acknowledge = 0x05, SlaveDeviceBusy = 0x06,
+    MemoryParityError = 0x08, GatewayPathUnavailable = 0x0A, GatewayTargetFailed = 0x0B }
+local ModbusMeiType = { ReadDeviceIdentification = 0x0E }
+local ModbusDiagnosticsSubfunction = { ReturnQueryData = 0x0000 }
+local ModbusSlaveAddress = { Broadcast = 0 }
+local ModbusCoilValue = { Off = 0x0000, On = 0xFF00 }
+-- DLMS HDLC(IEC 62056-46)/wrapper(IEC 62056-47)/APDU(IEC 62056-53);表号未核实,不引表号
+local HdlcFrameMarker = { Flag = 0x7E }
+local HdlcFrameFormatType = { Type3 = 0xA }
+local HdlcControlFrameKind = { InformationLowBit = 0, SupervisoryLowBits = 1 }
+local HdlcSupervisoryType = { ReceiveReady = 0x01, ReceiveNotReady = 0x05 }
+local HdlcUnnumberedType = { Ui = 0x03, Dm = 0x0F, Disc = 0x43, Ua = 0x63, Snrm = 0x83, Frmr = 0x87 }
+local LlcHeaderByte = { ControlUi = 0x00, Command = 0xE6, Response = 0xE7 }
+local DlmsWrapperVersion = { Version1 = 0x0001 }
+local DlmsApduTag = {
+    Aarq = 0x60, Aare = 0x61, Rlrq = 0x62, Rlre = 0x63,
+    GetRequest = 0xC0, SetRequest = 0xC1, EventNotificationRequest = 0xC2,
+    ActionRequest = 0xC3, GetResponse = 0xC4, SetResponse = 0xC5, ActionResponse = 0xC7,
+    GloFirst = 0xC8, GloGetRequest = 0xC8, GloSetRequest = 0xC9,
+    GloEventNotificationRequest = 0xCA, GloActionRequest = 0xCB,
+    GloGetResponse = 0xCC, GloSetResponse = 0xCD, GloActionResponse = 0xCF, GloLast = 0xCF,
+    DedFirst = 0xD0, DedGetRequest = 0xD0, DedSetRequest = 0xD1,
+    DedEventNotificationRequest = 0xD2, DedActionRequest = 0xD3,
+    DedGetResponse = 0xD4, DedSetResponse = 0xD5, DedActionResponse = 0xD7, DedLast = 0xD7,
+    ExceptionResponse = 0xD8, GeneralGloCiphering = 0xDB,
+    GeneralDedCiphering = 0xDC, GeneralCiphering = 0xDD }
+local DlmsApduType = { Normal = 1 }
+
 local function bxor(a, b)
     local r, p = 0, 1
     while a > 0 or b > 0 do
@@ -73,20 +131,20 @@ end
 
 function M.fe_count(u8, p, e)
     local k = 0
-    while p + k < e and u8(p + k) == 0xFE do k = k + 1 end
+    while p + k < e and u8(p + k) == DltFrameMarker.Preamble do k = k + 1 end
     return k
 end
 
 function M.is645(u8, p, e)
-    return p + 7 < e and u8(p) == 0x68 and u8(p + 7) == 0x68
+    return p + 7 < e and u8(p) == DltFrameMarker.Start and u8(p + 7) == DltFrameMarker.Start
 end
 
 function M.find698_last(u8, p, e, need_hcs)
-    if p + 3 > e or u8(p) ~= 0x68 then return -1 end
+    if p + 3 > e or u8(p) ~= DltFrameMarker.Start then return -1 end
     local lraw = u8(p + 1) + u8(p + 2) * 256
     local flen = (lraw % 16384) * ((math.floor(lraw / 16384) % 2 == 1) and 1024 or 1)
     local last = p + 1 + flen
-    if flen < 3 or last >= e or u8(last) ~= 0x16 then return -1 end
+    if flen < 3 or last >= e or u8(last) ~= DltFrameMarker.End then return -1 end
     if not need_hcs then return last end
     local alen = u8(p + 4) % 16 + 1
     local hcs = p + 6 + alen
@@ -98,7 +156,7 @@ end
 -- 698 帧头 HCS 校验(不看 L):0x68 + AF 地址长度下帧头完整且 HCS 正确 ⇒ HCS 偏移,否则 -1
 -- (声明 698 但 L 指向数据之外 / 所指字节不是 0x16 时,帧头可信 ⇒ 报 L 与实际不符,而非整帧无法识别)
 function M.hdr698_hcs(u8, p, e)
-    if p + 5 > e or u8(p) ~= 0x68 then return -1 end
+    if p + 5 > e or u8(p) ~= DltFrameMarker.Start then return -1 end
     local alen = u8(p + 4) % 16 + 1
     local hcs = p + 6 + alen
     if hcs + 2 > e then return -1 end
@@ -115,7 +173,7 @@ function M.valid645_end(u8, q, e)
     local L = u8(q + 9)
     local fe = q + 12 + L
     if fe > e then return -1 end
-    if M.cs645(u8, q, 10 + L) ~= u8(q + 10 + L) or u8(q + 11 + L) ~= 0x16 then return -1 end
+    if M.cs645(u8, q, 10 + L) ~= u8(q + 10 + L) or u8(q + 11 + L) ~= DltFrameMarker.End then return -1 end
     return fe
 end
 -- 698 完整校验(结构 + HCS + FCS):返回结束符位置或 -1
@@ -137,15 +195,15 @@ function M.crc16_modbus(u8, off, len)
     end
     return crc
 end
-local MODBUS_FC = { [0x01] = true, [0x02] = true, [0x03] = true, [0x04] = true, [0x05] = true, [0x06] = true,
-                    [0x0F] = true, [0x10] = true, [0x17] = true }
+local MODBUS_FC = { [ModbusFunctionCode.ReadCoils] = true, [ModbusFunctionCode.ReadDiscreteInputs] = true, [ModbusFunctionCode.ReadHoldingRegisters] = true, [ModbusFunctionCode.ReadInputRegisters] = true, [ModbusFunctionCode.WriteSingleCoil] = true, [ModbusFunctionCode.WriteSingleRegister] = true,
+                    [ModbusFunctionCode.WriteMultipleCoils] = true, [ModbusFunctionCode.WriteMultipleRegisters] = true, [ModbusFunctionCode.ReadWriteMultipleRegisters] = true }
 -- 字段树逐字段拆解的功能码(其余公共功能码只出名称 + 数据 hex;C++ modbus_fc_known 同)
 function M.modbus_fc_known(fc) return MODBUS_FC[fc] == true end
 -- 公共功能码白名单(V1.1b3 §5.1;用户 2026-12-14 裁定,C++ modbus_fc_public 同)
-local MODBUS_FC_PUBLIC = { [0x01] = true, [0x02] = true, [0x03] = true, [0x04] = true, [0x05] = true, [0x06] = true,
-                           [0x07] = true, [0x08] = true, [0x0B] = true, [0x0C] = true, [0x0F] = true, [0x10] = true,
-                           [0x11] = true, [0x14] = true, [0x15] = true, [0x16] = true, [0x17] = true, [0x18] = true,
-                           [0x2B] = true }
+local MODBUS_FC_PUBLIC = { [ModbusFunctionCode.ReadCoils] = true, [ModbusFunctionCode.ReadDiscreteInputs] = true, [ModbusFunctionCode.ReadHoldingRegisters] = true, [ModbusFunctionCode.ReadInputRegisters] = true, [ModbusFunctionCode.WriteSingleCoil] = true, [ModbusFunctionCode.WriteSingleRegister] = true,
+                           [ModbusFunctionCode.ReadExceptionStatus] = true, [ModbusFunctionCode.Diagnostics] = true, [ModbusFunctionCode.GetCommEventCounter] = true, [ModbusFunctionCode.GetCommEventLog] = true, [ModbusFunctionCode.WriteMultipleCoils] = true, [ModbusFunctionCode.WriteMultipleRegisters] = true,
+                           [ModbusFunctionCode.ReportSlaveId] = true, [ModbusFunctionCode.ReadFileRecord] = true, [ModbusFunctionCode.WriteFileRecord] = true, [ModbusFunctionCode.MaskWriteRegister] = true, [ModbusFunctionCode.ReadWriteMultipleRegisters] = true, [ModbusFunctionCode.ReadFifoQueue] = true,
+                           [ModbusFunctionCode.EncapsulatedInterface] = true }
 function M.modbus_fc_public(fc) return MODBUS_FC_PUBLIC[fc] == true end
 -- 0x2B / MEI 0x0E 响应帧长(对象列表逐项累加);越界 -1(C++ modbus_mei0e_rsp_len 同)
 local function modbus_mei0e_rsp_len(u8, q, e)
@@ -168,21 +226,21 @@ function M.modbus_len(u8, q, e)
     if fc >= 0x80 then
         if not M.modbus_fc_public(fc - 0x80) then return -1 end
         c(5)
-    elseif fc >= 0x01 and fc <= 0x04 then c(8); c(5 + u8(q + 2))
-    elseif fc == 0x05 or fc == 0x06 then c(8)
-    elseif fc == 0x07 then c(4); c(5)
-    elseif fc == 0x08 then
+    elseif fc >= ModbusFunctionCode.ReadCoils and fc <= ModbusFunctionCode.ReadInputRegisters then c(8); c(5 + u8(q + 2))
+    elseif fc == ModbusFunctionCode.WriteSingleCoil or fc == ModbusFunctionCode.WriteSingleRegister then c(8)
+    elseif fc == ModbusFunctionCode.ReadExceptionStatus then c(4); c(5)
+    elseif fc == ModbusFunctionCode.Diagnostics then
         c(8)
-        if be16(u8, q + 2) == 0 and e - q >= 6 then c(e - q) end
-    elseif fc == 0x0B then c(4); c(8)
-    elseif fc == 0x0C or fc == 0x11 then c(4); c(5 + u8(q + 2))
-    elseif fc == 0x0F or fc == 0x10 then c(9 + u8(q + 6)); c(8)
-    elseif fc == 0x14 or fc == 0x15 then c(5 + u8(q + 2))
-    elseif fc == 0x16 then c(10)
-    elseif fc == 0x17 then c(13 + u8(q + 10)); c(5 + u8(q + 2))   -- 请求 13+写字节数(C++ 同)
-    elseif fc == 0x18 then c(6); c(6 + be16(u8, q + 2))
-    elseif fc == 0x2B then
-        if u8(q + 2) ~= 0x0E then return -1 end
+        if be16(u8, q + 2) == ModbusDiagnosticsSubfunction.ReturnQueryData and e - q >= 6 then c(e - q) end
+    elseif fc == ModbusFunctionCode.GetCommEventCounter then c(4); c(8)
+    elseif fc == ModbusFunctionCode.GetCommEventLog or fc == ModbusFunctionCode.ReportSlaveId then c(4); c(5 + u8(q + 2))
+    elseif fc == ModbusFunctionCode.WriteMultipleCoils or fc == ModbusFunctionCode.WriteMultipleRegisters then c(9 + u8(q + 6)); c(8)
+    elseif fc == ModbusFunctionCode.ReadFileRecord or fc == ModbusFunctionCode.WriteFileRecord then c(5 + u8(q + 2))
+    elseif fc == ModbusFunctionCode.MaskWriteRegister then c(10)
+    elseif fc == ModbusFunctionCode.ReadWriteMultipleRegisters then c(13 + u8(q + 10)); c(5 + u8(q + 2))   -- 请求 13+写字节数(C++ 同)
+    elseif fc == ModbusFunctionCode.ReadFifoQueue then c(6); c(6 + be16(u8, q + 2))
+    elseif fc == ModbusFunctionCode.EncapsulatedInterface then
+        if u8(q + 2) ~= ModbusMeiType.ReadDeviceIdentification then return -1 end
         c(7)
         local r = modbus_mei0e_rsp_len(u8, q, e)
         if r > 0 then c(r) end
@@ -224,16 +282,16 @@ function M.hdlc_layout(u8, q, close)
 end
 -- DLMS HDLC:起止 0x7E + 帧格式类型 0xA + 地址域合法 + HCS/FCS 至少一个正确;返回结束标志位置或 -1
 function M.hdlc_close(u8, q, e)
-    if q + 9 > e or u8(q) ~= 0x7E then return -1 end
+    if q + 9 > e or u8(q) ~= HdlcFrameMarker.Flag then return -1 end
     -- 帧格式类型须为 0xA(帧格式域高 4 位;用户 2026-12-14 裁定,C++ 同)
-    if math.floor(u8(q + 1) / 16) ~= 0xA then return -1 end
+    if math.floor(u8(q + 1) / 16) ~= HdlcFrameFormatType.Type3 then return -1 end
     local L = be16(u8, q + 1) % 2048
     local c1 = q + 1 + L
     local cands = { c1, e - 1 }
     for i = 1, 2 do
         local close = cands[i]
         if i == 2 and close == c1 then break end
-        if close >= q + 8 and close < e and u8(close) == 0x7E then
+        if close >= q + 8 and close < e and u8(close) == HdlcFrameMarker.Flag then
             local h = M.hdlc_layout(u8, q, close)
             if h and (h.fcs_ok or (h.has_hcs and h.hcs_ok)) then return close end
         end
@@ -243,7 +301,7 @@ end
 -- DLMS wrapper:版本 0x0001 + 长度恰为剩余;返回帧末或 -1
 function M.wrapper_end(u8, q, e)
     -- 头 8B 即可:数据长度为 0 的 wrapper 合法(C++ 同)
-    if q + 8 > e or be16(u8, q) ~= 0x0001 then return -1 end
+    if q + 8 > e or be16(u8, q) ~= DlmsWrapperVersion.Version1 then return -1 end
     if q + 8 + be16(u8, q + 6) == e then return e end
     return -1
 end
@@ -331,29 +389,29 @@ end
 --   1997:DL/T 645—1997《多功能电能表通信规约》「帧格式」控制码 C 的功能码 D4-D0;0 = 版本未知,按 2007,
 --   2007 未定义而 1997 定义的取值注明 1997 含义
 local FC645_07 = {
-    [0x03] = { "安全认证", "Security Authentication" }, [0x08] = { "广播校时", "Broadcast Time Sync" },
-    [0x11] = { "读数据", "Read Data" }, [0x12] = { "读后续数据", "Read Follow-Up Data" },
-    [0x13] = { "读通信地址", "Read Communication Address" }, [0x14] = { "写数据", "Write Data" },
-    [0x15] = { "写通信地址", "Write Communication Address" }, [0x16] = { "冻结命令", "Freeze Command" },
-    [0x17] = { "更改通信速率", "Change Baud Rate" }, [0x18] = { "修改密码", "Change Password" },
-    [0x19] = { "最大需量清零", "Clear Maximum Demand" }, [0x1A] = { "电表清零", "Clear Meter" },
-    [0x1B] = { "事件清零", "Clear Events" }, [0x1C] = { "跳合闸、报警、保电", "Trip/Close, Alarm, Power Hold" },
-    [0x1D] = { "多功能端子输出控制", "Multi-Function Terminal Output Control" },
+    [Dlt645FunctionCode2007.SecurityAuthentication] = { "安全认证", "Security Authentication" }, [Dlt645FunctionCode2007.BroadcastTimeSync] = { "广播校时", "Broadcast Time Sync" },
+    [Dlt645FunctionCode2007.ReadData] = { "读数据", "Read Data" }, [Dlt645FunctionCode2007.ReadFollowingData] = { "读后续数据", "Read Follow-Up Data" },
+    [Dlt645FunctionCode2007.ReadCommAddress] = { "读通信地址", "Read Communication Address" }, [Dlt645FunctionCode2007.WriteData] = { "写数据", "Write Data" },
+    [Dlt645FunctionCode2007.WriteCommAddress] = { "写通信地址", "Write Communication Address" }, [Dlt645FunctionCode2007.Freeze] = { "冻结命令", "Freeze Command" },
+    [Dlt645FunctionCode2007.ChangeBaudRate] = { "更改通信速率", "Change Baud Rate" }, [Dlt645FunctionCode2007.ChangePassword] = { "修改密码", "Change Password" },
+    [Dlt645FunctionCode2007.ClearMaxDemand] = { "最大需量清零", "Clear Maximum Demand" }, [Dlt645FunctionCode2007.ClearMeter] = { "电表清零", "Clear Meter" },
+    [Dlt645FunctionCode2007.ClearEvent] = { "事件清零", "Clear Events" }, [Dlt645FunctionCode2007.TripCloseAlarmPower] = { "跳合闸、报警、保电", "Trip/Close, Alarm, Power Hold" },
+    [Dlt645FunctionCode2007.MultifunctionTerminal] = { "多功能端子输出控制", "Multi-Function Terminal Output Control" },
 }
 local FC645_97 = {
-    [0x01] = { "读数据", "Read Data" }, [0x02] = { "读后续数据", "Read Follow-Up Data" },
-    [0x03] = { "重读数据", "Re-Read Data" }, [0x04] = { "写数据", "Write Data" },
-    [0x08] = { "广播校时", "Broadcast Time Sync" }, [0x0A] = { "写设备地址", "Write Device Address" },
-    [0x0C] = { "更改通信速率", "Change Baud Rate" }, [0x0F] = { "修改密码", "Change Password" },
-    [0x10] = { "最大需量清零", "Clear Maximum Demand" },
+    [Dlt645FunctionCode1997.ReadData] = { "读数据", "Read Data" }, [Dlt645FunctionCode1997.ReadFollowingData] = { "读后续数据", "Read Follow-Up Data" },
+    [Dlt645FunctionCode1997.RereadData] = { "重读数据", "Re-Read Data" }, [Dlt645FunctionCode1997.WriteData] = { "写数据", "Write Data" },
+    [Dlt645FunctionCode1997.BroadcastTimeSync] = { "广播校时", "Broadcast Time Sync" }, [Dlt645FunctionCode1997.WriteDeviceAddress] = { "写设备地址", "Write Device Address" },
+    [Dlt645FunctionCode1997.ChangeBaudRate] = { "更改通信速率", "Change Baud Rate" }, [Dlt645FunctionCode1997.ChangePassword] = { "修改密码", "Change Password" },
+    [Dlt645FunctionCode1997.ClearMaxDemand] = { "最大需量清零", "Clear Maximum Demand" },
 }
 local function vm(v, m) return v .. " - " .. m end
 function M.fc645_name(A, T, fc, ver)
     local t   -- 不用 a and b or c:1997 表无此码(nil)时不得落到 2007 表
-    if ver == 1997 then t = FC645_97[fc] else t = FC645_07[fc] end
+    if ver == Dlt645Version.V1997 then t = FC645_97[fc] else t = FC645_07[fc] end
     local m
     if t then m = T(t[1], t[2])
-    elseif ver == 0 and FC645_97[fc] then
+    elseif ver == Dlt645Version.Unknown and FC645_97[fc] then
         m = string.format(T("保留(DL/T 645—1997：%s)", "Reserved (DL/T 645-1997: %s)"), T(FC645_97[fc][1], FC645_97[fc][2]))
     else m = T("保留", "Reserved") end
     return vm(A.hexb(fc), m)
@@ -373,12 +431,12 @@ local function f645_ctrl(A, T, u8, fr, ic, c, off, e, ver)
 end
 
 local function f645(A, T, u8, fr, c, p, e, ver)
-    A.add(fr, c, TA("起始符", "Start Byte"), A.hexb(0x68), p, 1, e)
+    A.add(fr, c, TA("起始符", "Start Byte"), A.hexb(DltFrameMarker.Start), p, 1, e)
     A.add(fr, c, TA("地址域 A0-A5", "Address A0-A5"), A.rhex(c, p + 1, 6), p + 1, 6, e)
-    A.add(fr, c, TA("起始符", "Start Byte"), A.hexb(0x68), p + 7, 1, e)
+    A.add(fr, c, TA("起始符", "Start Byte"), A.hexb(DltFrameMarker.Start), p + 7, 1, e)
     if p + 10 > e then trunc(A, T, fr, c, p + 8, e, 12, e - p); return e end
     local icc = A.add(fr, c, TA("控制码 C", "Control Code C"), A.hexb(u8(p + 8)), p + 8, 1, e)
-    f645_ctrl(A, T, u8, fr, icc, c, p + 8, e, ver or 0)
+    f645_ctrl(A, T, u8, fr, icc, c, p + 8, e, ver or Dlt645Version.Unknown)
     local L = u8(p + 9)
     local il = A.add(fr, c, TA("数据长度 L", "Data Length L"), A.num(L), p + 9, 1, e)
     local rem = e - (p + 10)
@@ -398,7 +456,7 @@ local function f645(A, T, u8, fr, c, p, e, ver)
     end
     local en = u8(p + 11 + L)
     local ie = A.add(fr, c, TA("结束符", "End Byte"), A.hexb(en), p + 11 + L, 1, e)
-    if en ~= 0x16 then A.err(fr, ie, A.req("0x16")); ok = false end
+    if en ~= DltFrameMarker.End then A.err(fr, ie, A.req("0x16")); ok = false end
     if ok then M.addv(A, fr, c, TA("校验结果", "Check Result"), T("校验正确", "Check Passed"), p, 12 + L, e) end
     return p + 12 + L
 end
@@ -408,7 +466,7 @@ end
 -- last = 0x16 所在字节(L 不符的帧头-only 路径传 -1)。返回 il(L 节点), hcs(帧头不完整为 nil), ok
 local function f698_head(A, T, u8, fr, c, p, e, last)
     local ok = true
-    A.add(fr, c, TA("起始符", "Start Byte"), A.hexb(0x68), p, 1, e)
+    A.add(fr, c, TA("起始符", "Start Byte"), A.hexb(DltFrameMarker.Start), p, 1, e)
     local lraw = u8(p + 1) + u8(p + 2) * 256
     local lv
     if bit(lraw, 14) == 1 then lv = string.format("%d KB", lraw % 16384)
@@ -442,8 +500,8 @@ local function f698_head(A, T, u8, fr, c, p, e, last)
             and T("扰码", "Scrambled") or T("不扰码", "Not Scrambled")), o, 1, e)
         local fn = cv % 8
         local fm
-        if fn == 1 then fm = T("链路管理", "Link Management")
-        elseif fn == 3 then fm = T("用户数据", "User Data")
+        if fn == Dlt698FunctionCode.LinkManagement then fm = T("链路管理", "Link Management")
+        elseif fn == Dlt698FunctionCode.UserData then fm = T("用户数据", "User Data")
         else fm = T("保留", "Reserved") end
         A.add(k, c, TA("功能码 [3b]", "Function Code [3b]"), vm(A.num(fn), fm), o, 1, e)
         fr[ic].kids = k
@@ -460,8 +518,10 @@ local function f698_head(A, T, u8, fr, c, p, e, last)
         local iext = A.add(k, c, TA("扩展逻辑地址标志 [1b]", "Extended Logical Address Flag [1b]"), vm(A.num(bit(af, 5)), ext
             and T("有扩展逻辑地址", "Extended Logical Address Present") or T("无扩展逻辑地址", "No Extended Logical Address")), o, 1, e)
         local at = math.floor(af / 64) % 4
-        local an = ({ [0] = T("单地址", "Single Address"), T("通配地址", "Wildcard Address"),
-                      T("组地址", "Group Address"), T("广播地址", "Broadcast Address") })[at]
+        local an = ({ [Dlt698AddressType.Single] = T("单地址", "Single Address"),
+                      [Dlt698AddressType.Wildcard] = T("通配地址", "Wildcard Address"),
+                      [Dlt698AddressType.Group] = T("组地址", "Group Address"),
+                      [Dlt698AddressType.Broadcast] = T("广播地址", "Broadcast Address") })[at]
         A.add(k, c, TA("地址类型 [2b]", "Address Type [2b]"), vm(A.num(at), an), o, 1, e)
         if ext and alen < 2 then
             A.err(k, iext, string.format(T("地址长度 %d 字节，容不下扩展逻辑地址与服务器地址",
@@ -507,7 +567,7 @@ local function f698(A, T, u8, fr, c, p, last)
         A.err(fr, iF, string.format(T("FCS 计算值 %s，帧中 %s", "FCS Calculated %s, Frame Has %s"), A.hexnum(fcalc, 4), A.hexnum(frx, 4)))
         ok = false
     end
-    A.add(fr, c, TA("结束符", "End Byte"), A.hexb(0x16), last, 1, e)
+    A.add(fr, c, TA("结束符", "End Byte"), A.hexb(DltFrameMarker.End), last, 1, e)
     if ok then M.addv(A, fr, c, TA("校验结果", "Check Result"), T("校验正确", "Check Passed"), p, e - p, e) end
     return e
 end
@@ -532,37 +592,37 @@ end
 -- 见 Modbus over Serial Line Specification and Implementation Guide V1.02 §2.2「MODBUS Addressing rules」、
 -- §2.5.1「RTU Transmission Mode」及附录 B「LRC/CRC Generation」
 local function modbus_fc_name(T, fc)
-    if fc == 0x01 then return T("读线圈", "Read Coils") end
-    if fc == 0x02 then return T("读离散输入", "Read Discrete Inputs") end
-    if fc == 0x03 then return T("读保持寄存器", "Read Holding Registers") end
-    if fc == 0x04 then return T("读输入寄存器", "Read Input Registers") end
-    if fc == 0x05 then return T("写单个线圈", "Write Single Coil") end
-    if fc == 0x06 then return T("写单个寄存器", "Write Single Register") end
-    if fc == 0x0F then return T("写多个线圈", "Write Multiple Coils") end
-    if fc == 0x10 then return T("写多个寄存器", "Write Multiple Registers") end
-    if fc == 0x17 then return T("读写多个寄存器", "Read/Write Multiple Registers") end
-    if fc == 0x07 then return T("读异常状态", "Read Exception Status") end
-    if fc == 0x08 then return T("诊断", "Diagnostics") end
-    if fc == 0x0B then return T("读通信事件计数", "Get Comm Event Counter") end
-    if fc == 0x0C then return T("读通信事件记录", "Get Comm Event Log") end
-    if fc == 0x11 then return T("报告从站标识", "Report Server ID") end
-    if fc == 0x14 then return T("读文件记录", "Read File Record") end
-    if fc == 0x15 then return T("写文件记录", "Write File Record") end
-    if fc == 0x16 then return T("屏蔽写寄存器", "Mask Write Register") end
-    if fc == 0x18 then return T("读 FIFO 队列", "Read FIFO Queue") end
-    if fc == 0x2B then return T("封装接口传输", "Encapsulated Interface Transport") end
+    if fc == ModbusFunctionCode.ReadCoils then return T("读线圈", "Read Coils") end
+    if fc == ModbusFunctionCode.ReadDiscreteInputs then return T("读离散输入", "Read Discrete Inputs") end
+    if fc == ModbusFunctionCode.ReadHoldingRegisters then return T("读保持寄存器", "Read Holding Registers") end
+    if fc == ModbusFunctionCode.ReadInputRegisters then return T("读输入寄存器", "Read Input Registers") end
+    if fc == ModbusFunctionCode.WriteSingleCoil then return T("写单个线圈", "Write Single Coil") end
+    if fc == ModbusFunctionCode.WriteSingleRegister then return T("写单个寄存器", "Write Single Register") end
+    if fc == ModbusFunctionCode.WriteMultipleCoils then return T("写多个线圈", "Write Multiple Coils") end
+    if fc == ModbusFunctionCode.WriteMultipleRegisters then return T("写多个寄存器", "Write Multiple Registers") end
+    if fc == ModbusFunctionCode.ReadWriteMultipleRegisters then return T("读写多个寄存器", "Read/Write Multiple Registers") end
+    if fc == ModbusFunctionCode.ReadExceptionStatus then return T("读异常状态", "Read Exception Status") end
+    if fc == ModbusFunctionCode.Diagnostics then return T("诊断", "Diagnostics") end
+    if fc == ModbusFunctionCode.GetCommEventCounter then return T("读通信事件计数", "Get Comm Event Counter") end
+    if fc == ModbusFunctionCode.GetCommEventLog then return T("读通信事件记录", "Get Comm Event Log") end
+    if fc == ModbusFunctionCode.ReportSlaveId then return T("报告从站标识", "Report Server ID") end
+    if fc == ModbusFunctionCode.ReadFileRecord then return T("读文件记录", "Read File Record") end
+    if fc == ModbusFunctionCode.WriteFileRecord then return T("写文件记录", "Write File Record") end
+    if fc == ModbusFunctionCode.MaskWriteRegister then return T("屏蔽写寄存器", "Mask Write Register") end
+    if fc == ModbusFunctionCode.ReadFifoQueue then return T("读 FIFO 队列", "Read FIFO Queue") end
+    if fc == ModbusFunctionCode.EncapsulatedInterface then return T("封装接口传输", "Encapsulated Interface Transport") end
     return T("未知功能码", "Unknown Function Code")
 end
 local function modbus_ex_name(T, ec)
-    if ec == 0x01 then return T("非法功能", "Illegal Function") end
-    if ec == 0x02 then return T("非法数据地址", "Illegal Data Address") end
-    if ec == 0x03 then return T("非法数据值", "Illegal Data Value") end
-    if ec == 0x04 then return T("从站设备故障", "Slave Device Failure") end
-    if ec == 0x05 then return T("确认(已受理)", "Acknowledge") end
-    if ec == 0x06 then return T("从站设备忙", "Slave Device Busy") end
-    if ec == 0x08 then return T("存储奇偶差错", "Memory Parity Error") end
-    if ec == 0x0A then return T("网关路径不可用", "Gateway Path Unavailable") end
-    if ec == 0x0B then return T("网关目标设备响应失败", "Gateway Target Device Failed to Respond") end
+    if ec == ModbusExceptionCode.IllegalFunction then return T("非法功能", "Illegal Function") end
+    if ec == ModbusExceptionCode.IllegalDataAddress then return T("非法数据地址", "Illegal Data Address") end
+    if ec == ModbusExceptionCode.IllegalDataValue then return T("非法数据值", "Illegal Data Value") end
+    if ec == ModbusExceptionCode.SlaveDeviceFailure then return T("从站设备故障", "Slave Device Failure") end
+    if ec == ModbusExceptionCode.Acknowledge then return T("确认(已受理)", "Acknowledge") end
+    if ec == ModbusExceptionCode.SlaveDeviceBusy then return T("从站设备忙", "Slave Device Busy") end
+    if ec == ModbusExceptionCode.MemoryParityError then return T("存储奇偶差错", "Memory Parity Error") end
+    if ec == ModbusExceptionCode.GatewayPathUnavailable then return T("网关路径不可用", "Gateway Path Unavailable") end
+    if ec == ModbusExceptionCode.GatewayTargetFailed then return T("网关目标设备响应失败", "Gateway Target Device Failed to Respond") end
     return T("未知异常码", "Unknown Exception Code")
 end
 local function modbus_regs(A, T, u8, fr, c, zh, en, off, len, e)
@@ -578,7 +638,7 @@ local function fmodbus(A, T, u8, fr, c, q, flen)
     local ok = true
     local function bad(i, why) A.err(fr, i, why); ok = false end
     local addr = u8(q)
-    local ia = A.add(fr, c, TA("从站地址", "Slave Address"), (addr == 0) and vm("0", T("广播", "Broadcast")) or A.num(addr), q, 1, e)
+    local ia = A.add(fr, c, TA("从站地址", "Slave Address"), (addr == ModbusSlaveAddress.Broadcast) and vm("0", T("广播", "Broadcast")) or A.num(addr), q, 1, e)
     if addr > 247 then bad(ia, A.req("0-247")) end
     local fc = u8(q + 1)
     local exc = fc >= 0x80
@@ -609,8 +669,8 @@ local function fmodbus(A, T, u8, fr, c, q, flen)
         end
     elseif not M.modbus_fc_known(fc) then
         if dlen > 0 then M.addv(A, fr, c, TA("数据", "Data"), A.hex(c, b, dlen), b, dlen, e) end
-    elseif fc <= 0x04 then
-        local reg = fc >= 0x03
+    elseif fc <= ModbusFunctionCode.ReadInputRegisters then
+        local reg = fc >= ModbusFunctionCode.ReadHoldingRegisters
         -- 短于结构最小长(响应 5B)走 lenbad,避免字节数节点压在 CRC 上(C++ 同)
         if flen < 5 then lenbad(5)
         elseif flen == 8 then
@@ -622,23 +682,23 @@ local function fmodbus(A, T, u8, fr, c, q, flen)
             if reg then modbus_regs(A, T, u8, fr, c, "寄存器值 %d", "Register Value %d", b + 1, flen - 5, e)
             elseif flen > 5 then M.addv(A, fr, c, TA("数据", "Data"), A.hex(c, b + 1, flen - 5), b + 1, flen - 5, e) end
         end
-    elseif fc == 0x05 or fc == 0x06 then
+    elseif fc == ModbusFunctionCode.WriteSingleCoil or fc == ModbusFunctionCode.WriteSingleRegister then
         if flen ~= 8 then lenbad(8)
-        elseif fc == 0x05 then
+        elseif fc == ModbusFunctionCode.WriteSingleCoil then
             A.add(fr, c, TA("输出地址", "Output Address"), A.hexnum(be16(u8, b), 4), b, 2, e)
             local v = be16(u8, b + 2)
             local vs
-            if v == 0xFF00 then vs = vm(A.hexnum(v, 4), "ON") elseif v == 0 then vs = vm(A.hexnum(v, 4), "OFF") else vs = A.hexnum(v, 4) end
+            if v == ModbusCoilValue.On then vs = vm(A.hexnum(v, 4), "ON") elseif v == ModbusCoilValue.Off then vs = vm(A.hexnum(v, 4), "OFF") else vs = A.hexnum(v, 4) end
             local iv = A.add(fr, c, TA("输出值", "Output Value"), vs, b + 2, 2, e)
-            if v ~= 0xFF00 and v ~= 0 then bad(iv, A.req("0xFF00/0x0000")) end
+            if v ~= ModbusCoilValue.On and v ~= ModbusCoilValue.Off then bad(iv, A.req("0xFF00/0x0000")) end
         else
             A.add(fr, c, TA("寄存器地址", "Register Address"), A.hexnum(be16(u8, b), 4), b, 2, e)
             A.add(fr, c, TA("寄存器值", "Register Value"), A.hexnum(be16(u8, b + 2), 4), b + 2, 2, e)
         end
-    elseif (fc == 0x0F or fc == 0x10) and flen < 8 then
+    elseif (fc == ModbusFunctionCode.WriteMultipleCoils or fc == ModbusFunctionCode.WriteMultipleRegisters) and flen < 8 then
         -- 短于结构最小长(响应 8B)走 lenbad,避免起始地址/数量节点压 CRC、越过帧末(C++ 同)
         lenbad(8)
-    elseif fc == 0x0F or fc == 0x10 then
+    elseif fc == ModbusFunctionCode.WriteMultipleCoils or fc == ModbusFunctionCode.WriteMultipleRegisters then
         A.add(fr, c, TA("起始地址", "Starting Address"), A.hexnum(be16(u8, b), 4), b, 2, e)
         local qty = be16(u8, b + 2)
         A.add(fr, c, TA("数量", "Quantity"), A.num(qty), b + 2, 2, e)
@@ -646,11 +706,11 @@ local function fmodbus(A, T, u8, fr, c, q, flen)
             local actual = flen - 9
             local ib = bytecount(b + 4, actual)
             local need
-            if fc == 0x10 then need = qty * 2 else need = math.floor((qty + 7) / 8) end
+            if fc == ModbusFunctionCode.WriteMultipleRegisters then need = qty * 2 else need = math.floor((qty + 7) / 8) end
             if u8(b + 4) ~= need then
                 bad(ib, A.fmt("数量 %d 需 %d 字节，字节数为 %d", "Quantity %d Needs %d Bytes, Byte Count Is %d", qty, need, u8(b + 4)))
             end
-            if fc == 0x10 then modbus_regs(A, T, u8, fr, c, "寄存器值 %d", "Register Value %d", b + 5, actual, e)
+            if fc == ModbusFunctionCode.WriteMultipleRegisters then modbus_regs(A, T, u8, fr, c, "寄存器值 %d", "Register Value %d", b + 5, actual, e)
             elseif actual > 0 then M.addv(A, fr, c, TA("数据", "Data"), A.hex(c, b + 5, actual), b + 5, actual, e) end
         end
     else
@@ -682,25 +742,25 @@ end
 -- ---------------- DLMS/COSEM APDU ----------------
 -- IEC 62056-53 COSEM 应用层:xDLMS APDU 标签(GET/SET/ACTION/EVENT-NOTIFICATION 请求/响应、
 -- glo-/ded-/general- 加密 APDU、Exception-Response);AARQ/AARE/RLRQ/RLRE 为 ACSE APDU
-local DLMS_TAG = { [0x60] = "AARQ", [0x61] = "AARE", [0x62] = "RLRQ", [0x63] = "RLRE",
-    [0xC0] = "Get-Request", [0xC1] = "Set-Request", [0xC2] = "Event-Notification-Request", [0xC3] = "Action-Request",
-    [0xC4] = "Get-Response", [0xC5] = "Set-Response", [0xC7] = "Action-Response", [0xD8] = "Exception-Response" }
+local DLMS_TAG = { [DlmsApduTag.Aarq] = "AARQ", [DlmsApduTag.Aare] = "AARE", [DlmsApduTag.Rlrq] = "RLRQ", [DlmsApduTag.Rlre] = "RLRE",
+    [DlmsApduTag.GetRequest] = "Get-Request", [DlmsApduTag.SetRequest] = "Set-Request", [DlmsApduTag.EventNotificationRequest] = "Event-Notification-Request", [DlmsApduTag.ActionRequest] = "Action-Request",
+    [DlmsApduTag.GetResponse] = "Get-Response", [DlmsApduTag.SetResponse] = "Set-Response", [DlmsApduTag.ActionResponse] = "Action-Response", [DlmsApduTag.ExceptionResponse] = "Exception-Response" }
 local DLMS_CIPHER = {
-    [0xC8] = "glo-get-request", [0xC9] = "glo-set-request", [0xCA] = "glo-event-notification-request",
-    [0xCB] = "glo-action-request", [0xCC] = "glo-get-response", [0xCD] = "glo-set-response", [0xCF] = "glo-action-response",
-    [0xD0] = "ded-get-request", [0xD1] = "ded-set-request", [0xD2] = "ded-event-notification-request",
-    [0xD3] = "ded-action-request", [0xD4] = "ded-get-response", [0xD5] = "ded-set-response", [0xD7] = "ded-action-response",
-    [0xDB] = "general-glo-ciphering", [0xDC] = "general-ded-ciphering", [0xDD] = "general-ciphering" }
+    [DlmsApduTag.GloGetRequest] = "glo-get-request", [DlmsApduTag.GloSetRequest] = "glo-set-request", [DlmsApduTag.GloEventNotificationRequest] = "glo-event-notification-request",
+    [DlmsApduTag.GloActionRequest] = "glo-action-request", [DlmsApduTag.GloGetResponse] = "glo-get-response", [DlmsApduTag.GloSetResponse] = "glo-set-response", [DlmsApduTag.GloActionResponse] = "glo-action-response",
+    [DlmsApduTag.DedGetRequest] = "ded-get-request", [DlmsApduTag.DedSetRequest] = "ded-set-request", [DlmsApduTag.DedEventNotificationRequest] = "ded-event-notification-request",
+    [DlmsApduTag.DedActionRequest] = "ded-action-request", [DlmsApduTag.DedGetResponse] = "ded-get-response", [DlmsApduTag.DedSetResponse] = "ded-set-response", [DlmsApduTag.DedActionResponse] = "ded-action-response",
+    [DlmsApduTag.GeneralGloCiphering] = "general-glo-ciphering", [DlmsApduTag.GeneralDedCiphering] = "general-ded-ciphering", [DlmsApduTag.GeneralCiphering] = "general-ciphering" }
 local DLMS_TYPE = {
-    [0xC0] = { "Normal", "Next", "With-List" },
-    [0xC1] = { "Normal", "With-First-Datablock", "With-Datablock", "With-List", "With-List-And-First-Datablock" },
-    [0xC3] = { "Normal", "Next-Pblock", "With-List", "With-First-Pblock", "With-List-And-First-Pblock", "With-Pblock" },
-    [0xC4] = { "Normal", "With-Datablock", "With-List" },
-    [0xC5] = { "Normal", "Datablock", "Last-Datablock", "Last-Datablock-With-List", "With-List" },
-    [0xC7] = { "Normal", "With-Pblock", "With-List", "Next-Pblock" } }
+    [DlmsApduTag.GetRequest] = { "Normal", "Next", "With-List" },
+    [DlmsApduTag.SetRequest] = { "Normal", "With-First-Datablock", "With-Datablock", "With-List", "With-List-And-First-Datablock" },
+    [DlmsApduTag.ActionRequest] = { "Normal", "Next-Pblock", "With-List", "With-First-Pblock", "With-List-And-First-Pblock", "With-Pblock" },
+    [DlmsApduTag.GetResponse] = { "Normal", "With-Datablock", "With-List" },
+    [DlmsApduTag.SetResponse] = { "Normal", "Datablock", "Last-Datablock", "Last-Datablock-With-List", "With-List" },
+    [DlmsApduTag.ActionResponse] = { "Normal", "With-Pblock", "With-List", "Next-Pblock" } }
 local function dlms_tag_name(A, T, tag)
     if DLMS_TAG[tag] then return DLMS_TAG[tag] end
-    if (tag >= 0xC8 and tag <= 0xCF) or (tag >= 0xD0 and tag <= 0xD7) or (tag >= 0xDB and tag <= 0xDD) then
+    if (tag >= DlmsApduTag.GloFirst and tag <= DlmsApduTag.GloLast) or (tag >= DlmsApduTag.DedFirst and tag <= DlmsApduTag.DedLast) or (tag >= DlmsApduTag.GeneralGloCiphering and tag <= DlmsApduTag.GeneralCiphering) then
         return string.format(T("加密 APDU (%s)", "Ciphered APDU (%s)"), DLMS_CIPHER[tag] or A.hexb(tag))
     end
     return T("未知 APDU", "Unknown APDU")
@@ -709,8 +769,8 @@ local function dlms_apdu(A, T, u8, fr, c, p, e)
     if p >= e then return true end
     local tag = u8(p)
     A.add(fr, c, TA("APDU 标签", "APDU Tag"), vm(A.hexb(tag), dlms_tag_name(A, T, tag)), p, 1, e)
-    local req = tag == 0xC0 or tag == 0xC1 or tag == 0xC3
-    local rsp = tag == 0xC4 or tag == 0xC5 or tag == 0xC7
+    local req = tag == DlmsApduTag.GetRequest or tag == DlmsApduTag.SetRequest or tag == DlmsApduTag.ActionRequest
+    local rsp = tag == DlmsApduTag.GetResponse or tag == DlmsApduTag.SetResponse or tag == DlmsApduTag.ActionResponse
     if not req and not rsp then
         if e - p > 1 then M.addv(A, fr, c, TA("APDU 数据", "APDU Data"), A.hex(c, p + 1, e - p - 1), p + 1, e - p - 1, e) end
         return true
@@ -728,12 +788,12 @@ local function dlms_apdu(A, T, u8, fr, c, p, e)
     if p + 3 > e then return apdu_short(p + 2, 3) end
     A.add(fr, c, TA("调用标识与优先级", "Invoke-Id And Priority"), A.hexb(u8(p + 2)), p + 2, 1, e)
     local r = p + 3
-    if req and t == 1 then
+    if req and t == DlmsApduType.Normal then
         if p + 12 > e then trunc(A, T, fr, c, p + 3, e, 12, e - p); return false end
         A.add(fr, c, TA("类标识 Class ID", "Class ID"), A.num(be16(u8, p + 3)), p + 3, 2, e)
         A.add(fr, c, "OBIS", string.format("%d-%d:%d.%d.%d*%d", u8(p + 5), u8(p + 6), u8(p + 7), u8(p + 8), u8(p + 9), u8(p + 10)),
             p + 5, 6, e)
-        A.add(fr, c, (tag == 0xC3) and TA("方法标识", "Method ID") or TA("属性标识", "Attribute ID"), A.num(u8(p + 11)), p + 11, 1, e)
+        A.add(fr, c, (tag == DlmsApduTag.ActionRequest) and TA("方法标识", "Method ID") or TA("属性标识", "Attribute ID"), A.num(u8(p + 11)), p + 11, 1, e)
         r = p + 12
     end
     if r < e then M.addv(A, fr, c, TA("其余数据", "Remaining Data"), A.hex(c, r, e - r), r, e - r, e) end
@@ -752,17 +812,17 @@ local function hdlc_addr_text(A, T, u8, c, p, len)
     if len == 2 then return raw .. string.format(fmt, b0, b1) end
     return raw .. string.format(fmt, b0 * 128 + b1, b2 * 128 + b3)
 end
-local U_FRAME = { [0x83] = "SNRM", [0x43] = "DISC", [0x63] = "UA", [0x0F] = "DM", [0x87] = "FRMR", [0x03] = "UI" }
+local U_FRAME = { [HdlcUnnumberedType.Snrm] = "SNRM", [HdlcUnnumberedType.Disc] = "DISC", [HdlcUnnumberedType.Ua] = "UA", [HdlcUnnumberedType.Dm] = "DM", [HdlcUnnumberedType.Frmr] = "FRMR", [HdlcUnnumberedType.Ui] = "UI" }
 local function hdlc_ctrl_text(T, ctl)
     local pf = math.floor(ctl / 16) % 2
-    if ctl % 2 == 0 then
+    if ctl % 2 == HdlcControlFrameKind.InformationLowBit then
         return string.format(T("I 帧 N(S)=%d N(R)=%d P/F=%d", "I-Frame N(S)=%d N(R)=%d P/F=%d"),
             math.floor(ctl / 2) % 8, math.floor(ctl / 32) % 8, pf)
     end
-    if ctl % 4 == 1 then
+    if ctl % 4 == HdlcControlFrameKind.SupervisoryLowBits then
         local s = ctl % 16
         local nm
-        if s == 0x01 then nm = "RR" elseif s == 0x05 then nm = "RNR" else nm = T("S 帧", "S-Frame") end
+        if s == HdlcSupervisoryType.ReceiveReady then nm = "RR" elseif s == HdlcSupervisoryType.ReceiveNotReady then nm = "RNR" else nm = T("S 帧", "S-Frame") end
         return string.format("%s N(R)=%d P/F=%d", nm, math.floor(ctl / 32) % 8, pf)
     end
     local u = ctl - pf * 16
@@ -772,11 +832,11 @@ local function fhdlc(A, T, u8, fr, c, q, close)
     local e = close + 1
     local h = M.hdlc_layout(u8, q, close)
     local ok = true
-    A.add(fr, c, TA("起始标志", "Opening Flag"), A.hexb(0x7E), q, 1, e)
+    A.add(fr, c, TA("起始标志", "Opening Flag"), A.hexb(HdlcFrameMarker.Flag), q, 1, e)
     local fmt = be16(u8, q + 1)
     local typ = math.floor(fmt / 4096)
     local it = A.add(fr, c, TA("帧类型 [4b]", "Frame Type [4b]"), string.format("0x%x", typ), q + 1, 1, e)
-    if typ ~= 0xA then A.err(fr, it, A.req("0xA")); ok = false end
+    if typ ~= HdlcFrameFormatType.Type3 then A.err(fr, it, A.req("0xA")); ok = false end
     local seg = math.floor(fmt / 2048) % 2
     A.add(fr, c, TA("分段位 S [1b]", "Segmentation Bit S [1b]"),
         vm(A.num(seg), (seg == 1) and T("有后续分段", "More Segments Follow") or T("未分段", "Not Segmented")), q + 1, 1, e)
@@ -807,12 +867,12 @@ local function fhdlc(A, T, u8, fr, c, q, close)
         if ie > p then
             local g = M.addv(A, fr, c, TA("信息域", "Information Field"), A.hex(c, p, ie - p), p, ie - p, e)
             -- 只有 I 帧 / UI 帧的信息域承载 LLC + APDU;SNRM/UA 等 U 帧信息域为参数协商,只出 hex
-            if ctl % 2 == 0 or ctl - math.floor(ctl / 16) % 2 * 16 == 0x03 then
+            if ctl % 2 == HdlcControlFrameKind.InformationLowBit or ctl - math.floor(ctl / 16) % 2 * 16 == HdlcUnnumberedType.Ui then
                 local k = {}
                 local a = p
-                if ie - a >= 3 and u8(a) == 0xE6 and (u8(a + 1) == 0xE6 or u8(a + 1) == 0xE7) and u8(a + 2) == 0 then
+                if ie - a >= 3 and u8(a) == LlcHeaderByte.Command and (u8(a + 1) == LlcHeaderByte.Command or u8(a + 1) == LlcHeaderByte.Response) and u8(a + 2) == LlcHeaderByte.ControlUi then
                     A.add(k, c, TA("LLC 头", "LLC Header"),
-                        vm(A.hex(c, a, 3), (u8(a + 1) == 0xE6) and T("命令", "Command") or T("响应", "Response")), a, 3, e)
+                        vm(A.hex(c, a, 3), (u8(a + 1) == LlcHeaderByte.Command) and T("命令", "Command") or T("响应", "Response")), a, 3, e)
                     a = a + 3
                 end
                 if not dlms_apdu(A, T, u8, k, c, a, ie) then ok = false end
@@ -827,7 +887,7 @@ local function fhdlc(A, T, u8, fr, c, q, close)
         A.err(fr, iF, string.format(T("FCS 计算值 %s，帧中 %s", "FCS Calculated %s, Frame Has %s"), A.hexnum(fcalc, 4), A.hexnum(frx, 4)))
         ok = false
     end
-    A.add(fr, c, TA("结束标志", "Closing Flag"), A.hexb(0x7E), close, 1, e)
+    A.add(fr, c, TA("结束标志", "Closing Flag"), A.hexb(HdlcFrameMarker.Flag), close, 1, e)
     if ok then M.addv(A, fr, c, TA("校验结果", "Check Result"), T("校验正确", "Check Passed"), q, e - q, e) end
     return e
 end
@@ -838,12 +898,12 @@ local function fwrapper(A, T, u8, fr, c, q, flen)
     local e = q + flen
     local ver = be16(u8, q)
     local iv = A.add(fr, c, TA("版本号", "Version"), A.hexnum(ver, 4), q, 2, e)
-    if ver ~= 1 then A.err(fr, iv, A.req("0x0001")) end
+    if ver ~= DlmsWrapperVersion.Version1 then A.err(fr, iv, A.req("0x0001")) end
     A.add(fr, c, TA("源 wPort", "Source wPort"), A.num(be16(u8, q + 2)), q + 2, 2, e)
     A.add(fr, c, TA("目的 wPort", "Destination wPort"), A.num(be16(u8, q + 4)), q + 4, 2, e)
     local len = be16(u8, q + 6)
     local il = A.add(fr, c, TA("数据长度", "Data Length"), A.num(len), q + 6, 2, e)
-    local ok = ver == 1
+    local ok = ver == DlmsWrapperVersion.Version1
     if q + 8 + len ~= e then A.err(fr, il, A.dlen_why(len, math.max(0, e - q - 8))); ok = false end
     if not dlms_apdu(A, T, u8, fr, c, q + 8, e) then ok = false end
     -- wrapper 本身不带校验码(IEC 62056-47):与其余四种帧一致出「校验结果」,写明仅结构核对、无校验码(C++ 同)
