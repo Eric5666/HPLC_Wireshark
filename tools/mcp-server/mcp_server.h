@@ -26,6 +26,31 @@
 class QTcpSocket;
 class QSslSocket;
 
+/// @brief HTTP 状态码(RFC 9110 §15;状态码判断/应答一律用本枚举,禁止裸数字)
+enum class HttpStatus : int {
+    Ok = 200,
+    Accepted = 202,
+    Found = 302,
+    BadRequest = 400,
+    Unauthorized = 401,
+    Forbidden = 403,
+    NotFound = 404,
+    MethodNotAllowed = 405,
+    PayloadTooLarge = 413,
+    TooManyRequests = 429,
+    InternalServerError = 500,
+    ServiceUnavailable = 503,
+};
+
+/// @brief JSON-RPC 错误码(JSON-RPC 2.0 §5.1 预定义码 + 本服务 -32001 会话/鉴权类)
+enum class JsonRpcErrorCode : int {
+    ParseError = -32700,
+    InvalidRequest = -32600,
+    MethodNotFound = -32601,
+    ServerError = -32000,       ///< 服务端错误(保留段 -32099..-32000)
+    SessionOrAuth = -32001,     ///< 本服务约定:会话无效/鉴权冲突
+};
+
 /// @brief 单个登录句柄(MCP 会话):登录态 + 本句柄打开的抓包,句柄间隔离
 struct McpSession {
     QString id;                                   ///< Mcp-Session-Id
@@ -73,14 +98,14 @@ private:
     bool host_origin_ok(const QHash<QString, QString>& headers,
                         const QString& http_version,
                         bool check_referer) const;
-    void send_response(QTcpSocket* socket, int status,
+    void send_response(QTcpSocket* socket, HttpStatus status,
                        const QByteArray& body,
                        const QString& session_id = QString(),
                        bool close_after = false,
                        const QString& content_type = QString(),
                        const QVector<QPair<QString, QString>>& extra_headers
                            = {});
-    void send_jsonrpc(QTcpSocket* socket, int status, const QJsonObject& obj,
+    void send_jsonrpc(QTcpSocket* socket, HttpStatus status, const QJsonObject& obj,
                       const QString& session_id = QString(),
                       bool close_after = false);
 
@@ -102,7 +127,7 @@ private:
         Connection& conn, std::shared_ptr<McpSession> session,
         const QString& username, const QString& password,
         const QString& via,
-        std::function<void(Connection&, bool, const QString&, int)> done);
+        std::function<void(Connection&, bool, const QString&, HttpStatus)> done);
     /// @brief 请求头自动登录(magpie 统一入口):Authorization Bearer 或
     ///        X-Hplc-Password 带连接密码、X-Hplc-User 带用户名(缺省
     ///        magpie)。无密码头同步回调 proceed=true;有头校验成功
@@ -128,7 +153,7 @@ private:
     int unauthenticated_session_count(const QString& ip) const;
     /// @brief 异步应答完成后解除连接排队并继续处理积压请求
     void release_connection_queue(QTcpSocket* socket);
-    QJsonObject rpc_error(const QJsonValue& id, int code, const QString& message);
+    QJsonObject rpc_error(const QJsonValue& id, JsonRpcErrorCode code, const QString& message);
     QJsonObject rpc_result(const QJsonValue& id, const QJsonObject& result);
     /// @brief 工具结果封装:structuredContent + 文本内容(同内容 JSON 串)
     QJsonObject tool_result(const QJsonValue& id, const QJsonObject& structured,

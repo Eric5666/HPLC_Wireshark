@@ -49,6 +49,13 @@ const char* kServerName = "hplc-wireshark-mcp";
 const char* kServerVersion = "0.1.0";
 const char* kLatestProtocol = "2025-06-18";
 
+/// @brief 字段树节点 severity(bplcframe.h MsduFieldNode::severity:0无 1提示 2警告 3错误)
+enum class FieldSeverity : quint8 { None = 0, Hint = 1, Warning = 2, Error = 3 };
+/// @brief MSDU 发送类型(bplcframe.h MsduInfo::msdu_send_type:0单播 1全网广播 2本地广播 3代理广播;-1无)
+enum class MsduSendType : int {
+    None = -1, Unicast = 0, GlobalBroadcast = 1, LocalBroadcast = 2, ProxyBroadcast = 3
+};
+
 /// @brief TLS 监听:入站连接包 QSslSocket 并启动加密握手
 class TlsTcpServer : public QTcpServer {
 public:
@@ -67,7 +74,7 @@ protected:
 };
 
 QString protocol_name_of(quint8 entry_protocol) {
-    switch (entry_protocol & 0x7F) {
+    switch (quint8(entry_protocol & ~kProtocolPluginBit)) {  // 掩掉插件位(bplcframe.h kProtocolPluginBit)
         case kProtocolGw2022: return QStringLiteral("GW_2022");
         case kProtocolNw2021: return QStringLiteral("NW_2021");
         case kProtocolGw2026: return QStringLiteral("GW_2026");
@@ -191,7 +198,7 @@ QString format_mac(quint64 v) {
 bool first_severe_node(const QVector<MsduFieldNode>& tree, QString& name,
                        QString& value, int& severity) {
     for (const MsduFieldNode& node : tree) {
-        if (node.severity >= 2) {
+        if (node.severity >= quint8(FieldSeverity::Warning)) {
             name = node.name;
             value = node.value;
             severity = node.severity;
@@ -211,7 +218,7 @@ bool is_broadcast_frame(const FrameIndex& ix) {
     return ix.accepted
         && (ix.frame_type == quint8(MpduFrameType::Beacon) || ix.dst_tei == kTeiBroadcast
             || ix.bc_flag
-            || (ix.msdu_present && ix.msdu_send_type > 0));
+            || (ix.msdu_present && ix.msdu_send_type > int(MsduSendType::Unicast)));
 }
 
 double rate_of(int ok, int total) {
@@ -283,7 +290,7 @@ QHash<int, BucketAgg> bucketize(const ParsedCapture& capture,
         if (ix.accepted && !ix.red) ++agg.ok;
         if (ix.accepted && ix.frame_type == quint8(MpduFrameType::Ack)) {
             ++agg.ack_total;
-            if (ix.ack_rx_res != 0) ++agg.ack_fail;
+            if (ix.ack_rx_res != quint8(AckRxRes::AllOk)) ++agg.ack_fail;
         }
         if (retrans_indices.contains(i + 1)) ++agg.retrans;
         if ((!ix.accepted || ix.red) && agg.evidence.size() < 20)
@@ -355,7 +362,7 @@ struct HopRef {
     int index = 0;              ///< 1 起帧序号
     qint64 epoch_ms = 0;
     quint16 src_tei = 0;
-    quint8 route_hops_left = 0xFF;
+    quint8 route_hops_left = kRouteHopsUnknown;
 };
 
 QJsonObject hop_json(const ParsedCapture& capture, const HopRef& hop_ref,
@@ -373,26 +380,26 @@ QJsonObject hop_json(const ParsedCapture& capture, const HopRef& hop_ref,
     hop[QStringLiteral("orig_src_tei")] = ix.msdu_src_tei;
     hop[QStringLiteral("orig_dst_tei")] = ix.msdu_dst_tei;
     hop[QStringLiteral("route_hops_left")]
-        = ix.route_hops_left == 0xFF
+        = ix.route_hops_left == kRouteHopsUnknown
               ? QJsonValue() : QJsonValue(int(ix.route_hops_left));
     hop[QStringLiteral("summary")] = ix.summary;
     return hop;
 }
 
-const char* http_status_text(int status) {
+const char* http_status_text(HttpStatus status) {
     switch (status) {
-        case 200: return "OK";
-        case 202: return "Accepted";
-        case 302: return "Found";
-        case 400: return "Bad Request";
-        case 401: return "Unauthorized";
-        case 403: return "Forbidden";
-        case 404: return "Not Found";
-        case 405: return "Method Not Allowed";
-        case 413: return "Payload Too Large";
-        case 429: return "Too Many Requests";
-        case 500: return "Internal Server Error";
-        case 503: return "Service Unavailable";
+        case HttpStatus::Ok: return "OK";
+        case HttpStatus::Accepted: return "Accepted";
+        case HttpStatus::Found: return "Found";
+        case HttpStatus::BadRequest: return "Bad Request";
+        case HttpStatus::Unauthorized: return "Unauthorized";
+        case HttpStatus::Forbidden: return "Forbidden";
+        case HttpStatus::NotFound: return "Not Found";
+        case HttpStatus::MethodNotAllowed: return "Method Not Allowed";
+        case HttpStatus::PayloadTooLarge: return "Payload Too Large";
+        case HttpStatus::TooManyRequests: return "Too Many Requests";
+        case HttpStatus::InternalServerError: return "Internal Server Error";
+        case HttpStatus::ServiceUnavailable: return "Service Unavailable";
         default: return "Status";
     }
 }
@@ -573,7 +580,7 @@ void McpServer::on_new_connection() {
             } else {
                 connect(socket, &QTcpSocket::disconnected, socket,
                         &QObject::deleteLater);
-                send_response(socket, 503,
+                send_response(socket, HttpStatus::ServiceUnavailable,
                               QByteArray("{\"error\":\"too many connections\"}"),
                               QString(), true);
             }
@@ -639,7 +646,7 @@ void McpServer::on_ready_read(QTcpSocket* socket) {
             headers[name] = lines[i].mid(colon + 1).trimmed();
         }
         auto reject400 = [&] {
-            send_response(socket, 400, QByteArray(), QString(), true);
+            send_response(socket, HttpStatus::BadRequest, QByteArray(), QString(), true);
         };
         // 请求边界严格校验:重复 Content-Length/Transfer-Encoding、
         // 两者同现、未知 Transfer-Encoding 一律 400 断开
@@ -778,7 +785,7 @@ void McpServer::on_ready_read(QTcpSocket* socket) {
                     break;
                 }
                 if (chunk_size > kMaxBodyBytes) {
-                    send_response(socket, 413, QByteArray());
+                    send_response(socket, HttpStatus::PayloadTooLarge, QByteArray());
                     socket->disconnectFromHost();
                     return;
                 }
@@ -792,7 +799,7 @@ void McpServer::on_ready_read(QTcpSocket* socket) {
                 }
                 body += conn.buffer.mid(data_start, int(chunk_size));
                 if (body.size() > kMaxBodyBytes) {
-                    send_response(socket, 413, QByteArray());
+                    send_response(socket, HttpStatus::PayloadTooLarge, QByteArray());
                     socket->disconnectFromHost();
                     return;
                 }
@@ -807,7 +814,7 @@ void McpServer::on_ready_read(QTcpSocket* socket) {
         conn.buffer.remove(0, consumed);
         if (conn.busy) {
             if (conn.queue.size() >= kMaxQueuedRequests) {
-                send_response(socket, 429,
+                send_response(socket, HttpStatus::TooManyRequests,
                               QByteArray("{\"error\":\"too many pipelined "
                                          "requests on this connection\"}"),
                               QString(), true);
@@ -824,14 +831,14 @@ void McpServer::on_ready_read(QTcpSocket* socket) {
     }
 }
 
-void McpServer::send_response(QTcpSocket* socket, int status,
+void McpServer::send_response(QTcpSocket* socket, HttpStatus status,
                               const QByteArray& body,
                               const QString& session_id, bool close_after,
                               const QString& content_type,
                               const QVector<QPair<QString, QString>>& extra_headers) {
     if (!socket || socket->state() == QAbstractSocket::UnconnectedState) return;
     QByteArray head = QStringLiteral("HTTP/1.1 %1 %2\r\n")
-                          .arg(status).arg(http_status_text(status)).toLatin1();
+                          .arg(int(status)).arg(http_status_text(status)).toLatin1();
     if (!body.isEmpty())
         head += QStringLiteral("Content-Type: %1\r\n")
                     .arg(content_type.isEmpty()
@@ -851,7 +858,7 @@ void McpServer::send_response(QTcpSocket* socket, int status,
     if (close_after) socket->disconnectFromHost();
 }
 
-void McpServer::send_jsonrpc(QTcpSocket* socket, int status,
+void McpServer::send_jsonrpc(QTcpSocket* socket, HttpStatus status,
                              const QJsonObject& obj,
                              const QString& session_id, bool close_after) {
     send_response(socket, status,
@@ -859,10 +866,10 @@ void McpServer::send_jsonrpc(QTcpSocket* socket, int status,
                   session_id, close_after);
 }
 
-QJsonObject McpServer::rpc_error(const QJsonValue& id, int code,
+QJsonObject McpServer::rpc_error(const QJsonValue& id, JsonRpcErrorCode code,
                                  const QString& message) {
     QJsonObject err;
-    err[QStringLiteral("code")] = code;
+    err[QStringLiteral("code")] = int(code);
     err[QStringLiteral("message")] = message;
     QJsonObject obj;
     obj[QStringLiteral("jsonrpc")] = QStringLiteral("2.0");
@@ -919,7 +926,7 @@ void McpServer::handle_request(Connection& conn, const QString& method,
         qWarning().noquote()
             << QStringLiteral("[mcp] host/origin rejected path=%1 ip=%2")
                    .arg(path, socket->peerAddress().toString());
-        send_response(socket, 403,
+        send_response(socket, HttpStatus::Forbidden,
                       QByteArray("{\"error\":\"host/origin mismatch\"}"),
                       QString(), close_after);
         return;
@@ -930,8 +937,8 @@ void McpServer::handle_request(Connection& conn, const QString& method,
         return;
     }
     if (path != QLatin1String("/mcp")) {
-        send_jsonrpc(socket, 404,
-                     rpc_error(QJsonValue(), -32601,
+        send_jsonrpc(socket, HttpStatus::NotFound,
+                     rpc_error(QJsonValue(), JsonRpcErrorCode::MethodNotFound,
                                QStringLiteral("unknown path (MCP endpoint is /mcp)")),
                      QString(), close_after);
         return;
@@ -940,8 +947,8 @@ void McpServer::handle_request(Connection& conn, const QString& method,
         = headers.value(QStringLiteral("mcp-session-id"));
     if (method == QLatin1String("GET")) {
         // v1 无服务器发起的 SSE 流
-        send_jsonrpc(socket, 405,
-                     rpc_error(QJsonValue(), -32601,
+        send_jsonrpc(socket, HttpStatus::MethodNotAllowed,
+                     rpc_error(QJsonValue(), JsonRpcErrorCode::MethodNotFound,
                                QStringLiteral("GET stream not supported in v1")),
                      QString(), close_after);
         return;
@@ -952,43 +959,43 @@ void McpServer::handle_request(Connection& conn, const QString& method,
             && session_it.value()->ip
                    != socket->peerAddress().toString()) {
             // 会话只能由其来源 IP 终止,防他人凭句柄号踢会话
-            send_jsonrpc(socket, 403,
-                         rpc_error(QJsonValue(), -32001,
+            send_jsonrpc(socket, HttpStatus::Forbidden,
+                         rpc_error(QJsonValue(), JsonRpcErrorCode::SessionOrAuth,
                                    QStringLiteral("session belongs to a "
                                                   "different address")),
                          QString(), close_after);
             return;
         }
         if (session_it != m_sessions.end()) m_sessions.erase(session_it);
-        send_response(socket, 200, QByteArray(), QString(), close_after);
+        send_response(socket, HttpStatus::Ok, QByteArray(), QString(), close_after);
         return;
     }
     if (method != QLatin1String("POST")) {
-        send_jsonrpc(socket, 405,
-                     rpc_error(QJsonValue(), -32601,
+        send_jsonrpc(socket, HttpStatus::MethodNotAllowed,
+                     rpc_error(QJsonValue(), JsonRpcErrorCode::MethodNotFound,
                                QStringLiteral("method not allowed")),
                      QString(), close_after);
         return;
     }
     const QJsonDocument doc = QJsonDocument::fromJson(body);
     if (doc.isNull()) {
-        send_jsonrpc(socket, 400,
-                     rpc_error(QJsonValue(), -32700,
+        send_jsonrpc(socket, HttpStatus::BadRequest,
+                     rpc_error(QJsonValue(), JsonRpcErrorCode::ParseError,
                                QStringLiteral("parse error: body is not JSON")),
                      QString(), close_after);
         return;
     }
     if (doc.isArray()) {
         // 批请求已从 MCP 2025-06-18 移除;v1 明确报错而非半支持
-        send_jsonrpc(socket, 400,
-                     rpc_error(QJsonValue(), -32600,
+        send_jsonrpc(socket, HttpStatus::BadRequest,
+                     rpc_error(QJsonValue(), JsonRpcErrorCode::InvalidRequest,
                                QStringLiteral("batch requests not supported")),
                      QString(), close_after);
         return;
     }
     if (!doc.isObject()) {
-        send_jsonrpc(socket, 400,
-                     rpc_error(QJsonValue(), -32600,
+        send_jsonrpc(socket, HttpStatus::BadRequest,
+                     rpc_error(QJsonValue(), JsonRpcErrorCode::InvalidRequest,
                                QStringLiteral("invalid request: expected JSON object")),
                      QString(), close_after);
         return;
@@ -1025,8 +1032,8 @@ bool McpServer::dispatch_rpc(Connection& conn, const QJsonObject& req,
             && m_cfg.max_unauth_sessions_per_ip > 0
             && unauthenticated_session_count(session->ip)
                    >= m_cfg.max_unauth_sessions_per_ip) {
-            send_jsonrpc(socket, 503,
-                         rpc_error(id, -32000,
+            send_jsonrpc(socket, HttpStatus::ServiceUnavailable,
+                         rpc_error(id, JsonRpcErrorCode::ServerError,
                                    QStringLiteral("too many unauthenticated "
                                                   "sessions from this "
                                                   "address (max %1); log in "
@@ -1078,7 +1085,7 @@ bool McpServer::dispatch_rpc(Connection& conn, const QJsonObject& req,
                           "and X-Hplc-User headers). Each session is an "
                           "isolated handle. All tools are read-only; frame "
                           "references use 1-based index.");
-                send_jsonrpc(socket_guard.data(), 200,
+                send_jsonrpc(socket_guard.data(), HttpStatus::Ok,
                              rpc_result(id, result), session->id);
             });
         return true;
@@ -1088,13 +1095,13 @@ bool McpServer::dispatch_rpc(Connection& conn, const QJsonObject& req,
     auto session_it = m_sessions.find(session_header);
     if (session_header.isEmpty() || session_it == m_sessions.end()) {
         if (!is_notification)
-            send_jsonrpc(socket, 404,
-                         rpc_error(id, -32001,
+            send_jsonrpc(socket, HttpStatus::NotFound,
+                         rpc_error(id, JsonRpcErrorCode::SessionOrAuth,
                                    QStringLiteral("unknown or missing "
                                                   "Mcp-Session-Id; call "
                                                   "initialize first")));
         else
-            send_response(socket, 202, QByteArray());
+            send_response(socket, HttpStatus::Accepted, QByteArray());
         return true;
     }
     std::shared_ptr<McpSession> session = *session_it;
@@ -1121,15 +1128,15 @@ bool McpServer::dispatch_rpc_session(Connection& conn, const QJsonObject& req,
     const QJsonObject params = req.value(QStringLiteral("params")).toObject();
     if (is_notification) {
         // notifications/initialized 等通知:确认收到即可
-        send_response(socket, 202, QByteArray(), session->id);
+        send_response(socket, HttpStatus::Accepted, QByteArray(), session->id);
         return true;
     }
     if (method == QLatin1String("ping")) {
-        send_jsonrpc(socket, 200, rpc_result(id, QJsonObject()), session->id);
+        send_jsonrpc(socket, HttpStatus::Ok, rpc_result(id, QJsonObject()), session->id);
         return true;
     }
     if (method == QLatin1String("tools/list")) {
-        send_jsonrpc(socket, 200, rpc_result(id, tools_list_result()),
+        send_jsonrpc(socket, HttpStatus::Ok, rpc_result(id, tools_list_result()),
                      session->id);
         return true;
     }
@@ -1139,8 +1146,8 @@ bool McpServer::dispatch_rpc_session(Connection& conn, const QJsonObject& req,
             = params.value(QStringLiteral("arguments")).toObject();
         return call_tool(conn, id, session->id, name, args);
     }
-    send_jsonrpc(socket, 200,
-                 rpc_error(id, -32601,
+    send_jsonrpc(socket, HttpStatus::Ok,
+                 rpc_error(id, JsonRpcErrorCode::MethodNotFound,
                            QStringLiteral("method not found: %1").arg(method)),
                  session->id);
     return true;
@@ -1351,8 +1358,8 @@ bool McpServer::call_tool(Connection& conn, const QJsonValue& id,
     QTcpSocket* socket = conn.socket;
     auto session_it = m_sessions.find(session_id);
     if (session_it == m_sessions.end()) {
-        send_jsonrpc(socket, 404,
-                     rpc_error(id, -32001, QStringLiteral("session gone")));
+        send_jsonrpc(socket, HttpStatus::NotFound,
+                     rpc_error(id, JsonRpcErrorCode::SessionOrAuth, QStringLiteral("session gone")));
         return true;
     }
     std::shared_ptr<McpSession> session = *session_it;
@@ -1365,10 +1372,10 @@ bool McpServer::call_tool(Connection& conn, const QJsonValue& id,
         authenticate_async(
             conn, session, username, password, QStringLiteral("tool"),
             [this, id, session, session_id](Connection& c, bool ok,
-                                            const QString& error, int) {
+                                            const QString& error, HttpStatus) {
                 // 校验期间会话被踢/扫除则不复活
                 const bool alive = m_sessions.value(session_id) == session;
-                send_jsonrpc(c.socket, 200,
+                send_jsonrpc(c.socket, HttpStatus::Ok,
                              ok && alive
                                  ? tool_result(id, tool_login_result(*session))
                                  : tool_error(id, ok ? QStringLiteral(
@@ -1379,7 +1386,7 @@ bool McpServer::call_tool(Connection& conn, const QJsonValue& id,
         return true;
     }
     if (!session->logged_in) {
-        send_jsonrpc(socket, 200,
+        send_jsonrpc(socket, HttpStatus::Ok,
                      tool_error(id, QStringLiteral(
                          "not logged in: call the login tool first")),
                      session_id);
@@ -1395,7 +1402,7 @@ bool McpServer::call_tool(Connection& conn, const QJsonValue& id,
         session->capture.reset();
         QJsonObject out;
         out[QStringLiteral("logged_out")] = true;
-        send_jsonrpc(socket, 200, tool_result(id, out), session_id);
+        send_jsonrpc(socket, HttpStatus::Ok, tool_result(id, out), session_id);
         return true;
     }
     if (name == QLatin1String("open_capture")) {
@@ -1404,7 +1411,7 @@ bool McpServer::call_tool(Connection& conn, const QJsonValue& id,
             = args.value(QStringLiteral("protocol")).toString();
         ProtocolVariant protocol;
         if (!protocol_variant_of(protocol_name, protocol)) {
-            send_jsonrpc(socket, 200,
+            send_jsonrpc(socket, HttpStatus::Ok,
                          tool_error(id, QStringLiteral(
                              "protocol must be one of GW_2022/GW_2026/"
                              "NW_2021/NW_2026")),
@@ -1413,7 +1420,7 @@ bool McpServer::call_tool(Connection& conn, const QJsonValue& id,
         }
         QString canonical, error;
         if (!path_allowed(path, canonical, error)) {
-            send_jsonrpc(socket, 200, tool_error(id, error), session_id);
+            send_jsonrpc(socket, HttpStatus::Ok, tool_error(id, error), session_id);
             return true;
         }
         const QFileInfo file_info(canonical);
@@ -1422,7 +1429,7 @@ bool McpServer::call_tool(Connection& conn, const QJsonValue& id,
             = file_info.lastModified().toMSecsSinceEpoch();
         if (m_cfg.max_capture_bytes > 0
             && file_size > m_cfg.max_capture_bytes) {
-            send_jsonrpc(socket, 200,
+            send_jsonrpc(socket, HttpStatus::Ok,
                          tool_error(id, QStringLiteral(
                              "capture file too large: %1 bytes exceeds "
                              "the %2 byte limit (max_capture_bytes)")
@@ -1432,7 +1439,7 @@ bool McpServer::call_tool(Connection& conn, const QJsonValue& id,
         }
         if (auto cached = m_cache.find(canonical, protocol, file_mtime_ms,
                                        file_size)) {
-            send_jsonrpc(socket, 200,
+            send_jsonrpc(socket, HttpStatus::Ok,
                          tool_result(id, tool_open_capture_done(*session, cached)),
                          session_id);
             return true;
@@ -1441,7 +1448,7 @@ bool McpServer::call_tool(Connection& conn, const QJsonValue& id,
         // 并发上限 4:超出直接拒绝,防大量连接耗尽 CPU/内存。
         prune_parse_tasks();
         if (m_shutting_down || !m_parse_slots.tryAcquire()) {
-            send_jsonrpc(socket, 200,
+            send_jsonrpc(socket, HttpStatus::Ok,
                          tool_error(id, QStringLiteral(
                              "too many concurrent open_capture parses "
                              "(max %1); retry later")
@@ -1493,21 +1500,21 @@ bool McpServer::call_tool(Connection& conn, const QJsonValue& id,
                         || !sess_it.value()->logged_in
                         || sess_it.value()->username != username;
                     if (session_changed) {
-                        send_jsonrpc(sock, 200,
+                        send_jsonrpc(sock, HttpStatus::Ok,
                                      tool_error(id, QStringLiteral(
                                          "session changed during "
                                          "open_capture; capture not "
                                          "attached, retry")),
                                      session_id);
                     } else if (!parsed) {
-                        send_jsonrpc(sock, 200,
+                        send_jsonrpc(sock, HttpStatus::Ok,
                                      tool_error(id, QStringLiteral(
                                          "open_capture failed: %1")
                                          .arg(parse_error)),
                                      session_id);
                     } else {
                         auto shared = m_cache.insert(parsed);
-                        send_jsonrpc(sock, 200,
+                        send_jsonrpc(sock, HttpStatus::Ok,
                                      tool_result(id, tool_open_capture_done(
                                                          *sess_it.value(),
                                                          shared)),
@@ -1553,7 +1560,7 @@ bool McpServer::call_tool(Connection& conn, const QJsonValue& id,
         out = tool_search_protocol_docs(args, error);
     else
         error = QStringLiteral("unknown tool: %1").arg(name);
-    send_jsonrpc(socket, 200,
+    send_jsonrpc(socket, HttpStatus::Ok,
                  error.isEmpty() ? tool_result(id, out) : tool_error(id, error),
                  session_id);
     return true;
@@ -1640,13 +1647,13 @@ void McpServer::verify_password_async(
 void McpServer::authenticate_async(
     Connection& conn, std::shared_ptr<McpSession> session,
     const QString& username, const QString& password, const QString& via,
-    std::function<void(Connection&, bool, const QString&, int)> done) {
+    std::function<void(Connection&, bool, const QString&, HttpStatus)> done) {
     QString clean_username;
     if (!sanitize_username(username, clean_username)) {
         done(conn, false,
              QStringLiteral("invalid username (required, at most 64 "
                             "characters, no control characters)"),
-             401);
+             HttpStatus::Unauthorized);
         return;
     }
     const qint64 now_ms = QDateTime::currentMSecsSinceEpoch();
@@ -1656,7 +1663,7 @@ void McpServer::authenticate_async(
              QStringLiteral("too many failed logins from this address; "
                             "retry after %1 s")
                  .arg((fail.locked_until_ms - now_ms + 999) / 1000),
-             429);
+             HttpStatus::TooManyRequests);
         return;
     }
     QString deny_reason;
@@ -1674,7 +1681,7 @@ void McpServer::authenticate_async(
                 done(c, false,
                      QStringLiteral("too many concurrent login attempts; "
                                     "retry later"),
-                     429);
+                     HttpStatus::TooManyRequests);
                 return;
             }
             const qint64 done_ms = QDateTime::currentMSecsSinceEpoch();
@@ -1687,12 +1694,12 @@ void McpServer::authenticate_async(
                                 allowed ? QStringLiteral("bad password")
                                         : deny_reason);
                 // 不区分密码错与名单拒绝,避免给探测者反馈
-                done(c, false, QStringLiteral("login failed"), 401);
+                done(c, false, QStringLiteral("login failed"), HttpStatus::Unauthorized);
                 return;
             }
             if (m_cfg.password_hash != stored) {
                 // 校验期间连接密码已被管理页改掉:旧密码不再有效
-                done(c, false, QStringLiteral("login failed"), 401);
+                done(c, false, QStringLiteral("login failed"), HttpStatus::Unauthorized);
                 return;
             }
             // 已登录名额只在未登录转已登录时占用;换用户重登不增
@@ -1701,7 +1708,7 @@ void McpServer::authenticate_async(
                 done(c, false,
                      QStringLiteral("too many sessions (max %1); retry later")
                          .arg(m_cfg.max_sessions),
-                     503);
+                     HttpStatus::ServiceUnavailable);
                 return;
             }
             m_login_fails.remove(session->ip);
@@ -1718,7 +1725,7 @@ void McpServer::authenticate_async(
             qInfo().noquote()
                 << QStringLiteral("[mcp] login ok user=%1 ip=%2 via=%3")
                        .arg(clean_username, session->ip, via);
-            done(c, true, QString(), 200);
+            done(c, true, QString(), HttpStatus::Ok);
         });
 }
 
@@ -1743,9 +1750,9 @@ void McpServer::try_header_auth_async(
         = headers.value(QStringLiteral("x-hplc-password"));
     if (!header_password.isEmpty()) {
         if (has_password && password != header_password) {
-            send_response(socket, 401,
+            send_response(socket, HttpStatus::Unauthorized,
                           QJsonDocument(rpc_error(
-                              id, -32001,
+                              id, JsonRpcErrorCode::SessionOrAuth,
                               QStringLiteral("conflicting password headers")))
                               .toJson(QJsonDocument::Compact),
                           QString(), false, QString(),
@@ -1762,10 +1769,10 @@ void McpServer::try_header_auth_async(
         return;
     }
 
-    auto reject = [this, id, done](Connection& c, int status,
+    auto reject = [this, id, done](Connection& c, HttpStatus status,
                                    const QString& message) {
         send_response(c.socket, status,
-                      QJsonDocument(rpc_error(id, -32001, message))
+                      QJsonDocument(rpc_error(id, JsonRpcErrorCode::SessionOrAuth, message))
                           .toJson(QJsonDocument::Compact),
                       QString(), false, QString(),
                       {{QStringLiteral("WWW-Authenticate"),
@@ -1784,7 +1791,7 @@ void McpServer::try_header_auth_async(
         peer_loopback = ok && QHostAddress(v4).isLoopback();
     }
     if (!encrypted && !peer_loopback) {
-        reject(conn, 401,
+        reject(conn, HttpStatus::Unauthorized,
                QStringLiteral("header password login requires TLS or a "
                               "loopback connection"));
         return;
@@ -1795,7 +1802,7 @@ void McpServer::try_header_auth_async(
     authenticate_async(
         conn, session, username, password, QStringLiteral("header"),
         [reject, done](Connection& c, bool ok, const QString& error,
-                       int http_status) {
+                       HttpStatus http_status) {
             if (!ok) {
                 reject(c, http_status, error);
                 return;
@@ -2104,7 +2111,7 @@ QJsonObject McpServer::tool_list_anomalies(const McpSession& session,
     // 至多 limit 帧走块 LRU 随机读
     for (int i = 0; i < capture.index.size(); ++i) {
         const FrameIndex& ix = capture.index[i];
-        const bool severe = ix.max_severity >= 2;
+        const bool severe = ix.max_severity >= quint8(FieldSeverity::Warning);
         if (ix.accepted && !ix.red && !severe) continue;
         if (total >= offset && rows.size() < limit) {
             QString detail = ix.summary;
@@ -2224,12 +2231,12 @@ QJsonObject McpServer::tool_analyze_capture(const McpSession& session,
             if (ix.accepted && ix.frame_type == quint8(MpduFrameType::Ack)) {
                 ++ack_total;
                 ack_rx_res[int(ix.ack_rx_res)]++;
-                if (ix.ack_rx_res != 0) ++ack_fail;
+                if (ix.ack_rx_res != quint8(AckRxRes::AllOk)) ++ack_fail;
             }
             if (is_broadcast_frame(ix)) {
                 bc_epochs.append(ix.epoch_ms);
                 bc_indices.append(i + 1);
-                if (ix.msdu_present && ix.msdu_send_type > 0)
+                if (ix.msdu_present && ix.msdu_send_type > int(MsduSendType::Unicast))
                     bc_send_types[ix.msdu_send_type]++;
                 if (ix.frame_type == quint8(MpduFrameType::Beacon)) {
                     beacon_epochs.append(ix.epoch_ms);
@@ -2492,8 +2499,8 @@ QJsonObject McpServer::tool_analyze_capture(const McpSession& session,
                                > kTraceMaxDurationMs
                         || (e.src_tei != prev.src_tei
                             && cur_src_teis.contains(e.src_tei))
-                        || (e.route_hops_left != 0xFF
-                            && prev.route_hops_left != 0xFF
+                        || (e.route_hops_left != kRouteHopsUnknown
+                            && prev.route_hops_left != kRouteHopsUnknown
                             && e.route_hops_left > prev.route_hops_left);
                 }
                 if (split) {
@@ -3123,21 +3130,21 @@ void McpServer::handle_admin(Connection& conn, const QString& method,
                              const QByteArray& body, bool close_after) {
     QTcpSocket* socket = conn.socket;
     const QString peer_ip = socket->peerAddress().toString();
-    auto send_json = [&](int status, const QJsonObject& obj,
+    auto send_json = [&](HttpStatus status, const QJsonObject& obj,
                          const QVector<QPair<QString, QString>>& extra = {}) {
         send_response(socket, status,
                       QJsonDocument(obj).toJson(QJsonDocument::Compact),
                       QString(), close_after,
                       QStringLiteral("application/json; charset=utf-8"), extra);
     };
-    auto send_error = [&](int status, const QString& message) {
+    auto send_error = [&](HttpStatus status, const QString& message) {
         QJsonObject obj;
         obj[QStringLiteral("error")] = message;
         send_json(status, obj);
     };
 
     if (m_cfg.admin_password_hash.isEmpty()) {
-        send_error(503, QStringLiteral(
+        send_error(HttpStatus::ServiceUnavailable, QStringLiteral(
             "admin page disabled: set admin_password_hash in the server config"));
         return;
     }
@@ -3159,7 +3166,7 @@ void McpServer::handle_admin(Connection& conn, const QString& method,
             qWarning().noquote()
                 << QStringLiteral("[mcp] admin ticket rejected (locked) ip=%1")
                        .arg(peer_ip);
-            send_response(socket, 302, QByteArray(), QString(), close_after,
+            send_response(socket, HttpStatus::Found, QByteArray(), QString(), close_after,
                           QString(),
                           {{QStringLiteral("Location"),
                             QStringLiteral("/admin")}});
@@ -3174,7 +3181,7 @@ void McpServer::handle_admin(Connection& conn, const QString& method,
                 << QStringLiteral("[mcp] admin ticket rejected ip=%1").arg(peer_ip);
             // 浏览器直达场景(票据已消费/过期/刷新旧链接):跳回登录页
             // 输管理密码,而不是把 JSON 错误甩给用户;限流与审计不变
-            send_response(socket, 302, QByteArray(), QString(), close_after,
+            send_response(socket, HttpStatus::Found, QByteArray(), QString(), close_after,
                           QString(),
                           {{QStringLiteral("Location"),
                             QStringLiteral("/admin")}});
@@ -3187,7 +3194,7 @@ void McpServer::handle_admin(Connection& conn, const QString& method,
         m_admin_sessions[token] = {now_ms, now_ms, peer_ip};
         qInfo().noquote()
             << QStringLiteral("[mcp] admin login via ticket ip=%1").arg(peer_ip);
-        send_response(socket, 302, QByteArray(), QString(), close_after,
+        send_response(socket, HttpStatus::Found, QByteArray(), QString(), close_after,
                       QString(),
                       {{QStringLiteral("Location"), QStringLiteral("/admin")},
                        {QStringLiteral("Set-Cookie"),
@@ -3196,13 +3203,13 @@ void McpServer::handle_admin(Connection& conn, const QString& method,
     }
 
     if (method == QLatin1String("GET") && path == QLatin1String("/admin")) {
-        send_response(socket, 200, admin_page_html(m_cfg.language), QString(),
+        send_response(socket, HttpStatus::Ok, admin_page_html(m_cfg.language), QString(),
                       close_after,
                       QStringLiteral("text/html; charset=utf-8"));
         return;
     }
     if (!path.startsWith(QLatin1String("/admin/api/"))) {
-        send_error(404, QStringLiteral("unknown admin path"));
+        send_error(HttpStatus::NotFound, QStringLiteral("unknown admin path"));
         return;
     }
     const QString api = path.mid(11);   // login/logout/state/kick/...
@@ -3211,7 +3218,7 @@ void McpServer::handle_admin(Connection& conn, const QString& method,
     // Host/Origin/Referer 已在 handle_request 统一校验
     if (method == QLatin1String("POST")
         && headers.value(QStringLiteral("x-admin-request")).isEmpty()) {
-        send_error(403, QStringLiteral("missing X-Admin-Request header"));
+        send_error(HttpStatus::Forbidden, QStringLiteral("missing X-Admin-Request header"));
         return;
     }
     const QJsonObject req = QJsonDocument::fromJson(body).object();
@@ -3225,7 +3232,7 @@ void McpServer::handle_admin(Connection& conn, const QString& method,
             qWarning().noquote()
                 << QStringLiteral("[mcp] admin login rejected (locked) ip=%1")
                        .arg(peer_ip);
-            send_error(429, QStringLiteral(
+            send_error(HttpStatus::TooManyRequests, QStringLiteral(
                 "too many login attempts; retry later"));
             return;
         }
@@ -3239,7 +3246,7 @@ void McpServer::handle_admin(Connection& conn, const QString& method,
             [this, peer_ip, stored, close_after](
                 Connection& c, bool ok, bool busy,
                 const QString& upgraded_hash) {
-                auto reply_error = [&](int status, const QString& message) {
+                auto reply_error = [&](HttpStatus status, const QString& message) {
                     QJsonObject obj;
                     obj[QStringLiteral("error")] = message;
                     send_response(
@@ -3249,7 +3256,7 @@ void McpServer::handle_admin(Connection& conn, const QString& method,
                         QStringLiteral("application/json; charset=utf-8"));
                 };
                 if (busy) {
-                    reply_error(429, QStringLiteral(
+                    reply_error(HttpStatus::TooManyRequests, QStringLiteral(
                         "too many concurrent login attempts; retry later"));
                     return;
                 }
@@ -3259,7 +3266,7 @@ void McpServer::handle_admin(Connection& conn, const QString& method,
                     qWarning().noquote()
                         << QStringLiteral("[mcp] admin login failed ip=%1")
                                .arg(peer_ip);
-                    reply_error(401, QStringLiteral("login failed"));
+                    reply_error(HttpStatus::Unauthorized, QStringLiteral("login failed"));
                     return;
                 }
                 m_admin_login_fails.remove(peer_ip);
@@ -3277,7 +3284,7 @@ void McpServer::handle_admin(Connection& conn, const QString& method,
                 QJsonObject obj;
                 obj[QStringLiteral("ok")] = true;
                 send_response(
-                    c.socket, 200,
+                    c.socket, HttpStatus::Ok,
                     QJsonDocument(obj).toJson(QJsonDocument::Compact),
                     QString(), close_after,
                     QStringLiteral("application/json; charset=utf-8"),
@@ -3289,7 +3296,7 @@ void McpServer::handle_admin(Connection& conn, const QString& method,
 
     const QString token = admin_token_of(headers);
     if (token.isEmpty()) {
-        send_error(401, QStringLiteral("admin login required"));
+        send_error(HttpStatus::Unauthorized, QStringLiteral("admin login required"));
         return;
     }
 
@@ -3297,7 +3304,7 @@ void McpServer::handle_admin(Connection& conn, const QString& method,
         m_admin_sessions.remove(token);
         QJsonObject obj;
         obj[QStringLiteral("ok")] = true;
-        send_json(200, obj,
+        send_json(HttpStatus::Ok, obj,
                   {{QStringLiteral("Set-Cookie"),
                     QStringLiteral("hplc_admin=; HttpOnly; SameSite=Strict; "
                                    "Path=/admin; Max-Age=0")}});
@@ -3342,11 +3349,11 @@ void McpServer::handle_admin(Connection& conn, const QString& method,
                                            : QStringLiteral("http"),
                        server_address())
                   .arg(server_port());
-        send_json(200, obj);
+        send_json(HttpStatus::Ok, obj);
         return;
     }
     if (method != QLatin1String("POST")) {
-        send_error(405, QStringLiteral("method not allowed"));
+        send_error(HttpStatus::MethodNotAllowed, QStringLiteral("method not allowed"));
         return;
     }
     if (api == QLatin1String("kick")) {
@@ -3358,7 +3365,7 @@ void McpServer::handle_admin(Connection& conn, const QString& method,
         QJsonObject obj;
         obj[QStringLiteral("ok")] = true;
         obj[QStringLiteral("kicked")] = removed ? 1 : 0;
-        send_json(200, obj);
+        send_json(HttpStatus::Ok, obj);
         return;
     }
     if (api == QLatin1String("password")
@@ -3371,7 +3378,7 @@ void McpServer::handle_admin(Connection& conn, const QString& method,
         const QString new_password
             = req.value(QStringLiteral("new_password")).toString();
         if (new_password.size() < 6) {
-            send_error(400, QStringLiteral("password must be at least 6 characters"));
+            send_error(HttpStatus::BadRequest, QStringLiteral("password must be at least 6 characters"));
             return;
         }
         const QString stored = is_conn ? m_cfg.password_hash
@@ -3382,20 +3389,20 @@ void McpServer::handle_admin(Connection& conn, const QString& method,
             [this, api, is_conn, peer_ip, stored, token, close_after](
                 Connection& c, bool ok, bool busy,
                 const QString& new_hash) {
-                auto reply = [&](int status, const QJsonObject& obj) {
+                auto reply = [&](HttpStatus status, const QJsonObject& obj) {
                     send_response(
                         c.socket, status,
                         QJsonDocument(obj).toJson(QJsonDocument::Compact),
                         QString(), close_after,
                         QStringLiteral("application/json; charset=utf-8"));
                 };
-                auto reply_error = [&](int status, const QString& message) {
+                auto reply_error = [&](HttpStatus status, const QString& message) {
                     QJsonObject obj;
                     obj[QStringLiteral("error")] = message;
                     reply(status, obj);
                 };
                 if (busy) {
-                    reply_error(429, QStringLiteral(
+                    reply_error(HttpStatus::TooManyRequests, QStringLiteral(
                         "too many concurrent login attempts; retry later"));
                     return;
                 }
@@ -3407,7 +3414,7 @@ void McpServer::handle_admin(Connection& conn, const QString& method,
                                           "rejected: old_password "
                                           "mismatch ip=%2")
                                .arg(api, peer_ip);
-                    reply_error(403,
+                    reply_error(HttpStatus::Forbidden,
                                 QStringLiteral("old_password is incorrect"));
                     return;
                 }
@@ -3440,7 +3447,7 @@ void McpServer::handle_admin(Connection& conn, const QString& method,
                 qInfo().noquote()
                     << QStringLiteral("[mcp] admin changed %1 password")
                            .arg(api);
-                reply(200, obj);
+                reply(HttpStatus::Ok, obj);
             });
         return;
     }
@@ -3455,7 +3462,7 @@ void McpServer::handle_admin(Connection& conn, const QString& method,
         obj[QStringLiteral("ok")] = true;
         obj[QStringLiteral("kicked")] = kicked;
         obj[QStringLiteral("persisted")] = persisted;
-        send_json(200, obj);
+        send_json(HttpStatus::Ok, obj);
         return;
     }
     if (api == QLatin1String("whitelist")) {
@@ -3474,8 +3481,8 @@ void McpServer::handle_admin(Connection& conn, const QString& method,
         obj[QStringLiteral("ok")] = true;
         obj[QStringLiteral("kicked")] = kicked;
         obj[QStringLiteral("persisted")] = persisted;
-        send_json(200, obj);
+        send_json(HttpStatus::Ok, obj);
         return;
     }
-    send_error(404, QStringLiteral("unknown admin api"));
+    send_error(HttpStatus::NotFound, QStringLiteral("unknown admin api"));
 }

@@ -91,6 +91,8 @@ label{font-size:13px}
   </div>
 </main>
 <script>
+// HTTP 状态码(RFC 9110;与 mcp_server.h HttpStatus 同值,判断用具名常量)
+const HTTP_OK = 200, HTTP_TOO_MANY_REQUESTS = 429;
 "use strict";
 const I18N = {
   en: {title:"HPLC MCP Server Admin", loginTitle:"Admin login", login:"Log in",
@@ -218,7 +220,7 @@ function render() {
 }
 async function refresh() {
   const r = await api("GET", "/admin/api/state");
-  if (r.status === 200) {
+  if (r.status === HTTP_OK) {
     state = r.data;
     $("login-card").classList.add("hidden");
     $("panel").classList.remove("hidden");
@@ -237,9 +239,9 @@ function lines(id) {
 async function saveList(path, body, msgId) {
   const r = await api("POST", path, body);
   const el = $(msgId);
-  el.textContent = r.status === 200 ? t("saved")
+  el.textContent = r.status === HTTP_OK ? t("saved")
     : t("failed") + ": " + (r.data.error || r.status);
-  el.className = r.status === 200 ? "ok" : "warn";
+  el.className = r.status === HTTP_OK ? "ok" : "warn";
   refresh();
   return r;
 }
@@ -247,8 +249,8 @@ $("btn-lang").onclick = () => { lang = lang === "zh" ? "en" : "zh"; applyLang();
 $("btn-login").onclick = async () => {
   const r = await api("POST", "/admin/api/login",
                       {password: $("login-password").value});
-  if (r.status === 200) { $("login-error").textContent = ""; refresh(); }
-  else if (r.status === 429) $("login-error").textContent = t("loginLocked");
+  if (r.status === HTTP_OK) { $("login-error").textContent = ""; refresh(); }
+  else if (r.status === HTTP_TOO_MANY_REQUESTS) $("login-error").textContent = t("loginLocked");
   else $("login-error").textContent = t("loginFailed");
 };
 $("login-password").addEventListener("keydown", e => {
@@ -268,7 +270,7 @@ $("btn-conn-password").onclick = async () => {
   const r = await saveList("/admin/api/password",
       {old_password: $("old-conn-password").value,
        new_password: $("new-conn-password").value}, "conn-password-msg");
-  if (r.status === 200) {
+  if (r.status === HTTP_OK) {
     $("old-conn-password").value = "";
     $("new-conn-password").value = "";
   }
@@ -277,7 +279,7 @@ $("btn-admin-password").onclick = async () => {
   const r = await saveList("/admin/api/admin-password",
       {old_password: $("old-admin-password").value,
        new_password: $("new-admin-password").value}, "admin-password-msg");
-  if (r.status === 200) {
+  if (r.status === HTTP_OK) {
     $("old-admin-password").value = "";
     $("new-admin-password").value = "";
   }
