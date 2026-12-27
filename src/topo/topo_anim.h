@@ -8,6 +8,7 @@
 
 #include <QHash>
 #include <QPointF>
+#include <QString>
 #include <QVector>
 #include <QtGlobal>
 #include <algorithm>
@@ -58,6 +59,10 @@ struct TopoFrameAnimEvent {
     bool frame_time_is_ntb = false;  ///< 帧时刻为 NTB tick(25MHz)而非 epoch
     quint32 frame_ntb = 0;           ///< NTB tick 原值(frame_time_is_ntb 时)
     qint64 frame_epoch_us = 0;       ///< epoch 微秒(非 NTB 时;ms 精度)
+    bool playback_played = false;    ///< 去程蜜蜂已实际播放(视图侧回填;
+                                     ///< 未播放不登记配对,确认不单独飞)
+    qint64 playback_arrival_ms = 0;  ///< 去程蜜蜂到达墙钟时刻(回程起飞下限)
+    quint64 playback_id = 0;         ///< 去程动画条目号(回程依赖它,被挤掉则取消)
 };
 
 /// @brief ACK 字段所属协议族(各族 RxRes/RxStatus/RxPBNum 语义不同,归一判据)
@@ -404,10 +409,13 @@ public:
     static constexpr int kMaxPending = 256;     ///< 待配对上限,超限丢最旧
 
     /// @brief 登记一帧南网单播数据(去程),等其 ACK;顺带清过期记录
+    /// @details 只登记去程蜜蜂已实际播放的帧:被合并的帧算已播放
+    ///          (并入的那只蜂即其去程);被同屏上限丢弃或目的不在
+    ///          图上的帧不登记,其 ACK 不单独飞回。
     void observe_data(const TopoFrameAnimEvent& ev) {
         prune_expired(ev);
         if (!ev.is_nw || ev.kind != TopoFrameAnimKind::Data
-            || !ev.frame_time_valid)
+            || !ev.frame_time_valid || !ev.playback_played)
             return;
         m_pending.append(ev);
         while (m_pending.size() > kMaxPending) m_pending.removeFirst();
@@ -435,6 +443,10 @@ public:
         if (best < 0) return false;
         ack.src_tei = m_pending[best].dst_tei;
         ack.ack_sender_unknown = false;
+        // 回程衔接去程:起飞不早于去程蜜蜂到达时刻
+        ack.playback_played = true;
+        ack.playback_arrival_ms = m_pending[best].playback_arrival_ms;
+        ack.playback_id = m_pending[best].playback_id;
         // 一帧数据只配一帧 ACK;同一多站帧拆出的同站点对同时刻
         // 记录一并清掉,免得下一帧 ACK 误配到旧拆分记录
         const TopoFrameAnimEvent paired = m_pending[best];
@@ -481,13 +493,25 @@ private:
 /// @brief 采样合并器:同方向短窗合并、同屏上限、ACK 失败优先不丢
 /// @details 纯逻辑,时间由调用方注入(ms 单调),探针可 deterministic 断言。
 ///          动画时长由调用方按类别给;过期项在 offer/prune 时清掉。
+///          回程蜜蜂可排队:offer_at 给最早起飞时刻(去程到达时刻),
+///          起飞前条目在册但不可见,确认帧只比数据帧晚几毫秒到达时
+///          回程等去程到达再飞,因果顺序不丢。等待有上限,去程被
+///          加速/跳过时回程不无限等待。回程条目依赖去程条目号:
+///          去程被失败帧挤掉(未播完)时,排队中的回程一并取消,
+///          不单独飞。
 class AnimSampler {
 public:
     struct Active {
         TopoFrameAnimEvent event;
-        qint64 start_ms = 0;
+        qint64 start_ms = 0;      ///< 起飞时刻(可为未来=排队中)
         qint64 duration_ms = 0;
-        int merged_count = 1;  ///< 合并进来的同方向帧数(含首帧)
+        int merged_count = 1;     ///< 合并进来的同方向帧数(含首帧)
+        quint64 id = 0;           ///< 条目号(回程依赖引用)
+        quint64 waits_for_id = 0; ///< 依赖的去程条目号(0=不依赖)
+        qint64 arrival_ms() const { return start_ms + duration_ms; }
+        bool visible_at(qint64 now_ms) const {
+            return now_ms >= start_ms && now_ms < arrival_ms();
+        }
     };
     enum class OfferResult {
         Accepted,        ///< 新起一条动画
@@ -495,56 +519,86 @@ public:
         DroppedFull,     ///< 同屏已满且非失败帧,丢弃
         EvictedOldest,   ///< 失败帧挤掉最旧的非失败动画后入场
     };
+    struct OfferOutcome {
+        OfferResult result = OfferResult::DroppedFull;
+        quint64 id = 0;           ///< 实际播放的条目号(合并时为并入条目;丢弃为 0)
+        qint64 arrival_ms = 0;    ///< 该条目到达时刻(回程起飞下限)
+        bool played() const { return result != OfferResult::DroppedFull; }
+    };
 
-    static constexpr int kMaxActive = 24;        ///< 同屏动画上限(约)
+    static constexpr int kMaxActive = 24;        ///< 同屏动画上限(约,含排队)
     static constexpr int kHardMaxActive = 48;    ///< 全是失败帧时的硬上限
     static constexpr qint64 kMergeWindowMs = 150;  ///< 同方向合并窗
+    static constexpr qint64 kMaxWaitMs = 1200;   ///< 回程排队等待上限
 
-    OfferResult offer(const TopoFrameAnimEvent& ev, qint64 now_ms,
-                      qint64 duration_ms) {
+    OfferOutcome offer_at(const TopoFrameAnimEvent& ev, qint64 earliest_ms,
+                          qint64 now_ms, qint64 duration_ms,
+                          quint64 waits_for_id = 0) {
         prune(now_ms);
         const bool failure = is_failure(ev);
-        // 同方向合并:窗内同 (类别,源,目的) 并入;失败帧并入时升级该条
-        // ( outcome/位图以失败为准),保证红叉证据不被普通帧吞掉。
+        // 同方向合并:窗内同 (类别,源,目的) 并入;排队中(未起飞)的
+        // 同方向回程也并入。失败帧并入时升级该条( outcome/位图以
+        // 失败为准),保证红叉证据不被普通帧吞掉。合并到的那只蜂
+        // 即本帧去程,回程衔接它的到达时刻。
         for (Active& a : m_active) {
             if (a.event.kind == ev.kind && a.event.src_tei == ev.src_tei
                 && a.event.dst_tei == ev.dst_tei
                 && a.event.is_relay == ev.is_relay
-                && now_ms - a.start_ms <= kMergeWindowMs) {
+                && (a.start_ms > now_ms
+                    || now_ms - a.start_ms <= kMergeWindowMs)) {
                 ++a.merged_count;
                 if (failure && !is_failure(a.event)) {
                     a.event.ack_outcome = ev.ack_outcome;
                     a.event.failed_pb_mask = ev.failed_pb_mask;
                     a.event.pb_index_base = ev.pb_index_base;
                 }
-                return OfferResult::Merged;
+                return {OfferResult::Merged, a.id, a.arrival_ms()};
             }
         }
+        const qint64 start = qBound(now_ms, earliest_ms,
+                                    now_ms + kMaxWaitMs);
         if (m_active.size() < kMaxActive) {
-            m_active.append({ev, now_ms, duration_ms, 1});
-            return OfferResult::Accepted;
+            Active a{ev, start, duration_ms, 1, ++m_next_id, waits_for_id};
+            m_active.append(a);
+            return {OfferResult::Accepted, a.id, a.arrival_ms()};
         }
         if (!failure)
-            return OfferResult::DroppedFull;
-        // 失败优先:挤掉最旧的非失败动画;全是失败时在硬上限内直接入场
+            return {OfferResult::DroppedFull, 0, 0};
+        // 失败优先:挤掉最旧的非失败动画(不挤自己依赖的去程);
+        // 全是失败时在硬上限内直接入场
         for (int i = 0; i < m_active.size(); ++i) {
-            if (!is_failure(m_active[i].event)) {
+            if (!is_failure(m_active[i].event)
+                && m_active[i].id != waits_for_id) {
+                const quint64 evicted_id = m_active[i].id;
                 m_active.remove(i);
-                m_active.append({ev, now_ms, duration_ms, 1});
-                return OfferResult::EvictedOldest;
+                // 去程未播完被挤掉:排队等它的回程取消,不单独飞
+                for (int j = m_active.size() - 1; j >= 0; --j)
+                    if (m_active[j].waits_for_id == evicted_id
+                        && m_active[j].start_ms > now_ms)
+                        m_active.remove(j);
+                Active a{ev, start, duration_ms, 1, ++m_next_id,
+                         waits_for_id};
+                m_active.append(a);
+                return {OfferResult::EvictedOldest, a.id, a.arrival_ms()};
             }
         }
         if (m_active.size() < kHardMaxActive) {
-            m_active.append({ev, now_ms, duration_ms, 1});
-            return OfferResult::Accepted;
+            Active a{ev, start, duration_ms, 1, ++m_next_id, waits_for_id};
+            m_active.append(a);
+            return {OfferResult::Accepted, a.id, a.arrival_ms()};
         }
-        return OfferResult::DroppedFull;
+        return {OfferResult::DroppedFull, 0, 0};
     }
 
-    /// @brief 清掉已播完的动画
+    OfferResult offer(const TopoFrameAnimEvent& ev, qint64 now_ms,
+                      qint64 duration_ms) {
+        return offer_at(ev, now_ms, now_ms, duration_ms).result;
+    }
+
+    /// @brief 清掉已播完的动画(排队未起飞的不清)
     void prune(qint64 now_ms) {
         for (int i = m_active.size() - 1; i >= 0; --i)
-            if (now_ms - m_active[i].start_ms >= m_active[i].duration_ms)
+            if (now_ms >= m_active[i].arrival_ms())
                 m_active.remove(i);
     }
 
@@ -559,7 +613,76 @@ public:
 
 private:
     QVector<Active> m_active;
+    quint64 m_next_id = 0;
 };
+
+/// @brief 已播放去程登记表:回程蜜蜂的门控与衔接依据
+/// @details 只登记去程蜜蜂已实际播放的数据帧(新起或合并都算,
+///          合并帧登记并入条目的到达时刻)。确认帧按反向站点对+
+///          同 NID/媒介/信道取走一条登记,回程起飞不早于其到达
+///          时刻;取不到(去程被丢弃/不在图上/已过期)确认不单独
+///          飞。国网确认发送方已知也走此门控,与南网同口径。
+class PlayedBeeRegistry {
+public:
+    static constexpr int kMaxEntries = 256;
+    static constexpr qint64 kExpireMs = 5000;  ///< 登记过期(墙钟)
+
+    void record_data(const TopoFrameAnimEvent& ev,
+                     const AnimSampler::OfferOutcome& outcome,
+                     qint64 now_ms) {
+        prune(now_ms);
+        if (!outcome.played()
+            || ev.kind != TopoFrameAnimKind::Data)
+            return;
+        m_entries.append({ev, outcome.id, outcome.arrival_ms, now_ms});
+        while (m_entries.size() > kMaxEntries) m_entries.removeFirst();
+    }
+
+    /// @brief 为确认帧取走一条反向已播放去程登记
+    /// @return true=有已播放去程,arrival_ms/id 为其到达时刻与条目号
+    bool take_return(const TopoFrameAnimEvent& ack, qint64 now_ms,
+                     qint64& arrival_ms, quint64& id) {
+        prune(now_ms);
+        for (int i = m_entries.size() - 1; i >= 0; --i) {
+            const Entry& e = m_entries[i];
+            if (e.event.src_tei == ack.dst_tei
+                && e.event.dst_tei == ack.src_tei
+                && e.event.nid == ack.nid
+                && e.event.is_nw == ack.is_nw
+                && e.event.is_rf == ack.is_rf
+                && e.event.channel == ack.channel) {
+                arrival_ms = e.arrival_ms;
+                id = e.id;
+                m_entries.remove(i);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void clear() { m_entries.clear(); }
+    int size() const { return m_entries.size(); }
+
+private:
+    struct Entry {
+        TopoFrameAnimEvent event;
+        quint64 id = 0;
+        qint64 arrival_ms = 0;
+        qint64 recorded_ms = 0;
+    };
+    void prune(qint64 now_ms) {
+        for (int i = m_entries.size() - 1; i >= 0; --i)
+            if (now_ms - m_entries[i].recorded_ms > kExpireMs)
+                m_entries.remove(i);
+    }
+    QVector<Entry> m_entries;
+};
+
+/// @brief 合并计数徽标文本:合并帧数大于一才显示
+inline QString merged_badge_text(int merged_count) {
+    if (merged_count <= 1) return QString();
+    return QStringLiteral("\u00d7%1").arg(merged_count);
+}
 
 }  // namespace topo_anim
 

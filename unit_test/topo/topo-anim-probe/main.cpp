@@ -264,6 +264,7 @@ TopoFrameAnimEvent nw_data(quint16 src, quint16 dst, qint64 epoch_us) {
     TopoFrameAnimEvent e = ev(TopoFrameAnimKind::Data, src, dst);
     e.is_nw = true; e.nid = 0x123; e.is_rf = false; e.channel = 1;
     e.frame_time_valid = true; e.frame_epoch_us = epoch_us;
+    e.playback_played = true; e.playback_arrival_ms = 600; e.playback_id = 7;
     return e;
 }
 TopoFrameAnimEvent nw_ack(quint16 dst, qint64 epoch_us,
@@ -362,6 +363,104 @@ void test_nw_ack_pairer() {
     gw.is_nw = false;
     p8.observe_data(gw);
     check(p8.pending_count() == 0, "nw pairer ignores gw data");
+}
+
+
+void test_playback_sequencing() {
+    using Sampler = topo_anim::AnimSampler;
+    using Registry = topo_anim::PlayedBeeRegistry;
+    // 回程排队:去程 0 起飞 600 到达,确认 5ms 到达也等到 600 起飞,
+    // 起飞前不可见,到达后可见
+    Sampler s;
+    const auto data_out = s.offer_at(ev(TopoFrameAnimKind::Data, 1, 5),
+                                     0, 0, 600);
+    Registry reg;
+    reg.record_data(ev(TopoFrameAnimKind::Data, 1, 5), data_out, 0);
+    qint64 arrival = 0; quint64 waits = 0;
+    check(data_out.played() && data_out.arrival_ms == 600
+              && reg.take_return(ev(TopoFrameAnimKind::Ack, 5, 1), 5,
+                                 arrival, waits)
+              && arrival == 600 && waits == data_out.id,
+          "playback ack waits for outbound arrival");
+    const auto ack_out = s.offer_at(
+        ev(TopoFrameAnimKind::Ack, 5, 1, TopoAckOutcome::AllOk),
+        arrival, 5, 600, waits);
+    check(ack_out.played() && s.active().size() == 2
+              && !s.active()[1].visible_at(599)
+              && s.active()[1].visible_at(600)
+              && s.active()[0].visible_at(599),
+          "playback return queued invisible until arrival");
+    // 登记取走一次即消费:第二帧确认无已播放去程,不单独飞
+    check(!reg.take_return(ev(TopoFrameAnimKind::Ack, 5, 1), 6,
+                           arrival, waits),
+          "playback registry consumed once");
+    // 等待上限:去程到达时刻异常远时回程不无限等待
+    Sampler s2;
+    s2.offer_at(ev(TopoFrameAnimKind::Ack, 5, 1), 999999, 0, 600);
+    check(s2.active()[0].start_ms == Sampler::kMaxWaitMs,
+          "playback wait capped");
+    // 合并去程算已播放:第二帧并入同一只蜂,回程衔接那只蜂到达时刻,
+    // 合并计数徽标文本大于一才显
+    Sampler s3; Registry reg3;
+    const auto first = s3.offer_at(ev(TopoFrameAnimKind::Data, 1, 5),
+                                   0, 0, 600);
+    reg3.record_data(ev(TopoFrameAnimKind::Data, 1, 5), first, 0);
+    const auto merged = s3.offer_at(ev(TopoFrameAnimKind::Data, 1, 5),
+                                    100, 100, 600);
+    reg3.record_data(ev(TopoFrameAnimKind::Data, 1, 5), merged, 100);
+    check(merged.result == Sampler::OfferResult::Merged
+              && merged.id == first.id && merged.arrival_ms == 600
+              && s3.active()[0].merged_count == 2
+              && topo_anim::merged_badge_text(1).isEmpty()
+              && topo_anim::merged_badge_text(2)
+                     == QStringLiteral("\u00d72"),
+          "playback merged outbound counts as played with badge");
+    qint64 a1 = 0, a2 = 0; quint64 w1 = 0, w2 = 0;
+    check(reg3.take_return(ev(TopoFrameAnimKind::Ack, 5, 1), 110, a1, w1)
+              && reg3.take_return(ev(TopoFrameAnimKind::Ack, 5, 1), 120,
+                                  a2, w2)
+              && a1 == 600 && a2 == 600 && w1 == first.id,
+          "playback merged frames each return behind same bee");
+    // 同屏满员被丢弃的去程不登记:其确认取不到登记,不单独飞
+    Sampler s4; Registry reg4;
+    for (int i = 0; i < Sampler::kMaxActive; ++i)
+        s4.offer(ev(TopoFrameAnimKind::Data, 1, quint16(10 + i)), 0, 60000);
+    const auto dropped = s4.offer_at(ev(TopoFrameAnimKind::Data, 1, 99),
+                                     10, 10, 600);
+    reg4.record_data(ev(TopoFrameAnimKind::Data, 1, 99), dropped, 10);
+    check(!dropped.played() && reg4.size() == 0
+              && !reg4.take_return(ev(TopoFrameAnimKind::Ack, 99, 1), 15,
+                                   arrival, waits),
+          "playback dropped outbound ack does not fly alone");
+    // 去程被失败帧挤掉:排队等它的回程一并取消
+    Sampler s5;
+    const auto victim = s5.offer_at(ev(TopoFrameAnimKind::Data, 1, 5),
+                                    0, 0, 60000);
+    s5.offer_at(ev(TopoFrameAnimKind::Ack, 5, 1, TopoAckOutcome::AllOk),
+                60000, 5, 600, victim.id);
+    for (int i = 0; i < Sampler::kMaxActive - 2; ++i)
+        s5.offer(ev(TopoFrameAnimKind::Data, 1, quint16(20 + i)), 10, 60000);
+    check(s5.offer(ev(TopoFrameAnimKind::Ack, 7, 1,
+                      TopoAckOutcome::PbFailed), 20, 600)
+              == Sampler::OfferResult::EvictedOldest,
+          "playback failure evicts outbound");
+    bool return_left = false;
+    for (const auto& a : s5.active())
+        if (a.waits_for_id == victim.id) return_left = true;
+    check(!return_left, "playback queued return cancelled with outbound");
+    // 南网配对只登记已播放去程,回填到达时刻供回程排队
+    topo_anim::NwAckPairer pairer;
+    TopoFrameAnimEvent unplayed = nw_data(1, 5, 0);
+    unplayed.playback_played = false;
+    pairer.observe_data(unplayed);
+    TopoFrameAnimEvent ack1 = nw_ack(1, 5000, TopoAckOutcome::AllOk);
+    check(pairer.pending_count() == 0 && !pairer.resolve_ack(ack1),
+          "nw pairer ignores unplayed outbound");
+    pairer.observe_data(nw_data(1, 5, 0));
+    TopoFrameAnimEvent ack2 = nw_ack(1, 5000, TopoAckOutcome::AllOk);
+    check(pairer.resolve_ack(ack2) && ack2.playback_arrival_ms == 600
+              && ack2.playback_id == 7,
+          "nw pairer returns outbound arrival for queueing");
 }
 
 PacketEntry frame(MpduFrameType type, quint16 src, quint16 dst) {
@@ -564,6 +663,7 @@ int main(int argc, char** argv) {
     test_sampler();
     test_star_and_arc();
     test_nw_ack_pairer();
+    test_playback_sequencing();
     test_classify();
     std::printf("topo_anim_probe: %s (%d checks, %d failures)\n",
                 g_failures == 0 ? "OK" : "FAIL", g_checks, g_failures);

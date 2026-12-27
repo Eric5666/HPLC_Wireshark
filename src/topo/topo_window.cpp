@@ -269,6 +269,28 @@ void draw_relay_badge(QPainter& p, const QPointF& c, qreal r) {
     p.restore();
 }
 
+/// @brief 合并计数徽标(深底白字白描边,深浅背景都看得清;世界坐标
+///        绘制随视图缩放)。合并帧数大于一才画,数字为并入总帧数。
+void draw_merged_badge(QPainter& p, const QPointF& c, int merged_count,
+                       qreal r) {
+    const QString text = topo_anim::merged_badge_text(merged_count);
+    if (text.isEmpty()) return;
+    p.save();
+    QFont f = p.font();
+    f.setBold(true);
+    f.setPixelSize(qMax(9, int(r * 1.05)));
+    p.setFont(f);
+    const qreal w = qMax(2.0 * r, p.fontMetrics().horizontalAdvance(text)
+                                      + r * 0.9);
+    const QRectF box(c.x() - w / 2.0, c.y() - r, w, 2.0 * r);
+    p.setPen(QPen(QColor(255, 255, 255), qMax(1.5, r * 0.14)));
+    p.setBrush(QColor(31, 41, 55, 235));
+    p.drawRoundedRect(box, r, r);
+    p.setPen(QColor(255, 255, 255));
+    p.drawText(box, Qt::AlignCenter, text);
+    p.restore();
+}
+
 QString event_kind_name(TopoEventKind k) {
     switch (k) {
         // 可读英文标签,不走共用词典键(parser 侧同键英文为 MMe 标识符)
@@ -475,6 +497,7 @@ void TopoGraphWidget::clear_animations() {
     m_sampler.clear();
     m_badges.clear();
     m_nw_ack_pairer.clear();
+    m_played_bees.clear();
     sync_anim_timer();
     update();
 }
@@ -496,6 +519,7 @@ void TopoGraphWidget::hideEvent(QHideEvent* e) {
     m_sampler.clear();
     m_badges.clear();
     m_nw_ack_pairer.clear();
+    m_played_bees.clear();
     sync_anim_timer();
     QWidget::hideEvent(e);
 }
@@ -503,47 +527,76 @@ void TopoGraphWidget::hideEvent(QHideEvent* e) {
 void TopoGraphWidget::notify_frame_event(const TopoFrameAnimEvent& in_event) {
     if (!m_anim_enabled || !isVisible() || !m_state) return;
     TopoFrameAnimEvent event = in_event;
-    // 南网 ACK 配对:数据帧先登记待配对;发送方未知的 ACK 按同一通讯
-    // 链路(NID+媒介+信道/频段,站点对反向)且在数据帧帧长预留窗内推断发送方,
-    // 配不上(超时/无同链路数据)不飞回程蜜蜂,去程蜜蜂到目的即消失。
-    if (event.kind == TopoFrameAnimKind::Data)
-        m_nw_ack_pairer.observe_data(event);
-    else if (event.ack_sender_unknown) {
-        if (!m_nw_ack_pairer.resolve_ack(event)) return;
-    } else {
-        m_nw_ack_pairer.prune_expired(event);
-    }
-    // 节点不在当前图上不播(广播只要求发送方在图上)
-    if (!m_pos.contains(event.src_tei)) return;
-    if (event.kind != TopoFrameAnimKind::Broadcast
-        && !m_pos.contains(event.dst_tei)) return;
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    // 南网发送方未知的 ACK 先配对推断发送方;配不上(超时/无同链路
+    // 已播放数据)不飞回程蜜蜂,去程蜜蜂到目的即消失。
+    if (event.ack_sender_unknown
+        && !m_nw_ack_pairer.resolve_ack(event))
+        return;
+    if (event.kind != TopoFrameAnimKind::Data)
+        m_nw_ack_pairer.prune_expired(event);
+    // 节点不在当前图上不播(广播只要求发送方在图上)。去程目的不在
+    // 图上时不登记配对/已播放表,其确认不单独飞回。
+    const bool on_graph = m_pos.contains(event.src_tei)
+        && (event.kind == TopoFrameAnimKind::Broadcast
+            || m_pos.contains(event.dst_tei));
+    if (!on_graph) return;
     qint64 duration = 900;  // 广播喇叭
     if (event.kind != TopoFrameAnimKind::Broadcast) {
         const qreal dist = QLineF(m_pos.value(event.src_tei),
                                   m_pos.value(event.dst_tei)).length();
         duration = qBound<qint64>(qint64(450), qint64(dist * 1.6), qint64(950));
     }
-    m_sampler.offer(event, now, duration);
-    // ACK 没收对:接收节点红叉徽标停留约 1.5s(同节点刷新计时/位图),
-    // 与蜜蜂是否被合并无关,失败证据不丢
-    if (topo_anim::AnimSampler::is_failure(event)) {
-        bool found = false;
-        for (FailBadge& b : m_badges) {
-            if (b.tei == event.src_tei) {
-                b.failed_pb_mask = event.failed_pb_mask;
-                b.pb_index_base = event.pb_index_base;
-                b.start_ms = now;
-                found = true;
-                break;
-            }
+    if (event.kind == TopoFrameAnimKind::Ack) {
+        // 回程门控与衔接(国网南网同口径):只认已实际播放的去程,
+        // 起飞不早于去程蜜蜂到达时刻。确认帧在抓包里只比数据帧
+        // 晚几毫秒,按当前时间起飞会与去程几乎同时出发、因果丢失;
+        // 去程被丢弃/不在图上时取不到登记,确认不单独飞(红叉徽标
+        // 是失败证据,仍按下面逻辑显示)。
+        qint64 arrival_ms = 0;
+        quint64 waits_for = 0;
+        if (m_played_bees.take_return(event, now, arrival_ms, waits_for)) {
+            const auto outcome = m_sampler.offer_at(
+                event, arrival_ms, now, duration, waits_for);
+            if (topo_anim::AnimSampler::is_failure(event)
+                && outcome.played())
+                add_fail_badge(event, qMax(now, arrival_ms));
+        } else if (topo_anim::AnimSampler::is_failure(event)) {
+            add_fail_badge(event, now);
         }
-        if (!found)
-            m_badges.append({event.src_tei, event.failed_pb_mask,
-                             event.pb_index_base, now});
+        sync_anim_timer();
+        update();
+        return;
+    }
+    const auto outcome = m_sampler.offer_at(event, now, now, duration);
+    if (event.kind == TopoFrameAnimKind::Data && outcome.played()) {
+        // 已播放(新起或合并)才登记:合并帧登记并入条目的到达时刻,
+        // 回程与那只蜂衔接;被同屏上限丢弃的不登记。
+        event.playback_played = true;
+        event.playback_arrival_ms = outcome.arrival_ms;
+        event.playback_id = outcome.id;
+        m_played_bees.record_data(event, outcome, now);
+        m_nw_ack_pairer.observe_data(event);
     }
     sync_anim_timer();
     update();
+}
+
+void TopoGraphWidget::add_fail_badge(const TopoFrameAnimEvent& event,
+                                     qint64 start_ms) {
+    // ACK 没收对:接收节点红叉徽标停留约 1.5s(同节点刷新计时/位图),
+    // 与蜜蜂是否被合并无关,失败证据不丢。回程排队时徽标随回程
+    // 起飞时刻出现,不早于去程到达。
+    for (FailBadge& b : m_badges) {
+        if (b.tei == event.src_tei) {
+            b.failed_pb_mask = event.failed_pb_mask;
+            b.pb_index_base = event.pb_index_base;
+            b.start_ms = start_ms;
+            return;
+        }
+    }
+    m_badges.append({event.src_tei, event.failed_pb_mask,
+                     event.pb_index_base, start_ms});
 }
 
 void TopoGraphWidget::set_state(const TopoState* state) {
@@ -824,6 +877,7 @@ void TopoGraphWidget::paintEvent(QPaintEvent*) {
 void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
     const qreal node_w = 140.0, node_h = 118.0;
     for (const topo_anim::AnimSampler::Active& a : m_sampler.active()) {
+        if (!a.visible_at(now_ms)) continue;  // 排队等去程到达,未起飞不画
         const TopoFrameAnimEvent& ev = a.event;
         const qreal t = qBound(0.0, qreal(now_ms - a.start_ms)
                                          / qreal(qMax<qint64>(1, a.duration_ms)),
@@ -845,6 +899,8 @@ void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
             if (ev.is_relay)
                 draw_relay_badge(p, sit.value() + QPointF(-node_w * 0.36, -node_h * 0.38),
                                  node_w * 0.11);
+            draw_merged_badge(p, sit.value() + QPointF(node_w * 0.40, -node_h * 0.44),
+                              a.merged_count, node_w * 0.11);
             continue;
         }
         auto dit = m_pos.constFind(ev.dst_tei);
@@ -883,12 +939,15 @@ void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
         if (ev.is_relay)
             draw_relay_badge(p, pos + QPointF(node_w * 0.20, -node_w * 0.20),
                              node_w * 0.11);
+        draw_merged_badge(p, pos + QPointF(-node_w * 0.22, -node_w * 0.22),
+                          a.merged_count, node_w * 0.11);
     }
     // ACK 没收对红叉徽标:接收节点右上角,停留约 1.5s 后段淡出
     for (const FailBadge& b : m_badges) {
         auto it = m_pos.constFind(b.tei);
         if (it == m_pos.constEnd()) continue;
         const qreal age = qreal(now_ms - b.start_ms);
+        if (age < 0.0) continue;  // 随排队回程出现,不早于去程到达
         const int alpha = age < 1100.0 ? 255
                         : qMax(0, int(255 * (1500.0 - age) / 400.0));
         if (alpha <= 0) continue;

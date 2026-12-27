@@ -117,6 +117,7 @@ private:
     bool m_anim_enabled = true;
     topo_anim::AnimSampler m_sampler;
     topo_anim::NwAckPairer m_nw_ack_pairer;  ///< 南网 ACK 发送方配对(同链路帧长预留窗)
+    topo_anim::PlayedBeeRegistry m_played_bees;  ///< 已播放去程登记(回程门控/衔接)
     struct FailBadge {
         quint16 tei = 0;          ///< 接收节点(ACK 发送方)
         quint8 failed_pb_mask = 0;
@@ -129,6 +130,8 @@ private:
     void sync_anim_timer();
     /// @brief 画在播动画与红叉徽标(世界坐标,节点绘制之后)
     void paint_animations(QPainter& p, qint64 now_ms);
+    /// @brief 接收节点红叉徽标(同节点刷新;start 可为未来=随回程出现)
+    void add_fail_badge(const TopoFrameAnimEvent& event, qint64 start_ms);
 
     QPointF m_drag_start;     ///< 拖拽起点(widget 坐标)
     QPointF m_press_widget;   ///< 按下位置(判断点击 vs 拖拽)
