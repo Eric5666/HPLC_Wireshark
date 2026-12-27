@@ -84,7 +84,32 @@ protected:
 
 private:
     /// @brief 计算节点布局坐标(世界坐标,自上而下层次树)
+    /// @details 结构签名(节点集/父子关系/入网中集合/布局风格)未变时
+    ///          直接复用上次布局,不随每 200ms 刷新重算;星形大图布局
+    ///          移工作线程,旧布局先顶着,过期结果按代次丢弃。
     void relayout();
+    /// @brief 静态层(连线+节点)离屏缓存绘制,动画帧只叠加蜜蜂层
+    void paint_static(QPainter& p);
+    quint64 m_layout_sig = 0;    ///< 上次布局的结构签名
+    bool m_layout_valid = false; ///< m_layout 是否已按 m_layout_sig 算好
+    quint64 m_paint_sig = 0;     ///< 影响静态层外观的字段签名(set_state 时算)
+    quint64 m_layout_gen = 0;    ///< 异步布局代次(过期结果丢弃)
+    bool m_layout_inflight = false; ///< 星形布局正在工作线程计算
+    bool m_fit_pending = false;  ///< 布局算完后补做 fit_view
+    QPixmap m_static_cache;      ///< 静态层离屏图(控件尺寸)
+    quint64 m_static_key = 0;    ///< 静态层缓存键(签名+视图+主题+尺寸)
+    quint64 m_cache_sig = 0;     ///< 缓存图对应的外观签名
+    quint64 m_cache_misc = 0;    ///< 缓存图对应的聚焦/主题/字体签名
+    qreal m_cache_scale = 1.0;   ///< 缓存图对应的缩放
+    QPointF m_cache_offset;      ///< 缓存图对应的平移
+    bool m_static_force = false; ///< 防抖到期强制重建静态层
+    QTimer* m_static_timer = nullptr; ///< 平移缩放停稳后重建静态层
+    /// @brief 应用星形布局结果(主线程;centers 与 teis/macs/lvls 同序)
+    void apply_star_layout(const QVector<quint16>& teis,
+                           const QVector<quint64>& macs,
+                           const QVector<int>& lvls,
+                           const QVector<QPointF>& centers,
+                           qreal canvas_w, qreal canvas_h);
     /// @brief widget 坐标 → 世界坐标(逆缩放/平移)
     QPointF to_world(const QPointF& w) const;
     /// @brief 命中世界坐标处的节点(返回 tei + mac;无命中返回 false)

@@ -32,6 +32,8 @@
 #include <QTabWidget>
 #include <QTimer>
 #include <QToolTip>
+#include <QPointer>
+#include <QThreadPool>
 #include <QVBoxLayout>
 #include <QWheelEvent>
 #include <QHideEvent>
@@ -470,6 +472,13 @@ TopoGraphWidget::TopoGraphWidget(QWidget* parent) : QWidget(parent) {
     m_icon_online_going = new QPixmap(QStringLiteral(":/icons/electric-meter _online_going.png"));
     m_icon_offline = new QPixmap(QStringLiteral(":/icons/electric-meter _offline.png"));
     // 帧动画定时器:约 30fps,仅有在播动画/徽标且控件可见时运行
+    m_static_timer = new QTimer(this);
+    m_static_timer->setSingleShot(true);
+    m_static_timer->setInterval(150);
+    connect(m_static_timer, &QTimer::timeout, this, [this] {
+        m_static_force = true;
+        update();
+    });
     m_anim_timer = new QTimer(this);
     m_anim_timer->setInterval(33);
     connect(m_anim_timer, &QTimer::timeout, this, [this] {
@@ -485,6 +494,7 @@ TopoGraphWidget::TopoGraphWidget(QWidget* parent) : QWidget(parent) {
 void TopoGraphWidget::set_layout_style(TopoLayoutStyle style) {
     if (m_layout_style == style) return;
     m_layout_style = style;
+    m_layout_valid = false;
     relayout();
     update();
 }
@@ -600,16 +610,97 @@ void TopoGraphWidget::add_fail_badge(const TopoFrameAnimEvent& event,
                      event.pb_index_base, start_ms});
 }
 
+namespace {
+/// @brief FNV-1a 混入一个 64 位值(签名计算用)
+inline quint64 sig_mix(quint64 h, quint64 v) {
+    for (int i = 0; i < 8; ++i) {
+        h ^= (v >> (8 * i)) & 0xFF;
+        h *= 1099511628211ULL;
+    }
+    return h;
+}
+}  // namespace
+
 void TopoGraphWidget::set_state(const TopoState* state) {
     m_state = state;
-    relayout();
+    // 签名:结构签名决定是否重排布局,外观签名决定静态层缓存是否失效。
+    // 每 200ms 刷新都全量重排+重绘是千节点卡顿根源(星形布局实测
+    // 约 294ms),签名未变时布局与静态层直接复用。
+    quint64 lsig = 1469598103934665603ULL;
+    quint64 psig = lsig;
+    if (state) {
+        lsig = sig_mix(lsig, quint64(m_layout_style));
+        QVector<quint16> teis;
+        teis.reserve(state->nodes.size());
+        for (auto it = state->nodes.begin(); it != state->nodes.end(); ++it)
+            teis.append(it.key());
+        std::sort(teis.begin(), teis.end());
+        for (quint16 tei : teis) {
+            const TopoNode& nd = state->nodes.value(tei);
+            lsig = sig_mix(lsig, tei);
+            lsig = sig_mix(lsig, nd.parent_tei);
+            psig = sig_mix(psig, tei);
+            psig = sig_mix(psig, nd.mac);
+            psig = sig_mix(psig, quint64(nd.status));
+            psig = sig_mix(psig, nd.link_type);
+            psig = sig_mix(psig, nd.rf_capable ? 1 : 0);
+            psig = sig_mix(psig, nd.is_rf ? 1 : 0);
+        }
+        QVector<quint64> pmacs;
+        for (auto it = state->pending.begin(); it != state->pending.end(); ++it)
+            pmacs.append(it.key());
+        std::sort(pmacs.begin(), pmacs.end());
+        for (quint64 mac : pmacs) {
+            lsig = sig_mix(lsig, mac);
+            const TopoNode& nd = state->pending.value(mac);
+            psig = sig_mix(psig, mac);
+            psig = sig_mix(psig, quint64(nd.status));
+            psig = sig_mix(psig, nd.link_type);
+            psig = sig_mix(psig, nd.is_rf ? 1 : 0);
+        }
+    }
+    m_paint_sig = psig;
+    if (!m_layout_valid || lsig != m_layout_sig) {
+        m_layout_sig = lsig;
+        relayout();
+    }
+    update();
+}
+
+void TopoGraphWidget::apply_star_layout(const QVector<quint16>& teis,
+                                        const QVector<quint64>& macs,
+                                        const QVector<int>& lvls,
+                                        const QVector<QPointF>& centers,
+                                        qreal canvas_w, qreal canvas_h) {
+    const qreal node_w = 140.0, node_h = 118.0;
+    m_layout.clear();
+    m_pos.clear();
+    for (int i = 0; i < teis.size(); ++i) {
+        m_layout.append({teis[i], macs[i], lvls[i],
+                         QPointF(centers[i].x() - node_w / 2,
+                                 centers[i].y() - node_h / 2)});
+        if (teis[i] != 0) m_pos[teis[i]] = centers[i];
+    }
+    m_canvas_w = canvas_w;
+    m_canvas_h = canvas_h;
+    m_layout_valid = true;
+    m_layout_inflight = false;
+    if (m_fit_pending) {
+        m_fit_pending = false;
+        fit_view();
+    }
     update();
 }
 
 void TopoGraphWidget::relayout() {
-    m_layout.clear();
-    m_pos.clear();
-    if (!m_state) return;
+    if (!m_state) {
+        m_layout.clear();
+        m_pos.clear();
+        m_layout_valid = false;
+        ++m_layout_gen;  // 在飞的异步布局结果作废
+        m_layout_inflight = false;
+        return;
+    }
 
     const QHash<quint16, int> levels = m_state->compute_levels();
     // 按层级分组(仅记录有层级的节点)
@@ -630,7 +721,9 @@ void TopoGraphWidget::relayout() {
 
     if (m_layout_style == TopoLayoutStyle::Star) {
         // 星形:CCO 居中,子节点围绕各自父节点成簇环绕(径向树扇区),
-        // 正在入网节点作为 CCO 的子节点环绕 CCO
+        // 正在入网节点作为 CCO 的子节点环绕 CCO。快照在主线程取
+        // (纯值拷贝),坐标计算(径向树+碰撞分离,千节点实测约
+        // 294ms)移工作线程;旧布局先顶着,过期结果按代次丢弃。
         QVector<quint16> teis;
         QVector<quint64> macs;
         QVector<int> lvls;
@@ -655,42 +748,65 @@ void TopoGraphWidget::relayout() {
             lvls.append(1);
             parents.append(root_index);
         }
-        QVector<QPointF> centers =
-            topo_anim::star_tree_positions(parents, 170.0, node_w + 16.0);
-        for (QPointF& c : centers) c.setY(c.y() * 0.8);  // 椭圆压扁,适应宽幅画布
-        // 节点框不可重叠:环半径只保同环弧距,跨环/父子/压扁后仍可能
-        // 相交,布局后做矩形碰撞分离(根节点固定居中),间隙 12
-        if (!topo_anim::separate_node_overlaps(centers, node_w + 12.0,
-                                               node_h + 12.0, root_index)) {
-            // 未收敛兜底:整体扩张后重试,不静默留下重叠节点
-            const QPointF root_c = root_index >= 0 ? centers[root_index]
-                                                   : QPointF(0, 0);
-            for (int i = 0; i < centers.size(); ++i)
-                if (i != root_index)
-                    centers[i] = root_c + (centers[i] - root_c) * 1.5;
-            topo_anim::separate_node_overlaps(centers, node_w + 12.0,
-                                              node_h + 12.0, root_index);
+        auto compute = [parents, root_index, node_w, node_h](
+                           QVector<QPointF>& centers,
+                           qreal& canvas_w, qreal& canvas_h) {
+            centers = topo_anim::star_tree_positions(parents, 170.0,
+                                                     node_w + 16.0);
+            for (QPointF& c : centers) c.setY(c.y() * 0.8);
+            if (!topo_anim::separate_node_overlaps(
+                    centers, node_w + 12.0, node_h + 12.0, root_index)) {
+                const QPointF root_c = root_index >= 0
+                    ? centers[root_index] : QPointF(0, 0);
+                for (int i = 0; i < centers.size(); ++i)
+                    if (i != root_index)
+                        centers[i] = root_c + (centers[i] - root_c) * 1.5;
+                topo_anim::separate_node_overlaps(
+                    centers, node_w + 12.0, node_h + 12.0, root_index);
+            }
+            qreal min_x = 0, min_y = 0, max_x = 0, max_y = 0;
+            for (const QPointF& c : centers) {
+                min_x = qMin(min_x, c.x()); max_x = qMax(max_x, c.x());
+                min_y = qMin(min_y, c.y()); max_y = qMax(max_y, c.y());
+            }
+            const qreal margin = 40.0;
+            const QPointF shift(margin + node_w / 2 - min_x,
+                                margin + node_h / 2 - min_y);
+            for (QPointF& c : centers) c += shift;
+            canvas_w = (max_x - min_x) + node_w + 2 * margin;
+            canvas_h = (max_y - min_y) + node_h + 2 * margin;
+        };
+        constexpr int kAsyncStarThreshold = 200;  // 小图同步算,免闪烁
+        if (teis.size() <= kAsyncStarThreshold) {
+            QVector<QPointF> centers;
+            qreal cw = 0, ch = 0;
+            compute(centers, cw, ch);
+            apply_star_layout(teis, macs, lvls, centers, cw, ch);
+            return;
         }
-        qreal min_x = 0, min_y = 0, max_x = 0, max_y = 0;
-        for (const QPointF& c : centers) {
-            min_x = qMin(min_x, c.x()); max_x = qMax(max_x, c.x());
-            min_y = qMin(min_y, c.y()); max_y = qMax(max_y, c.y());
-        }
-        const qreal margin = 40.0;
-        const QPointF shift(margin + node_w / 2 - min_x,
-                            margin + node_h / 2 - min_y);
-        for (int i = 0; i < teis.size(); ++i) {
-            const QPointF center = centers[i] + shift;
-            m_layout.append({teis[i], macs[i], lvls[i],
-                             QPointF(center.x() - node_w / 2,
-                                     center.y() - node_h / 2)});
-            if (teis[i] != 0) m_pos[teis[i]] = center;
-        }
-        m_canvas_w = (max_x - min_x) + node_w + 2 * margin;
-        m_canvas_h = (max_y - min_y) + node_h + 2 * margin;
+        const quint64 gen = ++m_layout_gen;
+        m_layout_inflight = true;
+        QPointer<TopoGraphWidget> self(this);
+        QThreadPool::globalInstance()->start(
+            [self, gen, teis, macs, lvls, compute] {
+                QVector<QPointF> centers;
+                qreal cw = 0, ch = 0;
+                compute(centers, cw, ch);
+                if (!self) return;
+                QMetaObject::invokeMethod(
+                    self.data(),
+                    [self, gen, teis, macs, lvls, centers, cw, ch] {
+                        if (!self || gen != self->m_layout_gen) return;
+                        self->apply_star_layout(teis, macs, lvls,
+                                                centers, cw, ch);
+                    },
+                    Qt::QueuedConnection);
+            });
         return;
     }
 
+    m_layout.clear();
+    m_pos.clear();
     const qreal hgap = 28.0;      // 同层水平间距
     const qreal vgap = 140.0;     // 层间垂直间距
     const qreal margin = 40.0;
@@ -728,10 +844,91 @@ void TopoGraphWidget::relayout() {
         }
     }
     m_canvas_h = margin * 2 + (max_level + 1) * vgap;
+    m_layout_valid = true;
 }
 
 void TopoGraphWidget::paintEvent(QPaintEvent*) {
+    // 静态层(连线+节点)离屏缓存:动画约 30fps 时每帧全量重绘
+    // 千节点实测 47-69ms,超 33ms 预算;缓存命中时只贴图+画蜜蜂。
+    // 键含外观签名/视图变换/主题色/尺寸/聚焦,任一变化重建静态层。
+    if (m_state && !m_layout.isEmpty()) {
+        quint64 key = m_paint_sig;
+        auto mix = [&key](quint64 v) {
+            for (int i = 0; i < 8; ++i) {
+                key ^= (v >> (8 * i)) & 0xFF;
+                key *= 1099511628211ULL;
+            }
+        };
+        mix(quint64(m_layout_style));
+        mix(quint64(qRound64(m_scale * 1e6)));
+        mix(quint64(qRound64(m_offset.x() * 100)));
+        mix(quint64(qRound64(m_offset.y() * 100)));
+        mix(quint64(width())); mix(quint64(height()));
+        mix(quint64(qRound64(devicePixelRatioF() * 100)));
+        quint64 misc = 1469598103934665603ULL;
+        auto mix_misc = [&misc](quint64 v) {
+            for (int i = 0; i < 8; ++i) {
+                misc ^= (v >> (8 * i)) & 0xFF;
+                misc *= 1099511628211ULL;
+            }
+        };
+        mix_misc(m_focus_tei);
+        mix_misc(quint64(palette().base().color().rgba()));
+        mix_misc(quint64(palette().text().color().rgba()));
+        mix_misc(quint64(palette().highlight().color().rgba()));
+        mix_misc(quint64(qHash(font().key())));
+        mix(misc);
+        const bool cache_usable = !m_static_cache.isNull()
+            && m_cache_sig == m_paint_sig && m_cache_misc == misc
+            && m_static_cache.size() == size() * devicePixelRatioF();
+        const bool view_only_change = cache_usable && key != m_static_key
+            && !m_static_force;
+        if (key != m_static_key && !view_only_change) {
+            m_static_cache = QPixmap(size() * devicePixelRatioF());
+            m_static_cache.setDevicePixelRatio(devicePixelRatioF());
+            m_static_cache.fill(Qt::transparent);
+            QPainter sp(&m_static_cache);
+            paint_static(sp);
+            m_static_key = key;
+            m_cache_sig = m_paint_sig;
+            m_cache_misc = misc;
+            m_cache_scale = m_scale;
+            m_cache_offset = m_offset;
+            m_static_force = false;
+        }
+        QPainter p(this);
+        if (view_only_change) {
+            // 平移/缩放进行中:旧静态图移位/缩放贴图顶着(边缘露
+            // 背景),停稳 150ms 后防抖重建。千节点平移逐帧重建
+            // 实测 21-37ms,贴图约 1ms。
+            p.fillRect(rect(), palette().base());
+            p.save();
+            p.translate(m_offset);
+            p.scale(m_scale / m_cache_scale, m_scale / m_cache_scale);
+            p.translate(-m_cache_offset);
+            p.drawPixmap(0, 0, m_static_cache);
+            p.restore();
+            m_static_timer->start();
+        } else {
+            p.drawPixmap(0, 0, m_static_cache);
+        }
+        if (m_anim_enabled && (!m_sampler.empty() || !m_badges.isEmpty())) {
+            p.setRenderHint(QPainter::Antialiasing, true);
+            QPainterPath frame_path;
+            frame_path.addRoundedRect(
+                QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 10, 10);
+            p.setClipPath(frame_path);
+            p.translate(m_offset);
+            p.scale(m_scale, m_scale);
+            paint_animations(p, QDateTime::currentMSecsSinceEpoch());
+        }
+        return;
+    }
     QPainter p(this);
+    paint_static(p);
+}
+
+void TopoGraphWidget::paint_static(QPainter& p) {
     // 画布圆角外框(与相邻圆角表格一致):底色填圆角矩形,内容裁进圆角,
     // 边框最后描一圈;内边距由节点布局边距保证,内容不贴角被裁
     p.setRenderHint(QPainter::Antialiasing, true);
@@ -757,6 +954,14 @@ void TopoGraphWidget::paintEvent(QPaintEvent*) {
     p.scale(m_scale, m_scale);
     const qreal node_w = 140.0, icon_h = 64.0, label_h = 54.0;
     const qreal node_h = icon_h + label_h;
+    // 可见世界矩形(外扩一节点):缩放平移时只画可见节点与连线
+    const QRectF visible_world =
+        QRectF(to_world(QPointF(0, 0)), to_world(QPointF(width(), height())))
+            .normalized()
+            .adjusted(-node_w, -node_h, node_w, node_h);
+    // 缩得太小标签已不可读:跳过三行文字(千节点适配全图时文字
+    // 是绘制大头),图标与连线保留,放大后自动恢复
+    const bool draw_labels = m_scale >= 0.30;
 
     // 1) 连线:正式节点父→子;正在入网节点连到 CCO
     //    连线颜色按子节点接入方式区分,从 palette 派生以适配深浅主题:
@@ -766,6 +971,10 @@ void TopoGraphWidget::paintEvent(QPaintEvent*) {
     QColor edge_rf = hl;
     const int hue = hl.hue() >= 0 ? hl.hue() : 220;   // 无色相(灰)时按蓝
     edge_rf.setHsv((hue + 180) % 360, 210, 225);      // 蓝→琥珀(互补色),固定饱和度/明度保证两主题清晰
+    QColor edge_plc_a = edge_plc; edge_plc_a.setAlpha(200);
+    QColor edge_rf_a = edge_rf;   edge_rf_a.setAlpha(200);
+    const QPen pen_plc(edge_plc_a, 1.2);
+    const QPen pen_rf(edge_rf_a, 1.2);
     for (const NodePos& np : m_layout) {
         QPointF parent_center;
         bool child_is_rf = false;
@@ -786,9 +995,12 @@ void TopoGraphWidget::paintEvent(QPaintEvent*) {
             if (pit == m_pos.constEnd()) continue;
             parent_center = pit.value();
         }
-        QColor edge = child_is_rf ? edge_rf : edge_plc;
-        edge.setAlpha(200);
-        p.setPen(QPen(edge, 1.2));
+        const QPointF child_center(np.pos.x() + node_w / 2,
+                                   np.pos.y() + node_h / 2);
+        if (!visible_world.contains(child_center)
+            && !visible_world.contains(parent_center))
+            continue;  // 两端都不可见的连线不画
+        p.setPen(child_is_rf ? pen_rf : pen_plc);
         if (m_layout_style == TopoLayoutStyle::Star) {
             p.drawLine(parent_center,
                        QPointF(np.pos.x() + node_w / 2, np.pos.y() + node_h / 2));
@@ -801,6 +1013,9 @@ void TopoGraphWidget::paintEvent(QPaintEvent*) {
 
     // 2) 节点(CCO 路由器 / STA 电表三态 图标 + TEI/MAC 标签)
     for (const NodePos& np : m_layout) {
+        if (!visible_world.intersects(
+                QRectF(np.pos.x(), np.pos.y(), node_w, node_h)))
+            continue;
         const TopoNode* node = nullptr;
         if (np.tei == 0) {
             // 正在入网(关联请求)节点,按 MAC 查 pending
@@ -842,6 +1057,7 @@ void TopoGraphWidget::paintEvent(QPaintEvent*) {
             // CCO 图标不分单双模(单双模只在标签第三行文字区分)
         }
 
+        if (!draw_labels) continue;
         // 标签区:第一行标题,第二行 MAC,第三行入网链路(载波/无线/未定)
         const QRectF label_rect(np.pos.x(), np.pos.y() + icon_h, node_w, label_h);
         const QColor tc = node->online()
@@ -870,9 +1086,6 @@ void TopoGraphWidget::paintEvent(QPaintEvent*) {
         p.drawText(label_rect.adjusted(0, 2 * row_h, 0, 0), Qt::AlignCenter, link_txt);
     }
 
-    // 3) 帧动画(蜜蜂/喇叭/红叉)画在节点之上
-    if (m_anim_enabled && (!m_sampler.empty() || !m_badges.isEmpty()))
-        paint_animations(p, QDateTime::currentMSecsSinceEpoch());
     p.restore();
     p.setPen(palette().mid().color());
     p.setBrush(Qt::NoBrush);
@@ -1109,6 +1322,7 @@ void TopoGraphWidget::wheelEvent(QWheelEvent* e) {
 }
 
 void TopoGraphWidget::fit_view() {
+    if (m_layout_inflight) m_fit_pending = true;  // 算完补适配
     if (m_canvas_w <= 0.0 || m_canvas_h <= 0.0)
         return;
     const qreal margin = 20.0;

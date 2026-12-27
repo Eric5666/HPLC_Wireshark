@@ -665,6 +665,31 @@ int main(int argc, char** argv) {
     test_nw_ack_pairer();
     test_playback_sequencing();
     test_classify();
+    {
+        // 千节点星形布局(工作线程计算的纯逻辑部分):零重叠且确定性
+        QVector<int> parents;
+        parents.append(-1);
+        for (int i = 1; i < 1000; ++i) parents.append((i - 1) / 8);
+        auto run = [&parents] {
+            QVector<QPointF> c = topo_anim::star_tree_positions(
+                parents, 170.0, 156.0);
+            for (QPointF& pt : c) pt.setY(pt.y() * 0.8);
+            topo_anim::separate_node_overlaps(c, 152.0, 130.0, 0);
+            return c;
+        };
+        const QVector<QPointF> a = run();
+        const QVector<QPointF> b = run();
+        bool overlap = false;
+        for (int i = 0; i < a.size() && !overlap; ++i)
+            for (int j = i + 1; j < a.size(); ++j)
+                if (std::abs(a[j].x() - a[i].x()) < 152.0 - 1e-6
+                    && std::abs(a[j].y() - a[i].y()) < 130.0 - 1e-6) {
+                    overlap = true;
+                    break;
+                }
+        check(!overlap, "star 1000 zero overlap");
+        check(a == b, "star 1000 deterministic");
+    }
     std::printf("topo_anim_probe: %s (%d checks, %d failures)\n",
                 g_failures == 0 ? "OK" : "FAIL", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
