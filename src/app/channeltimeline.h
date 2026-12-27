@@ -18,6 +18,7 @@
 #include <array>
 #include <cmath>
 #include <optional>
+#include <unordered_map>
 #include <vector>
 
 class QLabel;
@@ -49,23 +50,25 @@ inline constexpr quint16 kFrameLenMax = 4095;
 
 /// @brief 示波器横轴大格数(固定,时基档位全程一致)
 inline constexpr int kDivisions = 10;
-/// @brief 时基最细档:每格 1 毫秒(用户定:缩小最多到 1ms 一格)
+/// @brief 时基最细档:每格 1 毫秒(缩小最多到 1ms 一格)
 inline constexpr qint64 kMinTimebaseUs = 1'000;
-/// @brief 时基最粗档:每格 500 秒(总窗 5000 秒,约一小时量级)
-inline constexpr qint64 kMaxTimebaseUs = 500'000'000;
+/// @brief 时基最粗档:每格 5000 秒(总窗 50000 秒,约 14 小时,
+///        长抓包适配全部装得下)
+inline constexpr qint64 kMaxTimebaseUs = 5'000'000'000LL;
 /// @brief 默认时基:每格 1 秒(总窗 10 秒,与旧默认窗一致)
 inline constexpr qint64 kDefaultTimebaseUs = 1'000'000;
 
-/// @brief 时基档位表(微秒/格):1/2/5 步进,1ms 起至 500s
-inline const std::array<qint64, 18>& timebase_steps_us() {
-    static const std::array<qint64, 18> steps = {
+/// @brief 时基档位表(微秒/格):1/2/5 步进,1ms 起至 5000s
+inline const std::array<qint64, 21>& timebase_steps_us() {
+    static const std::array<qint64, 21> steps = {
         1'000, 2'000, 5'000, 10'000, 20'000, 50'000, 100'000,
         200'000, 500'000,
         1'000'000, 2'000'000, 5'000'000, 10'000'000, 20'000'000,
-        50'000'000, 100'000'000, 200'000'000, 500'000'000};
+        50'000'000, 100'000'000, 200'000'000, 500'000'000,
+        1'000'000'000LL, 2'000'000'000LL, 5'000'000'000LL};
     return steps;
 }
-/// @brief 每格时长 → 档位序号(钳到 [1ms,500s],取不小于入参的最近档)
+/// @brief 每格时长 → 档位序号(钳到 [1ms,5000s],取不小于入参的最近档)
 inline int timebase_index_for_div(qint64 div_us) {
     const auto& steps = timebase_steps_us();
     for (int i = 0; i < int(steps.size()); ++i)
@@ -137,6 +140,10 @@ struct Column {
 ///          不扫全表;聚合复杂度与窗口内帧数成正比、输出列数有界。
 class Model {
 public:
+    /// @brief 模型帧数上限:超限丢最旧帧(批量丢到上限九成),
+    ///        内存有界(每帧约 80B,上限约 160MB),与抓包帧上限同量级
+    static constexpr std::size_t kMaxFrames = 2'000'000;
+
     /// @brief 追加一帧(乱序到达时插入有序位置)
     void append_frame(const Frame& f) {
         Stored s;
@@ -147,7 +154,14 @@ public:
         const auto it = std::upper_bound(
             m_frames.begin(), m_frames.end(), s.global_start,
             [](qint64 v, const Stored& e) { return v < e.global_start; });
+        const bool at_end = it == m_frames.end();
+        const std::size_t pos = std::size_t(it - m_frames.begin());
         m_frames.insert(it, s);
+        if (at_end && !m_index_dirty)
+            m_index[s.frame.frame_index] = pos;
+        else
+            m_index_dirty = true;  // 中间插入移位,索引待重建
+        trim_to_cap();
         ensure_segment_info();
         SegmentInfo& seg = m_segments[std::size_t(m_segment)];
         if (!seg.has_epoch && f.epoch_ms > 0) {
@@ -177,6 +191,8 @@ public:
 
     void clear() {
         m_frames.clear();
+        m_index.clear();
+        m_index_dirty = false;
         m_breaks.clear();
         m_segments.clear();
         m_segment = 0;
@@ -318,26 +334,23 @@ public:
         return best;
     }
 
-    /// @brief 按帧序号查帧(悬浮摘要用;线性查,仅悬浮时调用)
+    /// @brief 按帧序号查帧(悬浮摘要用;序号索引 O(1),重绘不扫表)
     const Frame* find_frame(qint64 frame_index) const {
-        for (const Stored& s : m_frames)
-            if (s.frame.frame_index == frame_index) return &s.frame;
-        return nullptr;
+        const Stored* s = stored_of(frame_index);
+        return s ? &s->frame : nullptr;
     }
 
-    /// @brief 按帧序号查全局区间(选中标记/悬浮高亮用)
+    /// @brief 按帧序号查全局区间(选中标记/悬浮高亮用;序号索引 O(1))
     std::optional<FrameSpan> span_of(qint64 frame_index) const {
-        for (const Stored& s : m_frames) {
-            if (s.frame.frame_index != frame_index) continue;
-            FrameSpan out;
-            out.frame_index = frame_index;
-            out.global_start = s.global_start;
-            out.global_end = s.global_end;
-            out.medium = s.frame.medium;
-            out.is_ack = s.frame.is_ack;
-            return out;
-        }
-        return std::nullopt;
+        const Stored* s = stored_of(frame_index);
+        if (!s) return std::nullopt;
+        FrameSpan out;
+        out.frame_index = frame_index;
+        out.global_start = s->global_start;
+        out.global_end = s->global_end;
+        out.medium = s->frame.medium;
+        out.is_ack = s->frame.is_ack;
+        return out;
     }
 
     /// @brief 全局时刻 → 墙钟微秒(该段有墙钟锚点时;否则空,轴显相对时刻)
@@ -452,7 +465,41 @@ private:
         }
     }
 
+    /// @brief 序号索引查询(脏时先重建;中间插入/裁剪后置脏)
+    const Stored* stored_of(qint64 frame_index) const {
+        if (m_index_dirty) {
+            m_index.clear();
+            m_index.reserve(m_frames.size());
+            for (std::size_t i = 0; i < m_frames.size(); ++i)
+                m_index[m_frames[i].frame.frame_index] = i;
+            m_index_dirty = false;
+        }
+        const auto it = m_index.find(frame_index);
+        if (it == m_index.end() || it->second >= m_frames.size())
+            return nullptr;
+        return &m_frames[it->second];
+    }
+
+    /// @brief 超上限丢最旧帧到上限九成,并修正首帧时刻与断段界
+    void trim_to_cap() {
+        if (m_frames.size() <= kMaxFrames) return;
+        const std::size_t target = kMaxFrames * 9 / 10;
+        const std::size_t drop = m_frames.size() - target;
+        m_frames.erase(m_frames.begin(),
+                       m_frames.begin() + std::ptrdiff_t(drop));
+        m_index_dirty = true;
+        if (!m_frames.empty()) {
+            m_first_start = m_frames.front().global_start;
+            m_breaks.erase(
+                std::remove_if(m_breaks.begin(), m_breaks.end(),
+                               [&](qint64 br) { return br <= m_first_start; }),
+                m_breaks.end());
+        }
+    }
+
     std::vector<Stored> m_frames;
+    mutable std::unordered_map<qint64, std::size_t> m_index;
+    mutable bool m_index_dirty = false;
     std::vector<qint64> m_breaks;
     std::vector<SegmentInfo> m_segments;
     int m_segment = 0;
@@ -480,7 +527,7 @@ inline qint64 tick_step_us(qint64 span_us, int target_ticks = 8) {
 /// @brief 信道示波器控件(独立控件,由 MainWindow 放入顶部容器)
 /// @details 双泳道载波/无线;实心矩形为帧长占用窗,颜色分帧型,错误红边,
 ///          重叠加深,ACK 小标记不重复计数。横轴固定 10 大格,时基按
-///          1/2/5 档位步进,最细 1ms/格、最粗 500s/格;大格内 5 小格
+///          1/2/5 档位步进,最细 1ms/格、最粗 5000s/格;大格内 5 小格
 ///          细分。头部显示时基、总窗与最近 1s/10s 分媒介占用率。
 ///          交互:Ctrl+滚轮以光标为中心逐档缩放(触控板像素滚动累积
 ///          成档,不跳档),滚轮/拖动平移(右界钳在最新帧后一格内),
@@ -547,6 +594,7 @@ public:
     QString renderer_name() const;
     /// @brief 强制 QPainter 绘制(探针/无 GL 环境用;须在显示前调用)
     void set_force_painter(bool force);
+    void apply_force_painter(bool force);  // 排队切换的实际执行
 
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
@@ -586,6 +634,7 @@ private:
     QPushButton* m_live_button = nullptr;
     QTimer* m_refresh_timer = nullptr;
     QTimer* m_hover_timer = nullptr;
+    QTimer* m_gl_watchdog = nullptr;  // GL 上下文创建失败兜底回退
     qint64 m_view_begin = 0;
     int m_div_index = channel_timeline::timebase_index_for_div(
         channel_timeline::kDefaultTimebaseUs);
@@ -601,7 +650,8 @@ private:
     int m_press_y = 0;
     int m_box_x0 = 0;
     int m_box_x1 = 0;
-    int m_drag_cursor = 0;  // 0 无,1=A,2=B
+    enum class DragCursor { None, A, B };
+    DragCursor m_drag_cursor = DragCursor::None;
     // 悬浮十字线与高亮
     qint64 m_hover_frame = -1;
     int m_hover_x = -1;

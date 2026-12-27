@@ -459,6 +459,11 @@ dist/BPLC_STA_Monitor_Setup_v1.3.0.exe /S /D=C:\my\dir    # 静默装到指定�
 - **QSimpleUpdater**(`src/updater/`,MIT License):Qt6 兼容的软件更新检查/
   下载库,来自 <https://github.com/alex-spataru/QSimpleUpdater>;许可副本
   见 `src/updater/LICENSE.md`,上游文件保持原样未改动。
+- **Dear ImGui 1.91.5**(`3rdparty/imgui/`,MIT License):信道示波器
+  ImPlot 绘制层的宿主界面库;许可副本见 `3rdparty/imgui/LICENSE.txt`。
+- **ImPlot 0.16**(`3rdparty/implot/`,MIT License):信道示波器绘制层;
+  许可副本见 `3rdparty/implot/LICENSE`。两者的许可全文汇总在根目录
+  `THIRD_PARTY_LICENSES.md`,随安装包一并分发。
 
 ## 许可
 

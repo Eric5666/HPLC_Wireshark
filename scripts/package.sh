@@ -135,6 +135,7 @@ mkdir -p release/docs
 rm -f release/mcp_server.json
 bash scripts/md2pdf.sh docs/USER_MANUAL_zh-CN.md "release/docs/BPLC_STA_Monitor使用说明书.pdf"
 bash scripts/md2pdf.sh docs/USER_MANUAL_en.md    "release/docs/BPLC_STA_Monitor_User_Manual_EN.pdf"
+cp THIRD_PARTY_LICENSES.md release/docs/
 
 echo "== 3/3 NSIS 打包"
 mkdir -p dist

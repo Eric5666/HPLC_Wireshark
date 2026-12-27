@@ -17,12 +17,13 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMouseEvent>
+#include <QOpenGLContext>
+#include <QOpenGLFunctions>
 #include <QOpenGLWidget>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPushButton>
 #include <QTimer>
-#include <QToolTip>
 #include <QVBoxLayout>
 #include <QWheelEvent>
 
@@ -42,8 +43,6 @@ const bool kRegistered = [] {
     trl::register_en("回到实时", "Back to Live");
     trl::register_en("实时", "Live");
     trl::register_en("占用 1s 载波 %1% 无线 %2% · 10s 载波 %3% 无线 %4%", "Occupancy 1s Carrier %1% Wireless %2% · 10s Carrier %3% Wireless %4%");
-    trl::register_en("帧 #%1 %2 %3 起始 %4 时长 %5 源 %6 目的 %7 网络 %8%9", "Frame #%1 %2 %3 Start %4 Duration %5 Source %6 Destination %7 Network %8%9");
-    trl::register_en(" 错误", " ERROR");
     trl::register_en("信标", "Beacon");
     trl::register_en("SOF帧", "SOF");
     trl::register_en("确认", "ACK");
@@ -228,7 +227,7 @@ protected:
             p.setPen(text);
             p.drawText(QRect(0, lane.y(), kAxisLeft - 8, lane.height()),
                        Qt::AlignRight | Qt::AlignVCenter,
-                       trl::L(medium == Medium::Carrier ? "载波" : "无线"));
+                       QString::fromLatin1(medium == Medium::Carrier ? "PLC" : "RF"));
             const std::vector<Column> cols = m_owner->m_model.aggregate(
                 medium, begin, end, plot.width());
             std::array<QVector<QRect>, channel_timeline::kFrameTypeCount>
@@ -381,22 +380,31 @@ public:
         fmt.setProfile(QSurfaceFormat::CoreProfile);
         setFormat(fmt);
     }
-    ~ChannelTimelineGlCanvas() override {
-        if (m_imgui_ctx) {
-            makeCurrent();
-            ImGui::SetCurrentContext(m_imgui_ctx);
-            ImPlot::SetCurrentContext(m_implot_ctx);
-            ImGui_ImplOpenGL3_Shutdown();
-            ImPlot::DestroyContext(m_implot_ctx);
-            ImGui::DestroyContext(m_imgui_ctx);
-            doneCurrent();
-        }
-    }
+    ~ChannelTimelineGlCanvas() override { destroy_contexts(true); }
     bool failed() const { return m_failed; }
     bool initialized() const { return m_imgui_ctx != nullptr; }
 
 protected:
     void initializeGL() override {
+        // 浮动/停靠切换会重建 GL 上下文并再次调 initializeGL:
+        // 先释放旧 ImGui/ImPlot 上下文与字形图集,不泄漏、不叠加
+        if (m_imgui_ctx) destroy_contexts(false);
+        m_failed = false;
+        // 上下文将销毁(浮动/停靠切换)时趁上下文还有效释放后端
+        if (context())
+            connect(context(), &QOpenGLContext::aboutToBeDestroyed,
+                    this, [this] { destroy_contexts(true); },
+                    Qt::UniqueConnection);
+        // 版本门:330 着色器需 GL 3.3 核心;低版本(如远程桌面/
+        // 虚拟机 GL 2.x)Init 能成功但着色器编译失败画面空白,
+        // 必须在此判失败走 QPainter 回退,不能只看 Init 返回
+        const QSurfaceFormat fmt =
+            context() ? context()->format() : QSurfaceFormat();
+        if (fmt.majorVersion() < 3 ||
+            (fmt.majorVersion() == 3 && fmt.minorVersion() < 3)) {
+            m_failed = true;
+            return;
+        }
         m_imgui_ctx = ImGui::CreateContext();
         ImGui::SetCurrentContext(m_imgui_ctx);
         m_implot_ctx = ImPlot::CreateContext();
@@ -404,7 +412,28 @@ protected:
         ImGuiIO& io = ImGui::GetIO();
         io.IniFilename = nullptr;  // 不落盘 imgui.ini
         load_cjk_font(io);
-        if (!ImGui_ImplOpenGL3_Init("#version 330")) m_failed = true;
+        // 显式建设备对象并查结果:着色器编译/链接失败在此暴露,
+        // 不等首帧 NewFrame 内部吞掉失败
+        if (!ImGui_ImplOpenGL3_Init("#version 330") ||
+            !ImGui_ImplOpenGL3_CreateDeviceObjects())
+            m_failed = true;
+    }
+
+    /// @brief 释放 ImGui/ImPlot 上下文(with_gl 时先 makeCurrent 关后端)
+    void destroy_contexts(bool with_gl) {
+        if (!m_imgui_ctx) return;
+        if (with_gl) makeCurrent();
+        ImGui::SetCurrentContext(m_imgui_ctx);
+        ImPlot::SetCurrentContext(m_implot_ctx);
+        // 后端 GL 对象只在原上下文有效;重建路径(with_gl=false,
+        // initializeGL 内当前上下文已是新上下文)跳过 GL 删除,
+        // 只销毁 CPU 侧上下文与图集
+        if (with_gl) ImGui_ImplOpenGL3_Shutdown();
+        ImPlot::DestroyContext(m_implot_ctx);
+        ImGui::DestroyContext(m_imgui_ctx);
+        m_implot_ctx = nullptr;
+        m_imgui_ctx = nullptr;
+        if (with_gl) doneCurrent();
     }
 
     void paintGL() override {
@@ -618,10 +647,12 @@ protected:
         ImGui::End();
         ImGui::Render();
         const QColor bg = palette().color(QPalette::Base);
-        glViewport(0, 0, int(width() * dpr), int(height() * dpr));
-        glClearColor(float(bg.redF()), float(bg.greenF()),
-                     float(bg.blueF()), 1.0f);
-        glClear(GL_COLOR_BUFFER_BIT);
+        // 经 Qt 解析 GL 函数,不直链系统 GL 入口(Windows 链接口径)
+        QOpenGLFunctions* glf = context()->functions();
+        glf->glViewport(0, 0, int(width() * dpr), int(height() * dpr));
+        glf->glClearColor(float(bg.redF()), float(bg.greenF()),
+                          float(bg.blueF()), 1.0f);
+        glf->glClear(GL_COLOR_BUFFER_BIT);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
     }
 
@@ -742,12 +773,38 @@ ChannelTimeline::ChannelTimeline(QWidget* parent) : QWidget(parent) {
     connect(m_hover_timer, &QTimer::timeout, this, [this] {
         if (m_hover_frame >= 0) emit frame_hovered(m_hover_frame);
     });
+    // GL 看门狗:上下文创建失败时 Qt 不调 initializeGL,画面空白
+    // 且无失败信号;画布可见一段时间仍未初始化则切 QPainter 层。
+    // 画布不可见(停靠折叠)时不判,延后复查
+    m_gl_watchdog = new QTimer(this);
+    m_gl_watchdog->setSingleShot(true);
+    m_gl_watchdog->setInterval(500);
+    connect(m_gl_watchdog, &QTimer::timeout, this, [this] {
+        if (m_force_painter) return;
+        auto* gl = dynamic_cast<ChannelTimelineGlCanvas*>(m_canvas);
+        if (!gl || gl->initialized()) return;
+        if (!isVisible() || !m_canvas->isVisible()) {
+            m_gl_watchdog->start();  // 还没露面,等可见后再判
+            return;
+        }
+        set_force_painter(true);
+    });
+    if (!m_force_painter) m_gl_watchdog->start();
     refresh_header();
 }
 
 ChannelTimeline::~ChannelTimeline() = default;
 
 void ChannelTimeline::set_force_painter(bool force) {
+    // 排队切换:调用点可能在旧画布事件过滤链内,同步换画布会
+    // 在事件分发中途改控件树;延到事件循环下一轮再换
+    if (force == m_force_painter) return;
+    QMetaObject::invokeMethod(this, [this, force] {
+        apply_force_painter(force);
+    }, Qt::QueuedConnection);
+}
+
+void ChannelTimeline::apply_force_painter(bool force) {
     const QString platform = QGuiApplication::platformName();
     if (!force && (platform == QStringLiteral("offscreen") ||
                    platform == QStringLiteral("minimal")))
@@ -762,8 +819,13 @@ void ChannelTimeline::set_force_painter(bool force) {
                            new ChannelTimelineGlCanvas(this));
     m_canvas->installEventFilter(this);
     layout->replaceWidget(old, m_canvas);
-    delete old;
+    // 本函数可能在旧画布自己的事件过滤链里被调(回退触发路径),
+    // 直接 delete 是释放后使用;延后到事件循环空闲再销毁
+    old->removeEventFilter(this);
+    old->hide();
+    old->deleteLater();
     m_gl_plot_valid = false;
+    if (!force && m_gl_watchdog) m_gl_watchdog->start();
     schedule_refresh();
 }
 
@@ -1078,16 +1140,16 @@ bool ChannelTimeline::eventFilter(QObject* watched, QEvent* event) {
             m_dragging = true;
             m_box_selecting = bool(me->modifiers() & Qt::ShiftModifier);
             m_box_x0 = m_box_x1 = m_press_x;
-            m_drag_cursor = 0;
+            m_drag_cursor = DragCursor::None;
             if (m_measure_mode && !m_box_selecting) {
                 // 抓光标线(6px 内)则拖光标,不平移不跳帧
                 const int w = m_canvas->width();
                 if (m_cursor_a &&
                     std::abs(m_press_x - time_to_x(*m_cursor_a, w)) <= 6)
-                    m_drag_cursor = 1;
+                    m_drag_cursor = DragCursor::A;
                 else if (m_cursor_b &&
                          std::abs(m_press_x - time_to_x(*m_cursor_b, w)) <= 6)
-                    m_drag_cursor = 2;
+                    m_drag_cursor = DragCursor::B;
             }
             break;
         }
@@ -1096,12 +1158,12 @@ bool ChannelTimeline::eventFilter(QObject* watched, QEvent* event) {
             const int x = int(me->position().x());
             const int y = int(me->position().y());
             if (m_dragging && (me->buttons() & Qt::LeftButton)) {
-                if (m_drag_cursor != 0) {
+                if (m_drag_cursor != DragCursor::None) {
                     const qint64 t = x_to_time(x, m_canvas->width());
                     const qint64 tol = qint64(
                         8.0 * m_view_span / double(plot_width_px()));
                     const qint64 snapped = m_model.snap_time(t, tol);
-                    if (m_drag_cursor == 1) m_cursor_a = snapped;
+                    if (m_drag_cursor == DragCursor::A) m_cursor_a = snapped;
                     else m_cursor_b = snapped;
                     schedule_refresh();
                 } else if (m_box_selecting) {
@@ -1137,34 +1199,9 @@ bool ChannelTimeline::eventFilter(QObject* watched, QEvent* event) {
             if (frame != m_hover_frame) {
                 m_hover_frame = frame;
                 m_hover_timer->stop();
-                if (frame >= 0) {
-                    if (const auto* f = m_model.find_frame(frame)) {
-                        QToolTip::showText(
-                            me->globalPosition().toPoint(),
-                            trl::L("帧 #%1 %2 %3 起始 %4 时长 %5 源 %6 目的 %7 网络 %8%9")
-                                .arg(f->frame_index)
-                                .arg(trl::L(f->medium == Medium::Carrier
-                                                ? "载波"
-                                                : "无线"))
-                                .arg(trl::L(frame_type_label(f->frame_type)))
-                                .arg(format_axis_time(
-                                    m_model,
-                                    m_model.span_of(frame)
-                                        .value_or(channel_timeline::FrameSpan{})
-                                        .global_start,
-                                    timebase_div_us()))
-                                .arg(format_dt(f->duration_us))
-                                .arg(f->src)
-                                .arg(f->dst)
-                                .arg(f->nid)
-                                .arg(f->is_error ? trl::L(" 错误")
-                                                 : QString()),
-                            m_canvas);
-                    }
-                    m_hover_timer->start();
-                } else {
-                    QToolTip::hideText();
-                }
+                // 只出字段树浮窗(摘要头在浮窗内),不再叠加
+                // QToolTip 摘要,避免两浮窗重叠遮挡
+                if (frame >= 0) m_hover_timer->start();
             }
             schedule_refresh();
             break;
@@ -1175,10 +1212,10 @@ bool ChannelTimeline::eventFilter(QObject* watched, QEvent* event) {
             const int x = int(me->position().x());
             const int y = int(me->position().y());
             const bool was_box = m_box_selecting;
-            const bool was_cursor = m_drag_cursor != 0;
+            const bool was_cursor = m_drag_cursor != DragCursor::None;
             m_dragging = false;
             m_box_selecting = false;
-            m_drag_cursor = 0;
+            m_drag_cursor = DragCursor::None;
             if (was_box) {
                 // 框选放大:落到总窗不小于框宽的最近档,框中心为中心
                 const qint64 t0 = x_to_time(std::min(m_box_x0, x),
@@ -1236,7 +1273,6 @@ bool ChannelTimeline::eventFilter(QObject* watched, QEvent* event) {
             m_hover_frame = -1;
             m_hover_x = -1;
             m_hover_timer->stop();
-            QToolTip::hideText();
             schedule_refresh();
             break;
         default:

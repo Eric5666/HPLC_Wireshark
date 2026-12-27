@@ -271,12 +271,15 @@ LD_LIBRARY_PATH=../lib ./hplc_mcp_server --listen 127.0.0.1 --port 9477 \\
 
 - \`docs/USER_MANUAL_zh-CN.md\` — 中文使用说明书
 - \`docs/USER_MANUAL_en.md\` — English User Manual
+- \`docs/THIRD_PARTY_LICENSES.md\` — 第三方组件许可(ImGui/ImPlot 等)
 EOF
 # 用户手册(中英文)随包
 mkdir -p AppDir/docs
 for m in docs/USER_MANUAL_zh-CN.md docs/USER_MANUAL_en.md; do
     [ -f "$m" ] && cp "$m" AppDir/docs/
 done
+# 第三方许可(ImGui/ImPlot 等 MIT)随包分发
+cp THIRD_PARTY_LICENSES.md AppDir/docs/
 
 echo "== 4/4 打包 tar.gz"
 # APPDIR_ONLY:只做到 AppDir 就停,供 package_appimage.sh 复用(不打 tar.gz、

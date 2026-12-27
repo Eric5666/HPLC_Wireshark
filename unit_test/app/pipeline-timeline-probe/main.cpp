@@ -309,7 +309,7 @@ static void test_timebase_steps() {
     using namespace channel_timeline;
     const auto& steps = timebase_steps_us();
     CHECK(steps.front() == 1'000, "finest timebase 1ms per div");
-    CHECK(steps.back() == 500'000'000, "coarsest timebase 500s per div");
+    CHECK(steps.back() == 5'000'000'000LL, "coarsest timebase 5000s per div");
     CHECK(kDivisions == 10, "ten divisions");
     bool seq = true;
     for (std::size_t i = 1; i < steps.size(); ++i) {
@@ -320,7 +320,7 @@ static void test_timebase_steps() {
     CHECK(timebase_index_for_div(1) == 0, "below finest clamps to 1ms");
     CHECK(timebase_index_for_div(1'000) == 0, "1ms exact");
     CHECK(timebase_index_for_div(1'001) == 1, "above 1ms next step 2ms");
-    CHECK(timebase_index_for_div(999'000'000) == int(steps.size()) - 1,
+    CHECK(timebase_index_for_div(9'999'000'000LL) == int(steps.size()) - 1,
           "above coarsest clamps");
     // 框选落档:框宽 30ms -> 总窗不小于框宽的最近档 50ms(5ms/格)
     CHECK(steps[std::size_t(timebase_index_for_span(30'000))] == 5'000,
@@ -331,6 +331,10 @@ static void test_timebase_steps() {
     CHECK(steps[std::size_t(timebase_index_for_span(10'000'000))] ==
               1'000'000,
           "span 10s lands 1s/div");
+    // 超 83 分钟抓包适配全部有档可落(2 小时 -> 1000s/格)
+    CHECK(steps[std::size_t(timebase_index_for_span(7'200'000'000LL))] ==
+              1'000'000'000LL,
+          "span 2h lands 1000s/div");
 }
 
 static void test_measure_snap_column_epoch() {
@@ -376,6 +380,16 @@ static void test_measure_snap_column_epoch() {
     CHECK(sp && sp->global_start == 200 && sp->global_end == 300,
           "span_of global interval");
     CHECK(!m.span_of(99).has_value(), "span_of missing");
+    // 模型上限:超限截断最旧,索引查找截断后仍准
+    Model big;
+    const int over = int(Model::kMaxFrames) + 10;
+    for (int i = 0; i < over; ++i)
+        big.append_frame(make_frame(i, qint64(i) * 10, 5, Medium::Carrier));
+    CHECK(big.size() <= Model::kMaxFrames, "model capped");
+    CHECK(!big.span_of(0).has_value(), "model oldest trimmed");
+    auto last = big.span_of(over - 1);
+    CHECK(last && last->global_start == qint64(over - 1) * 10,
+          "model index after trim");
 }
 
 static void test_scope_widget() {
@@ -397,7 +411,7 @@ static void test_scope_widget() {
     tl.set_timebase_div_us(1);
     CHECK(tl.timebase_div_us() == 1'000, "set below finest clamps");
     for (int i = 0; i < 40; ++i) tl.step_timebase(-1);
-    CHECK(tl.timebase_div_us() == 500'000'000, "zoom out clamps 500s/div");
+    CHECK(tl.timebase_div_us() == 5'000'000'000LL, "zoom out clamps 5000s/div");
     // 适配全部:历史 0..194ms -> 20ms/格(总窗 200ms)
     tl.fit_all();
     CHECK(tl.timebase_div_us() == 20'000, "fit all lands 20ms/div");

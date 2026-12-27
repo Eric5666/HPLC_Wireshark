@@ -191,8 +191,9 @@ QLabel[canvasFrame="true"] {
   border-radius: 10px;
   padding: 4px;
 }
-/* 列表条目选中态圆角(市场卡片等) */
-QAbstractItemView::item { border-radius: 6px; }
+/* 列表条目选中态圆角只给 QListView(市场卡片):表格/树逐格圆角
+   会把整行选中切成一节一节,且逐格圆角绘制拖慢表格重绘 */
+QListView::item { border-radius: 6px; }
 /* 表头上两角与表格圆角同心(下沿与内容相接不圆) */
 QHeaderView::section:first { border-top-left-radius: 8px; }
 QHeaderView::section:last { border-top-right-radius: 8px; }

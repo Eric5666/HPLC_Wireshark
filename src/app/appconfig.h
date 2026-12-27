@@ -361,7 +361,7 @@ inline void set_channel_timeline_floating(bool v) {
     settings().setValue(QStringLiteral("app/channel_timeline_floating"), v);
 }
 
-/// @brief 信道示波器时基(微秒/格;控件侧向上落 1/2/5 档并钳 1ms..500s)
+/// @brief 信道示波器时基(微秒/格;控件侧向上落 1/2/5 档并钳 1ms..5000s)
 inline qint64 channel_timeline_timebase_us() {
     ensure_default_file();
     return settings()

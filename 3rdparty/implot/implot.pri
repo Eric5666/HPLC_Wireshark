@@ -3,6 +3,9 @@
 
 QT += opengl openglwidgets
 
+# 信道画布直接调 glViewport/glClear:Windows/MinGW 需显式链 opengl32
+win32: LIBS += -lopengl32
+
 include($$PWD/../imgui/imgui.pri)
 
 INCLUDEPATH += $$PWD
