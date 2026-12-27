@@ -18,7 +18,7 @@ void parse_fch(const quint8* p, MpduInfo& m, bool is_rf) {
         //   信道质量=信号强度(9,0,8) 站点负载(10,0,8) (11,0,8) 保留 ExtType(12,0,4)
         m.ack_bru_snr_flag   = 0;
         m.ack_sat_id_flag    = 0;
-        m.ack_rx_res         = 0;
+        m.ack_rx_res         = static_cast<quint8>(GW_2026_AckRxRes::RECEIPT_OK);
         m.ack_rx_pb_num      = (quint8)get_bits_unchecked(p, 4, 2, 2);
         m.ack_rx_status      = (quint8)get_bits_unchecked(p, 4, 4, 4);
         m.src_tei            = (quint16)get_bits_unchecked(p, 5, 0, 12);
@@ -37,7 +37,7 @@ void parse_fch(const quint8* p, MpduInfo& m, bool is_rf) {
         // 表15(选择确认帧 反馈SNR版):BRU标志(4,0)/SATID(4,1)/RxPBNum(4,2-3)/RxStatus(4,4-7)
         //   SrcTEI(5,0,12) DstTEI(6,4,12) BRU0-7 SNR(8-11,8×4b) ExtType(12,0-3)
         // 表14 的 接收结果/RremainSTANum/ChQ/Load 字段在表15 中不存在,置 0 防误渲染
-        m.ack_rx_res         = 0;
+        m.ack_rx_res         = static_cast<quint8>(GW_2026_AckRxRes::RECEIPT_OK);
         m.ack_rx_pb_num      = (quint8)get_bits_unchecked(p, 4, 2, 2);
         m.ack_rx_status      = (quint8)get_bits_unchecked(p, 4, 4, 4);
         m.src_tei            = (quint16)get_bits_unchecked(p, 5, 0, 12);
@@ -53,7 +53,7 @@ void parse_fch(const quint8* p, MpduInfo& m, bool is_rf) {
     //   BRU(4,0,1) SATID(4,1,1) RxPBNum(4,2,2) RxStatus(4,4,4)
     //   SrcTEI(5,0,12) DstTEI(6,4,12) RemainSTANum(8,0,2) RSV0(8,2,6)
     //   ChQ(9,0,8) Load(10,0,8) RSV1(11,0,8) ExtType(12,0,4)
-    m.ack_rx_res         = 0;  // V6 表14 无独立「接收结果」字段(接收结果 4bit 见表19);代码自读的 1bit RxRes 系误读(该位实为「接收物理块个数」bit0)
+    m.ack_rx_res         = static_cast<quint8>(GW_2026_AckRxRes::RECEIPT_OK);  // V6 表14 无独立「接收结果」字段(接收结果 4bit 见表19);代码自读的 1bit RxRes 系误读(该位实为「接收物理块个数」bit0)
     m.ack_rx_pb_num      = (quint8)get_bits_unchecked(p, 4, 2, 2);
     m.ack_rx_status      = (quint8)get_bits_unchecked(p, 4, 4, 4);
     m.src_tei            = (quint16)get_bits_unchecked(p, 5, 0, 12);

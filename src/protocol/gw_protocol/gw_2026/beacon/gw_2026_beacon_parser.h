@@ -55,6 +55,26 @@ enum class GW_2026_BeaconSendMode : quint8 {
     // 0x07 保留
 };
 
+/// @brief 站点角色(HDC2.0 4-2 表24 站点能力条目 / 表38 精简信标站点信息条目)
+enum class GW_2026_StaRole : quint8 {
+    Unknown = 0,  ///< 未知
+    Sta     = 1,  ///< STA
+    Pco     = 2,  ///< PCO
+    Cco     = 4,  ///< CCO
+};
+
+/// @brief 频段通知目标频段(HDC2.0 4-2 表26;0/1 以外保留)
+enum class GW_2026_TargetBand : quint8 {
+    Band0 = 0,  ///< 频段 0
+    Band1 = 1,  ///< 频段 1
+};
+
+/// @brief 信标机制(HDC2.0 4-2 表33 信标机制切换条目目标机制字段)
+enum class GW_2026_BeaconMechanism : quint8 {
+    Fixed       = 0,  ///< 固定信标机制
+    Contention  = 1,  ///< 竞争信标机制
+};
+
 /// @brief BEACON 载荷解析器(纯静态,无状态)
 class GW_2026_BeaconParser {
 public:

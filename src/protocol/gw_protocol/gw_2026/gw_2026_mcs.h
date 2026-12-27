@@ -9,6 +9,11 @@
 
 #include <QtGlobal>
 
+/// 国网 MCS 取值(HDC2.0 4-1 表48:分集次数/调制方式/码率组合,0-6 有效,7 以上保留)
+enum class GW_2026_Mcs : quint8 {
+    Mcs0 = 0, Mcs1 = 1, Mcs2 = 2, Mcs3 = 3, Mcs4 = 4, Mcs5 = 5, Mcs6 = 6,
+};
+
 /// 国网 MCS 取值中文释义(4-1 表48:分集次数/调制方式/码率)。
 /// 索引 0-6 有效;7+ 返回 nullptr(调用方以「保留」兜底)。
 inline const char* gw_2026_mcs_desc(quint8 mcs) {
@@ -18,7 +23,7 @@ inline const char* gw_2026_mcs_desc(quint8 mcs) {
         "分集1次 QPSK 码率4/5", "分集1次 16QAM 码率1/2",
         "分集1次 16QAM 码率4/5",
     };
-    return (mcs <= 6) ? kDesc[mcs] : nullptr;
+    return (mcs <= static_cast<int>(GW_2026_Mcs::Mcs6)) ? kDesc[mcs] : nullptr;
 }
 
 #endif  // BPLC_GW_2026_MCS_H

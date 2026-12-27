@@ -10,6 +10,7 @@
 #include "i18n.h"
 #include "statistics.h"
 #include "gw_2026_beacon_parser.h"
+#include "gw_2026_msdu_parser.h"
 #include "gw_2026_sof_parser.h"
 #include "gw_2026_ack_parser.h"
 #include "gw_2026_coord_parser.h"
@@ -326,7 +327,7 @@ GW_2026_Parser::Result GW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
             // cascade 同款承载)。标识=0 或剩余字节不足子帧头即止。
             {
                 const quint8 ver0 = (quint8)get_bits(r.msdu_body, 0, 0, 4);
-                const bool agg0 = (ver0 == 1)
+                const bool agg0 = (ver0 == static_cast<int>(GW_2026_MsduHeadVersion::SingleHop))
                     ? (get_bits(r.msdu_body, 3, 7, 1) != 0)   // 单跳帧 表2 (3,7,1)
                     : (get_bits(r.msdu_body, 4, 5, 1) != 0);  // 标准帧 表3 (4,5,1)
                 int off = r.msdu.total_len;    // 首子帧总长(头+数据+CRC)
@@ -359,7 +360,7 @@ GW_2026_Parser::Result GW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
                     r.msdu.tree.append(grp);
                     // 聚合标识描述当前子帧之后是否还有帧,必须在推进 off 前读取。
                     const quint8 ver = (quint8)get_bits(r.msdu_body, off, 0, 4);
-                    more = (ver == 1)
+                    more = (ver == static_cast<int>(GW_2026_MsduHeadVersion::SingleHop))
                         ? (get_bits(r.msdu_body, off + 3, 7, 1) != 0)
                         : (get_bits(r.msdu_body, off + 4, 5, 1) != 0);
                     off += sub.total_len;

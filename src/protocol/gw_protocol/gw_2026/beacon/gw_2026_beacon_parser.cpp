@@ -6,6 +6,7 @@
 ///          公共字段工具见 fieldspec.h。
 #include "gw_2026_beacon_parser.h"
 #include "gw_2026_pb_table.h"
+#include "gw_2026_msdu_parser.h"
 #include "common/fieldspec.h"
 #include "crc.h"
 #include "i18n.h"
@@ -274,7 +275,7 @@ static void decode_item_body(quint8 head, const QByteArray& it, int abs0,
                     for (int b = 0; b < 8; ++b) {
                         const quint8 s = quint8((v >> (4 * b)) & 0xF);
                         // 与 msdu_parser 的 bru_snr_desc 同口径:0=无效,1-15 区间 (-13+3v,-10+3v] dB
-                        dbs << ((s == 0) ? QStringLiteral("0 - Invalid")
+                        dbs << ((s == static_cast<int>(GW_2026_BruSnrCode::Invalid)) ? QStringLiteral("0 - Invalid")
                                          : QStringLiteral("%1 (%2~%3dB]")
                                                .arg(s).arg(-13 + 3 * s).arg(-10 + 3 * s));
                     }
@@ -287,7 +288,7 @@ static void decode_item_body(quint8 head, const QByteArray& it, int abs0,
                     quint8 r = (quint8)get_bits(it, 10, 0, 4);
                     static const char* nm[] = {"Unknown","STA","PCO",nullptr,"CCO"};
                     ch.value = QStringLiteral("%1 - %2").arg(r)
-                        .arg((r <= 4 && nm[r]) ? QLatin1String(nm[r])
+                        .arg((r <= static_cast<int>(GW_2026_StaRole::Cco) && nm[r]) ? QLatin1String(nm[r])
                                                : QStringLiteral("?"));
                 }
                 if (ch.name.startsWith(QStringLiteral("STALine"))) {
@@ -322,7 +323,7 @@ static void decode_item_body(quint8 head, const QByteArray& it, int abs0,
                 if (ch.name.startsWith(QStringLiteral("TargetBand"))) {
                     const quint8 b = (quint8)get_bits(it, 0, 0, 8);
                     ch.value = QStringLiteral("%1 - %2").arg(b).arg(
-                        (b <= 1) ? QStringLiteral("Band %1").arg(b)
+                        (b <= static_cast<int>(GW_2026_TargetBand::Band1)) ? QStringLiteral("Band %1").arg(b)
                                  : trl::L("保留值"));
                 }
             }
@@ -378,7 +379,7 @@ static void decode_item_body(quint8 head, const QByteArray& it, int abs0,
                     quint8 r = (quint8)get_bits(it, 3, 0, 4);
                     static const char* nm[] = {"Unknown","STA","PCO",nullptr,"CCO"};
                     ch.value = QStringLiteral("%1 - %2").arg(r)
-                        .arg((r <= 4 && nm[r]) ? QLatin1String(nm[r])
+                        .arg((r <= static_cast<int>(GW_2026_StaRole::Cco) && nm[r]) ? QLatin1String(nm[r])
                                                : QStringLiteral("?"));
                 }
             }
@@ -398,9 +399,9 @@ static void decode_item_body(quint8 head, const QByteArray& it, int abs0,
                     continue;
                 const quint8 v = (quint8)get_bits(it, 0, 0, 8);
                 // HDC2.0-4.2 表33:0=固定信标机制 1=竞争信标机制,其他保留
-                ch.value = (v <= 1)
+                ch.value = (v <= static_cast<int>(GW_2026_BeaconMechanism::Contention))
                     ? QStringLiteral("%1 - %2").arg(v).arg(
-                          (v == 0) ? trl::L("固定信标机制") : trl::L("竞争信标机制"))
+                          (v == static_cast<int>(GW_2026_BeaconMechanism::Fixed)) ? trl::L("固定信标机制") : trl::L("竞争信标机制"))
                     : QStringLiteral("%1 - Reserved").arg(v);
             }
             break;
@@ -800,7 +801,7 @@ void GW_2026_BeaconParser::apply_hdc1_fallback(MsduInfo& beacon, const QByteArra
                         .arg(n).arg(beacon_item_head_name(head)).arg(item_len);
         grp.tmpl  = old->tmpl;
         grp.value = note;
-        grp.severity = 2;
+        grp.severity = static_cast<quint8>(GW_2026_FieldSeverity::Warning);
         MsduFieldNode hd;
         hd.name      = QStringLiteral("ItemHead [8b]");
         hd.value     = QStringLiteral("0x%1 - %2 - %3")

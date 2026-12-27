@@ -19,7 +19,7 @@ namespace {
 // 无线 SOF 载荷PB大小(HDC2.0 4-2 表18):索引 0-5 对应 16/40/72/136/264/520 字节
 int sof_rf_pb_size(quint8 idx) {
     static const quint16 table[] = {16, 40, 72, 136, 264, 520};
-    return (idx <= 5) ? int(table[idx]) : -1;
+    return (idx <= static_cast<int>(GW_2026_RfPbSizeCode::Pb520)) ? int(table[idx]) : -1;
 }
 
 // 载波 PB 个数 2b 编码 → 块数(表7:0-3 = 1-4 个物理块)
@@ -28,7 +28,7 @@ inline int sof_pb_num_decode(quint8 code) { return code + 1; }
 // 动态加载模式的调制参数 = 物理块类型编号(表8:0-3 = PB72/136/264/520)
 int sof_dynamic_pb_size(quint8 type) {
     static const quint16 table[] = {72, 136, 264, 520};
-    return (type <= 3) ? int(table[type]) : -1;
+    return (type <= static_cast<int>(GW_2026_DynamicPbType::Pb520)) ? int(table[type]) : -1;
 }
 
 }  // namespace
@@ -105,7 +105,7 @@ QString assemble(const QByteArray& body, MpduInfo& info, MsduState& msdu,
             const bool is_ofdma = (sof_dt == GW_2026_SofDataType::OFDMA);
             // 站点数(表10 (7,3,2) / 表12 (7,3,2)):0=保留 1=2站 2=3站 3=4站
             const quint8 sn_code = (quint8)get_bits_unchecked(p, 7, 3, 2);
-            const int n_sites = (sn_code >= 1 && sn_code <= 3) ? (sn_code + 1) : 0;
+            const int n_sites = (sn_code >= static_cast<int>(GW_2026_StationCountCode::TwoStations) && sn_code <= static_cast<int>(GW_2026_StationCountCode::FourStations)) ? (sn_code + 1) : 0;
             if (n_sites == 0) {
                 info.pb_num = 0; info.pb_size = 0; info.sof_stations.clear();
                 return trl::L("OFDMA/TDA 站点数为保留值 0(HDC2.0-4.2 表10/表12 仅定义 1-3)");

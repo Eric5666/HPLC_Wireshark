@@ -10,6 +10,26 @@
 
 #include <QtGlobal>
 
+/// 国网无线载荷 PB 大小码(HDC2.0 4-2 表17/表18:0-5 = 16/40/72/136/264/520 字节)
+enum class GW_2026_RfPbSizeCode : quint8 {
+    Pb16  = 0,  ///< 16 字节
+    Pb40  = 1,  ///< 40 字节
+    Pb72  = 2,  ///< 72 字节
+    Pb136 = 3,  ///< 136 字节
+    Pb264 = 4,  ///< 264 字节
+    Pb520 = 5,  ///< 520 字节
+};
+
+/// 国网载波分集拷贝模式(HDC2.0 4-1 物理层表13 传输模式指示 TMI 表,有效 0-28)
+enum class GW_2026_DiversityMode : quint8 {
+    Mode0 = 0, Mode1 = 1, Mode2 = 2, Mode3 = 3, Mode4 = 4, Mode5 = 5,
+    Mode6 = 6, Mode7 = 7, Mode8 = 8, Mode9 = 9, Mode10 = 10, Mode11 = 11,
+    Mode12 = 12, Mode13 = 13, Mode14 = 14, Mode15 = 15, Mode16 = 16,
+    Mode17 = 17, Mode18 = 18, Mode19 = 19, Mode20 = 20, Mode21 = 21,
+    Mode22 = 22, Mode23 = 23, Mode24 = 24, Mode25 = 25, Mode26 = 26,
+    Mode27 = 27, Mode28 = 28,
+};
+
 /// 国网无线载荷 PB 大小码 → PB 块大小(字节)(HDC2.0 4-2 表17/表18:0-5 = 16/40/72/136/264/520)。-1 = 保留值
 /// 无线 SOF 支持多 PB 块(1-4 块,表18 (10,0,2))。
 /// 要点(据协议整理,非逐字引文):「无线支持多PB块，应支持1至4个PB块。PB16、PB40、PB72和PB136规格下
@@ -17,18 +37,18 @@
 ///   应不超过4，PSDU总符号数应不超过2047。」——「宜」为建议非强制,监控器不强制校验,仅留存原文。
 inline int gw_2026_rf_pb_size(quint8 code) {
     static const quint16 table[] = {16, 40, 72, 136, 264, 520};
-    return (code <= 5) ? int(table[code]) : -1;
+    return (code <= static_cast<int>(GW_2026_RfPbSizeCode::Pb520)) ? int(table[code]) : -1;
 }
 
 /// 国网 TMI → PB 块大小(字节)。-1 = TMI 无效
 /// @deprecated V6 表5/表7 的「载荷传输模式」实为分集拷贝模式(表13),应改用
 ///   gw_2026_diversity_pb_size();本函数已废弃,勿在新解析路径调用。
 inline int gw_2026_pb_size(quint8 tmi) {
-    if (tmi == 0 || tmi == 1)       return 520;
-    if (tmi >= 2 && tmi <= 6)       return 136;
-    if (tmi >= 7 && tmi <= 10)      return 520;
-    if (tmi == 11 || tmi == 12)     return 264;
-    if (tmi == 13 || tmi == 14)     return 72;
+    if (tmi == static_cast<int>(GW_2026_DiversityMode::Mode0) || tmi == static_cast<int>(GW_2026_DiversityMode::Mode1))       return 520;
+    if (tmi >= static_cast<int>(GW_2026_DiversityMode::Mode2) && tmi <= static_cast<int>(GW_2026_DiversityMode::Mode6))       return 136;
+    if (tmi >= static_cast<int>(GW_2026_DiversityMode::Mode7) && tmi <= static_cast<int>(GW_2026_DiversityMode::Mode10))      return 520;
+    if (tmi == static_cast<int>(GW_2026_DiversityMode::Mode11) || tmi == static_cast<int>(GW_2026_DiversityMode::Mode12))     return 264;
+    if (tmi == static_cast<int>(GW_2026_DiversityMode::Mode13) || tmi == static_cast<int>(GW_2026_DiversityMode::Mode14))     return 72;
     return -1;
 }
 
@@ -48,7 +68,7 @@ inline int gw_2026_diversity_pb_size(quint8 mode) {
         520, 264, 136, 72,  520, 264, 136, 72,  520, 264, 136, 72,  520, 264, 136,
         72,  520, 264, 136, 72,  520, 264, 136, 72,  520, 264, 136, 72,  520
     };
-    return (mode <= 28) ? int(table[mode]) : -1;
+    return (mode <= static_cast<int>(GW_2026_DiversityMode::Mode28)) ? int(table[mode]) : -1;
 }
 
 /// 国网各频段(PL band 0-6)× 分集拷贝模式(0-28)支持的最大 PB 块数量。
@@ -74,7 +94,7 @@ inline constexpr quint8 gw_2026_pb_num_table[7][29] = {
 inline int gw_2026_max_pb_num(quint8 band, quint8 mode) {
     constexpr int kRows = sizeof(gw_2026_pb_num_table) / sizeof(gw_2026_pb_num_table[0]);
     if (band >= kRows) return -1;                   // 频段越界(表行数即有效频段数)
-    if (mode >= 29) return -1;                      // 模式 29-31 保留
+    if (mode > static_cast<int>(GW_2026_DiversityMode::Mode28)) return -1;                      // 模式 29-31 保留
     return gw_2026_pb_num_table[band][mode];
 }
 

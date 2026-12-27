@@ -5,6 +5,8 @@
 #include <QColor>
 #include "i18n.h"
 #include "gw_2026_mcs.h"
+#include "gw_2026_pb_table.h"
+#include "gw_2026_msdu_parser.h"
 #include "common/fieldtools.h"
 
 namespace {
@@ -43,8 +45,8 @@ void GW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
         QStringLiteral("%1 (%2)").arg(e.mpdu.frame_type_name()).arg(e.mpdu.frame_type),
         0, 0, 3);
     {
-        // 网络类型(表15):0=MPDU在用电信息采集系统中传输,其他=保留 / 0=metering info collection, else reserved
-        const QString nt = (e.mpdu.net_type == 0)
+        // 网络类型(HDC2.0 4-2 表4):0=MPDU在用电信息采集系统中传输,其他=保留 / 0=metering info collection, else reserved
+        const QString nt = (e.mpdu.net_type == static_cast<int>(GW_2026_NetType::MeteringInfoCollection))
             ? QStringLiteral("0 - Metering info collection")
             : QStringLiteral("%1 - Reserved").arg(e.mpdu.net_type);
         tree_add_bit_field(mpdu_base, "Net Type", nt, 0, 3, 5);
@@ -88,7 +90,7 @@ void GW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                 {
                     static const int kRfPbSize[] = {16, 40, 72, 136, 264, 520};
                     const quint8 code = e.mpdu.pb_num_field;
-                    const QString desc = (code <= 5)
+                    const QString desc = (code <= static_cast<int>(GW_2026_RfPbSizeCode::Pb520))
                         ? QStringLiteral("%1B").arg(kRfPbSize[code]) : QStringLiteral("Reserved");
                     tree_add_bit_field(bcn, "Payload PB Size",
                         QStringLiteral("%1 - %2").arg(code).arg(desc), 10, 0, 4);
@@ -114,7 +116,7 @@ void GW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                     static const char* ph[] = {"Unknown", "LineA", "LineB", "LineC"};
                     const quint8 pl = e.mpdu.beacon_line;
                     tree_add_bit_field(bcn, "Line",
-                        (pl <= 3) ? QStringLiteral("%1 - %2").arg(pl).arg(QLatin1String(ph[pl]))
+                        (pl <= static_cast<int>(GW_2026_BeaconLine::LineC)) ? QStringLiteral("%1 - %2").arg(pl).arg(QLatin1String(ph[pl]))
                                   : QStringLiteral("%1 - Reserved").arg(pl),
                         11, 1, 2);
                 }
@@ -157,7 +159,7 @@ void GW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
             // 字节10-11 bit0 = 保留,字节11 bit4-7 = MCS(表18),字节12 bit0-3 = 保留
             static const int kRfPbSize[] = {16, 40, 72, 136, 264, 520};
             const quint8  idx = e.mpdu.pb_num_field;
-            const QString desc = (idx <= 5)
+            const QString desc = (idx <= static_cast<int>(GW_2026_RfPbSizeCode::Pb520))
                 ? QStringLiteral("%1B").arg(kRfPbSize[idx]) : QStringLiteral("Reserved");
             tree_add_bit_field(sof, "Payload PB Size",
                 QStringLiteral("%1 - %2").arg(idx).arg(desc), 9, 4, 4);
@@ -189,7 +191,7 @@ void GW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
             };
             auto tf_sym_txt = [](quint8 tn) -> QString {
                 // 表7/表9/表10/表12 同位同义:1-5 = 4/6/8/10/12 符号,其他保留
-                return (tn >= 1 && tn <= 5)
+                return (tn >= static_cast<int>(GW_2026_TfSymbolCountCode::Sym4) && tn <= static_cast<int>(GW_2026_TfSymbolCountCode::Sym12))
                     ? QStringLiteral("%1 - %2").arg(tn).arg(tn * 2 + 2)
                     : QStringLiteral("%1 - Reserved").arg(tn);
             };
@@ -197,13 +199,13 @@ void GW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                 static const char* bd_desc[] = {
                     "1.953~11.963 MHz", "2.441~5.615 MHz", "0.781~2.930 MHz",
                     nullptr, "0.781~5.615 MHz", "0.781~11.963 MHz", "6.103~11.963 MHz"};
-                return (bd <= 6 && bd_desc[bd])
+                return (bd <= static_cast<int>(GW_2026_CarrierBand::BAND_6) && bd_desc[bd])
                     ? QStringLiteral("%1 - %2").arg(bd).arg(QLatin1String(bd_desc[bd]))
                     : QStringLiteral("%1 - Reserved").arg(bd);
             };
             auto sta_num_txt = [](quint8 sn) -> QString {
                 // 表10/表12 (7,3,2):0 保留/1:2 站/2:3 站/3:4 站
-                return (sn >= 1 && sn <= 3)
+                return (sn >= static_cast<int>(GW_2026_StationCountCode::TwoStations) && sn <= static_cast<int>(GW_2026_StationCountCode::FourStations))
                     ? QStringLiteral("%1 - %2 stations").arg(sn).arg(sn + 1)
                     : QStringLiteral("%1 - Reserved").arg(sn);
             };
@@ -213,7 +215,7 @@ void GW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                 const quint8 sg = e.mpdu.sof_tf_symbol_pos;  // 同一比特位(7,3,2)
                 static const int kSubcarrierPerGroup[] = {4, 6, 8, 12};
                 tree_add_bit_field(sof, "Subcarrier Group",
-                    (sg <= 3) ? QStringLiteral("%1 - %2 subcarriers/group")
+                    (sg <= static_cast<int>(GW_2026_SubcarrierGroupSize::Group12)) ? QStringLiteral("%1 - %2 subcarriers/group")
                                     .arg(sg).arg(kSubcarrierPerGroup[sg])
                               : QStringLiteral("%1 - Reserved").arg(sg),
                     7, 3, 2);
@@ -255,7 +257,7 @@ void GW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                 // 扩展帧控制符号数(表10 (11,0,3)):0:2/1:4/2:8/3:12/4:16 符号
                 const quint8 ec = (quint8)get_bits_unchecked(raw, 11, 0, 3);
                 tree_add_bit_field(sof, "eFC Symbol Num",
-                    (ec <= 4) ? QStringLiteral("%1 - %2 symbols").arg(ec).arg(kEfcSym[ec])
+                    (ec <= static_cast<int>(GW_2026_EfcSymbolCountCode::Sym16)) ? QStringLiteral("%1 - %2 symbols").arg(ec).arg(kEfcSym[ec])
                               : QStringLiteral("%1 - Reserved").arg(ec), 11, 0, 3);
                 // 站点0载荷传输模式(表10 (11,3,5)):TMI
                 tree_add_bit_field(sof, "Sta0 Payload TMI",
@@ -272,8 +274,8 @@ void GW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                 // eFC(表11,固定 16B,内部字节 0-15,其中 13-15 为帧控制校验) ⇒ PB 自 byte32 起
                 // 帧长不足 32B 时 eFC 不存在,本站循环跳过(新 H1 纵深防御;截断帧
                 // 已由 assemble() 拒收,这里只防 get_bits_unchecked(raw, 16..27) 越界读),并标注截断。
-                const int n_efc = (rsz >= 32 && sn >= 1 && sn <= 3) ? sn : 0;
-                if (rsz < 32 && sn >= 1 && sn <= 3)
+                const int n_efc = (rsz >= 32 && sn >= static_cast<int>(GW_2026_StationCountCode::TwoStations) && sn <= static_cast<int>(GW_2026_StationCountCode::FourStations)) ? sn : 0;
+                if (rsz < 32 && sn >= static_cast<int>(GW_2026_StationCountCode::TwoStations) && sn <= static_cast<int>(GW_2026_StationCountCode::FourStations))
                     tree_add_item(sof, "eFC", trl::L("截断(帧长 %1B < 32B)").arg(rsz));
                 for (int s = 1; s <= n_efc; ++s) {
                     const int b = 16 + (s - 1) * 3;
@@ -308,7 +310,7 @@ void GW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                 // 扩展帧控制符号数(表12 (11,0,3)):0:2/1:4/2:8/3:12/4:16 符号
                 const quint8 ec = (quint8)get_bits_unchecked(raw, 11, 0, 3);
                 tree_add_bit_field(sof, "eFC Symbol Num",
-                    (ec <= 4) ? QStringLiteral("%1 - %2 symbols").arg(ec).arg(kEfcSym[ec])
+                    (ec <= static_cast<int>(GW_2026_EfcSymbolCountCode::Sym16)) ? QStringLiteral("%1 - %2 symbols").arg(ec).arg(kEfcSym[ec])
                               : QStringLiteral("%1 - Reserved").arg(ec), 11, 0, 3);
                 // 站点0载荷传输模式(表12 (11,3,5)):TMI
                 tree_add_bit_field(sof, "Sta0 Payload TMI",
@@ -319,7 +321,7 @@ void GW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                 // 站点0TF标识(表12 (12,3,1)):0=携带 1=不携带(帧长不含站点0 TF 传输时间)
                 const quint8 tfi = (quint8)get_bits_unchecked(raw, 12, 3, 1);
                 tree_add_bit_field(sof, "Sta0 TF Flag",
-                    (tfi == 0) ? QStringLiteral("0 - Carried")
+                    (tfi == static_cast<int>(GW_2026_TfFlag::Carried)) ? QStringLiteral("0 - Carried")
                                : QStringLiteral("1 - Not carried"), 12, 3, 1);
                 tree_add_bit_field(sof, "RSV",
                     QStringLiteral("0x%1").arg((quint8)get_bits_unchecked(raw, 12, 4, 4), 1, 16, QChar('0')),
@@ -329,8 +331,8 @@ void GW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                 //   eFC(表13,固定 16B) ⇒ PB 自 byte32 起
                 // 帧长不足 32B 时 eFC 不存在,本站循环跳过(新 H1 纵深防御;截断帧
                 // 已由 assemble() 拒收,这里只防 get_bits_unchecked(raw, 16..27) 越界读),并标注截断。
-                const int n_efc = (rsz >= 32 && sn >= 1 && sn <= 3) ? sn : 0;
-                if (rsz < 32 && sn >= 1 && sn <= 3)
+                const int n_efc = (rsz >= 32 && sn >= static_cast<int>(GW_2026_StationCountCode::TwoStations) && sn <= static_cast<int>(GW_2026_StationCountCode::FourStations)) ? sn : 0;
+                if (rsz < 32 && sn >= static_cast<int>(GW_2026_StationCountCode::TwoStations) && sn <= static_cast<int>(GW_2026_StationCountCode::FourStations))
                     tree_add_item(sof, "eFC", trl::L("截断(帧长 %1B < 32B)").arg(rsz));
                 for (int s = 1; s <= n_efc; ++s) {
                     const int b = 16 + (s - 1) * 4;
@@ -428,7 +430,7 @@ void GW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                 static const char* bd_desc[] = {
                     "1.953~11.963 MHz", "2.441~5.615 MHz", "0.781~2.930 MHz",
                     nullptr, "0.781~5.615 MHz", "0.781~11.963 MHz", "6.103~11.963 MHz"};
-                const QString bd_txt = (bd <= 6 && bd_desc[bd])
+                const QString bd_txt = (bd <= static_cast<int>(GW_2026_CarrierBand::BAND_6) && bd_desc[bd])
                     ? QStringLiteral("%1 - %2").arg(bd).arg(QLatin1String(bd_desc[bd]))
                     : QStringLiteral("%1 - Reserved").arg(bd);
                 tree_add_bit_field(sof, "TF & Payload Band", bd_txt, 11, 4, 3);
@@ -639,7 +641,7 @@ void GW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                 const quint8* d = reinterpret_cast<const quint8*>(e.raw_bytes.constData());
                 for (int i = 0; i < 8; ++i) {
                     const quint8 v = (quint8)get_bits_unchecked(d, 8 + i / 2, (i % 2) * 4, 4);
-                    const QString desc = (v == 0)
+                    const QString desc = (v == static_cast<int>(GW_2026_BruSnrCode::Invalid))
                         ? QStringLiteral("0 - Invalid")
                         : QStringLiteral("%1 (SNR %2~%3dB)")
                               .arg(v).arg(-10 + 3 * (v - 1)).arg(-7 + 3 * (v - 1));

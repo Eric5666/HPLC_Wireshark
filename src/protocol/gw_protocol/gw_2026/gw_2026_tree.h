@@ -75,6 +75,58 @@ enum class GW_2026_AckRxRes : quint8 {
     RECEIPT_FAIL = 1,  ///< 接收失败(≥1 块 CRC 未过)
 };
 
+/// 国网 GW_2026 网络类型(FC byte0 bit3-7,HDC2.0 4-2 表4;0 以外保留)
+enum class GW_2026_NetType : quint8 {
+    MeteringInfoCollection = 0,  ///< 用电信息采集系统传输
+};
+
+/// 国网 GW_2026 信标帧相线(FC byte11 bit1-2,HDC2.0 4-2 表5;与条目内相线 0=全相线不同义)
+enum class GW_2026_BeaconLine : quint8 {
+    Unknown = 0,  ///< 未知相线
+    LineA   = 1,  ///< A 相线
+    LineB   = 2,  ///< B 相线
+    LineC   = 3,  ///< C 相线
+};
+
+/// 国网 GW_2026 TF 符号数代码(HDC2.0 4-2 表7/表9/表10/表12:1-5 = 4/6/8/10/12 符号)
+enum class GW_2026_TfSymbolCountCode : quint8 {
+    Sym4  = 1,  ///< 4 符号
+    Sym6  = 2,  ///< 6 符号
+    Sym8  = 3,  ///< 8 符号
+    Sym10 = 4,  ///< 10 符号
+    Sym12 = 5,  ///< 12 符号
+};
+
+/// 国网 GW_2026 OFDMA/TDA 站点数代码(HDC2.0 4-2 表10/表12 (7,3,2):0 保留)
+enum class GW_2026_StationCountCode : quint8 {
+    TwoStations   = 1,  ///< 2 站
+    ThreeStations = 2,  ///< 3 站
+    FourStations  = 3,  ///< 4 站
+};
+
+/// 国网 GW_2026 扩展帧控制符号数代码(HDC2.0 4-2 表10/表12 (11,0,3):0-4 = 2/4/8/12/16 符号)
+enum class GW_2026_EfcSymbolCountCode : quint8 {
+    Sym2  = 0,  ///< 2 符号
+    Sym4  = 1,  ///< 4 符号
+    Sym8  = 2,  ///< 8 符号
+    Sym12 = 3,  ///< 12 符号
+    Sym16 = 4,  ///< 16 符号
+};
+
+/// 国网 GW_2026 站点0 TF 标识(HDC2.0 4-2 表12 (12,3,1))
+enum class GW_2026_TfFlag : quint8 {
+    Carried    = 0,  ///< 携带 TF
+    NotCarried = 1,  ///< 不携带 TF
+};
+
+/// 国网 GW_2026 动态加载物理块类型编号(HDC2.0 4-2 表8:0-3 = PB72/136/264/520)
+enum class GW_2026_DynamicPbType : quint8 {
+    Pb72  = 0,  ///< 72 字节
+    Pb136 = 1,  ///< 136 字节
+    Pb264 = 2,  ///< 264 字节
+    Pb520 = 3,  ///< 520 字节
+};
+
 /// 国网双模标准 2022 字段树构建器
 class GW_2026_TreeBuilder : public IProtocolTreeBuilder {
 public:
