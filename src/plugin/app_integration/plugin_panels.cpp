@@ -46,6 +46,7 @@ PluginPanel::PluginPanel(LocalPluginEngine* engine, const PluginLoadedInfo& info
     auto* outer = new QVBoxLayout(this);
     outer->setContentsMargins(6, 6, 6, 6);
     m_stats = new QLabel(this);
+    m_stats->setProperty("panelTitle", true);
     m_stats->setTextInteractionFlags(Qt::TextSelectableByMouse);
     outer->addWidget(m_stats);
     m_body = new QVBoxLayout();
@@ -70,6 +71,7 @@ TopoPluginPanel::TopoPluginPanel(LocalPluginEngine* engine,
                                  const PluginLoadedInfo& info, QWidget* parent)
     : PluginPanel(engine, info, parent) {
     m_view = new QLabel(this);
+    m_view->setProperty("canvasFrame", true);  // 图片区圆角外框
     m_view->setAlignment(Qt::AlignCenter);
     m_view->setMinimumSize(200, 150);
     m_view->setText(trl::L("等待插件数据..."));
@@ -320,6 +322,7 @@ StatsPluginPanel::StatsPluginPanel(LocalPluginEngine* engine,
                                    QWidget* parent)
     : PluginPanel(engine, info, parent) {
     auto* lab = new QLabel(this);
+    lab->setProperty("panelNote", true);
     lab->setWordWrap(true);
     lab->setTextInteractionFlags(Qt::TextSelectableByMouse);
     lab->setText(info.description.isEmpty() ? info.plugin_id : info.description);

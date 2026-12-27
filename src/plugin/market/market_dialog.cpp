@@ -321,6 +321,7 @@ void PluginMarketDialog::setup_ui() {
     head->addWidget(m_d_name, 1);
     dl->addLayout(head);
     m_d_meta = new QLabel(detail);
+    m_d_meta->setProperty("panelNote", true);
     m_d_meta->setWordWrap(true);
     m_d_meta->setTextFormat(Qt::PlainText);
     m_d_meta->setOpenExternalLinks(false);
@@ -366,6 +367,7 @@ void PluginMarketDialog::setup_ui() {
     m_tabs->addTab(m_env_table, trl::L("环境变量"));
     dl->addWidget(m_tabs, 1);
     m_d_versions = new QLabel(detail);
+    m_d_versions->setProperty("panelNote", true);
     m_d_versions->setWordWrap(true);
     m_d_versions->setTextFormat(Qt::PlainText);
     m_d_versions->setOpenExternalLinks(false);
@@ -377,6 +379,7 @@ void PluginMarketDialog::setup_ui() {
     root->addWidget(split, 1);
 
     m_status = new QLabel(this);
+    m_status->setProperty("panelNote", true);
     root->addWidget(m_status);
 
     auto* bottom = new QHBoxLayout();
@@ -781,11 +784,15 @@ void PluginMarketDialog::rebuild_settings_tab(const InstalledPlugin* ip) {
     auto* page = new QWidget();
     auto* vl = new QVBoxLayout(page);
     if (!ip) {
-        vl->addWidget(
-            new QLabel(trl::L("安装后可配置该插件的独立设置。"), page));
+        auto* hint = new QLabel(
+            trl::L("安装后可配置该插件的独立设置。"), page);
+        hint->setProperty("panelNote", true);
+        vl->addWidget(hint);
         vl->addStretch(1);
     } else if (ip->manifest.settings.isEmpty()) {
-        vl->addWidget(new QLabel(trl::L("该插件没有可配置项。"), page));
+        auto* hint = new QLabel(trl::L("该插件没有可配置项。"), page);
+        hint->setProperty("panelNote", true);
+        vl->addWidget(hint);
         vl->addStretch(1);
     } else {
         m_settings_dir = ip->dir;

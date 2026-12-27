@@ -169,6 +169,43 @@ QScrollBar::handle:vertical:hover, QScrollBar::handle:horizontal:hover {
 }
 QScrollBar::add-line, QScrollBar::sub-line { height: 0; width: 0; }
 QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
+/* 面板标题/说明标签:只给起面板标题或说明框作用的标签统一圆角标题样式
+   (setProperty panelTitle/panelNote),表单普通字段名标签保持纯文字 */
+QLabel[panelTitle="true"] {
+  background-color: @BTN@;
+  border: 1px solid @BORDER@;
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-weight: bold;
+}
+QLabel[panelNote="true"] {
+  background-color: @INPUT@;
+  border: 1px solid @BORDER@;
+  border-radius: 8px;
+  padding: 5px 10px;
+}
+/* 插件图片区等自绘/图片画布外框 */
+QLabel[canvasFrame="true"] {
+  background-color: @INPUT@;
+  border: 1px solid @BORDER@;
+  border-radius: 10px;
+  padding: 4px;
+}
+/* 列表条目选中态圆角(市场卡片等) */
+QAbstractItemView::item { border-radius: 6px; }
+/* 表头上两角与表格圆角同心(下沿与内容相接不圆) */
+QHeaderView::section:first { border-top-left-radius: 8px; }
+QHeaderView::section:last { border-top-right-radius: 8px; }
+/* 复选/单选指示器小圆角(深色指示器图由 QDarkStyleSheet 提供,只抬半径) */
+QCheckBox::indicator { border-radius: 4px; }
+QRadioButton::indicator { border-radius: 7px; }
+/* 分割条把手圆角细条 */
+QSplitter::handle { background-color: @BORDER@; border-radius: 3px; }
+QSplitter::handle:horizontal { width: 5px; margin: 6px 1px; }
+QSplitter::handle:vertical { height: 5px; margin: 1px 6px; }
+/* 三条横带本身是原生横带不圆,只去状态栏条目方框边 */
+QStatusBar::item { border: none; }
+QToolBar { border: none; spacing: 2px; }
 )QSS");
     const auto sub = [&qss](const char* token, const char* value) {
         qss.replace(QLatin1String(token), QLatin1String(value));

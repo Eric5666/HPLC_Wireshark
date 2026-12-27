@@ -655,10 +655,22 @@ void TopoGraphWidget::relayout() {
 
 void TopoGraphWidget::paintEvent(QPaintEvent*) {
     QPainter p(this);
-    p.fillRect(rect(), palette().base());
+    // 画布圆角外框(与相邻圆角表格一致):底色填圆角矩形,内容裁进圆角,
+    // 边框最后描一圈;内边距由节点布局边距保证,内容不贴角被裁
+    p.setRenderHint(QPainter::Antialiasing, true);
+    const QRectF frame = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+    QPainterPath frame_path;
+    frame_path.addRoundedRect(frame, 10, 10);
+    p.fillPath(frame_path, palette().base());
+    p.save();
+    p.setClipPath(frame_path);
     if (!m_state || m_layout.isEmpty()) {
         p.setPen(palette().placeholderText().color());
         p.drawText(rect(), Qt::AlignCenter, trl::L("(无拓扑数据)"));
+        p.restore();
+        p.setPen(palette().mid().color());
+        p.setBrush(Qt::NoBrush);
+        p.drawPath(frame_path);
         return;
     }
 
@@ -780,6 +792,10 @@ void TopoGraphWidget::paintEvent(QPaintEvent*) {
     // 3) 帧动画(蜜蜂/喇叭/红叉)画在节点之上
     if (m_anim_enabled && (!m_sampler.empty() || !m_badges.isEmpty()))
         paint_animations(p, QDateTime::currentMSecsSinceEpoch());
+    p.restore();
+    p.setPen(palette().mid().color());
+    p.setBrush(Qt::NoBrush);
+    p.drawPath(frame_path);
 }
 
 void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
@@ -1105,7 +1121,9 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
     auto* teimac_panel = new QWidget(this);
     auto* teimac_lay = new QVBoxLayout(teimac_panel);
     teimac_lay->setContentsMargins(0, 0, 0, 0);
-    teimac_lay->addWidget(new QLabel(trl::L("TEI → MAC 映射"), teimac_panel));
+    auto* teimac_title = new QLabel(trl::L("TEI → MAC 映射"), teimac_panel);
+    teimac_title->setProperty("panelTitle", true);
+    teimac_lay->addWidget(teimac_title);
     teimac_lay->addWidget(m_teimac_search);
     teimac_lay->addWidget(m_teimac_table, 1);
 
@@ -1120,7 +1138,10 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
     auto* routes_panel = new QWidget(this);
     auto* routes_lay = new QVBoxLayout(routes_panel);
     routes_lay->setContentsMargins(0, 0, 0, 0);
-    routes_lay->addWidget(new QLabel(trl::L("路由变更记录(关联确认/关联指示/关联汇总指示/代理变更请求/代理变更/发现列表/离线指示/CCO重启/STA重启/断电事件/上电事件)"), routes_panel));
+    auto* routes_title = new QLabel(trl::L("路由变更记录(关联确认/关联指示/关联汇总指示/代理变更请求/代理变更/发现列表/离线指示/CCO重启/STA重启/断电事件/上电事件)"), routes_panel);
+    routes_title->setProperty("panelTitle", true);
+    routes_title->setWordWrap(true);
+    routes_lay->addWidget(routes_title);
     routes_lay->addWidget(m_routes_filter);
     routes_lay->addWidget(m_routes_table, 1);
 
@@ -1152,7 +1173,10 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
     auto* anom_panel = new QWidget(this);
     auto* anom_lay = new QVBoxLayout(anom_panel);
     anom_lay->setContentsMargins(0, 0, 0, 0);
-    anom_lay->addWidget(new QLabel(trl::L("异常/冲突记录(同一 MAC 多 TEI / 同一 TEI 多 MAC / 重启次数振荡 / NID 冲突)"), anom_panel));
+    auto* anom_title = new QLabel(trl::L("异常/冲突记录(同一 MAC 多 TEI / 同一 TEI 多 MAC / 重启次数振荡 / NID 冲突)"), anom_panel);
+    anom_title->setProperty("panelTitle", true);
+    anom_title->setWordWrap(true);
+    anom_lay->addWidget(anom_title);
     anom_lay->addWidget(m_anom_table, 1);
 
     auto* bottom_tabs = new QTabWidget(this);
@@ -1972,6 +1996,7 @@ void TopoWindow::on_teimac_double_clicked(const QModelIndex& idx) {
         trl::L("上行 = 对方发给我的成功率（数据来自我的发现列表报文）") + QStringLiteral("\n")
         + trl::L("下行 = 我发给对方的成功率（数据来自邻居的发现列表报文）"), dlg);
     legend->setWordWrap(true);
+    legend->setProperty("panelNote", true);
     lay->addWidget(legend);
     auto* view = new QTableView(dlg);
     view->setModel(model);

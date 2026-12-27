@@ -20,6 +20,7 @@
 #include "pipelinewidget.h"
 #include "stattiles.h"
 #include "channeltimeline.h"
+#include "roundedpopup.h"
 #include "serialportwatcher.h"
 #include "i18n.h"
 #include "topo_window.h"
@@ -60,6 +61,8 @@
 #include <QGuiApplication>
 #include <QScreen>
 #include <QClipboard>
+#include <QPainter>
+#include <QPainterPath>
 #include <QCursor>
 #include <QRegularExpression>
 #include <QString>
@@ -332,6 +335,7 @@ void MainWindow::build_ui() {
     hex_layout->setContentsMargins(0, 0, 0, 0);
     m_lbl_hex_title = new QLabel(trl::L("字节视图(十六进制,左偏移 + 中间 hex + 右侧 ASCII + RAW DATA):"),
                                  hex_pane);
+    m_lbl_hex_title->setProperty("panelTitle", true);  // 面板标题圆角样式
 
     // 原始报文列:常显(无 checkbox/复制按钮),复制经右键菜单(0x 前缀可选)
     auto* hex_toolbar = new QWidget(hex_pane);
@@ -1301,10 +1305,9 @@ void MainWindow::feed_timeline(const QVector<PacketEntry>& entries) {
 ///        构建的字段树,限高可滚;同帧缓存不重建,控件侧 150ms 防抖)
 void MainWindow::on_timeline_hovered(qint64 frame_index) {
     if (!m_tl_hover_popup) {
-        m_tl_hover_popup = new QWidget(
-            this, Qt::ToolTip | Qt::FramelessWindowHint);
+        m_tl_hover_popup = new RoundedPopup(this);
         auto* layout = new QVBoxLayout(m_tl_hover_popup);
-        layout->setContentsMargins(6, 6, 6, 6);
+        layout->setContentsMargins(8, 8, 8, 8);
         layout->setSpacing(4);
         m_tl_hover_head = new QLabel(m_tl_hover_popup);
         m_tl_hover_tree = new ProtocolTree(m_tl_hover_popup);

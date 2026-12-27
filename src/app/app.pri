@@ -30,7 +30,8 @@ HEADERS += \
     $$PWD/toolbaricons.h \
     $$PWD/serialwatch.h \
     $$PWD/serialportwatcher.h \
-    $$PWD/channeltimeline.h
+    $$PWD/channeltimeline.h \
+    $$PWD/roundedpopup.h
 
 SOURCES += \
     $$PWD/mainwindow.cpp \

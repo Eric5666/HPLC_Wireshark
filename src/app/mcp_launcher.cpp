@@ -319,6 +319,7 @@ void McpLauncher::show_passwords_once(const QString& conn_password,
             .arg(config_path()),
         &dlg);
     note->setWordWrap(true);
+    note->setProperty("panelNote", true);
     layout->addWidget(note);
     auto add_row = [&](const QString& label, const QString& password) {
         if (password.isEmpty()) return;
@@ -376,6 +377,7 @@ void McpLauncher::show_agent_prompt_dialog() {
         trl::L("把下面这段提示词复制后粘贴给你的 Agent(Claude/Codex/Copilot/Orca 等),它会自行添加并连接 MCP 服务。"),
         &dlg);
     note->setWordWrap(true);
+    note->setProperty("panelNote", true);
     layout->addWidget(note);
     auto* edit = new QPlainTextEdit(
         build_agent_prompt(m_generated_conn_password), &dlg);
