@@ -390,11 +390,17 @@ protected:
         // 先释放旧 ImGui/ImPlot 上下文与字形图集,不泄漏、不叠加
         if (m_imgui_ctx) destroy_contexts(false);
         m_failed = false;
-        // 上下文将销毁(浮动/停靠切换)时趁上下文还有效释放后端
-        if (context())
+        // 上下文将销毁(浮动/停靠切换)时趁上下文还有效释放后端。
+        // UniqueConnection 不支持 lambda 槽(QT_FORCE_ASSERTS 下直接
+        // 断言中止),改记已连接的上下文指针防重复连接
+        if (context() && context() != m_connected_ctx) {
+            m_connected_ctx = context();
             connect(context(), &QOpenGLContext::aboutToBeDestroyed,
-                    this, [this] { destroy_contexts(true); },
-                    Qt::UniqueConnection);
+                    this, [this] {
+                        m_connected_ctx = nullptr;
+                        destroy_contexts(true);
+                    });
+        }
         // 版本门:330 着色器需 GL 3.3 核心;低版本(如远程桌面/
         // 虚拟机 GL 2.x)Init 能成功但着色器编译失败画面空白,
         // 必须在此判失败走 QPainter 回退,不能只看 Init 返回
@@ -714,6 +720,7 @@ private:
     ImGuiContext* m_imgui_ctx = nullptr;
     ImPlotContext* m_implot_ctx = nullptr;
     bool m_failed = false;
+    QOpenGLContext* m_connected_ctx = nullptr;  ///< 已挂销毁释放的 GL 上下文
 };
 
 // ---- ChannelTimeline ----------------------------------------------------
