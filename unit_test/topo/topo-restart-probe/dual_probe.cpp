@@ -94,6 +94,49 @@ int main(int argc, char** argv) {
         const bool touched = st.note_rf_capable(1, true);
         CHECK("P8 note_rf_capable(1, RF) -> CCO dual", touched && st.nodes[1].rf_capable);
     }
+    // P9 直属 CCO 子节点无线链路 -> CCO 双模(与站点同一无线链路证据)
+    {
+        TopoState st; TopoEvent e;
+        e.nid = 0x0E; e.cco_mac = CCO;
+        e.kind = TopoEventKind::AssocCnf; e.link_type = 1; e.epoch_ms = 1000;
+        e.nodes.append(TeiMacPair{83, MAC78});
+        e.routes.append(qMakePair<quint16, quint16>(83, 1));
+        st.apply(e);
+        CHECK("P9 direct RF child -> CCO dual", st.nodes[83].rf_capable && st.nodes[1].rf_capable);
+    }
+    // P10 直属子节点载波链路 -> CCO 不标双模
+    {
+        TopoState st; TopoEvent e;
+        e.nid = 0x0E; e.cco_mac = CCO;
+        e.kind = TopoEventKind::AssocCnf; e.link_type = 0; e.epoch_ms = 1000;
+        e.nodes.append(TeiMacPair{84, MAC79});
+        e.routes.append(qMakePair<quint16, quint16>(84, 1));
+        st.apply(e);
+        CHECK("P10 direct carrier child -> CCO single", !st.nodes[1].rf_capable);
+    }
+    // P11 代理下挂无线子节点只证明代理双模,不反推 CCO
+    {
+        TopoState st; TopoEvent e;
+        e.nid = 0x0E; e.cco_mac = CCO;
+        e.kind = TopoEventKind::AssocCnf; e.link_type = 1; e.epoch_ms = 1000;
+        e.nodes.append(TeiMacPair{85, MAC80});
+        e.routes.append(qMakePair<quint16, quint16>(85, 90));
+        st.apply(e);
+        CHECK("P11 RF child under proxy -> CCO single", st.nodes[85].rf_capable && !st.nodes[1].rf_capable);
+    }
+    // P12 发送方为 CCO 且模块类型双模 -> CCO 双模;STA 模块类型不误标
+    {
+        TopoState st; TopoEvent e;
+        e.nid = 0x0E; e.cco_mac = CCO; e.sender_mac = CCO;
+        e.kind = TopoEventKind::Other; e.module_type = 1; e.epoch_ms = 1000;
+        st.apply(e);
+        CHECK("P12 CCO module dual -> CCO dual", st.nodes[1].rf_capable);
+        TopoState st2; TopoEvent e2;
+        e2.nid = 0x0E; e2.cco_mac = CCO; e2.sender_mac = STA;
+        e2.kind = TopoEventKind::Other; e2.module_type = 1; e2.epoch_ms = 1000;
+        st2.apply(e2);
+        CHECK("P13 STA module dual -> CCO single", !st2.nodes[1].rf_capable);
+    }
     std::printf(g_fail ? "RESULT: %d FAIL\n" : "RESULT: ALL PASS\n", g_fail);
     return g_fail ? 1 : 0;
 }

@@ -414,6 +414,7 @@ struct I18nRegTopoWindow {
         trl::register_en("通讯成功率: 暂无上报", "Comm success rate: no report");
         trl::register_en("入网链路", "Link Type");
         trl::register_en("双模", "Dual-mode");
+        trl::register_en("单模", "Single-mode");
         // Unk = Undetermined 的缩写。用缩写是因为节点标签第三行宽仅 140px，
         // 全称 "Undetermined|Carrier" 约 120px 接近上限，高 DPI 下可能贴边被裁。
         // 语义:link_type==LinkTypeUnknown(SPLC-4 表79 / BPLC-2 表160 未定义该值) ⇒ 按载波兜底显示。
@@ -838,6 +839,17 @@ void TopoGraphWidget::paintEvent(QPaintEvent*) {
             const qreal ix = np.pos.x() + (node_w - icon_h) / 2;
             p.drawPixmap(QRectF(ix, np.pos.y(), icon_h, icon_h), *icon,
                          QRectF(0, 0, icon_h, icon_h));
+            // CCO 双模与站点同一认定:路由器图标右下角 RF 徽标区分单双模
+            if (is_cco && node->rf_capable) {
+                const QRectF badge(ix + icon_h - 26, np.pos.y() + icon_h - 16, 26, 15);
+                p.setPen(Qt::NoPen);
+                p.setBrush(QColor(22, 163, 74));
+                p.drawRoundedRect(badge, 7, 7);
+                p.setPen(Qt::white);
+                QFont bf = p.font(); bf.setBold(true); bf.setPixelSize(10);
+                p.setFont(bf);
+                p.drawText(badge, Qt::AlignCenter, QStringLiteral("RF"));
+            }
         }
 
         // 标签区:第一行标题,第二行 MAC,第三行入网链路(载波/无线/未定)
@@ -859,7 +871,10 @@ void TopoGraphWidget::paintEvent(QPaintEvent*) {
         p.drawText(label_rect.adjusted(0, row_h, 0, -row_h), Qt::AlignCenter,
                    node->mac ? format_mac(node->mac) : QStringLiteral("MAC ?"));
         // 入网链路(表79/表160):读 link_type 而非 is_rf —— is_rf 是首次帧介质,不是入网链路
-        const QString link_txt = (node->link_type == LinkTypeUnknown)
+        // CCO 无入网链路,第三行与站点同一口径显单双模;站点显入网链路
+        const QString link_txt = is_cco
+                                   ? (node->rf_capable ? trl::L("双模") : trl::L("单模"))
+                                   : (node->link_type == LinkTypeUnknown)
                                    ? trl::L("未定|载波")
                                    : (node->link_type == LinkTypeRf ? trl::L("无线") : trl::L("载波"));
         p.drawText(label_rect.adjusted(0, 2 * row_h, 0, 0), Qt::AlignCenter, link_txt);
@@ -2294,7 +2309,7 @@ void TopoWindow::rebuild_teimac_table() {
         const QString s_neighbors = QStringLiteral("-");  // 未分配 TEI,无发现列表
         const QString s_parent = QStringLiteral("1");
         const QString s_link = trl::L("未定|载波");   // 入网中节点链路未定
-        const QString s_dual = trl::L("否");
+        const QString s_dual = node.rf_capable ? trl::L("是") : trl::L("否");
         if (!search.isEmpty()) {
             if (!s_tei.contains(search, Qt::CaseInsensitive) &&
                 !s_mac.contains(search, Qt::CaseInsensitive))

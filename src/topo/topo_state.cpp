@@ -684,10 +684,14 @@ void TopoState::apply(const TopoEvent& e) {
         // 方案②:仅首次已知介质写入并锁定(RF STA 事件不得翻转 CCO 介质;
         // 事件侧 is_rf_known 守卫仍保留,未知介质事件不覆盖)
         if (e.is_rf_known && !cco.is_rf_known) { cco.is_rf = e.is_rf; cco.is_rf_known = true; }
-        // 双模认定(用户 2026-10-28 定):CCO 自己发过 RF 帧即双模;逐帧路径
-        // (mainwindow note_rf_capable,src_tei==kTeiCco)已覆盖 CCO 发 RF 数据/信标,
-        // 这里补事件帧路径(发送方 MAC==CCO MAC 的 RF 事件帧)
+        // 双模认定与站点同一套证据:CCO 自己发过 RF 帧即双模;逐帧路径
+        // (note_rf_capable,src_tei==kTeiCco)覆盖 CCO 发 RF 数据/信标,
+        // 这里补事件帧路径(发送方 MAC==CCO MAC 的 RF 事件帧),以及
+        // 发送方为 CCO 本人时模块类型双模(BPLC 第2部分 表164/SPLC 第4部分 表84)
         if (e.is_rf_known && e.is_rf && e.sender_mac && e.sender_mac == e.cco_mac)
+            cco.rf_capable = true;
+        if (e.sender_mac && e.sender_mac == e.cco_mac
+            && static_cast<ModuleType>(e.module_type) == ModuleType::DualMode)
             cco.rf_capable = true;
     }
     // TEI→MAC 学习对(节点出现,按事件类型定入网状态)
@@ -807,6 +811,17 @@ void TopoState::apply(const TopoEvent& e) {
             n.link_type = pr.second;
             n.link_type_known = true;
             if (n.link_type == LinkTypeRf) n.rf_capable = true;   // 双模认定:无线链路即双模
+        }
+    }
+    // 双模认定与站点同一套证据:直属 CCO 的子节点入网链路为无线,
+    // 说明 CCO 本人参与无线链路,CCO 即双模(无线链路证据,权威/弱路径全算)。
+    // 代理下挂的无线子节点只证明代理双模,不反推 CCO。
+    if (nodes.contains(kTeiCco) && !nodes[kTeiCco].rf_capable) {
+        for (const TopoNode& n : nodes) {
+            if (n.parent_tei == kTeiCco && n.link_type == LinkTypeRf) {
+                nodes[kTeiCco].rf_capable = true;
+                break;
+            }
         }
     }
     // 载波发现列表(0x0055 表77)与代理站点通信成功率:独立于 RFDL proxy_* 与 0x005E comm_rates;
