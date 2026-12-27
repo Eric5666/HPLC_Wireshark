@@ -44,9 +44,6 @@ struct CaptureMemoryBudget {
     void release(qint64 delta);
 };
 
-/// 路由剩余跳数未知哨兵(bplcframe.h MsduInfo::route_hops_left:0xFF=未知/无此字段)
-constexpr quint8 kRouteHopsUnknown = 0xFF;
-
 /// @brief 紧凑帧索引条目(落盘模式下唯一常驻的逐帧数据)
 /// @details 字段选取以覆盖工具的索引扫描为准:摘要/过滤/统计/冲突/
 ///          重传/广播周期/异常 severity 判定/路径指纹分组均可只读

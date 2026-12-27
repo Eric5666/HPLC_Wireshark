@@ -49,13 +49,6 @@ const char* kServerName = "hplc-wireshark-mcp";
 const char* kServerVersion = "0.1.0";
 const char* kLatestProtocol = "2025-06-18";
 
-/// @brief 字段树节点 severity(bplcframe.h MsduFieldNode::severity:0无 1提示 2警告 3错误)
-enum class FieldSeverity : quint8 { None = 0, Hint = 1, Warning = 2, Error = 3 };
-/// @brief MSDU 发送类型(bplcframe.h MsduInfo::msdu_send_type:0单播 1全网广播 2本地广播 3代理广播;-1无)
-enum class MsduSendType : int {
-    None = -1, Unicast = 0, GlobalBroadcast = 1, LocalBroadcast = 2, ProxyBroadcast = 3
-};
-
 /// @brief TLS 监听:入站连接包 QSslSocket 并启动加密握手
 class TlsTcpServer : public QTcpServer {
 public:

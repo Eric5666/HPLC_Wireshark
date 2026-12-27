@@ -101,8 +101,8 @@ int main(int argc, char* argv[]) {
         g_lines.clear();
         builder.build(root, e);
         std::printf("=== ACK Search ===\n"); dump(root, 0);
-        expect("ACK Search", QStringLiteral("Reserved [4b] | 0xa"));
-        expect("ACK Search", QStringLiteral("Reserved [16b] | 0x1234"));
+        expect("ACK Search", QStringLiteral("RSV0 [4b] | 0xa"));
+        expect("ACK Search", QStringLiteral("RSV1 [16b] | 0x1234"));
         expect("ACK Search", QStringLiteral("SeqNum [8b] | 119"));
     }
     // ACK 同步帧(表C-3):保留两段 + 序号
@@ -122,7 +122,7 @@ int main(int argc, char* argv[]) {
         builder.build(root, e);
         std::printf("=== ACK Sync ===\n"); dump(root, 0);
         expect("ACK Sync", QStringLiteral("SyncTEI [12b] | 1110"));
-        expect("ACK Sync", QStringLiteral("Reserved [32b] | 0xdeadbeef"));
+        expect("ACK Sync", QStringLiteral("RSV1 [32b] | 0xdeadbeef"));
         expect("ACK Sync", QStringLiteral("SeqNum [8b] | 66"));
     }
     // COORD 无线(表127):RF Channel / RF Option
