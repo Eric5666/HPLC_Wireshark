@@ -544,7 +544,7 @@ void TopoGraphWidget::relayout() {
             parents.append(root_index);
         }
         QVector<QPointF> centers =
-            topo_anim::star_tree_positions(parents, 170.0, node_w + 16.0);
+            topo_anim::star_tree_positions(parents, 145.0, node_w + 16.0);
         for (QPointF& c : centers) c.setY(c.y() * 0.8);  // 椭圆压扁,适应宽幅画布
         // 节点框不可重叠:环半径只保同环弧距,跨环/父子/压扁后仍可能
         // 相交,布局后做矩形碰撞分离(根节点固定居中),间隙 12
@@ -936,7 +936,7 @@ void TopoGraphWidget::fit_view() {
     const qreal margin = 20.0;
     const qreal avail_w = qMax(1.0, (qreal)width() - 2.0 * margin);
     const qreal avail_h = qMax(1.0, (qreal)height() - 2.0 * margin);
-    m_scale = qBound(0.2, qMin(avail_w / m_canvas_w, avail_h / m_canvas_h), 8.0);
+    m_scale = qBound(0.05, qMin(avail_w / m_canvas_w, avail_h / m_canvas_h), 8.0);  // 下限须低于大画布 fit 所需,否则 fit 不满、内容漂移出界
     // 居中:缩放后的世界内容在控件内居中
     m_offset = QPointF(((qreal)width() - m_canvas_w * m_scale) / 2.0,
                        ((qreal)height() - m_canvas_h * m_scale) / 2.0);

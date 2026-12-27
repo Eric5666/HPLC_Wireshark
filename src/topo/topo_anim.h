@@ -191,8 +191,11 @@ inline QVector<QPointF> star_tree_positions(const QVector<int>& parents,
                     ? angs[i + 1] : angs[0] + 2.0 * kPi;
                 min_gap = qMin(min_gap, next - angs[i]);
             }
-            if (min_gap > 1e-9)
-                need = qMax(need, node_pitch / (2.0 * std::sin(min_gap / 2.0)));
+            // 不按最小角距外扩:扇区切分下相邻分支角距可任意小,
+            // 按它算半径会把画布撑到数倍、fit 后节点缩成一团(缩放漂移)。
+            // 只按同环节点数估周长,局部相交交给矩形碰撞分离推开。
+            (void)min_gap;
+            need = qMax(need, node_pitch * angs.size() / (2.0 * kPi));
         }
         radius[d] = qMax(need, radius[d - 1] + ring_step * 0.65);
     }
