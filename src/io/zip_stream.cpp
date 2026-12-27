@@ -16,6 +16,20 @@
 
 namespace {
 
+/// @brief ZIP 记录签名(小端 u32,格式类型判断用枚举,不用裸字节比较)
+enum class ZipSignature : quint32 {
+    LocalFileHeader   = 0x04034B50,  ///< PK\x03\x04 本地文件头
+    EndOfCentralDir   = 0x06054B50,  ///< PK\x05\x06 中央目录结束(空包)
+    SpannedMarker     = 0x08074B50,  ///< PK\x07\x08 分卷标记
+};
+/// @brief 读 4 字节小端签名(调用方保证 size>=4)
+ZipSignature zip_signature_of(const QByteArray& b) {
+    return static_cast<ZipSignature>(quint32(quint8(b[0]))
+        | (quint32(quint8(b[1])) << 8)
+        | (quint32(quint8(b[2])) << 16)
+        | (quint32(quint8(b[3])) << 24));
+}
+
 // ── 有界管道:导出线程推、压缩线程拉 ─────────────────────────────
 struct Pipe {
     QMutex mutex;
@@ -305,8 +319,8 @@ bool ZipEntryReaderDevice::open(OpenMode mode) {
     // data-descriptor 流式写法的合法形态,不判
     if (m_impl->file.seek(qint64(stat.m_local_header_ofs))) {
         const QByteArray lh = m_impl->file.read(18);
-        if (lh.size() == 18 && lh[0] == 'P' && lh[1] == 'K'
-            && lh[2] == 3 && lh[3] == 4) {
+        if (lh.size() == 18
+            && zip_signature_of(lh) == ZipSignature::LocalFileHeader) {
             const quint32 local_crc = quint32(quint8(lh[14]))
                 | (quint32(quint8(lh[15])) << 8)
                 | (quint32(quint8(lh[16])) << 16)
@@ -385,10 +399,11 @@ bool is_zip_file(const QString& path) {
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly)) return false;
     const QByteArray head = f.read(4);
-    return head.size() == 4 && head[0] == 'P' && head[1] == 'K'
-        && ((head[2] == 3 && head[3] == 4)      // 本地文件头
-            || (head[2] == 5 && head[3] == 6)   // 空包中央目录结束
-            || (head[2] == 7 && head[3] == 8)); // 分卷标记
+    if (head.size() != 4) return false;
+    const ZipSignature sig = zip_signature_of(head);
+    return sig == ZipSignature::LocalFileHeader
+        || sig == ZipSignature::EndOfCentralDir
+        || sig == ZipSignature::SpannedMarker;
 }
 
 QString first_supported_entry_name(const QString& path) {

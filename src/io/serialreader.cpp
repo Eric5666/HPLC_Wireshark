@@ -218,7 +218,8 @@ void ReaderWorker::on_serial_ready_read() {
     // “读到第一个字符是 0x3C”即帧起始到达:缓冲无残留(上一帧已收完)且
     // 新数据首字节为 0x3C 时,此刻就是该帧起点;后续同批内的帧起点由
     // try_extract_frame 逐 0x3C 发现打点
-    if (!m_get3c && m_in_buf.isEmpty() && quint8(chunk[0]) == 0x3C)
+    if (!m_get3c && m_in_buf.isEmpty()
+        && static_cast<playback::WireByte>(quint8(chunk[0])) == playback::WireByte::FrameStart)
         m_frame_rx_us = steady_us();
     m_in_buf.append(chunk);
     try_extract_frame();
@@ -313,9 +314,9 @@ void ReaderWorker::fill_overlong_wire(QByteArray& dst) const {
     // 调用方保证 m_in_buf.size() > kMaxFrameBodyBytes(两处超长判定的前提)。
     dst.resize(kMaxFrameBodyBytes + 2);
     char* p = dst.data();
-    p[0] = char(0x3C);
+    p[0] = char(playback::WireByte::FrameStart);
     std::memcpy(p + 1, m_in_buf.constData(), size_t(kMaxFrameBodyBytes));
-    p[kMaxFrameBodyBytes + 1] = char(0x3E);
+    p[kMaxFrameBodyBytes + 1] = char(playback::WireByte::FrameEnd);
 }
 
 void ReaderWorker::flush_suppressed_overlong_drop() {
@@ -376,7 +377,7 @@ void ReaderWorker::try_extract_frame() {
             if (try_consume_bcd_tag())
                 continue;
 
-            int idx = m_in_buf.indexOf(char(0x3C));
+            int idx = m_in_buf.indexOf(char(playback::WireByte::FrameStart));
             if (idx < 0) {
                 // 文件块末尾可能是下一段 BCD 的前 1~7B,留待下次 read 补齐。
                 if (m_cfg.mode == ReaderMode::FilePlayback && m_in_buf.size() < 8)
@@ -422,8 +423,8 @@ void ReaderWorker::try_extract_frame() {
             // 随后以第二个 3C 为帧头重新对齐;两 3C 紧贴(中间无数据)时不发空行。
             // 次 0x3C 本身即证明首头为假,无需等 0x3E 到达即可判 DROP;
             // 尚无次 0x3C(或 0x3E 更早)时仍按真帧头等待/成帧。
-            const int next_3c = m_in_buf.indexOf(char(0x3C), idx + 1);
-            const int next_3e = m_in_buf.indexOf(char(0x3E), idx + 1);
+            const int next_3c = m_in_buf.indexOf(char(playback::WireByte::FrameStart), idx + 1);
+            const int next_3e = m_in_buf.indexOf(char(playback::WireByte::FrameEnd), idx + 1);
             if (next_3c >= 0 && (next_3e < 0 || next_3c < next_3e)) {
                 if (next_3c > 1) {
                     BplcFrame drop;
@@ -431,7 +432,7 @@ void ReaderWorker::try_extract_frame() {
                     // wire 补一个合成 0x3E 闭合,使导出流仍成帧;中间字节本身
                     // 不含裸 0x3C/0x3E(否则次哨兵会更早),故补闭合不改语义
                     drop.raw_wire = m_in_buf.left(next_3c);
-                    drop.raw_wire.append(char(0x3E));
+                    drop.raw_wire.append(char(playback::WireByte::FrameEnd));
                     drop.meta.frame_time = QDateTime::currentDateTime();  // 垃圾无可信时间,回退本地时刻
                     drop.meta.epoch_ms = drop.meta.frame_time.toMSecsSinceEpoch();
                     drop.meta.frame_ts_is_ntb = true;
@@ -459,8 +460,8 @@ void ReaderWorker::try_extract_frame() {
         // 转义为 0x3D 0xC3,线上不可能出现裸 0x3C)。已缓冲体 + 假头按 DROP
         // 发出,从新 0x3C 重对齐;覆盖跨 read 分片的双 0x3C(首 0x3C 到达时
         // 次 0x3C 尚无,只能先按真头等)。体为空(两 0x3C 紧贴)时不发空行。
-        const int idx3c = m_in_buf.indexOf(char(0x3C));
-        const int idx3e = m_in_buf.indexOf(char(0x3E));
+        const int idx3c = m_in_buf.indexOf(char(playback::WireByte::FrameStart));
+        const int idx3e = m_in_buf.indexOf(char(playback::WireByte::FrameEnd));
         const bool next_is_start = idx3c >= 0 && (idx3e < 0 || idx3c < idx3e);
         const int boundary = next_is_start ? idx3c : idx3e;
         if (boundary < 0) {
@@ -483,8 +484,8 @@ void ReaderWorker::try_extract_frame() {
             if (idx3c > 0) {
                 BplcFrame drop;
                 drop.data = playback::unescape_frame_data(m_in_buf.left(idx3c));
-                drop.raw_wire = QByteArray(1, char(0x3C)) + m_in_buf.left(idx3c);
-                drop.raw_wire.append(char(0x3E));
+                drop.raw_wire = QByteArray(1, char(playback::WireByte::FrameStart)) + m_in_buf.left(idx3c);
+                drop.raw_wire.append(char(playback::WireByte::FrameEnd));
                 drop.meta.frame_time = QDateTime::currentDateTime();
                 drop.meta.epoch_ms = drop.meta.frame_time.toMSecsSinceEpoch();
                 drop.meta.frame_ts_is_ntb = true;
@@ -510,7 +511,7 @@ void ReaderWorker::try_extract_frame() {
         // 裸 hex 文本无哨兵,在 process_raw_hex_line 单独处理
         QByteArray wire;
         wire.reserve(frame.size() + 2);
-        wire.append(char(0x3C)).append(frame).append(char(0x3E));
+        wire.append(char(playback::WireByte::FrameStart)).append(frame).append(char(playback::WireByte::FrameEnd));
 
         // 反转义 0x3D(方案 A,用户 2026-11 裁决):非法/悬空 0x3D 当普通数据,不再 DROP;
         // 仅 warn 一条诊断(现场模块帧尾附带 ASCII 调试日志时不对 '=' 转义)。
@@ -667,7 +668,8 @@ void ReaderWorker::process_raw_hex_line(const QByteArray& line) {
     if (raw.size() < 9) return;
 
     // 仅支持完整 0x3C 原始帧行(导出 v1.0.13+ 格式);其它行格式忽略
-    if ((quint8)raw[0] != 0x3C || (quint8)raw[raw.size() - 1] != 0x3E) return;
+    if (static_cast<playback::WireByte>(quint8(raw[0])) != playback::WireByte::FrameStart
+        || static_cast<playback::WireByte>(quint8(raw[raw.size() - 1])) != playback::WireByte::FrameEnd) return;
 
     {
         QByteArray body = raw.mid(1, raw.size() - 2);

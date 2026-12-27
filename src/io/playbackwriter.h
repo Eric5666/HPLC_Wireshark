@@ -19,6 +19,13 @@
 
 namespace playback {
 
+/// @brief 串口/回放帧定界与转义字节(成帧类型判断用枚举,不用裸数字)
+enum class WireByte : quint8 {
+    FrameStart = 0x3C,  ///< 帧起始定界
+    Escape     = 0x3D,  ///< 转义引导(后接 0xFF ^ 原字节)
+    FrameEnd   = 0x3E,  ///< 帧结束定界
+};
+
 /// @brief 是否为合法 BCD 字节(两个 4bit 位均 <=9)
 inline bool bcd_ok(quint8 byte, int max_dec) {
     const int lo = byte & 0x0F;
@@ -48,8 +55,10 @@ inline QByteArray escape_frame_data(const QByteArray& data) {
     esc.reserve(data.size() + 8);
     for (char c : data) {
         const quint8 b = static_cast<quint8>(c);
-        if (b == 0x3C || b == 0x3E || b == 0x3D) {   // 0x3D + (0xFF ^ b)
-            esc.append(char(0x3D)).append(char(0xFF - b));
+        const auto wb = static_cast<WireByte>(b);
+        if (wb == WireByte::FrameStart || wb == WireByte::FrameEnd
+            || wb == WireByte::Escape) {   // Escape + (0xFF ^ b)
+            esc.append(char(WireByte::Escape)).append(char(0xFF - b));
         } else {
             esc.append(c);
         }
@@ -75,21 +84,24 @@ inline bool unescape_frame_data(const QByteArray& esc, QByteArray& out, int* len
     int fixes = 0;
     for (int i = 0; i < esc.size(); ++i) {
         const quint8 b = static_cast<quint8>(esc[i]);
-        if (b != 0x3D) {
+        if (static_cast<WireByte>(b) != WireByte::Escape) {
             out.append(esc[i]);
             continue;
         }
         if (i + 1 >= esc.size()) {           // 悬空 0x3D:当普通数据
-            out.append(char(0x3D));
+            out.append(char(WireByte::Escape));
             ++fixes;
             continue;
         }
         const quint8 nxt = static_cast<quint8>(esc[i + 1]);
-        if (nxt == 0xC3 || nxt == 0xC2 || nxt == 0xC1) {
+        // 合法转义后继 = 0xFF ^ 定界/转义字节(0xC3/0xC2/0xC1)
+        if (nxt == quint8(0xFF - quint8(WireByte::FrameStart))
+            || nxt == quint8(0xFF - quint8(WireByte::Escape))
+            || nxt == quint8(0xFF - quint8(WireByte::FrameEnd))) {
             out.append(char(0xFF - nxt));    // 合法转义:还原,并消费后继字节
             ++i;
         } else {                             // 非法转义:0x3D 当普通数据,后继字节下一轮正常处理
-            out.append(char(0x3D));
+            out.append(char(WireByte::Escape));
             ++fixes;
         }
     }
@@ -187,9 +199,9 @@ inline QByteArray frame_to_playback(const PacketEntry& e) {
     data.append(mpdu);
 
     QByteArray out;
-    out.append(char(0x3C));
+    out.append(char(WireByte::FrameStart));
     out.append(escape_frame_data(data));
-    out.append(char(0x3E));
+    out.append(char(WireByte::FrameEnd));
     return out;
 }
 
@@ -260,9 +272,9 @@ inline QByteArray build_raw_hex_text(const QVector<PacketEntry>& entries) {
                 .append(char(e.meta.channel)).append(char(e.meta.is_rf ? 1 : 0));
             data.append(mpdu);
             frame.reserve(data.size() + 2);
-            frame.append(char(0x3C));
+            frame.append(char(WireByte::FrameStart));
             frame.append(escape_frame_data(data));
-            frame.append(char(0x3E));
+            frame.append(char(WireByte::FrameEnd));
         }
         QByteArray line;
         for (char c : frame)
@@ -336,9 +348,9 @@ public:
                 .append(char(e.meta.channel)).append(char(e.meta.is_rf ? 1 : 0));
             data.append(mpdu);
             frame.reserve(data.size() + 2);
-            frame.append(char(0x3C));
+            frame.append(char(WireByte::FrameStart));
             frame.append(escape_frame_data(data));
-            frame.append(char(0x3E));
+            frame.append(char(WireByte::FrameEnd));
         }
         QByteArray line;
         for (char c : frame)
