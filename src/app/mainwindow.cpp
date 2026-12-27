@@ -378,16 +378,35 @@ void MainWindow::build_ui() {
     m_splitter_bottom->addWidget(hex_pane);
     m_splitter_main->addWidget(m_splitter_bottom);
 
-    // 信道时间轴:工具栏下方、帧列表上方;显隐由分析菜单勾选并存配置
+    // 信道示波器做成容器(dock):默认停靠顶部(工具栏下方、帧列表上方),
+    // 可拖标题栏/双击独立展开为浮动窗口放大看,也可停靠四边;显隐与
+    // 独立展开状态存配置,下次启动恢复。关闭按钮不给,显隐只走分析菜单,
+    // 避免与菜单勾选不一致(同插件 dock 口径)。
     m_timeline = new ChannelTimeline(this);
-    m_timeline->setVisible(appcfg::channel_timeline());
-    auto* central = new QWidget(this);
-    auto* central_layout = new QVBoxLayout(central);
-    central_layout->setContentsMargins(0, 0, 0, 0);
-    central_layout->setSpacing(0);
-    central_layout->addWidget(m_timeline);
-    central_layout->addWidget(m_splitter_main, 1);
-    setCentralWidget(central);
+    m_timeline_dock = new QDockWidget(trl::L("信道示波器"), this);
+    m_timeline_dock->setObjectName(QStringLiteral("ChannelTimelineDock"));
+    m_timeline_dock->setWidget(m_timeline);
+    m_timeline_dock->setAllowedAreas(Qt::AllDockWidgetAreas);
+    m_timeline_dock->setFeatures(QDockWidget::DockWidgetMovable |
+                                 QDockWidget::DockWidgetFloatable);
+    setCentralWidget(m_splitter_main);
+    addDockWidget(Qt::TopDockWidgetArea, m_timeline_dock);
+    m_timeline_dock->setVisible(appcfg::channel_timeline());
+    if (appcfg::channel_timeline_floating()) {
+        m_timeline_dock->setFloating(true);
+        m_timeline_dock->resize(1100, 340);  // 独立展开默认放大显示
+    }
+    connect(m_timeline_dock, &QDockWidget::topLevelChanged, this,
+            [this](bool floating) {
+                appcfg::set_channel_timeline_floating(floating);
+                if (m_act_timeline_float) {
+                    const QSignalBlocker block(m_act_timeline_float);
+                    m_act_timeline_float->setChecked(floating);
+                }
+                // 独立展开时若还是停靠条的矮高度,放大到可读尺寸
+                if (floating && m_timeline_dock->height() < 260)
+                    m_timeline_dock->resize(qMax(m_timeline_dock->width(), 1000), 340);
+            });
 
     m_status_left = new QLabel(QStringLiteral("Ready"), this);
     m_status_mid = new QLabel(this);   // 状态栏中间:选中两行时间差(不干涉左侧串口状态)
@@ -427,10 +446,22 @@ void MainWindow::build_ui() {
     connect(act_filt, &QAction::triggered, this, &MainWindow::on_apply_filter);
     m_act_timeline = menu_analyze->addAction(trl::L("信道时间轴"));
     m_act_timeline->setCheckable(true);
-    m_act_timeline->setChecked(m_timeline && m_timeline->isVisible());
+    m_act_timeline->setChecked(m_timeline_dock && m_timeline_dock->isVisible());
     connect(m_act_timeline, &QAction::toggled, this, [this](bool on) {
-        if (m_timeline) m_timeline->setVisible(on);
+        if (m_timeline_dock) m_timeline_dock->setVisible(on);
         appcfg::set_channel_timeline(on);
+    });
+    m_act_timeline_float = menu_analyze->addAction(trl::L("信道示波器独立展开"));
+    m_act_timeline_float->setCheckable(true);
+    m_act_timeline_float->setChecked(m_timeline_dock && m_timeline_dock->isFloating());
+    connect(m_act_timeline_float, &QAction::toggled, this, [this](bool on) {
+        if (!m_timeline_dock) return;
+        if (on && !m_timeline_dock->isVisible()) {
+            m_timeline_dock->setVisible(true);
+            if (m_act_timeline) m_act_timeline->setChecked(true);
+            appcfg::set_channel_timeline(true);
+        }
+        m_timeline_dock->setFloating(on);
     });
 
     // ---- 工具菜单:报文封装;MCP 相关项单独一个 MCP 菜单 ----
@@ -1386,6 +1417,8 @@ struct I18nRegMainWindow {
         trl::register_en("串口 %1 已断开,采集已停止: %2",
                          "Serial port %1 disconnected, capture stopped: %2");
         trl::register_en("信道时间轴", "Channel Timeline");
+        trl::register_en("信道示波器", "Channel Oscilloscope");
+        trl::register_en("信道示波器独立展开", "Float Channel Oscilloscope");
         trl::register_en("帧 #%1 %2 %3", "Frame #%1 %2 %3");
         trl::register_en("源 %1 目的 %2 网络 %3",
                          "Source %1 Destination %2 Network %3");

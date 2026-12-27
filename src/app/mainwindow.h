@@ -176,8 +176,10 @@ private:
     QLabel*        m_status_mid;    ///< 状态栏中间:选中两行时间差(选中时让位显示,平时隐藏)
     PipelineWidget* m_pipeline = nullptr;  ///< 状态栏中间:收帧流水线动画(时间差显示时隐藏)
     QLabel*        m_status_right;
-    ChannelTimeline* m_timeline = nullptr;  ///< 工具栏下方帧列表上方:信道时间轴(可折叠)
+    ChannelTimeline* m_timeline = nullptr;  ///< 信道示波器绘制控件(装在容器 dock 内)
+    QDockWidget*   m_timeline_dock = nullptr;  ///< 示波器容器:顶部停靠,可拖出独立展开
     QAction*       m_act_timeline = nullptr;  ///< 分析菜单「信道时间轴」勾选项
+    QAction*       m_act_timeline_float = nullptr;  ///< 分析菜单「独立展开」勾选项
     QLabel*        m_tl_hover_popup = nullptr;  ///< 时间轴悬浮摘要浮窗
     QTimer*        m_tl_hover_hide = nullptr;   ///< 浮窗自动隐藏
     qint64         m_tl_hover_index = -1;       ///< 浮窗缓存的帧序号

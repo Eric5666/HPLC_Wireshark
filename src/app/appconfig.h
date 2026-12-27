@@ -350,6 +350,15 @@ inline void set_channel_timeline(bool v) {
     settings().setValue(QStringLiteral("app/channel_timeline"), v);
 }
 
+/// @brief 信道示波器容器是否独立展开为浮动窗口(默认停靠顶部)
+inline bool channel_timeline_floating() {
+    ensure_default_file();
+    return settings().value(QStringLiteral("app/channel_timeline_floating"), false).toBool();
+}
+inline void set_channel_timeline_floating(bool v) {
+    settings().setValue(QStringLiteral("app/channel_timeline_floating"), v);
+}
+
 /// 协议变体:gw_2022=国网双模标准2022 / nw_2021=南网双模2021报批版
 inline QString protocol() {
     ensure_default_file();
