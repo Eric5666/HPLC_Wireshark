@@ -150,7 +150,7 @@ void PipelineWidget::paintEvent(QPaintEvent*) {
             red.setAlpha(int(200 * m_machine.drop_flash()));
             p.setPen(Qt::NoPen);
             p.setBrush(red);
-            p.drawRoundedRect(icon_rect.adjusted(-3, -3, 3, 3), 5, 5);
+            p.drawRoundedRect(icon_rect.adjusted(-3, -3, 3, 3), 7, 7);
         }
         const QPixmap pm = toolbar_icons::render(
             kNodeIcons[i], kIconSize,

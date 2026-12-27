@@ -89,7 +89,7 @@ void StatTilesWidget::paintEvent(QPaintEvent*) {
         const QRect r(i * (tile_w + kGap), 0, tile_w, height());
         p.setPen(QPen(border, 1));
         p.setBrush(bg);
-        p.drawRoundedRect(r.adjusted(0, 0, -1, -1), 6, 6);
+        p.drawRoundedRect(r.adjusted(0, 0, -1, -1), 12, 12);
         // 左侧强调边(方块状态色;停采时转灰,不误示实时)
         QColor accent = s.running ? kAccents[i] : dim;
         // 完整度低于 99% 转红,提醒丢帧
@@ -99,7 +99,7 @@ void StatTilesWidget::paintEvent(QPaintEvent*) {
         }
         p.setPen(Qt::NoPen);
         p.setBrush(accent);
-        p.drawRoundedRect(QRect(r.left(), r.top() + 6, 4, r.height() - 12), 2, 2);
+        p.drawRoundedRect(QRect(r.left(), r.top() + 10, 4, r.height() - 20), 2, 2);
 
         const QRect inner = r.adjusted(14, 4, -6, -4);
         p.setFont(value_font);

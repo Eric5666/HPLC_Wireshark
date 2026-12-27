@@ -229,7 +229,7 @@ void MainWindow::build_ui() {
     set_btn_icon(m_btn_pause, ToolbarIcon::Pause);
     // 暂停选中态:琥珀边框加淡底(深浅主题通用;图标 On 态另有琥珀描边底)
     m_btn_pause->setStyleSheet(QStringLiteral(
-        "QToolButton:checked { border: 1px solid #f59e0b; border-radius: 4px;"
+        "QToolButton:checked { border: 1px solid #f59e0b; border-radius: 8px;"
         " background-color: rgba(245, 158, 11, 0.18); }"));
     m_toolbar->addWidget(m_btn_pause);
     m_btn_clear = new QToolButton(m_toolbar);
@@ -531,7 +531,7 @@ void MainWindow::build_ui() {
     m_btn_update->setToolTip(trl::L("发现新版本,点击下载安装"));
     m_btn_update->setStyleSheet(QStringLiteral(
         "QToolButton { color: #ffffff; background-color: #0e639c;"
-        " border: none; border-radius: 3px; padding: 3px 10px; font-weight: bold; }"
+        " border: none; border-radius: 8px; padding: 3px 10px; font-weight: bold; }"
         "QToolButton:hover { background-color: #1177bb; }"));
     m_btn_update->setVisible(false);
     menuBar()->setCornerWidget(m_btn_update, Qt::TopRightCorner);

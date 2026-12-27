@@ -486,7 +486,7 @@ QWidget* make_card(const QString& icon_key, const QString& title,
         auto* btn = new QPushButton(trl::L("更新"), w);
         btn->setStyleSheet(QStringLiteral(
             "QPushButton { background-color: #1a72bb; color: #ffffff; "
-            "border: none; border-radius: 3px; padding: 3px 14px; "
+            "border: none; border-radius: 8px; padding: 3px 14px; "
             "font-weight: bold; }"
             "QPushButton:hover { background-color: #259ae9; }"
             "QPushButton:pressed { background-color: #0f5a99; }"));

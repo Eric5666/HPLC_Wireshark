@@ -17,6 +17,7 @@
 #include <QMouseEvent>
 #include <QOpenGLWidget>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPushButton>
 #include <QTimer>
 #include <QToolTip>
@@ -155,8 +156,6 @@ protected:
         // 双泳道像素列聚合矩形(按帧型分批 drawRects,关抗锯齿)
         for (Medium medium : {Medium::Carrier, Medium::Wireless}) {
             const QRect lane = lane_rect(plot, medium);
-            p.setPen(dim);
-            p.drawRect(lane.adjusted(0, 0, -1, -1));
             p.setPen(text);
             p.drawText(QRect(0, lane.y(), kAxisLeft - 4, lane.height()),
                        Qt::AlignRight | Qt::AlignVCenter,
@@ -192,6 +191,12 @@ protected:
                     break_rects.append(
                         QRect(x, lane.y(), 1, lane.height()));
             }
+            // 泳道现代圆角:聚合矩形裁进圆角框,边框最后抗锯齿描一圈
+            p.save();
+            QPainterPath lane_clip;
+            lane_clip.addRoundedRect(
+                QRectF(lane.adjusted(0, 0, -1, -1)), 8, 8);
+            p.setClipPath(lane_clip);
             p.setPen(Qt::NoPen);
             for (int t = 0; t < channel_timeline::kFrameTypeCount; ++t) {
                 if (batches[std::size_t(t)].isEmpty()) continue;
@@ -209,6 +214,12 @@ protected:
             brk.setAlpha(140);
             p.setBrush(brk);
             if (!break_rects.isEmpty()) p.drawRects(break_rects);
+            p.restore();
+            p.setRenderHint(QPainter::Antialiasing, true);
+            p.setPen(dim);
+            p.setBrush(Qt::NoBrush);
+            p.drawRoundedRect(lane.adjusted(0, 0, -1, -1), 8, 8);
+            p.setRenderHint(QPainter::Antialiasing, false);
         }
     }
 
