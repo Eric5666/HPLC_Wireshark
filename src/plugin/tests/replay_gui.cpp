@@ -31,6 +31,8 @@
 #include "lua_backend.h"
 #include "../plugin_api/plugin_manifest.h"
 
+constexpr quint8 kSerialFrameStart = 0x3C;  ///< 串口帧起始分节符(bplcframe.h raw_wire 0x3C...0x3E)
+
 namespace {
 
 // ---- 后端创建(与 replay_real_frames 相同的复用逻辑) ----
@@ -69,7 +71,7 @@ QList<QByteArray> split_wire_frames(const QByteArray& data, int max_n) {
     const int n = data.size();
     int i = 0;
     while (i < n && (max_n <= 0 || frames.size() < max_n)) {
-        if (static_cast<quint8>(data[i]) != 0x3C) { ++i; continue; }
+        if (static_cast<quint8>(data[i]) != kSerialFrameStart) { ++i; continue; }
         const int e3e = data.indexOf(char(0x3E), i + 1);
         if (e3e < 0) break;
         const int e3c = data.indexOf(char(0x3C), i + 1);

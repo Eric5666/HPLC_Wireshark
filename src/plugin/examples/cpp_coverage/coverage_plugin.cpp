@@ -28,6 +28,7 @@
 #include "igraphicsplugin.h"
 
 namespace {
+// TEI 判断用 bplcframe.h 的 kTeiCco(CCO 的 TEI 固定为 1),禁止裸数字
 
 /// @brief MAC 按帧内字节序格式化(低字节先输出,不反转)
 QString format_mac(quint64 v) {
@@ -109,9 +110,9 @@ struct CoverageModel {
         int r = -1;
         if (s.parent_of.value(y, 0) == x)
             r = s.nodes.value(y).down_rate;
-        else if (s.parent_of.value(x, 0) == y || y == 1)
+        else if (s.parent_of.value(x, 0) == y || y == kTeiCco)
             r = s.nodes.value(x).up_rate;
-        else if (x == 1)
+        else if (x == kTeiCco)
             r = s.nodes.value(y).down_rate;
         if (r < 0) r = s.nodes.value(y).avg_rate();
         return r;
@@ -270,9 +271,9 @@ struct CoverageModel {
         int r = -1;
         if (parent_of.value(y, 0) == x)
             r = nodes.value(y).down_rate;       // X→Y 下行
-        else if (parent_of.value(x, 0) == y || y == 1)
+        else if (parent_of.value(x, 0) == y || y == kTeiCco)
             r = nodes.value(x).up_rate;         // X→Y 经上级,用 X 上行
-        else if (x == 1)
+        else if (x == kTeiCco)
             r = nodes.value(y).down_rate;       // CCO 覆盖 Y:用 Y 下行
         if (r < 0) r = nodes.value(y).avg_rate();
         return r;
@@ -959,10 +960,10 @@ public:
                 label_rate = m_model.nodes[t].avg_rate();
             }
             draw_node(p, t, rad * m_zoom, fill, stroke, t == m_hover_tei,
-                      (t == 1), false, label_rate);
+                      (t == kTeiCco), false, label_rate);
         }
         draw_node(p, center, 8.5 * m_zoom, c_accent(), c_ink(), true,
-                  (center == 1), true, -2);
+                  (center == kTeiCco), true, -2);
 
         // 图例(画布左上角,横排,对齐 HTML legend)
         const struct { QColor c; bool hollow; bool square; const char* zh; const char* en; } legend[] = {
@@ -1044,7 +1045,7 @@ public:
             if (hit) { m_hover_pos = QPointF(e.x, e.y); return true; }
             return false;
         }
-        if (e.type == GraphicsEventType::MousePress && e.button == 1) {
+        if (e.type == GraphicsEventType::MousePress && e.button == Qt::LeftButton) {
             // 适应视图按钮:复位缩放/平移
             if (m_fit_rect.contains(QPointF(e.x, e.y))) {
                 m_zoom = 1.0;
@@ -1273,7 +1274,7 @@ private:
                 p->drawText(row.adjusted(6, 0, -4, 0), Qt::AlignVCenter,
                             QStringLiteral("TEI %1%2")
                                 .arg(t)
-                                .arg(t == 1 ? QStringLiteral(" (CCO)")
+                                .arg(t == kTeiCco ? QStringLiteral(" (CCO)")
                                             : QString()));
                 y += row_h;
             }
@@ -1302,7 +1303,7 @@ private:
         p->drawText(px + 14, y,
                     QStringLiteral("TEI %1%2")
                         .arg(center)
-                        .arg(center == 1 ? QStringLiteral(" (CCO)")
+                        .arg(center == kTeiCco ? QStringLiteral(" (CCO)")
                                          : QStringLiteral(" (STA)")));
         y += 20;
 

@@ -1,5 +1,6 @@
 /// @file js_backend.cpp
 #include "js_backend.h"
+#include "../ipc/plugin_ipc.h"  // plugin_ipc::kApiVersion(插件 API 版本)
 
 #include <QDebug>
 #include <QDir>
@@ -174,7 +175,7 @@ void JsWatchdog::run() {
 
 bool JsBackend::initialize(const PluginManifest& m, QString* err) {
     CallGuard guard(m_watchdog);  // M10:超时打断死循环
-    if (m.api_version != 1) {
+    if (m.api_version != plugin_ipc::kApiVersion) {
         *err = QStringLiteral("api_version mismatch");
         return false;
     }
@@ -427,7 +428,7 @@ ParseResult JsBackend::parse(const BplcFrame& frame, MsduState& msdu,
         r.mpdu.dst_tei = js_uint16(mpdu, "dstTei");
         r.mpdu.net_id = js_uint32(mpdu, "netId");
     } else if (!frame.data.isEmpty()) {
-        r.mpdu.frame_type = 1;
+        r.mpdu.frame_type = quint8(MpduFrameType::Sof);  // 缺省 SOF(bplcframe.h MpduFrameType)
     }
 
     // MSDU 字段树

@@ -39,6 +39,8 @@
 #include "../plugin_api/plugin_env.h"
 
 namespace {
+// 市场列表过滤模式(下拉框 currentData;类型判断用枚举,禁止裸数字)
+enum class MarketFilter : int { All = 0, Installed = 1, NotInstalled = 2 };
 // 中→英注册(文件级)
 struct I18nRegMarket {
     I18nRegMarket() {
@@ -260,9 +262,9 @@ void PluginMarketDialog::setup_ui() {
     connect(m_search, &QLineEdit::textChanged, this,
             &PluginMarketDialog::on_search_changed);
     m_filter = new QComboBox(this);
-    m_filter->addItem(trl::L("全部"), 0);
-    m_filter->addItem(trl::L("已安装"), 1);
-    m_filter->addItem(trl::L("未安装"), 2);
+    m_filter->addItem(trl::L("全部"), int(MarketFilter::All));
+    m_filter->addItem(trl::L("已安装"), int(MarketFilter::Installed));
+    m_filter->addItem(trl::L("未安装"), int(MarketFilter::NotInstalled));
     // 保证下拉框宽度能完整显示最长选项(参考 commconfigdialog 的做法),
     // 避免主题样式下文字被裁剪显示不全
     m_filter->setSizeAdjustPolicy(QComboBox::AdjustToContents);
@@ -437,9 +439,9 @@ void PluginMarketDialog::on_install_finished(bool ok, const QString& error,
 }
 
 bool PluginMarketDialog::row_matches(const RowEntry& e) const {
-    const int f = m_filter->currentData().toInt();
-    if (f == 1 && !e.is_installed_group) return false;
-    if (f == 2 && e.is_installed_group) return false;
+    const auto f = MarketFilter(m_filter->currentData().toInt());
+    if (f == MarketFilter::Installed && !e.is_installed_group) return false;
+    if (f == MarketFilter::NotInstalled && e.is_installed_group) return false;
     const QString q = m_search->text().trimmed().toLower();
     if (q.isEmpty()) return true;
     if (e.is_installed_group) {

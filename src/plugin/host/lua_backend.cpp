@@ -1,5 +1,6 @@
 /// @file lua_backend.cpp
 #include "lua_backend.h"
+#include "../ipc/plugin_ipc.h"  // plugin_ipc::kApiVersion(插件 API 版本)
 
 #include <QDebug>
 #include <QDir>
@@ -683,7 +684,7 @@ int LuaBackend::sandbox_path_resolve_count() { return g_sandbox_path_resolve_cou
 void LuaBackend::reset_sandbox_path_resolve_count() { g_sandbox_path_resolve_count.store(0); }
 
 bool LuaBackend::initialize(const PluginManifest& m, QString* err) {
-    if (m.api_version != 1) {
+    if (m.api_version != plugin_ipc::kApiVersion) {
         *err = QStringLiteral("api_version mismatch");
         return false;
     }
@@ -1067,7 +1068,7 @@ ParseResult LuaBackend::parse_impl(const BplcFrame& frame, MsduState& msdu,
         r.mpdu.dst_tei = static_cast<quint16>(table_uint("dstTei"));
         r.mpdu.net_id = static_cast<quint32>(table_uint("netId"));
     } else if (!frame.data.isEmpty()) {
-        r.mpdu.frame_type = 1;
+        r.mpdu.frame_type = quint8(MpduFrameType::Sof);  // 缺省 SOF(bplcframe.h MpduFrameType)
     }
     lua_pop(m_lua, 1);  // mpdu 或 nil
 

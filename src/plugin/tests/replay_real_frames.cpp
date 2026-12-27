@@ -13,6 +13,8 @@
 #include "lua_backend.h"
 #include "../plugin_api/plugin_manifest.h"
 
+constexpr quint8 kSerialFrameStart = 0x3C;  ///< 串口帧起始分节符(bplcframe.h raw_wire 0x3C...0x3E)
+
 IPluginBackend* create_backend(const PluginManifest& m, QString* err) {
     if (m.runtime == QStringLiteral("js")) {
         auto* b = new JsBackend();
@@ -31,7 +33,7 @@ QList<QByteArray> extract_frames(const QByteArray& data, int max_n) {
     QList<QByteArray> frames;
     int i = 0;
     while (i < data.size() && frames.size() < max_n) {
-        if ((unsigned char)data[i] == 0x3C) {
+        if ((unsigned char)data[i] == kSerialFrameStart) {
             int j = data.indexOf('\x3e', i + 1);
             if (j > 0 && j - i < 2048) {
                 frames.append(data.mid(i, j - i + 1));

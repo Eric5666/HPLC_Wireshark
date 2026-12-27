@@ -146,6 +146,14 @@ bool pkexec_available() {
     return !QStandardPaths::findExecutable(QStringLiteral("pkexec")).isEmpty();
 }
 
+/// 提权部署脚本(privileged_deploy_script)退出码:结果码判断用枚举,禁止裸数字;
+/// 脚本正文 exit 数值与本枚举逐一对应,改一处须同步另一处
+enum class PrivilegedDeployExit : int {
+    DigestMismatch = 2,  ///< 暂存副本摘要与提权前不一致
+    DeviceNode = 3,      ///< 暂存副本含设备节点
+    OwnerMismatch = 4,   ///< 暂存副本属主不是部署用户
+};
+
 /// 以提权方式部署插件:root 侧先把暂存目录复制到 mktemp -d 的 root 专属暂存区
 /// (去 suid/sgid 位、拒设备节点),再对该副本重算摘要并与提权前算好的比对,
 /// 通过才 mkdir -p base && rm -rf dest && mv staging dest——校验对象与移动对象
@@ -173,11 +181,11 @@ bool pkexec_deploy(const QString& base_dir, const QString& dest_dir,
     proc.waitForFinished(180000);  // 等用户完成鉴权,给足时间
     if (proc.exitStatus() != QProcess::NormalExit || proc.exitCode() != 0) {
         if (err) {
-            if (proc.exitCode() == 2) {
+            if (proc.exitCode() == int(PrivilegedDeployExit::DigestMismatch)) {
                 *err = trl::L("提权安装校验失败：暂存目录内容在提权前被改动");
-            } else if (proc.exitCode() == 3) {
+            } else if (proc.exitCode() == int(PrivilegedDeployExit::DeviceNode)) {
                 *err = trl::L("提权安装校验失败：暂存目录含设备节点");
-            } else if (proc.exitCode() == 4) {
+            } else if (proc.exitCode() == int(PrivilegedDeployExit::OwnerMismatch)) {
                 *err = trl::L("提权安装校验失败：暂存副本属主不是部署用户");
             } else {
                 const QString se =

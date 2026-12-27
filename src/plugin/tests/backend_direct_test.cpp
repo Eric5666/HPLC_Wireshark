@@ -219,7 +219,7 @@ bool test_decoded_frame_contract() {
         frame.decoded_epoch_ms = 1700000000123LL;
         // 标量透传测试值
         frame.accepted = true;
-        frame.mpdu.frame_type = 1;          // SOF
+        frame.mpdu.frame_type = quint8(MpduFrameType::Sof);  // SOF(bplcframe.h)
         frame.mpdu.src_tei = 5;
         frame.mpdu.dst_tei = 1;
         frame.mpdu.net_id = 0xCDA1D5;

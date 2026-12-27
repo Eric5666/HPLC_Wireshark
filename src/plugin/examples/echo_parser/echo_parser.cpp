@@ -22,7 +22,7 @@ public:
         r.accept = true;
 
         // MPDU 基础信息
-        r.mpdu.frame_type = 1;  // SOF
+        r.mpdu.frame_type = quint8(MpduFrameType::Sof);  // SOF(bplcframe.h MpduFrameType)
         if (!in.data.isEmpty())
             r.mpdu.frame_len = (quint16)in.data.size();
 
