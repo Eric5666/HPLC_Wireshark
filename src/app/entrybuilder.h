@@ -8,7 +8,6 @@
 
 #include "bplcframe.h"
 #include "iprotocolparser.h"
-#include "topo_anim.h"
 #include <QMetaType>
 #include <QSharedPointer>
 #include <QString>
@@ -16,6 +15,7 @@
 #include <functional>
 
 class TopoController;
+struct TopoFrameAnimEvent;  // 定义在 topo_anim.h,本头只用其引用签名
 class LocalPluginEngine;
 
 /// @brief 解析线程预构建好的一帧(经共享指针跨线程投递,GUI 线程独占消费)

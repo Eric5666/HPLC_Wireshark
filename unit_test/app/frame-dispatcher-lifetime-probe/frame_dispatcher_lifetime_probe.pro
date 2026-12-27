@@ -8,7 +8,7 @@ TARGET    = frame_dispatcher_lifetime_probe
 TEMPLATE  = app
 
 REPO = $$PWD/../../..
-INCLUDEPATH += $$REPO/src $$REPO/src/app $$REPO/src/common $$REPO/src/io $$REPO/src/protocol $$REPO/src/protocol/common $$REPO/3rdparty/qslog
+INCLUDEPATH += $$REPO/src $$REPO/src/app $$REPO/src/common $$REPO/src/io $$REPO/src/protocol $$REPO/src/protocol/common $$REPO/src/topo $$REPO/3rdparty/qslog
 include($$REPO/3rdparty/qslog/QsLog.pri)
 include($$REPO/src/protocol/protocol.pri)
 

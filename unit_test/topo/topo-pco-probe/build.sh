@@ -43,11 +43,11 @@ mkdir -p build
 "$MOC" "$REPO_ROOT/src/topo/topo_window.h" -o build/moc_topo_window.cpp
 "$MOC" "$REPO_ROOT/3rdparty/qslog/QsLogDestFunctor.h" -o build/moc_QsLogDestFunctor.cpp
 g++ -std=c++17 -fPIC \
-  -I"$REPO_ROOT/src" -I"$REPO_ROOT/src/topo" -I"$REPO_ROOT/src/common" \
+  -I"$REPO_ROOT/src" -I"$REPO_ROOT/src/topo" -I"$REPO_ROOT/src/common" -I"$REPO_ROOT/src/app" \
   -I"$REPO_ROOT/3rdparty/qslog" \
   -I"$QT/include" -I"$QT/include/QtCore" -I"$QT/include/QtGui" -I"$QT/include/QtWidgets" \
   pco_probe.cpp build/moc_topo_window.cpp build/moc_QsLogDestFunctor.cpp \
-  "$REPO_ROOT/src/topo/topo_window.cpp" "$REPO_ROOT/src/topo/topo_state.cpp" \
+  "$REPO_ROOT/src/topo/topo_window.cpp" "$REPO_ROOT/src/topo/topo_state.cpp" "$REPO_ROOT/src/app/toolbaricons.cpp" \
   "$REPO_ROOT/src/common/i18n.cpp" \
   "$REPO_ROOT/3rdparty/qslog/QsLog.cpp" "$REPO_ROOT/3rdparty/qslog/QsLogDest.cpp" \
   "$REPO_ROOT/3rdparty/qslog/QsLogDestConsole.cpp" "$REPO_ROOT/3rdparty/qslog/QsLogDestFile.cpp" \

@@ -44,14 +44,14 @@ mkdir -p build
 "$MOC" "$REPO_ROOT/3rdparty/qslog/QsLogDestFunctor.h" -o build/moc_QsLogDestFunctor.cpp
 "$MOC" "$REPO_ROOT/src/topo/topo_window.h" -o build/moc_topo_window.cpp
 INC="-I$REPO_ROOT/src -I$REPO_ROOT/src/protocol -I$REPO_ROOT/src/protocol/common \
-  -I$REPO_ROOT/src/common -I$REPO_ROOT/src/topo \
+  -I$REPO_ROOT/src/common -I$REPO_ROOT/src/topo -I$REPO_ROOT/src/app \
   -I$REPO_ROOT/3rdparty/qslog \
   -I$QT/include -I$QT/include/QtCore -I$QT/include/QtGui -I$QT/include/QtWidgets"
 QSLOG="$REPO_ROOT/3rdparty/qslog/QsLog.cpp $REPO_ROOT/3rdparty/qslog/QsLogDest.cpp \
   $REPO_ROOT/3rdparty/qslog/QsLogDestConsole.cpp $REPO_ROOT/3rdparty/qslog/QsLogDestFile.cpp \
   $REPO_ROOT/3rdparty/qslog/QsLogDestFunctor.cpp"
 BASE="$REPO_ROOT/src/common/i18n.cpp $QSLOG build/moc_QsLogDestFunctor.cpp build/moc_topo_window.cpp"
-TOPO="$REPO_ROOT/src/topo/topo_state.cpp"
+TOPO="$REPO_ROOT/src/topo/topo_state.cpp $REPO_ROOT/src/app/toolbaricons.cpp"
 LIBS="-L$QT/lib -lQt6Widgets -lQt6Gui -lQt6Core"
 # shellcheck disable=SC2086
 g++ -std=c++17 -fPIC $INC main.cpp $TOPO $BASE $LIBS -o "build/asof_mac_fallback_probe"
