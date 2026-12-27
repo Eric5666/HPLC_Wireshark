@@ -716,6 +716,10 @@ int main(int argc, char** argv) {
         check(vis.size() == 1 && vis[0].start_ms == 1000
               && vis[0].failed_pb_mask == 0x1,
               "future badge does not overwrite current");
+        vis = badges.visible(1900);
+        check(vis.size() == 1 && vis[0].start_ms == 1800
+              && vis[0].failed_pb_mask == 0x2,
+              "newest due badge shows, not hidden by older");
         vis = badges.visible(2600);
         check(vis.size() == 1 && vis[0].start_ms == 1800,
               "queued badge shows after current expires");

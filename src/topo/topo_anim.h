@@ -750,7 +750,7 @@ private:
 /// @brief ACK 失败红叉徽标队列(同节点多枚按时刻排队,不互相覆盖)
 /// @details 回程排队时红叉起点在未来;若直接改写同节点当前红叉的
 ///          起始时刻,当前红叉会先消失再出现。故同节点可并存多枚,
-///          绘制取已到时且未过期中最早一枚,过期后下一枚自然接上。
+///          绘制取已到时且未过期中最晚一枚,新位图到时即呈现不被旧枚遮住。
 ///          排队回程被取消时按回程条目号连带取消其未来红叉。
 class FailBadgeQueue {
 public:
@@ -792,7 +792,7 @@ public:
             if (now_ms - m_badges[i].start_ms >= kShowMs)
                 m_badges.remove(i);
     }
-    /// @brief 当前应绘制的徽标:每节点已到时未过期中最早一枚
+    /// @brief 当前应绘制的徽标:每节点已到时未过期中最晚一枚
     QVector<Badge> visible(qint64 now_ms) const {
         QVector<Badge> out;
         for (const Badge& b : m_badges) {
@@ -803,7 +803,7 @@ public:
             for (Badge& o : out)
                 if (o.tei == b.tei) {
                     seen = true;
-                    if (b.start_ms < o.start_ms) o = b;
+                    if (b.start_ms > o.start_ms) o = b;
                 }
             if (!seen) out.append(b);
         }
