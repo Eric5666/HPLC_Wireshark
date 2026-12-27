@@ -410,10 +410,13 @@ void MainWindow::build_ui() {
             });
 
     m_status_left = new QLabel(QStringLiteral("Ready"), this);
+    // 三段文字统一垂直居中:只写水平对齐时垂直默认靠顶,
+    // 右侧计数会比左侧状态与中间流水线文字高出一截
+    m_status_left->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     m_status_mid = new QLabel(this);   // 状态栏中间:选中两行时间差(不干涉左侧串口状态)
     m_status_mid->setAlignment(Qt::AlignCenter);
     m_status_right = new QLabel(this);
-    m_status_right->setAlignment(Qt::AlignRight);
+    m_status_right->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     m_pipeline = new PipelineWidget(this);
     statusBar()->setMinimumHeight(38);  // 容纳流水线图标加标签两行,不裁底
     m_status_mid->setVisible(false);  // 平时流水线占中间,选中两行时时间差让位显示

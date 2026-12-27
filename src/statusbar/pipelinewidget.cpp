@@ -5,6 +5,7 @@
 #include "i18n.h"
 #include "toolbaricons.h"
 
+#include <QFontMetrics>
 #include <QPaintEvent>
 #include <QPainter>
 #include <QTimer>
@@ -90,8 +91,8 @@ void PipelineWidget::hideEvent(QHideEvent* event) {
     m_timer->stop();
 }
 
-QSize PipelineWidget::sizeHint() const { return QSize(560, 34); }
-QSize PipelineWidget::minimumSizeHint() const { return QSize(420, 30); }
+QSize PipelineWidget::sizeHint() const { return QSize(560, 36); }
+QSize PipelineWidget::minimumSizeHint() const { return QSize(420, 34); }
 
 void PipelineWidget::paintEvent(QPaintEvent*) {
     QPainter p(this);
@@ -100,8 +101,16 @@ void PipelineWidget::paintEvent(QPaintEvent*) {
     const bool active = m_machine.state() == pipeline::State::Running;
     const QColor text = palette().color(QPalette::WindowText);
     const QColor dim = palette().color(QPalette::Disabled, QPalette::WindowText);
-    const int cy = height() / 2 - 4;
-    const int label_y = cy + kIconSize / 2 + 11;
+    // 节点图标加标签按实际字体高度整块垂直居中:旧写法图标中心固定
+    // 上移 4px、标签按固定偏移画,标签底边正好压在状态栏底边上被切
+    QFont label_font = font();
+    label_font.setPointSizeF(std::max(7.5, label_font.pointSizeF() - 1.5));
+    const int label_h = QFontMetrics(label_font).height();
+    constexpr int kLabelGap = 2;  // 图标与标签间距
+    const int content_h = kIconSize + kLabelGap + label_h;
+    const int top = std::max(0, (height() - content_h) / 2);
+    const int cy = top + kIconSize / 2;
+    const int label_y = top + kIconSize + kLabelGap;
 
     // 节点中心 x
     int cx[pipeline::kNodeCount];
@@ -139,8 +148,6 @@ void PipelineWidget::paintEvent(QPaintEvent*) {
     }
 
     // 节点图标 + 标签;入表节点闪红底;空闲/暂停图标转灰
-    QFont label_font = font();
-    label_font.setPointSizeF(std::max(7.5, label_font.pointSizeF() - 1.5));
     p.setFont(label_font);
     for (int i = 0; i < pipeline::kNodeCount; ++i) {
         const QRect icon_rect(cx[i] - kIconSize / 2, cy - kIconSize / 2,
@@ -157,7 +164,7 @@ void PipelineWidget::paintEvent(QPaintEvent*) {
             active ? QIcon::Normal : QIcon::Disabled);
         p.drawPixmap(icon_rect, pm);
         p.setPen(active ? text : dim);
-        p.drawText(QRect(cx[i] - kNodeStep / 2, label_y - 9, kNodeStep, 12),
+        p.drawText(QRect(cx[i] - kNodeStep / 2, label_y, kNodeStep, label_h),
                    Qt::AlignCenter, trl::L(kNodeLabels[i]));
     }
 
