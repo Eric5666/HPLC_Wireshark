@@ -8,6 +8,7 @@
 
 #include <QHash>
 #include <QPointF>
+#include <QRectF>
 #include <QString>
 #include <QVector>
 #include <QtGlobal>
@@ -523,6 +524,7 @@ public:
         OfferResult result = OfferResult::DroppedFull;
         quint64 id = 0;           ///< 实际播放的条目号(合并时为并入条目;丢弃为 0)
         qint64 arrival_ms = 0;    ///< 该条目到达时刻(回程起飞下限)
+        QVector<quint64> cancelled_ids;  ///< 本次挤掉去程连带取消的排队回程号
         bool played() const { return result != OfferResult::DroppedFull; }
     };
 
@@ -571,15 +573,20 @@ public:
                 && m_active[i].id != waits_for_id) {
                 const quint64 evicted_id = m_active[i].id;
                 m_active.remove(i);
-                // 去程未播完被挤掉:排队等它的回程取消,不单独飞
+                // 去程未播完被挤掉:排队等它的回程取消,不单独飞;
+                // 取消号回报调用方,连带取消其未来起点的红叉徽标
+                QVector<quint64> cancelled;
                 for (int j = m_active.size() - 1; j >= 0; --j)
                     if (m_active[j].waits_for_id == evicted_id
-                        && m_active[j].start_ms > now_ms)
+                        && m_active[j].start_ms > now_ms) {
+                        cancelled.append(m_active[j].id);
                         m_active.remove(j);
+                    }
                 Active a{ev, start, duration_ms, 1, ++m_next_id,
                          waits_for_id};
                 m_active.append(a);
-                return {OfferResult::EvictedOldest, a.id, a.arrival_ms()};
+                return {OfferResult::EvictedOldest, a.id, a.arrival_ms(),
+                        cancelled};
             }
         }
         if (m_active.size() < kHardMaxActive) {
@@ -683,6 +690,131 @@ inline QString merged_badge_text(int merged_count) {
     if (merged_count <= 1) return QString();
     return QStringLiteral("\u00d7%1").arg(merged_count);
 }
+
+/// @brief 连线是否与可见世界相交(线段包围盒判定)
+/// @details 两端都在视口外但横穿屏幕的长连线包围盒仍与可见区相交,
+///          不得按端点剔除;包围盒不交则线段必不交,剔除安全。
+inline bool segment_visible(const QPointF& a, const QPointF& b,
+                            const QRectF& visible_world) {
+    // 外扩半像素:水平/垂直线包围盒一维为零,intersects 恒假
+    const QRectF bbox = QRectF(
+        QPointF(qMin(a.x(), b.x()), qMin(a.y(), b.y())),
+        QPointF(qMax(a.x(), b.x()), qMax(a.y(), b.y())))
+        .adjusted(-0.5, -0.5, 0.5, 0.5);
+    return bbox.intersects(visible_world);
+}
+
+/// @brief 静态层缓存签名混合:外观签名必须混入布局签名与布局应用代次
+/// @details 父节点变化只变布局签名、异步星形回填只变应用代次,任一
+///          未混入都会让缓存键不变、连线节点停旧位置而蜜蜂飞新坐标。
+inline quint64 static_cache_sig(quint64 paint_sig, quint64 layout_sig,
+                                quint64 layout_applied_gen) {
+    quint64 h = paint_sig;
+    for (quint64 v : {layout_sig, layout_applied_gen})
+        for (int i = 0; i < 8; ++i) {
+            h ^= (v >> (8 * i)) & 0xFF;
+            h *= 1099511628211ULL;
+        }
+    return h;
+}
+
+/// @brief 异步布局门:在飞不另起,算完按最新签名补算一次
+/// @details 入网期每 200ms 签名变就作废在飞结果,千节点一次约
+///          294ms 永远落不了地。改:在飞期间的新请求只记脏,当前
+///          结果先应用(节点先上图),完成后再按最新状态补算一次。
+class AsyncLayoutGate {
+public:
+    /// @return true=可起新任务;false=已在飞,只记脏等补算
+    bool request() {
+        if (m_inflight) { m_dirty = true; return false; }
+        m_inflight = true;
+        return true;
+    }
+    /// @brief 当前任务完成(结果已应用)
+    /// @return true=期间有新请求,须立即补算一次
+    bool finish() {
+        m_inflight = false;
+        const bool again = m_dirty;
+        m_dirty = false;
+        return again;
+    }
+    /// @brief 作废在飞任务(切布局/清空):结果回来按代次丢弃
+    void invalidate() { m_inflight = false; m_dirty = false; }
+    bool inflight() const { return m_inflight; }
+    bool dirty() const { return m_dirty; }
+private:
+    bool m_inflight = false;
+    bool m_dirty = false;
+};
+
+/// @brief ACK 失败红叉徽标队列(同节点多枚按时刻排队,不互相覆盖)
+/// @details 回程排队时红叉起点在未来;若直接改写同节点当前红叉的
+///          起始时刻,当前红叉会先消失再出现。故同节点可并存多枚,
+///          绘制取已到时且未过期中最早一枚,过期后下一枚自然接上。
+///          排队回程被取消时按回程条目号连带取消其未来红叉。
+class FailBadgeQueue {
+public:
+    struct Badge {
+        quint16 tei = 0;
+        quint8 failed_pb_mask = 0;
+        int pb_index_base = 1;
+        qint64 start_ms = 0;
+        quint64 bee_id = 0;  ///< 关联回程条目号(0=无关联,证据直显)
+    };
+    static constexpr qint64 kShowMs = 1500;
+
+    void add(quint16 tei, quint8 mask, int base, qint64 start_ms,
+             quint64 bee_id, qint64 now_ms) {
+        prune(now_ms);
+        if (start_ms <= now_ms) {
+            // 已到时:刷新同节点当前枚(延长停留/更新位图),不排队
+            for (Badge& b : m_badges)
+                if (b.tei == tei && b.start_ms <= now_ms) {
+                    b.failed_pb_mask = mask;
+                    b.pb_index_base = base;
+                    b.start_ms = start_ms;
+                    b.bee_id = bee_id;
+                    return;
+                }
+        }
+        m_badges.append({tei, mask, base, start_ms, bee_id});
+    }
+    /// @brief 回程取消连带取消其未来红叉(已到时的不撤,证据已呈现)
+    void cancel_bee(quint64 bee_id, qint64 now_ms) {
+        if (!bee_id) return;
+        for (int i = m_badges.size() - 1; i >= 0; --i)
+            if (m_badges[i].bee_id == bee_id
+                && m_badges[i].start_ms > now_ms)
+                m_badges.remove(i);
+    }
+    void prune(qint64 now_ms) {
+        for (int i = m_badges.size() - 1; i >= 0; --i)
+            if (now_ms - m_badges[i].start_ms >= kShowMs)
+                m_badges.remove(i);
+    }
+    /// @brief 当前应绘制的徽标:每节点已到时未过期中最早一枚
+    QVector<Badge> visible(qint64 now_ms) const {
+        QVector<Badge> out;
+        for (const Badge& b : m_badges) {
+            if (b.start_ms > now_ms
+                || now_ms - b.start_ms >= kShowMs)
+                continue;
+            bool seen = false;
+            for (Badge& o : out)
+                if (o.tei == b.tei) {
+                    seen = true;
+                    if (b.start_ms < o.start_ms) o = b;
+                }
+            if (!seen) out.append(b);
+        }
+        return out;
+    }
+    void clear() { m_badges.clear(); }
+    bool empty() const { return m_badges.isEmpty(); }
+    int size() const { return m_badges.size(); }
+private:
+    QVector<Badge> m_badges;
+};
 
 }  // namespace topo_anim
 

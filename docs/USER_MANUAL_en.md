@@ -233,7 +233,7 @@ The center of the status bar is a receive-pipeline animation: Receive, Parse, Di
 Click the toolbar `Topology` button to open a standalone window that visualizes the network structure:
 
 - Switch networks via the NID drop-down; the CCO and each STA are drawn as a tree topology. Each drop-down item shows the NID, the CCO's MAC address, and when the network was first seen (timestamp of the first frame carrying that NID), making it easy to tell old and new networks apart when they share the same CCO MAC.
-- Node icons distinguish four states: CCO router, STA online, STA joining, STA offline. The CCO is single-mode or dual-mode just like a STA, with the same detection: sending an RF frame, an RF link, or a dual-mode module type marks it dual-mode, otherwise single-mode; the CCO icon does not distinguish single/dual mode and its third label line reads dual-mode or single-mode, while a dual-mode STA uses the dual-mode meter icon.
+- Node icons distinguish four states: CCO router, STA online, STA joining, STA offline. The CCO is single-mode or dual-mode just like a STA, with the same detection: sending an RF frame or an RF link marks it dual-mode (module-type evidence is carried only by a STA association request); with no evidence it reads No RF seen rather than asserting single-mode; the CCO icon does not distinguish single/dual mode and its third label line reads dual-mode or No RF seen, while a dual-mode STA uses the dual-mode meter icon.
 - Three-line node label: node title (CCO/STA-N), MAC address, and access method (carrier PLC / wireless RF).
 - Mouse-drag to pan and the mouse wheel to zoom.
 - Hover over a node to see its TEI, MAC, parent TEI, status, uplink/downlink success rate, and access method.

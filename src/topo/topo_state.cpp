@@ -686,12 +686,10 @@ void TopoState::apply(const TopoEvent& e) {
         if (e.is_rf_known && !cco.is_rf_known) { cco.is_rf = e.is_rf; cco.is_rf_known = true; }
         // 双模认定与站点同一套证据:CCO 自己发过 RF 帧即双模;逐帧路径
         // (note_rf_capable,src_tei==kTeiCco)覆盖 CCO 发 RF 数据/信标,
-        // 这里补事件帧路径(发送方 MAC==CCO MAC 的 RF 事件帧),以及
-        // 发送方为 CCO 本人时模块类型双模(BPLC 第2部分 表164/SPLC 第4部分 表84)
+        // 这里补事件帧路径(发送方 MAC==CCO MAC 的 RF 事件帧)。
+        // 模块类型证据只对站点成立:该字段仅关联请求携带(BPLC 第2部分
+        // 表164/SPLC 第4部分 表84),发送方恒为站点,CCO 不走此支。
         if (e.is_rf_known && e.is_rf && e.sender_mac && e.sender_mac == e.cco_mac)
-            cco.rf_capable = true;
-        if (e.sender_mac && e.sender_mac == e.cco_mac
-            && static_cast<ModuleType>(e.module_type) == ModuleType::DualMode)
             cco.rf_capable = true;
     }
     // TEI→MAC 学习对(节点出现,按事件类型定入网状态)

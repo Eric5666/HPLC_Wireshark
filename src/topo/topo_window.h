@@ -94,7 +94,8 @@ private:
     bool m_layout_valid = false; ///< m_layout 是否已按 m_layout_sig 算好
     quint64 m_paint_sig = 0;     ///< 影响静态层外观的字段签名(set_state 时算)
     quint64 m_layout_gen = 0;    ///< 异步布局代次(过期结果丢弃)
-    bool m_layout_inflight = false; ///< 星形布局正在工作线程计算
+    quint64 m_layout_applied_gen = 0;  ///< 布局应用代次(混入静态缓存键)
+    topo_anim::AsyncLayoutGate m_layout_gate;  ///< 在飞不另起,完成补算
     bool m_fit_pending = false;  ///< 布局算完后补做 fit_view
     QPixmap m_static_cache;      ///< 静态层离屏图(控件尺寸)
     quint64 m_static_key = 0;    ///< 静态层缓存键(签名+视图+主题+尺寸)
@@ -143,20 +144,15 @@ private:
     topo_anim::AnimSampler m_sampler;
     topo_anim::NwAckPairer m_nw_ack_pairer;  ///< 南网 ACK 发送方配对(同链路帧长预留窗)
     topo_anim::PlayedBeeRegistry m_played_bees;  ///< 已播放去程登记(回程门控/衔接)
-    struct FailBadge {
-        quint16 tei = 0;          ///< 接收节点(ACK 发送方)
-        quint8 failed_pb_mask = 0;
-        int pb_index_base = 1;
-        qint64 start_ms = 0;
-    };
-    QVector<FailBadge> m_badges;
+    topo_anim::FailBadgeQueue m_badges;  ///< 红叉队列(同节点按时刻排队)
     QTimer* m_anim_timer = nullptr;
     /// @brief 按在播状态启停动画定时器
     void sync_anim_timer();
     /// @brief 画在播动画与红叉徽标(世界坐标,节点绘制之后)
     void paint_animations(QPainter& p, qint64 now_ms);
-    /// @brief 接收节点红叉徽标(同节点刷新;start 可为未来=随回程出现)
-    void add_fail_badge(const TopoFrameAnimEvent& event, qint64 start_ms);
+    /// @brief 接收节点红叉徽标(同节点排队;start 可为未来=随回程出现)
+    void add_fail_badge(const TopoFrameAnimEvent& event, qint64 start_ms,
+                        quint64 bee_id, qint64 now_ms);
 
     QPointF m_drag_start;     ///< 拖拽起点(widget 坐标)
     QPointF m_press_widget;   ///< 按下位置(判断点击 vs 拖拽)

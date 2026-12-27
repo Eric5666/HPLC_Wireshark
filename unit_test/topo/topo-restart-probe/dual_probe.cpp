@@ -124,13 +124,13 @@ int main(int argc, char** argv) {
         st.apply(e);
         CHECK("P11 RF child under proxy -> CCO single", st.nodes[85].rf_capable && !st.nodes[1].rf_capable);
     }
-    // P12 发送方为 CCO 且模块类型双模 -> CCO 双模;STA 模块类型不误标
+    // P12 模块类型仅关联请求携带(发送方恒站点),不作 CCO 双模证据
     {
         TopoState st; TopoEvent e;
         e.nid = 0x0E; e.cco_mac = CCO; e.sender_mac = CCO;
         e.kind = TopoEventKind::Other; e.module_type = 1; e.epoch_ms = 1000;
         st.apply(e);
-        CHECK("P12 CCO module dual -> CCO dual", st.nodes[1].rf_capable);
+        CHECK("P12 module type alone -> CCO not dual", !st.nodes[1].rf_capable);
         TopoState st2; TopoEvent e2;
         e2.nid = 0x0E; e2.cco_mac = CCO; e2.sender_mac = STA;
         e2.kind = TopoEventKind::Other; e2.module_type = 1; e2.epoch_ms = 1000;

@@ -690,6 +690,69 @@ int main(int argc, char** argv) {
         check(!overlap, "star 1000 zero overlap");
         check(a == b, "star 1000 deterministic");
     }
+
+    {
+        // 静态缓存签名:换代理(布局签名变)/星形回填(应用代次变)必变键
+        const quint64 base = topo_anim::static_cache_sig(111, 222, 3);
+        check(topo_anim::static_cache_sig(111, 223, 3) != base,
+              "cache sig changes with layout sig (proxy change)");
+        check(topo_anim::static_cache_sig(111, 222, 4) != base,
+              "cache sig changes with applied gen (star refill)");
+        // 异步布局门:在飞不另起,完成补算一次,补算后无脏不再补
+        topo_anim::AsyncLayoutGate gate;
+        bool seq = gate.request() && !gate.request() && !gate.request()
+            && gate.finish() && gate.request() && !gate.finish();
+        check(seq, "async layout gate coalesces while inflight");
+        // 连线剔除:两端视口外横穿保留,包围盒不交剔除
+        const QRectF view(0, 0, 100, 100);
+        check(topo_anim::segment_visible(QPointF(-50, 50), QPointF(150, 50), view)
+              && !topo_anim::segment_visible(QPointF(-50, -50), QPointF(-10, -10), view),
+              "segment bbox cull keeps crossing line");
+        // 红叉队列:未来枚不覆盖当前枚,当前过期后未来枚接上
+        topo_anim::FailBadgeQueue badges;
+        badges.add(7, 0x1, 1, 1000, 0, 1000);
+        badges.add(7, 0x2, 1, 1800, 42, 1100);
+        auto vis = badges.visible(1200);
+        check(vis.size() == 1 && vis[0].start_ms == 1000
+              && vis[0].failed_pb_mask == 0x1,
+              "future badge does not overwrite current");
+        vis = badges.visible(2600);
+        check(vis.size() == 1 && vis[0].start_ms == 1800,
+              "queued badge shows after current expires");
+        // 回程取消连带取消未来红叉,已到时红叉不撤
+        topo_anim::FailBadgeQueue badges2;
+        badges2.add(7, 0x1, 1, 1000, 0, 1000);
+        badges2.add(7, 0x2, 1, 1800, 42, 1100);
+        badges2.cancel_bee(42, 1200);
+        check(badges2.size() == 1
+              && badges2.visible(2600).isEmpty(),
+              "cancelled return cancels future badge only");
+        // 采样器挤掉去程回报被取消的排队回程号
+        topo_anim::AnimSampler sampler;
+        TopoFrameAnimEvent data;
+        data.kind = TopoFrameAnimKind::Data;
+        data.src_tei = 1; data.dst_tei = 2;
+        const auto out_data = sampler.offer_at(data, 0, 0, 900);
+        TopoFrameAnimEvent ret;
+        ret.kind = TopoFrameAnimKind::Ack;
+        ret.src_tei = 2; ret.dst_tei = 1;
+        ret.ack_outcome = TopoAckOutcome::PbFailed;
+        const auto out_ret = sampler.offer_at(ret, 900, 5, 900, out_data.id);
+        for (int i = 0; i < 22; ++i) {
+            TopoFrameAnimEvent filler;
+            filler.kind = TopoFrameAnimKind::Data;
+            filler.src_tei = quint16(100 + i);
+            filler.dst_tei = quint16(200 + i);
+            sampler.offer_at(filler, 10, 10, 900);
+        }
+        TopoFrameAnimEvent fail;
+        fail.kind = TopoFrameAnimKind::Ack;
+        fail.src_tei = 9; fail.dst_tei = 8;
+        fail.ack_outcome = TopoAckOutcome::PbFailed;
+        const auto out_fail = sampler.offer_at(fail, 20, 20, 900);
+        check(out_fail.cancelled_ids.contains(out_ret.id),
+              "evicting outbound reports cancelled queued return");
+    }
     std::printf("topo_anim_probe: %s (%d checks, %d failures)\n",
                 g_failures == 0 ? "OK" : "FAIL", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
