@@ -185,9 +185,13 @@ void draw_bee(QPainter& p, const QPointF& pos, qreal angle, qreal size,
     p.save();
     p.translate(pos);
     p.rotate(angle * 180.0 / 3.14159265358979323846);
-    const qreal flap = 0.55 + 0.45 * std::sin(now_ms / 28.0);  // 翅扇动
-    p.setPen(Qt::NoPen);
-    p.setBrush(QColor(200, 225, 255, 150));
+    // 翅扇动:宽度系数下限抬高,扇到最窄时翅仍成形,不缩成一条线
+    const qreal flap = 0.72 + 0.28 * std::sin(now_ms / 28.0);
+    // 翅膀浅蓝半透明填充加蓝灰描边:纯近白填充无描边在浅色背景上会
+    // 消失,饱和蓝填充与深描边在深浅背景上都可见。描边宽按身长比例,
+    // 随视图缩放同步增减。
+    p.setPen(QPen(QColor(62, 102, 156, 235), size * 0.045));
+    p.setBrush(QColor(110, 182, 252, 188));
     // 双翅以胸部为根、关于身体轴(x 轴)镜像后掠:翅长轴与身体轴夹角
     // 两侧大小相等符号相反,扇动只同步改变夹角与翅宽,不会一侧歪。
     const qreal spread = 42.0 + 20.0 * flap;  // 后掠张角(度)
@@ -195,10 +199,11 @@ void draw_bee(QPainter& p, const QPointF& pos, qreal angle, qreal size,
         p.save();
         p.translate(size * 0.08, side * size * 0.07);  // 翅根(胸部)
         p.rotate(side * (180.0 - spread));  // 翅尖朝后外侧
-        p.drawEllipse(QRectF(0, -size * 0.13 * flap,
-                             size * 0.55, size * 0.26 * flap));
+        p.drawEllipse(QRectF(0, -size * 0.18 * flap,
+                             size * 0.68, size * 0.36 * flap));
         p.restore();
     }
+    p.setPen(Qt::NoPen);
     // 身体:黄椭圆 + 两道黑纹(裁剪在身体内)+ 头
     QPainterPath body;
     body.addEllipse(QRectF(-size / 2, -size * 0.30, size, size * 0.60));
