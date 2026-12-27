@@ -324,6 +324,14 @@ do
     check(blob:find("Receive Status", 1, true) == nil, "无线ACK 无接收状态字段(表46)")
     check(tostring(pinfo.cols.info):find("SNID=0x13", 1, true) ~= nil,
           "无线ACK SNID 合并取字节1 bit4 info=" .. tostring(pinfo.cols.info))
+    f[12] = 0x10       -- 标准版本号 1(BPLC):字节1高半字节全保留,不得合并
+    le_put(f, 13, crc24(f, 0, 13), 3)
+    local pinfo1 = { cols = { protocol = "", info = "", src = "", dst = "" } }
+    local root1 = make_tree("root")
+    fnw.dissector(to_tvb(f), pinfo1, root1)
+    check(tostring(pinfo1.cols.info):find("SNID=0x3", 1, true) ~= nil
+          and tree_blob(root1):find("SNID High", 1, true) == nil,
+          "版本1 无线ACK SNID 不合并保留位 info=" .. tostring(pinfo1.cols.info))
     set_encap(47)
 end
 print(string.format("APP SMOKE RESULT: %d passed, %d failed", pass, fail))

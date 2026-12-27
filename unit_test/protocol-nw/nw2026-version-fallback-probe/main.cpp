@@ -351,6 +351,51 @@ int main(int argc, char** argv) {
         const ParseResult rf21 = parse21(ack(1, 0xF0, 0x01), true);
         check("NW_2021 无线 ACK 无 SNID 高位,保留位不合并 net_id=0x03",
               rf21.accept && rf21.mpdu.net_id == 0x03);
+        const ParseResult plc21 = parse21(ack(1, 0x00, 0x01), false);
+        check("NW_2021 载波 ACK 字节4 bit0 保留不合并 net_id=0x03",
+              plc21.mpdu.net_id == 0x03);
+        const ParseResult plc26v1 = parse26(ack(1, 0x00, 0x01), false);
+        check("NW_2026 版本1 载波 ACK 不合并高位 net_id=0x03",
+              plc26v1.mpdu.net_id == 0x03);
+        const ParseResult rf26v1 = parse26(ack(1, 0x10, 0x00), true);
+        check("NW_2026 版本1 无线 ACK 不合并高位 net_id=0x03",
+              rf26v1.mpdu.net_id == 0x03);
+    }
+    // ---------- SNID 高位版本门控:信标/SOF/COORD ----------
+    // BPLC(双模通信技术规范第2部分)SNID 仅 4bit 无高位;SPLC 第4部分版本2 才合并。
+    // 低位均取 3,保留位/高位比特置 1:旧版应为 0x03,版本2 应为 0x13。
+    {
+        const auto fch = [](quint8 dt, int version, quint8 b5, quint8 b12lo) {
+            QByteArray mpdu(16, '\0');
+            mpdu[0] = char(dt | 0x30);            // SNID 低位 3
+            mpdu[5] = char(b5);
+            mpdu[12] = char((version << 4) | (b12lo & 0x0F));
+            seal_fch(mpdu);
+            return mpdu;
+        };
+        check("NW_2021 信标载波字节12 bit1 保留不合并 net_id=0x03",
+              parse21(fch(0, 1, 0, 0x02), false).mpdu.net_id == 0x03);
+        check("NW_2021 信标无线字节12 bit0 保留不合并 net_id=0x03",
+              parse21(fch(0, 1, 0, 0x01), true).mpdu.net_id == 0x03);
+        check("NW_2021 载波 SOF 字节5 bit0 保留不合并 net_id=0x03",
+              parse21(fch(1, 1, 0x01, 0), false).mpdu.net_id == 0x03);
+        check("NW_2021 COORD 字节12 bit0 保留不合并 net_id=0x03",
+              parse21(fch(3, 1, 0, 0x01), false).mpdu.net_id == 0x03);
+        check("NW_2026 版本1 信标不合并高位 net_id=0x03",
+              parse26(fch(0, 1, 0, 0x02), false).mpdu.net_id == 0x03);
+        check("NW_2026 版本1 COORD 不合并高位 net_id=0x03",
+              parse26(fch(3, 1, 0, 0x01), false).mpdu.net_id == 0x03);
+        // 信标须完整帧:FCH-only 信标结构性失败回退旧解析器,不走版本2 合并路径
+        QByteArray bcn26 = nw_beacon(2, {});
+        bcn26[0] = 0x30; bcn26[12] = char(0x20 | 0x02); seal_fch(bcn26);
+        check("NW_2026 版本2 信标载波合并高位 net_id=0x13",
+              parse26(bcn26, false).mpdu.net_id == 0x13);
+        QByteArray bcn26rf = nw_beacon(2, {});
+        bcn26rf[0] = 0x30; bcn26rf[12] = char(0x20 | 0x01); seal_fch(bcn26rf);
+        check("NW_2026 版本2 信标无线合并高位 net_id=0x13",
+              parse26(bcn26rf, true).mpdu.net_id == 0x13);
+        check("NW_2026 版本2 COORD 合并高位 net_id=0x13",
+              parse26(fch(3, 2, 0, 0x01), false).mpdu.net_id == 0x13);
     }
 
     const auto cmp = [&](const QString& path, const QStringList& got, const char* tag) {

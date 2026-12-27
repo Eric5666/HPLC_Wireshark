@@ -248,7 +248,8 @@ NW_2026_Parser::Result NW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
     // 启用无冲突。因此仅 SOF 判断标准版本号(新旧 PB/TMI 布局差异大):
     //   1) SOF:version!=2 → 整帧委托旧解析器 NW_2021_Parser(BPLC);
     //   2) BEACON/ACK/COORD:不判版本号,默认走 SPLC 解析(BPLC 旧帧的保留位在 SPLC
-    //      布局下解析为启用的 SNID高位/SNR类型 等字段,展示无害);
+    //      布局下解析为启用的 SNR类型 等字段;SNID 高位合并与字段树高位节点按
+    //      标准版本号门控,版本≠2 不合并、按保留展示);
     //   3) 非 SOF 帧 SPLC 结构性失败(信标载荷区不完整等,见各分支回退点)→ 回退 m_legacy
     //      BPLC 解析。ACK/COORD 为固定字段解析,FCH 解析成功后字段必然在界内,无失败路径。
     const bool is_sof = (r.mpdu.frame_type == quint8(MpduFrameType::Sof));
@@ -300,38 +301,27 @@ NW_2026_Parser::Result NW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
         }
     }
 
-    // SNID 共 5bit(试行规约 §5.1.2.2.1/表16):低位在 FCH(0,4,4),高位按帧型坐标合并:
-    //   SOF 载波(SPLC-4 表23)=(12,0,1) / SOF 无线(SPLC-4 表45)=(12,0,1) /
-    //   信标 载波(12,1,1) 无线(12,0,1) / ACK(表19/21)=(4,0,1) / COORD(表41)=(12,0,1)。
-    //   注意 BPLC 版坐标不同:载波 SOF(表20)高位在 (5,0,1)、无线(BPLC-2 表131)无高位——
-    //   SPLC(版本 2)SOF 走 SPLC-4 表23/表45,两种都在 (12,0,1);BPLC(版本≠2)SOF 本地到达
-    //   (聚合帧 / BPLC 帧承载 SPLC 扩展 MMe)时按 BPLC 坐标取(载波 (5,0,1),无线无高位)。
-    // 列显示统一用合并后的 5bit SNID(有效取值 1-31)。
-    {
+    // SNID 5bit 仅标准版本号=2(SPLC 第4部分 §5.1.2.2.1/表16)合并:低位在
+    // FCH(0,4,4),高位按帧型坐标:信标载波(12,1,1)/无线(12,0,1)、SOF 载波
+    // SPLC-4 表23 与无线 SPLC-4 表45 均(12,0,1)、ACK 载波 SPLC-4 表30(4,0,1)/
+    // 无线 SPLC-4 表46(1,4,1)、COORD SPLC-4 表41(12,0,1)。
+    // 版本≠2(BPLC,双模通信技术规范第2部分)SNID 仅 4bit、取值 1-15,无高位:
+    // 本地到达的聚合帧/扩展 MMe 帧与不判版本号的信标/ACK/COORD 旧帧,对应比特
+    // 均为保留,不得并入 net_id。列显示用合并后的 SNID(版本2 取值 1-31)。
+    if (r.mpdu.version == 2) {
         const quint8* fch = reinterpret_cast<const quint8*>(r.payload_for_log.constData());
         quint8 snid_high = 0;
         switch (static_cast<NW_2026_FrameType>(r.mpdu.frame_type)) {
-            case NW_2026_FrameType::BEACON:  // 信标帧:载波(12,1,1) 无线(12,0,1)
+            case NW_2026_FrameType::BEACON:
                 snid_high = (r.meta.is_rf ? ((fch[12] >> 0) & 0x01) : ((fch[12] >> 1) & 0x01));
                 break;
-            case NW_2026_FrameType::SOF: {  // SOF:SPLC(载波 SPLC-4 表23 / 无线 SPLC-4 表45)高位均在 (12,0,1);
-                       // BPLC 载波(表20)高位在 (5,0,1);BPLC 无线(BPLC-2 表131)byte12 bit0-3 整段保留、
-                       // 无 SNID 高位——无线聚合 BPLC 帧与 BPLC 版 SPLC 扩展 MMe 帧均可本地到达此处,
-                       // 不得把保留位当高位并入 net_id
-                if (r.mpdu.version == 2)
-                    snid_high = (fch[12] & 0x01);
-                else if (!r.meta.is_rf)
-                    snid_high = (fch[5] & 0x01);
-                else
-                    snid_high = 0;
+            case NW_2026_FrameType::SOF:
+                snid_high = (fch[12] & 0x01);
                 break;
-            }
-            case NW_2026_FrameType::ACK:  // ACK 载波(SPLC 第4部分 表30)=(4,0,1);
-                                          // 无线(SPLC 第4部分 表46)=(1,4,1),字节4 为保留
-                snid_high = r.meta.is_rf ? ((fch[1] >> 4) & 0x01)
-                                         : (fch[4] & 0x01);
+            case NW_2026_FrameType::ACK:
+                snid_high = r.meta.is_rf ? ((fch[1] >> 4) & 0x01) : (fch[4] & 0x01);
                 break;
-            case NW_2026_FrameType::COORD:  // COORD(12,0,1)
+            case NW_2026_FrameType::COORD:
                 snid_high = (fch[12] & 0x01);
                 break;
             default: break;

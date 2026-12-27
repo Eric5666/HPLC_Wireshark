@@ -195,15 +195,19 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
             const quint8 rsv_hi = (e.raw_bytes.size() > 11)
                 ? (quint8)(((quint8)e.raw_bytes[11] >> 4) & 0x0F) : 0;
             tree_add_bit_field(bcn, "RSV", QStringLiteral("0x%1").arg(rsv_hi, 1, 16, QChar('0')), 11, 4, 4);
-            // 无线信标 FCH:短网络标识高位(12,0,1)+保留(12,1,3)
+            // 无线信标 FCH:版本2 短网络标识高位(12,0,1,SPLC 第4部分)+保留(12,1,3);
+            // 版本≠2(BPLC)该位保留(双模通信技术规范第2部分 表128)
             const quint8 snid_hi = (e.raw_bytes.size() > 12) ? ((quint8)e.raw_bytes[12] & 0x01) : 0;
-            tree_add_bit_field(bcn, "SNID High",
-                QString::number(snid_hi) + trl::L(" (SNID 高位)"), 12, 0, 1);
+            if (e.mpdu.version == 2)
+                tree_add_bit_field(bcn, "SNID High",
+                    QString::number(snid_hi) + trl::L(" (SNID 高位)"), 12, 0, 1);
+            else
+                tree_add_bit_field(bcn, "RSV", QString::number(snid_hi), 12, 0, 1);
             const quint8 rsv_lo = (e.raw_bytes.size() > 12)
                 ? (quint8)(((quint8)e.raw_bytes[12] >> 1) & 0x07) : 0;
             tree_add_bit_field(bcn, "RSV", QStringLiteral("0x%1").arg(rsv_lo, 1, 16, QChar('0')), 12, 1, 3);
         } else {
-            // 载波:TMI(10,4,4) SymbolNum(11,0,9) 短网络标识高位(12,1,1) 相线(12,2,2)
+            // 载波:TMI(10,4,4) SymbolNum(11,0,9) 版本2 短网络标识高位(12,1,1)/版本≠2 保留 相线(12,2,2)
             tree_add_bit_field(bcn, "TMI",
             QString::number(e.mpdu.tmi) + trl::L(" (TMI 调制编号)"), 10, 4, 4);
             tree_add_bit_field(bcn, "Symbol Num",
@@ -211,8 +215,11 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
             {
                 const quint8 b12 = (e.raw_bytes.size() > 12) ? (quint8)e.raw_bytes[12] : 0;
                 const quint8 snid_hi = (b12 >> 1) & 0x01;
-                tree_add_bit_field(bcn, "SNID High",
-                    QString::number(snid_hi) + trl::L(" (SNID 高位)"), 12, 1, 1);
+                if (e.mpdu.version == 2)
+                    tree_add_bit_field(bcn, "SNID High",
+                        QString::number(snid_hi) + trl::L(" (SNID 高位)"), 12, 1, 1);
+                else
+                    tree_add_bit_field(bcn, "RSV", QString::number(snid_hi), 12, 1, 1);
             }
             // 相线(表15):0=未知 1=A 2=B 3=C
             QString line;
@@ -312,12 +319,10 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
             // BPLC 版载波 SOF(表20):聚合 BPLC 帧(用户需求)与承载 SPLC-4 表77 扩展 MMe(0x0080-0x0085)
             // 的 version=1 帧由 NW_2026_Parser 本地解析(其余非聚合 version≠2 整帧委托 NW_2021_Parser)——
             // 字段坐标与 nw_2021_tree.cpp 载波 SOF 分支同源(LID/源目的 TEI 已在上方共用渲染)
-            const quint8 snid_hi1 = (raw_sz > 5) ? (d[5] & 0x01) : 0;
-            tree_add_bit_field(sof, "SNID High",
-                QString::number(snid_hi1) + trl::L(" (SNID 高位)"), 5, 0, 1);
+            // BPLC SNID 仅 4bit,字节5-6 整段保留,无短网络标识高位
             const quint16 rsv0 = (raw_sz > 6)
-                ? (quint16)(((quint8)d[5] >> 1) | ((quint16)(quint8)d[6] << 7)) : 0;
-            tree_add_bit_field(sof, "RSV", QStringLiteral("0x%1").arg(rsv0, 4, 16, QChar('0')), 5, 1, 15);
+                ? (quint16)((quint8)d[5] | ((quint16)(quint8)d[6] << 8)) : 0;
+            tree_add_bit_field(sof, "RSV", QStringLiteral("0x%1").arg(rsv0, 4, 16, QChar('0')), 5, 0, 16);
             tree_add_bit_field(sof, "PB Num",
             QString::number(e.mpdu.pb_num) + trl::L(" (物理块个数)"), 7, 0, 4);
             tree_add_bit_field(sof, "TMI",
@@ -857,8 +862,11 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
             tree_add_bit_field(ack, "DstTEI",
                 QString::number(e.mpdu.dst_tei) + trl::L(" (目的 TEI)"), 2, 4, 12);
             const quint8 snid = (raw_sz > 4) ? (d[4] & 0x01) : 0;
-            tree_add_bit_field(ack, "SNID High",
-                QString::number(snid) + trl::L(" (SNID 高位)"), 4, 0, 1);
+            if (e.mpdu.version == 2)
+                tree_add_bit_field(ack, "SNID High",
+                    QString::number(snid) + trl::L(" (SNID 高位)"), 4, 0, 1);
+            else
+                tree_add_bit_field(ack, "RSV", QString::number(snid), 4, 0, 1);
             const quint8 blt = (raw_sz > 4) ? ((d[4] >> 1) & 0x07) : 0;
             static const char* blt_names[6] = {
                 "训练指示", "训练指示拒绝", "训练请求", "训练请求拒绝", "训练取消请求", "训练取消确认" };
@@ -929,9 +937,13 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                 else if (static_cast<AckRxRes>(r) == AckRxRes::PbCrcFailed) rv = QStringLiteral("1 - %1").arg(trl::L("物理块存在CRC校验失败"));
                 else rv = QStringLiteral("%1 - %2").arg(r).arg(trl::L("保留"));
                 tree_add_bit_field(ack, "RxRes", rv, 1, 0, 4);
-                tree_add_bit_field(ack, "SNID High",
-                    QString::number(raw_sz > 1 ? ((d[1] >> 4) & 0x01) : 0)
-                        + trl::L(" (SNID 高位)"), 1, 4, 1);
+                if (e.mpdu.version == 2)
+                    tree_add_bit_field(ack, "SNID High",
+                        QString::number(raw_sz > 1 ? ((d[1] >> 4) & 0x01) : 0)
+                            + trl::L(" (SNID 高位)"), 1, 4, 1);
+                else
+                    tree_add_bit_field(ack, "RSV",
+                        QString::number(raw_sz > 1 ? ((d[1] >> 4) & 0x01) : 0), 1, 4, 1);
                 tree_add_bit_field(ack, "RSV0",
                     QStringLiteral("0x%1").arg(raw_sz > 1 ? ((d[1] >> 5) & 0x07) : 0,
                                                1, 16, QChar('0')), 1, 5, 3);
@@ -977,8 +989,11 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                 const quint8* d = reinterpret_cast<const quint8*>(e.raw_bytes.constData());
                 const int raw_sz = e.raw_bytes.size();
                 const quint8 snid_high = (raw_sz > 4) ? (quint8)(d[4] & 0x01) : 0;
-                tree_add_bit_field(ack, "SNID High",
-                QString::number(snid_high) + trl::L(" (SNID 高位)"), 4, 0, 1);
+                if (e.mpdu.version == 2)
+                    tree_add_bit_field(ack, "SNID High",
+                    QString::number(snid_high) + trl::L(" (SNID 高位)"), 4, 0, 1);
+                else
+                    tree_add_bit_field(ack, "RSV", QString::number(snid_high), 4, 0, 1);
                 // SNR类型(表32):0不携带 / 1当前帧SNR / 2基础RU / 3保留
                 const quint8 snr_type = (raw_sz > 4) ? (quint8)((d[4] >> 1) & 0x03) : 0;
                 QString snr_desc;
@@ -1077,9 +1092,10 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
         }
         tree_add_bit_field(coord, "BandSlotEndOffset", QStringLiteral("%1 (x4ms)").arg(e.mpdu.coord_band_end_offset), 8, 0, 16);
         tree_add_bit_field(coord, "BandSlotStartOffset", QStringLiteral("%1 (x4ms)").arg(e.mpdu.coord_band_start_offset), 10, 0, 16);
-        // 短网络标识高位(表41:12,0,1) + 保留(12,1,3)
+        // 版本2 短网络标识高位(SPLC 第4部分 表41:12,0,1)/版本≠2 保留 + 保留(12,1,3)
         const quint8 snid_high = (raw_sz > 12) ? (quint8)(d[12] & 0x01) : 0;
-        tree_add_bit_field(coord, "SNID High", QString::number(snid_high), 12, 0, 1);
+        tree_add_bit_field(coord, e.mpdu.version == 2 ? "SNID High" : "RSV",
+                           QString::number(snid_high), 12, 0, 1);
         const quint8 rsv12 = (raw_sz > 12) ? (quint8)((d[12] >> 1) & 0x07) : 0;
         tree_add_bit_field(coord, "RSV", QStringLiteral("0x%1").arg(rsv12, 1, 16, QChar('0')), 12, 1, 3);
         break;

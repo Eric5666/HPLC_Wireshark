@@ -154,32 +154,10 @@ NW_2021_Parser::Result NW_2021_Parser::parse_inner(const BplcFrame& in, MsduStat
         return r;
     }
 
-    // SNID 共 5bit(试行规约 §5.1.2.2.1/表16):低位在 FCH(0,4,4),高位按帧型坐标合并:
-    //   SOF 载波 BPLC(表20)=(5,0,1) / 信标 载波(12,1,1) 无线(12,0,1) /
-    //   ACK 载波(表19/21)=(4,0,1) / COORD(表41)=(12,0,1);无线 SOF(表131)byte12 与
-    //   无线 ACK(双模通信技术规范 第2部分 表132)字节1高半字节均为保留,无高位。
-    // 列显示统一用合并后的 5bit SNID(有效取值 1-31)。
-    {
-        const quint8* fch = reinterpret_cast<const quint8*>(r.payload_for_log.constData());
-        quint8 snid_high = 0;
-        switch (static_cast<NW_2021_FrameType>(r.mpdu.frame_type)) {
-            case NW_2021_FrameType::BEACON:  // 信标帧:载波(12,1,1) 无线(12,0,1)
-                snid_high = (r.meta.is_rf ? ((fch[12] >> 0) & 0x01) : ((fch[12] >> 1) & 0x01));
-                break;
-            case NW_2021_FrameType::SOF:  // SOF:BPLC 载波(5,0,1);无线 SOF 无 SNID 高位
-                if (!r.meta.is_rf) snid_high = (fch[5] & 0x01);
-                break;
-            case NW_2021_FrameType::ACK:  // ACK 载波(4,0,1);无线表132 无高位,字节4 为保留
-                if (!r.meta.is_rf) snid_high = (fch[4] & 0x01);
-                break;
-            case NW_2021_FrameType::COORD:  // COORD(12,0,1)
-                snid_high = (fch[12] & 0x01);
-                break;
-            default: break;
-        }
-        r.mpdu.net_id |= (quint32(snid_high) << 4);
-    }
-
+    // SNID 仅 4bit:低位在 FCH(0,4,4),有效取值 1-15(双模通信技术规范第2部分
+    // SNID 取值范围条款;全文无短网络标识高位,5bit 扩展为 SPLC 第4部分才有)。
+    // 信标字节12、载波 SOF 字节5、载波 ACK 字节4、COORD 字节12 的对应比特在
+    // BPLC 均为保留位,不得并入 net_id。
     const NW_2021_FrameType ftype = static_cast<NW_2021_FrameType>(r.mpdu.frame_type);
 
 
