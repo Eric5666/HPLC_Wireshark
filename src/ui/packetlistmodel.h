@@ -120,6 +120,23 @@ public:
     /// @return 序号越界或与条目序号不符返回 false
     bool entry_by_index(qint64 frame_index, PacketEntry& out) const;
 
+    /// @brief 悬浮取帧计划:热区/待落盘内存副本直接给条目拷贝;
+    ///        已落盘块只给路径与块内偏移,解压解码移工作线程
+    struct EntryFetchPlan {
+        bool ready = false;        ///< true 时 entry 已可用
+        bool valid = false;        ///< 序号是否在范围内
+        PacketEntry entry;         ///< ready 时的条目拷贝
+        QString block_path;        ///< 未 ready 时的盘块路径
+        int offset = 0;            ///< 块内偏移
+        int session = 0;           ///< 会话号,清空后过期结果丢弃
+        qint64 frame_index = -1;
+    };
+    EntryFetchPlan plan_entry_fetch(qint64 frame_index) const;
+    /// @brief 工作线程执行:打开盘块解压并解码一条(只读文件,无模型状态)
+    static bool fetch_entry_from_block(const EntryFetchPlan& plan,
+                                       PacketEntry& out);
+    int session_id() const { return m_session; }
+
 public slots:
     void append_packets(QVector<PacketEntry> entries);  // 按值:move 语义,避免 PacketEntry 深拷贝
     void append_packet(const PacketEntry& entry);

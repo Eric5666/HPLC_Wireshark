@@ -25,6 +25,7 @@
 
 class QLabel;
 class QPushButton;
+class QThread;
 class QTimer;
 
 namespace channel_timeline {
@@ -218,6 +219,32 @@ struct Column {
     qint64 first_index = -1;     ///< 列内首个非 ACK 帧序号
     qint64 last_index = -1;      ///< 列内末个非 ACK 帧序号
     int frame_count = 0;         ///< 列内非 ACK 帧数(跨列帧只在起始列计一次)
+};
+
+/// @brief 工作线程聚合结果(双泳道像素列;主线程只画缓存列)
+struct AggregateResult {
+    quint64 generation = 0;  ///< 清空代次,过期结果丢弃
+    quint64 seq = 0;
+    qint64 begin_us = 0;
+    qint64 span_us = 0;
+    int columns = 0;
+    std::size_t model_size = 0;
+    std::vector<Column> carrier;
+    std::vector<Column> wireless;
+};
+
+/// @brief 工作线程头部统计结果(占用率与测量;主线程只更新标签)
+struct HeaderStats {
+    quint64 generation = 0;
+    quint64 seq = 0;
+    double carrier_1s = 0.0;
+    double wireless_1s = 0.0;
+    double carrier_10s = 0.0;
+    double wireless_10s = 0.0;
+    bool has_measure = false;
+    qint64 cursor_a = 0;
+    qint64 cursor_b = 0;
+    Measure measure;
 };
 
 /// @brief 时间轴数据模型:帧区间落盘存储 + 占用率/聚合/定位查询
@@ -808,6 +835,14 @@ public:
     void set_selected_frame(qint64 frame_index);
     qint64 selected_frame() const { return m_selected_frame; }
     const channel_timeline::Model& model() const { return m_model; }
+    /// @brief 工作线程聚合缓存是否已就绪且与当前视图总窗/列数一致(探针用)
+    bool aggregate_ready() const {
+        return m_agg_cache_valid && m_agg_span == m_view_span &&
+               m_agg_columns == m_agg_desired_columns &&
+               m_agg_model_size == m_model.size();
+    }
+    qint64 aggregate_begin_us() const { return m_agg_begin; }
+    quint64 aggregate_completed() const { return m_agg_completed; }
     /// @brief 实际绘制层:"implot" 或 "qpainter"(GL 初始化失败自动回退)
     QString renderer_name() const;
     /// @brief 强制 QPainter 绘制(探针/无 GL 环境用;须在显示前调用)
@@ -831,6 +866,25 @@ protected:
 private:
     void schedule_refresh();
     void refresh_header();
+    void build_header_label();
+    // 计算移工作线程:聚合/占用率/测量在副本模型上算,主线程只画缓存;
+    // 请求合并(在飞期间只记脏),过期结果按代次/总窗/列数丢弃防乱序
+    void flush_worker_frames();
+    void ensure_aggregate(int columns);
+    void request_aggregate();
+    void on_aggregate_result(channel_timeline::AggregateResult result);
+    void request_header_stats();
+    void on_header_stats(channel_timeline::HeaderStats stats);
+    const std::vector<channel_timeline::Column>& cached_columns(
+        channel_timeline::Medium medium) const {
+        return medium == channel_timeline::Medium::Carrier
+                   ? m_agg_carrier : m_agg_wireless;
+    }
+    double aggregate_offset_px(qint64 begin, qint64 span,
+                               double width_px) const {
+        if (!m_agg_cache_valid || span <= 0) return 0.0;
+        return double(m_agg_begin - begin) / double(span) * width_px;
+    }
     /// @brief 头部起始时刻标注(首段墙钟;无锚点为空串,轴恒相对)
     QString start_annotation() const;
     void set_live(bool live);
@@ -885,6 +939,27 @@ private:
     std::optional<qint64> m_cursor_b;
     // 触控板像素滚动累积(缩放成档/平移成比例,不跳档)
     double m_zoom_accum = 0.0;
+    // 工作线程(副本模型)与聚合缓存
+    QThread* m_worker_thread = nullptr;
+    QObject* m_worker = nullptr;
+    quint64 m_generation = 1;
+    std::vector<channel_timeline::Frame> m_pending_worker;
+    std::vector<channel_timeline::Column> m_agg_carrier;
+    std::vector<channel_timeline::Column> m_agg_wireless;
+    bool m_agg_cache_valid = false;
+    qint64 m_agg_begin = 0;
+    qint64 m_agg_span = 0;
+    int m_agg_columns = 0;
+    int m_agg_desired_columns = 0;
+    std::size_t m_agg_model_size = 0;
+    bool m_agg_in_flight = false;
+    bool m_agg_dirty = false;
+    quint64 m_agg_seq = 0;
+    quint64 m_agg_completed = 0;
+    channel_timeline::HeaderStats m_header_stats;
+    bool m_stats_in_flight = false;
+    bool m_stats_dirty = false;
+    quint64 m_stats_seq = 0;
     QRectF m_gl_plot;            // ImPlot 实际绘图区(px,GL 画布回填)
     bool m_gl_plot_valid = false;
 

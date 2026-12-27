@@ -819,6 +819,47 @@ bool PacketListModel::entry_by_index(qint64 frame_index, PacketEntry& out) const
     return out.index == frame_index;
 }
 
+PacketListModel::EntryFetchPlan PacketListModel::plan_entry_fetch(
+    qint64 frame_index) const {
+    EntryFetchPlan plan;
+    plan.session = m_session;
+    plan.frame_index = frame_index;
+    if (frame_index < 1 || frame_index > m_total) return plan;
+    plan.valid = true;
+    const int g = int(frame_index - 1);
+    const int hot_start = m_block_count * kBlockSize;
+    if (g >= hot_start) {  // 热区:内存拷贝即得
+        const int hi = g - hot_start;
+        if (hi < m_hot.size()) {
+            plan.entry = m_hot[hi];
+            plan.ready = plan.entry.index == frame_index;
+        }
+        return plan;
+    }
+    const int bi = g / kBlockSize;
+    plan.offset = g % kBlockSize;
+    const auto pit = m_pending_blocks.constFind(bi);
+    if (pit != m_pending_blocks.constEnd()) {  // 待落盘:内存副本
+        const QVector<PacketEntry>& mem = *pit.value();
+        if (plan.offset < mem.size()) {
+            plan.entry = mem[plan.offset];
+            plan.ready = plan.entry.index == frame_index;
+        }
+        return plan;
+    }
+    plan.block_path = block_path(bi);  // 已落盘:工作线程解压解码
+    return plan;
+}
+
+bool PacketListModel::fetch_entry_from_block(const EntryFetchPlan& plan,
+                                             PacketEntry& out) {
+    pser::BlockReader reader;
+    if (!reader.open(plan.block_path) || reader.count() != kBlockSize)
+        return false;
+    return reader.entry_at(plan.offset, out) &&
+           out.index == plan.frame_index;
+}
+
 void PacketListModel::set_display_filter(const QString& expr) {
     if (m_filter == expr) return;
     m_filter = expr;

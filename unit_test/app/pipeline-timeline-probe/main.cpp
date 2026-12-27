@@ -658,6 +658,55 @@ static void test_feeder_relative_time() {
     }
 }
 
+
+static bool wait_until(auto pred, int timeout_ms = 10000) {
+    QElapsedTimer t; t.start();
+    while (!pred() && t.elapsed() < timeout_ms)
+        QApplication::processEvents(QEventLoop::AllEvents, 20);
+    return pred();
+}
+
+static void test_async_worker() {
+    // 聚合/统计移工作线程:主线程只画缓存列,结果异步就绪
+    ChannelTimeline tl;
+    tl.set_force_painter(true);
+    tl.resize(1000, 180);
+    tl.show();
+    QApplication::processEvents();
+    for (int i = 0; i < 200000; ++i)
+        tl.append_frame(make_frame(i, qint64(i) * 100, 50, Medium::Carrier));
+    tl.set_view(0, 20'000'000);  // 全窗 20s,20 万帧
+    tl.grab();                   // 触发聚合请求(不在绘制里同步算)
+    CHECK(wait_until([&] { return tl.aggregate_ready(); }),
+          "async aggregate ready");
+    CHECK(tl.aggregate_begin_us() == 0, "async aggregate begin");
+    // 快速改总窗:过期结果丢弃,最终缓存与新总窗一致
+    tl.set_view(0, 10'000'000);
+    tl.grab();
+    tl.set_view(0, 5'000'000);
+    tl.grab();
+    CHECK(wait_until([&] { return tl.aggregate_ready(); }),
+          "stale aggregate discarded final ready");
+    // 清空在飞安全:大聚合在飞时清空再灌小帧,结果不串代
+    tl.set_view(0, 20'000'000);
+    tl.grab();
+    tl.clear();
+    for (int i = 0; i < 10; ++i)
+        tl.append_frame(make_frame(i, i * 1000, 500, Medium::Carrier));
+    tl.set_view(0, 10'000);
+    tl.grab();
+    CHECK(wait_until([&] { return tl.aggregate_ready(); }),
+          "clear during flight then ready");
+    CHECK(tl.model().size() == 10, "clear during flight size");
+    // 持续滚动主线程不被聚合堵:滚动推进只画缓存,聚合在飞不阻塞事件
+    const quint64 done_before = tl.aggregate_completed();
+    tl.append_frame(make_frame(10, 10'000, 500, Medium::Carrier));
+    tl.grab();
+    CHECK(wait_until([&] { return tl.aggregate_completed() > done_before; },
+                     5000),
+          "worker completes while scrolling");
+}
+
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
     test_frame_len();
@@ -674,6 +723,7 @@ int main(int argc, char** argv) {
     test_stat_tiles();
     test_feeder_relative_time();
     test_perf_million();
+    test_async_worker();
     std::printf("pipeline_timeline_probe: %s (%d checks, %d failures)\n",
                 g_failures == 0 ? "OK" : "FAIL", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

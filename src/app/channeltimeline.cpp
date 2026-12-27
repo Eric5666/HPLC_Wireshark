@@ -22,7 +22,9 @@
 #include <QOpenGLWidget>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPointer>
 #include <QPushButton>
+#include <QThread>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <QWheelEvent>
@@ -158,6 +160,15 @@ QRect plot_rect_of(const QSize& canvas) {
 
 }  // namespace
 
+/// @brief 示波器计算工作线程载体:持副本模型,聚合/占用率/测量在此算
+/// @details 主线程模型只供交互小查询(命中/吸附/区间,实测亚毫秒);
+///          大扫描一律在副本上算,喂数按批排队同步,顺序与主模型一致。
+///          清空换代,过期结果在主线程按代次丢弃,不乱序上屏。
+class TimelineWorker : public QObject {
+public:
+    channel_timeline::Model model;
+};
+
 // ---- QPainter 回退画布 -------------------------------------------------
 class ChannelTimelinePainterCanvas : public QWidget {
 public:
@@ -228,8 +239,11 @@ protected:
             p.drawText(QRect(0, lane.y(), kAxisLeft - 8, lane.height()),
                        Qt::AlignRight | Qt::AlignVCenter,
                        QString::fromLatin1(medium == Medium::Carrier ? "PLC" : "RF"));
-            const std::vector<Column> cols = m_owner->m_model.aggregate(
-                medium, begin, end, plot.width());
+            m_owner->ensure_aggregate(plot.width());
+            const std::vector<Column>& cols =
+                m_owner->cached_columns(medium);
+            const int col_offset = int(std::lround(
+                m_owner->aggregate_offset_px(begin, span, plot.width())));
             std::array<QVector<QRect>, channel_timeline::kFrameTypeCount>
                 batches;
             QVector<QRect> overlap_rects;
@@ -242,7 +256,8 @@ protected:
             const int inner_y = lane.y() + (lane.height() - inner_h) / 2;
             for (int c = 0; c < int(cols.size()); ++c) {
                 const Column& col = cols[std::size_t(c)];
-                const int x = plot.x() + c;
+                const int x = plot.x() + col_offset + c;
+                if (x < plot.x() || x >= plot.x() + plot.width()) continue;
                 if (col.occupancy > 0.0) {
                     const int h = std::max(
                         2, int(inner_h * col.occupancy));
@@ -526,14 +541,17 @@ protected:
                 const ImVec2 p0 = ImPlot::PlotToPixels(begin / scale, lane_top);
                 const ImVec2 p1 = ImPlot::PlotToPixels(end / scale, lane_bot);
                 const int cols_px = std::max(10, int(p1.x - p0.x));
-                const std::vector<Column> cols = m_owner->m_model.aggregate(
-                    medium, begin, end, cols_px);
+                m_owner->ensure_aggregate(cols_px);
+                const std::vector<Column>& cols =
+                    m_owner->cached_columns(medium);
+                const float col_offset = float(m_owner->aggregate_offset_px(
+                    begin, end - begin, cols_px));
                 const float inner_top = p0.y + 4.0f;
                 const float inner_bot = p1.y - 4.0f;
                 const float inner_h = std::max(4.0f, inner_bot - inner_top);
                 for (int c = 0; c < int(cols.size()); ++c) {
                     const Column& col = cols[std::size_t(c)];
-                    const float x = p0.x + float(c);
+                    const float x = p0.x + col_offset + float(c);
                     if (col.occupancy > 0.0) {
                         const QColor qc = frame_type_color(col.dominant);
                         const float h = std::max(
@@ -827,10 +845,25 @@ ChannelTimeline::ChannelTimeline(QWidget* parent) : QWidget(parent) {
         set_force_painter(true);
     });
     if (!m_force_painter) m_gl_watchdog->start();
+    // 计算工作线程:副本模型聚合/统计,主线程只绘制与交互
+    auto* worker = new TimelineWorker();
+    m_worker = worker;
+    m_worker_thread = new QThread(this);
+    worker->moveToThread(m_worker_thread);
+    m_worker_thread->start();
     refresh_header();
 }
 
-ChannelTimeline::~ChannelTimeline() = default;
+ChannelTimeline::~ChannelTimeline() {
+    // 先停线程再删载体:排队中的计算随线程退出丢弃,不触已析构控件
+    // (结果回投以 QPointer 守卫,且投递目标析构后 Qt 自动撤销)
+    if (m_worker_thread) {
+        m_worker_thread->quit();
+        m_worker_thread->wait();
+    }
+    delete m_worker;
+    m_worker = nullptr;
+}
 
 void ChannelTimeline::set_force_painter(bool force) {
     // 排队切换:调用点可能在旧画布事件过滤链内,同步换画布会
@@ -877,10 +910,23 @@ void ChannelTimeline::append_frame(const channel_timeline::Frame& frame) {
     // 新帧随到随画(刷新节流合并到约 30fps);视图推进交持续滚动
     // 定时器平滑追赶,不在批次到达时跳格
     m_model.append_frame(frame);
+    m_pending_worker.push_back(frame);
+    if (m_pending_worker.size() >= 8192) flush_worker_frames();
     schedule_refresh();
 }
 
 void ChannelTimeline::clear() {
+    ++m_generation;  // 在飞计算结果全部作废
+    m_pending_worker.clear();
+    m_agg_cache_valid = false;
+    m_agg_carrier.clear();
+    m_agg_wireless.clear();
+    m_header_stats = channel_timeline::HeaderStats{};
+    if (m_worker) {
+        auto* worker = static_cast<TimelineWorker*>(m_worker);
+        QMetaObject::invokeMethod(worker, [worker] { worker->model.clear(); },
+                                  Qt::QueuedConnection);
+    }
     m_model.clear();
     m_view_begin = 0;
     m_cursor_a.reset();
@@ -893,6 +939,13 @@ void ChannelTimeline::clear() {
 }
 
 void ChannelTimeline::segment_break() {
+    flush_worker_frames();  // 断段与帧序在工作线程保持一致
+    if (m_worker) {
+        auto* worker = static_cast<TimelineWorker*>(m_worker);
+        QMetaObject::invokeMethod(
+            worker, [worker] { worker->model.segment_break(); },
+            Qt::QueuedConnection);
+    }
     m_model.segment_break();
     schedule_refresh();
 }
@@ -1058,23 +1111,159 @@ QString ChannelTimeline::start_annotation() const {
     return trl::L(" · 起始 %1").arg(dt.toString(QStringLiteral("hh:mm:ss")));
 }
 
+void ChannelTimeline::flush_worker_frames() {
+    if (!m_worker || m_pending_worker.empty()) return;
+    auto* worker = static_cast<TimelineWorker*>(m_worker);
+    std::vector<channel_timeline::Frame> batch;
+    batch.swap(m_pending_worker);
+    m_pending_worker.reserve(8192);
+    QMetaObject::invokeMethod(
+        worker,
+        [worker, batch = std::move(batch)]() mutable {
+            for (const auto& f : batch) worker->model.append_frame(f);
+        },
+        Qt::QueuedConnection);
+}
+
+void ChannelTimeline::ensure_aggregate(int columns) {
+    if (columns <= 0) return;
+    m_agg_desired_columns = columns;
+    const bool stale = !m_agg_cache_valid || m_agg_span != m_view_span ||
+                       m_agg_columns != columns ||
+                       m_agg_begin != m_view_begin ||
+                       m_agg_model_size != m_model.size();
+    if (stale) request_aggregate();
+}
+
+void ChannelTimeline::request_aggregate() {
+    if (!m_worker) return;
+    if (m_agg_in_flight) {  // 合并:在飞期间只记脏,完成后再按最新视图算
+        m_agg_dirty = true;
+        return;
+    }
+    flush_worker_frames();  // 帧序在前,聚合看到请求时刻的全部帧
+    m_agg_in_flight = true;
+    m_agg_dirty = false;
+    channel_timeline::AggregateResult req;
+    req.generation = m_generation;
+    req.seq = ++m_agg_seq;
+    req.begin_us = m_view_begin;
+    req.span_us = m_view_span;
+    req.columns = m_agg_desired_columns;
+    req.model_size = m_model.size();
+    auto* worker = static_cast<TimelineWorker*>(m_worker);
+    QPointer<ChannelTimeline> self(this);
+    QMetaObject::invokeMethod(
+        worker,
+        [worker, self, req]() mutable {
+            req.carrier = worker->model.aggregate(
+                Medium::Carrier, req.begin_us, req.begin_us + req.span_us,
+                req.columns);
+            req.wireless = worker->model.aggregate(
+                Medium::Wireless, req.begin_us, req.begin_us + req.span_us,
+                req.columns);
+            if (!self) return;
+            QMetaObject::invokeMethod(
+                self.data(),
+                [self, req = std::move(req)]() mutable {
+                    if (self) self->on_aggregate_result(std::move(req));
+                },
+                Qt::QueuedConnection);
+        },
+        Qt::QueuedConnection);
+}
+
+void ChannelTimeline::on_aggregate_result(
+    channel_timeline::AggregateResult result) {
+    m_agg_in_flight = false;
+    ++m_agg_completed;
+    const bool accept = result.generation == m_generation &&
+                        result.span_us == m_view_span &&
+                        result.columns == m_agg_desired_columns;
+    if (accept) {
+        m_agg_carrier = std::move(result.carrier);
+        m_agg_wireless = std::move(result.wireless);
+        m_agg_begin = result.begin_us;
+        m_agg_span = result.span_us;
+        m_agg_columns = result.columns;
+        m_agg_model_size = result.model_size;
+        m_agg_cache_valid = true;
+        m_canvas->update();
+    }
+    // 过期(总窗/列数已变)或期间又脏:按当前视图再算一轮
+    if (m_agg_dirty || !accept ||
+        m_agg_begin != m_view_begin || m_agg_model_size != m_model.size())
+        request_aggregate();
+}
+
+void ChannelTimeline::request_header_stats() {
+    if (!m_worker) return;
+    if (m_stats_in_flight) {
+        m_stats_dirty = true;
+        return;
+    }
+    flush_worker_frames();
+    m_stats_in_flight = true;
+    m_stats_dirty = false;
+    channel_timeline::HeaderStats req;
+    req.generation = m_generation;
+    req.seq = ++m_stats_seq;
+    req.has_measure = m_measure_mode && m_cursor_a && m_cursor_b;
+    if (req.has_measure) {
+        req.cursor_a = *m_cursor_a;
+        req.cursor_b = *m_cursor_b;
+    }
+    auto* worker = static_cast<TimelineWorker*>(m_worker);
+    QPointer<ChannelTimeline> self(this);
+    QMetaObject::invokeMethod(
+        worker,
+        [worker, self, req]() mutable {
+            req.carrier_1s = worker->model.occupancy(Medium::Carrier, 1'000'000);
+            req.wireless_1s = worker->model.occupancy(Medium::Wireless, 1'000'000);
+            req.carrier_10s = worker->model.occupancy(Medium::Carrier, 10'000'000);
+            req.wireless_10s = worker->model.occupancy(Medium::Wireless, 10'000'000);
+            if (req.has_measure)
+                req.measure = worker->model.measure(req.cursor_a, req.cursor_b);
+            if (!self) return;
+            QMetaObject::invokeMethod(
+                self.data(),
+                [self, req]() {
+                    if (self) self->on_header_stats(req);
+                },
+                Qt::QueuedConnection);
+        },
+        Qt::QueuedConnection);
+}
+
+void ChannelTimeline::on_header_stats(channel_timeline::HeaderStats stats) {
+    m_stats_in_flight = false;
+    if (stats.generation == m_generation) {
+        m_header_stats = stats;
+        build_header_label();
+    }
+    if (m_stats_dirty) request_header_stats();
+}
+
 void ChannelTimeline::refresh_header() {
-    const double c1 = m_model.occupancy(Medium::Carrier, 1'000'000);
-    const double w1 = m_model.occupancy(Medium::Wireless, 1'000'000);
-    const double c10 = m_model.occupancy(Medium::Carrier, 10'000'000);
-    const double w10 = m_model.occupancy(Medium::Wireless, 10'000'000);
+    build_header_label();
+    request_header_stats();
+}
+
+void ChannelTimeline::build_header_label() {
+    const auto& st = m_header_stats;
     m_occupancy_label->setText(
         trl::L("时基 %1/格 总窗 %2 · 占用 1s 载波 %3% 无线 %4% · 10s 载波 %5% 无线 %6%")
             .arg(format_span(timebase_div_us()), format_span(m_view_span))
-            .arg(c1 * 100.0, 0, 'f', 1)
-            .arg(w1 * 100.0, 0, 'f', 1)
-            .arg(c10 * 100.0, 0, 'f', 1)
-            .arg(w10 * 100.0, 0, 'f', 1)
+            .arg(st.carrier_1s * 100.0, 0, 'f', 1)
+            .arg(st.wireless_1s * 100.0, 0, 'f', 1)
+            .arg(st.carrier_10s * 100.0, 0, 'f', 1)
+            .arg(st.wireless_10s * 100.0, 0, 'f', 1)
         + start_annotation());
     if (m_measure_label) {
         m_measure_label->setVisible(m_measure_mode);
-        if (m_measure_mode && m_cursor_a && m_cursor_b) {
-            const auto m = m_model.measure(*m_cursor_a, *m_cursor_b);
+        if (m_measure_mode && m_cursor_a && m_cursor_b && st.has_measure &&
+            st.cursor_a == *m_cursor_a && st.cursor_b == *m_cursor_b) {
+            const auto& m = st.measure;
             m_measure_label->setText(
                 trl::L("A %1  B %2  Δt %3  区间帧 %4  占用 载波 %5% 无线 %6%")
                     .arg(format_axis_time(m_model, *m_cursor_a,

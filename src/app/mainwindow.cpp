@@ -52,6 +52,8 @@
 #include <QFileDialog>
 #include <QMutexLocker>
 #include <QElapsedTimer>
+#include <QFutureWatcher>
+#include <QtConcurrent>
 #include <QDateTime>
 #include <QKeySequence>
 #include <QVBoxLayout>
@@ -1377,8 +1379,9 @@ void MainWindow::on_timeline_hovered(qint64 frame_index) {
     }
     if (frame_index != m_tl_hover_index) {
         m_tl_hover_index = frame_index;
-        PacketEntry e;
-        if (m_model && m_model->entry_by_index(frame_index, e)) {
+        // 摘要头加字段树:建树是 GUI 对象只能主线程;冷盘块的解压解码
+        // 移工作线程,回来时帧已变或已清空(会话号变)则丢弃不乱序上屏
+        auto show_entry = [this](const PacketEntry& e) {
             QStringList lines;
             lines << trl::L("帧 #%1 %2 %3")
                          .arg(e.index)
@@ -1399,6 +1402,31 @@ void MainWindow::on_timeline_hovered(qint64 frame_index) {
             if (!e.accepted && !e.reason.isEmpty()) lines << e.reason;
             m_tl_hover_head->setText(lines.join(QLatin1Char('\n')));
             m_tl_hover_tree->show_packet(e);
+            m_tl_hover_popup->adjustSize();
+        };
+        const auto plan = m_model ? m_model->plan_entry_fetch(frame_index)
+                                  : PacketListModel::EntryFetchPlan{};
+        if (plan.ready) {
+            show_entry(plan.entry);
+        } else if (plan.valid && !plan.block_path.isEmpty()) {
+            m_tl_hover_head->setText(trl::L("帧 #%1").arg(frame_index));
+            m_tl_hover_tree->clear();
+            auto* watcher = new QFutureWatcher<PacketEntry>(this);
+            connect(watcher, &QFutureWatcher<PacketEntry>::finished, this,
+                    [this, watcher, plan, show_entry] {
+                        const PacketEntry e = watcher->result();
+                        watcher->deleteLater();
+                        if (m_tl_hover_index != plan.frame_index || !m_model ||
+                            m_model->session_id() != plan.session ||
+                            e.index != plan.frame_index)
+                            return;  // 过期:悬浮已移走或已清空
+                        show_entry(e);
+                    });
+            watcher->setFuture(QtConcurrent::run([plan] {
+                PacketEntry e;
+                PacketListModel::fetch_entry_from_block(plan, e);
+                return e;
+            }));
         } else {
             m_tl_hover_head->setText(trl::L("帧 #%1").arg(frame_index));
             m_tl_hover_tree->clear();
