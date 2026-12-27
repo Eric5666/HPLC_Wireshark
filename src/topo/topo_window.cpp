@@ -14,6 +14,7 @@
 #include <QDateTime>
 #include "QsLog.h"
 #include <QDialog>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QKeyEvent>
@@ -1117,19 +1118,28 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
                     (value >= m_routes_table->verticalScrollBar()->maximum());
             });
 
-    // 右侧面板(TEI→MAC)
-    auto* teimac_panel = new QWidget(this);
+    // 右侧面板(TEI→MAC):方块圆角布局,整块装进圆角方块容器
+    auto* teimac_panel = new QFrame(this);
+    teimac_panel->setProperty("cardPane", true);
     auto* teimac_lay = new QVBoxLayout(teimac_panel);
-    teimac_lay->setContentsMargins(0, 0, 0, 0);
+    teimac_lay->setContentsMargins(8, 8, 8, 8);
+    teimac_lay->setSpacing(6);
     auto* teimac_title = new QLabel(trl::L("TEI → MAC 映射"), teimac_panel);
-    teimac_title->setProperty("panelTitle", true);
+    teimac_title->setProperty("cardTitle", true);
     teimac_lay->addWidget(teimac_title);
     teimac_lay->addWidget(m_teimac_search);
     teimac_lay->addWidget(m_teimac_table, 1);
 
-    // 中央:图 + 右侧表
+    // 中央:图 + 右侧表,各为圆角方块,分割把手区即块间间隙
+    auto* graph_card = new QFrame(this);
+    graph_card->setProperty("cardPane", true);
+    auto* graph_lay = new QVBoxLayout(graph_card);
+    graph_lay->setContentsMargins(8, 8, 8, 8);
+    graph_lay->setSpacing(6);
+    graph_lay->addWidget(m_graph);
     auto* mid_split = new QSplitter(Qt::Horizontal, this);
-    mid_split->addWidget(m_graph);
+    mid_split->setHandleWidth(8);
+    mid_split->addWidget(graph_card);
     mid_split->addWidget(teimac_panel);
     mid_split->setStretchFactor(0, 3);
     mid_split->setStretchFactor(1, 2);
@@ -1137,9 +1147,10 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
     // 底部面板(路由变更)
     auto* routes_panel = new QWidget(this);
     auto* routes_lay = new QVBoxLayout(routes_panel);
-    routes_lay->setContentsMargins(0, 0, 0, 0);
+    routes_lay->setContentsMargins(6, 6, 6, 6);
+    routes_lay->setSpacing(6);
     auto* routes_title = new QLabel(trl::L("路由变更记录(关联确认/关联指示/关联汇总指示/代理变更请求/代理变更/发现列表/离线指示/CCO重启/STA重启/断电事件/上电事件)"), routes_panel);
-    routes_title->setProperty("panelTitle", true);
+    routes_title->setProperty("cardTitle", true);
     routes_title->setWordWrap(true);
     routes_lay->addWidget(routes_title);
     routes_lay->addWidget(m_routes_filter);
@@ -1172,9 +1183,10 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
     });
     auto* anom_panel = new QWidget(this);
     auto* anom_lay = new QVBoxLayout(anom_panel);
-    anom_lay->setContentsMargins(0, 0, 0, 0);
+    anom_lay->setContentsMargins(6, 6, 6, 6);
+    anom_lay->setSpacing(6);
     auto* anom_title = new QLabel(trl::L("异常/冲突记录(同一 MAC 多 TEI / 同一 TEI 多 MAC / 重启次数振荡 / NID 冲突)"), anom_panel);
-    anom_title->setProperty("panelTitle", true);
+    anom_title->setProperty("cardTitle", true);
     anom_title->setWordWrap(true);
     anom_lay->addWidget(anom_title);
     anom_lay->addWidget(m_anom_table, 1);
@@ -1265,7 +1277,8 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
         "QLabel { border-top: 1px solid palette(mid); padding: 3px 6px; }"));
 
     auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(6, 6, 6, 6);
+    root->setContentsMargins(8, 8, 8, 8);
+    root->setSpacing(8);
     root->addLayout(top_lay);
     root->addWidget(mid_split, 1);
     root->addWidget(bottom_tabs, 1);

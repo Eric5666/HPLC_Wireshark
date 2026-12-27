@@ -44,6 +44,7 @@
 #include <QStandardItemModel>
 #include <QScrollBar>
 #include <QSplitter>
+#include <QFrame>
 #include <QStatusBar>
 #include <QMenu>
 #include <QMenuBar>
@@ -289,7 +290,19 @@ void MainWindow::build_ui() {
     set_btn_icon(m_btn_goto, ToolbarIcon::Goto);
     m_toolbar->addWidget(m_btn_goto);
 
+    // 方块圆角布局:各大面板装进圆角方块容器,块内 8px 内边距,
+    // 分割把手区 8px 即块间间隙,间隙露窗口底色与块底色分层
+    auto make_card = [](QWidget* parent) -> QFrame* {
+        auto* card = new QFrame(parent);
+        card->setProperty("cardPane", true);
+        auto* lay = new QVBoxLayout(card);
+        lay->setContentsMargins(8, 8, 8, 8);
+        lay->setSpacing(6);
+        return card;
+    };
+
     m_splitter_main = new QSplitter(Qt::Vertical, this);
+    m_splitter_main->setHandleWidth(8);
 
     m_model = new PacketListModel(this);
     // L2:条目总数达到上限后新帧被丢弃 —— 状态栏明确提示,不静默
@@ -323,19 +336,24 @@ void MainWindow::build_ui() {
     hh->resizeSection(PacketListModel::COL_MSDU_SEQ, 90);
     hh->resizeSection(PacketListModel::COL_LENGTH,   60);
 
-    m_splitter_main->addWidget(m_table_packets);
+    auto* table_card = make_card(m_splitter_main);
+    table_card->layout()->addWidget(m_table_packets);
+    m_splitter_main->addWidget(table_card);
 
     m_splitter_bottom = new QSplitter(Qt::Horizontal, m_splitter_main);
+    m_splitter_bottom->setHandleWidth(8);
 
     m_tree_protocol = new ProtocolTree(m_splitter_bottom);
     m_tree_protocol->setMinimumWidth(220);
+    auto* tree_card = make_card(m_splitter_bottom);
+    tree_card->layout()->addWidget(m_tree_protocol);
 
-    auto* hex_pane   = new QWidget(m_splitter_bottom);
-    auto* hex_layout = new QVBoxLayout(hex_pane);
-    hex_layout->setContentsMargins(0, 0, 0, 0);
+    // 字节视图整块:说明行在圆角块内顶部,下方两个文本区
+    auto* hex_pane   = make_card(m_splitter_bottom);
+    auto* hex_layout = static_cast<QVBoxLayout*>(hex_pane->layout());
     m_lbl_hex_title = new QLabel(trl::L("字节视图(十六进制,左偏移 + 中间 hex + 右侧 ASCII + RAW DATA):"),
                                  hex_pane);
-    m_lbl_hex_title->setProperty("panelTitle", true);  // 面板标题圆角样式
+    m_lbl_hex_title->setProperty("cardTitle", true);  // 块内标题,只加粗不另套框
 
     // 原始报文列:常显(无 checkbox/复制按钮),复制经右键菜单(0x 前缀可选)
     auto* hex_toolbar = new QWidget(hex_pane);
@@ -344,6 +362,7 @@ void MainWindow::build_ui() {
     tl->addStretch(1);
 
     m_split_hex = new QSplitter(Qt::Horizontal, hex_pane);
+    m_split_hex->setHandleWidth(8);
     m_hex_view  = new HexView(hex_pane);
     m_raw_view  = new QPlainTextEdit(m_split_hex);
     m_raw_view->setObjectName(QStringLiteral("RawDataView"));
@@ -381,7 +400,7 @@ void MainWindow::build_ui() {
         QApplication::clipboard()->setText(out);
     });
 
-    m_splitter_bottom->addWidget(m_tree_protocol);
+    m_splitter_bottom->addWidget(tree_card);
     m_splitter_bottom->addWidget(hex_pane);
     m_splitter_main->addWidget(m_splitter_bottom);
 
@@ -398,11 +417,25 @@ void MainWindow::build_ui() {
             });
     m_timeline_dock = new QDockWidget(trl::L("信道示波器"), this);
     m_timeline_dock->setObjectName(QStringLiteral("ChannelTimelineDock"));
-    m_timeline_dock->setWidget(m_timeline);
+    // 示波器内容装进圆角方块,四周留间隙与中央区块对齐;浮动时块随窗走
+    auto* timeline_wrap = new QWidget(m_timeline_dock);
+    auto* timeline_wrap_lay = new QVBoxLayout(timeline_wrap);
+    timeline_wrap_lay->setContentsMargins(8, 4, 8, 4);
+    timeline_wrap_lay->setSpacing(0);
+    auto* timeline_card = make_card(timeline_wrap);
+    timeline_card->layout()->addWidget(m_timeline);
+    timeline_wrap_lay->addWidget(timeline_card);
+    m_timeline_dock->setWidget(timeline_wrap);
     m_timeline_dock->setAllowedAreas(Qt::AllDockWidgetAreas);
     m_timeline_dock->setFeatures(QDockWidget::DockWidgetMovable |
                                  QDockWidget::DockWidgetFloatable);
-    setCentralWidget(m_splitter_main);
+    // 中央区四周留间隙露窗口底色,块与窗口边、与停靠区之间分层
+    auto* central = new QWidget(this);
+    auto* central_lay = new QVBoxLayout(central);
+    central_lay->setContentsMargins(8, 4, 8, 8);
+    central_lay->setSpacing(0);
+    central_lay->addWidget(m_splitter_main);
+    setCentralWidget(central);
     addDockWidget(Qt::TopDockWidgetArea, m_timeline_dock);
     m_timeline_dock->setVisible(appcfg::channel_timeline());
     if (appcfg::channel_timeline_floating()) {
@@ -1529,7 +1562,19 @@ void MainWindow::setup_plugin_ui() {
     m_plugin_dock = new QDockWidget(trl::L("插件"), this);
     m_plugin_dock->setObjectName(QStringLiteral("PluginDock"));
     m_plugin_tabs = new QTabWidget(m_plugin_dock);
-    m_plugin_dock->setWidget(m_plugin_tabs);
+    // 插件面板同口径装进圆角方块,四周留间隙
+    auto* plugin_wrap = new QWidget(m_plugin_dock);
+    auto* plugin_wrap_lay = new QVBoxLayout(plugin_wrap);
+    plugin_wrap_lay->setContentsMargins(4, 4, 8, 8);
+    plugin_wrap_lay->setSpacing(0);
+    auto* plugin_card = new QFrame(plugin_wrap);
+    plugin_card->setProperty("cardPane", true);
+    auto* plugin_card_lay = new QVBoxLayout(plugin_card);
+    plugin_card_lay->setContentsMargins(8, 8, 8, 8);
+    plugin_card_lay->setSpacing(6);
+    plugin_card_lay->addWidget(m_plugin_tabs);
+    plugin_wrap_lay->addWidget(plugin_card);
+    m_plugin_dock->setWidget(plugin_wrap);
     m_plugin_dock->setVisible(false);
     addDockWidget(Qt::RightDockWidgetArea, m_plugin_dock);
     // 去掉关闭按钮:面板显隐只由菜单「显示插件面板」控制,避免 dock 自带

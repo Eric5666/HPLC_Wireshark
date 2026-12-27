@@ -199,10 +199,21 @@ QHeaderView::section:last { border-top-right-radius: 8px; }
 /* 复选/单选指示器小圆角(深色指示器图由 QDarkStyleSheet 提供,只抬半径) */
 QCheckBox::indicator { border-radius: 4px; }
 QRadioButton::indicator { border-radius: 7px; }
-/* 分割条把手圆角细条 */
+/* 分割条把手圆角细条:把手区即块间间隙(8px),细条居中可见可拖 */
 QSplitter::handle { background-color: @BORDER@; border-radius: 3px; }
-QSplitter::handle:horizontal { width: 5px; margin: 6px 1px; }
-QSplitter::handle:vertical { height: 5px; margin: 1px 6px; }
+QSplitter::handle:horizontal { margin: 10px 3px; }
+QSplitter::handle:vertical { margin: 3px 10px; }
+/* 方块圆角布局:各大面板装进圆角方块容器,块间留间隙露窗口底色,
+   块底色与窗口底色拉开一档层次;块内内边距由布局给(8px),
+   内容不贴圆角不被裁切。半径与容器档一致 12px */
+QMainWindow, QDialog { background-color: @WINDOW@; }
+QFrame[cardPane="true"] {
+  background-color: @CARD@;
+  border: 1px solid @BORDER@;
+  border-radius: 12px;
+}
+/* 块内标题:已在圆角块内,只加粗不另套框,避免框中框 */
+QLabel[cardTitle="true"] { background: transparent; font-weight: bold; padding: 2px 4px; }
 /* 三条横带本身是原生横带不圆,只去状态栏条目方框边 */
 QStatusBar::item { border: none; }
 QToolBar { border: none; spacing: 2px; }
@@ -216,12 +227,14 @@ QToolBar { border: none; spacing: 2px; }
         sub("@CHECKED@", "#346792");   sub("@INPUT@", "#1E2A36");
         sub("@MENU@", "#26313F");      sub("@ACCENT@", "#1A72BB");
         sub("@HANDLE@", "#455364");   sub("@ALT@", "#1E2A36");
+        sub("@WINDOW@", "#19232D");   sub("@CARD@", "#212E3B");
     } else {
         sub("@BORDER@", "#D6DAE0");    sub("@BTN@", "#FFFFFF");
         sub("@BTN_HOVER@", "#EEF3F9"); sub("@BTN_PRESS@", "#E1EBF5");
         sub("@CHECKED@", "#D9E9F8");   sub("@INPUT@", "#FFFFFF");
         sub("@MENU@", "#FFFFFF");      sub("@ACCENT@", "#3D6F9F");
         sub("@HANDLE@", "#C3CAD3");   sub("@ALT@", "#F7F8FA");
+        sub("@WINDOW@", "#ECEEF1");   sub("@CARD@", "#FFFFFF");
     }
     return qss;
 }
