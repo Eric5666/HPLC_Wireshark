@@ -43,6 +43,23 @@ enum class NW_2021_BeaconItemType : quint8 {
     RF_ROUTE_PARAM  = 0x0C, ///< 无线路由参数条目(表142;表152 头列 0x09 为旧编号残留)
     RF_CHANNEL_CHANGE = 0x0D, ///< 无线信道变更条目(表142;表153 头列 0x0A 为旧编号残留)
     LITE_STA_SLOT   = 0x0E, ///< 精简信标站点信息及时隙条目(表142/表155)
+    VENDOR_CUSTOM_FIRST = 0x80, ///< 厂家自定义条目范围首(计量自动化系统双模通信技术规范第2部分 表142)
+    VENDOR_CUSTOM_LAST  = 0xEF, ///< 厂家自定义条目范围末(计量自动化系统双模通信技术规范第2部分 表142)
+};
+
+/// 南网 NW_2021 载波频段(计量自动化系统双模通信技术规范第2部分 表156)
+enum class NW_2021_CarrierBand : quint8 {
+    BAND_0 = 0,  ///< 频段0(1.953~11.96MHz)
+    BAND_1 = 1,  ///< 频段1(2.441~5.615MHz)
+    BAND_2 = 2,  ///< 频段2(0.781~2.930MHz)
+};
+
+/// 字段树节点严重度(内部等级,与 MsduFieldNode::severity 同语义:0无/1提示/2警告/3错误)
+enum class NW_2021_FieldSeverity : quint8 {
+    None    = 0,  ///< 无
+    Hint    = 1,  ///< 提示
+    Warning = 2,  ///< 警告
+    Error   = 3,  ///< 错误(标红)
 };
 
 namespace NW_2021_BeaconParser {

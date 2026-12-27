@@ -239,7 +239,7 @@ NW_2021_Parser::Result NW_2021_Parser::parse_inner(const BplcFrame& in, MsduStat
                 // (BPLC §8.1.2.4/表113;SPLC 第4部分 5.1.2.4/表12 同结论);
                 // 载波信道收到属异常(排查信道/串口错配)。例外测试见
                 // samples/gen_nw_bplc_frames.py build_singlehop_rfdl(载波外壳+is_rf=0)。
-                if (!r.meta.is_rf && (((quint8)msdu_body[0] >> 1) & 0x03) == 2)
+                if (!r.meta.is_rf && (((quint8)msdu_body[0] >> 1) & 0x03) == static_cast<quint8>(NW_2021_MacVersion::SINGLE_HOP))
                     qWarning("NW_2021: single-hop MAC version=2 on PLC channel (isRF=0)");
                 // 用户 2026-11 裁决(原话):「DROP 只有在 fc crc 就失败时标记,否则应先解析,
                 // 存在 CRC 失败即标记红色」「MSDU CRC 正确即解析」「MSDU CRC32 FAIL 也标红」。

@@ -122,9 +122,94 @@ enum class NW_2021_VlanTag : quint32 {
     MANAGEMENT = 0x8100,  ///< 管理消息 VLAN 标签
 };
 
-/// @brief MAC 帧版本(帧头 bit1-2,表6:0 保留 1 本标准协议 2-3 保留)
+/// @brief MAC 帧版本(计量自动化系统双模通信技术规范第2部分 表106:0 保留/1 标准帧协议/2 单跳帧协议/3 保留)
 enum class NW_2021_MacVersion : quint8 {
-    STANDARD   = 0x1,  ///< 标准帧(MSDU_BASE)
+    STANDARD   = 0x1,  ///< 标准帧协议(MSDU_BASE)
+    SINGLE_HOP = 0x2,  ///< 单跳帧协议(帧头类型无意义)
+};
+
+/// @brief 管理消息版本(计量自动化系统双模通信技术规范第2部分:本版本固定为 1)
+enum class NW_2021_MMeVersion : quint8 {
+    SUPPORTED = 1,  ///< 本版本管理消息版本号
+};
+
+/// @brief 应用报文链路标识 LID 优先级(计量自动化系统双模通信技术规范第2部分 8.2.8.5 优先级:0-3 为应用报文优先级)
+enum class NW_2021_AppLid : quint8 {
+    PRIORITY_0 = 0,  ///< 应用报文优先级0
+    PRIORITY_1 = 1,  ///< 应用报文优先级1
+    PRIORITY_2 = 2,  ///< 应用报文优先级2
+    PRIORITY_3 = 3,  ///< 应用报文优先级3(应用报文优先级上限)
+};
+
+/// @brief 停上电事件类型(计量自动化系统双模通信技术规范第2部分 表340/表341)
+enum class NW_2021_PowerEventType : quint8 {
+    BITMAP_OUTAGE   = 1,  ///< 停电事件(位图方式,表340)
+    ADDRESS_OUTAGE  = 3,  ///< 停电事件(地址方式,表341)
+    ADDRESS_RESTORE = 4,  ///< 上电事件(地址方式,表341)
+};
+
+/// @brief 带电状态(计量自动化系统双模通信技术规范第2部分 表341)
+enum class NW_2021_PowerState : quint8 {
+    OUTAGE  = 0,  ///< 停电
+    POWERED = 1,  ///< 未停电
+};
+
+/// @brief 单跳 MSDU 类型(计量自动化系统双模通信技术规范第2部分 表114)
+enum class NW_2021_SingleHopMsduType : quint8 {
+    RESERVED         = 0,   ///< 保留
+    APPLICATION      = 1,   ///< 应用层报文
+    DISCOVER_LIST    = 2,   ///< 无线发现列表消息
+    MGMT_EXT_FIRST   = 3,   ///< 保留(管理消息扩展)范围首
+    MGMT_EXT_LAST    = 127, ///< 保留(管理消息扩展)范围末
+    IPV4             = 128, ///< IP 报文
+};
+
+/// @brief 无线发现列表信息单元类型(计量自动化系统双模通信技术规范第2部分 表215)
+enum class NW_2021_DiscoverIeType : quint8 {
+    STA_ATTR        = 0,  ///< 站点属性信息
+    STA_ROUTE       = 1,  ///< 站点路由信息
+    CHANNEL_NON_BITMAP = 2,  ///< 邻居节点信道信息非位图版
+    CHANNEL_BITMAP  = 3,  ///< 邻居节点信道信息位图版
+};
+
+/// @brief 邻居信道信息组合类型非位图版(计量自动化系统双模通信技术规范第2部分 表220:0-3)
+enum class NW_2021_ChannelComboNonBitmap : quint8 {
+    COMBO_0 = 0, COMBO_1 = 1, COMBO_2 = 2, COMBO_3 = 3,
+};
+
+/// @brief 邻居信道信息组合类型位图版(计量自动化系统双模通信技术规范第2部分 表227:0-5)
+enum class NW_2021_ChannelComboBitmap : quint8 {
+    COMBO_0 = 0, COMBO_1 = 1, COMBO_2 = 2, COMBO_3 = 3, COMBO_4 = 4, COMBO_5 = 5,
+};
+
+/// @brief 路由类型(计量自动化系统双模通信技术规范第2部分 表200)
+enum class NW_2021_RouteType : quint8 {
+    INVALID        = 0,  ///< 错误的路由类型
+    PEER_BACKUP    = 1,  ///< 同级备份路由类型
+    UPPER_BACKUP   = 2,  ///< 上级备份路由类型
+    PROXY_MAIN     = 3,  ///< 代理主路径路由类型
+    UPPER_UPPER    = 4,  ///< 上上级路由类型
+};
+
+/// @brief 关联结果(计量自动化系统双模通信技术规范第2部分 表171:仅列参与判断的成功类取值)
+enum class NW_2021_AssocResult : quint8 {
+    SUCCESS         = 0x00,  ///< 关联请求成功
+    REASSOC_SUCCESS = 0x0A,  ///< 站点再次关联请求入网成功
+};
+
+/// @brief 代理变更结果(计量自动化系统双模通信技术规范第2部分 表187/表190:仅列参与判断的成功取值)
+enum class NW_2021_ProxyChangeResult : quint32 {
+    SUCCESS = 0,  ///< 变更成功
+};
+
+/// @brief 关联汇总结果(仅列参与判断的允许加入取值)
+enum class NW_2021_AssocGatherResult : quint8 {
+    ALLOW_JOIN = 0,  ///< 允许加入网络
+};
+
+/// @brief 系统启动原因(计量自动化系统双模通信技术规范第2部分 表166:0 正常重启,其他保留)
+enum class NW_2021_BootReason : quint8 {
+    NORMAL_RESTART = 0,  ///< 正常重启
 };
 
 /// @brief MAC 帧头标志(0 长帧头 32B,1 短帧头 12B)

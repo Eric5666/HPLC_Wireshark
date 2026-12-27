@@ -58,7 +58,8 @@ static QString beacon_item_head_name(quint8 h, bool en = false) {  // en:字段�
         case NW_2021_BeaconItemType::RF_CHANNEL_CHANGE: return pick("无线信道变更条目");
         case NW_2021_BeaconItemType::LITE_STA_SLOT:   return pick("精简信标站点信息及时隙条目");
         default:
-            return (h >= 0x80 && h <= 0xEF) ? pick("厂家自定义条目")
+            return (h >= static_cast<quint8>(NW_2021_BeaconItemType::VENDOR_CUSTOM_FIRST)
+                && h <= static_cast<quint8>(NW_2021_BeaconItemType::VENDOR_CUSTOM_LAST)) ? pick("厂家自定义条目")
                                             : pick("保留条目");
     }
 }
@@ -196,10 +197,10 @@ static const int kLiteStaSlotSpecN = int(sizeof(kLiteStaSlotSpec) / sizeof(kLite
 
 // 载波频段(表156,精简信标 0x0E 条目用)
 static QString lite_band_name(quint8 b) {
-    switch (b) {
-        case 0: return QStringLiteral("1.953~11.96MHz");
-        case 1: return QStringLiteral("2.441~5.615MHz");
-        case 2: return QStringLiteral("0.781~2.930MHz");
+    switch (static_cast<NW_2021_CarrierBand>(b)) {
+        case NW_2021_CarrierBand::BAND_0: return QStringLiteral("1.953~11.96MHz");
+        case NW_2021_CarrierBand::BAND_1: return QStringLiteral("2.441~5.615MHz");
+        case NW_2021_CarrierBand::BAND_2: return QStringLiteral("0.781~2.930MHz");
         default: return trl::L("保留");
     }
 }
@@ -389,9 +390,9 @@ MsduInfo NW_2021_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
                         slot_leaf(sg.children, QStringLiteral("TEI [12b]"),
                                   QString::number(tei), abs0 + o, 2);
                         QString bt_desc;
-                        switch (bt) {
-                            case 0: bt_desc = trl::L("发现信标"); break;
-                            case 1: bt_desc = trl::L("代理信标"); break;
+                        switch (static_cast<NW_2021_BeaconType>(bt)) {
+                            case NW_2021_BeaconType::DISCOVERY: bt_desc = trl::L("发现信标"); break;
+                            case NW_2021_BeaconType::PROXY: bt_desc = trl::L("代理信标"); break;
                             default: break;  // 信标类型为 1 位字段,仅 0/1,default 不可达
                         }
                         slot_leaf(sg.children, QStringLiteral("Beacon Type [1b]"),
@@ -448,7 +449,7 @@ MsduInfo NW_2021_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
                     if (ch.name.startsWith(QStringLiteral("TargetBand"))) {
                         const quint8 b = (quint8)get_bits(it, 0, 0, 8);
                         ch.value = QStringLiteral("%1 - %2").arg(b).arg(
-                            b <= 2 ? QStringLiteral("Band %1").arg(b) : trl::L("保留"));
+                            b <= static_cast<quint8>(NW_2021_CarrierBand::BAND_2) ? QStringLiteral("Band %1").arg(b) : trl::L("保留"));
                     }
                 }
                 break;
@@ -470,7 +471,7 @@ MsduInfo NW_2021_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
                     if (ch.name.startsWith(QStringLiteral("ProbeBand"))) {
                         const quint8 b = (quint8)get_bits(it, 0, 0, 8);
                         ch.value = QStringLiteral("%1 - %2").arg(b).arg(
-                            b == 1 ? QStringLiteral("Band 1") : trl::L("保留"));
+                            b == static_cast<quint8>(NW_2021_CarrierBand::BAND_1) ? QStringLiteral("Band 1") : trl::L("保留"));
                     } else if (ch.name.startsWith(QStringLiteral("BindCSMASlotLID"))) {
                         ch.value += trl::L(" (固定77)");
                     }
@@ -543,7 +544,7 @@ MsduInfo NW_2021_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
                             .arg(bpcs_ok ? QStringLiteral("OK") : QStringLiteral("FAIL"));
         crc.rel_start = gb.size() - 5;
         crc.rel_len   = 4;
-        if (!bpcs_ok) crc.severity = 3;   // 校验失败字段标红(与应用层单轨口径一致:按 severity 判)
+        if (!bpcs_ok) crc.severity = static_cast<quint8>(NW_2021_FieldSeverity::Error);   // 校验失败字段标红(与应用层单轨口径一致:按 severity 判)
         root.children.append(crc);
     }
     // 保留字节(1B)
@@ -572,7 +573,7 @@ MsduInfo NW_2021_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
                             .arg(ok24 ? QStringLiteral("OK") : QStringLiteral("FAIL"));
         pbc.rel_start = pbsize - 3;  // 相对载荷区起点(blk = payload+16)
         pbc.rel_len   = 3;
-        if (!ok24) pbc.severity = 3;
+        if (!ok24) pbc.severity = static_cast<quint8>(NW_2021_FieldSeverity::Error);
         root.children.append(pbc);
     }
 
