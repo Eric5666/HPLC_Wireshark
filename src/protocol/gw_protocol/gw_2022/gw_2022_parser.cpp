@@ -212,7 +212,7 @@ GW_2022_Parser::Result GW_2022_Parser::parse_inner(const BplcFrame& in, MsduStat
             const int sz = gw_2022_rf_pb_size(r.mpdu.pb_num_field);
             r.mpdu.pb_size    = (quint16)(sz > 0 ? sz : 0);
             r.mpdu.symbol_num = 0;
-            r.mpdu.beacon_line = 0;
+            r.mpdu.beacon_line = static_cast<quint8>(GW_2022_BeaconLine::Unknown);
             r.mpdu.beacon_rsv = (quint16)get_bits_unchecked(p, 10, 4, 16);    // 保留原始值(供字段树呈现)
         } else {
             // 载波信标(表17):PB 大小由分集拷贝基本模式(tmi)查表;无效 TMI 不再把 -1 铸成 65535

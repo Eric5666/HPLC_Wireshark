@@ -429,7 +429,7 @@ GW_2026_Parser::Result GW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
             const int sz = gw_2026_rf_pb_size(r.mpdu.pb_num_field);
             r.mpdu.pb_size    = (quint16)(sz > 0 ? sz : 0);
             r.mpdu.symbol_num = 0;
-            r.mpdu.beacon_line = 0;
+            r.mpdu.beacon_line = static_cast<quint8>(GW_2026_BeaconLine::Unknown);
             r.mpdu.beacon_rsv = (quint16)get_bits_unchecked(p, 10, 4, 16);    // 保留原始值(供字段树呈现)
         } else {
             // 载波信标(表5):PB 大小由分集拷贝模式(tmi)查表(表13);

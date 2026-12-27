@@ -4612,7 +4612,7 @@ MsduInfo GW_2022_MsduParser::parse(const QByteArray& body) {
             if (port != static_cast<int>(GW_2022_PortNum::MANAGEMENT_METER_READING))
                 gw2022_app_spec_mark_port(root.children,
                     trl::L("报文端口号 0x%1 与 HDC2.0-4.3 表2 规定 0x%2 不符")
-                        .arg(port, 2, 16, QChar('0')).arg(0x11, 2, 16, QChar('0')));
+                        .arg(port, 2, 16, QChar('0')).arg(static_cast<int>(GW_2022_PortNum::MANAGEMENT_METER_READING), 2, 16, QChar('0')));
             if (sec_mode != static_cast<int>(GW_2022_SecurityMode::Plain)) {
                 gw2022_app_spec_fallback(root.children, gw2022_app_spec_sec_why(sec_mode), b, app_base, false);
             } else {
