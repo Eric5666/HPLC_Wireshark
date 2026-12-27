@@ -156,8 +156,11 @@ protected:
         // 双泳道像素列聚合矩形(按帧型分批 drawRects,关抗锯齿)
         for (Medium medium : {Medium::Carrier, Medium::Wireless}) {
             const QRect lane = lane_rect(plot, medium);
+            // 泳道圆角框比数据区左右各外扩 4px:聚合矩形与时间映射不变,
+            // 贴边列距框角留出间隙,不被圆角裁掉(错误刻度/确认标记同理)
+            const QRect lane_frame = lane.adjusted(-4, 0, 4, 0);
             p.setPen(text);
-            p.drawText(QRect(0, lane.y(), kAxisLeft - 4, lane.height()),
+            p.drawText(QRect(0, lane.y(), kAxisLeft - 8, lane.height()),
                        Qt::AlignRight | Qt::AlignVCenter,
                        trl::L(medium == Medium::Carrier ? "载波" : "无线"));
             const std::vector<Column> cols = m_owner->m_model.aggregate(
@@ -168,7 +171,9 @@ protected:
             QVector<QRect> error_rects;
             QVector<QRect> ack_rects;
             QVector<QRect> break_rects;
-            const int inner_h = std::max(4, lane.height() - 8);
+            // 矩形上下各留 6px(错误刻度在上留白内、确认标记在下留白内),
+            // 与左右 4px 一起保证任何矩形都落在圆角弧内,不被裁切
+            const int inner_h = std::max(4, lane.height() - 12);
             const int inner_y = lane.y() + (lane.height() - inner_h) / 2;
             for (int c = 0; c < int(cols.size()); ++c) {
                 const Column& col = cols[std::size_t(c)];
@@ -183,19 +188,19 @@ protected:
                             QRect(x, inner_y, 1, inner_h));
                 }
                 if (col.has_error)
-                    error_rects.append(QRect(x, inner_y - 2, 1, 2));
+                    error_rects.append(QRect(x, inner_y - 3, 1, 2));
                 if (col.has_ack)
                     ack_rects.append(
                         QRect(x, inner_y + inner_h + 1, 1, 3));
                 if (col.segment_break)
                     break_rects.append(
-                        QRect(x, lane.y(), 1, lane.height()));
+                        QRect(x, lane.y() + 2, 1, lane.height() - 4));
             }
             // 泳道现代圆角:聚合矩形裁进圆角框,边框最后抗锯齿描一圈
             p.save();
             QPainterPath lane_clip;
             lane_clip.addRoundedRect(
-                QRectF(lane.adjusted(0, 0, -1, -1)), 8, 8);
+                QRectF(lane_frame.adjusted(0, 0, -1, -1)), 8, 8);
             p.setClipPath(lane_clip);
             p.setPen(Qt::NoPen);
             for (int t = 0; t < channel_timeline::kFrameTypeCount; ++t) {
@@ -218,7 +223,7 @@ protected:
             p.setRenderHint(QPainter::Antialiasing, true);
             p.setPen(dim);
             p.setBrush(Qt::NoBrush);
-            p.drawRoundedRect(lane.adjusted(0, 0, -1, -1), 8, 8);
+            p.drawRoundedRect(lane_frame.adjusted(0, 0, -1, -1), 8, 8);
             p.setRenderHint(QPainter::Antialiasing, false);
         }
     }

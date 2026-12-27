@@ -37,6 +37,11 @@ const char kDarkExtraQss[] =
 ///        浅色此前无全局 QSS,本层只定边框/圆角与按钮面色,底色仍归调色板;
 ///        深色叠在 QDarkStyleSheet 之后,只抬半径与边框,不动其图标/指示器。
 ///        主窗口外框是系统原生边框,不在此列。
+///        圆角只做外框视觉,不裁切内容:Qt 的 border-radius 只圆控件自身
+///        背景与边框,子视口仍是方角,无内边距时表头/选中高亮/滚动条的
+///        方角会越过圆角边框。故滚动区域与页签面板加 4px 内边距把内容
+///        收进圆角内(半径 10~12 时 4px 已使内容方角落在弧内),分组框
+///        四边留白;菜单/下拉弹层内边距与条目圆角同心,本就不裁切。
 QString modern_rounded_qss(bool dark) {
     QString qss = QStringLiteral(R"QSS(
 /* modern rounded borders */
@@ -88,17 +93,20 @@ QComboBox QAbstractItemView::item {
   min-height: 1.4em;
   padding: 3px 6px;
 }
-QTextEdit, QPlainTextEdit, QAbstractItemView {
+QAbstractScrollArea {
   background-color: @INPUT@;
   alternate-background-color: @ALT@;
   border: 1px solid @BORDER@;
   border-radius: 10px;
+  padding: 4px;
 }
+/* 表头同属滚动区域子类,但它已在表格内边距之内,再加内边距会压扁表头行高 */
+QHeaderView { padding: 0; }
 QGroupBox {
   border: 1px solid @BORDER@;
   border-radius: 12px;
   margin-top: 10px;
-  padding-top: 6px;
+  padding: 6px 8px 8px 8px;
 }
 QGroupBox::title {
   subcontrol-origin: margin;
@@ -109,6 +117,7 @@ QTabWidget::pane {
   border: 1px solid @BORDER@;
   border-radius: 12px;
   top: -1px;
+  padding: 4px;
 }
 QTabBar::tab {
   background-color: @BTN@;
@@ -134,9 +143,11 @@ QToolTip {
   border-radius: 8px;
   padding: 4px 8px;
 }
+/* 停靠标题栏只圆上两角:下沿与内容相接,四角全圆会在接缝处留缺口 */
 QDockWidget::title {
   border: 1px solid @BORDER@;
-  border-radius: 8px;
+  border-top-left-radius: 8px;
+  border-top-right-radius: 8px;
   padding: 3px 8px;
 }
 QProgressBar {
