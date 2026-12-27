@@ -188,10 +188,17 @@ void draw_bee(QPainter& p, const QPointF& pos, qreal angle, qreal size,
     const qreal flap = 0.55 + 0.45 * std::sin(now_ms / 28.0);  // 翅扇动
     p.setPen(Qt::NoPen);
     p.setBrush(QColor(200, 225, 255, 150));
-    p.drawEllipse(QRectF(-size * 0.18, -size * 0.52 * flap,
-                         size * 0.42, size * 0.34 * flap));
-    p.drawEllipse(QRectF(-size * 0.18, size * 0.18 * flap,
-                         size * 0.42, size * 0.34 * flap));
+    // 双翅以胸部为根、关于身体轴(x 轴)镜像后掠:翅长轴与身体轴夹角
+    // 两侧大小相等符号相反,扇动只同步改变夹角与翅宽,不会一侧歪。
+    const qreal spread = 42.0 + 20.0 * flap;  // 后掠张角(度)
+    for (int side = -1; side <= 1; side += 2) {
+        p.save();
+        p.translate(size * 0.08, side * size * 0.07);  // 翅根(胸部)
+        p.rotate(side * (180.0 - spread));  // 翅尖朝后外侧
+        p.drawEllipse(QRectF(0, -size * 0.13 * flap,
+                             size * 0.55, size * 0.26 * flap));
+        p.restore();
+    }
     // 身体:黄椭圆 + 两道黑纹(裁剪在身体内)+ 头
     QPainterPath body;
     body.addEllipse(QRectF(-size / 2, -size * 0.30, size, size * 0.60));
@@ -763,13 +770,14 @@ void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
             c.setAlpha(150 - k * 20);
             p.setPen(Qt::NoPen);
             p.setBrush(c);
-            const qreal r = 7.0 - k * 0.8;
+            const qreal r = node_w * 0.07 - k * node_w * 0.008;
             p.drawEllipse(topo_anim::arc_point(from, to, tt), r, r);
         }
         const QPointF pos = topo_anim::arc_point(from, to, t);
         const QPointF ahead = topo_anim::arc_point(from, to, qMin(1.0, t + 0.02));
         const qreal angle = std::atan2(ahead.y() - pos.y(), ahead.x() - pos.x());
-        draw_bee(p, pos, angle, 34.0, now_ms);
+        // 蜜蜂身长为节点宽一半,世界坐标绘制随视图缩放同步放大缩小
+        draw_bee(p, pos, angle, node_w * 0.5, now_ms);
     }
     // ACK 没收对红叉徽标:接收节点右上角,停留约 1.5s 后段淡出
     for (const FailBadge& b : m_badges) {
