@@ -17,7 +17,7 @@
 ReaderWorker::ReaderWorker(QObject* parent) : QObject(parent),
     m_serial(nullptr), m_file(nullptr),
     m_get3c(false), m_frame_rx_us(0), m_playback_base_ms(-1), m_first_frame(false),
-    m_last_ntb(0), m_last_ft(0), m_running(false), m_active(false),
+    m_last_ntb(0), m_last_ft_us(0), m_running(false), m_active(false),
     m_raw_base_ms(-1),
     m_hex_seg_first(false), m_hex_seg_base_ts(0), m_hex_seg_base_us(0),
     m_last_local_ms(0), m_pending_seg_start(false), m_file_size(0), m_last_progress(-1),
@@ -439,7 +439,7 @@ void ReaderWorker::try_extract_frame() {
                     drop.arrival_us = (m_cfg.mode == ReaderMode::SerialPort) ? steady_us() : 0;
                     drop.accepted = false;
                     drop.error_reason = trl::L("DROP:双 0x3C 成帧垃圾");
-                    // 不碰时间链(m_last_ntb/m_last_ft/m_first_frame):垃圾无可信 NTB,
+                    // 不碰时间链(m_last_ntb/m_last_ft_us/m_first_frame):垃圾无可信 NTB,
                     // 下一真帧的时间仍以前一真帧为基准(commit 3 的解析器锚点同理)
                     ++m_frame_count;
                     drop.meta.local_rx_ms = QDateTime::currentMSecsSinceEpoch();  // 收帧本地时刻(回退显示时间用)
@@ -569,19 +569,19 @@ void ReaderWorker::try_extract_frame() {
                 : 0;
             if (m_first_frame) {
                 bf.meta.frame_time = QDateTime::fromMSecsSinceEpoch(m_playback_base_ms);
-                m_last_ft = m_playback_base_ms;
+                m_last_ft_us = m_playback_base_ms * 1000;
                 m_last_ntb = ntb;
                 m_first_frame = false;
                 bf.meta.replay_time_tag = true;
             } else {
                 const qint64 dn = (qint32)(ntb - m_last_ntb);   // 回绕安全
                 if (dn >= 0 && dn <= playback::kMaxNtbGapTicks) {
-                    const qint64 ft_ms = m_last_ft + playback::ntb_to_us(quint32(dn)) / 1000;
-                    bf.meta.frame_time = QDateTime::fromMSecsSinceEpoch(ft_ms);
-                    m_last_ft = ft_ms;
+                    m_last_ft_us += playback::ntb_to_us(quint32(dn));
+                    bf.meta.frame_time =
+                        QDateTime::fromMSecsSinceEpoch(m_last_ft_us / 1000);
                 } else {
                     bf.meta.frame_time = QDateTime::currentDateTime();  // 断点:本地时刻
-                    m_last_ft = bf.meta.frame_time.toMSecsSinceEpoch();
+                    m_last_ft_us = bf.meta.frame_time.toMSecsSinceEpoch() * 1000;
                 }
                 m_last_ntb = ntb;
             }
@@ -617,13 +617,13 @@ void ReaderWorker::try_extract_frame() {
                                      && (dn >= 0 && dn <= playback::kMaxNtbGapTicks)
                                      && !bf.meta.seg_start;
                 if (advance) {
-                    const qint64 ft_ms = m_last_ft + playback::ntb_to_us(quint32(dn)) / 1000;
-                    bf.meta.frame_time = QDateTime::fromMSecsSinceEpoch(ft_ms);
-                    m_last_ft = ft_ms;
+                    m_last_ft_us += playback::ntb_to_us(quint32(dn));
+                    bf.meta.frame_time =
+                        QDateTime::fromMSecsSinceEpoch(m_last_ft_us / 1000);
                 } else {
                     bf.meta.seg_start = true;
                     bf.meta.frame_time = QDateTime::fromMSecsSinceEpoch(now_ms);
-                    m_last_ft = now_ms;
+                    m_last_ft_us = now_ms * 1000;
                 }
                 m_last_local_ms = now_ms;
                 m_last_ntb = ntb;

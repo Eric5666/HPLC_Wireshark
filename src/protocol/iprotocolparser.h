@@ -48,7 +48,7 @@ struct DisplayContext {
 ///          CRC 错误帧显示链时间(若有效)或回退本地时间,但不更新锚点。
 ///          60s 门与 playbackwriter.h::kMaxNtbGapTicks 同值(NTB 25MHz,60s),两处须保持一致。
 struct DisplayTimeAnchor {
-    qint64  anchor_epoch_ms = 0;  ///< 上一个好帧的显示时间(epoch ms)
+    qint64  anchor_epoch_us = 0;  ///< 上一个好帧的显示时间(epoch us;毫秒余数保留不逐帧截断,与示波器落点同源)
     quint32 anchor_ntb = 0;       ///< 上一个好帧的帧内 NTB(tick)
     qint64  anchor_row = 0;       ///< 上一个好帧的行序号(仅记录,不参与计算)
     bool    have_anchor = false;
@@ -63,7 +63,7 @@ struct DisplayTimeAnchor {
         if (r.meta.seg_start || r.meta.replay_time_tag || r.meta.from_raw) {
             r.display_delta_us = 0;
             if (good && r.meta.epoch_ms > 0) {
-                anchor_epoch_ms = r.meta.epoch_ms;
+                anchor_epoch_us = r.meta.epoch_ms * 1000;
                 anchor_ntb = r.meta.timestamp;
                 anchor_row = ctx.row_index;
                 have_anchor = true;
@@ -74,12 +74,14 @@ struct DisplayTimeAnchor {
             const qint64 dn = qint32(r.meta.timestamp - anchor_ntb);  // 回绕安全
             if (dn >= 0 && dn <= 25000000LL * 60) {
                 const qint64 dus = dn * 40 / 1000;  // tick(40ns) → µs
-                const qint64 epoch = anchor_epoch_ms + dus / 1000;
+                // 微秒累加后取毫秒:逐帧截断会与示波器 Delta 落点漂移,
+                // Time 列与示波器帧起始须同源同值(毫秒显示)
+                const qint64 epoch = (anchor_epoch_us + dus) / 1000;
                 r.meta.frame_time = QDateTime::fromMSecsSinceEpoch(epoch);
                 r.meta.epoch_ms = epoch;
                 r.display_delta_us = dus;
                 if (good) {
-                    anchor_epoch_ms = epoch;
+                    anchor_epoch_us = anchor_epoch_us + dus;
                     anchor_ntb = r.meta.timestamp;
                     anchor_row = ctx.row_index;
                 }
@@ -92,7 +94,7 @@ struct DisplayTimeAnchor {
         r.meta.epoch_ms = ctx.now_ms;
         r.display_delta_us = 0;
         if (good) {
-            anchor_epoch_ms = ctx.now_ms;
+            anchor_epoch_us = ctx.now_ms * 1000;
             anchor_ntb = r.meta.timestamp;
             anchor_row = ctx.row_index;
             have_anchor = true;

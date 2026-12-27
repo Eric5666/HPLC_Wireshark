@@ -380,16 +380,23 @@ static void test_measure_snap_column_epoch() {
     CHECK(sp && sp->global_start == 200 && sp->global_end == 300,
           "span_of global interval");
     CHECK(!m.span_of(99).has_value(), "span_of missing");
-    // 模型上限:超限截断最旧,索引查找截断后仍准
+    // 历史全程可翻看:超二百万帧落盘不截断,首帧可达,窗查询只载可见窗
     Model big;
-    const int over = int(Model::kMaxFrames) + 10;
+    const int over = 2'000'010;
     for (int i = 0; i < over; ++i)
         big.append_frame(make_frame(i, qint64(i) * 10, 5, Medium::Carrier));
-    CHECK(big.size() <= Model::kMaxFrames, "model capped");
-    CHECK(!big.span_of(0).has_value(), "model oldest trimmed");
+    CHECK(big.size() == std::size_t(over), "history not truncated");
+    auto first = big.span_of(0);
+    CHECK(first && first->global_start == 0, "first frame reachable");
+    CHECK(big.hit_test(Medium::Carrier, 2).value_or(-1) == 0,
+          "first frame window hit");
+    const auto head_cols = big.aggregate(Medium::Carrier, 0, 1'000, 10);
+    CHECK(head_cols[0].first_index == 0, "head window aggregate first");
     auto last = big.span_of(over - 1);
     CHECK(last && last->global_start == qint64(over - 1) * 10,
-          "model index after trim");
+          "model index at tail");
+    big.clear();
+    CHECK(big.empty() && !big.span_of(0).has_value(), "clear drops history");
 }
 
 static void test_scope_widget() {
@@ -598,6 +605,48 @@ static void test_feeder_relative_time() {
         const auto pl = f3.place(d);
         CHECK(pl.break_before && pl.start_us == 0, "seg start breaks to zero");
     }
+    // 示波器落点与表格 Time 列同源同值:Time 列为 epoch_ms 毫秒显示,
+    // 段锚点换算落点取毫秒须等于该帧 epoch_ms(含坏帧与新段首帧);
+    // 亚毫秒间隔逐帧截断会漂移,故时间链微秒累加后取毫秒
+    {
+        Model m;
+        const qint64 base_ms = 1'700'000'000'123LL;
+        // 间隔 400us:逐帧截断毫秒会全丢,微秒累加第三帧进 1ms
+        const qint64 starts[4] = {0, 400, 800, 1'200};
+        for (int i = 0; i < 4; ++i) {
+            Frame f = make_frame(i, starts[i], 100, Medium::Carrier,
+                                 FrameType::Sof, false, i == 2);
+            f.epoch_ms = (base_ms * 1000 + starts[i]) / 1000;
+            m.append_frame(f);
+            CHECK(m.epoch_us_at(starts[i]).value_or(0) / 1000 == f.epoch_ms,
+                  "scope start equals Time column ms");
+            CHECK(m.frame_start_epoch_ms(i).value_or(0) == f.epoch_ms,
+                  "frame start epoch equals Time column");
+        }
+        CHECK(m.frame_start_epoch_ms(3).value_or(0) == base_ms + 1,
+              "sub-ms deltas accumulate into Time ms");
+        // 新段首帧:段基址接上一段末尾,换算仍等于新段首帧 Time 值
+        m.segment_break();
+        Frame nf = make_frame(4, 0, 100, Medium::Carrier);
+        nf.epoch_ms = base_ms + 60'000;
+        m.append_frame(nf);
+        const auto sp = m.span_of(4);
+        CHECK(sp && m.epoch_us_at(sp->global_start).value_or(0) / 1000 ==
+                        nf.epoch_ms,
+              "new segment first frame equals Time column");
+        CHECK(m.frame_start_epoch_ms(4).value_or(0) == nf.epoch_ms,
+              "new segment frame epoch");
+    }
+    // 持续滚动推进:不跳格、按流逝推进、目标跳远分步追赶、不倒退
+    using channel_timeline::advance_view_begin;
+    CHECK(advance_view_begin(0, 1'000'000, 33'000) == 200'000,
+          "scroll catch-up step not jump");
+    CHECK(advance_view_begin(900'000, 1'000'000, 33'000) == 933'000,
+          "scroll advances by elapsed");
+    CHECK(advance_view_begin(1'000'000, 900'000, 33'000) == 1'000'000,
+          "scroll never backward");
+    CHECK(advance_view_begin(0, 10'000, 33'000) == 10'000,
+          "scroll lands on target");
     // NTB 倒退/超 60 秒跳变断段
     {
         Feeder f4;

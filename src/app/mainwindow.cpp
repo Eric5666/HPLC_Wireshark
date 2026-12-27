@@ -1384,6 +1384,11 @@ void MainWindow::on_timeline_hovered(qint64 frame_index) {
                          .arg(e.index)
                          .arg(e.mpdu.frame_type_name(),
                               trl::L(e.meta.is_rf ? "无线" : "载波"));
+            // 起始时间与表格 Time 列同源同格式,悬浮帧与列表行对得上
+            lines << trl::L("时间 %1").arg(
+                e.meta.frame_time.isValid()
+                    ? e.meta.frame_time.toString(QStringLiteral("HH:mm:ss.zzz"))
+                    : QStringLiteral("%1 s").arg(e.epoch_ms / 1000.0, 0, 'f', 6));
             lines << trl::L("源 %1 目的 %2 网络 %3")
                          .arg(e.mpdu.src_tei)
                          .arg(e.mpdu.dst_tei)
@@ -1564,6 +1569,7 @@ struct I18nRegMainWindow {
         trl::register_en("信道示波器", "Channel Oscilloscope");
         trl::register_en("信道示波器独立展开", "Float Channel Oscilloscope");
         trl::register_en("帧 #%1 %2 %3", "Frame #%1 %2 %3");
+        trl::register_en("时间 %1", "Time %1");
         trl::register_en("源 %1 目的 %2 网络 %3",
                          "Source %1 Destination %2 Network %3");
     }

@@ -11,7 +11,9 @@
 #ifndef BPLC_CHANNELTIMELINE_H
 #define BPLC_CHANNELTIMELINE_H
 
+#include <QElapsedTimer>
 #include <QRectF>
+#include <QTemporaryFile>
 #include <QWidget>
 #include <QtGlobal>
 #include <algorithm>
@@ -98,7 +100,7 @@ struct Frame {
     quint16 src = 0;                      ///< 源 TEI
     quint16 dst = 0;                      ///< 目的 TEI
     quint32 nid = 0;                      ///< 网络标识
-    qint64 epoch_ms = 0;                  ///< 本地接收墙钟(ms since epoch;0=未知)
+    qint64 epoch_ms = 0;                  ///< 帧起始时刻(epoch ms;与表格 Time 列同源同值;0=未知)
 };
 
 /// @brief 相对时间喂数器:段首帧为相对零点,后续帧按帧间实际间隔落点
@@ -173,6 +175,19 @@ private:
     qint64 m_cursor_us = 0;
 };
 
+/// @brief 持续滚动一步:视图左缘向目标平滑推进,不跳格
+/// @details 实时捕获目标右缘随绝对时间推进,每步至少推进真实流逝
+///          时间(1 倍速);回放批次使目标跳远时按剩余距离五分之一
+///          追赶,约五步到位,帧位置仍按帧间间隔不被回放速率压缩。
+///          目标在后方时不倒退(看历史由暂停跟随处理)。
+inline qint64 advance_view_begin(qint64 current, qint64 target,
+                                 qint64 elapsed_us) {
+    const qint64 lag = target - current;
+    if (lag <= 0) return current;
+    const qint64 step = std::max<qint64>(elapsed_us, lag / 5);
+    return current + std::min(lag, step);
+}
+
 /// @brief 帧在全局轴上的区间(选中标记/悬浮高亮用)
 struct FrameSpan {
     qint64 frame_index = -1;
@@ -205,40 +220,47 @@ struct Column {
     int frame_count = 0;         ///< 列内非 ACK 帧数(跨列帧只在起始列计一次)
 };
 
-/// @brief 时间轴数据模型:帧区间存储 + 占用率/聚合/定位查询
-/// @details 帧按全局起始时间有序存储(段内时间经段基址换算到全局轴;
-///          segment_break 后新段基址接在上一段末尾,断段界单独记录,
-///          占用并集与聚合不跨段连接)。查询均二分定位窗口,
-///          不扫全表;聚合复杂度与窗口内帧数成正比、输出列数有界。
+/// @brief 时间轴数据模型:帧区间落盘存储 + 占用率/聚合/定位查询
+/// @details 历史从首帧起全程可翻看,不截断最旧。存储选定长记录
+///          追加落盘(临时文件,结构体加 sizeof 定长)加内存稀疏索引
+///          (每 4096 帧一锚点),不用 sqlite:本模型是只追加、按时间
+///          窗顺序扫描的访问形态,定长记录顺序读比行存储加索引
+///          开销小且无驱动依赖;抓包条目落盘块存的是完整条目,
+///          派生示波器落点需顺序重放喂数状态,不适合随机窗查询,
+///          故示波器自存紧凑段记录。查询二分稀疏索引定位后只顺序
+///          载可见窗加预取块,内存有界;乱序迟到帧(真实喂数单调,
+///          仅探针构造)进内存小表合并查询。清空截断文件。
 class Model {
 public:
-    /// @brief 模型帧数上限:超限丢最旧帧(批量丢到上限九成),
-    ///        内存有界(每帧约 80B,上限约 160MB),与抓包帧上限同量级
-    static constexpr std::size_t kMaxFrames = 2'000'000;
+    /// @brief 稀疏索引间隔(帧):内存锚点数 = 总帧数 / 此值
+    static constexpr qint64 kSparseEvery = 4096;
+    /// @brief 窗查询顺序载入块(帧):可见窗加预取的内存上界量级
+    static constexpr qint64 kLoadChunk = 8192;
 
-    /// @brief 追加一帧(乱序到达时插入有序位置)
+    /// @brief 追加一帧(单调到达落盘;乱序迟到进内存小表)
     void append_frame(const Frame& f) {
         Stored s;
         s.frame = f;
         s.segment = m_segment;
         s.global_start = m_segment_base + f.start_us;
         s.global_end = s.global_start + std::max<qint64>(f.duration_us, 0);
-        const auto it = std::upper_bound(
-            m_frames.begin(), m_frames.end(), s.global_start,
-            [](qint64 v, const Stored& e) { return v < e.global_start; });
-        const bool at_end = it == m_frames.end();
-        const std::size_t pos = std::size_t(it - m_frames.begin());
-        m_frames.insert(it, s);
-        if (at_end && !m_index_dirty)
-            m_index[s.frame.frame_index] = pos;
-        else
-            m_index_dirty = true;  // 中间插入移位,索引待重建
-        trim_to_cap();
+        if (m_count == 0 || s.global_start >= m_last_start) {
+            if (m_count % kSparseEvery == 0)
+                m_sparse.push_back({s.global_start, m_count});
+            m_write_buf.push_back(to_record(s));
+            if (qint64(m_write_buf.size()) >= kLoadChunk) flush_buf();
+            ++m_count;
+            m_last_start = s.global_start;
+            if (m_count == 1) m_first_index = f.frame_index;
+        } else {
+            const auto it = std::upper_bound(
+                m_late.begin(), m_late.end(), s.global_start,
+                [](qint64 v, const Stored& e) { return v < e.global_start; });
+            m_late.insert(it, s);
+        }
         ensure_segment_info();
         SegmentInfo& seg = m_segments[std::size_t(m_segment)];
         if (!seg.has_epoch && f.epoch_ms > 0) {
-            // 段基址处墙钟 = 本帧墙钟 - 本帧段内起始(墙钟仅 ms 分辨率,
-            // 段内精细位置由 NTB 展开的段内时间给出)
             seg.epoch_at_base_us = f.epoch_ms * 1000 - f.start_us;
             seg.has_epoch = true;
         }
@@ -262,9 +284,13 @@ public:
     }
 
     void clear() {
-        m_frames.clear();
-        m_index.clear();
-        m_index_dirty = false;
+        m_write_buf.clear();
+        m_late.clear();
+        m_sparse.clear();
+        m_count = 0;
+        m_last_start = 0;
+        m_first_index = -1;
+        if (m_file.isOpen()) { m_file.resize(0); m_file.seek(0); }
         m_breaks.clear();
         m_segments.clear();
         m_segment = 0;
@@ -276,8 +302,8 @@ public:
         m_has_frames = false;
     }
 
-    bool empty() const { return m_frames.empty(); }
-    std::size_t size() const { return m_frames.size(); }
+    bool empty() const { return m_count == 0 && m_late.empty(); }
+    std::size_t size() const { return std::size_t(m_count) + m_late.size(); }
     qint64 first_start_us() const { return m_first_start; }
     qint64 latest_end_us() const { return m_latest_end; }
     const std::vector<qint64>& breaks() const { return m_breaks; }
@@ -287,7 +313,7 @@ public:
     ///          断段不连),总占用 / 窗口长。now_us<=0 时取最新帧末尾。
     double occupancy(Medium medium, qint64 window_us,
                      qint64 now_us = 0) const {
-        if (window_us <= 0 || m_frames.empty()) return 0.0;
+        if (window_us <= 0 || empty()) return 0.0;
         const qint64 end = now_us > 0 ? now_us : m_latest_end;
         const qint64 begin = end - window_us;
         qint64 covered = 0;
@@ -436,6 +462,22 @@ public:
         return seg->epoch_at_base_us + (global_us - seg->global_base);
     }
 
+    /// @brief 某帧起始时刻(epoch ms,与表格 Time 列同一数值;无此帧为空)
+    std::optional<qint64> frame_start_epoch_ms(qint64 frame_index) const {
+        const Stored* s = stored_of(frame_index);
+        if (!s || s->frame.epoch_ms <= 0) return std::nullopt;
+        return s->frame.epoch_ms;
+    }
+
+    /// @brief 绝对时刻(epoch us)换算全局轴位置(取最后一段锚点;无锚点为空)
+    std::optional<qint64> global_us_at_epoch(qint64 epoch_us) const {
+        for (auto it = m_segments.rbegin(); it != m_segments.rend(); ++it) {
+            if (it->has_epoch)
+                return it->global_base + (epoch_us - it->epoch_at_base_us);
+        }
+        return std::nullopt;
+    }
+
     /// @brief 双光标测量:[min,max) 内帧数与分媒介占用率(口径见 Measure)
     Measure measure(qint64 a_us, qint64 b_us) const {
         Measure out;
@@ -511,16 +553,38 @@ private:
         qint64 global_end = 0;
     };
 
-    /// @brief 二分定位后遍历与 [begin,end) 相交的帧(起始不早于 begin-最大帧长)
+    /// @brief 稀疏索引定位后顺序载窗遍历与 [begin,end) 相交的帧
     template <typename Fn>
     void for_each_overlapping(qint64 begin, qint64 end, Fn&& fn) const {
-        if (m_frames.empty() || end <= begin) return;
+        if (end <= begin) return;
         const qint64 lo = begin - m_max_duration;
-        auto it = std::lower_bound(
-            m_frames.begin(), m_frames.end(), lo,
-            [](const Stored& e, qint64 v) { return e.global_start < v; });
-        for (; it != m_frames.end() && it->global_start < end; ++it) {
-            if (it->global_end > begin) fn(*it);
+        if (m_count > 0) {
+            flush_buf();
+            qint64 rec = 0;
+            // 稀疏锚点二分:取起始不大于 lo 的最后锚点
+            std::size_t a = 0, b = m_sparse.size();
+            while (a < b) {
+                const std::size_t mid = (a + b) / 2;
+                if (m_sparse[mid].first <= lo) a = mid + 1; else b = mid;
+            }
+            if (a > 0) rec = m_sparse[a - 1].second;
+            std::vector<Record> chunk;
+            chunk.resize(std::size_t(kLoadChunk));
+            bool done = false;
+            while (!done && rec < m_count) {
+                const qint64 n = std::min(kLoadChunk, m_count - rec);
+                if (!read_records(rec, chunk.data(), n)) break;
+                for (qint64 i = 0; i < n; ++i) {
+                    const Stored s = from_record(chunk[std::size_t(i)]);
+                    if (s.global_start >= end) { done = true; break; }
+                    if (s.global_start >= lo && s.global_end > begin) fn(s);
+                }
+                rec += n;
+            }
+        }
+        for (const Stored& s : m_late) {
+            if (s.global_start >= end) break;
+            if (s.global_start >= lo && s.global_end > begin) fn(s);
         }
     }
 
@@ -537,41 +601,123 @@ private:
         }
     }
 
-    /// @brief 序号索引查询(脏时先重建;中间插入/裁剪后置脏)
+    /// @brief 按帧序号查:序号连续时直达记录号,校验不符则顺序扫
     const Stored* stored_of(qint64 frame_index) const {
-        if (m_index_dirty) {
-            m_index.clear();
-            m_index.reserve(m_frames.size());
-            for (std::size_t i = 0; i < m_frames.size(); ++i)
-                m_index[m_frames[i].frame.frame_index] = i;
-            m_index_dirty = false;
+        for (const Stored& s : m_late)
+            if (s.frame.frame_index == frame_index) {
+                m_lookup = s;
+                return &m_lookup;
+            }
+        if (m_count == 0) return nullptr;
+        flush_buf();
+        const qint64 guess = frame_index - m_first_index;
+        Record r;
+        if (guess >= 0 && guess < m_count &&
+            read_records(guess, &r, 1) && r.frame_index == frame_index) {
+            m_lookup = from_record(r);
+            return &m_lookup;
         }
-        const auto it = m_index.find(frame_index);
-        if (it == m_index.end() || it->second >= m_frames.size())
-            return nullptr;
-        return &m_frames[it->second];
+        std::vector<Record> chunk;
+        chunk.resize(std::size_t(kLoadChunk));
+        for (qint64 rec = 0; rec < m_count; rec += kLoadChunk) {
+            const qint64 n = std::min(kLoadChunk, m_count - rec);
+            if (!read_records(rec, chunk.data(), n)) break;
+            for (qint64 i = 0; i < n; ++i)
+                if (chunk[std::size_t(i)].frame_index == frame_index) {
+                    m_lookup = from_record(chunk[std::size_t(i)]);
+                    return &m_lookup;
+                }
+        }
+        return nullptr;
     }
 
-    /// @brief 超上限丢最旧帧到上限九成,并修正首帧时刻与断段界
-    void trim_to_cap() {
-        if (m_frames.size() <= kMaxFrames) return;
-        const std::size_t target = kMaxFrames * 9 / 10;
-        const std::size_t drop = m_frames.size() - target;
-        m_frames.erase(m_frames.begin(),
-                       m_frames.begin() + std::ptrdiff_t(drop));
-        m_index_dirty = true;
-        if (!m_frames.empty()) {
-            m_first_start = m_frames.front().global_start;
-            m_breaks.erase(
-                std::remove_if(m_breaks.begin(), m_breaks.end(),
-                               [&](qint64 br) { return br <= m_first_start; }),
-                m_breaks.end());
+    /// @brief 落盘定长记录(结构体加 sizeof;临时文件进程内自用)
+    struct Record {
+        qint64 global_start = 0;
+        qint64 global_end = 0;
+        qint64 epoch_ms = 0;
+        qint64 frame_index = -1;
+        quint32 nid = 0;
+        quint16 src = 0;
+        quint16 dst = 0;
+        qint32 segment = 0;
+        quint8 medium = 0;
+        quint8 frame_type = 0;
+        quint8 is_ack = 0;
+        quint8 is_error = 0;
+        quint8 reserved[4] = {};
+    };
+    static_assert(sizeof(Record) == 56, "timeline record layout");
+
+    static Record to_record(const Stored& s) {
+        Record r;
+        r.global_start = s.global_start;
+        r.global_end = s.global_end;
+        r.epoch_ms = s.frame.epoch_ms;
+        r.frame_index = s.frame.frame_index;
+        r.nid = s.frame.nid;
+        r.src = s.frame.src;
+        r.dst = s.frame.dst;
+        r.segment = s.segment;
+        r.medium = quint8(s.frame.medium);
+        r.frame_type = quint8(s.frame.frame_type);
+        r.is_ack = s.frame.is_ack ? 1 : 0;
+        r.is_error = s.frame.is_error ? 1 : 0;
+        return r;
+    }
+    Stored from_record(const Record& r) const {
+        Stored s;
+        s.segment = r.segment;
+        s.global_start = r.global_start;
+        s.global_end = r.global_end;
+        Frame& f = s.frame;
+        f.frame_index = r.frame_index;
+        const qint64 base = (r.segment >= 0 &&
+                             r.segment < int(m_segments.size()))
+                                ? m_segments[std::size_t(r.segment)].global_base
+                                : 0;
+        f.start_us = r.global_start - base;
+        f.duration_us = r.global_end - r.global_start;
+        f.medium = Medium(r.medium);
+        f.frame_type = FrameType(r.frame_type);
+        f.is_ack = r.is_ack != 0;
+        f.is_error = r.is_error != 0;
+        f.src = r.src;
+        f.dst = r.dst;
+        f.nid = r.nid;
+        f.epoch_ms = r.epoch_ms;
+        return s;
+    }
+    void ensure_file() const {
+        if (!m_file.isOpen()) {
+            m_file.setAutoRemove(true);
+            (void)m_file.open();
         }
     }
+    void flush_buf() const {
+        if (m_write_buf.empty()) return;
+        ensure_file();
+        m_file.seek(m_file.size());
+        m_file.write(reinterpret_cast<const char*>(m_write_buf.data()),
+                     qint64(m_write_buf.size() * sizeof(Record)));
+        m_file.flush();
+        m_write_buf.clear();
+    }
+    bool read_records(qint64 rec, Record* out, qint64 n) const {
+        ensure_file();
+        if (!m_file.seek(rec * qint64(sizeof(Record)))) return false;
+        const qint64 bytes = n * qint64(sizeof(Record));
+        return m_file.read(reinterpret_cast<char*>(out), bytes) == bytes;
+    }
 
-    std::vector<Stored> m_frames;
-    mutable std::unordered_map<qint64, std::size_t> m_index;
-    mutable bool m_index_dirty = false;
+    mutable QTemporaryFile m_file;               ///< 定长记录落盘(自动清理)
+    mutable std::vector<Record> m_write_buf;     ///< 写缓冲(满块落盘)
+    std::vector<std::pair<qint64, qint64>> m_sparse;  ///< 稀疏索引(起始,记录号)
+    std::vector<Stored> m_late;                  ///< 乱序迟到帧(真实喂数为空)
+    mutable Stored m_lookup;                     ///< stored_of 返回槽
+    qint64 m_count = 0;                          ///< 落盘记录数
+    qint64 m_last_start = 0;
+    qint64 m_first_index = -1;
     std::vector<qint64> m_breaks;
     std::vector<SegmentInfo> m_segments;
     int m_segment = 0;
@@ -707,6 +853,8 @@ private:
     QPushButton* m_fit_button = nullptr;
     QPushButton* m_live_button = nullptr;
     QTimer* m_refresh_timer = nullptr;
+    QTimer* m_scroll_timer = nullptr;  // 持续滚动推进(约 30fps)
+    QElapsedTimer m_scroll_clock;
     QTimer* m_hover_timer = nullptr;
     QTimer* m_gl_watchdog = nullptr;  // GL 上下文创建失败兜底回退
     qint64 m_view_begin = 0;

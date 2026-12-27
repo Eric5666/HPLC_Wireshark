@@ -125,11 +125,15 @@ QString format_dt(qint64 us) {
     return us < 0 ? QStringLiteral("-") + v : v;
 }
 
-/// @brief 轴时刻格式化:恒显相对时刻(段首为零点,按帧间实际间隔增长;
-///        墙钟只作头部起始时刻标注,不决定落点与轴标签。单位随
-///        时基档固定,缩放时不跳变)
-QString format_axis_time(const channel_timeline::Model& /*model*/, qint64 t_us,
+/// @brief 轴时刻格式化:有段墙钟锚点时显绝对时刻,与表格 Time 列
+///        同格式同源(帧起始落点经段锚点换算即该帧 Time 值,毫秒显示);
+///        落点仍按帧间实际间隔相对增长,回放速率不参与。无锚点退相对时刻
+QString format_axis_time(const channel_timeline::Model& model, qint64 t_us,
                          qint64 div_us) {
+    if (const auto epoch = model.epoch_us_at(t_us)) {
+        return QDateTime::fromMSecsSinceEpoch(*epoch / 1000)
+            .toString(QStringLiteral("HH:mm:ss.zzz"));
+    }
     if (div_us < 1'000'000)
         return QStringLiteral("%1ms").arg(t_us / 1000.0, 0, 'f',
                                           div_us < 100'000 ? 1 : 0);
@@ -183,8 +187,8 @@ protected:
         const qint64 div = m_owner->timebase_div_us();
         const double px_per_div =
             double(plot.width()) / channel_timeline::kDivisions;
-        const int label_every = px_per_div >= 72 ? 1
-                                : px_per_div >= 40 ? 2 : 5;
+        const int label_every = px_per_div >= 96 ? 1
+                                : px_per_div >= 48 ? 2 : 5;
         const auto x_of = [&](qint64 t) {
             return plot.x() +
                    int(double(t - begin) / span * plot.width());
@@ -467,8 +471,8 @@ protected:
             const double px_per_div =
                 double(std::max(10, width() - 60)) /
                 channel_timeline::kDivisions;
-            const int label_every = px_per_div >= 72 ? 1
-                                    : px_per_div >= 40 ? 2 : 5;
+            const int label_every = px_per_div >= 96 ? 1
+                                    : px_per_div >= 48 ? 2 : 5;
             for (qint64 t = (begin / div) * div; t <= end; t += div) {
                 if (t < begin) continue;
                 tick_values.push_back(t / scale);
@@ -769,6 +773,36 @@ ChannelTimeline::ChannelTimeline(QWidget* parent) : QWidget(parent) {
         refresh_header();
         m_canvas->update();
     });
+    // 持续滚动:实时跟随时约 30fps 推进视图,不等新帧批次跳格;
+    // 拖动看历史/测量时 set_live(false) 停表暂停,回到实时恢复
+    m_scroll_timer = new QTimer(this);
+    m_scroll_timer->setInterval(33);
+    connect(m_scroll_timer, &QTimer::timeout, this, [this] {
+        if (!m_live || m_measure_mode || !isVisible() || m_model.empty())
+            return;
+        const qint64 elapsed_us = m_scroll_clock.restart() * 1000;
+        qint64 target_end = m_model.latest_end_us();
+        // 实时捕获:右缘随绝对时间推进(段锚点换算当前墙钟);
+        // 回放文件锚点在过去,差值过大不认墙钟,目标只认最新帧末尾,
+        // 按帧相对时间追赶推进,不按回放速率压缩
+        const qint64 now_us =
+            QDateTime::currentMSecsSinceEpoch() * 1000;
+        if (const auto now_global = m_model.global_us_at_epoch(now_us)) {
+            const qint64 ahead = *now_global - target_end;
+            if (ahead > 0 && ahead <= 10'000'000) target_end = *now_global;
+        }
+        const qint64 target_begin =
+            std::max<qint64>(0, target_end - m_view_span);
+        const qint64 next = channel_timeline::advance_view_begin(
+            m_view_begin, target_begin, elapsed_us);
+        if (next != m_view_begin) {
+            m_view_begin = next;
+            refresh_header();
+            m_canvas->update();
+        }
+    });
+    m_scroll_clock.start();
+    m_scroll_timer->start();
     // 悬浮停留 150ms 后发 frame_hovered
     m_hover_timer = new QTimer(this);
     m_hover_timer->setSingleShot(true);
@@ -840,12 +874,9 @@ QString ChannelTimeline::renderer_name() const {
 }
 
 void ChannelTimeline::append_frame(const channel_timeline::Frame& frame) {
+    // 新帧随到随画(刷新节流合并到约 30fps);视图推进交持续滚动
+    // 定时器平滑追赶,不在批次到达时跳格
     m_model.append_frame(frame);
-    if (m_live) {
-        const qint64 end = m_model.latest_end_us();
-        m_view_begin = std::max<qint64>(0, end - m_view_span);
-        if (end < m_view_span) m_view_begin = 0;
-    }
     schedule_refresh();
 }
 
@@ -875,6 +906,10 @@ void ChannelTimeline::go_live() {
 
 void ChannelTimeline::set_live(bool live) {
     m_live = live;
+    if (m_scroll_timer) {
+        if (live) { m_scroll_clock.restart(); m_scroll_timer->start(); }
+        else m_scroll_timer->stop();
+    }
     m_live_button->setText(trl::L(live ? "实时" : "回到实时"));
     m_live_button->setEnabled(!live);
 }
@@ -954,6 +989,7 @@ void ChannelTimeline::pan_by(qint64 delta_us) {
 
 void ChannelTimeline::set_measure_mode(bool on) {
     m_measure_mode = on;
+    if (on) set_live(false);  // 测量时暂停跟随,回到实时恢复滚动
     if (m_measure_button && m_measure_button->isChecked() != on) {
         const QSignalBlocker block(m_measure_button);
         m_measure_button->setChecked(on);
