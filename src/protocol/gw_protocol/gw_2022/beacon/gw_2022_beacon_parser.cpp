@@ -365,7 +365,7 @@ MsduInfo GW_2022_BeaconParser::parse_beacon(const QByteArray& payload, bool is_r
                         quint8 r = (quint8)get_bits(it, 10, 0, 4);
                         static const char* nm[] = {"Unknown","STA","PCO",nullptr,"CCO"};
                         ch.value = QStringLiteral("%1 - %2").arg(r)
-                            .arg((r <= 4 && nm[r]) ? QLatin1String(nm[r])
+                            .arg((r <= static_cast<int>(GW_2022_StaRole::Cco) && nm[r]) ? QLatin1String(nm[r])
                                                    : QStringLiteral("?"));
                     }
                     if (ch.name.startsWith(QStringLiteral("STALine"))) {
@@ -393,7 +393,7 @@ MsduInfo GW_2022_BeaconParser::parse_beacon(const QByteArray& payload, bool is_r
                     if (ch.name.startsWith(QStringLiteral("TargetBand"))) {
                         const quint8 b = (quint8)get_bits(it, 0, 0, 8);
                         ch.value = QStringLiteral("%1 - %2").arg(b).arg(
-                            (b <= 1) ? QStringLiteral("Band %1").arg(b)
+                            (b <= static_cast<int>(GW_2022_TargetBand::Band1)) ? QStringLiteral("Band %1").arg(b)
                                      : trl::L("保留值"));
                     }
                 }
@@ -427,7 +427,7 @@ MsduInfo GW_2022_BeaconParser::parse_beacon(const QByteArray& payload, bool is_r
                         quint8 r = (quint8)get_bits(it, 3, 0, 4);
                         static const char* nm[] = {"Unknown","STA","PCO",nullptr,"CCO"};
                         ch.value = QStringLiteral("%1 - %2").arg(r)
-                            .arg((r <= 4 && nm[r]) ? QLatin1String(nm[r])
+                            .arg((r <= static_cast<int>(GW_2022_StaRole::Cco) && nm[r]) ? QLatin1String(nm[r])
                                                    : QStringLiteral("?"));
                     }
                 }

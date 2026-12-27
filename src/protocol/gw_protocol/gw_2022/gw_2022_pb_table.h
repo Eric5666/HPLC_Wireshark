@@ -10,19 +10,44 @@
 
 #include <QtGlobal>
 
+/// 国网无线载荷 PB 大小码(HDC1.0 4-2 表29:0-5 = 16/40/72/136/264/520 字节)
+enum class GW_2022_RfPbSizeCode : quint8 {
+    Pb16  = 0,  ///< 16 字节
+    Pb40  = 1,  ///< 40 字节
+    Pb72  = 2,  ///< 72 字节
+    Pb136 = 3,  ///< 136 字节
+    Pb264 = 4,  ///< 264 字节
+    Pb520 = 5,  ///< 520 字节
+};
+
+/// 国网分集拷贝基本模式 TMI(HDC1.0 4-1 物理层 TMI 表;15 表示改用 TMI_EXT 扩展模式)
+enum class GW_2022_Tmi : quint8 {
+    Tmi0 = 0, Tmi1 = 1, Tmi2 = 2, Tmi3 = 3, Tmi4 = 4, Tmi5 = 5, Tmi6 = 6,
+    Tmi7 = 7, Tmi8 = 8, Tmi9 = 9, Tmi10 = 10, Tmi11 = 11, Tmi12 = 12,
+    Tmi13 = 13, Tmi14 = 14,
+    ExtMarker = 15,  ///< 扩展模式标记(实际模式见 TMI_EXT)
+};
+
+/// 国网分集拷贝扩展模式 TMI_EXT(HDC1.0 4-1 物理层 TMI 表扩展模式,有效 1-14)
+enum class GW_2022_TmiExt : quint8 {
+    Ext1 = 1, Ext2 = 2, Ext3 = 3, Ext4 = 4, Ext5 = 5, Ext6 = 6,
+    Ext7 = 7, Ext8 = 8, Ext9 = 9, Ext10 = 10, Ext11 = 11, Ext12 = 12,
+    Ext13 = 13, Ext14 = 14,
+};
+
 /// 国网无线载荷 PB 大小码 → PB 块大小(字节)(表29:0-5 = 16/40/72/136/264/520)。-1 = 保留值
 inline int gw_2022_rf_pb_size(quint8 code) {
     static const quint16 table[] = {16, 40, 72, 136, 264, 520};
-    return (code <= 5) ? int(table[code]) : -1;
+    return (code <= static_cast<int>(GW_2022_RfPbSizeCode::Pb520)) ? int(table[code]) : -1;
 }
 
 /// 国网 TMI → PB 块大小(字节)。-1 = TMI 无效
 inline int gw_2022_pb_size(quint8 tmi) {
-    if (tmi == 0 || tmi == 1)       return 520;
-    if (tmi >= 2 && tmi <= 6)       return 136;
-    if (tmi >= 7 && tmi <= 10)      return 520;
-    if (tmi == 11 || tmi == 12)     return 264;
-    if (tmi == 13 || tmi == 14)     return 72;
+    if (tmi == static_cast<int>(GW_2022_Tmi::Tmi0) || tmi == static_cast<int>(GW_2022_Tmi::Tmi1))       return 520;
+    if (tmi >= static_cast<int>(GW_2022_Tmi::Tmi2) && tmi <= static_cast<int>(GW_2022_Tmi::Tmi6))       return 136;
+    if (tmi >= static_cast<int>(GW_2022_Tmi::Tmi7) && tmi <= static_cast<int>(GW_2022_Tmi::Tmi10))      return 520;
+    if (tmi == static_cast<int>(GW_2022_Tmi::Tmi11) || tmi == static_cast<int>(GW_2022_Tmi::Tmi12))     return 264;
+    if (tmi == static_cast<int>(GW_2022_Tmi::Tmi13) || tmi == static_cast<int>(GW_2022_Tmi::Tmi14))     return 72;
     return -1;
 }
 
@@ -41,9 +66,9 @@ inline int gw_2022_max_pb_num(quint8 band, quint8 tmi, quint8 tmi_ext) {
     constexpr int kRows = sizeof(gw_2022_pb_num_table) / sizeof(gw_2022_pb_num_table[0]);
     if (band >= kRows) return -1;                   // 频段越界(表行数即有效频段数)
     int col;
-    if (tmi <= 14) {
+    if (tmi <= static_cast<int>(GW_2022_Tmi::Tmi14)) {
         col = tmi;                                  // TMI 主表(0x0-0xE)
-    } else if (tmi_ext >= 1 && tmi_ext <= 14) {
+    } else if (tmi_ext >= static_cast<int>(GW_2022_TmiExt::Ext1) && tmi_ext <= static_cast<int>(GW_2022_TmiExt::Ext14)) {
         col = 16 + (tmi_ext - 1);                   // TMI=0xF → TMI_EXT 扩展(1-14)
     } else {
         return -1;                                  // TMI=0xF 且无有效 TMI_EXT

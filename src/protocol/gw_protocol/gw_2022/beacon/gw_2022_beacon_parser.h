@@ -46,6 +46,20 @@ enum class GW_2022_BeaconSendMode : quint8 {
     CARRIER_CSMA_RF_LITE     = 4,  ///< 载波信标+CSMA时隙发无线精简信标
 };
 
+/// @brief 站点角色(51242 表47 站点能力条目 / 51243 表57 精简信标站点信息条目)
+enum class GW_2022_StaRole : quint8 {
+    Unknown = 0,  ///< 未知
+    Sta     = 1,  ///< STA
+    Pco     = 2,  ///< PCO
+    Cco     = 4,  ///< CCO
+};
+
+/// @brief 频段通知目标频段(51242 表49;0/1 以外保留)
+enum class GW_2022_TargetBand : quint8 {
+    Band0 = 0,  ///< 频段 0
+    Band1 = 1,  ///< 频段 1
+};
+
 /// @brief BEACON 载荷解析器(纯静态,无状态)
 class GW_2022_BeaconParser {
 public:

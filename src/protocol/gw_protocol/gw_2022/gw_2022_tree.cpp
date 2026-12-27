@@ -5,6 +5,7 @@
 #include <QColor>
 #include "i18n.h"
 #include "gw_2022_mcs.h"
+#include "gw_2022_pb_table.h"
 
 namespace {
 
@@ -42,7 +43,7 @@ void GW_2022_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
         0, 0, 3);
     {
         // 网络类型(表15):0=MPDU在用电信息采集系统中传输,其他=保留 / 0=metering info collection, else reserved
-        const QString nt = (e.mpdu.net_type == 0)
+        const QString nt = (e.mpdu.net_type == static_cast<int>(GW_2022_NetType::MeteringInfoCollection))
             ? QStringLiteral("0 - Metering info collection")
             : QStringLiteral("%1 - Reserved").arg(e.mpdu.net_type);
         tree_add_bit_field(mpdu_base, "Net Type", nt, 0, 3, 5);
@@ -77,7 +78,7 @@ void GW_2022_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                 {
                     static const int kRfPbSize[] = {16, 40, 72, 136, 264, 520};
                     const quint8 code = e.mpdu.pb_num_field;
-                    const QString desc = (code <= 5)
+                    const QString desc = (code <= static_cast<int>(GW_2022_RfPbSizeCode::Pb520))
                         ? QStringLiteral("%1B").arg(kRfPbSize[code]) : QStringLiteral("Reserved");
                     tree_add_bit_field(bcn, "Payload PB Size",
                         QStringLiteral("%1 - %2").arg(code).arg(desc), 10, 0, 4);
@@ -92,7 +93,7 @@ void GW_2022_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                     static const char* ph[] = {"Unknown", "LineA", "LineB", "LineC"};
                     const quint8 pl = e.mpdu.beacon_line;
                     tree_add_bit_field(bcn, "Line",
-                        (pl <= 3) ? QStringLiteral("%1 - %2").arg(pl).arg(QLatin1String(ph[pl]))
+                        (pl <= static_cast<int>(GW_2022_BeaconLine::LineC)) ? QStringLiteral("%1 - %2").arg(pl).arg(QLatin1String(ph[pl]))
                                   : QStringLiteral("%1 - Reserved").arg(pl),
                         11, 1, 2);
                 }
@@ -123,9 +124,9 @@ void GW_2022_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
         tree_add_bit_field(sof, "Destination TEI", QString::number(e.mpdu.dst_tei), 5, 4, 12);
         {
             QString link_desc;
-            if (e.mpdu.link_id <= 3)
+            if (e.mpdu.link_id <= static_cast<int>(GW_2022_LinkId::PriorityMax))
                 link_desc = trl::L("报文优先级(越小越低)");
-            else if (e.mpdu.link_id <= 254)
+            else if (e.mpdu.link_id <= static_cast<int>(GW_2022_LinkId::BusinessLidMax))
                 link_desc = trl::L("业务分类LID");
             else
                 link_desc = trl::L("无效值");
@@ -144,7 +145,7 @@ void GW_2022_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
             // 载荷PB大小(表29):0-5 = 16/40/72/136/264/520 字节
             static const int kRfPbSize[] = {16, 40, 72, 136, 264, 520};
             const quint8  idx = e.mpdu.pb_num_field;
-            const QString desc = (idx <= 5)
+            const QString desc = (idx <= static_cast<int>(GW_2022_RfPbSizeCode::Pb520))
                 ? QStringLiteral("%1B").arg(kRfPbSize[idx]) : QStringLiteral("Reserved");
             tree_add_bit_field(sof, "Payload PB Size",
                 QStringLiteral("%1 - %2").arg(idx).arg(desc), 9, 4, 4);

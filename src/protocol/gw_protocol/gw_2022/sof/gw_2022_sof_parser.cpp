@@ -15,20 +15,20 @@ namespace {
 
 // SOF PB 块长:TMI 主表 + TMI_EXT 扩展(与 Python MPDU_Class 一致)
 int sof_pb_size(quint8 tmi, quint8 tmi_ext) {
-    if (tmi == 0 || tmi == 1)                          return 520;
-    if (tmi >= 2 && tmi <= 6)                          return 136;
-    if (tmi >= 7 && tmi <= 10)                         return 520;
-    if (tmi == 11 || tmi == 12)                        return 264;
-    if (tmi == 13 || tmi == 14)                        return 72;
-    if (tmi_ext >= 1 && tmi_ext <= 6)                  return 520;
-    if (tmi_ext >= 10 && tmi_ext <= 14)                return 136;
+    if (tmi == static_cast<int>(GW_2022_Tmi::Tmi0) || tmi == static_cast<int>(GW_2022_Tmi::Tmi1))                          return 520;
+    if (tmi >= static_cast<int>(GW_2022_Tmi::Tmi2) && tmi <= static_cast<int>(GW_2022_Tmi::Tmi6))                          return 136;
+    if (tmi >= static_cast<int>(GW_2022_Tmi::Tmi7) && tmi <= static_cast<int>(GW_2022_Tmi::Tmi10))                         return 520;
+    if (tmi == static_cast<int>(GW_2022_Tmi::Tmi11) || tmi == static_cast<int>(GW_2022_Tmi::Tmi12))                        return 264;
+    if (tmi == static_cast<int>(GW_2022_Tmi::Tmi13) || tmi == static_cast<int>(GW_2022_Tmi::Tmi14))                        return 72;
+    if (tmi_ext >= static_cast<int>(GW_2022_TmiExt::Ext1) && tmi_ext <= static_cast<int>(GW_2022_TmiExt::Ext6))                  return 520;
+    if (tmi_ext >= static_cast<int>(GW_2022_TmiExt::Ext10) && tmi_ext <= static_cast<int>(GW_2022_TmiExt::Ext14))                return 136;
     return -1;
 }
 
 // 无线 SOF 载荷PB大小(表29):索引 0-5 对应 16/40/72/136/264/520 字节
 int sof_rf_pb_size(quint8 idx) {
     static const quint16 table[] = {16, 40, 72, 136, 264, 520};
-    return (idx <= 5) ? int(table[idx]) : -1;
+    return (idx <= static_cast<int>(GW_2022_RfPbSizeCode::Pb520)) ? int(table[idx]) : -1;
 }
 
 }  // namespace
