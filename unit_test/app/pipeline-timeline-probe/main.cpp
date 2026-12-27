@@ -2,10 +2,12 @@
 /// @brief 流水线状态机 + 信道时间轴数据层/控件探针
 /// @details 覆盖:帧长单位换算(载波 10us/无线 100us,12-bit 上限 4095)、
 ///          ACK 不重复计数、重叠区间并集占用率、断段不连、像素聚合、
-///          点击定位、流水状态机、控件信号/回看跟随、100 万帧聚合耗时。
+///          点击定位、流水状态机、控件信号/回看跟随、100 万帧聚合耗时、
+///          方块状态条格式化(帧率 K/M、完整度、未知占位)。
 #include "channeltimeline.h"
 #include "i18n.h"
 #include "pipelinewidget.h"
+#include "stattiles.h"
 
 #include <QApplication>
 #include <QElapsedTimer>
@@ -319,6 +321,29 @@ static void test_perf_million() {
     CHECK(occ_ms < 1000, "perf occupancy under 1s");
 }
 
+static void test_stat_tiles() {
+    using namespace stat_tiles;
+    CHECK(format_fps(0.0) == QStringLiteral("0"), "fps zero");
+    CHECK(format_fps(999.0) == QStringLiteral("999"), "fps plain");
+    CHECK(format_fps(15200.0) == QStringLiteral("15.2K"), "fps K");
+    CHECK(format_fps(1500000.0) == QStringLiteral("1.5M"), "fps M");
+    CHECK(completeness_percent(0, 0) < 0.0, "completeness unknown");
+    CHECK_NEAR(completeness_percent(998, 2), 99.8, 0.001, "completeness 99.8");
+    CHECK(format_completeness(998, 2) == QStringLiteral("99.8%"), "completeness text");
+    CHECK(format_completeness(0, 0) == QStringLiteral("—"), "completeness dash");
+    CHECK(format_value(-1) == QStringLiteral("—"), "value dash");
+    StatTilesWidget tiles;
+    tiles.resize(900, 54);
+    Sample s;
+    s.has_frame = true; s.is_rf = true; s.mcs = 5; s.option = 1;
+    s.channel = 12; s.fps = 15200.0; s.captured = 998; s.dropped = 2;
+    s.running = true;
+    tiles.set_sample(s);
+    tiles.show();
+    tiles.grab();  // 绘制路径冒烟(offscreen)
+    CHECK(tiles.sample().channel == 12, "tiles sample kept");
+}
+
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
     test_frame_len();
@@ -329,6 +354,7 @@ int main(int argc, char** argv) {
     test_tick_step();
     test_pipeline_machine();
     test_widgets();
+    test_stat_tiles();
     test_perf_million();
     std::printf("pipeline_timeline_probe: %s (%d checks, %d failures)\n",
                 g_failures == 0 ? "OK" : "FAIL", g_checks, g_failures);

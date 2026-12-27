@@ -10,11 +10,13 @@ INCLUDEPATH += $$REPO/src/app $$REPO/src/statusbar $$REPO/src/common
 HEADERS += $$REPO/src/app/channeltimeline.h \
            $$REPO/src/app/toolbaricons.h \
            $$REPO/src/statusbar/pipelinewidget.h \
+           $$REPO/src/statusbar/stattiles.h \
            $$REPO/src/common/i18n.h
 SOURCES += main.cpp \
            $$REPO/src/app/channeltimeline.cpp \
            $$REPO/src/app/toolbaricons.cpp \
            $$REPO/src/statusbar/pipelinewidget.cpp \
+           $$REPO/src/statusbar/stattiles.cpp \
            $$REPO/src/common/i18n.cpp
 RESOURCES += $$REPO/src/app/toolbaricons.qrc
 
