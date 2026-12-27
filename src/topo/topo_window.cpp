@@ -35,6 +35,7 @@
 #include <QWheelEvent>
 #include <QHideEvent>
 #include <QLabel>
+#include <QMap>
 #include <QShowEvent>
 #include <QStyledItemDelegate>
 #include <QTextDocument>
@@ -329,6 +330,10 @@ struct I18nRegTopoWindow {
         // 在网节点数汇总(用户 2026-11-06 定稿口径:主数仅 Online 的 STA,不含 CCO)
         trl::register_en("在网节点：%1（入网中 %2 / 离线 %3）", "Online Nodes: %1 (Joining %2 / Offline %3)");
         trl::register_en("在网节点：—", "Online Nodes: —");
+        trl::register_en("层级节点数：—", "Nodes by Level: —");
+        trl::register_en("层级节点数：%1", "Nodes by Level: %1");
+        trl::register_en("入网中 %1", "Joining %1");
+        trl::register_en("层级未知 %1", "Unknown Level %1");
         // 事件类型名(发现列表/关联请求等)与 parser 共用中文键,而 parser 侧
         // 英文是 MMe 标识符;拓扑窗口要可读英文,故 event_kind_name 不走词典,
         // 此处不注册,避免同键冲突覆盖。
@@ -512,23 +517,35 @@ void TopoGraphWidget::relayout() {
     const qreal node_h = icon_h + label_h;
 
     if (m_layout_style == TopoLayoutStyle::Star) {
-        // 星形:CCO 居中,STA 按层级成环,正在入网节点排最外环
+        // 星形:CCO 居中,子节点围绕各自父节点成簇环绕(径向树扇区),
+        // 正在入网节点作为 CCO 的子节点环绕 CCO
         QVector<quint16> teis;
         QVector<quint64> macs;
         QVector<int> lvls;
+        QHash<quint16, int> index_of;
         for (int lv = 0; lv <= max_level; ++lv) {
             QVector<quint16> tier = by_level.value(lv);
             std::sort(tier.begin(), tier.end());
             for (quint16 tei : tier) {
+                index_of[tei] = teis.size();
                 teis.append(tei); macs.append(0); lvls.append(lv);
             }
         }
+        const int root_index = index_of.value(1, teis.isEmpty() ? -1 : 0);
+        QVector<int> parents;
+        for (int i = 0; i < teis.size(); ++i) {
+            if (i == root_index) { parents.append(-1); continue; }
+            const quint16 par = m_state->nodes.value(teis[i]).parent_tei;
+            parents.append(index_of.value(par, root_index));
+        }
         for (auto it = m_state->pending.begin(); it != m_state->pending.end(); ++it) {
             teis.append(0); macs.append(it.key());
-            lvls.append(qMax(1, max_level + 1));
+            lvls.append(1);
+            parents.append(root_index);
         }
-        const QVector<QPointF> centers =
-            topo_anim::star_positions(lvls, 240.0, node_w + 36.0);
+        QVector<QPointF> centers =
+            topo_anim::star_tree_positions(parents, 170.0, node_w - 25.0);
+        for (QPointF& c : centers) c.setY(c.y() * 0.8);  // 椭圆压扁,适应宽幅画布
         qreal min_x = 0, min_y = 0, max_x = 0, max_y = 0;
         for (const QPointF& c : centers) {
             min_x = qMin(min_x, c.x()); max_x = qMax(max_x, c.x());
@@ -1139,11 +1156,18 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
     });
     top_lay->addWidget(m_anim_check);
 
+    // 底部状态栏:各层级节点数(与在网汇总同源刷新,见 update_count_label)
+    m_level_label = new QLabel(trl::L("层级节点数：—"), this);
+    m_level_label->setObjectName(QStringLiteral("topoLevelStatus"));
+    m_level_label->setStyleSheet(QStringLiteral(
+        "QLabel { border-top: 1px solid palette(mid); padding: 3px 6px; }"));
+
     auto* root = new QVBoxLayout(this);
     root->setContentsMargins(6, 6, 6, 6);
     root->addLayout(top_lay);
     root->addWidget(mid_split, 1);
     root->addWidget(bottom_tabs, 1);
+    root->addWidget(m_level_label);
 
     // 节流刷新:高频拓扑事件只置脏标志,定时器批量刷新(防回放/采集卡顿)
     m_refresh_timer = new QTimer(this);
@@ -1521,6 +1545,7 @@ void TopoWindow::update_count_label() {
     // 避免把"没抓到网络"误读成"0 个在线节点"。
     if (!st || !st->has_topology_content()) {
         m_count_label->setText(trl::L("在网节点：—"));
+        if (m_level_label) m_level_label->setText(trl::L("层级节点数：—"));
         return;
     }
     const TopoOnlineCounts counts = st->online_counts();
@@ -1528,6 +1553,26 @@ void TopoWindow::update_count_label() {
                                .arg(counts.online)
                                .arg(counts.online_going)
                                .arg(counts.offline));
+    if (m_level_label) {
+        const QHash<quint16, int> levels = st->compute_levels();
+        QMap<int, int> by_level;
+        int unknown = 0;
+        for (auto it = st->nodes.constBegin(); it != st->nodes.constEnd(); ++it) {
+            const auto lv = levels.constFind(it.key());
+            if (lv == levels.constEnd()) ++unknown;
+            else ++by_level[lv.value()];
+        }
+        QStringList parts;
+        for (auto it = by_level.constBegin(); it != by_level.constEnd(); ++it)
+            parts.append(QStringLiteral("L%1 %2").arg(it.key()).arg(it.value()));
+        if (!st->pending.isEmpty())
+            parts.append(trl::L("入网中 %1").arg(st->pending.size()));
+        if (unknown > 0)
+            parts.append(trl::L("层级未知 %1").arg(unknown));
+        m_level_label->setText(parts.isEmpty()
+            ? trl::L("层级节点数：—")
+            : trl::L("层级节点数：%1").arg(parts.join(QStringLiteral(" · "))));
+    }
 }
 
 void TopoWindow::pause_live() {

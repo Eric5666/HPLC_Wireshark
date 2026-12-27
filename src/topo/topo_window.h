@@ -231,6 +231,7 @@ private:
     NidComboBox*        m_nid_combo;
     QLabel*             m_mode_label = nullptr;  ///< 模式标签:实时 / 历史回放 @ #N
     QLabel*             m_count_label = nullptr; ///< 在网节点数汇总:顶部工具栏 NID 下拉框旁
+    QLabel*             m_level_label = nullptr; ///< 底部状态栏:各层级节点数
     QPushButton*        m_btn_live = nullptr;    ///< 回到实时按钮(仅回放模式可见)
     QComboBox*          m_layout_combo = nullptr; ///< 布局风格选择(层次/星形)
     QCheckBox*          m_anim_check = nullptr;   ///< 帧动画开关

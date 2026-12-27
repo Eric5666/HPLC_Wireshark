@@ -137,28 +137,37 @@ void test_sampler() {
 }
 
 void test_star_and_arc() {
-    const QVector<QPointF> pos =
-        topo_anim::star_positions({0, 1, 1, 1, 1, 2, 2}, 240.0, 176.0);
-    check(pos.size() == 7 && pos[0] == QPointF(0, 0), "star center");
-    bool ring1 = true, ring2 = true, distinct = true;
-    for (int i = 1; i <= 4; ++i)
-        if (std::abs(std::hypot(pos[i].x(), pos[i].y()) - 240.0) > 0.01)
-            ring1 = false;
-    for (int i = 5; i <= 6; ++i)
-        if (std::abs(std::hypot(pos[i].x(), pos[i].y()) - 480.0) > 0.01)
-            ring2 = false;
+    // 星形径向树:0=根,1/2 为根的子节点,3/4/5 环绕 1,6/7 环绕 2
+    const QVector<QPointF> pos = topo_anim::star_tree_positions(
+        {-1, 0, 0, 1, 1, 1, 2, 2}, 195.0, 160.0);
+    check(pos.size() == 8 && pos[0] == QPointF(0, 0), "star center");
+    bool nearer_own_parent = true;
+    for (int i = 3; i <= 5; ++i)
+        if (QLineF(pos[i], pos[1]).length() >= QLineF(pos[i], pos[2]).length())
+            nearer_own_parent = false;
+    for (int i = 6; i <= 7; ++i)
+        if (QLineF(pos[i], pos[2]).length() >= QLineF(pos[i], pos[1]).length())
+            nearer_own_parent = false;
+    check(nearer_own_parent, "star children around own parent");
+    // 同父子节点与父节点同方向成簇(夹角小于直角),不串到对面分支
+    bool clustered = true;
+    for (int i = 3; i <= 7; ++i) {
+        const int par = (i <= 5) ? 1 : 2;
+        const qreal dot = pos[i].x() * pos[par].x() + pos[i].y() * pos[par].y();
+        if (dot <= 0) clustered = false;
+    }
+    check(clustered, "star siblings clustered with parent");
+    bool spaced = true;
     for (int i = 0; i < pos.size(); ++i)
         for (int j = i + 1; j < pos.size(); ++j)
-            if (QLineF(pos[i], pos[j]).length() < 1.0) distinct = false;
-    check(ring1, "star level1 ring radius");
-    check(ring2, "star level2 ring radius");
-    check(distinct, "star positions distinct");
-    // 同环节点过多时半径外扩保弧距
-    QVector<int> many(1, 0);
-    for (int i = 0; i < 40; ++i) many.append(1);
+            if (QLineF(pos[i], pos[j]).length() < 150.0) spaced = false;
+    check(spaced, "star positions spaced");
+    // 根的子节点过多时环半径外扩保弧距
+    QVector<int> many(1, -1);
+    for (int i = 0; i < 40; ++i) many.append(0);
     const QVector<QPointF> crowded =
-        topo_anim::star_positions(many, 240.0, 176.0);
-    check(std::hypot(crowded[1].x(), crowded[1].y()) > 1000.0,
+        topo_anim::star_tree_positions(many, 195.0, 160.0);
+    check(std::hypot(crowded[1].x(), crowded[1].y()) > 900.0,
           "star crowded ring expands");
 
     const QPointF a(0, 0), b(400, 0);

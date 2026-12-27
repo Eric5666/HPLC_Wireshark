@@ -10,6 +10,7 @@
 #include <QPointF>
 #include <QVector>
 #include <QtGlobal>
+#include <algorithm>
 #include <cmath>
 
 /// @brief 拓扑图布局风格(界面可选,写入配置)
@@ -107,30 +108,98 @@ inline TopoAckOutcome derive_ack_outcome(const TopoAckFields& f,
     return TopoAckOutcome::Unknown;  // RxRes 保留取值且位图无失败证据
 }
 
-/// @brief 星形布局坐标:第 0 个节点居中,其余按环排布(环容量随半径增长)
-/// @param levels 各节点层级(与返回坐标同序;层级决定环号,同层同环)
+/// @brief 星形布局坐标:径向树,子节点围绕父节点排布
+/// @param parents 各节点父节点下标(-1=根;与返回坐标同序)
+/// @details 根居中并独占整圆;每个父节点把自己的扇区按子树叶子数
+///          分给各子节点,子节点落在父扇区内、比父节点外一环,
+///          因此同一父节点的子节点成簇环绕在父节点外侧,不同分支
+///          互不串扰。环半径按同环最小角距外扩,保证相邻节点
+///          中心距不小于 node_pitch;环间径向步距不小于 ring_step 的 0.65 倍。
 /// @return 各节点中心坐标(世界坐标);画布尺寸由调用方按坐标外包算
-inline QVector<QPointF> star_positions(const QVector<int>& levels,
-                                       qreal ring_step, qreal node_pitch) {
-    QVector<QPointF> out(levels.size(), QPointF(0, 0));
-    // 按层级分组保序:层级 L 的节点排在半径 L*ring_step 的环上;
-    // 同环节点过多时环半径外扩,保证相邻节点弧距不小于 node_pitch。
-    QHash<int, QVector<int>> by_level;
-    for (int i = 0; i < levels.size(); ++i)
-        if (levels[i] > 0) by_level[levels[i]].append(i);
-    constexpr qreal kPi = 3.14159265358979323846;
-    for (auto it = by_level.begin(); it != by_level.end(); ++it) {
-        const QVector<int>& idxs = it.value();
-        const int n = idxs.size();
-        qreal radius = it.key() * ring_step;
-        if (n > 1)
-            radius = qMax(radius, node_pitch * n / (2.0 * kPi));
-        // 每环起始角错开半个步距,避免各环节点径向对齐成辐条重叠
-        const qreal start = -kPi / 2.0 + (it.key() % 2) * (kPi / qMax(1, n));
-        for (int k = 0; k < n; ++k) {
-            const qreal ang = start + 2.0 * kPi * k / n;
-            out[idxs[k]] = QPointF(radius * std::cos(ang), radius * std::sin(ang));
+inline QVector<QPointF> star_tree_positions(const QVector<int>& parents,
+                                            qreal ring_step, qreal node_pitch) {
+    const int n = parents.size();
+    QVector<QPointF> out(n, QPointF(0, 0));
+    if (n == 0) return out;
+    QVector<QVector<int>> children(n);
+    QVector<int> roots;
+    for (int i = 0; i < n; ++i) {
+        const int par = parents[i];
+        if (par >= 0 && par < n && par != i) children[par].append(i);
+        else roots.append(i);
+    }
+    if (roots.isEmpty()) roots.append(0);  // 纯环路兜底:任取一点为根
+    // 子树叶子权重(后序):叶子=1,内部节点=子权重和
+    QVector<int> weight(n, 1), depth(n, -1);
+    QVector<int> order;
+    QVector<int> stack = roots;
+    for (int r : roots) depth[r] = 0;
+    while (!stack.isEmpty()) {
+        const int v = stack.takeLast();
+        order.append(v);
+        for (int c : children[v]) {
+            if (depth[c] >= 0) continue;  // 环路/重复边只走一次
+            depth[c] = depth[v] + 1;
+            stack.append(c);
         }
+    }
+    for (int i = order.size() - 1; i >= 0; --i) {
+        const int v = order[i];
+        int sum = 0;
+        for (int c : children[v])
+            if (depth[c] == depth[v] + 1) sum += weight[c];
+        if (sum > 0) weight[v] = sum;
+    }
+    // 扇区分配:根分整圆,子节点在父扇区内按权重切分,取扇区中角
+    constexpr qreal kPi = 3.14159265358979323846;
+    QVector<qreal> angle(n, 0.0);
+    struct Wedge { int v; qreal begin; qreal span; };
+    QVector<Wedge> wedges;
+    int root_weight = 0;
+    for (int r : roots) root_weight += weight[r];
+    qreal cursor = -kPi / 2.0;
+    for (int r : roots) {
+        const qreal span = 2.0 * kPi * weight[r] / qMax(1, root_weight);
+        wedges.append({r, cursor, span});
+        cursor += span;
+    }
+    int max_depth = 0;
+    while (!wedges.isEmpty()) {
+        const Wedge w = wedges.takeLast();
+        angle[w.v] = w.begin + w.span / 2.0;
+        max_depth = qMax(max_depth, depth[w.v]);
+        qreal child_cursor = w.begin;
+        for (int c : children[w.v]) {
+            if (depth[c] != depth[w.v] + 1) continue;
+            const qreal span = w.span * weight[c] / qMax(1, weight[w.v]);
+            wedges.append({c, child_cursor, span});
+            child_cursor += span;
+        }
+    }
+    // 环半径:同环最小角距决定外扩,逐环单调且步距不小于 ring_step
+    QVector<qreal> radius(max_depth + 1, 0.0);
+    for (int d = 1; d <= max_depth; ++d) {
+        QVector<qreal> angs;
+        for (int i = 0; i < n; ++i)
+            if (depth[i] == d) angs.append(angle[i]);
+        std::sort(angs.begin(), angs.end());
+        qreal need = d * ring_step;
+        if (angs.size() > 1) {
+            qreal min_gap = 2.0 * kPi;
+            for (int i = 0; i < angs.size(); ++i) {
+                const qreal next = (i + 1 < angs.size())
+                    ? angs[i + 1] : angs[0] + 2.0 * kPi;
+                min_gap = qMin(min_gap, next - angs[i]);
+            }
+            if (min_gap > 1e-9)
+                need = qMax(need, node_pitch / (2.0 * std::sin(min_gap / 2.0)));
+        }
+        radius[d] = qMax(need, radius[d - 1] + ring_step * 0.65);
+    }
+    for (int i = 0; i < n; ++i) {
+        if (depth[i] <= 0) { out[i] = QPointF(0, 0); continue; }
+        out[i] = QPointF(radius[depth[i]] * std::cos(angle[i]),
+                         radius[depth[i]] * std::sin(angle[i]));
     }
     return out;
 }
