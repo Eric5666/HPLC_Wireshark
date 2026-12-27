@@ -611,6 +611,9 @@ f.ack_sync_ts = ProtoField.uint32 ("nw_2026.ack.sync_ts", TA("同步时间戳(NT
 f.ack_sync_tei = ProtoField.uint16 ("nw_2026.ack.sync_tei", TA("同步站点TEI", "Sync STA TEI"), base.DEC)
 f.ack_seq = ProtoField.uint8 ("nw_2026.ack.seq", TA("序号", "Sequence Number"), base.DEC)
 f.ack_rsv = ProtoField.uint32 ("nw_2026.ack.rsv", TA("保留", "Reserved"), base.HEX)
+-- 无线选择确认(SPLC 第4部分 表46):字节1 bit4 短网络标识高位,bit5-7 保留
+f.ack_snid_hi = ProtoField.uint8 ("nw_2026.ack.snid_hi", TA("短网络标识高位", "SNID High"), base.DEC, nil, 0x10)
+f.ack_rsv_b1 = ProtoField.uint8 ("nw_2026.ack.rsv_b1", TA("保留", "Reserved"), base.HEX, nil, 0xE0)
 
 -- 网间协调帧可变区域 (字节1-12)
 f.coord_nbr_bmp = ProtoField.uint16 ("nw_2026.coord.nbr_bmp", TA("邻居网络号位图", "Neighbor Network ID Bitmap"), base.HEX)
@@ -1590,9 +1593,10 @@ local function dissect_ack_vf(tvb, tree, is_rf)
             end
         elseif is_rf then
             -- 无线选择确认(SPLC 第4部分 表46):字节1低半字节接收结果,
-            -- 高半字节短网络标识高位+保留;无接收状态/接收块数
+            -- bit4 短网络标识高位,bit5-7 保留;无接收状态/接收块数
             tree:add(f.ack_rx_res, tvb(1, 1))
-            tree:add(f.ack_rsv, tvb(1, 1))
+            tree:add(f.ack_snid_hi, tvb(1, 1))
+            tree:add(f.ack_rsv_b1, tvb(1, 1))
             add_tei12(tree, f.ack_dst_tei, tvb, 2)
             tree:add(f.ack_rsv, tvb(3, 1))
         else
@@ -3137,7 +3141,7 @@ nw.fields = {
     f.sof_bplc_lid, f.sof_bplc_snid_hi, f.sof_bplc_rsv, f.sof_bplc_pbnum, f.sof_bplc_tmi,
     f.ack_ext_type, f.ack_rx_res, f.ack_rx_status, f.ack_dst_tei, f.ack_rx_pb_num,
     f.ack_dst_mac, f.ack_search_tei, f.ack_sync_ts, f.ack_sync_tei,
-    f.ack_seq, f.ack_rsv,
+    f.ack_seq, f.ack_rsv, f.ack_snid_hi, f.ack_rsv_b1,
     f.coord_nbr_bmp, f.coord_rf_ch, f.coord_rsv_b3, f.coord_rsv_opt, f.coord_rsv1, f.coord_duration,
     f.coord_rsv2, f.coord_band_end_flag, f.coord_option, f.coord_rsv3,
     f.coord_band_end_offset, f.coord_band_start_offset, f.coord_rsv0,
@@ -3288,7 +3292,7 @@ function nw.dissector(tvb, pinfo, tree)
     -- SNID 5bit(表16): 低 4b 在 FCH(0,4,4), 高位按帧型坐标合并(试行规约 §5.1.2.2.1):
     --   信标 载波(12,1,1)/无线(12,0,1) / SOF: SPLC(版本 2)载波 SPLC-4 表23 与无线 SPLC-4 表45 均 (12,0,1),
     --   BPLC(版本≠2,本地到达的聚合帧/扩展 MMe 帧)载波表20 (5,0,1)、无线 BPLC-2 表131 无高位 /
-    --   ACK(4,0,1) / COORD(12,0,1)(与 C++ NW_2026_Parser SNID 合并同口径)
+    --   ACK 载波(4,0,1)/无线(1,4,1) / COORD(12,0,1)(与 C++ NW_2026_Parser SNID 合并同口径)
     local snid = read_bits(tvb, 4, 4)
     do
         local snid_high = 0
@@ -3301,7 +3305,9 @@ function nw.dissector(tvb, pinfo, tree)
                 snid_high = read_bits(tvb, 5 * 8, 1)
             end
         elseif dt == 2 then
-            snid_high = read_bits(tvb, 4 * 8, 1)
+            -- ACK 载波(SPLC 第4部分 表30)高位 (4,0,1);无线(SPLC 第4部分 表46)高位 (1,4,1)
+            snid_high = is_rf and read_bits(tvb, 1 * 8 + 4, 1)
+                              or read_bits(tvb, 4 * 8, 1)
         elseif dt == 3 then
             snid_high = read_bits(tvb, 12 * 8, 1)
         end

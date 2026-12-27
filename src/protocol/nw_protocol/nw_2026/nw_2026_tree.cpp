@@ -925,8 +925,8 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                 const int raw_sz = e.raw_bytes.size();
                 const quint8 r = e.mpdu.ack_rx_res;
                 QString rv;
-                if (r == 0) rv = QStringLiteral("0 - %1").arg(trl::L("SOF帧全部接收成功"));
-                else if (r == 1) rv = QStringLiteral("1 - %1").arg(trl::L("物理块存在CRC校验失败"));
+                if (static_cast<AckRxRes>(r) == AckRxRes::AllOk) rv = QStringLiteral("0 - %1").arg(trl::L("SOF帧全部接收成功"));
+                else if (static_cast<AckRxRes>(r) == AckRxRes::PbCrcFailed) rv = QStringLiteral("1 - %1").arg(trl::L("物理块存在CRC校验失败"));
                 else rv = QStringLiteral("%1 - %2").arg(r).arg(trl::L("保留"));
                 tree_add_bit_field(ack, "RxRes", rv, 1, 0, 4);
                 tree_add_bit_field(ack, "SNID High",
@@ -952,8 +952,8 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
             // 选择确认帧(表19);未知扩展帧类型默认按选择确认帧解析
             const quint8 r = e.mpdu.ack_rx_res;
             QString rv;
-            if (r == 0) rv = QStringLiteral("0 - %1").arg(trl::L("SOF帧全部接收成功"));
-            else if (r == 1) rv = QStringLiteral("1 - %1").arg(trl::L("物理块存在CRC校验失败"));
+            if (static_cast<AckRxRes>(r) == AckRxRes::AllOk) rv = QStringLiteral("0 - %1").arg(trl::L("SOF帧全部接收成功"));
+            else if (static_cast<AckRxRes>(r) == AckRxRes::PbCrcFailed) rv = QStringLiteral("1 - %1").arg(trl::L("物理块存在CRC校验失败"));
             else rv = QStringLiteral("%1 - %2").arg(r).arg(trl::L("保留"));
             tree_add_bit_field(ack, "RxRes", rv, 1, 0, 4);
             {

@@ -103,6 +103,13 @@ enum class MpduFrameType : quint8 {
     Switch = 6,  ///< 切换帧
 };
 
+/// @brief 选择确认接收结果(MpduInfo::ack_rx_res 取值)
+/// @note 南网 SPLC 第4部分 表31;类型判断一律用本枚举,禁止裸数字
+enum class AckRxRes : quint8 {
+    AllOk       = 0,  ///< SOF 帧全部接收成功
+    PbCrcFailed = 1,  ///< 物理块存在 CRC 校验失败
+};
+
 /// @brief MPDU 控制头解析结果(展示层使用)
 struct MpduInfo {
     /// @brief SOF 帧分类(Info 列文案判据):由各协议解析器按自家坐标填写,

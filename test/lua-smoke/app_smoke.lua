@@ -306,5 +306,25 @@ do
     check(not bad, "X3 电表帧节点高亮不覆盖块间 PB 头/块尾")
     check(segs > 0, "X3 跨块节点拆出续段")
 end
+-- 无线选择确认(SPLC 第4部分 表46):字节1 bit4 短网络标识高位单独拆出,
+-- bit5-7 保留;SNID 合并取 bit4(字节4 为保留,置 0 亦须得高位)
+do
+    local f = {}
+    f[0] = 0x32        -- DT=ACK(2),SNID 低位 3
+    f[1] = 0xB0        -- RxRes=0,SNID 高位 bit4=1,保留 bit5-7=101
+    f[2] = 7           -- 目的 TEI 7
+    f[12] = 0x20       -- 标准版本号 2,扩展帧类型 0
+    le_put(f, 13, crc24(f, 0, 13), 3)
+    set_encap(48)      -- 无线
+    local pinfo = { cols = { protocol = "", info = "", src = "", dst = "" } }
+    local root = make_tree("root")
+    fnw.dissector(to_tvb(f), pinfo, root)
+    local blob = tree_blob(root)
+    check(blob:find("SNID High", 1, true) ~= nil, "无线ACK SNID 高位单独拆出(表46 bit4)")
+    check(blob:find("Receive Status", 1, true) == nil, "无线ACK 无接收状态字段(表46)")
+    check(tostring(pinfo.cols.info):find("SNID=0x13", 1, true) ~= nil,
+          "无线ACK SNID 合并取字节1 bit4 info=" .. tostring(pinfo.cols.info))
+    set_encap(47)
+end
 print(string.format("APP SMOKE RESULT: %d passed, %d failed", pass, fail))
 smoke_ok = (fail == 0)

@@ -30,7 +30,7 @@ jobs:
         run: |
           set -e
           lua5.4 test/lua-smoke/run.lua nw_2026 app_smoke.lua | tee /tmp/s26.log
-          grep -qF "APP SMOKE RESULT: 264 passed, 0 failed" /tmp/s26.log
+          grep -qF "APP SMOKE RESULT: 267 passed, 0 failed" /tmp/s26.log
           lua5.4 test/lua-smoke/run.lua nw_2021 app_smoke_nw2021.lua | tee /tmp/s21.log
           grep -qF "APP SMOKE RESULT: 268 passed, 0 failed" /tmp/s21.log
           lua5.4 test/lua-smoke/run.lua nw_2026 version_fallback_nw2026.lua | tee /tmp/svf.log

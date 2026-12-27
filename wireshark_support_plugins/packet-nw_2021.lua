@@ -508,6 +508,8 @@ f.ack_sync_ts = ProtoField.uint32 ("nw_2021.ack.sync_ts", TA("同步时间戳(NT
 f.ack_sync_tei = ProtoField.uint16 ("nw_2021.ack.sync_tei", TA("同步站点TEI", "Sync STA TEI"), base.DEC)
 f.ack_seq = ProtoField.uint8 ("nw_2021.ack.seq", TA("序号", "Sequence Number"), base.DEC)
 f.ack_rsv = ProtoField.uint32 ("nw_2021.ack.rsv", TA("保留", "Reserved"), base.HEX)
+-- 无线选择确认(双模通信技术规范 第2部分 表132):字节1高半字节全保留
+f.ack_rsv_b1 = ProtoField.uint8 ("nw_2021.ack.rsv_b1", TA("保留", "Reserved"), base.HEX, nil, 0xF0)
 
 -- 网间协调帧可变区域 (字节1-12)
 f.coord_nbr_bmp = ProtoField.uint16 ("nw_2021.coord.nbr_bmp", TA("邻居网络号位图", "Neighbor Network ID Bitmap"), base.HEX)
@@ -1002,7 +1004,7 @@ nw.fields = {
     f.sof_mcs, f.sof_symbol_cnt, f.sof_tei_filter, f.sof_resend, f.sof_rsv,
     f.ack_ext_type, f.ack_rx_res, f.ack_rx_status, f.ack_dst_tei, f.ack_rx_pb_num,
     f.ack_dst_mac, f.ack_search_tei, f.ack_sync_ts, f.ack_sync_tei,
-    f.ack_seq, f.ack_rsv,
+    f.ack_seq, f.ack_rsv, f.ack_rsv_b1,
     f.coord_nbr_bmp, f.coord_rf_ch, f.coord_rsv_b3, f.coord_rsv_opt, f.coord_rsv1, f.coord_duration,
     f.coord_rsv2, f.coord_band_end_flag, f.coord_option, f.coord_rsv3,
     f.coord_band_end_offset, f.coord_band_start_offset, f.coord_rsv0,
@@ -1377,7 +1379,7 @@ local function dissect_ack_vf(tvb, tree, is_rf)
         -- 无线选择确认(双模通信技术规范 第2部分 表132):字节1低半字节
         -- 接收结果,高半字节全保留;无接收状态/接收块数
         tree:add(f.ack_rx_res, tvb(1, 1))
-        tree:add(f.ack_rsv, tvb(1, 1))
+        tree:add(f.ack_rsv_b1, tvb(1, 1))
         add_tei12(tree, f.ack_dst_tei, tvb, 2)
         tree:add(f.ack_rsv, tvb(3, 1))
     else

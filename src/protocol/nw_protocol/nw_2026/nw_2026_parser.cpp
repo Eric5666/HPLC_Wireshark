@@ -326,8 +326,10 @@ NW_2026_Parser::Result NW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
                     snid_high = 0;
                 break;
             }
-            case NW_2026_FrameType::ACK:  // ACK(4,0,1)
-                snid_high = (fch[4] & 0x01);
+            case NW_2026_FrameType::ACK:  // ACK 载波(SPLC 第4部分 表30)=(4,0,1);
+                                          // 无线(SPLC 第4部分 表46)=(1,4,1),字节4 为保留
+                snid_high = r.meta.is_rf ? ((fch[1] >> 4) & 0x01)
+                                         : (fch[4] & 0x01);
                 break;
             case NW_2026_FrameType::COORD:  // COORD(12,0,1)
                 snid_high = (fch[12] & 0x01);
@@ -723,8 +725,8 @@ NW_2026_Parser::Result NW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
                 r.mpdu.ack_rx_res    = (quint8) get_bits_unchecked(p, 1, 0, 4);
                 r.mpdu.dst_tei       = (quint16)get_bits_unchecked(p, 2, 0, 12);
                 if (r.meta.is_rf) {
-                    // 无线选择确认(SPLC 第4部分 表46):字节1高半字节为短网络标识
-                    // 高位+保留,字节3高半字节起保留,无接收状态与
+                    // 无线选择确认(SPLC 第4部分 表46):字节1 bit4 短网络标识
+                    // 高位,bit5-7 保留,字节3高半字节起保留,无接收状态与
                     // 接收块数字段,不按载波坐标误读保留位
                     r.mpdu.ack_rx_status = 0;
                     r.mpdu.ack_rx_pb_num = 0;
