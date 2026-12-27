@@ -263,6 +263,10 @@ local DiagnoseIeType = { StaAttribute = 0, StaRoute = 1, NeighborChannel = 2, Ne
 -- =========================================================================
 local tei_mac_map = {}   -- tei_mac_map[snid][tei] = "xx:xx:xx:xx:xx:xx"
 local cur_snid = 0       -- 当前解析帧的 SNID (主 dissector 设置)
+-- 本帧 FCH 标准版本号(2=SPLC / 1=BPLC / nil=未知),nw.dissector 入口按帧设置;
+-- 声明须在所有使用它的解析函数之前(Lua 局部变量作用域自声明处起,后声明则前面的
+-- 函数读到的是全局 nil,版本门控会恒不成立)
+local cur_std_ver = nil
 
 -- 6 字节 MAC → "xx:xx:xx:xx:xx:xx"
 local function mac_to_str(tvb, off)
@@ -2535,8 +2539,6 @@ end
 -- =========================================================================
 -- APP 应用层报文 (通道控制信息 4B + 业务报文头 8B + APP Data)
 -- =========================================================================
--- 本帧 FCH 标准版本号(2=SPLC / 1=BPLC / nil=未知),nw.dissector 入口按帧设置,dissect_app 据此分派控制域
-local cur_std_ver = nil
 local function dissect_app(tvb, tree, pinfo, no_info)
     if tvb:len() < 12 then
         -- 通道控制信息 4B + 业务报文头 8B 不全:标红(与 C++ nw_app_sdu::short_header 同口径)
