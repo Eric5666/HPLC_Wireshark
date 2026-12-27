@@ -18,7 +18,7 @@ constexpr quint8 kPbSeqMaskNw = 0xFF;   ///< 南网:PB 头 byte0 全 8 位
 
 /// 按协议取 PB 头序列号掩码
 inline quint8 pb_seq_mask(const PacketEntry& e) {
-    const quint8 p = quint8(e.protocol & 0x7F);
+    const quint8 p = quint8(e.protocol & ~kProtocolPluginBit);
     return (p == kProtocolGw2022 || p == kProtocolGw2026) ? kPbSeqMaskGw : kPbSeqMaskNw;
 }
 

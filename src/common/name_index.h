@@ -35,6 +35,14 @@ inline constexpr int kMaxSets = 65534;
 /// @brief 名字命名空间:f: 只字段名,msg: 只消息名,f+: 两者皆可
 enum class NameScope { Field, Msg, Any };
 
+/// @brief 名字集合命中三态(set_hit 表元素取值,本机约定;存储仍为 char)
+/// @note 状态判断一律用本枚举,禁止裸数字
+enum class NameHitState : char {
+    Unknown = 0,  ///< 未算(懒回填)
+    Miss    = 1,  ///< 未命中
+    Hit     = 2,  ///< 命中
+};
+
 /// @brief 归一化:剥 [N]/[Nb]/[NB]/[%NB]、%N 参数、(第N...)、" : 值"、
 ///        RSVn->RSV、IE[n]->IE、中段 [N]/TEI=N/(bitmap byte N bit N)
 /// @details register_en 英文值含 %1 占位(如 "Business Data Unit [%1B]"),
@@ -395,17 +403,16 @@ inline QVector<char> match_name_ids(const QString& term_lower,
     return hit;
 }
 
-/// @brief 由命中 name 位集算 hit[set_id] 三态表(预处理时一次):
-///        1=未命中 2=命中;0 保留给懒回填的未算(跳号集合)
+/// @brief 由命中 name 位集算 hit[set_id] 三态表(预处理时一次,取值见 NameHitState)
 inline QVector<char> hit_table(const QVector<char>& name_hit) {
     detail::NameRegistry& r = detail::registry();
     QMutexLocker lock(&r.mutex);
     const int nsets = r.set_offsets.size() - 1;
-    QVector<char> hit(nsets, 1);
+    QVector<char> hit(nsets, char(NameHitState::Miss));
     for (int sid = 0; sid < nsets; ++sid) {
         for (quint32 i = r.set_offsets[sid]; i < r.set_offsets[sid + 1]; ++i) {
             const quint16 nid = r.set_flat[i];
-            if (nid < name_hit.size() && name_hit[nid]) { hit[sid] = 2; break; }
+            if (nid < name_hit.size() && name_hit[nid]) { hit[sid] = char(NameHitState::Hit); break; }
         }
     }
     return hit;

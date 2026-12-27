@@ -17,6 +17,7 @@
 #include <QVector>
 #include <algorithm>
 #include <cstdint>
+#include <optional>
 
 /// @brief 过滤条件词(表达式预处理产物)
 enum class PacketFilterKind { Substr, Type, Tei, Name, SubstrOrName, Never };
@@ -24,9 +25,9 @@ enum class PacketFilterKind { Substr, Type, Tei, Name, SubstrOrName, Never };
 struct PacketFilterCond {
     PacketFilterKind kind = PacketFilterKind::Substr;
     QString term;          ///< 子串/名字条件词(已 trim+小写)
-    int     type_byte = -1;///< Type:帧型字节
+    MpduFrameType type_byte = MpduFrameType::Beacon;///< Type:帧型(仅 kind==Type 时有效)
     int     tei = -1;      ///< Tei:sta-<数字> 等值谓词
-    // Name/SubstrOrName 懒命中三态:set_hit 0=未算 1=未命中 2=命中;
+    // Name/SubstrOrName 懒命中三态:set_hit 取值见 name_index::NameHitState;
     // 未算(表外新集合或 resize 跳号)按 term 直接判定并回填
     // (mutable 缓存,过滤线程内使用)
     QVector<char> name_hit;
@@ -111,14 +112,14 @@ inline PacketPreparedFilter prepare_filter(
     PacketPreparedFilter pf;
     pf.empty = filter.isEmpty();
     if (pf.empty) return pf;
-    auto type_byte_of = [](const QString& t) -> int {
-        if (t == QLatin1String("beacon")) return 0;
-        if (t == QLatin1String("sof"))    return 1;
-        if (t == QLatin1String("ack"))    return 2;
-        if (t == QLatin1String("coord"))  return 3;
-        if (t == QLatin1String("search")) return 5;
-        if (t == QLatin1String("switch")) return 6;
-        return -1;
+    auto type_byte_of = [](const QString& t) -> std::optional<MpduFrameType> {
+        if (t == QLatin1String("beacon")) return MpduFrameType::Beacon;
+        if (t == QLatin1String("sof"))    return MpduFrameType::Sof;
+        if (t == QLatin1String("ack"))    return MpduFrameType::Ack;
+        if (t == QLatin1String("coord"))  return MpduFrameType::Coord;
+        if (t == QLatin1String("search")) return MpduFrameType::Search;
+        if (t == QLatin1String("switch")) return MpduFrameType::Switch;
+        return std::nullopt;
     };
     const QStringList or_groups = filter.split('|', Qt::SkipEmptyParts);
     for (const QString& g : or_groups) {
@@ -132,9 +133,9 @@ inline PacketPreparedFilter prepare_filter(
             PacketFilterCond cond;
             if (t.isEmpty()) {
                 cond.kind = PacketFilterKind::Never;  // 空条件永假
-            } else if (const int tb = type_byte_of(t); tb >= 0) {
+            } else if (const auto tb = type_byte_of(t); tb.has_value()) {
                 cond.kind = PacketFilterKind::Type;
-                cond.type_byte = tb;
+                cond.type_byte = *tb;
             } else if (t.startsWith(QLatin1String("sta-")) && t.size() > 4
                        && std::all_of(t.begin() + 4, t.end(), [](QChar ch) {
                               return ch >= QLatin1Char('0')
@@ -237,21 +238,24 @@ inline bool prepared_match(const PacketPreparedFilter& pf, quint8 frame_type,
                                         c.term, c.scope, *entry);
                 }
                 if (name_set_id < c.set_hit.size()
-                    && c.set_hit[name_set_id] != 0)
-                    return c.set_hit[name_set_id] == 2;
+                    && static_cast<name_index::NameHitState>(c.set_hit[name_set_id])
+                           != name_index::NameHitState::Unknown)
+                    return static_cast<name_index::NameHitState>(c.set_hit[name_set_id])
+                           == name_index::NameHitState::Hit;
                 // 懒三态:预处理后新集合/新名字,或 resize 跳号未算的
                 // 中间集合(短路未触及),按词直接判定并回填表
                 const bool v = name_index::set_matches_term(c.term, c.scope,
                                                             name_set_id);
                 if (name_set_id >= c.set_hit.size())
-                    c.set_hit.resize(name_set_id + 1, 0);
-                c.set_hit[name_set_id] = v ? 2 : 1;
+                    c.set_hit.resize(name_set_id + 1, char(name_index::NameHitState::Unknown));
+                c.set_hit[name_set_id] = char(v ? name_index::NameHitState::Hit
+                                               : name_index::NameHitState::Miss);
                 return v;
             };
             bool hit = false;
             switch (c.kind) {
             case PacketFilterKind::Tei:  hit = has_tei(c.tei); break;
-            case PacketFilterKind::Type: hit = (frame_type == c.type_byte); break;
+            case PacketFilterKind::Type: hit = (static_cast<MpduFrameType>(frame_type) == c.type_byte); break;
             case PacketFilterKind::Name: hit = name_hit(); break;
             case PacketFilterKind::SubstrOrName:
                 hit = haystack.contains(c.term) || name_hit(); break;

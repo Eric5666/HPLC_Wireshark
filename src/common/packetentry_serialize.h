@@ -16,6 +16,15 @@
 
 namespace pser {
 
+/// @brief 盘块格式版本(换页临时文件,本机约定;读端接受 V22..Current)
+/// @note 版本判断一律用本枚举,禁止裸数字;落盘仍为 quint32
+enum class BlockVersion : quint32 {
+    V22     = 22,  ///< MsduFieldNode 补 severity
+    V23     = 23,  ///< 轻量索引补 name_set + 本地名字/集合表段
+    V24     = 24,  ///< MpduInfo 补 sof_kind
+    Current = V24,
+};
+
 /// @brief 编码侧块内字符串池:千条目间字段名/值海量重复,存索引代替存字符串
 /// @details 块内唯一字符串一般仅数千个;池本身随块一起被 qCompress 压缩。
 struct StrPool {
@@ -231,7 +240,8 @@ inline void write_mpdu(QDataStream& s, const MpduInfo& m) {
 /// @brief 读 MpduInfo;version=盘块版本(默认 24=当前 block_version(),该函数
 ///        定义在本文件后部,故默认参写常量;旧版 22/23 无 sof_kind 字节,
 ///        降级为 SofKind::None,Info 走默认分支)
-inline void read_mpdu(QDataStream& s, MpduInfo& m, quint32 version = 24) {
+inline void read_mpdu(QDataStream& s, MpduInfo& m,
+                      quint32 version = quint32(BlockVersion::Current)) {
     read_u8(s, m.frame_type);
     read_u8(s, m.net_type);
     read_u32(s, m.net_id);
@@ -327,7 +337,7 @@ inline void read_mpdu(QDataStream& s, MpduInfo& m, quint32 version = 24) {
         read_bytes(s, st.msdu);
         m.sof_stations.append(st);
     }
-    if (version >= 24) {   // v24: SOF 分类(旧版无此字节,保持默认 None)
+    if (static_cast<BlockVersion>(version) >= BlockVersion::V24) {   // v24: SOF 分类(旧版无此字节,保持默认 None)
         quint8 k = 0; read_u8(s, k);
         m.sof_kind = static_cast<MpduInfo::SofKind>(k);
     } else {
@@ -583,7 +593,7 @@ inline QByteArray serialize_entry(const PacketEntry& e, StrPool& pool) {
 inline bool deserialize_entry(const QByteArray& buf, PacketEntry& e,
                               const QVector<QString>& table,
                               bool rebuild_search = true,
-                              quint32 version = 24) {
+                              quint32 version = quint32(BlockVersion::Current)) {
     QDataStream s(buf);
     read_i32(s, e.index);
     read_i64(s, e.epoch_ms);
@@ -630,7 +640,7 @@ inline bool deserialize_entry(const QByteArray& buf, PacketEntry& e,
 // ---------------------------------------------------------------------------
 
 inline quint32 block_magic()   { return 0x50424C4Bu; }  // "PBLK"
-inline quint32 block_version() { return 24u; }  // v24: MpduInfo 补 sof_kind(u8,SOF 分类,解析器填/UI 只显示;读端接受 22/23 旧块,sof_kind 降级 None); v23: 轻量索引补 name_set(u16 名字集合编号)+ 本地名字/集合表段(打开时映射到全局表,过滤盘块不解码正文); v22: MsduFieldNode 补 severity(字段标红,GW_2026 应用层非法字段); v21: MsduInfo::business_id u8→u16(12bit 业务 ID,HDC2.0-4.3 表2); v20: 轻量索引补 orig_src_teis/orig_dst_teis(TEI-only 段亦含,过滤 sta- 条件纯 TEI 比对,不扫 search_text); v19: MsduInfo 补 orig_dsts(聚合/多站点原始目的,与 orig_srcs 镜像); v18: MsduInfo 补 orig_srcs(聚合/多站点原始源); v17: MsduInfo 补 topo_extra_events(多站点后续拓扑事件); v16: 补 MsduInfo::trans_direction_flag(APP 传输方向,P2P Dir 列); v15: TopoEvent 补 sender_mac(STA 重启按发送方建基线); v14: 删 MpduInfo::sof_multi_site_verified(死字段,UI 零读取); v13: 补 MpduInfo::sof_stations(多站点 PB 分组 OFDMA/TDA) + sof_multi_site_verified; v12: 补 fch_crc_checked(FCH CRC 三态);v11: 补 MsduInfo::cascade + TopoEvent 23 字段 + MpduInfo 13 字段;v10: 删死字段 pb_index/coord_option/ack_search_freq;补写 coord_rsv1/2/3(树渲染依赖,原先漏写导致换页后恒 0);v9 增 mcs;v8 增 pblen;v7 增 beacon_rsv;v6 三线合流并集
+inline quint32 block_version() { return quint32(BlockVersion::Current); }  // v24: MpduInfo 补 sof_kind(u8,SOF 分类,解析器填/UI 只显示;读端接受 22/23 旧块,sof_kind 降级 None); v23: 轻量索引补 name_set(u16 名字集合编号)+ 本地名字/集合表段(打开时映射到全局表,过滤盘块不解码正文); v22: MsduFieldNode 补 severity(字段标红,GW_2026 应用层非法字段); v21: MsduInfo::business_id u8→u16(12bit 业务 ID,HDC2.0-4.3 表2); v20: 轻量索引补 orig_src_teis/orig_dst_teis(TEI-only 段亦含,过滤 sta- 条件纯 TEI 比对,不扫 search_text); v19: MsduInfo 补 orig_dsts(聚合/多站点原始目的,与 orig_srcs 镜像); v18: MsduInfo 补 orig_srcs(聚合/多站点原始源); v17: MsduInfo 补 topo_extra_events(多站点后续拓扑事件); v16: 补 MsduInfo::trans_direction_flag(APP 传输方向,P2P Dir 列); v15: TopoEvent 补 sender_mac(STA 重启按发送方建基线); v14: 删 MpduInfo::sof_multi_site_verified(死字段,UI 零读取); v13: 补 MpduInfo::sof_stations(多站点 PB 分组 OFDMA/TDA) + sof_multi_site_verified; v12: 补 fch_crc_checked(FCH CRC 三态);v11: 补 MsduInfo::cascade + TopoEvent 23 字段 + MpduInfo 13 字段;v10: 删死字段 pb_index/coord_option/ack_search_freq;补写 coord_rsv1/2/3(树渲染依赖,原先漏写导致换页后恒 0);v9 增 mcs;v8 增 pblen;v7 增 beacon_rsv;v6 三线合流并集
 /// @brief 独立压缩分块的条目数(随机解码粒度:解一条最多解压一个分块)
 inline constexpr int kBlockChunkEntries = 50;
 
@@ -877,11 +887,12 @@ public:
         QByteArray pool_blob, index_raw, orig_raw, nameset_raw;
         s >> magic >> ver >> count >> pool_zipped >> pool_blob >> index_raw
           >> orig_raw;
-        if (ver >= 23) s >> nameset_raw;  // v22 无名字表段,name_set 未索引
+        if (static_cast<BlockVersion>(ver) >= BlockVersion::V23) s >> nameset_raw;  // v22 无名字表段,name_set 未索引
         // 接受 22/23/24:v22 无名字表段(未索引回退),v22/v23 无 sof_kind
         // (降级 None);其余版本拒收
         if (s.status() != QDataStream::Ok || magic != block_magic()
-            || ver < 22 || ver > 24
+            || static_cast<BlockVersion>(ver) < BlockVersion::V22
+            || static_cast<BlockVersion>(ver) > BlockVersion::Current
             || count == 0 || count > 100000)
             return false;
         m_ver = ver;
@@ -904,7 +915,7 @@ public:
                 m_table.append(str);
             }
         }
-        const qint64 index_entry_bytes = (ver >= 23)
+        const qint64 index_entry_bytes = (static_cast<BlockVersion>(ver) >= BlockVersion::V23)
             ? qint64(sizeof(WireIndexEntry)) : 9;  // v22 索引条目 9B
         if (qint64(index_raw.size()) != qint64(count) * index_entry_bytes)
             return false;
@@ -914,7 +925,7 @@ public:
             for (quint32 i = 0; i < count; ++i) {
                 IndexEntry ix;
                 is >> ix.frame_type >> ix.src_tei >> ix.dst_tei >> ix.search_idx;
-                if (ver >= 23) is >> ix.name_set;
+                if (static_cast<BlockVersion>(ver) >= BlockVersion::V23) is >> ix.name_set;
                 if (is.status() != QDataStream::Ok) return false;
                 if (ix.search_idx >= quint32(m_table.size())) return false;
                 m_index.append(ix);
@@ -963,7 +974,7 @@ public:
             }
             if (!os.atEnd()) return false;
         }
-        if (ver >= 23) {
+        if (static_cast<BlockVersion>(ver) >= BlockVersion::V23) {
             // 本地名字/集合表(v23):intern 到全局表,索引本地编号映射全局
             QDataStream ns(nameset_raw);
             quint32 n_sets = 0;

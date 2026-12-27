@@ -151,7 +151,7 @@ static void assign_link_type(TopoNode& n, const TopoEvent& e) {
         n.link_type = e.is_rf ? LinkTypeRf : LinkTypeHplc;   // 回退物理媒介,不锁
     }
     if (n.link_type == LinkTypeRf) n.rf_capable = true;   // 无线链路即双模,权威/弱路径全算
-    if (e.module_type == 1) n.rf_capable = true;   // 双模认定(关联请求模块类型=1,表164/表84),入网请求时刻即可知
+    if (static_cast<ModuleType>(e.module_type) == ModuleType::DualMode) n.rf_capable = true;   // 双模认定(关联请求模块类型,BPLC 第2部分 表164/SPLC 第4部分 表84),入网请求时刻即可知
     // 注:关联请求事件走 pending 分支,不经此函数;pending 分支内另行认定,晋升时保留。
 }
 
@@ -709,7 +709,7 @@ void TopoState::apply(const TopoEvent& e) {
             if (e.is_rf_known) { n.is_rf = e.is_rf; n.is_rf_known = true; }
             // 双模认定(关联请求模块类型=1,表164/表84):入网请求时刻即可知。
             // 关联请求走 pending 分支,不经 assign_link_type,故此处直接认定。
-            if (e.module_type == 1) n.rf_capable = true;
+            if (static_cast<ModuleType>(e.module_type) == ModuleType::DualMode) n.rf_capable = true;
             pending[p.mac] = n;
             continue;
         }

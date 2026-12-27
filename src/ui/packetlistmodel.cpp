@@ -8,6 +8,7 @@
 #include "pb_crc_text.h"  // PB CRC 文案唯一实现(与 CSV 导出共用)
 #include "info_text.h"    // Info 列文案唯一实现(与 CSV 导出共用)
 #include "common/msdu_crc_state.h"   // MSDU CRC32 三态唯一实现(与 parser 共用)
+#include "../protocol/nw_protocol/nw_2026/nw_2026_msdu_parser.h"  // NW_2026_PacketType/AckNackBid(南网应用层帧类型/确认否认 BID,2021 同值)
 #include <algorithm>
 #include <climits>
 #include <cstdint>
@@ -44,9 +45,6 @@ struct I18nReg {
 };
 const I18nReg g_i18n_reg_pktlist;
 
-constexpr quint8 kAppPacketAckNack = 0x0;   ///< 帧类型域=确认/否认
-constexpr quint8 kBidConfirm       = 0x00;  ///< BID=确认(ACK)
-constexpr quint8 kBidDeny          = 0x01;  ///< BID=否认(NACK)
 
 using namespace pbcrc;  // PB CRC 文案唯一实现见 common/pb_crc_text.h
 
@@ -414,10 +412,11 @@ QVariant PacketListModel::data(const QModelIndex& idx, int role) const {
             return QColor(224, 64, 64);
         if (e.msdu.present && e.msdu.mme_type != kMMeTypeNone)
             return mme_color(e.msdu.mme_type);
-        if (e.msdu.present && e.msdu.business_id != 0xFF) {
-            if (e.msdu.app_packet_type == kAppPacketAckNack) {
-                if (e.msdu.business_id == kBidConfirm) return QColor(46, 214, 106);   // 确认(ACK)亮绿
-                if (e.msdu.business_id == kBidDeny)    return QColor(224, 64, 64);    // 否认(NACK)红
+        if (e.msdu.present && e.msdu.business_id != kBusinessIdNone) {
+            // 南网应用层:SPLC 第5部分 表4 帧类型域=确认/否认,表9 BID 确认/否认
+            if (static_cast<NW_2026_PacketType>(e.msdu.app_packet_type) == NW_2026_PacketType::AckNack) {
+                if (static_cast<NW_2026_AckNackBid>(e.msdu.business_id) == NW_2026_AckNackBid::Confirm) return QColor(46, 214, 106);   // 确认(ACK)亮绿
+                if (static_cast<NW_2026_AckNackBid>(e.msdu.business_id) == NW_2026_AckNackBid::Deny)    return QColor(224, 64, 64);    // 否认(NACK)红
             }
             return bid_color(e.msdu.business_id);
         }
@@ -442,7 +441,7 @@ QVariant PacketListModel::data_color(const PacketEntry& e) const {
             // 用 PB 位图 RxStatus 判失败:接收物理块个数 RxPBNum(0-3 = 1-4 块)覆盖的
             // 低 RxPBNum+1 位中任一位为 0(该块 CRC 未过)即红。单块失败(RxPBNum=0、
             // RxStatus bit0=0)与多块部分失败均标红;位图高于块数的位不参与判定。
-            if ((e.protocol & 0x7F) == kProtocolGw2026) {
+            if ((e.protocol & ~kProtocolPluginBit) == kProtocolGw2026) {
                 const quint8 need = quint8((1u << ((e.mpdu.ack_rx_pb_num & 0x3) + 1)) - 1);
                 return ((e.mpdu.ack_rx_status & need) != need)
                            ? QColor(224, 64, 64) : QColor(196, 181, 79);

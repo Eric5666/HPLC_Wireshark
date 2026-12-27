@@ -97,10 +97,10 @@ static void render_dissect_fields(QTreeWidgetItem* parent,
         it->setData(0, kRoleStart, s);
         it->setData(0, kRoleLen, l);
         tree_apply_type_color(it, f.name, f.value);
-        if (f.severity >= 3) {
+        if (static_cast<FieldSeverity>(f.severity) >= FieldSeverity::Error) {
             it->setForeground(0, QColor(0xd0, 0x30, 0x30));
             it->setForeground(1, QColor(0xd0, 0x30, 0x30));
-        } else if (f.severity == 2) {
+        } else if (static_cast<FieldSeverity>(f.severity) == FieldSeverity::Warning) {
             it->setForeground(0, QColor(0xb0, 0x70, 0x00));
             it->setForeground(1, QColor(0xb0, 0x70, 0x00));
         }
