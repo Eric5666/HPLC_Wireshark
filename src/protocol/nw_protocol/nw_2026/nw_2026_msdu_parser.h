@@ -129,9 +129,108 @@ enum class NW_2026_VlanTag : quint32 {
     MANAGEMENT = 0x8100,  ///< 管理消息 VLAN 标签
 };
 
-/// @brief MAC 帧版本(帧头 bit1-2,表6:0 保留 1 本标准协议 2-3 保留)
+/// @brief MAC 帧版本(SPLC 第4部分 表12 单跳 MAC 帧头:版本 1 标准帧协议/2 单跳帧协议)
 enum class NW_2026_MacVersion : quint8 {
-    STANDARD   = 0x1,  ///< 标准帧(MSDU_BASE)
+    STANDARD   = 0x1,  ///< 标准帧协议(MSDU_BASE)
+    SINGLE_HOP = 0x2,  ///< 单跳帧协议(帧头类型无意义)
+};
+
+/// @brief 管理消息版本(SPLC 第4部分 5.1.4.1.15:本版本固定为 1)
+enum class NW_2026_MMeVersion : quint8 {
+    SUPPORTED = 1,  ///< 本版本管理消息版本号
+};
+
+/// @brief 应用报文链路标识 LID 优先级(SPLC 第4部分 5.3.1 报文分类:VLAN 标签 0-3 对应 LID 0-3)
+enum class NW_2026_AppLid : quint8 {
+    PRIORITY_0 = 0,  ///< 应用报文优先级0
+    PRIORITY_1 = 1,  ///< 应用报文优先级1
+    PRIORITY_2 = 2,  ///< 应用报文优先级2
+    PRIORITY_3 = 3,  ///< 应用报文优先级3(应用报文优先级上限)
+};
+
+/// @brief 停上电事件类型(应用层停电事件上报格式,同 BPLC 版取值;SPLC 第4部分无此表)
+enum class NW_2026_PowerEventType : quint8 {
+    BITMAP_OUTAGE   = 1,  ///< 停电事件(位图方式)
+    ADDRESS_OUTAGE  = 3,  ///< 停电事件(地址方式)
+    ADDRESS_RESTORE = 4,  ///< 上电事件(地址方式)
+};
+
+/// @brief 带电状态(应用层停电事件上报格式,同 BPLC 版取值;SPLC 第4部分无此表)
+enum class NW_2026_PowerState : quint8 {
+    OUTAGE  = 0,  ///< 停电
+    POWERED = 1,  ///< 未停电
+};
+
+/// @brief 单跳 MSDU 类型(SPLC 第4部分 表13)
+enum class NW_2026_SingleHopMsduType : quint8 {
+    RESERVED         = 0,   ///< 保留
+    APPLICATION      = 1,   ///< 应用层报文
+    DISCOVER_LIST    = 2,   ///< 无线发现列表消息
+    MGMT_EXT_FIRST   = 3,   ///< 保留(管理消息扩展)范围首
+    MGMT_EXT_LAST    = 127, ///< 保留(管理消息扩展)范围末
+    IPV4             = 128, ///< IP 报文
+};
+
+/// @brief 无线发现列表信息单元类型(SPLC 第4部分 表140)
+enum class NW_2026_DiscoverIeType : quint8 {
+    STA_ATTR        = 0,  ///< 站点属性信息
+    STA_ROUTE       = 1,  ///< 站点路由信息
+    CHANNEL_NON_BITMAP = 2,  ///< 邻居节点信道信息非位图版
+    CHANNEL_BITMAP  = 3,  ///< 邻居节点信道信息位图版
+};
+
+/// @brief 邻居信道信息组合类型非位图版(SPLC 第4部分 表145:0-3)
+enum class NW_2026_ChannelComboNonBitmap : quint8 {
+    COMBO_0 = 0, COMBO_1 = 1, COMBO_2 = 2, COMBO_3 = 3,
+};
+
+/// @brief 邻居信道信息组合类型位图版(SPLC 第4部分 表152:0-5)
+enum class NW_2026_ChannelComboBitmap : quint8 {
+    COMBO_0 = 0, COMBO_1 = 1, COMBO_2 = 2, COMBO_3 = 3, COMBO_4 = 4, COMBO_5 = 5,
+};
+
+/// @brief 路由类型(SPLC 第4部分 上行路由条目路由类型字段:3 为代理主路径)
+enum class NW_2026_RouteType : quint8 {
+    INVALID        = 0,  ///< 错误的路由类型
+    PEER_BACKUP    = 1,  ///< 同级备份路由类型
+    UPPER_BACKUP   = 2,  ///< 上级备份路由类型
+    PROXY_MAIN     = 3,  ///< 代理主路径路由类型
+    UPPER_UPPER    = 4,  ///< 上上级路由类型
+};
+
+/// @brief 关联结果(SPLC 第4部分 关联确认结果:仅列参与判断的成功类取值)
+enum class NW_2026_AssocResult : quint8 {
+    SUCCESS         = 0x00,  ///< 关联请求成功
+    REASSOC_SUCCESS = 0x0A,  ///< 站点再次关联请求入网成功
+};
+
+/// @brief 代理变更结果(仅列参与判断的成功取值)
+enum class NW_2026_ProxyChangeResult : quint32 {
+    SUCCESS = 0,  ///< 变更成功
+};
+
+/// @brief 关联汇总结果(仅列参与判断的允许加入取值)
+enum class NW_2026_AssocGatherResult : quint8 {
+    ALLOW_JOIN = 0,  ///< 允许加入网络
+};
+
+/// @brief 系统启动原因(同 BPLC 版取值:0 正常重启,其他保留;SPLC 第4部分无此表)
+enum class NW_2026_BootReason : quint8 {
+    NORMAL_RESTART = 0,  ///< 正常重启
+};
+
+/// @brief 比特承载信息(SPLC 第4部分 表156)
+enum class NW_2026_BitloadValue : quint8 {
+    NONE  = 0,  ///< 不承载数据
+    BPSK  = 1,  ///< BPSK(1比特)
+    QPSK  = 2,  ///< QPSK(2比特)
+    QAM16 = 4,  ///< 16QAM(4比特)
+    QAM64 = 6,  ///< 64QAM(6比特)
+};
+
+/// @brief RU 分组 ID(SPLC 第4部分 表158:0 已定义,其他保留)
+enum class NW_2026_RuGroupId : quint8 {
+    GROUP_0 = 0,  ///< RU 分组 ID 0 信息(表159)
 };
 
 /// @brief MAC 帧头标志(0 长帧头 32B,1 短帧头 12B)

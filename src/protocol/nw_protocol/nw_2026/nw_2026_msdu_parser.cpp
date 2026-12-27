@@ -6,6 +6,7 @@
 ///           3. MSDU 帧头(长 18B / 短 2B,由 MACHeadFlag 决定):MAC 48b + VLAN + 类型
 ///           4. VLAN==0x8100 → MMe 管理消息(MMType 16b 分支,字段树)
 #include "nw_2026_msdu_parser.h"
+#include "nw_2026_beacon_parser.h"   // NW_2026_FieldSeverity
 #include "common/fieldtools.h"
 #include "common/fieldspec.h"
 #include "common/crc.h"
@@ -415,7 +416,7 @@ struct MMeI18nReg {
 // 表98：应用 VLAN 直接对应 LID；管理报文的 LID 由实现自定义。
 static QString vlan_tag_value(quint32 vlan, quint16 msdu_type, int hex_width) {
     QString meaning;
-    if (msdu_type == static_cast<quint16>(NW_2026_MsduType::APPLICATION_PACKET) && vlan <= 3) {
+    if (msdu_type == static_cast<quint16>(NW_2026_MsduType::APPLICATION_PACKET) && vlan <= static_cast<quint16>(NW_2026_AppLid::PRIORITY_3)) {
         meaning = trl::L("抄表/数据订阅应用，LID（优先级）=%1").arg(vlan);
     } else if (msdu_type == static_cast<quint16>(NW_2026_MsduType::MANAGEMENT_MESSAGE)
                && vlan == static_cast<quint32>(NW_2026_VlanTag::MANAGEMENT)) {
@@ -437,7 +438,7 @@ static void append_mme_header(MsduInfo& out, const QByteArray& mme, int rel_base
         MsduFieldNode mv;
         mv.name = QStringLiteral("MMe Version [8b]");
         mv.value = QStringLiteral("%1").arg(version);
-        if (version != 1)
+        if (version != static_cast<quint8>(NW_2026_MMeVersion::SUPPORTED))
             mv.value += QStringLiteral(" - %1").arg(trl::L("不支持的MMe版本（仅支持1）"));
         mv.rel_start = rel_base;
         mv.rel_len   = 1;
@@ -1021,7 +1022,9 @@ static void parse_power_on_off(MsduInfo& out, const QByteArray& app, int rel_bas
     const QByteArray body = app.mid(12);
     if (body.size() < 3) return;   // 两种格式体头都至少 3B(类型 1B + TEI/个数 2B)
     const quint8 ev_type = (quint8)get_bits(body, 0, 0, 8);
-    if (ev_type != 1 && ev_type != 3 && ev_type != 4) return;
+    if (ev_type != static_cast<quint8>(NW_2026_PowerEventType::BITMAP_OUTAGE)
+        && ev_type != static_cast<quint8>(NW_2026_PowerEventType::ADDRESS_OUTAGE)
+        && ev_type != static_cast<quint8>(NW_2026_PowerEventType::ADDRESS_RESTORE)) return;
     auto add_power_event = [&](TopoEventKind kind, quint16 tei, quint64 mac,
                                const QString& desc) {
         TopoEvent ev;
@@ -1039,7 +1042,7 @@ static void parse_power_on_off(MsduInfo& out, const QByteArray& app, int rel_bas
     // 名后标注事件体字节数(南网分组口径「[NB]」)。
     MsduFieldNode& pg = group(out.tree, QStringLiteral("Power On/Off Event [%1B]").arg(body.size()));
     pg.rel_start = rel_base + 12; pg.rel_len = body.size();
-    if (ev_type == 1) {
+    if (ev_type == static_cast<quint8>(NW_2026_PowerEventType::BITMAP_OUTAGE)) {
         // 位图方式(表340):起始 TEI + 节点位图
         const quint16 start_tei = (quint16)get_bits(body, 1, 0, 16);
         add_fields(pg.children, body, 0, kPowerEventBitmapSpec, kPowerEventBitmapSpecN,
@@ -1075,7 +1078,7 @@ static void parse_power_on_off(MsduInfo& out, const QByteArray& app, int rel_bas
         for (auto& n : pg.children) {
             if (!n.name.startsWith(QLatin1String("MeterCount"))) continue;
             n.value = trl::L("%1 - 非法:电表个数 %1 大于实际 %2 [FAIL]").arg(meter_count).arg(fit);
-            n.severity = 3;
+            n.severity = static_cast<quint8>(NW_2026_FieldSeverity::Error);
             break;
         }
     }
@@ -1089,11 +1092,11 @@ static void parse_power_on_off(MsduInfo& out, const QByteArray& app, int rel_bas
         add_fields(mg.children, body, off, kPowerEventMeterSpec, kPowerEventMeterSpecN,
                    rel_base + 12);
         translate_enum_i18n(mg.children, "PowerState", kPowerStateZh, 2);
-        if (power_state > 1) continue;      // 带电状态只认 0=停电/1=未停电
+        if (power_state > static_cast<quint8>(NW_2026_PowerState::POWERED)) continue;      // 带电状态只认 0=停电/1=未停电
         if (!meter_mac) continue;           // 地址为 0 的表项不进拓扑
         // 应用层电表地址小端传输,链路层 STA MAC 网络字节序:翻转后才与拓扑节点 MAC 同口径
         const quint64 sta_mac = swap48(meter_mac);
-        if (power_state == 0) {
+        if (power_state == static_cast<quint8>(NW_2026_PowerState::OUTAGE)) {
             add_power_event(TopoEventKind::PowerOff, 0, sta_mac,
                             trl::L("断电事件: STA %1 断电离线").arg(mac_str(sta_mac)));
         } else {
@@ -1182,7 +1185,7 @@ static void parse_app(MsduInfo& out, const QByteArray& app, int rel_base, quint1
                                                  out.trans_direction_flag, get_bits(app, 5, 4, 1) != 0);
     // 停上电事件上报(表9 主动上报:0x13 端口 + BID 0x01;BPLC-2 §9.6.3):体限定在帧长声明的业务报文域内
     // (不含业务扩展域);帧长非法或扩展域定位失败不解体、不产拓扑事件。位图/地址两种格式都解。
-    if (port_num == 0x13 && packet_type == NW_2026_PacketType::EventReport
+    if (port_num == static_cast<quint8>(NW_2026_PortNum::MGMT_PORT) && packet_type == NW_2026_PacketType::EventReport
         && business_id == static_cast<quint8>(NW_2026_EventReportBid::PowerOnOff) && biz_end > 12)
         parse_power_on_off(out, app.left(biz_end), rel_base);
 }
@@ -1313,7 +1316,7 @@ static bool mme_body_complete(const QByteArray& mme, NW_2026_MMeType type) {
     case NW_2026_MMeType::MME_RUSNR_INFO_IND:
         // 仅 RU分组 id=0(报文体 byte3 = mme[9]) 结构已定义(表159,每邻居 4B);
         // 其它 id 为保留,可变区无法校验,不判截断。
-        if (get_bits(mme, 9, 0, 8) != 0)
+        if (get_bits(mme, 9, 0, 8) != static_cast<quint8>(NW_2026_RuGroupId::GROUP_0))
             return true;
         // 位图(自 mme[14],位图长度=报文体 byte6 = mme[12])后每邻居 4B
         return has_items(14 + int(get_bits(mme, 12, 0, 16)),
@@ -1377,12 +1380,12 @@ static const char* kUpdateResultZh[] = { "更新成功", "更新失败" };
 static const char* kRUGroupIdZh[] = { "RU分组ID0信息", "保留" };
 // 比特承载信息(表156:0/1/2/4/6 = 不承载/BPSK/QPSK/16QAM/64QAM)
 static QString bitload_value_str(quint8 v) {
-    switch (v) {
-        case 0: return trl::L("不承载数据");
-        case 1: return trl::L("BPSK(1比特)");
-        case 2: return trl::L("QPSK(2比特)");
-        case 4: return trl::L("16QAM(4比特)");
-        case 6: return trl::L("64QAM(6比特)");
+    switch (static_cast<NW_2026_BitloadValue>(v)) {
+        case NW_2026_BitloadValue::NONE:  return trl::L("不承载数据");
+        case NW_2026_BitloadValue::BPSK:  return trl::L("BPSK(1比特)");
+        case NW_2026_BitloadValue::QPSK:  return trl::L("QPSK(2比特)");
+        case NW_2026_BitloadValue::QAM16: return trl::L("16QAM(4比特)");
+        case NW_2026_BitloadValue::QAM64: return trl::L("64QAM(6比特)");
         default: return trl::L("保留");
     }
 }
@@ -1461,7 +1464,7 @@ static void parse_sta_route_info(QVector<MsduFieldNode>& nodes, const QByteArray
         t.rel_start = rel_base + off; t.rel_len = 2;
         MsduFieldNode& r = group(g.children, QStringLiteral("RouteType"),
             QStringLiteral("%1 - %2").arg(rtype).arg(
-                rtype < 5 ? trl::L(kSingleHopRouteTypeZh[rtype]) : trl::L("保留")));
+                rtype <= static_cast<quint8>(NW_2026_RouteType::UPPER_UPPER) ? trl::L(kSingleHopRouteTypeZh[rtype]) : trl::L("保留")));
         r.rel_start = rel_base + off + 1; r.rel_len = 1;
     }
 }
@@ -1555,7 +1558,7 @@ static void parse_channel_non_bitmap(QVector<MsduFieldNode>& nodes, const QByteA
                                   QVector<QPair<quint16, qint16>>* snrs_out = nullptr) {
     if (c.size() < 1) { pa::warn("nw_2026:content_short", QStringLiteral("channel non-bitmap <1B")); return; }
     const quint8 combo = (quint8)get_bits(c, 0, 0, 4);
-    if (combo > 3) { pa::warn("nw_2026:combo_unsupported", QStringLiteral("non-bitmap combo=%1>3").arg(combo)); return; }
+    if (combo > static_cast<quint8>(NW_2026_ChannelComboNonBitmap::COMBO_3)) { pa::warn("nw_2026:combo_unsupported", QStringLiteral("non-bitmap combo=%1>3").arg(combo)); return; }
     MsduFieldNode& head = group(nodes, QStringLiteral("ChannelInfoHead"));
     head.rel_start = rel_base + 0; head.rel_len = 1;
     // 表220 语义:TEI 12b + 接收率 8b 恒有,SNR/RSSI 按组合类型附加
@@ -1595,7 +1598,7 @@ static void parse_channel_bitmap(QVector<MsduFieldNode>& nodes, const QByteArray
                                 QVector<QPair<quint16, qint16>>* snrs_out = nullptr) {
     if (c.size() < 4) { pa::warn("nw_2026:content_short", QStringLiteral("channel bitmap %1B<4B").arg(c.size())); return; }
     const quint8 combo = (quint8)get_bits(c, 0, 0, 4);
-    if (combo > 5) { pa::warn("nw_2026:combo_unsupported", QStringLiteral("bitmap combo=%1>5").arg(combo)); return; }
+    if (combo > static_cast<quint8>(NW_2026_ChannelComboBitmap::COMBO_5)) { pa::warn("nw_2026:combo_unsupported", QStringLiteral("bitmap combo=%1>5").arg(combo)); return; }
     MsduFieldNode& head = group(nodes, QStringLiteral("ChannelInfoHead"));
     head.rel_start = rel_base + 0; head.rel_len = 1;
     // 表227 语义:接收率 0/8b + SNR/RSSI 按组合类型附加(组合 1/2/3 无接收率)
@@ -1668,23 +1671,24 @@ static void parse_channel_bitmap(QVector<MsduFieldNode>& nodes, const QByteArray
 // 追加变长 hex 载荷节点(offset 起;max_len<0 到末尾,否则按 max_len 截断)
 // MSDU 类型(表114):0 保留 / 1 应用层报文 / 2 无线发现列表消息 / 3-127 保留(管理消息扩展) / 128 IPv4
 static QString singlehop_msdu_type_name(quint8 t) {
-    switch (t) {
-        case 1:   return trl::L("应用层报文");
-        case 2:   return trl::L("无线发现列表消息");
-        case 128: return trl::L("IPv4报文");
+    switch (static_cast<NW_2026_SingleHopMsduType>(t)) {
+        case NW_2026_SingleHopMsduType::APPLICATION:   return trl::L("应用层报文");
+        case NW_2026_SingleHopMsduType::DISCOVER_LIST: return trl::L("无线发现列表消息");
+        case NW_2026_SingleHopMsduType::IPV4:          return trl::L("IPv4报文");
         default:
             // 表114:3-127 标注为"保留(用于管理消息类型扩展)",与 0/129+ 纯保留区分
-            return (t >= 3 && t <= 127) ? trl::L("保留(管理消息扩展)") : trl::L("保留");
+            return (t >= static_cast<quint8>(NW_2026_SingleHopMsduType::MGMT_EXT_FIRST)
+                && t <= static_cast<quint8>(NW_2026_SingleHopMsduType::MGMT_EXT_LAST)) ? trl::L("保留(管理消息扩展)") : trl::L("保留");
     }
 }
 
 // 信息单元类型(表215):0 站点属性信息 / 1 站点路由信息 / 2 邻居节点信道信息非位图版 / 3 邻居节点信道信息位图版
 static QString rf_info_unit_type_name(quint8 t) {  // 仅作字段树分组名,恒英文
-    switch (t) {
-        case 0: return trl::L_en("站点属性信息");
-        case 1: return trl::L_en("站点路由信息");
-        case 2: return trl::L_en("邻居节点信道信息非位图版");
-        case 3: return trl::L_en("邻居节点信道信息位图版");
+    switch (static_cast<NW_2026_DiscoverIeType>(t)) {
+        case NW_2026_DiscoverIeType::STA_ATTR:           return trl::L_en("站点属性信息");
+        case NW_2026_DiscoverIeType::STA_ROUTE:          return trl::L_en("站点路由信息");
+        case NW_2026_DiscoverIeType::CHANNEL_NON_BITMAP: return trl::L_en("邻居节点信道信息非位图版");
+        case NW_2026_DiscoverIeType::CHANNEL_BITMAP:     return trl::L_en("邻居节点信道信息位图版");
         default: return trl::L_en("保留");
     }
 }
@@ -1735,15 +1739,15 @@ static void parse_rf_discover_list(MsduInfo& out, const QByteArray& msdu, int re
         ld.rel_start = rel_base + off + 1; ld.rel_len = len2 ? 2 : 1;
         // 信息单元内容按类型(表215)结构化解析;未知类型保留 hex
         const QByteArray content = msdu.mid(content_start, len);
-        switch (type7) {
-            case 0:  parse_sta_attr_info(g.children, content, rel_base + content_start,
+        switch (static_cast<NW_2026_DiscoverIeType>(type7)) {
+            case NW_2026_DiscoverIeType::STA_ATTR:  parse_sta_attr_info(g.children, content, rel_base + content_start,
                                           &out.topo_event); break;
-            case 1:  parse_sta_route_info(g.children, content, rel_base + content_start); break;
-            case 2:  parse_channel_non_bitmap(g.children, content, rel_base + content_start,
+            case NW_2026_DiscoverIeType::STA_ROUTE:  parse_sta_route_info(g.children, content, rel_base + content_start); break;
+            case NW_2026_DiscoverIeType::CHANNEL_NON_BITMAP:  parse_channel_non_bitmap(g.children, content, rel_base + content_start,
                                               &out.topo_event.rssi_entries,
                                               &out.topo_event.neighbor_rates,
                                               &out.topo_event.neighbor_snrs); break;
-            case 3:  parse_channel_bitmap(g.children, content, rel_base + content_start,
+            case NW_2026_DiscoverIeType::CHANNEL_BITMAP:  parse_channel_bitmap(g.children, content, rel_base + content_start,
                                           &out.topo_event.rssi_entries,
                                           &out.topo_event.neighbor_rates,
                                           &out.topo_event.neighbor_snrs); break;
@@ -1791,14 +1795,14 @@ static void parse_single_hop(MsduInfo& out, const QByteArray& body) {
     }
     const QByteArray msdu_body = body.mid(4, msdu_len);
     out.total_len = 4 + msdu_len + 4;
-    switch (msdu_type) {
-        case 1:    // 应用层报文:载荷即业务报文(APP_BASE 4B + 业务报文头 8B)
+    switch (static_cast<NW_2026_SingleHopMsduType>(msdu_type)) {
+        case NW_2026_SingleHopMsduType::APPLICATION:    // 应用层报文:载荷即业务报文(APP_BASE 4B + 业务报文头 8B)
             parse_app(out, msdu_body, 4, msdu_type);
             break;
-        case 2:    // 无线发现列表消息(表214)
+        case NW_2026_SingleHopMsduType::DISCOVER_LIST:    // 无线发现列表消息(SPLC 第4部分 表139)
             parse_rf_discover_list(out, msdu_body, 4);
             break;
-        case 128:  // IPv4 报文
+        case NW_2026_SingleHopMsduType::IPV4:  // IPv4 报文
             append_summary(out, trl::L("IPv4"));
             append_payload_hex(out, msdu_body, 0, -1, QStringLiteral("IPv4 Payload"), 4);
             break;
@@ -1816,7 +1820,7 @@ static void parse_single_hop(MsduInfo& out, const QByteArray& body) {
 ///          版本信息在 MMe 数据 mme 偏移 52 起,BootReason = mme[52]。
 static QString boot_reason_suffix(const QByteArray& mme) {
     if (mme.size() <= 52) return QString();
-    if (static_cast<quint8>(mme[52]) != 0) return QString();
+    if (static_cast<quint8>(mme[52]) != static_cast<quint8>(NW_2026_BootReason::NORMAL_RESTART)) return QString();
     return trl::L("正常重启");
 }
 
@@ -1853,7 +1857,7 @@ MsduInfo NW_2026_MsduParser::parse(const QByteArray& body, int std_version) {
     // 单跳帧协议(第2部分无线 §8.1.2.4 表113,仅无线信道)使用专用 4B 帧头,
     // 无 TEI/SNID/路由字段;此前按"保留版本回退标准头"会错位 8B 误解析,现独立处理。
     // 版本 0/3(保留)仍回退按标准头解析(表6 未定义其布局,按用户决策保持)。
-    if ((quint8)get_bits_unchecked(p, 0, 1, 2) == 2) {
+    if ((quint8)get_bits_unchecked(p, 0, 1, 2) == static_cast<quint8>(NW_2026_MacVersion::SINGLE_HOP)) {
         parse_single_hop(out, body);
         return out;
     }
@@ -1959,7 +1963,7 @@ MsduInfo NW_2026_MsduParser::parse(const QByteArray& body, int std_version) {
                 // 版本/长度不合规(表77 管理消息、表76 报文头)时正文不做字段解释,
                 // 但字节必须可见:按原文 hex 呈现并保留 rel 高亮联动。
                 bool mme_hex_shown = false;
-                if (!mme.isEmpty() && mme_version != 1) {
+                if (!mme.isEmpty() && mme_version != static_cast<quint8>(NW_2026_MMeVersion::SUPPORTED)) {
                     append_summary(out, trl::L(" (不支持的 MMe 版本 %1)").arg(mme_version));
                     // 版本不明(厂家自定义/新规约扩展):报文头布局不可按表76 解,整段 MMe 按原文 hex
                     append_payload_hex(out, mme, 0, -1, QStringLiteral("MMe Data"), mme_rel_base);
@@ -1970,7 +1974,7 @@ MsduInfo NW_2026_MsduParser::parse(const QByteArray& body, int std_version) {
                     // 公共头(表76:6B)不完整:已收字节按原文 hex
                     if (!mme_hex_shown)
                         append_payload_hex(out, mme, 0, -1, QStringLiteral("MMe Data"), mme_rel_base);
-                } else if (mme_version == 1) {
+                } else if (mme_version == static_cast<quint8>(NW_2026_MMeVersion::SUPPORTED)) {
                     if (!mme_body_complete(mme, static_cast<NW_2026_MMeType>(mm_type))) {
                         append_summary(out, trl::L(" (截断)"));
                     } else {
@@ -2064,7 +2068,8 @@ MsduInfo NW_2026_MsduParser::parse(const QByteArray& body, int std_version) {
                 out.sta_mac = sta_mac;   // 报文体主体 STA MAC(STAMACAddr)
                 const quint16 sta_tei = (quint16)get_bits(mme, 14, 0, 12);
                 const quint16 proxy_tei = (quint16)get_bits(mme, 16, 0, 16);
-                if (assoc_res == 0 || assoc_res == 0x0A) {
+                if (assoc_res == static_cast<quint8>(NW_2026_AssocResult::SUCCESS)
+                        || assoc_res == static_cast<quint8>(NW_2026_AssocResult::REASSOC_SUCCESS)) {
                 out.topo_event.kind = TopoEventKind::AssocCnf;
                 if (sta_tei && sta_mac) out.topo_event.nodes.append({sta_tei, sta_mac});
                 if (sta_tei && proxy_tei) out.topo_event.routes.append({sta_tei, proxy_tei});
@@ -2150,7 +2155,8 @@ MsduInfo NW_2026_MsduParser::parse(const QByteArray& body, int std_version) {
                 const quint8 assoc_res = (quint8)get_bits(mme, 6, 0, 8);
                 const quint64 sta_mac = get_bits(mme, 8, 0, 48);
                 out.sta_mac = sta_mac;   // 报文体主体 STA MAC(STAMACAddr;不分成败)
-                if (assoc_res == 0 || assoc_res == 0x0A) {
+                if (assoc_res == static_cast<quint8>(NW_2026_AssocResult::SUCCESS)
+                        || assoc_res == static_cast<quint8>(NW_2026_AssocResult::REASSOC_SUCCESS)) {
                     const quint64 cco_mac = get_bits(mme, 14, 0, 48);
                     const quint16 sta_tei = (quint16)get_bits(mme, 20, 0, 12);
                     const quint16 proxy_tei = (quint16)get_bits(mme, 22, 0, 16);
@@ -2211,7 +2217,7 @@ MsduInfo NW_2026_MsduParser::parse(const QByteArray& body, int std_version) {
                 const quint32 pres = (quint32)get_bits(mme, 6, 0, 32);
                 const quint16 sta_tei = (quint16)get_bits(mme, 12, 0, 16);
                 const quint16 proxy_tei = (quint16)get_bits(mme, 14, 0, 16);
-                if (pres == 0) {
+                if (pres == static_cast<quint8>(NW_2026_ProxyChangeResult::SUCCESS)) {
                 out.topo_event.kind = TopoEventKind::ChangeProxyCnf;
                 if (mme.size() > 20)
                     out.topo_event.link_type = (int)get_bits(mme, 20, 0, 1);  // SPLC 表108 byte14 bit0(0-based)
@@ -2246,7 +2252,7 @@ MsduInfo NW_2026_MsduParser::parse(const QByteArray& body, int std_version) {
             // 拓扑事件:关联汇总(批量站点入网 + 代理);仅 AssocResult=0(允许加入网络)时更新拓扑
             const quint8 gar = (quint8)get_bits(mme, 6, 0, 8);
             const quint16 gproxy_tei = (quint16)get_bits(mme, 14, 0, 12);
-            const bool g_ok = (gar == 0);
+            const bool g_ok = (gar == static_cast<quint8>(NW_2026_AssocGatherResult::ALLOW_JOIN));
             if (g_ok) {
                 const quint64 gcco_mac = get_bits(mme, 8, 0, 48);
                 out.topo_event.kind = TopoEventKind::AssocGatherInd;
@@ -2285,7 +2291,7 @@ MsduInfo NW_2026_MsduParser::parse(const QByteArray& body, int std_version) {
                 // 拓扑事件:批量代理变更确认;仅 Result=0(变更成功)时更新拓扑
                 const quint32 bmres = (quint32)get_bits(mme, 6, 0, 32);
                 const quint16 bmproxy_tei = (quint16)get_bits(mme, 12, 0, 16);
-                const bool bm_ok = (bmres == 0);
+                const bool bm_ok = (bmres == static_cast<quint32>(NW_2026_ProxyChangeResult::SUCCESS));
                 int bm_cnt = 0;
                 if (bm_ok) out.topo_event.kind = TopoEventKind::ChangeProxyCnf;
                 // 子站点位图逐位(仅 bit=1):绝对 TEI 位图,起始 TEI=0(文档:
@@ -2442,7 +2448,7 @@ MsduInfo NW_2026_MsduParser::parse(const QByteArray& body, int std_version) {
                 const quint16 nexthop = (quint16)get_bits(mme, off, 0, 12);
                 const quint8 route_type = (quint8)get_bits(mme, off + 2, 0, 8);
                 // 仅代理主路径(RouteType=3)为该 STA 父节点,其余路由类型忽略
-                if (ur_sta_tei && nexthop && route_type == 3)
+                if (ur_sta_tei && nexthop && route_type == static_cast<quint8>(NW_2026_RouteType::PROXY_MAIN))
                     out.topo_event.up_routes.append({ur_sta_tei, nexthop});
                 MsduFieldNode& n = group(out.tree, QStringLiteral("UpRoute[%1]").arg(i));
                 n.rel_start = mme_rel_base + (off); n.rel_len = 3;
@@ -2721,7 +2727,7 @@ MsduInfo NW_2026_MsduParser::parse(const QByteArray& body, int std_version) {
                 {"RU0_SNR", 32, 101}, {"RU1_SNR", 109, 178}, {"RU2_SNR", 186, 255},
                 {"RU3_SNR", 263, 332}, {"RU4_SNR", 340, 409}, {"RU5_SNR", 417, 490},
             };
-            for (int i = 0; i < nb_num && ru_group == 0 && nb_start + (i + 1) * 4 <= mme.size(); ++i) {
+            for (int i = 0; i < nb_num && ru_group == static_cast<quint8>(NW_2026_RuGroupId::GROUP_0) && nb_start + (i + 1) * 4 <= mme.size(); ++i) {
                 auto& g = group(out.tree, QStringLiteral("NeighborRU_SNR[%1]").arg(i));
                 g.rel_start = mme_rel_base + nb_start + i * 4; g.rel_len = 4;
                 add_fields(g.children, mme, nb_start + i * 4, kRUSNRGroup0Spec, kRUSNRGroup0SpecN, mme_rel_base);

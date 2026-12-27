@@ -60,7 +60,8 @@ static QString beacon_item_head_name(quint8 h, bool en = false) {  // en:字段�
         case NW_2026_BeaconItemType::BEACON_MECH_SWITCH: return pick("信标机制切换条目");
         case NW_2026_BeaconItemType::PROXY_ROLE:      return pick("代理角色条目");
         default:
-            return (h >= 0x80 && h <= 0xEF) ? pick("厂家自定义条目")
+            return (h >= static_cast<quint8>(NW_2026_BeaconItemType::VENDOR_CUSTOM_FIRST)
+                && h <= static_cast<quint8>(NW_2026_BeaconItemType::VENDOR_CUSTOM_LAST)) ? pick("厂家自定义条目")
                                             : pick("保留条目");
     }
 }
@@ -197,10 +198,10 @@ static const int kLiteStaSlotSpecN = int(sizeof(kLiteStaSlotSpec) / sizeof(kLite
 
 // 载波频段(第2部分表156,精简信标 0x0E 条目用)
 static QString lite_band_name(quint8 b) {
-    switch (b) {
-        case 0: return QStringLiteral("1.953~11.96MHz");
-        case 1: return QStringLiteral("2.441~5.615MHz");
-        case 2: return QStringLiteral("0.781~2.930MHz");
+    switch (static_cast<NW_2026_CarrierBand>(b)) {
+        case NW_2026_CarrierBand::BAND_0: return QStringLiteral("1.953~11.96MHz");
+        case NW_2026_CarrierBand::BAND_1: return QStringLiteral("2.441~5.615MHz");
+        case NW_2026_CarrierBand::BAND_2: return QStringLiteral("0.781~2.930MHz");
         default: return trl::L("保留");
     }
 }
@@ -313,7 +314,8 @@ MsduInfo NW_2026_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
                 // PLC能力指示(表51):0支持BPLC / 1支持BPLC和SPLC / 其他保留
                 const quint8 v = (quint8)get_bits(gb, 2, 6, 2);
                 ch.value = QStringLiteral("%1 - %2").arg(v).arg(
-                    v == 0 ? trl::L("支持BPLC") : v == 1 ? trl::L("支持BPLC和SPLC") : trl::L("保留"));
+                    v == static_cast<quint8>(NW_2026_PlcCapInd::BPLC_ONLY) ? trl::L("支持BPLC")
+                    : v == static_cast<quint8>(NW_2026_PlcCapInd::BPLC_AND_SPLC) ? trl::L("支持BPLC和SPLC") : trl::L("保留"));
             } else if (ch.name.startsWith(QStringLiteral("ChannelNum"))) {
                 const quint8 v = (quint8)get_bits(gb, 4, 0, 1);
                 ch.value = QStringLiteral("%1 - %2").arg(v).arg(
@@ -322,11 +324,13 @@ MsduInfo NW_2026_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
                 // 网络版本号(表51):0 BPLC版本 / 1 SPLC版本 / 其他保留
                 const quint8 v = (quint8)get_bits(gb, 4, 1, 3);
                 ch.value = QStringLiteral("%1 - %2").arg(v).arg(
-                    v == 0 ? trl::L("BPLC版本") : v == 1 ? trl::L("SPLC版本") : trl::L("保留"));
+                    v == static_cast<quint8>(NW_2026_NetVersion::BPLC) ? trl::L("BPLC版本")
+                    : v == static_cast<quint8>(NW_2026_NetVersion::SPLC) ? trl::L("SPLC版本") : trl::L("保留"));
             } else if (ch.name.startsWith(QStringLiteral("BeaconMechStatus"))) {
                 const quint8 v = (quint8)get_bits(gb, 4, 4, 1);
                 ch.value = QStringLiteral("%1 - %2").arg(v).arg(
-                    v ? trl::L("分散信标机制") : trl::L("集中信标机制"));
+                    v == static_cast<quint8>(NW_2026_BeaconMechanism::DECENTRALIZED)
+                        ? trl::L("分散信标机制") : trl::L("集中信标机制"));
             } else if (ch.name.startsWith(QStringLiteral("DiscoverBeaconEnable"))) {
                 const quint8 v = (quint8)get_bits(gb, 4, 5, 1);
                 ch.value = QStringLiteral("%1 - %2").arg(v).arg(
@@ -434,9 +438,9 @@ MsduInfo NW_2026_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
                             slot_leaf(sg.children, QStringLiteral("TEI [12b]"),
                                       QString::number(tei), abs0 + o, 2);
                             QString bt_desc;
-                            switch (bt) {
-                                case 0: bt_desc = trl::L("发现信标"); break;
-                                case 1: bt_desc = trl::L("代理信标"); break;
+                            switch (static_cast<NW_2026_BeaconType>(bt)) {
+                                case NW_2026_BeaconType::DISCOVERY: bt_desc = trl::L("发现信标"); break;
+                                case NW_2026_BeaconType::PROXY: bt_desc = trl::L("代理信标"); break;
                                 default: break;  // 信标类型为 1 位字段,仅 0/1,default 不可达
                             }
                             slot_leaf(sg.children, QStringLiteral("Beacon Type [1b]"),
@@ -493,7 +497,7 @@ MsduInfo NW_2026_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
                         if (ch.name.startsWith(QStringLiteral("TargetBand"))) {
                             const quint8 b = (quint8)get_bits(it, 0, 0, 8);
                             ch.value = QStringLiteral("%1 - %2").arg(b).arg(
-                                b <= 2 ? QStringLiteral("Band %1").arg(b) : trl::L("保留"));
+                                b <= static_cast<quint8>(NW_2026_CarrierBand::BAND_2) ? QStringLiteral("Band %1").arg(b) : trl::L("保留"));
                         }
                     }
                     break;
@@ -515,7 +519,7 @@ MsduInfo NW_2026_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
                         if (ch.name.startsWith(QStringLiteral("ProbeBand"))) {
                             const quint8 b = (quint8)get_bits(it, 0, 0, 8);
                             ch.value = QStringLiteral("%1 - %2").arg(b).arg(
-                                b == 1 ? QStringLiteral("Band 1") : trl::L("保留"));
+                                b == static_cast<quint8>(NW_2026_CarrierBand::BAND_1) ? QStringLiteral("Band 1") : trl::L("保留"));
                         } else if (ch.name.startsWith(QStringLiteral("BindCSMASlotLID"))) {
                             ch.value += trl::L(" (固定77)");
                         }
@@ -559,8 +563,10 @@ MsduInfo NW_2026_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
                     for (auto& ch : grp.children) {
                         if (ch.name.startsWith(QStringLiteral("MechID"))) {
                             const quint8 m = (quint8)it[0];
-                            ch.value = (m == 0) ? QStringLiteral("0 - %1").arg(trl::L("集中信标机制"))
-                                     : (m == 1) ? QStringLiteral("1 - %1").arg(trl::L("分散信标机制"))
+                            ch.value = (m == static_cast<quint8>(NW_2026_BeaconMechanism::CENTRALIZED))
+                                           ? QStringLiteral("0 - %1").arg(trl::L("集中信标机制"))
+                                     : (m == static_cast<quint8>(NW_2026_BeaconMechanism::DECENTRALIZED))
+                                           ? QStringLiteral("1 - %1").arg(trl::L("分散信标机制"))
                                                 : QStringLiteral("%1 - %2").arg(m).arg(trl::L("保留"));
                         } else if (ch.name.startsWith(QStringLiteral("SwitchNTB"))) {
                             ch.value += QStringLiteral(" (NTB)");
@@ -638,7 +644,7 @@ MsduInfo NW_2026_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
                             .arg(bpcs_ok ? QStringLiteral("OK") : QStringLiteral("FAIL"));
         crc.rel_start = gb.size() - 5;
         crc.rel_len   = 4;
-        if (!bpcs_ok) crc.severity = 3;   // 校验失败字段标红(与应用层单轨口径一致:按 severity 判)
+        if (!bpcs_ok) crc.severity = static_cast<quint8>(NW_2026_FieldSeverity::Error);   // 校验失败字段标红(与应用层单轨口径一致:按 severity 判)
         root.children.append(crc);
     }
     // 保留字节(1B)
@@ -667,7 +673,7 @@ MsduInfo NW_2026_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
                             .arg(ok24 ? QStringLiteral("OK") : QStringLiteral("FAIL"));
         pbc.rel_start = pbsize - 3;  // 相对载荷区起点(blk = payload+16)
         pbc.rel_len   = 3;
-        if (!ok24) pbc.severity = 3;
+        if (!ok24) pbc.severity = static_cast<quint8>(NW_2026_FieldSeverity::Error);
         root.children.append(pbc);
     }
 

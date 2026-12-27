@@ -4,6 +4,8 @@
 #include <QTreeWidget>   // 实现 TU 恒带 Widgets:完整类型(头文件无 Widgets 时仅前置声明)
 #include <QColor>
 #include "nw_2026_beacon_parser.h"
+#include "nw_2026_msdu_parser.h"   // NW_2026_AppLid
+#include "nw_2026_pb_table.h"      // NW_2026_PbLenCode
 #include "common/fieldtools.h"   // get_bits(QByteArray 重载)
 #include "i18n.h"
 
@@ -140,7 +142,7 @@ QString nw_mcs_text(quint8 mcs) {
         "分集1次 QPSK 码率4/5", "分集1次 16QAM 码率1/2",
         "分集1次 16QAM 码率4/5",
     };
-    const QString desc = (mcs <= 6) ? trl::L(kDesc[mcs]) : trl::L("保留");
+    const QString desc = (mcs <= static_cast<quint8>(NW_2026_Mcs::MCS_6)) ? trl::L(kDesc[mcs]) : trl::L("保留");
     return QStringLiteral("%1 - %2").arg(mcs).arg(desc);
 }
 
@@ -154,7 +156,7 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
         0, 0, 3);
     {
         // 接入指示(表12):0=保留 1=MPDU 在宽带载波通信接入网络中传输
-        QString conind = (e.mpdu.net_type == 1)
+        QString conind = (e.mpdu.net_type == static_cast<quint8>(NW_2026_ConInd::CARRIER_ACCESS))
             ? QStringLiteral("1 - %1").arg(trl::L("载波接入网络传输"))
             : QStringLiteral("0 - %1").arg(trl::L("保留"));
         tree_add_bit_field(mpdu_base, "ConInd", conind, 0, 3, 1);
@@ -164,9 +166,9 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
     {
         // 标准版本号(表17):0=保留 1=BPLC版本 2=SPLC版本
         QString ver;
-        if (e.mpdu.version == 1)
+        if (e.mpdu.version == static_cast<quint8>(NW_2026_StdVersion::BPLC))
             ver = QStringLiteral("1 - %1").arg(trl::L("BPLC版本"));
-        else if (e.mpdu.version == 2)
+        else if (e.mpdu.version == static_cast<quint8>(NW_2026_StdVersion::SPLC))
             ver = QStringLiteral("2 - %1").arg(trl::L("SPLC版本"));
         else
             ver = QStringLiteral("%1 - %2").arg(e.mpdu.version).arg(trl::L("保留"));
@@ -198,7 +200,7 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
             // 无线信标 FCH:版本2 短网络标识高位(12,0,1,SPLC 第4部分)+保留(12,1,3);
             // 版本≠2(BPLC)该位保留(双模通信技术规范第2部分 表128)
             const quint8 snid_hi = (e.raw_bytes.size() > 12) ? ((quint8)e.raw_bytes[12] & 0x01) : 0;
-            if (e.mpdu.version == 2)
+            if (e.mpdu.version == static_cast<quint8>(NW_2026_StdVersion::SPLC))
                 tree_add_bit_field(bcn, "SNID High",
                     QString::number(snid_hi) + trl::L(" (SNID 高位)"), 12, 0, 1);
             else
@@ -215,7 +217,7 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
             {
                 const quint8 b12 = (e.raw_bytes.size() > 12) ? (quint8)e.raw_bytes[12] : 0;
                 const quint8 snid_hi = (b12 >> 1) & 0x01;
-                if (e.mpdu.version == 2)
+                if (e.mpdu.version == static_cast<quint8>(NW_2026_StdVersion::SPLC))
                     tree_add_bit_field(bcn, "SNID High",
                         QString::number(snid_hi) + trl::L(" (SNID 高位)"), 12, 1, 1);
                 else
@@ -256,11 +258,11 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
             QString::number(e.mpdu.dst_tei) + trl::L(" (目的 TEI)"), 2, 4, 12);
         // 链路标识符(LID)仅在无线(表131 byte4)与 BPLC 载波(表20 byte4)存在;
         // SPLC 载波(表23-26)byte4 是 multi/train/OFDMA-type,无 LID(见下方 else 分支)
-        if (e.meta.is_rf || e.mpdu.version != 2) {
+        if (e.meta.is_rf || e.mpdu.version != static_cast<quint8>(NW_2026_StdVersion::SPLC)) {
             // 链路标识符(LID)= 优先级/业务分类(表98/8.2.13):应用报文 LID 0-3,网络管理 LID 0-255 自定义
             tree_add_bit_field(sof, "Link ID",
                 QStringLiteral("%1 - %2").arg(e.mpdu.link_id)
-                    .arg(e.mpdu.link_id <= 3 ? trl::L("应用报文 LID(优先级)")
+                    .arg(e.mpdu.link_id <= static_cast<quint8>(NW_2026_AppLid::PRIORITY_3) ? trl::L("应用报文 LID(优先级)")
                                              : trl::L("网络管理 LID(自定义 0-255)")),
                 4, 0, 8);
         }
@@ -277,7 +279,7 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                 // 载荷 PB 大小(第2部分表130):0-5 = 16/40/72/136/264/520 字节,其他保留
                 static const int kRfPbSize[] = {16, 40, 72, 136, 264, 520};
                 const quint8 code = e.mpdu.pblen;   // 载荷 PB 大小索引(表130)
-                const QString desc = (code <= 5)
+                const QString desc = (code <= static_cast<quint8>(NW_2026_PbLenCode::PB_520))
                     ? QStringLiteral("%1B").arg(kRfPbSize[code]) : trl::L("保留");
                 tree_add_bit_field(sof, "PBLen",
                     QStringLiteral("%1 - %2").arg(code).arg(desc), 6, 4, 4);
@@ -301,7 +303,7 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
             // 注意与 BPLC 表131 不同(那里 byte12 低半字节整段保留、无 SNID 高位语义),
             // 不能沿用载波分支的"整段当 TMI_EXT"。高半字节(12,4,4):表45 与表131 的
             // 可变域表均止于 byte12 bit3,两表皆无定义,按保留位渲染,不参与 SNID/net_id 合并。
-            if (e.mpdu.version == 2) {
+            if (e.mpdu.version == static_cast<quint8>(NW_2026_StdVersion::SPLC)) {
                 const quint8 snid_hi_rf = (raw_sz > 12) ? (quint8)(d[12] & 0x01) : 0;
                 tree_add_bit_field(sof, "SNID High",
                     QString::number(snid_hi_rf) + trl::L(" (SNID 高位)"), 12, 0, 1);
@@ -315,7 +317,7 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
             }
             const quint8 rsv_12_hi = (raw_sz > 12) ? (quint8)((d[12] >> 4) & 0x0F) : 0;
             tree_add_bit_field(sof, "RSV3", QStringLiteral("0x%1").arg(rsv_12_hi, 1, 16, QChar('0')), 12, 4, 4);   // 保留(字节12 bit4-7,两表均无定义)
-        } else if (e.mpdu.version != 2) {
+        } else if (e.mpdu.version != static_cast<quint8>(NW_2026_StdVersion::SPLC)) {
             // BPLC 版载波 SOF(表20):聚合 BPLC 帧(用户需求)与承载 SPLC-4 表77 扩展 MMe(0x0080-0x0085)
             // 的 version=1 帧由 NW_2026_Parser 本地解析(其余非聚合 version≠2 整帧委托 NW_2021_Parser)——
             // 字段坐标与 nw_2021_tree.cpp 载波 SOF 分支同源(LID/源目的 TEI 已在上方共用渲染)
@@ -359,10 +361,10 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                 // eFC符号个数(5,0,2)/PL符号数(6,0,9)
                 const quint8 oft = (raw_sz > 4) ? ((d[4] >> 1) & 0x03) : 0;
                 const QString ofdma_name = [&]() -> QString {
-                    switch (oft) {
-                        case 0: return trl::L("DL-OFDMA");
-                        case 1: return trl::L("DL-OFDMA SACK/UL-OFDMA");
-                        case 2: return trl::L("UL-OFDMA trigger");
+                    switch (static_cast<NW_2026_OfdmaType>(oft)) {
+                        case NW_2026_OfdmaType::DlOfdma: return trl::L("DL-OFDMA");
+                        case NW_2026_OfdmaType::DlSackOrUlData: return trl::L("DL-OFDMA SACK/UL-OFDMA");
+                        case NW_2026_OfdmaType::UlTrigger: return trl::L("UL-OFDMA trigger");
                         default: return trl::L("UL-OFDMA SACK");
                     }
                 }();
@@ -385,13 +387,14 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                 tree_add_bit_field(sof, "RSV", QStringLiteral("0x%1").arg(rsv71, 2, 16, QChar('0')), 7, 1, 7);
                 // eFC(自 p[16] 起 16B):DL-OFDMA/DL-SACK 共用表27 布局(站点0 含 SACK RU);
                 // UL-OFDMA trigger=表28(SACK RU 处改 TxPowerBackoff);UL-SACK=表29(4×[TEI+状态+保留])
-                if ((oft == 0 || oft == 2) && raw_sz >= 32) {
+                if ((oft == static_cast<quint8>(NW_2026_OfdmaType::DlOfdma)
+                     || oft == static_cast<quint8>(NW_2026_OfdmaType::UlTrigger)) && raw_sz >= 32) {
                     const quint8* e = d + 16;
                     const int sn = (raw_sz > 4) ? ((d[4] >> 6) & 0x03) : 0;  // 站点数-1
                     int bp = 0;   // eFC 内位偏移(站点 0 前置 TF 个数 2b)
                     tree_add_bit_field(sof, "eFC TFNum",
                         trl::L("%1 (实际=%2)").arg(get_bits_unchecked(e, 0, 0, 2))
-                            .arg(oft == 2 ? (get_bits_unchecked(e, 0, 0, 2) + 1) * 2
+                            .arg(oft == static_cast<quint8>(NW_2026_OfdmaType::UlTrigger) ? (get_bits_unchecked(e, 0, 0, 2) + 1) * 2
                                           : (get_bits_unchecked(e, 0, 0, 2) + 1) * 2),
                         16, 0, 2);
                     bp = 2;
@@ -417,7 +420,7 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                         // 表27 SACK RU / 表28 TxPowerBackoff(3b):每站都有,不是仅站0
                         // (原实现仅站0推进 3b,3站以上帧的站2/站3 eFC 字段整体错位 3b)
                         const int sr = get_bits_unchecked(e, bp / 8, bp % 8, 3);
-                        if (oft == 2) {
+                        if (oft == static_cast<quint8>(NW_2026_OfdmaType::UlTrigger)) {
                             tree_add_bit_field(sof, QString("eFC Sta%1 TxPowerBackoff").arg(s),
                                 trl::L("%1 (回退 %2dB)").arg(sr).arg(sr * 4),
                                 16 + bp / 8, bp % 8, 3);
@@ -427,7 +430,7 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                         }
                         bp += 3;
                     }
-                } else if (oft == 3 && raw_sz >= 32) {
+                } else if (oft == static_cast<quint8>(NW_2026_OfdmaType::UlSack) && raw_sz >= 32) {
                     // UL-OFDMA SACK eFC(表29):4×[TEI 12b + 接收状态 4b + 保留 8b],每站点 3B
                     const quint8* e = d + 16;
                     for (int s = 0; s < 4; ++s) {
@@ -462,7 +465,8 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                     trl::L("%1 (实际=%2)").arg(pl_sym).arg(pl_sym * 2 + 1), 4, 2, 6);
                 const quint8 tt = (raw_sz > 5) ? (d[5] & 0x01) : 0;
                 tree_add_bit_field(sof, "TrainFrameType",
-                    tt ? QStringLiteral("1 - %1").arg(trl::L("Bitloading训练帧"))
+                    tt == static_cast<quint8>(NW_2026_TrainType::Bitloading)
+                        ? QStringLiteral("1 - %1").arg(trl::L("Bitloading训练帧"))
                        : QStringLiteral("0 - %1").arg(trl::L("MIMO训练帧")),
                     5, 0, 1);
                 const quint8 tf_sym = (raw_sz > 5) ? ((d[5] >> 1) & 0x07) : 0;
@@ -569,7 +573,7 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                     if (dl_sack && st.msdu.size() >= 3) {
                         const quint8 msgid = st.msdu[0] & 0x0F;
                         tree_add_bit_field(snode, "MsgID",
-                            (msgid == 0) ? QStringLiteral("0 - %1").arg(trl::L("DL-OFDMA 数据帧的 SACK 帧"))
+                            (msgid == static_cast<quint8>(NW_2026_PbMsgId::DL_OFDMA_SACK)) ? QStringLiteral("0 - %1").arg(trl::L("DL-OFDMA 数据帧的 SACK 帧"))
                                          : QStringLiteral("%1 - %2").arg(msgid).arg(trl::L("保留")),
                             st.block_base + 4, 0, 4);
                         tree_add_bit_field(snode, "SrcTEI", QString::number(st.tei),
@@ -661,10 +665,10 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                         const int b0 = blk_off + header_len;
                         const quint8 msg_id = (raw_sz > b0) ? (d[b0] & 0x0F) : 0;
                         tree_add_bit_field(pb, "MsgID",
-                            (msg_id == 0) ? QStringLiteral("0 - %1").arg(trl::L("DL-OFDMA 数据帧的 SACK 帧"))
+                            (msg_id == static_cast<quint8>(NW_2026_PbMsgId::DL_OFDMA_SACK)) ? QStringLiteral("0 - %1").arg(trl::L("DL-OFDMA 数据帧的 SACK 帧"))
                                           : QStringLiteral("%1 - %2").arg(msg_id).arg(trl::L("保留")),
                             b0, 0, 4);
-                        if (msg_id == 0 && raw_sz >= b0 + 3) {
+                        if (msg_id == static_cast<quint8>(NW_2026_PbMsgId::DL_OFDMA_SACK) && raw_sz >= b0 + 3) {
                             const int tei = ((d[b0] >> 4) & 0x0F) | (d[b0 + 1] << 4);
                             tree_add_bit_field(pb, "SrcTEI", QString::number(tei), b0, 4, 12);
                             const quint8 rx = (raw_sz > b0 + 2) ? (d[b0 + 2] & 0x03) : 0;
@@ -823,9 +827,9 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                 const quint8* d = reinterpret_cast<const quint8*>(e.raw_bytes.constData());
                 const int raw_sz = e.raw_bytes.size();
                 const quint8 rsv0 = (raw_sz > 8) ? (quint8)((d[8] >> 4) & 0x0F) : 0;
-                tree_add_bit_field(ack, "Reserved", QStringLiteral("0x%1").arg(rsv0, 1, 16, QChar('0')), 8, 4, 4);
+                tree_add_bit_field(ack, "RSV0", QStringLiteral("0x%1").arg(rsv0, 1, 16, QChar('0')), 8, 4, 4);
                 const quint16 rsv1 = (raw_sz > 10) ? (quint16)(d[9] | (d[10] << 8)) : 0;
-                tree_add_bit_field(ack, "Reserved", QStringLiteral("0x%1").arg(rsv1, 4, 16, QChar('0')), 9, 0, 16);
+                tree_add_bit_field(ack, "RSV1", QStringLiteral("0x%1").arg(rsv1, 4, 16, QChar('0')), 9, 0, 16);
                 const quint8 seq = (raw_sz > 11) ? (quint8)d[11] : 0;
                 tree_add_bit_field(ack, "SeqNum",
                 QString::number(seq) + trl::L(" (序列号)"), 11, 0, 8);
@@ -843,10 +847,10 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                 const quint8* d = reinterpret_cast<const quint8*>(e.raw_bytes.constData());
                 const int raw_sz = e.raw_bytes.size();
                 const quint8 rsv0 = (raw_sz > 6) ? (quint8)((d[6] >> 4) & 0x0F) : 0;
-                tree_add_bit_field(ack, "Reserved", QStringLiteral("0x%1").arg(rsv0, 1, 16, QChar('0')), 6, 4, 4);
+                tree_add_bit_field(ack, "RSV0", QStringLiteral("0x%1").arg(rsv0, 1, 16, QChar('0')), 6, 4, 4);
                 const quint32 rsv1 = (raw_sz > 10)
                     ? (quint32)d[7] | ((quint32)d[8] << 8) | ((quint32)d[9] << 16) | ((quint32)d[10] << 24) : 0;
-                tree_add_bit_field(ack, "Reserved", QStringLiteral("0x%1").arg(rsv1, 8, 16, QChar('0')), 7, 0, 32);
+                tree_add_bit_field(ack, "RSV1", QStringLiteral("0x%1").arg(rsv1, 8, 16, QChar('0')), 7, 0, 32);
                 const quint8 seq = (raw_sz > 11) ? (quint8)d[11] : 0;
                 tree_add_bit_field(ack, "SeqNum",
                 QString::number(seq) + trl::L(" (序列号)"), 11, 0, 8);
@@ -862,7 +866,7 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
             tree_add_bit_field(ack, "DstTEI",
                 QString::number(e.mpdu.dst_tei) + trl::L(" (目的 TEI)"), 2, 4, 12);
             const quint8 snid = (raw_sz > 4) ? (d[4] & 0x01) : 0;
-            if (e.mpdu.version == 2)
+            if (e.mpdu.version == static_cast<quint8>(NW_2026_StdVersion::SPLC))
                 tree_add_bit_field(ack, "SNID High",
                     QString::number(snid) + trl::L(" (SNID 高位)"), 4, 0, 1);
             else
@@ -871,25 +875,28 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
             static const char* blt_names[6] = {
                 "训练指示", "训练指示拒绝", "训练请求", "训练请求拒绝", "训练取消请求", "训练取消确认" };
             tree_add_bit_field(ack, "Bitloading Type",
-                (blt <= 5) ? QStringLiteral("%1 - %2").arg(blt).arg(trl::L(blt_names[blt]))
+                (blt <= static_cast<quint8>(NW_2026_BitloadingFrameType::TRAIN_CANCEL_CONFIRM)) ? QStringLiteral("%1 - %2").arg(blt).arg(trl::L(blt_names[blt]))
                            : QStringLiteral("%1 - %2").arg(blt).arg(trl::L("保留")), 4, 1, 3);
             // 类型相关子字段(表35-40:byte4 bit4-7;byte5-11 为 56b 保留)
             const quint8 sub = (raw_sz > 4) ? ((d[4] >> 4) & 0x0F) : 0;
-            switch (blt) {
-            case 1: {  // 训练指示拒绝(表36):拒绝原因 1 站点正在训练/2 训练站点已满/其他保留
-                const char* rn = (sub == 1) ? "站点正在训练"
-                                : (sub == 2) ? "训练站点已满" : "保留";
+            switch (static_cast<NW_2026_BitloadingFrameType>(blt)) {
+            case NW_2026_BitloadingFrameType::TRAIN_INDICATION_REJECT: {  // 训练指示拒绝(SPLC 第4部分 表36):拒绝原因 1 站点正在训练/2 训练站点已满/其他保留
+                const char* rn = (sub == static_cast<quint8>(NW_2026_TrainIndicationRejectReason::TRAINING_IN_PROGRESS))
+                                     ? "站点正在训练"
+                                : (sub == static_cast<quint8>(NW_2026_TrainIndicationRejectReason::TRAINING_FULL))
+                                     ? "训练站点已满" : "保留";
                 tree_add_bit_field(ack, "Reject Reason",
                     QStringLiteral("%1 - %2").arg(sub).arg(trl::L(rn)), 4, 4, 4);
                 break;
             }
-            case 3: {  // 训练请求拒绝(表38):拒绝原因 1 训练站点已满/其他保留(0 值文案文档缺失)
-                const char* rn = (sub == 1) ? "训练站点已满" : "保留";
+            case NW_2026_BitloadingFrameType::TRAIN_REQUEST_REJECT: {  // 训练请求拒绝(SPLC 第4部分 表38):拒绝原因 1 训练站点已满/其他保留(0 值文案文档缺失)
+                const char* rn = (sub == static_cast<quint8>(NW_2026_TrainRequestRejectReason::TRAINING_FULL))
+                                     ? "训练站点已满" : "保留";
                 tree_add_bit_field(ack, "Reject Reason",
                     QStringLiteral("%1 - %2").arg(sub).arg(trl::L(rn)), 4, 4, 4);
                 break;
             }
-            case 2: {  // 训练请求(表37):流数 bit4(0 单流/1 双流)/子载波分组大小 bit5-6/保留 bit7
+            case NW_2026_BitloadingFrameType::TRAIN_REQUEST: {  // 训练请求(SPLC 第4部分 表37):流数 bit4(0 单流/1 双流)/子载波分组大小 bit5-6/保留 bit7
                 tree_add_bit_field(ack, "StreamNum",
                     (sub & 0x01) ? QStringLiteral("1 - %1").arg(trl::L("双流"))
                                  : QStringLiteral("0 - %1").arg(trl::L("单流")), 4, 4, 1);
@@ -937,7 +944,7 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                 else if (static_cast<AckRxRes>(r) == AckRxRes::PbCrcFailed) rv = QStringLiteral("1 - %1").arg(trl::L("物理块存在CRC校验失败"));
                 else rv = QStringLiteral("%1 - %2").arg(r).arg(trl::L("保留"));
                 tree_add_bit_field(ack, "RxRes", rv, 1, 0, 4);
-                if (e.mpdu.version == 2)
+                if (e.mpdu.version == static_cast<quint8>(NW_2026_StdVersion::SPLC))
                     tree_add_bit_field(ack, "SNID High",
                         QString::number(raw_sz > 1 ? ((d[1] >> 4) & 0x01) : 0)
                             + trl::L(" (SNID 高位)"), 1, 4, 1);
@@ -989,7 +996,7 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                 const quint8* d = reinterpret_cast<const quint8*>(e.raw_bytes.constData());
                 const int raw_sz = e.raw_bytes.size();
                 const quint8 snid_high = (raw_sz > 4) ? (quint8)(d[4] & 0x01) : 0;
-                if (e.mpdu.version == 2)
+                if (e.mpdu.version == static_cast<quint8>(NW_2026_StdVersion::SPLC))
                     tree_add_bit_field(ack, "SNID High",
                     QString::number(snid_high) + trl::L(" (SNID 高位)"), 4, 0, 1);
                 else
@@ -997,16 +1004,16 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                 // SNR类型(表32):0不携带 / 1当前帧SNR / 2基础RU / 3保留
                 const quint8 snr_type = (raw_sz > 4) ? (quint8)((d[4] >> 1) & 0x03) : 0;
                 QString snr_desc;
-                switch (snr_type) {
-                case 0: snr_desc = trl::L("不携带SNR信息"); break;
-                case 1: snr_desc = trl::L("接收当前帧SNR信息"); break;
-                case 2: snr_desc = trl::L("反馈TF评估基础RU信息"); break;
+                switch (static_cast<NW_2026_SnrType>(snr_type)) {
+                case NW_2026_SnrType::NONE: snr_desc = trl::L("不携带SNR信息"); break;
+                case NW_2026_SnrType::CURRENT_FRAME: snr_desc = trl::L("接收当前帧SNR信息"); break;
+                case NW_2026_SnrType::TF_RU: snr_desc = trl::L("反馈TF评估基础RU信息"); break;
                 default: snr_desc = trl::L("保留"); break;
                 }
                 tree_add_bit_field(ack, "SNR Type",
                     QStringLiteral("%1 - %2").arg(snr_type).arg(snr_desc), 4, 1, 2);
                 const quint8 rsv4 = (raw_sz > 4) ? (quint8)((d[4] >> 3) & 0x1F) : 0;
-                tree_add_bit_field(ack, "Reserved",
+                tree_add_bit_field(ack, "RSV0",
                     QStringLiteral("0x%1").arg(rsv4, 2, 16, QChar('0')), 4, 3, 5);
                 // SNR评估信息(表30:(5,0,30)):SNR类型1=当前帧5bit SNR,类型2=RU0-5各5bit
                 quint32 snr = 0;
@@ -1016,13 +1023,13 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                 tree_add_bit_field(ack, "SNR Info",
                     QStringLiteral("0x%1").arg(snr, 8, 16, QChar('0')), 5, 0, 30);
                 const quint8 rsv8 = (raw_sz > 8) ? (quint8)((d[8] >> 6) & 0x03) : 0;
-                tree_add_bit_field(ack, "Reserved",
+                tree_add_bit_field(ack, "RSV1",
                     QStringLiteral("0x%1").arg(rsv8, 1, 16, QChar('0')), 8, 6, 2);
                 quint32 rsv9 = 0;
                 if (raw_sz >= 12)
                     rsv9 = (quint32)(quint8)d[9] | ((quint32)(quint8)d[10] << 8)
                         | ((quint32)(quint8)d[11] << 16);
-                tree_add_bit_field(ack, "Reserved",
+                tree_add_bit_field(ack, "RSV2",
                     QStringLiteral("0x%1").arg(rsv9, 6, 16, QChar('0')), 9, 0, 24);
             }
             // 扩展帧类型(表19:byte12 bit0-3)
@@ -1070,7 +1077,7 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
         tree_add_bit_field(coord, "NeighbourNIDBitMap3", QString::number(bm3), 7, 0, 1);
         {
             // 带宽结束标志位(表41:7,1,1):1=上个带宽时隙已结束 0=未结束
-            QString flag = (e.mpdu.coord_band_end_flag == 1)
+            QString flag = (e.mpdu.coord_band_end_flag == static_cast<quint8>(NW_2026_BandSlotEndFlag::ENDED))
                 ? QStringLiteral("1 - %1").arg(trl::L("上个带宽时隙已结束"))
                 : QStringLiteral("0 - %1").arg(trl::L("上个带宽时隙未结束"));
             tree_add_bit_field(coord, "BandSlotEndFlag", flag, 7, 1, 1);
@@ -1094,7 +1101,7 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
         tree_add_bit_field(coord, "BandSlotStartOffset", QStringLiteral("%1 (x4ms)").arg(e.mpdu.coord_band_start_offset), 10, 0, 16);
         // 版本2 短网络标识高位(SPLC 第4部分 表41:12,0,1)/版本≠2 保留 + 保留(12,1,3)
         const quint8 snid_high = (raw_sz > 12) ? (quint8)(d[12] & 0x01) : 0;
-        tree_add_bit_field(coord, e.mpdu.version == 2 ? "SNID High" : "RSV",
+        tree_add_bit_field(coord, e.mpdu.version == static_cast<quint8>(NW_2026_StdVersion::SPLC) ? "SNID High" : "RSV",
                            QString::number(snid_high), 12, 0, 1);
         const quint8 rsv12 = (raw_sz > 12) ? (quint8)((d[12] >> 1) & 0x07) : 0;
         tree_add_bit_field(coord, "RSV", QStringLiteral("0x%1").arg(rsv12, 1, 16, QChar('0')), 12, 1, 3);

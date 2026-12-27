@@ -45,6 +45,41 @@ enum class NW_2026_BeaconItemType : quint8 {
     SIMPLE_STA_SLOT = 0x0E, ///< 精简信标站点信息及时隙条目
     BEACON_MECH_SWITCH = 0x0F, ///< 信标机制切换条目
     PROXY_ROLE      = 0x10, ///< 代理角色条目
+    VENDOR_CUSTOM_FIRST = 0x80, ///< 厂家自定义条目范围首(SPLC 第4部分 表59)
+    VENDOR_CUSTOM_LAST  = 0xEF, ///< 厂家自定义条目范围末(SPLC 第4部分 表59)
+};
+
+/// 南网 NW_2026 载波频段(SPLC 第4部分 表75/表95:0-2 与 BPLC 频段同义,3/4 为 SPLC 扩展频段)
+enum class NW_2026_CarrierBand : quint8 {
+    BAND_0 = 0,  ///< 频段0(1.953~11.96MHz)
+    BAND_1 = 1,  ///< 频段1(2.441~5.615MHz)
+    BAND_2 = 2,  ///< 频段2(0.781~2.930MHz)
+};
+
+/// 南网 NW_2026 PLC 能力指示(SPLC 第4部分 表51)
+enum class NW_2026_PlcCapInd : quint8 {
+    BPLC_ONLY     = 0,  ///< 本站点支持 BPLC
+    BPLC_AND_SPLC = 1,  ///< 本站点支持 BPLC 和 SPLC
+};
+
+/// 南网 NW_2026 网络版本号(SPLC 第4部分 表51)
+enum class NW_2026_NetVersion : quint8 {
+    BPLC = 0,  ///< 本网络运行 BPLC 版本协议
+    SPLC = 1,  ///< 本网络运行 SPLC 版本协议
+};
+
+/// 南网 NW_2026 信标机制(SPLC 第4部分 表51 信标机制状态/表71 切换目标机制ID,同值域)
+enum class NW_2026_BeaconMechanism : quint8 {
+    CENTRALIZED   = 0,  ///< 集中信标机制
+    DECENTRALIZED = 1,  ///< 分散信标机制
+};
+
+/// 字段树节点严重度(内部等级,与 MsduFieldNode::severity 同语义:0无/1提示/2警告/3错误)
+enum class NW_2026_FieldSeverity : quint8 {
+    None    = 0,  ///< 无
+    Hint    = 1,  ///< 提示
+    Warning = 2,  ///< 警告
+    Error   = 3,  ///< 错误(标红)
 };
 
 namespace NW_2026_BeaconParser {
