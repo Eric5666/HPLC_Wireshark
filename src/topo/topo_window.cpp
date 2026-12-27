@@ -181,7 +181,7 @@ QString format_time(qint64 epoch_ms) {
 /// @brief 矢量自绘蜜蜂(黄身黑纹+半透明翅,翅随时间扇动;不用 emoji/字体)
 /// @param angle 朝向(弧度,飞行方向);size 身长(世界坐标)
 void draw_bee(QPainter& p, const QPointF& pos, qreal angle, qreal size,
-              qint64 now_ms) {
+              qint64 now_ms, const QColor& body_color = QColor(250, 197, 46)) {
     p.save();
     p.translate(pos);
     p.rotate(angle * 180.0 / 3.14159265358979323846);
@@ -202,7 +202,7 @@ void draw_bee(QPainter& p, const QPointF& pos, qreal angle, qreal size,
     // 身体:黄椭圆 + 两道黑纹(裁剪在身体内)+ 头
     QPainterPath body;
     body.addEllipse(QRectF(-size / 2, -size * 0.30, size, size * 0.60));
-    p.setBrush(QColor(250, 197, 46));
+    p.setBrush(body_color);
     p.drawPath(body);
     p.setClipPath(body);
     p.setBrush(QColor(40, 36, 30));
@@ -391,7 +391,7 @@ struct I18nRegTopoWindow {
         trl::register_en("层次布局", "Hierarchy");
         trl::register_en("星形布局", "Star");
         trl::register_en("帧动画", "Frame animation");
-        trl::register_en("数据帧蜜蜂飞行/中继转发带R徽标/广播喇叭/ACK 没收对红叉", "Bee flight for data frames, R badge on relay-forwarded frames, megaphone for broadcasts, red cross on ACK PB failure");
+        trl::register_en("数据帧蜜蜂飞行/中继转发带R徽标/广播喇叭/ACK 没收对红叉/南网 ACK 按同链路10ms配对绿蜂或红蜂飞回", "Bee flight for data frames, R badge on relay-forwarded frames, megaphone for broadcasts, red cross on ACK PB failure, NW ACK paired within 10 ms on the same link returning as a green or red bee");
         trl::register_en("缩放并居中显示整张拓扑图，并让本窗口各表列宽按内容重新适配", "Zoom to fit and center the whole topology, and refit this window's table columns to contents");
         // 邻居明细表(载波+无线混合,含可靠度评分)
         trl::register_en("信号强度 (dBm)", "Signal Strength (dBm)");
@@ -455,6 +455,7 @@ void TopoGraphWidget::set_anim_enabled(bool enabled) {
 void TopoGraphWidget::clear_animations() {
     m_sampler.clear();
     m_badges.clear();
+    m_nw_ack_pairer.clear();
     sync_anim_timer();
     update();
 }
@@ -475,12 +476,24 @@ void TopoGraphWidget::hideEvent(QHideEvent* e) {
     // 隐藏即清动画:回来时不补播积压帧,定时器随之停
     m_sampler.clear();
     m_badges.clear();
+    m_nw_ack_pairer.clear();
     sync_anim_timer();
     QWidget::hideEvent(e);
 }
 
-void TopoGraphWidget::notify_frame_event(const TopoFrameAnimEvent& event) {
+void TopoGraphWidget::notify_frame_event(const TopoFrameAnimEvent& in_event) {
     if (!m_anim_enabled || !isVisible() || !m_state) return;
+    TopoFrameAnimEvent event = in_event;
+    // 南网 ACK 配对:数据帧先登记待配对;发送方未知的 ACK 按同一通讯
+    // 链路(NID+媒介+信道/频段,站点对反向)且数据后 10ms 内推断发送方,
+    // 配不上(超时/无同链路数据)不飞回程蜜蜂,去程蜜蜂到目的即消失。
+    if (event.kind == TopoFrameAnimKind::Data)
+        m_nw_ack_pairer.observe_data(event);
+    else if (event.ack_sender_unknown) {
+        if (!m_nw_ack_pairer.resolve_ack(event)) return;
+    } else {
+        m_nw_ack_pairer.prune_expired(event);
+    }
     // 节点不在当前图上不播(广播只要求发送方在图上)
     if (!m_pos.contains(event.src_tei)) return;
     if (event.kind != TopoFrameAnimKind::Broadcast
@@ -798,7 +811,9 @@ void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
             const qreal tt = t - k * 0.035;
             if (tt < 0.0) continue;
             QColor c = (ev.kind == TopoFrameAnimKind::Ack)
-                ? QColor(34, 197, 94)
+                ? (ev.ack_outcome == TopoAckOutcome::PbFailed
+                       ? QColor(220, 38, 38)          // 没收对:红拖尾
+                       : QColor(34, 197, 94))         // 接受 OK:绿拖尾
                 : ev.is_relay ? QColor(168, 85, 247)   // 中继紫色拖尾
                               : QColor(250, 197, 46);
             c.setAlpha(150 - k * 20);
@@ -810,8 +825,17 @@ void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
         const QPointF pos = topo_anim::arc_point(from, to, t);
         const QPointF ahead = topo_anim::arc_point(from, to, qMin(1.0, t + 0.02));
         const qreal angle = std::atan2(ahead.y() - pos.y(), ahead.x() - pos.x());
-        // 蜜蜂身长为节点宽一半,世界坐标绘制随视图缩放同步放大缩小
-        draw_bee(p, pos, angle, node_w * 0.5, now_ms);
+        // 蜜蜂身长为节点宽一半,世界坐标绘制随视图缩放同步放大缩小;
+        // ACK 回程蜜蜂按结果着色:接受 OK 绿色、没收对红色,其余黄色
+        const QColor bee_color =
+            (ev.kind == TopoFrameAnimKind::Ack
+             && ev.ack_outcome == TopoAckOutcome::AllOk)
+                ? QColor(34, 197, 94)
+            : (ev.kind == TopoFrameAnimKind::Ack
+               && ev.ack_outcome == TopoAckOutcome::PbFailed)
+                ? QColor(239, 68, 68)
+                : QColor(250, 197, 46);
+        draw_bee(p, pos, angle, node_w * 0.5, now_ms, bee_color);
         if (ev.is_relay)
             draw_relay_badge(p, pos + QPointF(node_w * 0.20, -node_w * 0.20),
                              node_w * 0.11);
@@ -1195,7 +1219,7 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
     });
     top_lay->addWidget(m_layout_combo);
     m_anim_check = new QCheckBox(trl::L("帧动画"), this);
-    m_anim_check->setToolTip(trl::L("数据帧蜜蜂飞行/中继转发带R徽标/广播喇叭/ACK 没收对红叉"));
+    m_anim_check->setToolTip(trl::L("数据帧蜜蜂飞行/中继转发带R徽标/广播喇叭/ACK 没收对红叉/南网 ACK 按同链路10ms配对绿蜂或红蜂飞回"));
     m_anim_check->setChecked(appcfg::settings()
         .value(QStringLiteral("topo/frame_anim"), true).toBool());
     m_graph->set_anim_enabled(m_anim_check->isChecked());

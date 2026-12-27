@@ -232,6 +232,98 @@ void test_star_and_arc() {
     check(topo_anim::arc_point(a, a, 0.5) == a, "arc degenerate");
 }
 
+
+// 南网 ACK 配对:同链路 10ms 内推断发送方,超时/异链路不配
+TopoFrameAnimEvent nw_data(quint16 src, quint16 dst, qint64 epoch_us) {
+    TopoFrameAnimEvent e = ev(TopoFrameAnimKind::Data, src, dst);
+    e.is_nw = true; e.nid = 0x123; e.is_rf = false; e.channel = 1;
+    e.frame_time_valid = true; e.frame_epoch_us = epoch_us;
+    return e;
+}
+TopoFrameAnimEvent nw_ack(quint16 dst, qint64 epoch_us,
+                          TopoAckOutcome outcome) {
+    TopoFrameAnimEvent e = ev(TopoFrameAnimKind::Ack, 0, dst, outcome);
+    e.is_nw = true; e.nid = 0x123; e.is_rf = false; e.channel = 1;
+    e.ack_sender_unknown = true;
+    e.frame_time_valid = true; e.frame_epoch_us = epoch_us;
+    return e;
+}
+
+void test_nw_ack_pairer() {
+    using Pairer = topo_anim::NwAckPairer;
+    // 10ms 内同链路:发送方推断为数据目的方,结果原样保留(绿/红蜂依据)
+    Pairer p1;
+    p1.observe_data(nw_data(1, 5, 1000000));
+    TopoFrameAnimEvent ok = nw_ack(1, 1008000, TopoAckOutcome::AllOk);
+    check(p1.resolve_ack(ok) && ok.src_tei == 5 && ok.dst_tei == 1
+              && !ok.ack_sender_unknown
+              && ok.ack_outcome == TopoAckOutcome::AllOk
+              && p1.pending_count() == 0,
+          "nw ack paired ok within 10ms");
+    // 一帧数据只配一帧 ACK:第二帧 ACK 无配对不飞回
+    TopoFrameAnimEvent again = nw_ack(1, 1009000, TopoAckOutcome::AllOk);
+    check(!p1.resolve_ack(again), "nw ack consumed once");
+    // 恰 10ms 边界配对;超 10ms 超时不配且待配对记录过期清除
+    Pairer p2;
+    p2.observe_data(nw_data(1, 5, 0));
+    TopoFrameAnimEvent edge = nw_ack(1, 10000, TopoAckOutcome::PbFailed);
+    check(p2.resolve_ack(edge) && edge.src_tei == 5
+              && edge.ack_outcome == TopoAckOutcome::PbFailed,
+          "nw ack paired at 10ms edge failed");
+    Pairer p3;
+    p3.observe_data(nw_data(1, 5, 0));
+    TopoFrameAnimEvent late = nw_ack(1, 10001, TopoAckOutcome::AllOk);
+    check(!p3.resolve_ack(late) && p3.pending_count() == 0,
+          "nw ack timeout no return bee");
+    // 异链路不配:信道/频段不同、媒介不同、NID 不同、站点对不对
+    Pairer p4;
+    p4.observe_data(nw_data(1, 5, 0));
+    TopoFrameAnimEvent other_ch = nw_ack(1, 5000, TopoAckOutcome::AllOk);
+    other_ch.channel = 2;
+    check(!p4.resolve_ack(other_ch), "nw ack other channel no pair");
+    TopoFrameAnimEvent other_rf = nw_ack(1, 5000, TopoAckOutcome::AllOk);
+    other_rf.is_rf = true;
+    check(!p4.resolve_ack(other_rf), "nw ack other medium no pair");
+    TopoFrameAnimEvent other_nid = nw_ack(1, 5000, TopoAckOutcome::AllOk);
+    other_nid.nid = 0x124;
+    check(!p4.resolve_ack(other_nid), "nw ack other nid no pair");
+    TopoFrameAnimEvent other_dst = nw_ack(2, 5000, TopoAckOutcome::AllOk);
+    check(!p4.resolve_ack(other_dst) && p4.pending_count() == 1,
+          "nw ack other station pair no pair");
+    // ACK 早于数据(时刻倒流)不配;无时刻不臆测
+    Pairer p5;
+    p5.observe_data(nw_data(1, 5, 20000));
+    TopoFrameAnimEvent early = nw_ack(1, 15000, TopoAckOutcome::AllOk);
+    check(!p5.resolve_ack(early), "nw ack before data no pair");
+    TopoFrameAnimEvent no_time = nw_ack(1, 25000, TopoAckOutcome::AllOk);
+    no_time.frame_time_valid = false;
+    check(!p5.resolve_ack(no_time), "nw ack no frame time no pair");
+    // 同链路多帧在途取最近一帧配对
+    Pairer p6;
+    p6.observe_data(nw_data(1, 5, 0));
+    p6.observe_data(nw_data(1, 6, 6000));
+    TopoFrameAnimEvent nearest = nw_ack(1, 9000, TopoAckOutcome::AllOk);
+    check(p6.resolve_ack(nearest) && nearest.src_tei == 6
+              && p6.pending_count() == 1,
+          "nw ack pairs nearest data");
+    // NTB 时刻(40ns tick)含 u32 回绕:5ms 差配对
+    Pairer p7;
+    TopoFrameAnimEvent nd = nw_data(1, 5, 0);
+    nd.frame_time_is_ntb = true; nd.frame_ntb = 0xFFFFFFF0u;
+    p7.observe_data(nd);
+    TopoFrameAnimEvent na = nw_ack(1, 0, TopoAckOutcome::AllOk);
+    na.frame_time_is_ntb = true;
+    na.frame_ntb = nd.frame_ntb + 125000u;  // 125000 tick = 5ms
+    check(p7.resolve_ack(na) && na.src_tei == 5,
+          "nw ack ntb wrap paired");
+    // 国网数据不登记(配对只认南网)
+    Pairer p8;
+    TopoFrameAnimEvent gw = nw_data(1, 5, 0);
+    gw.is_nw = false;
+    p8.observe_data(gw);
+    check(p8.pending_count() == 0, "nw pairer ignores gw data");
+}
+
 PacketEntry frame(MpduFrameType type, quint16 src, quint16 dst) {
     PacketEntry e;
     e.mpdu.frame_type = quint8(type);
@@ -343,6 +435,39 @@ void test_classify() {
     const auto cco_ev = make_topo_frame_input(cco_cnf).anim_events;
     check(cco_ev.size() == 1 && !cco_ev[0].is_relay,
           "classify cco initiated not relay");
+    // 南网选择确认:帧内无发送方,出待配对事件(目的=原数据发送方)
+    PacketEntry nw_ack_f = frame(MpduFrameType::Ack, 0, 1);
+    nw_ack_f.protocol = kProtocolNw2021;
+    nw_ack_f.mpdu.ack_rx_res = 0;
+    nw_ack_f.mpdu.ack_rx_status = 0x3;
+    nw_ack_f.epoch_ms = 1000;
+    const auto nw_ack_ev = make_topo_frame_input(nw_ack_f).anim_events;
+    check(nw_ack_ev.size() == 1
+              && nw_ack_ev[0].kind == TopoFrameAnimKind::Ack
+              && nw_ack_ev[0].ack_sender_unknown
+              && nw_ack_ev[0].src_tei == 0 && nw_ack_ev[0].dst_tei == 1
+              && nw_ack_ev[0].is_nw
+              && nw_ack_ev[0].ack_outcome == TopoAckOutcome::AllOk
+              && nw_ack_ev[0].frame_time_valid
+              && nw_ack_ev[0].frame_epoch_us == 1000000,
+          "classify nw ack sender unknown");
+    PacketEntry nw_ack_fail = frame(MpduFrameType::Ack, 0, 1);
+    nw_ack_fail.protocol = kProtocolNw2026;
+    nw_ack_fail.mpdu.ack_rx_res = 1;
+    nw_ack_fail.mpdu.ack_rx_status = 0x1;
+    const auto nw_fail_ev = make_topo_frame_input(nw_ack_fail).anim_events;
+    check(nw_fail_ev.size() == 1 && nw_fail_ev[0].ack_sender_unknown
+              && nw_fail_ev[0].ack_outcome == TopoAckOutcome::PbFailed,
+          "classify nw ack failed sender unknown");
+    // 南网搜索/同步类扩展帧目的未填,不出待配对事件;国网 ACK 无源不飞
+    PacketEntry nw_ext = frame(MpduFrameType::Ack, 0, 0);
+    nw_ext.protocol = kProtocolNw2021;
+    check(make_topo_frame_input(nw_ext).anim_events.isEmpty(),
+          "classify nw ack ext no dst none");
+    PacketEntry gw_ack_nosrc = frame(MpduFrameType::Ack, 0, 1);
+    gw_ack_nosrc.protocol = kProtocolGw2022;
+    check(make_topo_frame_input(gw_ack_nosrc).anim_events.isEmpty(),
+          "classify gw ack no src none");
     // 无效目的不飞
     check(make_topo_frame_input(frame(MpduFrameType::Sof, 1, 0))
               .anim_events.isEmpty(), "classify invalid dst none");
@@ -355,6 +480,7 @@ int main(int argc, char** argv) {
     test_ack_derive();
     test_sampler();
     test_star_and_arc();
+    test_nw_ack_pairer();
     test_classify();
     std::printf("topo_anim_probe: %s (%d checks, %d failures)\n",
                 g_failures == 0 ? "OK" : "FAIL", g_checks, g_failures);

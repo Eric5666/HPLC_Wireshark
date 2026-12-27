@@ -9,7 +9,10 @@ bool valid_tei(quint16 tei) {
 /// @brief 本帧归一出动画事件(蜜蜂/喇叭/ACK 红叉);信标等不飞,返回空
 /// @details 只读解析器已填字段,不动解析器与盘块。ACK 失败只认 ACK 自身
 ///          证据(RxRes/RxStatus,见 topo_anim::derive_ack_outcome);
-///          南网 SACK 无逐块状态字段,归一为 Unknown(飞回但不打叉)。
+///          南网选择确认帧内无发送方 TEI(只有目的=原数据发送方),
+///          标记 ack_sender_unknown 交视图侧按同链路 10ms 内数据帧
+///          配对推断发送方;南网 SACK 无逐块状态字段,归一为
+///          Unknown(飞回但不打叉)。
 QVector<TopoFrameAnimEvent> make_anim_events(const PacketEntry& e) {
     QVector<TopoFrameAnimEvent> out;
     const MpduInfo& m = e.mpdu;
@@ -18,6 +21,20 @@ QVector<TopoFrameAnimEvent> make_anim_events(const PacketEntry& e) {
     ev.nid = m.net_id;
     ev.src_tei = m.src_tei;
     ev.dst_tei = m.dst_tei;
+    const quint8 proto = quint8(e.protocol & 0x7F);
+    ev.is_nw = (proto == kProtocolNw2021 || proto == kProtocolNw2026);
+    ev.is_rf = e.meta.is_rf;
+    ev.channel = e.meta.channel;
+    // 帧时刻(南网 ACK 10ms 配对计时):NTB tick 优先(40ns 分辨),
+    // 否则 epoch ms;两者都无则时刻无效,配对器不臆测
+    if (e.meta.frame_ts_is_ntb) {
+        ev.frame_time_valid = true;
+        ev.frame_time_is_ntb = true;
+        ev.frame_ntb = e.meta.timestamp;
+    } else if (e.epoch_ms > 0) {
+        ev.frame_time_valid = true;
+        ev.frame_epoch_us = e.epoch_ms * 1000;
+    }
     // 中继发的帧同样动画:发送方为转发者时标记中继(判据与 Dir 列 R
     // 共用 is_relay_frame),蜜蜂自中继节点飞向下一跳并带 R 标识;
     // 原始源只作标识信息,不重复画上一跳(上一跳帧到达时已播过)。
@@ -25,14 +42,22 @@ QVector<TopoFrameAnimEvent> make_anim_events(const PacketEntry& e) {
     if (ev.is_relay && e.msdu.msdu_src_tei > 0)
         ev.orig_src_tei = quint16(e.msdu.msdu_src_tei);
     if (frame_type == MpduFrameType::Ack) {
-        if (!valid_tei(ev.src_tei) || !valid_tei(ev.dst_tei)
-            || ev.src_tei == ev.dst_tei)
+        // 南网选择确认:帧内只有目的 TEI(原数据发送方),发送方未知,
+        // 先出事件交视图侧配对(同链路 10ms 内数据帧的目的方即发送方);
+        // 搜索/同步等扩展帧目的 TEI 未填,valid_tei(dst) 不过,自然排除。
+        // 国网 ACK 发送方在帧内,仍要求源/目的都有效。
+        const bool nw_sender_unknown = ev.is_nw && !valid_tei(ev.src_tei)
+            && valid_tei(ev.dst_tei);
+        if (!nw_sender_unknown
+            && (!valid_tei(ev.src_tei) || !valid_tei(ev.dst_tei)
+                || ev.src_tei == ev.dst_tei))
             return out;
         ev.kind = TopoFrameAnimKind::Ack;
+        ev.ack_sender_unknown = nw_sender_unknown;
+        if (nw_sender_unknown) ev.src_tei = 0;
         ev.is_relay = false;  // ACK 是本跳确认,发送方是接收节点而非中继
         ev.orig_src_tei = 0;
         TopoAckFields f;
-        const quint8 proto = quint8(e.protocol & 0x7F);
         f.family = (proto == kProtocolGw2026) ? TopoAckFamily::Gw2026
                  : (proto == kProtocolNw2021 || proto == kProtocolNw2026)
                      ? TopoAckFamily::Nw

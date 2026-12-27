@@ -395,7 +395,7 @@ p_topo_topo_anim_probe() {   # 拓扑帧动画纯逻辑:ACK 归一/采样合并/
     local d; d=$(rundir topo-anim)
     cp "$UT/topo/topo-anim-probe/build/topo_anim_probe/topo_anim_probe" "$d/" || return 1
     (cd "$d" && run topo-anim 120 ./topo_anim_probe) && OUT="$LOGD/topo-anim.out" \
-        && has "topo_anim_probe: OK (53 checks, 0 failures)" && lacks "FAIL "
+        && has "topo_anim_probe: OK (70 checks, 0 failures)" && lacks "FAIL "
 }
 p_app_toolbar_serial_probe() {   # 工具栏彩色字体图标渲染/禁用灰 + 串口拔插差集/防抖假快照
     build app/toolbar-serial-probe || return 1

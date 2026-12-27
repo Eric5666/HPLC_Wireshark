@@ -46,6 +46,17 @@ struct TopoFrameAnimEvent {
                                      ///< 节点出发,带 R 徽标/紫色拖尾/节点光环,
                                      ///< 与直发帧区分(判据同 Dir 列 R)
     quint16 orig_src_tei = 0;        ///< 原始发起 TEI(中继帧;0=不知/直发)
+    bool is_nw = false;              ///< 南网帧(南网 ACK 配对只认南网数据帧)
+    bool is_rf = false;              ///< 媒介:无线 true / 载波 false(同链路判据)
+    quint16 channel = 0;             ///< 无线信道索引 / 载波频段号(同链路判据)
+    bool ack_sender_unknown = false; ///< 南网选择确认帧内无发送方 TEI:
+                                     ///< src_tei=0 待配对,dst_tei 为原数据发送方,
+                                     ///< 由 NwAckPairer 按同链路 10ms 内的数据帧
+                                     ///< 推断发送方(=该数据帧的目的方)
+    bool frame_time_valid = false;   ///< 帧时刻可用(配对计时;无时刻不配对)
+    bool frame_time_is_ntb = false;  ///< 帧时刻为 NTB tick(25MHz)而非 epoch
+    quint32 frame_ntb = 0;           ///< NTB tick 原值(frame_time_is_ntb 时)
+    qint64 frame_epoch_us = 0;       ///< epoch 微秒(非 NTB 时;ms 精度)
 };
 
 /// @brief ACK 字段所属协议族(各族 RxRes/RxStatus/RxPBNum 语义不同,归一判据)
@@ -300,6 +311,87 @@ inline QPointF arc_point(const QPointF& from, const QPointF& to, qreal t,
     const qreal u = 1.0 - t;
     return u * u * from + 2.0 * u * t * ctrl + t * t * to;
 }
+
+
+/// @brief 南网 ACK 配对器:帧内不知发送方,按同链路 10ms 内数据帧推断
+/// @details 南网选择确认帧只有目的 TEI(=原数据发送方),无发送方 TEI。
+///          判据:同一通讯链路(NID+媒介+信道/频段相同,站点对反向)且
+///          ACK 在数据帧后 10ms 内发出,则 ACK 发送方推断为该数据帧的
+///          目的方,蜜蜂自该节点飞回:接收成功绿蜂、没收对红蜂(颜色由
+///          ack_outcome 决定,绘制侧处理)。超时未回 ACK 的数据帧待配对
+///          记录过期清除,不产生回程蜜蜂(去程蜜蜂飞到目的即消失)。
+///          无帧时刻或时刻来源不一致(NTB 与 epoch 混杂)不配对,不臆测。
+///          纯逻辑,时刻随事件注入,探针可 deterministic 断言。
+class NwAckPairer {
+public:
+    static constexpr qint64 kWindowUs = 10000;  ///< 配对窗:数据帧后 10ms 内
+    static constexpr int kMaxPending = 256;     ///< 待配对上限,超限丢最旧
+
+    /// @brief 登记一帧南网单播数据(去程),等其 ACK;顺带清过期记录
+    void observe_data(const TopoFrameAnimEvent& ev) {
+        prune_expired(ev);
+        if (!ev.is_nw || ev.kind != TopoFrameAnimKind::Data
+            || !ev.frame_time_valid)
+            return;
+        m_pending.append(ev);
+        while (m_pending.size() > kMaxPending) m_pending.removeFirst();
+    }
+
+    /// @brief 为发送方未知的南网 ACK 找配对数据帧并回填发送方
+    /// @return true=配对成功(src_tei 已回填);false=超时/无同链路数据帧,
+    ///         调用方应丢弃该 ACK 动画(不飞回程蜜蜂)
+    bool resolve_ack(TopoFrameAnimEvent& ack) {
+        prune_expired(ack);
+        if (!ack.ack_sender_unknown || !ack.frame_time_valid) return false;
+        int best = -1;
+        qint64 best_dt = 0;
+        for (int i = 0; i < m_pending.size(); ++i) {
+            const TopoFrameAnimEvent& d = m_pending[i];
+            // 同一通讯链路:同 NID、同媒介、同信道/频段,站点对反向
+            // (ACK 目的 = 数据源,推断 ACK 源 = 数据目的)
+            if (d.nid != ack.nid || d.is_rf != ack.is_rf
+                || d.channel != ack.channel || d.src_tei != ack.dst_tei)
+                continue;
+            const qint64 dt = delta_us(d, ack);
+            if (dt < 0 || dt > kWindowUs) continue;
+            if (best < 0 || dt < best_dt) { best = i; best_dt = dt; }
+        }
+        if (best < 0) return false;
+        ack.src_tei = m_pending[best].dst_tei;
+        ack.ack_sender_unknown = false;
+        m_pending.remove(best);  // 一帧数据只配一帧 ACK
+        return true;
+    }
+
+    /// @brief 按参考事件的帧时刻清掉已超 10ms 的待配对数据帧(超时消失)
+    void prune_expired(const TopoFrameAnimEvent& ref) {
+        if (!ref.frame_time_valid) return;
+        for (int i = m_pending.size() - 1; i >= 0; --i) {
+            const qint64 dt = delta_us(m_pending[i], ref);
+            if (dt > kWindowUs) m_pending.remove(i);
+        }
+    }
+
+    void clear() { m_pending.clear(); }
+    int pending_count() const { return m_pending.size(); }
+
+    /// @brief 两事件帧时刻差(微秒,后-前);来源不一致返回 -1(不可比)
+    static qint64 delta_us(const TopoFrameAnimEvent& from,
+                           const TopoFrameAnimEvent& to) {
+        if (!from.frame_time_valid || !to.frame_time_valid
+            || from.frame_time_is_ntb != to.frame_time_is_ntb)
+            return -1;
+        if (from.frame_time_is_ntb) {
+            // NTB 25MHz tick(40ns),qint32 差回绕安全
+            const qint64 ticks = qint64(qint32(to.frame_ntb - from.frame_ntb));
+            return ticks * 40 / 1000;
+        }
+        return to.frame_epoch_us - from.frame_epoch_us;
+    }
+
+private:
+    QVector<TopoFrameAnimEvent> m_pending;  ///< 待配对的南网数据帧(去程)
+};
 
 /// @brief 采样合并器:同方向短窗合并、同屏上限、ACK 失败优先不丢
 /// @details 纯逻辑,时间由调用方注入(ms 单调),探针可 deterministic 断言。
