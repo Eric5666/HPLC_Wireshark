@@ -839,17 +839,7 @@ void TopoGraphWidget::paintEvent(QPaintEvent*) {
             const qreal ix = np.pos.x() + (node_w - icon_h) / 2;
             p.drawPixmap(QRectF(ix, np.pos.y(), icon_h, icon_h), *icon,
                          QRectF(0, 0, icon_h, icon_h));
-            // CCO 双模与站点同一认定:路由器图标右下角 RF 徽标区分单双模
-            if (is_cco && node->rf_capable) {
-                const QRectF badge(ix + icon_h - 26, np.pos.y() + icon_h - 16, 26, 15);
-                p.setPen(Qt::NoPen);
-                p.setBrush(QColor(22, 163, 74));
-                p.drawRoundedRect(badge, 7, 7);
-                p.setPen(Qt::white);
-                QFont bf = p.font(); bf.setBold(true); bf.setPixelSize(10);
-                p.setFont(bf);
-                p.drawText(badge, Qt::AlignCenter, QStringLiteral("RF"));
-            }
+            // CCO 图标不分单双模(单双模只在标签第三行文字区分)
         }
 
         // 标签区:第一行标题,第二行 MAC,第三行入网链路(载波/无线/未定)

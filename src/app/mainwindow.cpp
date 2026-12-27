@@ -674,7 +674,7 @@ void MainWindow::on_start() {
         rebuild_dispatcher();
 
     m_entry_builder.restart_delta_chain();
-    m_tl_need_break = true;  // 新采集:信道时间轴起新段(旧帧保留回看)
+    m_tl_feeder.request_break();  // 新采集:信道时间轴起新段(旧帧保留回看)
     m_capture->start(cfg);
     m_status_left->setText(QString("Running: %1")
         .arg(cfg.mode == ReaderMode::SerialPort
@@ -762,7 +762,7 @@ bool MainWindow::confirm_protocol_rebuild() {
 /// @brief 停止旧解析线程并重建 dispatcher(拖放导入/协议切换共用):
 ///        丢弃积压帧、重置 MSDU 重组与统计,按 config.ini 协议实例化新解析器
 void MainWindow::reset_dispatcher() {
-    m_tl_need_break = true;  // 协议切换/导入:信道时间轴起新段(清空路径已清轴则无操作)
+    m_tl_feeder.request_break();  // 协议切换/导入:信道时间轴起新段(清空路径已清轴则无操作)
     m_capture->reset_dispatcher();   // 丢弃积压帧 + 按 config.ini 新协议重建解析器
     if (m_plugin_engine) m_plugin_engine->reset_all();  // 新采集/回放:插件状态清零
 }
@@ -1288,85 +1288,40 @@ void MainWindow::refresh_status_bar() {
     update_stat_title();
 }
 
-/// @brief 信道时间轴段状态归零(清空时调用;下一帧从新段起点计)
-void MainWindow::reset_timeline_segment() {
-    m_tl_have_prev = false;
-    m_tl_need_break = false;
-    m_tl_prev_ntb = 0;
-    m_tl_anchor_ntb = 0;
-    m_tl_anchor_cursor_us = 0;
-    m_tl_have_anchor = false;
-    m_tl_prev_epoch_ms = 0;
-    m_tl_cursor_us = 0;
-}
+/// @brief 信道时间轴段状态归零(清空时调用;下一帧从新段相对零点计)
+void MainWindow::reset_timeline_segment() { m_tl_feeder.reset(); }
 
-/// @brief 一批帧喂信道时间轴:段内时间由 NTB 展开,断段条件见下
-/// @details 断段:新采集/协议切换标记、reader 段首标记、NTB 差与本地差
-///          偏差超过 3 秒(NTB 跳变/回绕不可信)。非 NTB 帧(裸 hex 等)
-///          用条目 Delta 累积。占用时长由 frame_len 按媒介换算,ACK 只作
-///          标记不计占用(控件侧口径)。在 on_flush_buffer 批量调用,
-///          导出暂停期间随 pending 延后,与帧列表保持同步。
+/// @brief 一批帧喂信道时间轴:按帧间实际间隔的相对时间落点
+/// @details 段首帧为相对零点,后续帧位置由条目 Delta/NTB 锚点展开
+///          (见 channel_timeline::Feeder),接收墙钟与回放到达速率不
+///          参与:回放快放不压缩轴,实时捕获同样自首帧相对增长。
+///          矩形宽度为 frame_len 换算的信道占用估算,ACK 只作标记
+///          不计占用。在 on_flush_buffer 批量调用,导出暂停期间随
+///          pending 延后,与帧列表保持同步。
 void MainWindow::feed_timeline(const QVector<PacketEntry>& entries) {
     if (!m_timeline) return;
     using namespace channel_timeline;
     for (const PacketEntry& e : entries) {
-        bool brk = m_tl_need_break || e.meta.seg_start;
-        qint64 delta_us = 0;
-        bool ntb_pos_valid = false;
-        qint64 ntb_pos_us = 0;
-        if (m_tl_have_prev && !brk) {
-            const qint64 local_ms = e.epoch_ms - m_tl_prev_epoch_ms;
-            if (e.meta.frame_ts_is_ntb && m_tl_have_anchor) {
-                // 段内位置由锚点展开:tick 差一次换算四舍五入,
-                // 不逐帧截断累加(逐帧向零截断百万帧可偏约 1 秒)
-                const qint64 ticks =
-                    qint64(qint32(e.meta.timestamp - m_tl_anchor_ntb));
-                const qint64 ntb_us = (ticks * 40 + (ticks >= 0 ? 500 : -500)) / 1000;
-                const qint64 frame_delta_us =
-                    qint64(qint32(e.meta.timestamp - m_tl_prev_ntb)) * 40 / 1000;
-                if (qAbs(local_ms - frame_delta_us / 1000) > 3000)
-                    brk = true;  // NTB 跳变与本地差过大:断段,不连轴
-                else {
-                    ntb_pos_us = m_tl_anchor_cursor_us + ntb_us;
-                    ntb_pos_valid = true;
-                }
-            } else if (!e.meta.frame_ts_is_ntb) {
-                delta_us = e.delta_us > 0 ? e.delta_us : local_ms * 1000;
-            }
-        }
-        if (brk || !m_tl_have_prev) {
-            if (!m_timeline->model().empty()) m_timeline->segment_break();
-            m_tl_cursor_us = 0;
-            m_tl_have_anchor = false;
-            m_tl_need_break = false;
-        } else if (ntb_pos_valid) {
-            // 非 NTB 帧用本地差推进过游标时 NTB 位置可能落后:
-            // 取大者并在落后时重锚,轴不倒退
-            if (ntb_pos_us >= m_tl_cursor_us) {
-                m_tl_cursor_us = ntb_pos_us;
-                // 锚点差接近 qint32 回绕半程前重锚(约 40 秒一锚)
-                const qint64 ticks =
-                    qint64(qint32(e.meta.timestamp - m_tl_anchor_ntb));
-                if (ticks > 1'000'000'000LL) {
-                    m_tl_anchor_ntb = e.meta.timestamp;
-                    m_tl_anchor_cursor_us = m_tl_cursor_us;
-                }
-            } else {
-                m_tl_anchor_ntb = e.meta.timestamp;
-                m_tl_anchor_cursor_us = m_tl_cursor_us;
-            }
-        } else {
-            m_tl_cursor_us += qMax<qint64>(delta_us, 0);
-        }
-        if (e.meta.frame_ts_is_ntb && !m_tl_have_anchor) {
-            m_tl_anchor_ntb = e.meta.timestamp;
-            m_tl_anchor_cursor_us = m_tl_cursor_us;
-            m_tl_have_anchor = true;
-        }
+        bool pb_crc_bad = false;
+        for (bool ok : e.mpdu.pb_crc_oks) pb_crc_bad = pb_crc_bad || !ok;
+        for (const SofStationPb& st : e.mpdu.sof_stations)
+            for (bool ok : st.pb_crc_oks) pb_crc_bad = pb_crc_bad || !ok;
+        const bool good = e.accepted
+            && !(e.mpdu.fch_crc_checked && !e.mpdu.fch_crc_ok)
+            && !pb_crc_bad;
+        Feeder::Input in;
+        in.delta_us = e.delta_us;
+        in.is_ntb = e.meta.frame_ts_is_ntb;
+        in.timestamp = e.meta.timestamp;
+        in.seg_start = e.meta.seg_start;
+        in.good = good;
+        const Feeder::Placement pl = m_tl_feeder.place(in);
+        if (pl.break_before && !m_timeline->model().empty())
+            m_timeline->segment_break();
 
         Frame fr;
         fr.frame_index = e.index;
-        fr.start_us = m_tl_cursor_us;
+        fr.start_us = pl.start_us;
         fr.medium = e.meta.is_rf ? Medium::Wireless : Medium::Carrier;
         fr.duration_us = duration_us_from_frame_len(e.mpdu.frame_len, fr.medium);
         switch (static_cast<MpduFrameType>(e.mpdu.frame_type)) {
@@ -1379,17 +1334,13 @@ void MainWindow::feed_timeline(const QVector<PacketEntry>& entries) {
             default:                    fr.frame_type = FrameType::Other;  break;
         }
         fr.is_ack = fr.frame_type == FrameType::Ack;
-        bool pb_crc_bad = false;
-        for (bool ok : e.mpdu.pb_crc_oks) pb_crc_bad = pb_crc_bad || !ok;
-        for (const SofStationPb& st : e.mpdu.sof_stations)
-            for (bool ok : st.pb_crc_oks) pb_crc_bad = pb_crc_bad || !ok;
         fr.is_error = !e.accepted
                       || (e.mpdu.fch_crc_checked && !e.mpdu.fch_crc_ok)
                       || pb_crc_bad;
         fr.src = e.mpdu.src_tei;
         fr.dst = e.mpdu.dst_tei;
         fr.nid = e.mpdu.net_id;
-        fr.epoch_ms = e.epoch_ms;  // 墙钟锚点:轴显绝对时刻(无则相对)
+        fr.epoch_ms = e.epoch_ms;  // 墙钟仅作段起始时刻标注,不决定落点
         m_timeline->append_frame(fr);
         // 标题/托盘状态取最近一帧:载波 Band=频段号、MCS/Option 为占位不显示;
         // 无线 MCS/Option 有值、Band 无概念不显示;信道两媒介均取 meta.channel
@@ -1400,11 +1351,6 @@ void MainWindow::feed_timeline(const QVector<PacketEntry>& entries) {
         m_stat_sample.mcs = e.meta.is_rf ? e.mpdu.mcs : -1;
         m_stat_sample.option = e.meta.is_rf ? e.meta.option : -1;
 
-        // 非 NTB 帧不更新 NTB 前值/锚点:其 timestamp 不是 NTB,
-        // 混入会污染下一 NTB 帧的差值与断段判定
-        if (e.meta.frame_ts_is_ntb) m_tl_prev_ntb = e.meta.timestamp;
-        m_tl_prev_epoch_ms = e.epoch_ms;
-        m_tl_have_prev = true;
     }
 }
 

@@ -54,6 +54,7 @@ const bool kRegistered = [] {
     trl::register_en("适配全部", "Fit All");
     trl::register_en("时基 %1/格 总窗 %2 · 占用 1s 载波 %3% 无线 %4% · 10s 载波 %5% 无线 %6%",
                      "Timebase %1/div Span %2 · Occupancy 1s Carrier %3% Wireless %4% · 10s Carrier %5% Wireless %6%");
+    trl::register_en(" · 起始 %1", " · Start %1");
     trl::register_en("A %1  B %2  Δt %3  区间帧 %4  占用 载波 %5% 无线 %6%",
                      "A %1  B %2  Δt %3  Frames %4  Occupancy Carrier %5% Wireless %6%");
     trl::register_en("测量:拖动 A/B 光标(靠近帧边吸附),Esc 或右键清除",
@@ -124,16 +125,11 @@ QString format_dt(qint64 us) {
     return us < 0 ? QStringLiteral("-") + v : v;
 }
 
-/// @brief 轴时刻格式化:有墙钟锚点显绝对时刻,否则相对时刻(单位随
+/// @brief 轴时刻格式化:恒显相对时刻(段首为零点,按帧间实际间隔增长;
+///        墙钟只作头部起始时刻标注,不决定落点与轴标签。单位随
 ///        时基档固定,缩放时不跳变)
-QString format_axis_time(const channel_timeline::Model& model, qint64 t_us,
+QString format_axis_time(const channel_timeline::Model& /*model*/, qint64 t_us,
                          qint64 div_us) {
-    if (auto epoch = model.epoch_us_at(t_us)) {
-        const QDateTime dt = QDateTime::fromMSecsSinceEpoch(*epoch / 1000);
-        return dt.toString(div_us < 1'000'000
-                               ? QStringLiteral("hh:mm:ss.zzz")
-                               : QStringLiteral("hh:mm:ss"));
-    }
     if (div_us < 1'000'000)
         return QStringLiteral("%1ms").arg(t_us / 1000.0, 0, 'f',
                                           div_us < 100'000 ? 1 : 0);
@@ -1018,6 +1014,14 @@ void ChannelTimeline::schedule_refresh() {
     if (!m_refresh_timer->isActive()) m_refresh_timer->start();
 }
 
+QString ChannelTimeline::start_annotation() const {
+    if (m_model.empty()) return QString();
+    const auto epoch = m_model.epoch_us_at(m_model.first_start_us());
+    if (!epoch) return QString();
+    const QDateTime dt = QDateTime::fromMSecsSinceEpoch(*epoch / 1000);
+    return trl::L(" · 起始 %1").arg(dt.toString(QStringLiteral("hh:mm:ss")));
+}
+
 void ChannelTimeline::refresh_header() {
     const double c1 = m_model.occupancy(Medium::Carrier, 1'000'000);
     const double w1 = m_model.occupancy(Medium::Wireless, 1'000'000);
@@ -1029,7 +1033,8 @@ void ChannelTimeline::refresh_header() {
             .arg(c1 * 100.0, 0, 'f', 1)
             .arg(w1 * 100.0, 0, 'f', 1)
             .arg(c10 * 100.0, 0, 'f', 1)
-            .arg(w10 * 100.0, 0, 'f', 1));
+            .arg(w10 * 100.0, 0, 'f', 1)
+        + start_annotation());
     if (m_measure_label) {
         m_measure_label->setVisible(m_measure_mode);
         if (m_measure_mode && m_cursor_a && m_cursor_b) {

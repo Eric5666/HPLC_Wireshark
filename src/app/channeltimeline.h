@@ -101,6 +101,78 @@ struct Frame {
     qint64 epoch_ms = 0;                  ///< 本地接收墙钟(ms since epoch;0=未知)
 };
 
+/// @brief 相对时间喂数器:段首帧为相对零点,后续帧按帧间实际间隔落点
+/// @details 口径:帧位置只由帧自身时间信息决定——NTB 帧按上一个好帧
+///          锚点展开(与条目 Delta 同源:好帧 Delta 即与上一好帧的间隔,
+///          坏帧 Delta 亦自锚点起算,故锚点展开等价于 Delta 累加且坏帧
+///          不重复计);非 NTB 帧累加条目 Delta。接收墙钟与回放到达速率
+///          不参与落点与断段:回放一秒放四百帧,轴仍按帧间隔展开,
+///          不压缩到一秒。断段只认段首标记与 NTB 跳变(倒退或超 60 秒,
+///          与显示时间锚点同门),新段从相对零点起、全局轴接上一段末尾
+///          并留断段界,不跨段连接。墙钟只作段起始时刻标注(Frame.epoch_ms)。
+class Feeder {
+public:
+    struct Input {
+        qint64 delta_us = 0;     ///< 条目 Delta(微秒;与上一好帧的实际间隔)
+        bool is_ntb = false;     ///< timestamp 是否为 NTB tick
+        quint32 timestamp = 0;   ///< NTB tick(40ns)
+        bool seg_start = false;  ///< reader 段首标记
+        bool good = false;       ///< 好帧(可作锚点:接受且 FCH/PB 无失败)
+    };
+    struct Placement {
+        qint64 start_us = 0;     ///< 段内相对起始(微秒)
+        bool break_before = false;  ///< 本帧前断段(调用方先 segment_break)
+    };
+
+    /// @brief 下一帧起新段(新采集/协议切换;旧帧保留回看)
+    void request_break() { m_need_break = true; }
+    void reset() { *this = Feeder(); }
+
+    Placement place(const Input& in) {
+        Placement out;
+        bool brk = m_need_break || in.seg_start || !m_have_prev;
+        qint64 pos = 0;
+        if (!brk && in.is_ntb && m_have_anchor) {
+            const qint64 dn = qint64(qint32(in.timestamp - m_anchor_ntb));
+            if (dn < 0 || dn > kMaxNtbGapTicks) {
+                brk = true;  // NTB 跳变不可信:断段,不连轴
+            } else {
+                // tick 差一次换算四舍五入,不逐帧截断累加
+                pos = m_anchor_cursor_us + (dn * 40 + 500) / 1000;
+            }
+        }
+        if (brk) {
+            out.break_before = m_have_prev;
+            m_cursor_us = 0;
+            m_have_anchor = false;
+            m_need_break = false;
+            pos = 0;
+        } else if (!(in.is_ntb && m_have_anchor)) {
+            // 非 NTB 帧累加条目 Delta;NTB 无锚点时 Delta 为零(锚点链
+            // 与显示 Delta 同源),落点停在游标,不用墙钟差臆造间隔
+            pos = m_cursor_us + std::max<qint64>(in.delta_us, 0);
+        }
+        m_cursor_us = std::max(m_cursor_us, pos);
+        if (in.is_ntb && in.good) {
+            m_anchor_ntb = in.timestamp;
+            m_anchor_cursor_us = pos;
+            m_have_anchor = true;
+        }
+        m_have_prev = true;
+        out.start_us = pos;
+        return out;
+    }
+
+private:
+    static constexpr qint64 kMaxNtbGapTicks = 25'000'000LL * 60;  // 60 秒
+    bool m_have_prev = false;
+    bool m_need_break = false;
+    bool m_have_anchor = false;
+    quint32 m_anchor_ntb = 0;
+    qint64 m_anchor_cursor_us = 0;
+    qint64 m_cursor_us = 0;
+};
+
 /// @brief 帧在全局轴上的区间(选中标记/悬浮高亮用)
 struct FrameSpan {
     qint64 frame_index = -1;
@@ -613,6 +685,8 @@ protected:
 private:
     void schedule_refresh();
     void refresh_header();
+    /// @brief 头部起始时刻标注(首段墙钟;无锚点为空串,轴恒相对)
+    QString start_annotation() const;
     void set_live(bool live);
     void apply_div_index(int index, qint64 center_us);
     void clamp_view();

@@ -545,6 +545,70 @@ static void test_stat_tiles() {
           "tray tooltip empty");
 }
 
+
+static void test_feeder_relative_time() {
+    using channel_timeline::Feeder;
+    // 快回放:400 帧在一秒内到达,但帧间隔各 100ms,轴须展开到约 40 秒,
+    // 落点只认 Delta/NTB,不认到达速率(喂数器根本不收墙钟)
+    Feeder fd;
+    qint64 last = 0;
+    for (int i = 0; i < 400; ++i) {
+        Feeder::Input in;
+        in.is_ntb = true;
+        in.good = true;
+        in.timestamp = quint32(i) * 2'500'000u;  // 100ms = 2500000 tick
+        in.delta_us = i == 0 ? 0 : 100'000;
+        const auto pl = fd.place(in);
+        if (i == 0) CHECK(pl.start_us == 0 && !pl.break_before, "feeder first at zero");
+        last = pl.start_us;
+    }
+    CHECK(last == 399LL * 100'000, "fast playback not compressed");
+    // 大间隔不因墙钟差断段:NTB 间隔 10 秒照常落点
+    {
+        Feeder::Input in; in.is_ntb = true; in.good = true;
+        in.timestamp = 399u * 2'500'000u + 250'000'000u;  // +10s
+        in.delta_us = 10'000'000;
+        const auto pl = fd.place(in);
+        CHECK(!pl.break_before && pl.start_us == last + 10'000'000,
+              "10s gap placed by delta no break");
+    }
+    // 坏帧 Delta 自锚点起算,下一好帧不重复计
+    {
+        Feeder f2;
+        auto ntb = [](quint32 ts, bool good, qint64 delta) {
+            Feeder::Input in; in.is_ntb = true; in.good = good;
+            in.timestamp = ts; in.delta_us = delta; return in;
+        };
+        CHECK(f2.place(ntb(0, true, 0)).start_us == 0, "anchor zero");
+        CHECK(f2.place(ntb(25'000, false, 1'000)).start_us == 1'000,
+              "bad frame from anchor");
+        CHECK(f2.place(ntb(50'000, true, 2'000)).start_us == 2'000,
+              "good after bad not double counted");
+    }
+    // 非 NTB 帧累加 Delta,零 Delta 不臆造间隔;段首断段回零
+    {
+        Feeder f3;
+        Feeder::Input a; a.delta_us = 0;
+        Feeder::Input b; b.delta_us = 5'000;
+        Feeder::Input c; c.delta_us = 0;
+        CHECK(f3.place(a).start_us == 0, "non-ntb first zero");
+        CHECK(f3.place(b).start_us == 5'000, "non-ntb delta accumulates");
+        CHECK(f3.place(c).start_us == 5'000, "zero delta no invented gap");
+        Feeder::Input d; d.seg_start = true; d.delta_us = 9'000;
+        const auto pl = f3.place(d);
+        CHECK(pl.break_before && pl.start_us == 0, "seg start breaks to zero");
+    }
+    // NTB 倒退/超 60 秒跳变断段
+    {
+        Feeder f4;
+        Feeder::Input a; a.is_ntb = true; a.good = true; a.timestamp = 1'000'000;
+        f4.place(a);
+        Feeder::Input b; b.is_ntb = true; b.good = true; b.timestamp = 500'000;
+        const auto pl = f4.place(b);
+        CHECK(pl.break_before && pl.start_us == 0, "ntb backward breaks");
+    }
+}
+
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
     test_frame_len();
@@ -559,6 +623,7 @@ int main(int argc, char** argv) {
     test_measure_snap_column_epoch();
     test_scope_widget();
     test_stat_tiles();
+    test_feeder_relative_time();
     test_perf_million();
     std::printf("pipeline_timeline_probe: %s (%d checks, %d failures)\n",
                 g_failures == 0 ? "OK" : "FAIL", g_checks, g_failures);

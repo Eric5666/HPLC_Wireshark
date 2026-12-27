@@ -24,6 +24,7 @@ class QTabWidget;
 #include "topo_state.h"
 #include "topo_controller.h"
 #include "stattiles.h"
+#include "channeltimeline.h"
 
 class QComboBox;
 class UpdateMirrorResolver;
@@ -230,15 +231,9 @@ private:
     // (refresh 周期补齐),只供标题后缀与托盘悬浮,主界面不设方块条
     stat_tiles::Sample m_stat_sample;
 
-    // 信道时间轴段内时间展开:NTB 40ns/tick 累积,断段后从新段起点计
-    bool    m_tl_have_prev = false;   ///< 已有上一帧可算段内增量
-    bool    m_tl_need_break = false;  ///< 下一帧起新段(新采集/协议切换后)
-    quint32 m_tl_prev_ntb = 0;        ///< 上一 NTB 帧 tick(非 NTB 帧不更新)
-    quint32 m_tl_anchor_ntb = 0;      ///< NTB 锚点 tick(段内位置由此展开)
-    qint64  m_tl_anchor_cursor_us = 0;  ///< 锚点帧的段内位置(微秒)
-    bool    m_tl_have_anchor = false;   ///< 已有 NTB 锚点
-    qint64  m_tl_prev_epoch_ms = 0;   ///< 上一帧本地时刻(epoch ms)
-    qint64  m_tl_cursor_us = 0;       ///< 当前段内游标(下一帧起始,微秒)
+    // 信道时间轴相对时间喂数:段首为零点,按帧间实际间隔落点,
+    // 墙钟与回放速率不参与(见 channel_timeline::Feeder)
+    channel_timeline::Feeder m_tl_feeder;
 };
 
 #endif  // BPLC_MAINWINDOW_H
