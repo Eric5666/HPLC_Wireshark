@@ -327,6 +327,32 @@ int main(int argc, char** argv) {
         }
     }
 
+    // ---------- 选择确认 SNID 高位坐标(C++ 侧断言) ----------
+    // 载波(SPLC 第4部分 表30):高位字节4 bit0;无线(SPLC 第4部分 表46):高位字节1 bit4,
+    // 字节4 为保留;NW_2021 无线(双模通信技术规范第2部分 表132):字节1高半字节全保留,
+    // 无高位,保留位不得并入。低位均取 3,合并后应为 0x13 / 0x13 / 0x03。
+    {
+        const auto ack = [](int version, quint8 b1, quint8 b4) {
+            QByteArray mpdu(16, '\0');
+            mpdu[0] = 0x32;                       // ACK,SNID 低位 3
+            mpdu[1] = char(b1);                   // 接收结果低半字节 + 高半字节
+            mpdu[2] = 0x07;                       // 目的 TEI 7
+            mpdu[4] = char(b4);
+            mpdu[12] = char(version << 4);        // 标准版本号,扩展帧类型 0
+            seal_fch(mpdu);
+            return mpdu;
+        };
+        const ParseResult plc26 = parse26(ack(2, 0x00, 0x01), false);
+        check("ACK 载波 SNID 高位取字节4 bit0 合并为 0x13",
+              plc26.accept && plc26.mpdu.net_id == 0x13);
+        const ParseResult rf26 = parse26(ack(2, 0x10, 0x00), true);
+        check("ACK 无线 SNID 高位取字节1 bit4 合并为 0x13",
+              rf26.accept && rf26.mpdu.net_id == 0x13);
+        const ParseResult rf21 = parse21(ack(1, 0xF0, 0x01), true);
+        check("NW_2021 无线 ACK 无 SNID 高位,保留位不合并 net_id=0x03",
+              rf21.accept && rf21.mpdu.net_id == 0x03);
+    }
+
     const auto cmp = [&](const QString& path, const QStringList& got, const char* tag) {
         if (write_golden) {
             QFile f(path);

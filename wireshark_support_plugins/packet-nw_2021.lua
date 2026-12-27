@@ -2700,7 +2700,24 @@ function nw.dissector(tvb, pinfo, tree)
     cur_std_ver = math.floor(band(tvb(12, 1):uint(), 0xF0) / 16)
 
     local dt = band(tvb(0, 1):uint(), 0x07)
+    -- SNID 5bit:低 4b 在 FCH(0,4,4),高位按帧型坐标合并(与 C++ NW_2021_Parser 同口径):
+    --   信标 载波(12,1,1)/无线(12,0,1) / SOF 载波(5,0,1)、无线无高位 /
+    --   ACK 载波(4,0,1)、无线(双模通信技术规范第2部分 表132)字节1高半字节全保留无高位,
+    --   不得把保留位当高位合并 / COORD(12,0,1)
     local snid = read_bits(tvb, 4, 4)
+    do
+        local snid_high = 0
+        if dt == 0 then
+            snid_high = read_bits(tvb, is_rf and 12 * 8 or 12 * 8 + 1, 1)
+        elseif dt == 1 then
+            if not is_rf then snid_high = read_bits(tvb, 5 * 8, 1) end
+        elseif dt == 2 then
+            if not is_rf then snid_high = read_bits(tvb, 4 * 8, 1) end
+        elseif dt == 3 then
+            snid_high = read_bits(tvb, 12 * 8, 1)
+        end
+        snid = snid + snid_high * 16
+    end
     cur_snid = snid  -- 供 record_tei_mac 记录映射
 
     -- 源/目的地址列 (Source/Destination 列): 按帧类型提取 TEI

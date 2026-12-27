@@ -104,7 +104,9 @@ enum class MpduFrameType : quint8 {
 };
 
 /// @brief 选择确认接收结果(MpduInfo::ack_rx_res 取值)
-/// @note 南网 SPLC 第4部分 表31;类型判断一律用本枚举,禁止裸数字
+/// @note 南网 SPLC 第4部分 表31 / 双模通信技术规范第2部分 表125(NW_2021 用,
+///       两表取值一致:0 全部成功 / 1 物理块 CRC 失败 / 其余保留);
+///       类型判断一律用本枚举,禁止裸数字
 enum class AckRxRes : quint8 {
     AllOk       = 0,  ///< SOF 帧全部接收成功
     PbCrcFailed = 1,  ///< 物理块存在 CRC 校验失败

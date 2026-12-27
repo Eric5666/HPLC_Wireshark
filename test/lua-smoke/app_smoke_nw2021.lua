@@ -309,5 +309,34 @@ do
     check(not bad, "X3 电表帧节点高亮不覆盖块间 PB 头/块尾")
     check(segs > 0, "X3 跨块节点拆出续段")
 end
+-- SNID 列 5bit 合并(与 C++ NW_2021_Parser 同口径):低位 3,
+-- ACK 载波高位字节4 bit0 / ACK 无线无高位(双模通信技术规范第2部分 表132
+-- 字节1高半字节全保留,保留位置 1 亦不得合并)/ 信标载波高位字节12 bit1 /
+-- COORD 高位字节12 bit0
+do
+    local function run_fch(dt_byte, b1, b4, b12lo, encap)
+        local f = {}
+        f[0] = dt_byte
+        f[1] = b1
+        f[2] = 7
+        f[4] = b4
+        f[12] = 0x10 + b12lo   -- 标准版本号 1
+        le_put(f, 13, crc24(f, 0, 13), 3)
+        set_encap(encap)
+        local pinfo = { cols = { protocol = "", info = "", src = "", dst = "" } }
+        local root = make_tree("root")
+        fnw.dissector(to_tvb(f), pinfo, root)
+        return tostring(pinfo.cols.info)
+    end
+    check(run_fch(0x32, 0x00, 0x01, 0, 47):find("SNID=0x13", 1, true) ~= nil,
+          "ACK 载波 SNID 合并取字节4 bit0")
+    check(run_fch(0x32, 0xF0, 0x01, 0, 48):find("SNID=0x3", 1, true) ~= nil,
+          "ACK 无线 SNID 不合并保留位(表132)")
+    check(run_fch(0x30, 0x00, 0x00, 0x02, 47):find("SNID=0x13", 1, true) ~= nil,
+          "信标载波 SNID 合并取字节12 bit1")
+    check(run_fch(0x33, 0x00, 0x00, 0x01, 47):find("SNID=0x13", 1, true) ~= nil,
+          "COORD SNID 合并取字节12 bit0")
+    set_encap(47)
+end
 print(string.format("APP SMOKE RESULT: %d passed, %d failed", pass, fail))
 smoke_ok = (fail == 0)
