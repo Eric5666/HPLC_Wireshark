@@ -215,31 +215,34 @@ void draw_bee(QPainter& p, const QPointF& pos, qreal angle, qreal size,
 
 /// @brief 矢量自绘喇叭 + 声波脉冲(广播帧发送方)
 /// @param phase 0..1 动画进度;三道弧依次外扩并淡出
-void draw_megaphone(QPainter& p, const QPointF& pos, qreal phase) {
+/// @param size 喇叭本体宽(世界坐标,与蜜蜂同为节点宽一半,随视图缩放)
+void draw_megaphone(QPainter& p, const QPointF& pos, qreal phase,
+                    qreal size) {
     p.save();
     p.translate(pos);
+    const qreal s = size / 25.0;  // 原造型宽 25,整体等比放大
     // 喇叭本体:橙色锥体 + 深色握把,开口朝右上
     p.setPen(Qt::NoPen);
     p.setBrush(QColor(249, 115, 22));
     QPainterPath cone;
-    cone.moveTo(-6, -5);
-    cone.lineTo(14, -16);
-    cone.lineTo(14, 16);
-    cone.lineTo(-6, 5);
+    cone.moveTo(-6 * s, -5 * s);
+    cone.lineTo(14 * s, -16 * s);
+    cone.lineTo(14 * s, 16 * s);
+    cone.lineTo(-6 * s, 5 * s);
     cone.closeSubpath();
     p.drawPath(cone);
     p.setBrush(QColor(120, 53, 15));
-    p.drawRoundedRect(QRectF(-11, -6, 7, 12), 2, 2);
-    p.drawRect(QRectF(-8, 5, 5, 11));
-    // 声波:三道弧随进度外扩淡出
+    p.drawRoundedRect(QRectF(-11 * s, -6 * s, 7 * s, 12 * s), 2 * s, 2 * s);
+    p.drawRect(QRectF(-8 * s, 5 * s, 5 * s, 11 * s));
+    // 声波:三道弧随进度外扩淡出,半径随本体等比
     for (int i = 0; i < 3; ++i) {
         const qreal t = phase * 1.4 - i * 0.22;
         if (t < 0.0 || t > 1.0) continue;
-        const qreal r = 20.0 + t * 46.0;
+        const qreal r = (20.0 + t * 46.0) * s;
         QColor c(249, 115, 22, int(220 * (1.0 - t)));
-        p.setPen(QPen(c, 3.0));
+        p.setPen(QPen(c, 3.0 * s));
         p.setBrush(Qt::NoBrush);
-        p.drawArc(QRectF(10 - r, -r, 2 * r, 2 * r), -55 * 16, 110 * 16);
+        p.drawArc(QRectF(10 * s - r, -r, 2 * r, 2 * r), -55 * 16, 110 * 16);
     }
     p.restore();
 }
@@ -755,7 +758,8 @@ void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
         auto sit = m_pos.constFind(ev.src_tei);
         if (sit == m_pos.constEnd()) continue;
         if (ev.kind == TopoFrameAnimKind::Broadcast) {
-            draw_megaphone(p, sit.value() + QPointF(node_w * 0.32, -node_h * 0.34), t);
+            draw_megaphone(p, sit.value() + QPointF(node_w * 0.32, -node_h * 0.34),
+                           t, node_w * 0.5);
             continue;
         }
         auto dit = m_pos.constFind(ev.dst_tei);
