@@ -915,6 +915,40 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
         }
         case NW_2026_AckExtType::Normal:
         default: {
+            if (e.meta.is_rf) {
+                // 无线选择确认(SPLC 第4部分 表46):字节1低半字节接收
+                // 结果,bit4 短网络标识高位,bit5-7 保留;目的 TEI
+                // 字节2至字节3低半字节;字节3高半字节与字节4-11
+                // 保留。无接收状态/接收块数/SNR 段。
+                const quint8* d = reinterpret_cast<const quint8*>(
+                    e.raw_bytes.constData());
+                const int raw_sz = e.raw_bytes.size();
+                const quint8 r = e.mpdu.ack_rx_res;
+                QString rv;
+                if (r == 0) rv = QStringLiteral("0 - %1").arg(trl::L("SOF帧全部接收成功"));
+                else if (r == 1) rv = QStringLiteral("1 - %1").arg(trl::L("物理块存在CRC校验失败"));
+                else rv = QStringLiteral("%1 - %2").arg(r).arg(trl::L("保留"));
+                tree_add_bit_field(ack, "RxRes", rv, 1, 0, 4);
+                tree_add_bit_field(ack, "SNID High",
+                    QString::number(raw_sz > 1 ? ((d[1] >> 4) & 0x01) : 0)
+                        + trl::L(" (SNID 高位)"), 1, 4, 1);
+                tree_add_bit_field(ack, "RSV0",
+                    QStringLiteral("0x%1").arg(raw_sz > 1 ? ((d[1] >> 5) & 0x07) : 0,
+                                               1, 16, QChar('0')), 1, 5, 3);
+                tree_add_bit_field(ack, "Destination TEI",
+                    QString::number(e.mpdu.dst_tei), 2, 0, 12);
+                tree_add_bit_field(ack, "RSV1",
+                    QStringLiteral("0x%1").arg(raw_sz > 3 ? ((d[3] >> 4) & 0x0F) : 0,
+                                               1, 16, QChar('0')), 3, 4, 4);
+                quint64 rsv = 0;
+                for (int i = 0; i < 8 && 4 + i < raw_sz; ++i)
+                    rsv = (rsv << 8) | d[4 + i];
+                tree_add_bit_field(ack, "RSV2",
+                    QStringLiteral("0x%1").arg(rsv, 16, 16, QChar('0')),
+                    4, 0, 64);
+                tree_add_bit_field(ack, "ExtType", ext_ev, 12, 0, 4);
+                break;
+            }
             // 选择确认帧(表19);未知扩展帧类型默认按选择确认帧解析
             const quint8 r = e.mpdu.ack_rx_res;
             QString rv;

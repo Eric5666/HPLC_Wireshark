@@ -397,7 +397,7 @@ struct I18nRegTopoWindow {
         trl::register_en("层次布局", "Hierarchy");
         trl::register_en("星形布局", "Star");
         trl::register_en("帧动画", "Frame animation");
-        trl::register_en("数据帧蜜蜂飞行/中继转发带R徽标/广播喇叭/ACK 没收对红叉/南网 ACK 按同链路10ms配对绿蜂或红蜂飞回", "Bee flight for data frames, R badge on relay-forwarded frames, megaphone for broadcasts, red cross on ACK PB failure, NW ACK paired within 10 ms on the same link returning as a green or red bee");
+        trl::register_en("数据帧蜜蜂飞行/中继转发带R徽标/广播喇叭/ACK 没收对红叉/南网 ACK 按同链路帧长预留窗配对绿蜂或红蜂飞回", "Bee flight for data frames, R badge on relay-forwarded frames, megaphone for broadcasts, red cross on ACK PB failure, NW ACK paired within the frame-length reservation window on the same link returning as a green or red bee");
         trl::register_en("缩放并居中显示整张拓扑图，并让本窗口各表列宽按内容重新适配", "Zoom to fit and center the whole topology, and refit this window's table columns to contents");
         // 邻居明细表(载波+无线混合,含可靠度评分)
         trl::register_en("信号强度 (dBm)", "Signal Strength (dBm)");
@@ -491,7 +491,7 @@ void TopoGraphWidget::notify_frame_event(const TopoFrameAnimEvent& in_event) {
     if (!m_anim_enabled || !isVisible() || !m_state) return;
     TopoFrameAnimEvent event = in_event;
     // 南网 ACK 配对:数据帧先登记待配对;发送方未知的 ACK 按同一通讯
-    // 链路(NID+媒介+信道/频段,站点对反向)且数据后 10ms 内推断发送方,
+    // 链路(NID+媒介+信道/频段,站点对反向)且在数据帧帧长预留窗内推断发送方,
     // 配不上(超时/无同链路数据)不飞回程蜜蜂,去程蜜蜂到目的即消失。
     if (event.kind == TopoFrameAnimKind::Data)
         m_nw_ack_pairer.observe_data(event);
@@ -576,7 +576,7 @@ void TopoGraphWidget::relayout() {
                 teis.append(tei); macs.append(0); lvls.append(lv);
             }
         }
-        const int root_index = index_of.value(1, teis.isEmpty() ? -1 : 0);
+        const int root_index = index_of.value(kTeiCco, teis.isEmpty() ? -1 : 0);
         QVector<int> parents;
         for (int i = 0; i < teis.size(); ++i) {
             if (i == root_index) { parents.append(-1); continue; }
@@ -593,8 +593,17 @@ void TopoGraphWidget::relayout() {
         for (QPointF& c : centers) c.setY(c.y() * 0.8);  // 椭圆压扁,适应宽幅画布
         // 节点框不可重叠:环半径只保同环弧距,跨环/父子/压扁后仍可能
         // 相交,布局后做矩形碰撞分离(根节点固定居中),间隙 12
-        topo_anim::separate_node_overlaps(centers, node_w + 12.0,
-                                          node_h + 12.0, root_index);
+        if (!topo_anim::separate_node_overlaps(centers, node_w + 12.0,
+                                               node_h + 12.0, root_index)) {
+            // 未收敛兜底:整体扩张后重试,不静默留下重叠节点
+            const QPointF root_c = root_index >= 0 ? centers[root_index]
+                                                   : QPointF(0, 0);
+            for (int i = 0; i < centers.size(); ++i)
+                if (i != root_index)
+                    centers[i] = root_c + (centers[i] - root_c) * 1.5;
+            topo_anim::separate_node_overlaps(centers, node_w + 12.0,
+                                              node_h + 12.0, root_index);
+        }
         qreal min_x = 0, min_y = 0, max_x = 0, max_y = 0;
         for (const QPointF& c : centers) {
             min_x = qMin(min_x, c.x()); max_x = qMax(max_x, c.x());
@@ -1015,7 +1024,8 @@ void TopoGraphWidget::wheelEvent(QWheelEvent* e) {
     // 以鼠标位置为锚点缩放:先用「旧 scale」反算鼠标下的世界坐标,
     // 再更新 scale 并重算偏移,使缩放前后鼠标下内容不动
     const QPointF world = to_world(e->position());
-    m_scale = qBound(0.2, m_scale * factor, 8.0);
+    // 下限与 fit_view 一致(0.05):fit 后外滚不反跳放大
+    m_scale = qBound(0.05, m_scale * factor, 8.0);
     m_offset = e->position() - world * m_scale;
     update();
     e->accept();
@@ -1260,7 +1270,7 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
     });
     top_lay->addWidget(m_layout_combo);
     m_anim_check = new QCheckBox(trl::L("帧动画"), this);
-    m_anim_check->setToolTip(trl::L("数据帧蜜蜂飞行/中继转发带R徽标/广播喇叭/ACK 没收对红叉/南网 ACK 按同链路10ms配对绿蜂或红蜂飞回"));
+    m_anim_check->setToolTip(trl::L("数据帧蜜蜂飞行/中继转发带R徽标/广播喇叭/ACK 没收对红叉/南网 ACK 按同链路帧长预留窗配对绿蜂或红蜂飞回"));
     m_anim_check->setChecked(appcfg::settings()
         .value(QStringLiteral("topo/frame_anim"), true).toBool());
     m_graph->set_anim_enabled(m_anim_check->isChecked());

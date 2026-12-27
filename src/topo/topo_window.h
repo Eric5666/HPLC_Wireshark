@@ -116,7 +116,7 @@ private:
     // ---- 帧动画(蜜蜂/喇叭/红叉):定时器仅有动画且可见时约 30fps ----
     bool m_anim_enabled = true;
     topo_anim::AnimSampler m_sampler;
-    topo_anim::NwAckPairer m_nw_ack_pairer;  ///< 南网 ACK 发送方配对(同链路 10ms)
+    topo_anim::NwAckPairer m_nw_ack_pairer;  ///< 南网 ACK 发送方配对(同链路帧长预留窗)
     struct FailBadge {
         quint16 tei = 0;          ///< 接收节点(ACK 发送方)
         quint8 failed_pb_mask = 0;

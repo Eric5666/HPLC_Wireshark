@@ -316,9 +316,17 @@ NW_2021_Parser::Result NW_2021_Parser::parse_inner(const BplcFrame& in, MsduStat
             default:
                 // 选择确认帧(表19);未知扩展帧类型(表21"其他")默认按选择确认帧解析
                 r.mpdu.ack_rx_res    = (quint8) get_bits_unchecked(p, 1, 0, 4);
-                r.mpdu.ack_rx_status = (quint8) get_bits_unchecked(p, 1, 4, 4);
                 r.mpdu.dst_tei       = (quint16)get_bits_unchecked(p, 2, 0, 12);
-                r.mpdu.ack_rx_pb_num = (quint8) get_bits_unchecked(p, 3, 4, 4);
+                if (r.meta.is_rf) {
+                    // 无线选择确认(双模通信技术规范 第2部分 表132):字节1高半字节为短网络标识
+                    // 高位+保留,字节3高半字节起保留,无接收状态与
+                    // 接收块数字段,不按载波坐标误读保留位
+                    r.mpdu.ack_rx_status = 0;
+                    r.mpdu.ack_rx_pb_num = 0;
+                } else {
+                    r.mpdu.ack_rx_status = (quint8) get_bits_unchecked(p, 1, 4, 4);
+                    r.mpdu.ack_rx_pb_num = (quint8) get_bits_unchecked(p, 3, 4, 4);
+                }
                 break;
         }
     } else if (ftype == NW_2021_FrameType::COORD) {

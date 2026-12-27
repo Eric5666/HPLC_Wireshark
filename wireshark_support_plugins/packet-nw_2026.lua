@@ -1525,7 +1525,7 @@ local function dissect_sof_vf(tvb, tree, is_rf)
 end
 
 -- ACK 帧可变区域: 按字节12低4bit 扩展帧类型分流
-local function dissect_ack_vf(tvb, tree)
+local function dissect_ack_vf(tvb, tree, is_rf)
     local ext_type = read_bits(tvb, 12 * 8, 4)
     tree:add(f.ack_ext_type, tvb(12, 1))
     if ext_type == 1 then
@@ -1588,6 +1588,13 @@ local function dissect_ack_vf(tvb, tree)
                 end
                 tree:add(f.ack15_bru, tvb(8 + math.floor(i / 2), 1), desc)
             end
+        elseif is_rf then
+            -- 无线选择确认(SPLC 第4部分 表46):字节1低半字节接收结果,
+            -- 高半字节短网络标识高位+保留;无接收状态/接收块数
+            tree:add(f.ack_rx_res, tvb(1, 1))
+            tree:add(f.ack_rsv, tvb(1, 1))
+            add_tei12(tree, f.ack_dst_tei, tvb, 2)
+            tree:add(f.ack_rsv, tvb(3, 1))
         else
             -- 常规 ACK(0,表14);其余扩展类型(含原"切频")规约未定义,按选择确认帧解析(与 Qt 监控器一致)
             tree:add(f.ack_rx_res, tvb(1, 1))
@@ -3402,7 +3409,7 @@ function nw.dissector(tvb, pinfo, tree)
                     "UL-OFDMA Data Frame, Requires Trigger Context"), snid)
         end
     elseif dt == 2 then
-        dissect_ack_vf(tvb, vf_tree)
+        dissect_ack_vf(tvb, vf_tree, is_rf)
     elseif dt == 3 then
         dissect_coord_vf(tvb, vf_tree, is_rf)
     end

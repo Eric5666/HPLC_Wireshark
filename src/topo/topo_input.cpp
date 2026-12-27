@@ -10,7 +10,8 @@ bool valid_tei(quint16 tei) {
 /// @details 只读解析器已填字段,不动解析器与盘块。ACK 失败只认 ACK 自身
 ///          证据(RxRes/RxStatus,见 topo_anim::derive_ack_outcome);
 ///          南网选择确认帧内无发送方 TEI(只有目的=原数据发送方),
-///          标记 ack_sender_unknown 交视图侧按同链路 10ms 内数据帧
+///          标记 ack_sender_unknown 交视图侧按同链路数据帧后
+///          帧长预留窗内数据帧
 ///          配对推断发送方;南网 SACK 无逐块状态字段,归一为
 ///          Unknown(飞回但不打叉)。
 QVector<TopoFrameAnimEvent> make_anim_events(const PacketEntry& e) {
@@ -21,11 +22,14 @@ QVector<TopoFrameAnimEvent> make_anim_events(const PacketEntry& e) {
     ev.nid = m.net_id;
     ev.src_tei = m.src_tei;
     ev.dst_tei = m.dst_tei;
-    const quint8 proto = quint8(e.protocol & 0x7F);
+    const quint8 proto = quint8(e.protocol & ~kProtocolPluginBit);
     ev.is_nw = (proto == kProtocolNw2021 || proto == kProtocolNw2026);
     ev.is_rf = e.meta.is_rf;
     ev.channel = e.meta.channel;
-    // 帧时刻(南网 ACK 10ms 配对计时):NTB tick 优先(40ns 分辨),
+    // 帧长占用时长(配对窗见 NwAckPairer):载波 10us/单位,
+    // 无线 100us/单位(帧长字段单位随媒介)
+    ev.frame_duration_us = qint64(m.frame_len) * (e.meta.is_rf ? 100 : 10);
+    // 帧时刻(南网 ACK 配对计时):NTB tick 优先(40ns 分辨),
     // 否则 epoch ms;两者都无则时刻无效,配对器不臆测
     if (e.meta.frame_ts_is_ntb) {
         ev.frame_time_valid = true;
@@ -42,9 +46,16 @@ QVector<TopoFrameAnimEvent> make_anim_events(const PacketEntry& e) {
     if (ev.is_relay && e.msdu.msdu_src_tei > 0)
         ev.orig_src_tei = quint16(e.msdu.msdu_src_tei);
     if (frame_type == MpduFrameType::Ack) {
+        // 扩展帧类型非 0 不是选择确认:南网 SPLC 第4部分 表33
+        // 扩展类型 1=网络搜索 2=同步 3=Bitloading 扩展(表34,
+        // 训练控制帧,源/目的 TEI 都填且无接收结果域),其余保留。
+        // 一律不动画,不得按接收成功画绿蜂;各协议同口径。
+        enum class AckExtType : quint8 { SelectiveAck = 0 };
+        if (static_cast<AckExtType>(m.ack_ext_type)
+                != AckExtType::SelectiveAck)
+            return out;
         // 南网选择确认:帧内只有目的 TEI(原数据发送方),发送方未知,
-        // 先出事件交视图侧配对(同链路 10ms 内数据帧的目的方即发送方);
-        // 搜索/同步等扩展帧目的 TEI 未填,valid_tei(dst) 不过,自然排除。
+        // 先出事件交视图侧配对(同链路数据帧的目的方即发送方)。
         // 国网 ACK 发送方在帧内,仍要求源/目的都有效。
         const bool nw_sender_unknown = ev.is_nw && !valid_tei(ev.src_tei)
             && valid_tei(ev.dst_tei);
@@ -73,18 +84,82 @@ QVector<TopoFrameAnimEvent> make_anim_events(const PacketEntry& e) {
     }
     if (frame_type != MpduFrameType::Sof)
         return out;  // 信标/协调/搜索/切换帧不飞
-    if (m.sof_kind == MpduInfo::SofKind::NwDlOfdmaSack
-        || m.sof_kind == MpduInfo::SofKind::NwUlOfdmaSack) {
-        // SACK 是确认语义:蜜蜂反向飞回;无逐块状态证据,不打叉
-        if (valid_tei(ev.src_tei) && valid_tei(ev.dst_tei)
-            && ev.src_tei != ev.dst_tei) {
-            ev.kind = TopoFrameAnimKind::Ack;
-            ev.is_relay = false;
-            ev.orig_src_tei = 0;
-            ev.ack_outcome = TopoAckOutcome::Unknown;
+    // 南网 OFDMA 先按解析器分类分派(SPLC 第4部分 表26 多站标识
+    // 与 OFDMA 帧类型),再走通用广播判定:DL 多站数据目的为广播
+    // 不是广播帧,UL 数据源为广播不是无效,DL-SACK 源为广播、
+    // UL-SACK 目的为广播,逐站 TEI 在 sof_stations。
+    using SofKind = MpduInfo::SofKind;
+    switch (m.sof_kind) {
+    case SofKind::NwUlOfdmaTrigger:
+    case SofKind::NwUlOfdmaDataNeedsTrigger:
+    case SofKind::TrainingMimo:
+    case SofKind::TrainingBitloading:
+        return out;  // 调度控制/训练帧不飞(无 trigger 上下文站点未知)
+    case SofKind::NwDlOfdma: {
+        // DL 数据:发送方 -> 各目的站;逐站表缺失时单站目的有效
+        // 才画,广播目的无逐站表不画喇叭(不是广播语义)
+        if (!valid_tei(ev.src_tei)) return out;
+        if (!m.sof_stations.isEmpty()) {
+            for (const SofStationPb& st : m.sof_stations) {
+                if (!valid_tei(st.tei) || st.tei == ev.src_tei) continue;
+                TopoFrameAnimEvent one = ev;
+                one.kind = TopoFrameAnimKind::Data;
+                one.dst_tei = st.tei;
+                out.append(one);
+            }
+        } else if (valid_tei(ev.dst_tei) && ev.dst_tei != ev.src_tei
+                   && !m.bc_flag) {
+            ev.kind = TopoFrameAnimKind::Data;
             out.append(ev);
         }
         return out;
+    }
+    case SofKind::NwUlOfdmaData: {
+        // UL 数据:各站 -> 目的接收方(源 TEI 为广播,逐站表给发送方)
+        if (!valid_tei(ev.dst_tei)) return out;
+        for (const SofStationPb& st : m.sof_stations) {
+            if (!valid_tei(st.tei) || st.tei == ev.dst_tei) continue;
+            TopoFrameAnimEvent one = ev;
+            one.kind = TopoFrameAnimKind::Data;
+            one.src_tei = st.tei;
+            one.is_relay = false;
+            one.orig_src_tei = 0;
+            out.append(one);
+        }
+        return out;
+    }
+    case SofKind::NwDlOfdmaSack: {
+        // DL-SACK:各站 -> 目的接收方,确认语义;无逐块状态,不打叉
+        if (!valid_tei(ev.dst_tei)) return out;
+        for (const SofStationPb& st : m.sof_stations) {
+            if (!valid_tei(st.tei) || st.tei == ev.dst_tei) continue;
+            TopoFrameAnimEvent one = ev;
+            one.kind = TopoFrameAnimKind::Ack;
+            one.src_tei = st.tei;
+            one.is_relay = false;
+            one.orig_src_tei = 0;
+            one.ack_outcome = TopoAckOutcome::Unknown;
+            out.append(one);
+        }
+        return out;
+    }
+    case SofKind::NwUlOfdmaSack: {
+        // UL-SACK:发送方 -> 各站,确认语义;逐站表缺失不臆测站点
+        if (!valid_tei(ev.src_tei)) return out;
+        for (const SofStationPb& st : m.sof_stations) {
+            if (!valid_tei(st.tei) || st.tei == ev.src_tei) continue;
+            TopoFrameAnimEvent one = ev;
+            one.kind = TopoFrameAnimKind::Ack;
+            one.dst_tei = st.tei;
+            one.is_relay = false;
+            one.orig_src_tei = 0;
+            one.ack_outcome = TopoAckOutcome::Unknown;
+            out.append(one);
+        }
+        return out;
+    }
+    default:
+        break;
     }
     if (!valid_tei(ev.src_tei))
         return out;
@@ -95,7 +170,7 @@ QVector<TopoFrameAnimEvent> make_anim_events(const PacketEntry& e) {
         return out;
     }
     if (!m.sof_stations.isEmpty()) {
-        // 多站点帧(OFDMA/TDA):每站一只蜜蜂,采样合并在视图侧限流
+        // 多站点帧(国网 OFDMA/TDA):每站一只蜜蜂,采样合并在视图侧限流
         for (const SofStationPb& st : m.sof_stations) {
             if (!valid_tei(st.tei) || st.tei == ev.src_tei) continue;
             TopoFrameAnimEvent one = ev;
@@ -135,7 +210,7 @@ TopoFrameInput make_topo_frame_input(const PacketEntry& e) {
         if (event.link_type >= 0) {
             event.is_rf = (event.link_type == LinkTypeRf);
             event.is_rf_known = true;
-        } else if ((e.protocol & 0x7F) == kProtocolNw2021 || (e.protocol & 0x7F) == kProtocolNw2026) {
+        } else if ((e.protocol & ~kProtocolPluginBit) == kProtocolNw2021 || (e.protocol & ~kProtocolPluginBit) == kProtocolNw2026) {
             event.is_rf = e.meta.is_rf;
             event.is_rf_known = true;
         } else if (!event.is_rf_known) {

@@ -51,8 +51,9 @@ struct TopoFrameAnimEvent {
     quint16 channel = 0;             ///< 无线信道索引 / 载波频段号(同链路判据)
     bool ack_sender_unknown = false; ///< 南网选择确认帧内无发送方 TEI:
                                      ///< src_tei=0 待配对,dst_tei 为原数据发送方,
-                                     ///< 由 NwAckPairer 按同链路 10ms 内的数据帧
+                                     ///< 由 NwAckPairer 按同链路数据帧后帧长预留窗内 内的数据帧
                                      ///< 推断发送方(=该数据帧的目的方)
+    qint64 frame_duration_us = 0;    ///< 帧长占用时长(配对窗=帧长预留窗内)
     bool frame_time_valid = false;   ///< 帧时刻可用(配对计时;无时刻不配对)
     bool frame_time_is_ntb = false;  ///< 帧时刻为 NTB tick(25MHz)而非 epoch
     quint32 frame_ntb = 0;           ///< NTB tick 原值(frame_time_is_ntb 时)
@@ -102,8 +103,13 @@ inline TopoAckOutcome derive_ack_outcome(const TopoAckFields& f,
                                          quint8& failed_mask, int& pb_index_base) {
     failed_mask = 0;
     pb_index_base = (f.family == TopoAckFamily::Nw) ? 0 : 1;
-    // 国网 2022 无线选择确认无 RxStatus 域(解析器填 0),位图不可用,只认 RxRes
-    const bool status_usable = !(f.family == TopoAckFamily::Gw2022 && f.is_rf);
+    // 无线选择确认无 RxStatus 域:国网 2022 无线与南网无线
+    // (SPLC 第4部分 表46:字节1低半字节接收结果,高半字节为短网络
+    // 标识高位+保留,无接收状态/接收块数)位图不可用,只认 RxRes,
+    // 保留位非零不得误判没收对
+    const bool status_usable = !(f.is_rf
+        && (f.family == TopoAckFamily::Gw2022
+            || f.family == TopoAckFamily::Nw));
     int pb_count = 0;  // 0=块数未知
     if (f.family == TopoAckFamily::Gw2026)
         pb_count = int(f.rx_pb_num) + 1;              // 2bit:0-3 = 1-4 块
@@ -116,9 +122,11 @@ inline TopoAckOutcome derive_ack_outcome(const TopoAckFields& f,
         // 无 RxRes:位图即全部证据,块内有零位即没收对
         return failed_mask ? TopoAckOutcome::PbFailed : TopoAckOutcome::AllOk;
     }
-    if (f.rx_res == 1 || failed_mask)
+    enum class AckRxRes : quint8 { AllOk = 0, PbFailed = 1 };
+    const auto rx_res = static_cast<AckRxRes>(f.rx_res);
+    if (rx_res == AckRxRes::PbFailed || failed_mask)
         return TopoAckOutcome::PbFailed;
-    if (f.rx_res == 0)
+    if (rx_res == AckRxRes::AllOk)
         return TopoAckOutcome::AllOk;
     return TopoAckOutcome::Unknown;  // RxRes 保留取值且位图无失败证据
 }
@@ -210,7 +218,9 @@ inline QVector<QPointF> star_tree_positions(const QVector<int>& parents,
             // 按它算半径会把画布撑到数倍、fit 后节点缩成一团(缩放漂移)。
             // 只按同环节点数估周长,局部相交交给矩形碰撞分离推开。
             (void)min_gap;
-            need = qMax(need, node_pitch * angs.size() / (2.0 * kPi));
+            // 留 15% 余量:调用方纵向压扁(椭圆化)后纵向间距缩水,
+            // 只按弧距算半径会使上下邻居纵向间距跌破分离要求
+            need = qMax(need, node_pitch * angs.size() / (2.0 * kPi) * 1.15);
         }
         radius[d] = qMax(need, radius[d - 1] + ring_step * 0.65);
     }
@@ -239,7 +249,24 @@ inline bool separate_node_overlaps(QVector<QPointF>& centers,
     if (n < 2 || min_dx <= 0.0 || min_dy <= 0.0) return true;
     constexpr qreal kEps = 1e-6;
     constexpr int kMaxPasses = 400;
+    // 扩张中心:固定节点或全体质心;纯推挤在密环上收敛极慢
+    // (百子节点环推满 400 遍仍剩数十对重叠),周期性整体扩张
+    // 保形放大间距,保证有界遍数内收敛
+    QPointF expand_center(0, 0);
+    if (fixed_index >= 0 && fixed_index < n) {
+        expand_center = centers[fixed_index];
+    } else {
+        for (const QPointF& c : centers) expand_center += c;
+        expand_center /= n;
+    }
     for (int pass = 0; pass < kMaxPasses; ++pass) {
+        if (pass > 0 && pass % 40 == 0) {
+            for (int i = 0; i < n; ++i) {
+                if (i == fixed_index) continue;
+                centers[i] = expand_center
+                    + (centers[i] - expand_center) * 1.06;
+            }
+        }
         // 网格分桶:格宽 = 最小距,相交对必在同格或相邻格
         QHash<qint64, QVector<int>> grid;
         auto cell_key = [](qint64 cx, qint64 cy) {
@@ -313,10 +340,10 @@ inline QPointF arc_point(const QPointF& from, const QPointF& to, qreal t,
 }
 
 
-/// @brief 南网 ACK 配对器:帧内不知发送方,按同链路 10ms 内数据帧推断
+/// @brief 南网 ACK 配对器:帧内不知发送方,按同链路数据帧后(帧长预留窗内 内)推断
 /// @details 南网选择确认帧只有目的 TEI(=原数据发送方),无发送方 TEI。
 ///          判据:同一通讯链路(NID+媒介+信道/频段相同,站点对反向)且
-///          ACK 在数据帧后 10ms 内发出,则 ACK 发送方推断为该数据帧的
+///          ACK 在数据帧帧长预留窗内发出,则 ACK 发送方推断为该数据帧的
 ///          目的方,蜜蜂自该节点飞回:接收成功绿蜂、没收对红蜂(颜色由
 ///          ack_outcome 决定,绘制侧处理)。超时未回 ACK 的数据帧待配对
 ///          记录过期清除,不产生回程蜜蜂(去程蜜蜂飞到目的即消失)。
@@ -324,7 +351,18 @@ inline QPointF arc_point(const QPointF& from, const QPointF& to, qreal t,
 ///          纯逻辑,时刻随事件注入,探针可 deterministic 断言。
 class NwAckPairer {
 public:
-    static constexpr qint64 kWindowUs = 10000;  ///< 配对窗:数据帧后 10ms 内
+    /// @brief 配对窗下限 10ms;帧长本身是信道预留窗(SPLC 第4部分
+    ///        SOF 帧长定义:含帧载荷传输、应答帧间隔、选择确认
+    ///        传输与竞争间隔),ACK 起始落在帧长窗内,不得再叠加
+    ///        回应间隔重复计算。窗取 max(10ms, 帧长+2.3ms),
+    ///        2.3ms 为回应帧间隔上限(SPLC 第4部分,载波
+    ///        400-2300us/无线 800-2300us),容 NTB 锚点误差;
+    ///        长帧(载波约 41ms/无线约 409ms)不再误判超时。
+    static constexpr qint64 kWindowUs = 10000;
+    static constexpr qint64 kRifsMaxUs = 2300;
+    static qint64 window_us(const TopoFrameAnimEvent& d) {
+        return qMax(kWindowUs, d.frame_duration_us + kRifsMaxUs);
+    }
     static constexpr int kMaxPending = 256;     ///< 待配对上限,超限丢最旧
 
     /// @brief 登记一帧南网单播数据(去程),等其 ACK;顺带清过期记录
@@ -353,22 +391,31 @@ public:
                 || d.channel != ack.channel || d.src_tei != ack.dst_tei)
                 continue;
             const qint64 dt = delta_us(d, ack);
-            if (dt < 0 || dt > kWindowUs) continue;
+            if (dt < 0 || dt > window_us(d)) continue;
             if (best < 0 || dt < best_dt) { best = i; best_dt = dt; }
         }
         if (best < 0) return false;
         ack.src_tei = m_pending[best].dst_tei;
         ack.ack_sender_unknown = false;
-        m_pending.remove(best);  // 一帧数据只配一帧 ACK
+        // 一帧数据只配一帧 ACK;同一多站帧拆出的同站点对同时刻
+        // 记录一并清掉,免得下一帧 ACK 误配到旧拆分记录
+        const TopoFrameAnimEvent paired = m_pending[best];
+        for (int i = m_pending.size() - 1; i >= 0; --i) {
+            const TopoFrameAnimEvent& d = m_pending[i];
+            if (d.src_tei == paired.src_tei && d.dst_tei == paired.dst_tei
+                && d.nid == paired.nid && delta_us(d, paired) == 0)
+                m_pending.remove(i);
+        }
         return true;
     }
 
-    /// @brief 按参考事件的帧时刻清掉已超 10ms 的待配对数据帧(超时消失)
+    /// @brief 按参考事件帧时刻清掉已超配对窗(帧长预留窗内)的记录
     void prune_expired(const TopoFrameAnimEvent& ref) {
         if (!ref.frame_time_valid) return;
         for (int i = m_pending.size() - 1; i >= 0; --i) {
             const qint64 dt = delta_us(m_pending[i], ref);
-            if (dt > kWindowUs) m_pending.remove(i);
+            if (dt > window_us(m_pending[i]))
+                m_pending.remove(i);
         }
     }
 

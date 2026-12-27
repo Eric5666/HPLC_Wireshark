@@ -5,6 +5,7 @@
 #include <QLineF>
 #include <cmath>
 #include <cstdio>
+#include <chrono>
 
 #include "topo_anim.h"
 #include "topo_input.h"
@@ -77,6 +78,16 @@ void test_ack_derive() {
     check(derive(TopoAckFamily::Nw, false, 7, 0xF, 9, &mask, &base)
               == TopoAckOutcome::Unknown,
           "nw reserved rxres unknown");
+    // 南网无线(SPLC 第4部分 表46):无接收状态域,保留位非零不误判
+    check(derive(TopoAckFamily::Nw, true, 0, 0xE, 0xF, &mask, &base)
+              == TopoAckOutcome::AllOk && mask == 0,
+          "nw rf reserved bits not failure");
+    check(derive(TopoAckFamily::Nw, true, 1, 0xF, 0xF, &mask, &base)
+              == TopoAckOutcome::PbFailed && mask == 0,
+          "nw rf fail no mask");
+    check(derive(TopoAckFamily::Nw, true, 7, 0xE, 0xF, &mask, &base)
+              == TopoAckOutcome::Unknown,
+          "nw rf reserved rxres unknown");
 }
 
 TopoFrameAnimEvent ev(TopoFrameAnimKind kind, quint16 src, quint16 dst,
@@ -193,7 +204,7 @@ void test_star_and_arc() {
     };
     auto star_pipeline = [](const QVector<int>& parents) {
         QVector<QPointF> pts =
-            topo_anim::star_tree_positions(parents, 170.0, 156.0);
+            topo_anim::star_tree_positions(parents, 145.0, 156.0);
         for (QPointF& c : pts) c.setY(c.y() * 0.8);
         topo_anim::separate_node_overlaps(pts, 152.0, 130.0, 0);
         return pts;
@@ -207,6 +218,21 @@ void test_star_and_arc() {
     QVector<int> dense(1, -1);
     for (int i = 0; i < 60; ++i) dense.append(0);
     check(no_overlap(star_pipeline(dense)), "star dense children no overlap");
+    // 根加百子节点(复核报告用例):必须零重叠
+    QVector<int> hundred(1, -1);
+    for (int i = 0; i < 100; ++i) hundred.append(0);
+    check(no_overlap(star_pipeline(hundred)),
+          "star root plus 100 children no overlap");
+    // 千节点三层:零重叠并报耗时
+    QVector<int> thousand(1, -1);
+    for (int i = 0; i < 40; ++i) thousand.append(0);
+    for (int i = 0; i < 959; ++i) thousand.append(1 + (i % 40));
+    const auto t0 = std::chrono::steady_clock::now();
+    const QVector<QPointF> thousand_pts = star_pipeline(thousand);
+    const double ms = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - t0).count();
+    std::printf("star 1000-node layout: %.1f ms\n", ms);
+    check(no_overlap(thousand_pts), "star 1000 nodes no overlap");
     // 全部重合的退化输入也能分开
     QVector<QPointF> coincident(10, QPointF(0, 0));
     check(topo_anim::separate_node_overlaps(coincident, 152.0, 130.0, 0)
@@ -316,6 +342,20 @@ void test_nw_ack_pairer() {
     na.frame_ntb = nd.frame_ntb + 125000u;  // 125000 tick = 5ms
     check(p7.resolve_ack(na) && na.src_tei == 5,
           "nw ack ntb wrap paired");
+    // 长帧:帧长预留窗 30ms,ACK 在 25ms 处(窗内)配对;
+    // 超帧长+2.3ms 不配(不叠加 10ms 重复计算)
+    Pairer p9;
+    TopoFrameAnimEvent long_data = nw_data(1, 5, 0);
+    long_data.frame_duration_us = 30000;
+    p9.observe_data(long_data);
+    TopoFrameAnimEvent in_win = nw_ack(1, 25000, TopoAckOutcome::AllOk);
+    check(p9.resolve_ack(in_win) && in_win.src_tei == 5,
+          "nw ack long frame within reservation window");
+    Pairer p10;
+    p10.observe_data(long_data);
+    TopoFrameAnimEvent past_win = nw_ack(1, 40000, TopoAckOutcome::AllOk);
+    check(!p10.resolve_ack(past_win),
+          "nw ack past reservation window no pair");
     // 国网数据不登记(配对只认南网)
     Pairer p8;
     TopoFrameAnimEvent gw = nw_data(1, 5, 0);
@@ -367,24 +407,67 @@ void test_classify() {
               && ack_ev[0].ack_outcome == TopoAckOutcome::PbFailed
               && ack_ev[0].failed_pb_mask == 0x2,
           "classify ack failure");
-    // 南网 SACK:飞回但不打叉
-    PacketEntry sack = frame(MpduFrameType::Sof, 5, 1);
+    // 南网 UL-SACK(SPLC 第4部分 表26 类型3):源为发送方,目的广播,
+    // 逐站表给各站,飞回不打叉
+    PacketEntry sack = frame(MpduFrameType::Sof, 1, 0xFFF);
     sack.protocol = kProtocolNw2026;
     sack.mpdu.sof_kind = MpduInfo::SofKind::NwUlOfdmaSack;
+    SofStationPb st; st.tei = 7; sack.mpdu.sof_stations.append(st);
+    st.tei = 8; sack.mpdu.sof_stations.append(st);
     const auto sack_ev = make_topo_frame_input(sack).anim_events;
-    check(sack_ev.size() == 1
+    check(sack_ev.size() == 2
               && sack_ev[0].kind == TopoFrameAnimKind::Ack
+              && sack_ev[0].src_tei == 1 && sack_ev[0].dst_tei == 7
+              && sack_ev[1].dst_tei == 8
               && sack_ev[0].ack_outcome == TopoAckOutcome::Unknown,
-          "classify sack unknown outcome");
-    // 多站逐站
+          "classify ul sack broadcast dst per station");
+    // 南网 DL 多站数据(表26 类型0):目的广播不是广播喇叭,逐站数据蜂
     PacketEntry multi = frame(MpduFrameType::Sof, 1, 0xFFF);
-    multi.mpdu.bc_flag = false;
-    multi.mpdu.dst_tei = 0;
-    SofStationPb st; st.tei = 7; multi.mpdu.sof_stations.append(st);
+    multi.protocol = kProtocolNw2026;
+    multi.mpdu.sof_kind = MpduInfo::SofKind::NwDlOfdma;
+    st.tei = 7; multi.mpdu.sof_stations.append(st);
     st.tei = 8; multi.mpdu.sof_stations.append(st);
     const auto multi_ev = make_topo_frame_input(multi).anim_events;
-    check(multi_ev.size() == 2 && multi_ev[0].dst_tei == 7
-              && multi_ev[1].dst_tei == 8, "classify multi-station");
+    check(multi_ev.size() == 2
+              && multi_ev[0].kind == TopoFrameAnimKind::Data
+              && multi_ev[0].dst_tei == 7
+              && multi_ev[1].dst_tei == 8, "classify dl multi not broadcast");
+    // 南网 UL 数据(表26 类型1):源广播,逐站为发送方
+    PacketEntry ul = frame(MpduFrameType::Sof, 0xFFF, 1);
+    ul.protocol = kProtocolNw2026;
+    ul.mpdu.sof_kind = MpduInfo::SofKind::NwUlOfdmaData;
+    st.tei = 7; ul.mpdu.sof_stations.append(st);
+    st.tei = 8; ul.mpdu.sof_stations.append(st);
+    const auto ul_ev = make_topo_frame_input(ul).anim_events;
+    check(ul_ev.size() == 2 && ul_ev[0].src_tei == 7
+              && ul_ev[1].src_tei == 8 && ul_ev[0].dst_tei == 1,
+          "classify ul data broadcast src per station");
+    // 南网 DL-SACK(表26 类型1):源广播,逐站飞回目的
+    PacketEntry dlsack = frame(MpduFrameType::Sof, 0xFFF, 1);
+    dlsack.protocol = kProtocolNw2026;
+    dlsack.mpdu.sof_kind = MpduInfo::SofKind::NwDlOfdmaSack;
+    st.tei = 7; dlsack.mpdu.sof_stations.append(st);
+    const auto dlsack_ev = make_topo_frame_input(dlsack).anim_events;
+    check(dlsack_ev.size() == 1
+              && dlsack_ev[0].kind == TopoFrameAnimKind::Ack
+              && dlsack_ev[0].src_tei == 7 && dlsack_ev[0].dst_tei == 1,
+          "classify dl sack broadcast src");
+    // trigger 调度控制帧不飞
+    PacketEntry trig = frame(MpduFrameType::Sof, 1, 0xFFF);
+    trig.protocol = kProtocolNw2026;
+    trig.mpdu.sof_kind = MpduInfo::SofKind::NwUlOfdmaTrigger;
+    check(make_topo_frame_input(trig).anim_events.isEmpty(),
+          "classify trigger none");
+    // Bitloading 扩展帧(SPLC 第4部分 表33/34 扩展类型3):源目的都填
+    // 也不是选择确认,不画绿蜂;保留扩展类型同口径
+    for (quint8 ext : {quint8(1), quint8(2), quint8(3), quint8(4),
+                       quint8(15)}) {
+        PacketEntry bl = frame(MpduFrameType::Ack, 5, 1);
+        bl.protocol = kProtocolNw2026;
+        bl.mpdu.ack_ext_type = ext;
+        check(make_topo_frame_input(bl).anim_events.isEmpty(),
+              "classify ack ext type nonzero none");
+    }
     // 中继发的帧也要动画:原始源 != 本跳发送方 => 蜜蜂自中继出发带标记
     PacketEntry relay = frame(MpduFrameType::Sof, 3, 5);
     relay.accepted = true;
