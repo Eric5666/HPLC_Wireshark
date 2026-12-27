@@ -23,6 +23,7 @@ END = 0x3E
 SPECIAL = (START, ESC, END)
 # 回放端最小 data 长度(serialreader.cpp: data.size() < 26 拒绝)
 kMinPlaybackDataBytes = 26
+IS_RF = 1  # data 头 isRF 字节:1=无线帧(与 C++ 导出同口径)
 
 
 def parse_hex(text):
@@ -213,11 +214,11 @@ def selftest():
     f0 = wrap_frame(build_data(mpdu, is_rf=0))
     f1 = wrap_frame(build_data(mpdu, is_rf=1))
     ck(f0 != f1, "isRF 0/1 生成不同帧")
-    ck(f1[1 + 9] == 0x01, "isRF=1 落在 data[9](帧内下标 10)")
+    ck(f1[1 + 9] == IS_RF, "isRF=1 落在 data[9](帧内下标 10)")
 
     # 4) 帧封装：首尾哨兵
     fr = wrap_frame(build_data(mpdu))
-    ck(fr[0] == 0x3C and fr[-1] == 0x3E, "帧以 3C 开头 3E 结尾")
+    ck(fr[0] == START and fr[-1] == END, "帧以 3C 开头 3E 结尾")
     ck(unescape_frame_data(fr[1:-1]) == build_data(mpdu), "帧体反转义可还原 data")
 
     # 5) 行格式

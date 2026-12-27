@@ -17,6 +17,7 @@ binary path explicitly or set HPLCMCP_BIN. Repo root defaults to the
 repository containing this script.
 """
 import hashlib
+from http import HTTPStatus  # HTTP 状态码判断用枚举,禁止裸数字
 import json
 import os
 import re
@@ -129,7 +130,7 @@ class Admin:
         status, headers, payload = self.raw(
             "POST", "/admin/api/login", {"password": password}, cookie=None)
         set_cookie = headers.get("Set-Cookie", "")
-        if status == 200 and "hplc_admin=" in set_cookie:
+        if status == HTTPStatus.OK and "hplc_admin=" in set_cookie:
             self.cookie = set_cookie.split(";")[0]
         return status, set_cookie
 
@@ -159,10 +160,10 @@ def start_server(binary, config, env=None):
         try:
             c = Client(port)
             status, _ = c.initialize()
-            if status == 403:
+            if status == HTTPStatus.FORBIDDEN:
                 # Up, but the probe Host is not in allowed_hosts
                 return proc, cfg_path
-            if status == 200:
+            if status == HTTPStatus.OK:
                 # Drop the probe session so session counts/caps in
                 # the tests below see only sessions they created.
                 c.raw("DELETE")
@@ -269,11 +270,11 @@ def main():
         alice = Client(19477)
         status, doc = alice.initialize()
         check("initialize 200 + session id",
-              status == 200 and bool(alice.session), f"status={status}")
+              status == HTTPStatus.OK and bool(alice.session), f"status={status}")
         check("initialize protocolVersion negotiated",
               doc.get("result", {}).get("protocolVersion") == "2025-06-18")
         status, _, _ = alice.notify("notifications/initialized")
-        check("notifications/initialized 202", status == 202, f"status={status}")
+        check("notifications/initialized 202", status == HTTPStatus.ACCEPTED, f"status={status}")
 
         status, _, doc = alice.rpc("tools/list")
         names = [t["name"] for t in doc.get("result", {}).get("tools", [])]
@@ -288,18 +289,18 @@ def main():
         # ordinary loopback request still accepted
         evil_host = Client(19477, {"Host": "evil.example:19477"})
         status, _ = evil_host.initialize()
-        check("evil Host 403", status == 403 and not evil_host.session,
+        check("evil Host 403", status == HTTPStatus.FORBIDDEN and not evil_host.session,
               f"status={status}")
         evil_origin = Client(
             19477, {"Origin": "http://evil.example:19477"})
         status, _ = evil_origin.initialize()
         check("evil Origin 403",
-              status == 403 and not evil_origin.session,
+              status == HTTPStatus.FORBIDDEN and not evil_origin.session,
               f"status={status}")
         normal = Client(19477, {"Origin": "http://127.0.0.1:19477"})
         status, _ = normal.initialize()
         check("normal Host/Origin ok",
-              status == 200 and bool(normal.session), f"status={status}")
+              status == HTTPStatus.OK and bool(normal.session), f"status={status}")
         normal.raw("DELETE")
 
         _, result, _ = alice.call("capture_summary")
@@ -328,7 +329,7 @@ def main():
                              "X-Hplc-User": "magpie-claude"})
         status, doc = mag.initialize()
         check("header auto-login initialize",
-              status == 200 and bool(mag.session)
+              status == HTTPStatus.OK and bool(mag.session)
               and "magpie-claude" in doc.get("result", {}).get(
                   "instructions", ""), f"status={status}")
         _, result, out = mag.call("open_capture", {
@@ -344,24 +345,24 @@ def main():
         status, doc = mag2.initialize()
         _, result, out = mag2.call("capture_summary")
         check("X-Hplc-Password auto-login default user",
-              status == 200 and "magpie" in doc.get("result", {}).get(
+              status == HTTPStatus.OK and "magpie" in doc.get("result", {}).get(
                   "instructions", ""), f"status={status}")
         bad = Client(19477, {"Authorization": "Bearer wrong",
                              "X-Hplc-User": "magpie-bad"})
         status, _ = bad.initialize()
         check("header wrong password 401 no session",
-              status == 401 and not bad.session, f"status={status}")
+              status == HTTPStatus.UNAUTHORIZED and not bad.session, f"status={status}")
         # Verified-password cache: repeat header login still works and
         # a wrong password is still rejected after the cache is warm
         mag3 = Client(19477, {"X-Hplc-Password": PASSWORD,
                               "X-Hplc-User": "magpie-again"})
         status, _ = mag3.initialize()
         check("header auto-login repeat (cached verify)",
-              status == 200 and bool(mag3.session), f"status={status}")
+              status == HTTPStatus.OK and bool(mag3.session), f"status={status}")
         bad2 = Client(19477, {"X-Hplc-Password": "wrong-again"})
         status, _ = bad2.initialize()
         check("header wrong password after cache warm 401",
-              status == 401 and not bad2.session, f"status={status}")
+              status == HTTPStatus.UNAUTHORIZED and not bad2.session, f"status={status}")
 
         _, result, out = alice.call("open_capture", {
             "path": multi, "protocol": "NW_2026"})
@@ -544,23 +545,23 @@ def main():
         adm = Admin(19477)
         status, _, page = adm.raw("GET", "/admin", cookie=None)
         check("admin page served",
-              status == 200 and b"HPLC MCP" in page, f"status={status}")
+              status == HTTPStatus.OK and b"HPLC MCP" in page, f"status={status}")
         status, _ = adm.api("GET", "/admin/api/state")
-        check("admin state requires login", status == 401, f"status={status}")
+        check("admin state requires login", status == HTTPStatus.UNAUTHORIZED, f"status={status}")
         status, _ = adm.login("wrong-admin")
-        check("admin login wrong password rejected", status == 401)
+        check("admin login wrong password rejected", status == HTTPStatus.UNAUTHORIZED)
         status, set_cookie = adm.login(ADMIN_PASSWORD)
         check("admin login ok + hardened cookie",
-              status == 200 and "HttpOnly" in set_cookie
+              status == HTTPStatus.OK and "HttpOnly" in set_cookie
               and "SameSite=Strict" in set_cookie, set_cookie)
         status, _, _ = adm.raw("POST", "/admin/api/kick",
                                {"handle": "x"}, header=False)
-        check("admin mutation without CSRF header rejected", status == 403)
+        check("admin mutation without CSRF header rejected", status == HTTPStatus.FORBIDDEN)
         status, state = adm.api("GET", "/admin/api/state")
         users = sorted(s2.get("username") for s2 in state.get("sessions", [])
                        if s2.get("logged_in"))
         check("admin lists sessions with user/ip/capture",
-              status == 200 and users == ["alice", "bob", "magpie",
+              status == HTTPStatus.OK and users == ["alice", "bob", "magpie",
                                           "magpie-again", "magpie-claude"]
               and all(s2.get("ip") and "capture_path" in s2
                       for s2 in state.get("sessions", [])),
@@ -577,18 +578,18 @@ def main():
                         if s2.get("username") == "carol"][0]
         status, out = adm.api("POST", "/admin/api/kick",
                               {"handle": carol_handle})
-        check("admin kick session", status == 200 and out.get("kicked") == 1)
+        check("admin kick session", status == HTTPStatus.OK and out.get("kicked") == 1)
         status, _, _ = carol.rpc("ping")
-        check("kicked session next call rejected", status == 404)
+        check("kicked session next call rejected", status == HTTPStatus.NOT_FOUND)
 
         # Blacklist bob: existing session disconnected, persisted to config
         status, out = adm.api("POST", "/admin/api/blacklist",
                               {"entries": ["bob"]})
         check("admin blacklist add kicks matching",
-              status == 200 and out.get("kicked") >= 1
+              status == HTTPStatus.OK and out.get("kicked") >= 1
               and out.get("persisted") is True, str(out))
         status, _, _ = bob.rpc("ping")
-        check("blacklisted session disconnected", status == 404)
+        check("blacklisted session disconnected", status == HTTPStatus.NOT_FOUND)
         with open(cfg_path) as f:
             saved = json.load(f)
         check("config persisted without plaintext secrets",
@@ -604,17 +605,17 @@ def main():
         status, _ = adm.api("POST", "/admin/api/password",
                             {"old_password": "wrong-old-pass",
                              "new_password": "new-conn-pass"})
-        check("change connection password wrong old 403", status == 403,
+        check("change connection password wrong old 403", status == HTTPStatus.FORBIDDEN,
               f"status={status}")
         status, out = adm.api("POST", "/admin/api/password",
                               {"old_password": PASSWORD,
                                "new_password": "new-conn-pass"})
         check("admin change connection password",
-              status == 200 and out.get("sessions_disconnected", 0) >= 1,
+              status == HTTPStatus.OK and out.get("sessions_disconnected", 0) >= 1,
               str(out))
         status, _, _ = alice.rpc("ping")
         check("existing MCP session disconnected by password change",
-              status == 404, f"status={status}")
+              status == HTTPStatus.NOT_FOUND, f"status={status}")
         dave = Client(19477)
         dave.initialize()
         _, result, _ = dave.call("login", {"username": "dave",
@@ -638,42 +639,42 @@ def main():
         status, _ = adm.api("POST", "/admin/api/admin-password",
                             {"old_password": "wrong-old-pass",
                              "new_password": "new-admin-pass"})
-        check("change admin password wrong old 403", status == 403,
+        check("change admin password wrong old 403", status == HTTPStatus.FORBIDDEN,
               f"status={status}")
         status, out = adm.api("POST", "/admin/api/admin-password",
                               {"old_password": ADMIN_PASSWORD,
                                "new_password": "new-admin-pass"})
         check("admin change admin password",
-              status == 200
+              status == HTTPStatus.OK
               and out.get("admin_sessions_invalidated", 0) >= 1, str(out))
         status_other, _ = adm_other.api("GET", "/admin/api/state")
         status_self, _ = adm.api("GET", "/admin/api/state")
         check("other admin cookie invalidated, current retained",
-              status_other == 401 and status_self == 200,
+              status_other == HTTPStatus.UNAUTHORIZED and status_self == HTTPStatus.OK,
               f"other={status_other} self={status_self}")
         adm2 = Admin(19477)
         status, _ = adm2.login(ADMIN_PASSWORD)
-        check("old admin password rejected", status == 401)
+        check("old admin password rejected", status == HTTPStatus.UNAUTHORIZED)
         status, _ = adm2.login("new-admin-pass")
-        check("new admin password works", status == 200)
+        check("new admin password works", status == HTTPStatus.OK)
         status, out = adm2.api("POST", "/admin/api/whitelist",
                                {"enabled": True, "entries": ["alice", "dave"]})
-        check("admin whitelist enable", status == 200, str(out))
+        check("admin whitelist enable", status == HTTPStatus.OK, str(out))
         adm2.api("POST", "/admin/api/whitelist",
                  {"enabled": False, "entries": []})
         status, _ = adm2.api("POST", "/admin/api/logout", {})
-        check("admin logout", status == 200)
+        check("admin logout", status == HTTPStatus.OK)
         status, _ = adm2.api("GET", "/admin/api/state")
-        check("admin state after logout rejected", status == 401)
+        check("admin state after logout rejected", status == HTTPStatus.UNAUTHORIZED)
 
         # Protocol-level errors
         status, _, _ = alice.raw("GET")
-        check("GET /mcp 405", status == 405, f"status={status}")
+        check("GET /mcp 405", status == HTTPStatus.METHOD_NOT_ALLOWED, f"status={status}")
         ghost = Client(19477)
         status, _, _ = ghost.raw("POST", {"jsonrpc": "2.0", "id": 1,
                                           "method": "ping"},
                                  session="no-such-session")
-        check("unknown session 404", status == 404, f"status={status}")
+        check("unknown session 404", status == HTTPStatus.NOT_FOUND, f"status={status}")
         status, _, doc = alice.rpc("no/such-method")
         check("unknown method JSON-RPC error", "error" in doc)
 
@@ -681,17 +682,17 @@ def main():
         body = b'{"jsonrpc":"2.0","id":1,"method":"ping"}'
         base = b"POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:19477\r\n"
         check("invalid Content-Length 400", raw_http_status(
-            19477, base + b"Content-Length: invalid\r\n\r\n" + body) == 400)
+            19477, base + b"Content-Length: invalid\r\n\r\n" + body) == HTTPStatus.BAD_REQUEST)
         check("duplicate Content-Length 400", raw_http_status(
             19477, base + b"Content-Length: %d\r\nContent-Length: %d\r\n\r\n"
-            % (len(body), len(body)) + body) == 400)
+            % (len(body), len(body)) + body) == HTTPStatus.BAD_REQUEST)
         check("Transfer-Encoding + Content-Length 400", raw_http_status(
             19477, base + b"Transfer-Encoding: chunked\r\n"
-            b"Content-Length: %d\r\n\r\n" % len(body) + body) == 400)
+            b"Content-Length: %d\r\n\r\n" % len(body) + body) == HTTPStatus.BAD_REQUEST)
         check("unknown Transfer-Encoding 400", raw_http_status(
-            19477, base + b"Transfer-Encoding: gzip\r\n\r\n" + body) == 400)
+            19477, base + b"Transfer-Encoding: gzip\r\n\r\n" + body) == HTTPStatus.BAD_REQUEST)
         check("negative Content-Length 400", raw_http_status(
-            19477, base + b"Content-Length: -1\r\n\r\n") == 400)
+            19477, base + b"Content-Length: -1\r\n\r\n") == HTTPStatus.BAD_REQUEST)
 
         # Chunked strictness: extension ok, bad CRLF/size rejected,
         # trailer consumed exactly so keep-alive next request parses
@@ -727,13 +728,13 @@ def main():
               statuses[:2] == [b"200", b"405"], f"statuses={statuses}")
         check("bad CRLF after chunk data 400", raw_http_status(
             19477, base + b"Transfer-Encoding: chunked\r\n\r\n"
-            b"4\r\ntestXX0\r\n\r\n") == 400)
+            b"4\r\ntestXX0\r\n\r\n") == HTTPStatus.BAD_REQUEST)
         check("invalid chunk size 400", raw_http_status(
             19477, base + b"Transfer-Encoding: chunked\r\n\r\n"
-            b"zz\r\ntest\r\n0\r\n\r\n") == 400)
+            b"zz\r\ntest\r\n0\r\n\r\n") == HTTPStatus.BAD_REQUEST)
         check("malformed trailer 400", raw_http_status(
             19477, base + b"Transfer-Encoding: chunked\r\n\r\n"
-            b"0\r\nnot-a-header\r\n\r\n") == 400)
+            b"0\r\nnot-a-header\r\n\r\n") == HTTPStatus.BAD_REQUEST)
 
         # Admin write Origin/Host validation (CSRF defense in depth)
         adm3 = Admin(19477)
@@ -741,13 +742,13 @@ def main():
             "POST", "/admin/api/login", {"password": "new-admin-pass"},
             cookie=None,
             extra_headers={"Origin": "http://evil.example:19477"})
-        check("admin cross-origin write rejected", status == 403,
+        check("admin cross-origin write rejected", status == HTTPStatus.FORBIDDEN,
               f"status={status}")
         status, _, _ = adm3.raw(
             "POST", "/admin/api/login", {"password": "new-admin-pass"},
             cookie=None,
             extra_headers={"Origin": "http://127.0.0.1:19477"})
-        check("admin same-origin write accepted", status == 200,
+        check("admin same-origin write accepted", status == HTTPStatus.OK,
               f"status={status}")
 
         _, result, out = alice.call("logout")
@@ -776,12 +777,12 @@ def main():
                            "X-Hplc-User": "mallory"})
         status, _ = c.initialize()
         check("blacklisted header login 401",
-              status == 401 and not c.session, f"status={status}")
+              status == HTTPStatus.UNAUTHORIZED and not c.session, f"status={status}")
         c = Client(19478, {"Authorization": f"Bearer {PASSWORD}",
                            "X-Hplc-User": "alice"})
         status, _ = c.initialize()
         check("whitelisted header login ok",
-              status == 200 and bool(c.session), f"status={status}")
+              status == HTTPStatus.OK and bool(c.session), f"status={status}")
     finally:
         proc.terminate()
         proc.wait(timeout=10)
@@ -817,20 +818,20 @@ def main():
         # redirected to the plain login page instead of a JSON error
         status, headers = ticket_get("wrong-ticket")
         check("wrong ticket redirects to login without invalidating real ticket",
-              status == 302 and headers.get("Location") == "/admin"
+              status == HTTPStatus.FOUND and headers.get("Location") == "/admin"
               and "hplc_admin=" not in headers.get("Set-Cookie", ""),
               f"status={status} location={headers.get('Location')}")
         status, headers = ticket_get("ticket-abc-123")
         set_cookie = headers.get("Set-Cookie", "")
         check("admin ticket exchange redirects with cookie",
-              status == 302 and "hplc_admin=" in set_cookie,
+              status == HTTPStatus.FOUND and "hplc_admin=" in set_cookie,
               f"status={status} cookie={set_cookie}")
         adm.cookie = set_cookie.split(";")[0]
         status, _ = adm.api("GET", "/admin/api/state")
-        check("ticket cookie grants admin state", status == 200)
+        check("ticket cookie grants admin state", status == HTTPStatus.OK)
         status, headers = ticket_get("ticket-abc-123")
         check("admin ticket is single-use",
-              status == 302 and headers.get("Location") == "/admin"
+              status == HTTPStatus.FOUND and headers.get("Location") == "/admin"
               and "hplc_admin=" not in headers.get("Set-Cookie", ""),
               f"status={status} location={headers.get('Location')}")
         # Second failure reaches the lockout threshold; while locked even
@@ -838,7 +839,7 @@ def main():
         ticket_get("wrong-again")
         status, headers = ticket_get("ticket-abc-123")
         check("locked ticket attempt redirects to login",
-              status == 302 and headers.get("Location") == "/admin"
+              status == HTTPStatus.FOUND and headers.get("Location") == "/admin"
               and "hplc_admin=" not in headers.get("Set-Cookie", ""),
               f"status={status} location={headers.get('Location')}")
         # The login API is fetch-called: while locked it must answer
@@ -847,7 +848,7 @@ def main():
             "POST", "/admin/api/login", {"password": ADMIN_PASSWORD},
             cookie=None)
         check("locked admin login returns 429 JSON",
-              status == 429 and b"too many login attempts" in payload,
+              status == HTTPStatus.TOO_MANY_REQUESTS and b"too many login attempts" in payload,
               f"status={status} payload={payload!r}")
     finally:
         proc.terminate()
@@ -861,7 +862,7 @@ def main():
     try:
         adm = Admin(19481)
         status, _, _ = adm.raw("GET", "/admin", cookie=None)
-        check("admin disabled without admin password", status == 503,
+        check("admin disabled without admin password", status == HTTPStatus.SERVICE_UNAVAILABLE,
               f"status={status}")
     finally:
         proc.terminate()
@@ -988,7 +989,7 @@ def main():
         c = Client(19486)
         status, _ = c.initialize()
         check("unauthenticated initialize not blocked by auth cap",
-              status == 200 and bool(c.session), f"status={status}")
+              status == HTTPStatus.OK and bool(c.session), f"status={status}")
     finally:
         proc.terminate()
         proc.wait(timeout=10)
@@ -1017,7 +1018,7 @@ def main():
         d = Client(19487)
         status_d, _ = d.initialize()
         check("login frees unauth slot for new initialize",
-              status_d == 200 and bool(d.session), f"status={status_d}")
+              status_d == HTTPStatus.OK and bool(d.session), f"status={status_d}")
         _, result, out = b.call("login", {"username": "b",
                                           "password": PASSWORD})
         check("second login blocked by authenticated cap",
@@ -1026,10 +1027,10 @@ def main():
         time.sleep(3.5)
         status, _, _ = b.rpc("ping")
         check("unauth session swept after short idle timeout",
-              status == 404, f"status={status}")
+              status == HTTPStatus.NOT_FOUND, f"status={status}")
         status, _, _ = a.rpc("ping")
         check("authenticated session survives unauth timeout",
-              status == 200, f"status={status}")
+              status == HTTPStatus.OK, f"status={status}")
     finally:
         proc.terminate()
         proc.wait(timeout=10)
@@ -1042,15 +1043,15 @@ def main():
         c = Client(19488)
         status, _ = c.initialize()
         check("allowed_hosts matching Host ok",
-              status == 200 and bool(c.session), f"status={status}")
+              status == HTTPStatus.OK and bool(c.session), f"status={status}")
         c = Client(19488, {"Host": "localhost:19488"})
         status, _ = c.initialize()
         check("allowed_hosts loopback Host not in list 403",
-              status == 403 and not c.session, f"status={status}")
+              status == HTTPStatus.FORBIDDEN and not c.session, f"status={status}")
         body = b'{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'
         check("allowed_hosts missing Host HTTP/1.0 403", raw_http_status(
             19488, b"POST /mcp HTTP/1.0\r\nContent-Length: %d\r\n\r\n"
-            % len(body) + body) == 403)
+            % len(body) + body) == HTTPStatus.FORBIDDEN)
     finally:
         proc.terminate()
         proc.wait(timeout=10)
@@ -1065,15 +1066,15 @@ def main():
         c = Client(19489, {"Host": "allowed.example:19489"})
         status, _ = c.initialize()
         check("allowed_hosts external matching Host ok",
-              status == 200 and bool(c.session), f"status={status}")
+              status == HTTPStatus.OK and bool(c.session), f"status={status}")
         c = Client(19489, {"Host": "other.example:19489"})
         status, _ = c.initialize()
         check("allowed_hosts external foreign Host 403",
-              status == 403 and not c.session, f"status={status}")
+              status == HTTPStatus.FORBIDDEN and not c.session, f"status={status}")
         c = Client(19489)
         status, _ = c.initialize()
         check("allowed_hosts external IP Host not in list 403",
-              status == 403 and not c.session, f"status={status}")
+              status == HTTPStatus.FORBIDDEN and not c.session, f"status={status}")
     finally:
         proc.terminate()
         proc.wait(timeout=10)

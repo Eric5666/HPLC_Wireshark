@@ -6,6 +6,8 @@ var colors = [
     ["#ffff00", "#ff00ff", "#00ffff"],
     ["#ff8800", "#88ff00", "#0088ff"]
 ];
+// 图形事件类型(igraphicsplugin.h GraphicsEventType:MousePress=0)
+var EVT_MOUSE_PRESS = 0;
 var selected = { row: -1, col: -1 };
 var view_w = 400, view_h = 300;
 
@@ -48,8 +50,7 @@ function render(p, w, h) {
 }
 
 function on_event(type, x, y, button, modifiers, delta) {
-    // type 0=press
-    if (type === 0) {
+    if (type === EVT_MOUSE_PRESS) {
         var margin = 10, top = 35;
         var cw = (view_w - margin * 2) / 3;
         var ch = (view_h - top - margin) / 3;

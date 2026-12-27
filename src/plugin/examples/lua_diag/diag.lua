@@ -3,6 +3,10 @@
 -- Checks frames for: abnormal length (<10 or >1500), zero TEI,
 -- all-zero payload. Always accepts; problems are reported in fields.
 
+-- 帧型(bplcframe.h MpduFrameType:Sof=1);TEI 0=未分配
+local FRAME_TYPE_SOF = 1
+local TEI_UNASSIGNED = 0
+
 function get_info()
     return {
         protocolId = "LUADIAG_2024",
@@ -31,13 +35,13 @@ function parse(frame)
     -- 2. TEI check (same byte convention as the echo plugins)
     local srcTei = n > 2 and bytes[3] or 0
     local dstTei = n > 3 and bytes[4] or 0
-    if srcTei == 0 then
+    if srcTei == TEI_UNASSIGNED then
         problems[#problems + 1] = {
             name = "SrcTei",
             value = "TEI is 0 (unassigned)"
         }
     end
-    if dstTei == 0 then
+    if dstTei == TEI_UNASSIGNED then
         problems[#problems + 1] = {
             name = "DstTei",
             value = "TEI is 0 (unassigned)"
@@ -71,7 +75,7 @@ function parse(frame)
         summary = "Diag: " .. n .. " bytes, " ..
             (#problems == 0 and "OK" or (#problems .. " problem(s)")),
         mpdu = {
-            frameType = 1,
+            frameType = FRAME_TYPE_SOF,
             srcTei = srcTei,
             dstTei = dstTei
         },

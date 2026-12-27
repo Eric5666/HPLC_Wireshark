@@ -1,6 +1,8 @@
 --- Lua 图形插件示例:仪表盘,点击增加数值
 --- Lua graphics demo: gauge, click to increment
 
+-- 图形事件类型(igraphicsplugin.h GraphicsEventType:MousePress=0)
+local EVT_MOUSE_PRESS = 0
 local value = 42
 local view_w, view_h = 400, 300
 
@@ -48,8 +50,7 @@ function render(p, w, h)
 end
 
 function on_event(type, x, y, button, modifiers, delta)
-    -- type 0=press
-    if type == 0 then
+    if type == EVT_MOUSE_PRESS then
         value = (value + 1) % 101
         return true
     end

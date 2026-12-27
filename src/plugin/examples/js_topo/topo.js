@@ -16,6 +16,11 @@ var EVT_MOVE  = 2;
 var EVT_WHEEL = 3;
 var EVT_LEAVE = 5;
 var EVT_DBLCLICK = 6;
+// TEI 哨兵/角色(bplcframe.h kTeiCco/kTeiInvalid;TEI 0=入网中未分配,parent 0=CCO 自身无上级)
+var TEI_CCO = 1;
+var TEI_JOINING = 0;
+var TEI_INVALID = 0xFFFF;
+var PARENT_NONE = 0;
 
 // ---- theme palette (follows host BPLC_THEME: dark/light) ----
 var g_theme = "dark";
@@ -143,7 +148,7 @@ function cur_net() {
 
 function ensure_node(net, tei) {
     if (!net.nodes[tei]) {
-        net.nodes[tei] = { tei: tei, mac: "", parent: 0xFFFF,
+        net.nodes[tei] = { tei: tei, mac: "", parent: TEI_INVALID,
                            status: "unknown", level: -1, is_rf: false,
                            count: 0, last_frame: 0, down: -1, up: -1 };
         net.order.push(tei);
@@ -250,7 +255,7 @@ function apply_topo_event(evt, skip_log) {
         net.cco_mac = evt.ccoMac;
         var cco = ensure_node(net, 1);
         cco.mac = evt.ccoMac;
-        cco.parent = 0;
+        cco.parent = PARENT_NONE;
         cco.status = "online";
     }
 
@@ -278,7 +283,7 @@ function apply_topo_event(evt, skip_log) {
             if (nd.parent !== r.nextHop) {
                 up_route_changed = true;
                 up_changes.push("TEI=" + r.sta + " 下一跳" +
-                    (nd.parent === 0xFFFF ? "-" : String(nd.parent)) +
+                    (nd.parent === TEI_INVALID ? "-" : String(nd.parent)) +
                     "->" + r.nextHop);
             }
             nd.parent = r.nextHop;
@@ -382,7 +387,7 @@ function parse(frame) {
         var nd = ensure_node(net, src);
         if (nd.status === "unknown") nd.status = "online";
         nd.count++;
-        if (src !== 1 && nd.parent === 0xFFFF) nd.parent = 1;
+        if (src !== TEI_CCO && nd.parent === TEI_INVALID) nd.parent = TEI_CCO;
         ensure_node(net, 1).status = "online";
         return { accept: true, summary: "Topo: TEI " + src };
     }
@@ -462,8 +467,8 @@ function node_icon_for(nd, is_pending) {
 }
 
 function node_title(key) {
-    if (key.tei === 1) return "CCO";
-    if (key.tei === 0) return "Joining";
+    if (key.tei === TEI_CCO) return "CCO";
+    if (key.tei === TEI_JOINING) return "Joining";
     return "STA-" + key.tei;
 }
 
@@ -677,12 +682,12 @@ function draw_graph(p, net, gx, gy, gw, gh) {
     for (i = 0; i < lay.items.length; i++) {
         it = lay.items[i];
         var pc = null;
-        if (it.tei === 0) {
+        if (it.tei === TEI_JOINING) {
             pc = lay.centers[1];
         } else {
             var nd0 = net.nodes[it.tei];
-            var par = nd0 ? nd0.parent : 0xFFFF;
-            if (par === 0xFFFF || par === it.tei) continue;
+            var par = nd0 ? nd0.parent : TEI_INVALID;
+            if (par === TEI_INVALID || par === it.tei) continue;
             pc = lay.centers[par];
         }
         if (!pc) continue;
@@ -692,10 +697,10 @@ function draw_graph(p, net, gx, gy, gw, gh) {
     // nodes
     for (i = 0; i < lay.items.length; i++) {
         it = lay.items[i];
-        var is_pending = (it.tei === 0);
+        var is_pending = (it.tei === TEI_JOINING);
         var nd = is_pending ? null : net.nodes[it.tei];
         var key = { tei: it.tei, mac: it.mac };
-        var icon = (it.tei === 1) ? "cco" : node_icon_for(nd, is_pending);
+        var icon = (it.tei === TEI_CCO) ? "cco" : node_icon_for(nd, is_pending);
         var ix = it.x + (it.w - it.icon) / 2;
         p.draw_icon(icon, ix, it.y, it.icon, it.icon);
 
@@ -715,7 +720,7 @@ function draw_graph(p, net, gx, gy, gw, gh) {
         var title = node_title(key);
         var dim = (!is_pending && nd && nd.status === "offline");
         p.set_font("", fs, true);
-        p.set_pen(it.tei === 1 ? C.accent : dim ? C.text_dim : C.text, 1);
+        p.set_pen(it.tei === TEI_CCO ? C.accent : dim ? C.text_dim : C.text, 1);
         center_text(p, title, it.x, ly + row_h * 0.75, it.w, fs);
         p.set_font("", fs, false);
         p.set_pen(dim ? C.text_muted : C.text_dim2, 1);
@@ -780,12 +785,12 @@ function draw_map_table(p, net, x, y, w, h) {
         cx = x;
         var nbs = net.neighbors[tei] || [];
         var vals = [
-            tei === 1 ? "CCO(1)" : String(tei),
+            tei === TEI_CCO ? "CCO(1)" : String(tei),
             nd.mac ? nd.mac : "-",
             status_label(nd.status),
             levels[tei] !== undefined ? String(levels[tei]) : "-",
             nbs.length > 0 ? nbs.join(",") : "-",
-            (nd.parent === 0xFFFF || nd.parent === 0) ? "-" : String(nd.parent)
+            (nd.parent === TEI_INVALID || nd.parent === PARENT_NONE) ? "-" : String(nd.parent)
         ];
         for (j = 0; j < cols.length; j++) {
             // Neighbors 列用绿色(与原版邻居表配色呼应)
@@ -883,20 +888,20 @@ function draw_records(p, net, x, y, w, h, hist_frame) {
 function tooltip_lines(net, key) {
     var lines = [];
     var title, nd = null;
-    if (key.tei === 0) {
+    if (key.tei === TEI_JOINING) {
         title = "Joining (assoc request)";
         lines.push(key.mac || "MAC ?");
     } else {
         nd = net.nodes[key.tei];
         if (!nd) return null;
-        title = (key.tei === 1) ? "CCO" : "STA-" + key.tei;
+        title = (key.tei === TEI_CCO) ? "CCO" : "STA-" + key.tei;
         lines.push(nd.mac ? nd.mac : "MAC ?");
     }
     lines.push("Access: " + ((nd && nd.is_rf) ? "RF" : "PLC"));
-    if (key.tei !== 1 && nd) {
+    if (key.tei !== TEI_CCO && nd) {
         var par = nd.parent;
-        var pname = (par === 0xFFFF || par === 0) ? "-" :
-                    (par === 1 ? "CCO" : "STA-" + par);
+        var pname = (par === TEI_INVALID || par === PARENT_NONE) ? "-" :
+                    (par === TEI_CCO ? "CCO" : "STA-" + par);
         lines.push("Parent: " + pname);
         if (nd.down >= 0)
             lines.push("Down: " + nd.down + "%  Up: " + nd.up + "%");

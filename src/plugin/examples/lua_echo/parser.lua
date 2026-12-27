@@ -1,6 +1,10 @@
 -- lua_echo/parser.lua — Example Lua plugin
 -- Plugin API v1: get_info() + parse(frame)
 
+-- 帧型(bplcframe.h MpduFrameType:Sof=1);示例协议首字节魔数
+local FRAME_TYPE_SOF = 1
+local ECHO_MAGIC_FIRST_BYTE = 0xAA
+
 function get_info()
     return {
         protocolId = "LUAECHO_2024",
@@ -40,7 +44,7 @@ function parse(frame)
 
     -- Simple check: only accept frames whose first byte is 0xAA
     -- (demonstrates the reject path)
-    if bytes[1] ~= 0xAA then
+    if bytes[1] ~= ECHO_MAGIC_FIRST_BYTE then
         return { accept = false, rejectReason = "first byte != 0xAA" }
     end
 
@@ -48,7 +52,7 @@ function parse(frame)
         accept = true,
         summary = "LuaEcho: " .. #bytes .. " bytes",
         mpdu = {
-            frameType = 1,
+            frameType = FRAME_TYPE_SOF,
             srcTei = #bytes > 2 and bytes[3] or 0,
             dstTei = #bytes > 3 and bytes[4] or 0
         },
