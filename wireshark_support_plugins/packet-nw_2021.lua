@@ -208,6 +208,48 @@ local function TA(zh, en) return en end
 
 local nw = Proto("nw_2021", T("南网NW_2021 双模通信数据链路层协议", "NW_2021 Dual-Mode Data Link Layer Protocol"))
 
+-- 类型/状态/模式具名常量表(与 C++ NW_2021_* 枚举同名同值;Lua 无枚举;值映射表键为定义处不改)
+local NW_2021_FrameType = { BEACON = 0, SOF = 1, ACK = 2, COORD = 3 }
+local NW_2021_AckExtType = { Normal = 0, Search = 1, Sync = 2, FrequencySwitch = 3 }
+local NW_2021_PacketType = { AckNack = 0x0, DataForward = 0x1, Command = 0x2,
+  EventReport = 0x3, ReaderFrame = 0x4, BroadcastCmd = 0x5, DataSubscribe = 0x6,
+  Test = 0xE, FactoryFrame = 0xF }
+local NW_2021_AckNackBid = { Confirm = 0x00, Deny = 0x01 }
+local NW_2021_DataForwardBid = { ToDevice = 0x00, ToModule = 0x01,
+  ConcurrentMeterReading = 0x02, InterStationComm = 0x03 }
+local NW_2021_CommandBid = { QuerySearchResult = 0x00, IssueSearchList = 0x01,
+  FileTransfer = 0x02, EnableDisableNodeEv = 0x03, NodeRestart = 0x04,
+  NodeInfoQuery = 0x05, IssueCommAddrMap = 0x06, QueryNodeRunStatus = 0x07,
+  QueryNodeChannelInfo = 0x08, QueryModuleRunParam = 0x09, PhaseIdent = 0x10,
+  TestFrame = 0xF0 }
+local NW_2021_EventReportBid = { MeterEvent = 0x00, PowerOnOff = 0x01, DeviceEvent = 0x02 }
+local NW_2021_ReaderFrameBid = { CcoProtocol = 0x00, SerialForward = 0x01 }
+local NW_2021_BroadcastCmdBid = { NodeRestart = 0x04, NodeInfoQuery = 0x05,
+  QueryNodeRunStatus = 0x07, QueryNodeChannelInfo = 0x08 }
+local NW_2021_DataSubscribeBid = { DataSubscription = 0x00 }
+local NW_2021_MMeType = { MME_ASSOCREQ = 0x0030, MME_ASSOCCNF = 0x0031,
+  MME_CHANGEPROXYREQ = 0x0032, MME_ASSOCIND = 0x0034, MME_CHANGEPROXYCNF = 0x0037,
+  MME_ASSOCGATHERIND = 0x003A, MME_CHANGEPROXYBITMAPCNF = 0x003B, MME_LEAVEIND = 0x0049,
+  MME_HEARTBEATCHECK = 0x0051, MME_DISCOVERNODELIST = 0x0055, MME_DELAYLEAVEIND = 0x005D,
+  MME_SUCCESSRATEREPORT = 0x005E, MME_ZEROCROSSNTBCOLLECTIND = 0x0062,
+  MME_ZEROCROSSNTBREPORT = 0x0063, MME_NETDIAGNOSE = 0x0064,
+  MME_IOT_ASSOC_REQ = 0x00A0, MME_IOT_ASSOC_IND = 0x00A1, MME_IOT_LEAVE_IND = 0x00A2,
+  SplcOnlyFirst = 0x0080, SplcOnlyLast = 0x0085 }
+local NW_2021_PortNum = { BUSINESS_PORT = 0x11, MGMT_PORT = 0x13 }
+local NW_2021_VlanTag = { MANAGEMENT = 0x8100 }
+local NW_2021_MacVersion = { STANDARD = 1, SingleHop = 2 }
+local NW_2021_MacHeadFlag = { LONG_HEAD = 0, SHORT_HEAD = 1 }
+local NW_2021_BeaconItemType = { STA_CAPABILITY = 0x01, TIME_SLOT_ALLOC = 0x02,
+  ROUTE_PARAM = 0x06, BAND_CHANGE = 0x07, BAND_PROBE = 0x0A, CALENDAR_SYNC = 0x0B,
+  RF_ROUTE_PARAM = 0x0C, RF_CHANNEL_CHANGE = 0x0D, LITE_STA_SLOT = 0x0E }
+local Tei = { Unassigned = 0, Cco = 1, Broadcast = 0xFFF }
+local StdVersion = { Bplc = 1, Splc = 2 }
+local NwShortMsgType = { Application = 1, RfDiscoverList = 2,
+  ReservedFirst = 3, ReservedLast = 127, Ipv4 = 128 }
+local TransDirectionFlag = { Downlink = 0x00, Uplink = 0x80 }
+local DiagnoseIeType = { StaAttribute = 0, StaRoute = 1, NeighborChannel = 2, NeighborChannelBitmap = 3 }
+local MsduTypeByte = { ManagementLow = 0xE1, ManagementHigh = 0x88 }
+
 -- =========================================================================
 -- TEI ↔ MAC 映射表 (按 SNID 分组)
 -- 从历史帧学习: 关联确认/关联指示/关联汇总/发现列表/信标站点能力条目 都携带 TEI+MAC
@@ -226,7 +268,7 @@ end
 
 -- 记录 TEI → MAC (TEI=0 未分配 / 0xFFF 广播不记录)
 local function record_tei_mac(tei, mac_str)
-    if not tei or tei == 0 or tei == 0xFFF or not mac_str then return end
+    if not tei or tei == Tei.Unassigned or tei == Tei.Broadcast or not mac_str then return end
     if not tei_mac_map[cur_snid] then tei_mac_map[cur_snid] = {} end
     tei_mac_map[cur_snid][tei] = mac_str
 end
@@ -408,46 +450,46 @@ local app_packet_type_vals = {
 -- 业务标识释义(表9):按 (端口号, 帧类型, 业务标识) 联合判定,端口不匹配即保留组合(返回 nil);
 -- 与 C++ src/protocol/common/nw_app_bid.h nw_app_bid_name 逐项一致(中英文案同 register_en)。
 local function business_id_name(port, ptype, bid)
-    local bp, mp = port == 0x11, port == 0x13
+    local bp, mp = port == NW_2021_PortNum.BUSINESS_PORT, port == NW_2021_PortNum.MGMT_PORT
     local function on(ok, zh, en) if ok then return T(zh, en) end return nil end
-    if ptype == 0x0 then
-        if bid == 0x00 then return on(bp, "确认", "ACK") end
-        if bid == 0x01 then return on(bp, "否认", "NACK") end
-    elseif ptype == 0x1 then
-        if bid == 0x00 then return on(bp, "数据透传至设备", "Data Forward to Device") end
-        if bid == 0x01 then return on(mp, "数据透传至模块", "Data Forward to Module") end
-        if bid == 0x02 then return on(bp, "并发抄读端设备", "Concurrent Meter Reading") end
-        if bid == 0x03 then return on(mp, "站点间通信", "Inter-Station Communication") end
-    elseif ptype == 0x2 then
-        if bid == 0x00 then return on(bp, "查询终端搜索结果", "Query Meter Search Result") end
-        if bid == 0x01 then return on(bp, "下发搜索终端列表", "Distribute Meter Search List") end
-        if bid == 0x02 then return on(bp, "文件传输", "File Transmission") end
-        if bid == 0x03 then return on(bp, "允许/禁止从节点事件", "Enable/Disable Node Event") end
-        if bid == 0x04 then return on(bp, "从节点重启", "Reboot Node") end
-        if bid == 0x05 then return on(bp, "从节点信息查询", "Query Node Info") end
-        if bid == 0x06 then return on(bp, "下发通信地址映射表列表", "Distribute Address Map") end
-        if bid == 0x07 then return on(mp, "查询从节点运行状态信息", "Query Node Running Status") end
-        if bid == 0x08 then return on(mp, "查询从节点信道信息", "Query Node Channel Info") end
-        if bid == 0x09 then return on(mp, "查询模块运行参数", "Query Module Running Parameters") end
-        if bid == 0x10 then return on(bp, "台区户变关系/相位识别", "Station/Phase Identification") end
-        if bid == 0xF0 then return on(bp, "测试帧", "Test Frame") end
-    elseif ptype == 0x3 then
-        if bid == 0x00 then return on(bp, "电表事件主动上报", "Meter Event Report") end
-        if bid == 0x01 then return on(mp, "停上电事件上报", "Power On/Off Event Report") end
-        if bid == 0x02 then
+    if ptype == NW_2021_PacketType.AckNack then
+        if bid == NW_2021_AckNackBid.Confirm then return on(bp, "确认", "ACK") end
+        if bid == NW_2021_AckNackBid.Deny then return on(bp, "否认", "NACK") end
+    elseif ptype == NW_2021_PacketType.DataForward then
+        if bid == NW_2021_DataForwardBid.ToDevice then return on(bp, "数据透传至设备", "Data Forward to Device") end
+        if bid == NW_2021_DataForwardBid.ToModule then return on(mp, "数据透传至模块", "Data Forward to Module") end
+        if bid == NW_2021_DataForwardBid.ConcurrentMeterReading then return on(bp, "并发抄读端设备", "Concurrent Meter Reading") end
+        if bid == NW_2021_DataForwardBid.InterStationComm then return on(mp, "站点间通信", "Inter-Station Communication") end
+    elseif ptype == NW_2021_PacketType.Command then
+        if bid == NW_2021_CommandBid.QuerySearchResult then return on(bp, "查询终端搜索结果", "Query Meter Search Result") end
+        if bid == NW_2021_CommandBid.IssueSearchList then return on(bp, "下发搜索终端列表", "Distribute Meter Search List") end
+        if bid == NW_2021_CommandBid.FileTransfer then return on(bp, "文件传输", "File Transmission") end
+        if bid == NW_2021_CommandBid.EnableDisableNodeEv then return on(bp, "允许/禁止从节点事件", "Enable/Disable Node Event") end
+        if bid == NW_2021_CommandBid.NodeRestart then return on(bp, "从节点重启", "Reboot Node") end
+        if bid == NW_2021_CommandBid.NodeInfoQuery then return on(bp, "从节点信息查询", "Query Node Info") end
+        if bid == NW_2021_CommandBid.IssueCommAddrMap then return on(bp, "下发通信地址映射表列表", "Distribute Address Map") end
+        if bid == NW_2021_CommandBid.QueryNodeRunStatus then return on(mp, "查询从节点运行状态信息", "Query Node Running Status") end
+        if bid == NW_2021_CommandBid.QueryNodeChannelInfo then return on(mp, "查询从节点信道信息", "Query Node Channel Info") end
+        if bid == NW_2021_CommandBid.QueryModuleRunParam then return on(mp, "查询模块运行参数", "Query Module Running Parameters") end
+        if bid == NW_2021_CommandBid.PhaseIdent then return on(bp, "台区户变关系/相位识别", "Station/Phase Identification") end
+        if bid == NW_2021_CommandBid.TestFrame then return on(bp, "测试帧", "Test Frame") end
+    elseif ptype == NW_2021_PacketType.EventReport then
+        if bid == NW_2021_EventReportBid.MeterEvent then return on(bp, "电表事件主动上报", "Meter Event Report") end
+        if bid == NW_2021_EventReportBid.PowerOnOff then return on(mp, "停上电事件上报", "Power On/Off Event Report") end
+        if bid == NW_2021_EventReportBid.DeviceEvent then
             if mp then return T("通信模块事件上报", "Comm Module Event Report") end
             return on(bp, "设备事件主动上报", "Device Event Report")
         end
-    elseif ptype == 0x4 then
-        if bid == 0x00 then return on(bp, "抄控器-CCO协议", "Reader-CCO Protocol") end
-        if bid == 0x01 then return on(bp, "数据透传串口转发", "Data Forward via UART") end
-    elseif ptype == 0x5 then
-        if bid == 0x04 then return on(bp, "从节点重启", "Reboot Node") end
-        if bid == 0x05 then return on(bp, "从节点信息查询", "Query Node Info") end
-        if bid == 0x07 then return on(mp, "查询从节点运行状态信息", "Query Node Running Status") end
-        if bid == 0x08 then return on(mp, "查询从节点信道信息", "Query Node Channel Info") end
-    elseif ptype == 0x6 then
-        if bid == 0x00 then return on(bp, "数据订阅业务", "Data Subscription") end
+    elseif ptype == NW_2021_PacketType.ReaderFrame then
+        if bid == NW_2021_ReaderFrameBid.CcoProtocol then return on(bp, "抄控器-CCO协议", "Reader-CCO Protocol") end
+        if bid == NW_2021_ReaderFrameBid.SerialForward then return on(bp, "数据透传串口转发", "Data Forward via UART") end
+    elseif ptype == NW_2021_PacketType.BroadcastCmd then
+        if bid == NW_2021_BroadcastCmdBid.NodeRestart then return on(bp, "从节点重启", "Reboot Node") end
+        if bid == NW_2021_BroadcastCmdBid.NodeInfoQuery then return on(bp, "从节点信息查询", "Query Node Info") end
+        if bid == NW_2021_BroadcastCmdBid.QueryNodeRunStatus then return on(mp, "查询从节点运行状态信息", "Query Node Running Status") end
+        if bid == NW_2021_BroadcastCmdBid.QueryNodeChannelInfo then return on(mp, "查询从节点信道信息", "Query Node Channel Info") end
+    elseif ptype == NW_2021_PacketType.DataSubscribe then
+        if bid == NW_2021_DataSubscribeBid.DataSubscription then return on(bp, "数据订阅业务", "Data Subscription") end
     end
     return nil
 end
@@ -1361,14 +1403,14 @@ end
 local function dissect_ack_vf(tvb, tree, is_rf)
     local ext_type = read_bits(tvb, 12 * 8, 4)
     tree:add(f.ack_ext_type, tvb(12, 1))
-    if ext_type == 1 then
+    if ext_type == NW_2021_AckExtType.Search then
         -- 网络搜索帧(附录 表C-2): 目的地址(48b) + 搜索站点TEI(12b) + 保留 + 序号(字节11)
         tree:add(f.ack_dst_mac, tvb(1, 6))
         add_tei12(tree, f.ack_search_tei, tvb, 7)
         add_val(tree, f.ack_rsv, tvb, 8, 1, read_bits(tvb, 8 * 8 + 4, 4))
         add_le(tree, f.ack_rsv, tvb, 9, 2)
         tree:add(f.ack_seq, tvb(11, 1))
-    elseif ext_type == 2 then
+    elseif ext_type == NW_2021_AckExtType.Sync then
         -- 同步帧(附录 表C-3): 同步时间戳(32b) + 同步站点TEI(12b) + 保留 + 序号(字节11)
         add_le(tree, f.ack_sync_ts, tvb, 1, 4)
         add_tei12(tree, f.ack_sync_tei, tvb, 5)
@@ -1548,7 +1590,7 @@ local function dissect_beacon_mgmt_info(tvb, tree, off, mgmt_end)
         tree:add(f.beacon_ent_type, tvb(pos, 1))
         pos = pos + 1
         -- 长度字段: 时隙分配(0x02)用 2B, 其余 1B (小端)
-        local len_bytes = (etype == 0x02) and 2 or 1
+        local len_bytes = (etype == NW_2021_BeaconItemType.TIME_SLOT_ALLOC) and 2 or 1
         if pos + len_bytes > mgmt_end then break end
         local len_raw = tvb(pos, len_bytes):le_uint()
         tree:add(f.beacon_ent_len, tvb(pos, len_bytes), len_raw)
@@ -1558,21 +1600,21 @@ local function dissect_beacon_mgmt_info(tvb, tree, off, mgmt_end)
         if item_len <= 0 or pos + item_len > mgmt_end then break end
         tree:add(f.beacon_ent_data, tvb(pos, item_len))
         -- 按条目类型解析内容
-        if etype == 0x01 then
+        if etype == NW_2021_BeaconItemType.STA_CAPABILITY then
             dissect_entry_sta_cap(tvb, tree, pos)
-        elseif etype == 0x02 then
+        elseif etype == NW_2021_BeaconItemType.TIME_SLOT_ALLOC then
             dissect_entry_slot_alloc(tvb, tree, pos)
-        elseif etype == 0x06 then
+        elseif etype == NW_2021_BeaconItemType.ROUTE_PARAM then
             dissect_entry_route_param(tvb, tree, pos)
-        elseif etype == 0x07 then
+        elseif etype == NW_2021_BeaconItemType.BAND_CHANGE then
             dissect_entry_band_change(tvb, tree, pos)
-        elseif etype == 0x0B then
+        elseif etype == NW_2021_BeaconItemType.CALENDAR_SYNC then
             dissect_entry_calendar(tvb, tree, pos)
-        elseif etype == 0x0C then
+        elseif etype == NW_2021_BeaconItemType.RF_ROUTE_PARAM then
             dissect_entry_rf_route_param(tvb, tree, pos)
-        elseif etype == 0x0D then
+        elseif etype == NW_2021_BeaconItemType.RF_CHANNEL_CHANGE then
             dissect_entry_rf_channel_change(tvb, tree, pos)
-        elseif etype == 0x0E then
+        elseif etype == NW_2021_BeaconItemType.LITE_STA_SLOT then
             dissect_entry_lite_sta_slot(tvb, tree, pos)
         end
         -- 0x0A 频段探测 / 0x80-0xEF 厂家自定义 / 其它保留: 仅显示内容 hex
@@ -2032,35 +2074,35 @@ end
 
 -- MMe 消息体分发
 local function dissect_mme_body(tvb, tree, mmtype)
-    if mmtype == 0x0030 then dissect_mme_assoc_req(tvb, tree)
-    elseif mmtype == 0x0031 then dissect_mme_assoc_cnf(tvb, tree)
-    elseif mmtype == 0x0032 then dissect_mme_cproxy_req(tvb, tree)
-    elseif mmtype == 0x0034 then dissect_mme_assoc_ind(tvb, tree)
-    elseif mmtype == 0x0037 then dissect_mme_cproxy_cnf(tvb, tree)
-    elseif mmtype == 0x003A then dissect_mme_assoc_gather(tvb, tree)
-    elseif mmtype == 0x003B then dissect_mme_cproxy_bmp(tvb, tree)
-    elseif mmtype == 0x0049 then dissect_mme_leave(tvb, tree)
-    elseif mmtype == 0x0051 then dissect_mme_heartbeat(tvb, tree)
-    elseif mmtype == 0x0055 then dissect_mme_disc_list(tvb, tree)
-    elseif mmtype == 0x005D then dissect_mme_delay_leave(tvb, tree)
-    elseif mmtype == 0x005E then dissect_mme_succ_rate(tvb, tree)
-    elseif mmtype == 0x0062 then dissect_mme_zc_collect(tvb, tree)
-    elseif mmtype == 0x0063 then dissect_mme_zc_report(tvb, tree)
-    elseif mmtype == 0x0064 then dissect_mme_diag(tvb, tree)
-    elseif mmtype == 0x00A0 then dissect_mme_iot_assoc_req(tvb, tree)
-    elseif mmtype == 0x00A1 then dissect_mme_iot_assoc_ind(tvb, tree)
-    elseif mmtype == 0x00A2 then dissect_mme_iot_leave_ind(tvb, tree)
+    if mmtype == NW_2021_MMeType.MME_ASSOCREQ then dissect_mme_assoc_req(tvb, tree)
+    elseif mmtype == NW_2021_MMeType.MME_ASSOCCNF then dissect_mme_assoc_cnf(tvb, tree)
+    elseif mmtype == NW_2021_MMeType.MME_CHANGEPROXYREQ then dissect_mme_cproxy_req(tvb, tree)
+    elseif mmtype == NW_2021_MMeType.MME_ASSOCIND then dissect_mme_assoc_ind(tvb, tree)
+    elseif mmtype == NW_2021_MMeType.MME_CHANGEPROXYCNF then dissect_mme_cproxy_cnf(tvb, tree)
+    elseif mmtype == NW_2021_MMeType.MME_ASSOCGATHERIND then dissect_mme_assoc_gather(tvb, tree)
+    elseif mmtype == NW_2021_MMeType.MME_CHANGEPROXYBITMAPCNF then dissect_mme_cproxy_bmp(tvb, tree)
+    elseif mmtype == NW_2021_MMeType.MME_LEAVEIND then dissect_mme_leave(tvb, tree)
+    elseif mmtype == NW_2021_MMeType.MME_HEARTBEATCHECK then dissect_mme_heartbeat(tvb, tree)
+    elseif mmtype == NW_2021_MMeType.MME_DISCOVERNODELIST then dissect_mme_disc_list(tvb, tree)
+    elseif mmtype == NW_2021_MMeType.MME_DELAYLEAVEIND then dissect_mme_delay_leave(tvb, tree)
+    elseif mmtype == NW_2021_MMeType.MME_SUCCESSRATEREPORT then dissect_mme_succ_rate(tvb, tree)
+    elseif mmtype == NW_2021_MMeType.MME_ZEROCROSSNTBCOLLECTIND then dissect_mme_zc_collect(tvb, tree)
+    elseif mmtype == NW_2021_MMeType.MME_ZEROCROSSNTBREPORT then dissect_mme_zc_report(tvb, tree)
+    elseif mmtype == NW_2021_MMeType.MME_NETDIAGNOSE then dissect_mme_diag(tvb, tree)
+    elseif mmtype == NW_2021_MMeType.MME_IOT_ASSOC_REQ then dissect_mme_iot_assoc_req(tvb, tree)
+    elseif mmtype == NW_2021_MMeType.MME_IOT_ASSOC_IND then dissect_mme_iot_assoc_ind(tvb, tree)
+    elseif mmtype == NW_2021_MMeType.MME_IOT_LEAVE_IND then dissect_mme_iot_leave_ind(tvb, tree)
     end
 end
 
 -- 管理消息体里「单一 MMe 主体」的 STA MAC 字符串 + TEI(代理转发判定 + STA-N 显示);
 -- 无单一主体(批量/网关/无主体)返回 nil,nil。偏移与各 dissect_mme_* 字段一致。
 local function mme_body_sta_mac_tei(mmtype, tvb)
-    if mmtype == 0x0030 then return mac_to_str(tvb, 6), 0                          -- 关联请求 STAMACAddr@6(无 TEI)
-    elseif mmtype == 0x0031 then return mac_to_str(tvb, 6), read_bits(tvb, 14 * 8, 12)   -- 关联确认 STAMACAddr@6,STATEI@14
-    elseif mmtype == 0x0034 then return mac_to_str(tvb, 8), read_bits(tvb, 20 * 8, 12)   -- 关联指示 STAMACAddr@8,STATEI@20
-    elseif mmtype == 0x0049 then return mac_to_str(tvb, 10), read_bits(tvb, 6 * 8, 16)   -- 离网指示 MAC@10,TEI@6
-    elseif mmtype == 0x0055 then return mac_to_str(tvb, 10), read_bits(tvb, 6 * 8, 16)   -- 发现列表 MACAddr@10,STATEI@6
+    if mmtype == NW_2021_MMeType.MME_ASSOCREQ then return mac_to_str(tvb, 6), 0                          -- 关联请求 STAMACAddr@6(无 TEI)
+    elseif mmtype == NW_2021_MMeType.MME_ASSOCCNF then return mac_to_str(tvb, 6), read_bits(tvb, 14 * 8, 12)   -- 关联确认 STAMACAddr@6,STATEI@14
+    elseif mmtype == NW_2021_MMeType.MME_ASSOCIND then return mac_to_str(tvb, 8), read_bits(tvb, 20 * 8, 12)   -- 关联指示 STAMACAddr@8,STATEI@20
+    elseif mmtype == NW_2021_MMeType.MME_LEAVEIND then return mac_to_str(tvb, 10), read_bits(tvb, 6 * 8, 16)   -- 离网指示 MAC@10,TEI@6
+    elseif mmtype == NW_2021_MMeType.MME_DISCOVERNODELIST then return mac_to_str(tvb, 10), read_bits(tvb, 6 * 8, 16)   -- 发现列表 MACAddr@10,STATEI@6
     end
     return nil, nil
 end
@@ -2143,10 +2185,10 @@ local function dissect_app(tvb, tree, pinfo)
     local bid = tvb(6, 1):uint()
     tree:add(f.app_packet_type, tvb(4, 1))
     -- 控制域 D11~D4 按本帧标准版本号分派(cur_std_ver,入口读 FCH byte12 bit4-7)
-    if cur_std_ver == 2 then
+    if cur_std_ver == StdVersion.Splc then
         hit.ctrl_rsv0 = tree:add(f.app_ctrl_rsv0, tvb(4, 1))
         tree:add(f.app_task_prio, tvb(5, 1))
-    elseif cur_std_ver == 1 then
+    elseif cur_std_ver == StdVersion.Bplc then
         hit.ctrl_rsv8 = add_le(tree, f.app_ctrl_rsv8, tvb, 4, 2)
     else
         hit.ctrl_rsv8 = add_le(tree, f.app_ctrl_rsv8, tvb, 4, 2)
@@ -2347,7 +2389,7 @@ local function dissect_mac_frame(tvb, tree, pinfo, snid, sof_src_tei)
     local version = read_bits(tvb, 1, 2)   -- byte0 bits1-2: 1=标准帧, 2=单跳帧
 
     -- 单跳帧 (MSDU_BASE_S, 4B)
-    if version == 2 then
+    if version == NW_2021_MacVersion.SingleHop then
         local mac_tree = tree:add(nw, tvb(), TA("MAC 帧(单跳)", "MAC Frame (Single-hop)"))
         mac_tree:add(f.mac_version, tvb(0, 1))
         mac_tree:add(f.sh_type, tvb(1, 1))
@@ -2358,12 +2400,12 @@ local function dissect_mac_frame(tvb, tree, pinfo, snid, sof_src_tei)
             local msg_type = tvb(1, 1):uint()
             -- Info 列: 单跳帧 MSDU 类型摘要(表114, 统一英文, 与内置列一致)
             local sh_name = "Reserved"
-            if msg_type == 1 then sh_name = "Application Layer Message"
-            elseif msg_type == 2 then sh_name = "RF Discover List message"
-            elseif msg_type == 128 then sh_name = "IPv4 Packet"
-            elseif msg_type >= 3 and msg_type <= 127 then sh_name = "Reserved (mgmt extension)" end
+            if msg_type == NwShortMsgType.Application then sh_name = "Application Layer Message"
+            elseif msg_type == NwShortMsgType.RfDiscoverList then sh_name = "RF Discover List message"
+            elseif msg_type == NwShortMsgType.Ipv4 then sh_name = "IPv4 Packet"
+            elseif msg_type >= NwShortMsgType.ReservedFirst and msg_type <= NwShortMsgType.ReservedLast then sh_name = "Reserved (mgmt extension)" end
             pinfo.cols.info = tostring(pinfo.cols.info) .. " " .. sh_name
-            if msg_type == 2 then
+            if msg_type == NwShortMsgType.RfDiscoverList then
                 -- 无线发现列表(表214): 站点MAC 6B + 统计序号 1B + IE TLV(表215 类型0-3)
                 local rtree = mac_tree:add(nw, tvb(4, msdu_len), TA("无线发现列表", "RF DiscoverNodeList"))
                 rtree:add(f.rf_mac, tvb(4, 6))
@@ -2386,7 +2428,7 @@ local function dissect_mac_frame(tvb, tree, pinfo, snid, sof_src_tei)
                     if elen > 0 then
                         local itree = rtree:add(nw, tvb(pos, elen)):
                             append_text(string.format(" [%s]", tostring(rf_ie_type_vals[ie_type] or ie_type)))
-                        if ie_type == 0 and elen >= 14 then
+                        if ie_type == DiagnoseIeType.StaAttribute and elen >= 14 then
                             -- 站点属性信息(表217, 14B)
                             itree:add(f.rf_attr_cco, tvb(pos, 6))
                             add_val(itree, f.rf_attr_proxy, tvb, pos+6, 2, read_bits(tvb, pos*8+6*8, 12))
@@ -2398,13 +2440,13 @@ local function dissect_mac_frame(tvb, tree, pinfo, snid, sof_src_tei)
                             itree:add(f.rf_attr_min, tvb(pos+11, 1)):append_text(" %")
                             itree:add(f.rf_attr_period, tvb(pos+12, 1)):append_text(" s")
                             itree:add(f.rf_attr_aging, tvb(pos+13, 1))
-                        elseif ie_type == 1 then
+                        elseif ie_type == DiagnoseIeType.StaRoute then
                             -- 站点路由信息(表218)
                             dissect_rf_route_info(tvb, itree, pos, elen)
-                        elseif ie_type == 2 then
+                        elseif ie_type == DiagnoseIeType.NeighborChannel then
                             -- 邻居信道信息 非位图版(表219/220)
                             dissect_rf_channel_non_bitmap(tvb, itree, pos, elen)
-                        elseif ie_type == 3 then
+                        elseif ie_type == DiagnoseIeType.NeighborChannelBitmap then
                             -- 邻居信道信息 位图版(表226/227)
                             dissect_rf_channel_bitmap(tvb, itree, pos, elen)
                         end
@@ -2426,7 +2468,7 @@ local function dissect_mac_frame(tvb, tree, pinfo, snid, sof_src_tei)
         return
     end
 
-    if version ~= 1 then
+    if version ~= NW_2021_MacVersion.STANDARD then
         tree:add_expert_info(PI_MALFORMED, PI_WARN, T("未知 MAC 帧版本", "Unknown MAC frame version"))
         return
     end
@@ -2445,7 +2487,7 @@ local function dissect_mac_frame(tvb, tree, pinfo, snid, sof_src_tei)
     mac_tree:add(f.mac_send_type, tvb(9, 1))
     add_le(mac_tree, f.mac_msdu_seq, tvb, 10, 2)
     local hdr_len = 12
-    if head_flag == 0 then
+    if head_flag == NW_2021_MacHeadFlag.LONG_HEAD then
         mac_tree:add(f.mac_hdr_rsv, tvb(12, 20))
         hdr_len = 32
     end
@@ -2455,9 +2497,9 @@ local function dissect_mac_frame(tvb, tree, pinfo, snid, sof_src_tei)
     local src_tei = read_bits(tvb, 5 * 8 + 4, 12)
     local dst_tei = read_bits(tvb, 4 * 8, 12)
     local ods
-    if dst_tei == 0xFFF then
+    if dst_tei == Tei.Broadcast then
         ods = T("广播 (TEI 4095)", "Broadcast (TEI 4095)")
-    elseif dst_tei == 1 then
+    elseif dst_tei == Tei.Cco then
         ods = T("CCO (TEI 1)", "CCO (TEI 1)")
     else
         ods = string.format(T("STA (TEI %d)", "STA (TEI %d)"), dst_tei)
@@ -2466,9 +2508,9 @@ local function dissect_mac_frame(tvb, tree, pinfo, snid, sof_src_tei)
     if odmac then ods = ods .. " [" .. odmac .. "]" end
     tree:add(f.col_orig_dst, tvb(4, 2), ods)
     local oss
-    if src_tei == 0xFFF then
+    if src_tei == Tei.Broadcast then
         oss = T("广播 (TEI 4095)", "Broadcast (TEI 4095)")
-    elseif src_tei == 1 then
+    elseif src_tei == Tei.Cco then
         oss = T("CCO (TEI 1)", "CCO (TEI 1)")
     else
         oss = string.format(T("STA (TEI %d)", "STA (TEI %d)"), src_tei)
@@ -2477,17 +2519,17 @@ local function dissect_mac_frame(tvb, tree, pinfo, snid, sof_src_tei)
     if osmac then oss = oss .. " [" .. osmac .. "]" end
     tree:add(f.col_orig_src, tvb(5, 2), oss)
     local dir_mark = ""
-    if dst_tei == 1 then
+    if dst_tei == Tei.Cco then
         dir_mark = T(" ↑上行", " ↑Uplink")            -- 发给 CCO → 上行(优先)
-    elseif src_tei == 1 and dst_tei ~= 0xFFF then
+    elseif src_tei == Tei.Cco and dst_tei ~= Tei.Broadcast then
         dir_mark = T(" ↓下行", " ↓Downlink")          -- CCO 发出(非广播) → 下行
-    elseif src_tei ~= 1 and dst_tei ~= 0xFFF then
+    elseif src_tei ~= Tei.Cco and dst_tei ~= Tei.Broadcast then
         -- P2P(非 CCO,非广播): APP 报文用 TransDirectionFlag(表8 0=下行 1=上行);
         -- 业务报文头 byte1 bit7 = MSDU 载荷起点 + 通道控制信息(4B) + 1;MMe/无 flag → 方向未知 *(与主界面 dir_display 对齐)
-        local msdu_hdr = (head_flag == 0) and 18 or 2
-        local is_app = (head_flag == 1)   -- 短帧头只携带应用层报文
-        if head_flag == 0 then
-            is_app = (read_bits(tvb, (hdr_len + 12) * 8, 32) ~= 0x8100)  -- 长帧头 VLAN≠0x8100 → APP
+        local msdu_hdr = (head_flag == NW_2021_MacHeadFlag.LONG_HEAD) and 18 or 2
+        local is_app = (head_flag == NW_2021_MacHeadFlag.SHORT_HEAD)   -- 短帧头只携带应用层报文
+        if head_flag == NW_2021_MacHeadFlag.LONG_HEAD then
+            is_app = (read_bits(tvb, (hdr_len + 12) * 8, 32) ~= NW_2021_VlanTag.MANAGEMENT)  -- 长帧头 VLAN≠0x8100 → APP
         end
         local tdf = nil
         if is_app then
@@ -2496,14 +2538,14 @@ local function dissect_mac_frame(tvb, tree, pinfo, snid, sof_src_tei)
                 tdf = band(tvb(tdf_off, 1):uint(), 0x80)
             end
         end
-        if tdf == 0x00 then
+        if tdf == TransDirectionFlag.Downlink then
             dir_mark = T(" ↓下行", " ↓Downlink")
-        elseif tdf == 0x80 then
+        elseif tdf == TransDirectionFlag.Uplink then
             dir_mark = T(" ↑上行", " ↑Uplink")        -- flag=1 → 上行
         else
             dir_mark = T(" *", " *")                  -- 无 flag(MMe/截断) → 方向未知,与主界面 dir_display 的 * 对齐
         end
-    elseif src_tei ~= 1 then
+    elseif src_tei ~= Tei.Cco then
         dir_mark = T(" ↑上行", " ↑Uplink")            -- 广播(dst==0xFFF) src!=1 → 保持现有 ↑
     end
     if sof_src_tei and src_tei and sof_src_tei ~= src_tei then
@@ -2517,7 +2559,7 @@ local function dissect_mac_frame(tvb, tree, pinfo, snid, sof_src_tei)
     local msdu_off = hdr_len
     local vlan, msdu_type
     local src_mac_str = nil   -- 本跳发送方 MAC(长帧头;代理转发判定用)
-    if head_flag == 0 then
+    if head_flag == NW_2021_MacHeadFlag.LONG_HEAD then
         -- 长帧头 MSDU_LONGHEAD (18B): 目的/源 MAC + VLAN(32b) + MSDU 类型(16b)
         if msdu_off + 18 > tvb:len() then return end
         mac_tree:add(f.msdu_dst_mac, tvb(msdu_off, 6))
@@ -2542,7 +2584,7 @@ local function dissect_mac_frame(tvb, tree, pinfo, snid, sof_src_tei)
     local payload_len = msdu_len - (msdu_off - hdr_len)
     if payload_len > 0 and msdu_off + payload_len <= tvb:len() then
         local body_tvb = view_slice(tvb, msdu_off)
-        if vlan == 0x8100 then
+        if vlan == NW_2021_VlanTag.MANAGEMENT then
             -- MMe: 头 6B (MMVersion + MMType 16b + RSV 24b)
             local mmt = mac_tree:add(nw, tvb(msdu_off, payload_len), TA("管理消息(MMe)", "Management Message (MMe)"))
             if payload_len >= 6 then
@@ -2629,17 +2671,17 @@ function nw.dissector(tvb, pinfo, tree)
         -- 布局差异大);信标/ACK/COORD 不判版本号,默认委托 nw_2026 解析,nw_2026 解析
         -- 异常(pcall 失败)时回退下方 BPLC 布局内联解析
         local ftype = band(tvb(fch_off, 1):uint(), 0x07)
-        local want_2026 = (ftype ~= 1) or (std_ver == 2)
+        local want_2026 = (ftype ~= NW_2021_FrameType.SOF) or (std_ver == StdVersion.Splc)
         -- 聚合帧例外(用户需求,与 C++ NW_2026_Parser 同构):SOF version!=2 但 PB 头
         -- (表47,FCH 16B 后第 1 个 PB 头 byte2 bit0)聚合标志=1 → nw_2021 无聚合拆分
         -- 能力,委托 nw_2026 本地解析(BPLC 表20 布局 + 级联拆分)。纯分派,不涉
         -- nw_2021→nw_2026 委托;无线聚合 SOF(2026-10-27)同样留在本地做级联拆分
-        if (not want_2026) and ftype == 1
+        if (not want_2026) and ftype == NW_2021_FrameType.SOF
            and tvb:len() >= fch_off + 19 then
             local agg = (band(tvb(fch_off + 16 + 2, 1):uint(), 0x01) == 1)
             if agg then
                 want_2026 = true
-            elseif std_ver == 1 and tvb:len() >= fch_off + 20 + 32 + 16 + 5 then
+            elseif std_ver == StdVersion.Bplc and tvb:len() >= fch_off + 20 + 32 + 16 + 5 then
                 -- 版本回退(用户需求 2026-12-21,与 C++ NW_2026_Parser 同构):无线同样适用,
                 -- 去掉原 not is_rf 门控(PB 头 4B 与聚合判别同坐标,媒介无关)。SPLC 向下兼容
                 -- BPLC(用户 2026-12-22),nw_2026 按 SPLC 解析,不加警告。
@@ -2650,14 +2692,14 @@ function nw.dissector(tvb, pinfo, tree)
                 -- nw_2021_msdu_parser LONG_HEAD=0x0 同口径);MSDU 帧类型 16b LE 长头
                 -- 体[mac+16]/短头体[mac+0](0x88E1=管理);MMe 类型 16b LE 帧头后+1..+2
                 local mac_f = band(tvb(fch_off + 20, 1):uint(), 0x01)
-                local mac_len = (mac_f == 0) and 32 or 12
-                local type_off = fch_off + 20 + mac_len + ((mac_f == 0) and 16 or 0)
+                local mac_len = (mac_f == NW_2021_MacHeadFlag.LONG_HEAD) and 32 or 12
+                local type_off = fch_off + 20 + mac_len + ((mac_f == NW_2021_MacHeadFlag.LONG_HEAD) and 16 or 0)
                 if tvb:len() >= type_off + 5
-                   and tvb(type_off, 1):uint() == 0xE1
-                   and tvb(type_off + 1, 1):uint() == 0x88 then
+                   and tvb(type_off, 1):uint() == MsduTypeByte.ManagementLow
+                   and tvb(type_off + 1, 1):uint() == MsduTypeByte.ManagementHigh then
                     local mme = tvb(type_off + 3, 1):uint()
                               + tvb(type_off + 4, 1):uint() * 256
-                    if mme >= 0x0080 and mme <= 0x0085 then want_2026 = true end
+                    if mme >= NW_2021_MMeType.SplcOnlyFirst and mme <= NW_2021_MMeType.SplcOnlyLast then want_2026 = true end
                 end
             end
         end
@@ -2709,28 +2751,28 @@ function nw.dissector(tvb, pinfo, tree)
     -- 源/目的地址列 (Source/Destination 列): 按帧类型提取 TEI
     local src_tei, dst_tei
     local dst_is_mac = false
-    if dt == 0 then
+    if dt == NW_2021_FrameType.BEACON then
         src_tei = read_bits(tvb, 9 * 8, 12)          -- 信标源TEI (FCH 字节9)
-    elseif dt == 1 then
+    elseif dt == NW_2021_FrameType.SOF then
         src_tei = read_bits(tvb, 1 * 8, 12)          -- SOF 源TEI
         dst_tei = read_bits(tvb, 2 * 8 + 4, 12)      -- SOF 目的TEI
-    elseif dt == 2 then
+    elseif dt == NW_2021_FrameType.ACK then
         local ext_type = read_bits(tvb, 12 * 8, 4)
-        if ext_type == 0 then
+        if ext_type == NW_2021_AckExtType.Normal then
             dst_tei = read_bits(tvb, 2 * 8, 12)      -- 常规 ACK 目的TEI
-        elseif ext_type == 1 or ext_type == 3 then
+        elseif ext_type == NW_2021_AckExtType.Search or ext_type == NW_2021_AckExtType.FrequencySwitch then
             -- 搜索/切频帧: 目的为 48b MAC 地址, 直接显示
             dst_is_mac = true
             local mac = mac_to_str(tvb, 1)
             if mac then pinfo.cols.dst = mac end
         end
-    elseif dt == 3 then
+    elseif dt == NW_2021_FrameType.COORD then
         src_tei = 1                                   -- 网间协调帧必然由 CCO 发出 (TEI 1)
     end
     -- 附加 MAC 地址 (历史帧已学到的 TEI↔MAC 映射)
     if src_tei then
         local base
-        if src_tei == 1 then
+        if src_tei == Tei.Cco then
             base = T("CCO (TEI 1)", "CCO (TEI 1)")
         else
             base = string.format(T("STA (TEI %d)", "STA (TEI %d)"), src_tei)
@@ -2743,7 +2785,7 @@ function nw.dissector(tvb, pinfo, tree)
     end
     if dst_tei then
         local base
-        if dst_tei == 0xFFF then
+        if dst_tei == Tei.Broadcast then
             base = T("广播 (TEI 4095)", "Broadcast (TEI 4095)")
         else
             base = string.format("TEI %d", dst_tei)
@@ -2766,13 +2808,13 @@ function nw.dissector(tvb, pinfo, tree)
     fc_tree:add(f.fc_snid, tvb(0, 1))
 
     local vf_tree = fc_tree:add(f.fc_vf, tvb(1, 12))
-    if dt == 0 then
+    if dt == NW_2021_FrameType.BEACON then
         dissect_beacon_vf(tvb, vf_tree, is_rf)
-    elseif dt == 1 then
+    elseif dt == NW_2021_FrameType.SOF then
         dissect_sof_vf(tvb, vf_tree, is_rf)
-    elseif dt == 2 then
+    elseif dt == NW_2021_FrameType.ACK then
         dissect_ack_vf(tvb, vf_tree, is_rf)
-    elseif dt == 3 then
+    elseif dt == NW_2021_FrameType.COORD then
         dissect_coord_vf(tvb, vf_tree, is_rf)
     end
 
@@ -2785,7 +2827,7 @@ function nw.dissector(tvb, pinfo, tree)
     fc_tree:add(f.fc_fccs_ok, tvb(13, 1), fccs_calc == fccs_rx)
 
     -- 信标帧载荷 (dt=0): 物理块紧跟 FCH
-    if dt == 0 and tvb:len() > 16 then
+    if dt == NW_2021_FrameType.BEACON and tvb:len() > 16 then
         local pbsize
         if is_rf then
             pbsize = rf_pb_size(read_bits(tvb, 11 * 8, 4))
@@ -2800,7 +2842,7 @@ function nw.dissector(tvb, pinfo, tree)
     end
 
     -- SOF 帧载荷 (dt=1): 物理块 → 块体重组出 MAC 帧
-    if dt == 1 and tvb:len() > 16 then
+    if dt == NW_2021_FrameType.SOF and tvb:len() > 16 then
         local pb_num, pbsize
         if is_rf then
             pb_num = 1  -- 无线信道仅 1 个物理块

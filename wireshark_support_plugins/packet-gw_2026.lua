@@ -222,6 +222,69 @@ local function TA(zh, en) return en end
 
 local gw = Proto("gw_2026", T("国网GW_2026 双模通信数据链路层协议(HDC 2.0)", "GW_2026 Dual-Mode Data Link Layer Protocol (HDC 2.0)"))
 
+-- 类型/状态/模式具名常量表(与 C++ GW_2026_* 枚举同名同值;Lua 无枚举;值映射表键为定义处不改)
+local GW_2026_FrameType = { BEACON = 0, SOF = 1, ACK = 2, COORD = 3 }
+local GW_2026_MsduType = { NET_MANAGEMENT = 0x00, APPLICATION = 0x30, IP = 0x31 }
+local GW_2026_MsduSType = { DISCOVERY_LIST = 0x00, CARRIER_DISCOVERY = 0x01, APPLICATION = 0x80, IPV4 = 0x81 }
+local GwMacVersion = { Standard = 0, ShortHead = 1 }
+local GW_2026_PortNum = { MANAGEMENT_METER_READING = 0x11, UPGRADE = 0x12, SECURITY = 0x1A }
+local GW_2026_AppBid = { TERMINAL_METER_READING = 0x0001, ROUTER_METER_READING = 0x0002,
+  TERMINAL_CONCURRENT_METER_READING = 0x0003, TIME_SYNC = 0x0004, UNIDIRECTIONAL_SERVICE = 0x0005,
+  COMM_TEST = 0x0006, EVENT_REPORT = 0x0008, QUERY_SLAVE_REGISTRATION = 0x0011,
+  START_SLAVE_REGISTRATION = 0x0012, STOP_SLAVE_REGISTRATION = 0x0013, CONFIRM_DENY = 0x0020,
+  START_UPGRADE = 0x0030, STOP_UPGRADE = 0x0031, TRANSFER_FILE_DATA = 0x0032,
+  TRANSFER_FILE_DATA_UNICAST_TO_LOCAL_BROADCAST = 0x0033, QUERY_NODE_UPGRADE_STATUS = 0x0034,
+  EXECUTE_UPGRADE = 0x0035, QUERY_NODE_INFO = 0x0036, METER_CONTROLLER_CCO = 0x0040,
+  METER_CONTROLLER_SERIAL_FORWARDING = 0x0041, TRANSFORMER_AREA_RELATION = 0x00A1,
+  QUERY_ID_INFO = 0x00A2, PRECISE_TIME_SYNC = 0x00A3, MINUTE_COLLECT_TASK_CONFIG = 0x00E2,
+  MINUTE_COLLECT_TASK_READ = 0x00E3, MULTI_USER_AGGREGATE_FRAME = 0x00E5,
+  TEMP_ALARM_THRESHOLD_CONFIG = 0x00E6, COLLECT_TASK_AGGREGATE_RW = 0x00E7,
+  DATA_ITEM_AGGREGATE_READ = 0x00E8 }
+local GW_2026_MMeType = { MME_ASSOC_REQ = 0x0000, MME_ASSOC_CNF = 0x0001, MME_ASSOC_GATHER_IND = 0x0002,
+  MME_CHANGE_PROXY_REQ = 0x0003, MME_CHANGE_PROXY_CNF = 0x0004, MME_CHANGE_PROXY_BITMAP_CNF = 0x0005,
+  MME_LEAVE_IND = 0x0006, MME_HEARTBEAT_CHECK = 0x0007, MME_RESERVED_08 = 0x0008,
+  MME_SUCCESS_RATE_REPORT = 0x0009, MME_NETWORK_CONFLICT_REPORT = 0x000A,
+  MME_ZERO_CROSS_NTB_COLLECT_IND = 0x000B, MME_ZERO_CROSS_NTB_REPORT = 0x000C,
+  MME_CHANNEL_ASSESS_REQ = 0x0011, MME_CHANNEL_ASSESS_REJECT = 0x0012, MME_GROUP_REQ = 0x0013,
+  MME_GROUP_CNF = 0x0014, MME_CHANNEL_ASSESS_PARAM_UPDATE = 0x0015, MME_DIAGNOSE = 0x004F,
+  MME_RF_CHANNEL_CONFLICT_REPORT = 0x0080 }
+local GW_2026_BeaconItemType = { STA_CAPABILITY = 0x00, ROUTE_PARAMETER = 0x01, BAND_CHANGE = 0x02,
+  RF_CHANNEL_CHANGE = 0x04, LITE_STA_INFO_SLOT = 0x05, PERPETUAL_CALENDAR = 0x06,
+  BEACON_SWITCH = 0x07, MULTI_NETWORK = 0x08, TIME_SLOT_ALLOCATION = 0xC0,
+  PROXY_ROLE = 0xC1, DISCOVER_LIST = 0xC2 }
+local Tei = { Unassigned = 0, Cco = 1, Broadcast = 0xFFF }
+local TransDirection = { Downlink = 0, Uplink = 1 }
+local AppProtocolVersion = { Current = 1 }
+local ForwardProtocolType = { Dlt645_2007 = 2, Dlt698 = 3 }
+local Dlt645Version = { Unknown = 0, V2007 = 2007 }
+local EventFunctionCode = { DownFirst = 1, DownLast = 4, UpLast = 3, MeterEventReport = 1 }
+local StaEventType = { PowerOffBitmap = 1, PowerOnBitmap = 2, PowerOffAddress = 3,
+  PowerOnAddress = 4, OverTemperature = 5 }
+local UpgradeResult = { Succeeded = 0 }
+local NodeInfoId = { VendorCode = 0x00, VersionInfo = 0x01, Bootloader = 0x02,
+  Crc32 = 0x03, FileLength = 0x04, ProductType = 0x05 }
+local AreaFeatureType = { Voltage = 1, Frequency = 2, Period = 3, First = 1, Last = 3 }
+local AreaCollectType = { StartCollection = 1, CollectInfo = 2, FeatureNotify = 3,
+  AreaQuery = 4, AreaResult = 5 }
+local CollectionPhase = { Default = 0 }
+local CollectionMode = { BothEdges = 3 }
+local QueryIdType = { ModuleLegacy = 0, Chip = 1, Module = 2 }
+local ConfirmBit = { Ack = 1 }
+local TaskNumber = { All = 0xFF, MaxValid = 15 }
+local Hdc20ProtocolType2 = { Dlt645_2007 = 2, Dlt698 = 3 }
+local Hdc20ProtocolType0 = { Dlt645_2007 = 0, Dlt698 = 1 }
+local DeviceTypeBit = { Module = 1 }
+local CompressionType = { None = 0, Lz4 = 1, Lzma = 2 }
+local SetResult = { Failed = 1 }
+local ResponseResult = { Ok = 0 }
+local TaskType = { Passive = 0, ActiveReport = 1 }
+local DiagnoseIeType = { StaAttribute = 0, StaRoute = 1, NeighborChannel = 2, NeighborChannelBitmap = 3 }
+local ChannelEvalSatMode = { Compact = 0 }
+local SecurityMechanism = { Plaintext = 0 }  -- HDC2.0-4.3 表2 高 4bit
+local SofSubtype = { Data = 0, ChannelSounding = 1, OfdmaDownlink = 2, TdaDownlink = 3,
+  ReservedFirst = 4 }  -- HDC2.0-4.2 表7 (7,0,3)
+local SofLoadMode = { Static = 0, DynamicPower = 1, DynamicBit = 2 }  -- HDC2.0-4.2 表7
+
 -- 版本回退开关(Wireshark 首选项 gw_2026.hdc1_fallback,默认关):Lua 插件无「会话/所选协议」概念,
 -- 版本=0 帧恒由 packet-gw_2022.lua 入口就地解析,两脚本同时安装是 GW_2026 的标准装法,不能据此推断
 -- 用户选用了 GW_2026。故由用户在 编辑→首选项→Protocols→GW_2026 显式勾选「选用 GW_2026」后,
@@ -259,7 +322,7 @@ end
 
 -- 记录 TEI → MAC (TEI=0 未分配 / 0xFFF 广播不记录)
 local function record_tei_mac(tei, mac_str)
-    if not tei or tei == 0 or tei == 0xFFF or not mac_str then return end
+    if not tei or tei == Tei.Unassigned or tei == Tei.Broadcast or not mac_str then return end
     if not tei_mac_map[cur_nid] then tei_mac_map[cur_nid] = {} end
     tei_mac_map[cur_nid][tei] = mac_str
 end
@@ -1614,7 +1677,7 @@ function app_spec.ver_hlen(out, c)
     local A = app_spec
     local ver, hlen = A.bits(c, 0, 0, 6), A.bits(c, 0, 6, 6)
     local iv = A.add(out, c, TA("协议版本号 [6b]", "Protocol Version [6b]"), A.num(ver), 0, 1)
-    if ver ~= 1 then A.err(out, iv, A.req("1")) end
+    if ver ~= AppProtocolVersion.Current then A.err(out, iv, A.req("1")) end
     local ih = A.add(out, c, TA("报文头长度 [6b]", "Header Length [6b]"), A.num(hlen), 0, 2)
     return hlen, ih
 end
@@ -1687,7 +1750,7 @@ app_spec.mf, app_spec.mf_err = app_spec.load_meter_frame()
 -- (用户 2026-12-13 20:02 裁定):识别出挂「识别为 X」+ 完整字段,识别不出只保留原 hex、不标红。
 function app_spec.fwd(kids, out, ip, c, proto, off, e)
     local A = app_spec
-    local declared = proto == 2 or proto == 3
+    local declared = proto == ForwardProtocolType.Dlt645_2007 or proto == ForwardProtocolType.Dlt698
     local MF = A.mf
     if not MF then
         if not declared then return end
@@ -1697,9 +1760,9 @@ function app_spec.fwd(kids, out, ip, c, proto, off, e)
         return
     end
     local want = MF.NONE
-    if proto == 3 then want = MF.DLT698 elseif declared then want = MF.DLT645 end
+    if proto == ForwardProtocolType.Dlt698 then want = MF.DLT698 elseif declared then want = MF.DLT645 end
     -- 645 控制码功能码名称:规约类型 2 = DL/T 645—2007;其余(透明/保留/自动识别)版本未知 = 0
-    MF.decode(A, T, kids, out, ip, c, want, off, e, (proto == 2) and 2007 or 0)
+    MF.decode(A, T, kids, out, ip, c, want, off, e, (proto == ForwardProtocolType.Dlt645_2007) and Dlt645Version.V2007 or Dlt645Version.Unknown)
 end
 function app_spec.body(out, c, il, ip, proto, name, off, declared)
     local A = app_spec
@@ -1729,14 +1792,14 @@ end
 -- 0x0001/0x0002/0x0003 抄表(表3 下行 / 表4 上行,报文头长度 8)
 function app_spec.meter_read(out, c, bid, tei_dir)
     local A = app_spec
-    local concurrent = (bid == 0x0003)
+    local concurrent = (bid == GW_2026_AppBid.TERMINAL_CONCURRENT_METER_READING)
     local h = A.head(out, c, 8)
     if h < 0 then return false end
     local dir = concurrent and tei_dir or A.bits(c, 7, 0, 1)
     if dir < 0 then return A.dir_bad(out, c, "", A.no_dir(), 1) end
     local dlen, proto = A.bits(c, 2, 4, 12), A.bits(c, 2, 0, 4)
     local retry = { [0] = T("不重试", "No Retry"), [1] = T("重试", "Retry") }
-    if dir == 0 then
+    if dir == TransDirection.Downlink then
         local a = A.add(out, c, TA("未应答重试标志 [1b]", "No-Response Retry Flag [1b]"), A.enum(A.bits(c, 1, 4, 1), retry), 1, 1)
         local d = A.add(out, c, TA("否认重试标志 [1b]", "Deny Retry Flag [1b]"), A.enum(A.bits(c, 1, 5, 1), retry), 1, 1)
         local m = A.add(out, c, TA("最大重试次数 [2b]", "Max Retry Count [2b]"), A.num(A.bits(c, 1, 6, 2)), 1, 1)
@@ -1752,7 +1815,7 @@ function app_spec.meter_read(out, c, bid, tei_dir)
     local ip = A.add(out, c, TA("转发数据的规约类型 [4b]", "Forward Data Protocol Type [4b]"), A.proto(proto), 2, 1)
     local il = A.add(out, c, TA("转发数据长度 [12b]", "Forward Data Length [12b]"), A.num(dlen), 2, 2)
     A.add(out, c, TA("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 4, 0, 16)), 4, 2)
-    if dir == 0 then
+    if dir == TransDirection.Downlink then
         A.add(out, c, TA("设备超时时间", "Device Timeout"),
             A.num(A.u8(c, 6)) .. T(" (STA 单位 100ms，采集器单位 200ms)", " (STA unit 100ms, collector unit 200ms)"), 6, 1)
         if concurrent then
@@ -1812,7 +1875,7 @@ function app_spec.event(out, c)
     A.add(out, c, TA("启动位 [1b]", "Start Bit [1b]"),
         A.enum(A.bits(c, 1, 5, 1), { [0] = T("来自从动站", "From Responder"), [1] = T("来自启动站", "From Initiator") }), 1, 1)
     local fv
-    if dir == 0 then
+    if dir == TransDirection.Downlink then
         fv = A.enum(func, { [1] = T("CCO 应答确认给 STA", "CCO Acknowledges STA"),
             [2] = T("CCO 下发允许事件主动上报给 STA", "CCO Enables STA Event Reporting"),
             [3] = T("CCO 下发禁止事件主动上报给 STA", "CCO Disables STA Event Reporting"),
@@ -1823,8 +1886,8 @@ function app_spec.event(out, c)
             [3] = T("STA 主动上报事件给 CCO(采集器触发)", "STA Reports Event to CCO (Collector Triggered)") })
     end
     local ifn = A.add(out, c, TA("功能码 [6b]", "Function Code [6b]"), fv, 1, 2)
-    local func_ok = func >= 1 and func <= ((dir == 1) and 3 or 4)
-    if not func_ok then A.err(out, ifn, A.req((dir == 1) and "1-3" or "1-4")) end
+    local func_ok = func >= EventFunctionCode.DownFirst and func <= ((dir == TransDirection.Uplink) and EventFunctionCode.UpLast or EventFunctionCode.DownLast)
+    if not func_ok then A.err(out, ifn, A.req((dir == TransDirection.Uplink) and "1-3" or "1-4")) end
     local il = A.add(out, c, TA("转发数据长度 [12b]", "Forward Data Length [12b]"), A.num(dlen), 2, 2)
     A.add(out, c, TA("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 4, 0, 16)), 4, 2)
     A.add(out, c, TA("电能表地址", "Meter MAC Address"), A.meter_addr(c, 6), 6, 6)
@@ -1838,9 +1901,9 @@ function app_spec.event(out, c)
         -- 无数据域
     elseif not func_ok then
         A.tail(out, c, TA("数据(DATA)", "Data (DATA)"), 12, lim)
-    elseif dir == 1 and func == 1 then
+    elseif dir == TransDirection.Uplink and func == EventFunctionCode.MeterEventReport then
         A.tail(out, c, TA("电能表事件数据", "Meter Event Data"), 12, lim)
-    elseif dir == 0 or typ < 1 or typ > 5 then
+    elseif dir == TransDirection.Downlink or typ < StaEventType.PowerOffBitmap or typ > StaEventType.OverTemperature then
         A.tail(out, c, TA("数据(DATA)", "Data (DATA)"), 12, lim)
     else
         local g = {}
@@ -1848,7 +1911,7 @@ function app_spec.event(out, c)
             [1] = T("停电事件(位图)", "Power-Off Event (Bitmap)"), [2] = T("上电事件(位图)", "Power-On Event (Bitmap)"),
             [3] = T("停电事件(地址)", "Power-Off Event (Address)"), [4] = T("上电事件(地址)", "Power-On Event (Address)"),
             [5] = T("温度越限事件", "Over-Temperature Event") }), 12, 1, lim)
-        if typ <= 2 then
+        if typ <= StaEventType.PowerOnBitmap then
             if dlen < 3 then
                 A.err(g, it, A.fmt("事件数据长度 %d 字节，不足 HDC2.0-4.3 表12 固定部分 3 字节",
                     "Event Data Is %d Bytes, Shorter than the Fixed Part of HDC2.0-4.3 Table 12 (3 Bytes)", dlen))
@@ -1868,7 +1931,7 @@ function app_spec.event(out, c)
                     g[ib].kids = bm
                 end
             end
-        elseif typ <= 4 then
+        elseif typ <= StaEventType.PowerOnAddress then
             if dlen < 3 then
                 A.err(g, it, A.fmt("事件数据长度 %d 字节，不足 HDC2.0-4.3 表13 固定部分 3 字节",
                     "Event Data Is %d Bytes, Shorter than the Fixed Part of HDC2.0-4.3 Table 13 (3 Bytes)", dlen))
@@ -2003,7 +2066,7 @@ function app_spec.upg_start(out, c)
         A.rsv(out, c, 2, 0, 8)
         local rc = A.u8(c, 3)
         A.add(out, c, TA("开始升级结果码", "Start Upgrade Result Code"),
-            string.format("%d - %s", rc, (rc == 0) and T("处理成功", "Succeeded") or T("处理失败", "Failed")), 3, 1)
+            string.format("%d - %s", rc, (rc == UpgradeResult.Succeeded) and T("处理成功", "Succeeded") or T("处理失败", "Failed")), 3, 1)
         A.upg_id(out, c, 4)
         A.extra(out, c, 8)
         return true
@@ -2052,7 +2115,7 @@ function app_spec.upg_status(out, c, tei_dir)
     if h < 0 then return false end
     if tei_dir < 0 then return A.dir_bad(out, c, "", A.no_dir(), 1) end
     local n = A.bits(c, 2, 0, 16)
-    if tei_dir == 0 then
+    if tei_dir == TransDirection.Downlink then
         A.rsv(out, c, 1, 4, 4)
         A.add(out, c, TA("连续查询的块数", "Queried Block Count"), (n == 0xFFFF)
             and string.format("%d - %s", n, T("查询所有的块状态", "Query All Blocks")) or A.num(n), 2, 2)
@@ -2139,29 +2202,29 @@ function app_spec.upg_info(out, c)
             return true
         end
         local want = -1
-        if id == 0x00 or id == 0x01 then want = 2 elseif id == 0x02 or id == 0x05 then want = 1
-        elseif id == 0x03 or id == 0x04 then want = 4 end
+        if id == NodeInfoId.VendorCode or id == NodeInfoId.VersionInfo then want = 2 elseif id == NodeInfoId.Bootloader or id == NodeInfoId.ProductType then want = 1
+        elseif id == NodeInfoId.Crc32 or id == NodeInfoId.FileLength then want = 4 end
         local v
         local bad_ver = false
         if want >= 0 and len ~= want then
             A.err(k, il, A.fmt("信息元素 0x%02x 数据长度 %d 与 HDC2.0-4.3 表22 规定 %d 字节不符",
                 "Info Element 0x%02x Data Length %d Does Not Match HDC2.0-4.3 Table 22 (%d Bytes)", id, len, want))
             v = A.hex(c, d, len)
-        elseif id == 0x00 then
+        elseif id == NodeInfoId.VendorCode then
             -- 厂商编号 2 字节 ASCII;含不可打印字节时改出 hex(C++ 同)
             local b0, b1 = A.u8(c, d), A.u8(c, d + 1)
             if b0 >= 0x20 and b0 <= 0x7E and b1 >= 0x20 and b1 <= 0x7E then v = string.char(b0, b1)
             else v = A.hex(c, d, 2) end
-        elseif id == 0x02 then
+        elseif id == NodeInfoId.Bootloader then
             v = A.num(A.u8(c, d))
-        elseif id == 0x03 then
+        elseif id == NodeInfoId.Crc32 then
             v = A.hexnum(A.bits(c, d, 0, 32), 8)
-        elseif id == 0x04 then
+        elseif id == NodeInfoId.FileLength then
             v = A.num(A.bits(c, d, 0, 32))
-        elseif id == 0x05 then
+        elseif id == NodeInfoId.ProductType then
             v = A.enum(A.u8(c, d), { [0] = T("电能表", "Electricity Meter"), [1] = T("I型采集器", "Type I Data Collector"),
                 [2] = T("II型采集器", "Type II Data Collector") })
-        elseif id == 0x01 then
+        elseif id == NodeInfoId.VersionInfo then
             -- 版本信息 2 字节 BCD:HDC2.0-4.3 表22「硬件版本号和软件版本号各占一个字节」;
             -- Ron 2026-12-15 裁定:不拆硬件/软件字节,两字节按传输顺序合成一个 hex 显示,如 01 02 ⇒「0x0102 - 硬件 & 软件版本号」;
             -- 长度须为 2(上方已校验);任一字节非 BCD ⇒ 原文 hex 并标红(与 C++ 同口径)
@@ -2246,18 +2309,18 @@ function app_spec.seq(out, c, off, feature, si, dlen, need_before, phase)
     for line = 0, 2 do
         local lc = A.u8(c, off + 1 + line)
         if lc > 0 then
-            local dirty = phase ~= 0 and phase ~= line + 1
+            local dirty = phase ~= CollectionPhase.Default and phase ~= line + 1
             local ln = string.format(TA("第%d出线", "Line %d"), line + 1)
             if dirty then ln = ln .. " (" .. TA("非有效相线", "Not the Valid Phase Line") .. ")" end
             local lg = A.grp(k, ln)
             local lk = {}
             for i = 1, lc do
                 local v, bad = nil, false
-                if feature == 1 then
+                if feature == AreaFeatureType.Voltage then
                     local x = A.bcd16(c, p)
                     bad = x < 0
                     v = bad and A.hex(c, p, 2) or string.format("%d.%d V", math.floor(x / 10), x % 10)
-                elseif feature == 2 then
+                elseif feature == AreaFeatureType.Frequency then
                     local x = A.bcd16(c, p)
                     bad = x < 0
                     v = bad and A.hex(c, p, 2) or string.format("%d.%02d Hz", math.floor(x / 100), x % 100)
@@ -2266,7 +2329,7 @@ function app_spec.seq(out, c, off, feature, si, dlen, need_before, phase)
                     if x >= 32768 then x = x - 65536 end
                     v = A.num(x) .. T(" (单位 1/3125000 s)", " (unit 1/3125000 s)")
                 end
-                local pre = (feature == 1) and "V" or ((feature == 2) and "F" or "T")
+                local pre = (feature == AreaFeatureType.Voltage) and "V" or ((feature == AreaFeatureType.Frequency) and "F" or "T")
                 local iv = A.add(lk, c, pre .. A.num(i), v, p, 2)
                 if bad and not dirty then A.err(lk, iv, T("台区特征值 BCD 编码非法", "Invalid BCD in Area Feature Value")) end
                 p = p + 2
@@ -2300,10 +2363,10 @@ function app_spec.area(out, c)
         [3] = T("台区特征信息告知", "Feature Info Notification"), [4] = T("台区判别结果查询", "Area Identification Query"),
         [5] = T("台区判别结果信息", "Area Identification Result") }), 11, 1)
     if h == 0 then A.tail(out, c, A.unparsed(), 12); return true end
-    if ctype == 1 or ctype == 5 then
-        local need = (ctype == 1) and 8 or 10
+    if ctype == AreaCollectType.StartCollection or ctype == AreaCollectType.AreaResult then
+        local need = (ctype == AreaCollectType.StartCollection) and 8 or 10
         if dlen ~= need then
-            if ctype == 1 then
+            if ctype == AreaCollectType.StartCollection then
                 A.err(out, ict, A.fmt("台区特征采集启动数据长度 %d 字节，HDC2.0-4.3 表30 应为 8 字节",
                     "Feature Collection Start Data Is %d Bytes, HDC2.0-4.3 Table 30 Requires 8 Bytes", dlen))
             else
@@ -2314,7 +2377,7 @@ function app_spec.area(out, c)
         if dlen < need then A.tail(out, c, TA("数据(DATA)", "Data (DATA)"), 12); return true end
         local g = A.grp(out, TA("数据(DATA)", "Data (DATA)"))
         local k = {}
-        if ctype == 1 then
+        if ctype == AreaCollectType.StartCollection then
             A.add(k, c, TA("起始NTB", "Start NTB"), A.num(A.bits(c, 12, 0, 32)), 12, 4)
             A.add(k, c, TA("采集周期", "Collection Period"), A.num(A.u8(c, 16)) .. " s", 16, 1)
             A.add(k, c, TA("采集数量", "Collection Count"), A.num(A.u8(c, 17)), 17, 1)
@@ -2332,14 +2395,14 @@ function app_spec.area(out, c)
         A.tail(out, c, A.extra_name(), 12 + need)
         return true
     end
-    if ctype == 2 or ctype == 4 then
+    if ctype == AreaCollectType.CollectInfo or ctype == AreaCollectType.AreaQuery then
         if dlen ~= 0 then
             A.err(out, ict, A.fmt("采集类型 %d 数据域应为空，实际 %d 字节", "Collection Type %d Requires Empty Data, Got %d Bytes", ctype, dlen))
             A.tail(out, c, A.extra_name(), 12)
         end
         return true
     end
-    if ctype == 3 and feature >= 1 and feature <= 3 then
+    if ctype == AreaCollectType.FeatureNotify and feature >= AreaFeatureType.First and feature <= AreaFeatureType.Last then
         if dlen < 8 then
             A.err(out, ict, A.fmt("台区特征信息告知数据长度 %d 字节，不足 HDC2.0-4.3 表31 固定部分 8 字节",
                 "Feature Notification Data Is %d Bytes, Shorter than the Fixed Part of HDC2.0-4.3 Table 31 (8 Bytes)", dlen))
@@ -2363,10 +2426,10 @@ function app_spec.area(out, c)
         local function check_tot(so, si)
             if so + 4 > c.n then return end
             local want
-            if phase == 0 then want = A.u8(c, so + 1) + A.u8(c, so + 2) + A.u8(c, so + 3)
+            if phase == CollectionPhase.Default then want = A.u8(c, so + 1) + A.u8(c, so + 2) + A.u8(c, so + 3)
             else want = A.u8(c, so + phase) end
             if want == tot then return end
-            if phase == 0 then
+            if phase == CollectionPhase.Default then
                 A.err(k, itot, A.fmt("采集相位 0（三条出线均有效）：告知总数量 %d 应等于台区特征信息序列%d三条出线报告数量之和 %d",
                     "Collection Phase 0 (All Three Lines Valid): Notified Total Count %d Should Equal Feature Sequence %d Line Report Count Sum %d",
                     tot, si, want))
@@ -2379,7 +2442,7 @@ function app_spec.area(out, c)
         check_tot(20, 1)
         A.add(k, c, TA("起始采集NTB1", "Start Collection NTB1"), A.num(A.bits(c, 16, 0, 32)), 16, 4)
         local p = A.seq(k, c, 20, feature, 1, dlen, 8, phase)
-        if p >= 0 and feature == 3 and mode == 3 then
+        if p >= 0 and feature == AreaFeatureType.Period and mode == CollectionMode.BothEdges then
             if p + 4 > c.n then
                 -- 起始采集NTB2 不足 4 字节或完全缺失(序列1 恰好结束于载荷末尾):一律出该节点并标红
                 -- (缺失时 0 字节、无高亮,同 A.seq 对恰好缺失序列头的口径),序列2 随之缺失
@@ -2409,7 +2472,7 @@ function app_spec.query_id(out, c)
     if c.n < 2 then return A.short(c, 4) end
     local dir, idt = A.bits(c, 1, 4, 1), A.bits(c, 1, 5, 3)
     local hok = 1
-    if dir == 0 then
+    if dir == TransDirection.Downlink then
         hok = A.head(out, c, 4)
         if hok < 0 then return false end
     else
@@ -2428,13 +2491,13 @@ function app_spec.query_id(out, c)
         [0] = T("模块ID(同历史扩展协议兼容)", "Module ID (Legacy Extension Compatible)"),
         [1] = T("芯片ID", "Chip ID"), [2] = T("模块ID", "Module ID") }), 1, 1)
     A.add(out, c, TA("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 2, 0, 16)), 2, 2)
-    if dir == 0 or hok == 0 then
+    if dir == TransDirection.Downlink or hok == 0 then
         if hok == 0 then A.tail(out, c, A.unparsed(), 4) else A.extra(out, c, 4) end
         return true
     end
     local n = A.u8(c, 4)
     local inn = A.add(out, c, TA("ID长度N", "ID Length N"), A.num(n), 4, 1)
-    local want = (idt == 1) and 24 or (((idt == 0) or (idt == 2)) and 11 or -1)
+    local want = (idt == QueryIdType.Chip) and 24 or (((idt == QueryIdType.ModuleLegacy) or (idt == QueryIdType.Module)) and 11 or -1)
     if want >= 0 and n ~= want then A.err(out, inn, A.req(A.num(want))) end
     local avail = c.n - 5
     if n + 1 > avail then
@@ -2442,7 +2505,7 @@ function app_spec.query_id(out, c)
         A.tail(out, c, TA("ID信息", "ID Info"), 5)
         return true
     end
-    if idt == 1 and n == 24 then
+    if idt == QueryIdType.Chip and n == 24 then
         local g = A.addv(out, c, TA("ID信息", "ID Info"), A.hex(c, 5, n), 5, n)
         local k = {}
         A.add(k, c, TA("固定值(字节1-3)", "Fixed Value (Bytes 1-3)"), A.hex(c, 5, 3), 5, 3)
@@ -2574,7 +2637,7 @@ function app_spec.ia_head(out, c)
     if c.n < 2 then return -1 end
     local ver, hlen = A.bits(c, 0, 0, 6), A.bits(c, 0, 6, 6)
     A.ia_f(out, TA("协议版本号 [6b]", "Protocol Version [6b]"),
-        A.num(ver) .. (ver == 1 and "" or A.ia_anom_req("1")), 0, 1)
+        A.num(ver) .. (ver == AppProtocolVersion.Current and "" or A.ia_anom_req("1")), 0, 1)
     A.ia_f(out, TA("报文头长度 [6b]", "Header Length [6b]"), A.num(hlen), 0, 2)
     return hlen
 end
@@ -2597,7 +2660,7 @@ function app_spec.ia_confirm_body(out, c)
     local A = app_spec
     A.ia_dir(out, c)
     local cf = A.bits(c, 1, 5, 1)
-    A.ia_f(out, TA("确认位 [1b]", "Confirm Bit [1b]"), A.ia_kv(cf, cf == 1 and T("确认", "ACK") or T("否认", "NACK")), 1, 1)
+    A.ia_f(out, TA("确认位 [1b]", "Confirm Bit [1b]"), A.ia_kv(cf, cf == ConfirmBit.Ack and T("确认", "ACK") or T("否认", "NACK")), 1, 1)
     A.ia_f(out, A.ia_rsvf(2), A.num(A.bits(c, 1, 6, 2)), 1, 1)
     A.ia_f(out, TA("报文序号 [16b]", "Message Sequence [16b]"), A.num(A.bits(c, 2, 0, 16)), 2, 2)
 end
@@ -2628,16 +2691,16 @@ function app_spec.ia_bcd_time(c, off)
     return string.format("%s-%s-%s %s:%s:%s", p[1], p[2], p[3], p[4], p[5], p[6])
 end
 function app_spec.ia_task(v)
-    return app_spec.ia_kv(v, v == 0xFF and T("全部任务", "All Tasks")
-        or (v <= 15 and T("有效", "Valid") or app_spec.ia_rsv()))
+    return app_spec.ia_kv(v, v == TaskNumber.All and T("全部任务", "All Tasks")
+        or (v <= TaskNumber.MaxValid and T("有效", "Valid") or app_spec.ia_rsv()))
 end
 function app_spec.ia_p2(v)   -- 协议类型(表42/44/45):2 = 645—2007,3 = 698.45
-    return app_spec.ia_kv(v, v == 2 and T("DL/T 645—2007", "DL/T 645—2007")
-        or (v == 3 and T("DL/T 698.45", "DL/T 698.45") or app_spec.ia_rsv()))
+    return app_spec.ia_kv(v, v == Hdc20ProtocolType2.Dlt645_2007 and T("DL/T 645—2007", "DL/T 645—2007")
+        or (v == Hdc20ProtocolType2.Dlt698 and T("DL/T 698.45", "DL/T 698.45") or app_spec.ia_rsv()))
 end
 function app_spec.ia_p0(v)   -- 协议类型(表47/52/56):0 = 645—2007,1 = 698.45
-    return app_spec.ia_kv(v, v == 0 and T("DL/T 645—2007", "DL/T 645—2007")
-        or (v == 1 and T("DL/T 698.45", "DL/T 698.45") or app_spec.ia_rsv()))
+    return app_spec.ia_kv(v, v == Hdc20ProtocolType0.Dlt645_2007 and T("DL/T 645—2007", "DL/T 645—2007")
+        or (v == Hdc20ProtocolType0.Dlt698 and T("DL/T 698.45", "DL/T 698.45") or app_spec.ia_rsv()))
 end
 function app_spec.ia_comp(v)
     local s = ({ [0] = T("不启用", "Not Enabled"), [1] = T("LZ4算法", "LZ4 Algorithm"), [2] = T("LZMA", "LZMA") })[v]
@@ -2676,7 +2739,7 @@ function app_spec.ia_meter_b0(mg, c, off)
     local b0 = A.u8(c, off)
     A.ia_f(mg, TA("协议类型 [4b]", "Protocol Type [4b]"), A.ia_p0(b0 % 16), off, 1)
     local dt = math.floor(b0 / 16) % 2
-    A.ia_f(mg, TA("设备类型 [1b]", "Device Type [1b]"), A.ia_kv(dt, dt == 1 and T("模块", "Module") or T("电表", "Meter")), off, 1)
+    A.ia_f(mg, TA("设备类型 [1b]", "Device Type [1b]"), A.ia_kv(dt, dt == DeviceTypeBit.Module and T("模块", "Module") or T("电表", "Meter")), off, 1)
     A.ia_f(mg, A.ia_rsvf(3), A.num(math.floor(b0 / 32) % 8), off, 1)
     -- 5.14 电表 MAC:按电表地址小端反序(口径见表47 处说明)
     A.ia_f(mg, TA("电表MAC地址", "Meter MAC Address"), A.meter_addr(c, off + 1), off + 1, 6)
@@ -2684,7 +2747,7 @@ end
 function app_spec.ia_compressed(out, c, comp)
     local A = app_spec
     A.ia_fv(out, TA("电表响应数据(压缩)", "Meter Response Data (Compressed)"),
-        A.hex(c, 14, c.n - 14) .. " - " .. (comp == 1 and T("LZ4算法", "LZ4 Algorithm") or T("LZMA", "LZMA")), 14, c.n - 14)
+        A.hex(c, 14, c.n - 14) .. " - " .. (comp == CompressionType.Lz4 and T("LZ4算法", "LZ4 Algorithm") or T("LZMA", "LZMA")), 14, c.n - 14)
 end
 
 -- ---- 0x0005 单向业务报文(HDC2.0-4.3 表57;上行 §5.15.2 为表16 确认报文) ----
@@ -2764,7 +2827,7 @@ function app_spec.ia_00e2(out, c)
         A.ia_f(out, TA("启动/删除标志 [1b]", "Start/Delete Flag [1b]"),
             A.ia_kv(b13 % 2, b13 % 2 == 1 and T("启用", "Enabled") or T("删除", "Delete")), 13, 1)
         local r = math.floor(b13 / 2) % 2
-        A.ia_f(out, TA("结果 [1b]", "Result [1b]"), A.ia_kv(r, r == 1 and T("设置失败", "Set Failed") or T("设置成功", "Set OK")), 13, 1)
+        A.ia_f(out, TA("结果 [1b]", "Result [1b]"), A.ia_kv(r, r == SetResult.Failed and T("设置失败", "Set Failed") or T("设置成功", "Set OK")), 13, 1)
         A.ia_f(out, A.ia_rsvf(6), A.num(math.floor(b13 / 4) % 64), 13, 1)
         A.ia_f(out, TA("采集周期", "Collection Period"), A.num(A.u8(c, 14)) .. " min", 14, 1)
     end
@@ -2871,10 +2934,10 @@ function app_spec.ia_00e7(out, c)
         A.ia_f(out, TA("设备类型 [2b]", "Device Type [2b]"), A.ia_kv(dt, ds), 13, 1)
         local tt = math.floor(b13 / 64) % 2
         A.ia_f(out, TA("任务类型 [1b]", "Task Type [1b]"),
-            A.ia_kv(tt, tt == 1 and T("主动上报", "Active Report") or T("被动抄读", "Passive Reading")), 13, 1)
+            A.ia_kv(tt, tt == TaskType.ActiveReport and T("主动上报", "Active Report") or T("被动抄读", "Passive Reading")), 13, 1)
         A.ia_f(out, A.ia_rsvf(1), A.num(math.floor(b13 / 128) % 2), 13, 1)
         local pv = A.num(A.u8(c, 14)) .. " ×15s"
-        if tt == 0 then pv = pv .. T(" (被动采集,无实际意义)", " (passive collection, not meaningful)") end
+        if tt == TaskType.Passive then pv = pv .. T(" (被动采集,无实际意义)", " (passive collection, not meaningful)") end
         A.ia_f(out, TA("采集周期", "Collection Period"), pv, 14, 1)
         local n = A.u8(c, 15)
         A.ia_f(out, TA("数据项个数n", "Data Item Count n"), A.num(n), 15, 1)
@@ -2927,7 +2990,7 @@ function app_spec.ia_00e7(out, c)
         A.ia_f(out, TA("添加/删除标志 [1b]", "Add/Delete Flag [1b]"),
             A.ia_kv(b13 % 2, b13 % 2 == 1 and T("添加", "Add") or T("删除", "Delete")), 13, 1)
         local r = math.floor(b13 / 2) % 2
-        A.ia_f(out, TA("结果 [1b]", "Result [1b]"), A.ia_kv(r, r == 1 and T("设置失败", "Set Failed") or T("设置成功", "Set OK")), 13, 1)
+        A.ia_f(out, TA("结果 [1b]", "Result [1b]"), A.ia_kv(r, r == SetResult.Failed and T("设置失败", "Set Failed") or T("设置成功", "Set OK")), 13, 1)
         A.ia_f(out, A.ia_rsvf(6), A.num(math.floor(b13 / 4) % 64), 13, 1)
         A.ia_f(out, TA("采集周期", "Collection Period"), A.num(A.u8(c, 14)) .. " ×15s", 14, 1)
     elseif dirb and hl == 14 then
@@ -2939,7 +3002,7 @@ function app_spec.ia_00e7(out, c)
         A.ia_f(out, TA("冻结时标 [BCD]", "Freeze Timestamp [BCD]"), A.ia_bcd_time(c, 4), 4, 6)
         A.ia_crc16(out, c)
         A.ia_resp_len(out, c)
-        if comp == 0 and c.n > 14 then
+        if comp == CompressionType.None and c.n > 14 then
             -- 表52 只解析首个电表的首个任务与首个数据项,其余字节以 任务[*]/数据项[*]/电表[*] 占位(同 C++)
             local off = 14
             if off + 8 <= c.n then
@@ -2960,7 +3023,7 @@ function app_spec.ia_00e7(out, c)
                             [2] = T("无冻结数据", "No Freeze Data") })[r] or A.ia_rsv()
                         A.ia_f(tg, TA("响应结果", "Response Result"), A.ia_kv(r, rs), off + 1, 1)
                         off = off + 2
-                        if r == 0 then
+                        if r == ResponseResult.Ok then
                             if off >= c.n then
                                 A.ia_trunc(tg, off + 1, c.n)
                             else
@@ -2994,7 +3057,7 @@ function app_spec.ia_00e7(out, c)
                 end
             end
             if off < c.n then A.ia_trunc(out, off + 8, c.n) end
-        elseif comp ~= 0 and c.n > 14 then
+        elseif comp ~= CompressionType.None and c.n > 14 then
             A.ia_compressed(out, c, comp)
         end
     else
@@ -3049,7 +3112,7 @@ function app_spec.ia_00e8(out, c)
         A.ia_f(out, TA("冻结时标 [BCD]", "Freeze Timestamp [BCD]"), A.ia_bcd_time(c, 4), 4, 6)
         A.ia_crc16(out, c)
         A.ia_resp_len(out, c)
-        if comp == 0 and c.n > 14 then
+        if comp == CompressionType.None and c.n > 14 then
             -- 表56 未压缩:电表N响应 = byte0 + MAC(1-6) + 数据项个数(7) + n×(长度1B + 数据)
             local off, mi = 14, 0
             while off + 8 <= c.n do
@@ -3078,7 +3141,7 @@ function app_spec.ia_00e8(out, c)
                 mi = mi + 1
             end
             if off < c.n then A.ia_trunc(out, off + 8, c.n) end
-        elseif comp ~= 0 and c.n > 14 then
+        elseif comp ~= CompressionType.None and c.n > 14 then
             A.ia_compressed(out, c, comp)
         end
     end
@@ -3109,12 +3172,12 @@ function app_spec.decode_ia(B, n, bid)
     local c = { B = B, n = n, rsv = 0, why = nil }
     local out = {}
     local parsed = false
-    if bid == 0x0005 then parsed = A.ia_0005(out, c)
-    elseif bid == 0x00E2 then parsed = A.ia_00e2(out, c)
-    elseif bid == 0x00E3 then parsed = A.ia_00e3(out, c)
-    elseif bid == 0x00E5 then parsed = A.ia_00e5(out, c)
-    elseif bid == 0x00E7 then parsed = A.ia_00e7(out, c)
-    elseif bid == 0x00E8 then parsed = A.ia_00e8(out, c)
+    if bid == GW_2026_AppBid.UNIDIRECTIONAL_SERVICE then parsed = A.ia_0005(out, c)
+    elseif bid == GW_2026_AppBid.MINUTE_COLLECT_TASK_CONFIG then parsed = A.ia_00e2(out, c)
+    elseif bid == GW_2026_AppBid.MINUTE_COLLECT_TASK_READ then parsed = A.ia_00e3(out, c)
+    elseif bid == GW_2026_AppBid.MULTI_USER_AGGREGATE_FRAME then parsed = A.ia_00e5(out, c)
+    elseif bid == GW_2026_AppBid.COLLECT_TASK_AGGREGATE_RW then parsed = A.ia_00e7(out, c)
+    elseif bid == GW_2026_AppBid.DATA_ITEM_AGGREGATE_READ then parsed = A.ia_00e8(out, c)
     end
     A.ia_rsv_number(out)
     A.size_tree(out)   -- 比特位/字节数标注（与 C++ annotate_tree 同口径）
@@ -3145,7 +3208,7 @@ function app_spec.ia_hidden(tree, v, pl, n, bid, payload_shown)
         if got > 0 then ht:add(f.app_truncated, v(pl, got), txt) else ht:add(f.app_truncated, txt) end
     end
     -- 0x0005 载荷 0 至 1 字节:原外层守卫前的截断节点(期望 6)
-    if n < 2 and bid == 0x0005 then trunc(6, math.max(n, 0)) end
+    if n < 2 and bid == GW_2026_AppBid.UNIDIRECTIONAL_SERVICE then trunc(6, math.max(n, 0)) end
     -- 0 字节载荷:850fd50 原分支外层守卫 app_payload_len > 0,除上一行 0x0005 截断外不出专用字段(含 app.payload),此处一致
     if n <= 0 then return end
     if n >= 2 then
@@ -3154,47 +3217,47 @@ function app_spec.ia_hidden(tree, v, pl, n, bid, payload_shown)
         local ver = band(b0, 0x3F)
         local hlen = band(math.floor(b0 / 64), 0x03) + band(b1, 0x0F) * 4
         local dir_bit = band(b1, 0x10) / 16
-        local short_downlink = (bid == 0x0005 and dir_bit == 0 and n < 6) or (bid == 0x00E5 and n < 4)
+        local short_downlink = (bid == GW_2026_AppBid.UNIDIRECTIONAL_SERVICE and dir_bit == TransDirection.Downlink and n < 6) or (bid == GW_2026_AppBid.MULTI_USER_AGGREGATE_FRAME and n < 4)
         local hit
         if not short_downlink then
             local vit = ht:add(f.app_version, v(pl, 1), ver)
-            if ver ~= 1 then vit:append_text(T(" (异常,规约应为 1)", " (invalid, spec 1)")) end
+            if ver ~= AppProtocolVersion.Current then vit:append_text(T(" (异常,规约应为 1)", " (invalid, spec 1)")) end
             hit = ht:add_le(f.app_hdr_len, v(pl, 2), hlen * 64)
         end
         local expect, expect_txt, has_crc16 = nil, nil, false
         if short_downlink then
             -- 短载荷下行:不出版本号 / 报文头长度 / 分支字段(原 N-R7-4 口径)
-        elseif bid == 0x0005 and dir_bit == 1 then
+        elseif bid == GW_2026_AppBid.UNIDIRECTIONAL_SERVICE and dir_bit == TransDirection.Uplink then
             -- §5.15.2 上行为表16 确认报文
             ht:add(f.app_up_fmt, v(pl + 1, 1), T("确认报文(HDC2.0-4.3 表16)", "Confirm Message (HDC2.0-4.3 Table 16)"))
             add_val(ht, f.app_dir_bit, v, pl + 1, 1, b1)
             add_val(ht, f.app_ack_bit, v, pl + 1, 1, b1)
             add_val(ht, f.app_byte1_rsv2, v, pl + 1, 1, b1)
             if n < 4 then trunc(4, n) else expect = 4 end
-        elseif bid == 0x0005 then
+        elseif bid == GW_2026_AppBid.UNIDIRECTIONAL_SERVICE then
             add_val(ht, f.app_byte1_rsv4, v, pl + 1, 1, b1)   -- 表57
             expect = 6
-        elseif bid == 0x00E2 then
+        elseif bid == GW_2026_AppBid.MINUTE_COLLECT_TASK_CONFIG then
             if hlen == 16 or hlen == 15 then                    -- 表41 / 表43
                 add_val(ht, f.app_byte1_rsv4, v, pl + 1, 1, b1)
                 expect = hlen
             else expect_txt = "16/15" end
-        elseif bid == 0x00E3 then                               -- 表44 / 表45
+        elseif bid == GW_2026_AppBid.MINUTE_COLLECT_TASK_READ then                               -- 表44 / 表45
             add_val(ht, f.app_dir_bit, v, pl + 1, 1, b1)
             add_val(ht, f.app_byte1_rsv3, v, pl + 1, 1, b1)
-            expect = (dir_bit == 0) and 20 or 23
-        elseif bid == 0x00E5 then                               -- 表58
+            expect = (dir_bit == TransDirection.Downlink) and 20 or 23
+        elseif bid == GW_2026_AppBid.MULTI_USER_AGGREGATE_FRAME then                               -- 表58
             add_val(ht, f.app_byte1_rsv4, v, pl + 1, 1, b1)
             expect = 4
-        elseif bid == 0x00E7 then                               -- 表46 / 48 / 49 / 51
+        elseif bid == GW_2026_AppBid.COLLECT_TASK_AGGREGATE_RW then                               -- 表46 / 48 / 49 / 51
             if hlen == 6 or hlen == 15 then
                 add_val(ht, f.app_byte1_rsv4, v, pl + 1, 1, b1)
                 expect = hlen
-            elseif hlen == 4 and dir_bit == 0 then
+            elseif hlen == 4 and dir_bit == TransDirection.Downlink then
                 add_val(ht, f.app_dir_bit, v, pl + 1, 1, b1)
                 add_val(ht, f.app_byte1_rsv3, v, pl + 1, 1, b1)
                 expect = 4
-            elseif hlen == 14 and dir_bit == 1 then
+            elseif hlen == 14 and dir_bit == TransDirection.Uplink then
                 add_val(ht, f.app_dir_bit, v, pl + 1, 1, b1)
                 add_val(ht, f.app_comp_flag, v, pl + 1, 1, b1)
                 expect = 14
@@ -3202,9 +3265,9 @@ function app_spec.ia_hidden(tree, v, pl, n, bid, payload_shown)
             else
                 expect_txt = "6/15/4/14"
             end
-        elseif bid == 0x00E8 then                               -- 表53 / 表55
+        elseif bid == GW_2026_AppBid.DATA_ITEM_AGGREGATE_READ then                               -- 表53 / 表55
             add_val(ht, f.app_dir_bit, v, pl + 1, 1, b1)
-            if dir_bit == 0 then
+            if dir_bit == TransDirection.Downlink then
                 add_val(ht, f.app_byte1_rsv3, v, pl + 1, 1, b1)
                 expect = 4
             else
@@ -3222,16 +3285,16 @@ function app_spec.ia_hidden(tree, v, pl, n, bid, payload_shown)
         end
         -- 各分支最小固定长度(0x0005 上行确认不足 4B 已在上方补;0x00E5 下行原口径不补)
         local min_len = nil
-        if bid == 0x0005 and dir_bit == 0 then min_len = 6
-        elseif bid == 0x00E2 then
+        if bid == GW_2026_AppBid.UNIDIRECTIONAL_SERVICE and dir_bit == TransDirection.Downlink then min_len = 6
+        elseif bid == GW_2026_AppBid.MINUTE_COLLECT_TASK_CONFIG then
             if hlen == 16 or hlen == 15 then min_len = hlen end
-        elseif bid == 0x00E3 then min_len = (dir_bit == 0) and 20 or 23
-        elseif bid == 0x00E7 then
+        elseif bid == GW_2026_AppBid.MINUTE_COLLECT_TASK_READ then min_len = (dir_bit == TransDirection.Downlink) and 20 or 23
+        elseif bid == GW_2026_AppBid.COLLECT_TASK_AGGREGATE_RW then
             if hlen == 6 then min_len = 16
             elseif hlen == 15 then min_len = 15
-            elseif hlen == 4 and dir_bit == 0 then min_len = 11
-            elseif hlen == 14 and dir_bit == 1 then min_len = 14 end
-        elseif bid == 0x00E8 then min_len = (dir_bit == 0) and 11 or 14
+            elseif hlen == 4 and dir_bit == TransDirection.Downlink then min_len = 11
+            elseif hlen == 14 and dir_bit == TransDirection.Uplink then min_len = 14 end
+        elseif bid == GW_2026_AppBid.DATA_ITEM_AGGREGATE_READ then min_len = (dir_bit == TransDirection.Downlink) and 11 or 14
         end
         if min_len ~= nil and n < min_len then trunc(min_len, n) end
         -- CRC16 校验域:byte10-11 小端存值,范围 byte12 至载荷末尾,CRC-16/MODBUS
@@ -3258,16 +3321,16 @@ end
 
 -- 业务 ID → 报文端口号(表2)
 app_spec.PORT = {
-    [0x0001] = 0x11, [0x0002] = 0x11, [0x0003] = 0x11, [0x0004] = 0x11, [0x0006] = 0x11, [0x0008] = 0x11,
-    [0x0011] = 0x11, [0x0012] = 0x11, [0x0013] = 0x11, [0x0040] = 0x11, [0x0041] = 0x11,
-    [0x00A1] = 0x11, [0x00A2] = 0x11, [0x00A3] = 0x11,
-    [0x0030] = 0x12, [0x0031] = 0x12, [0x0032] = 0x12, [0x0033] = 0x12, [0x0034] = 0x12,
-    [0x0035] = 0x12, [0x0036] = 0x12,
+    [GW_2026_AppBid.TERMINAL_METER_READING] = GW_2026_PortNum.MANAGEMENT_METER_READING, [GW_2026_AppBid.ROUTER_METER_READING] = GW_2026_PortNum.MANAGEMENT_METER_READING, [GW_2026_AppBid.TERMINAL_CONCURRENT_METER_READING] = GW_2026_PortNum.MANAGEMENT_METER_READING, [GW_2026_AppBid.TIME_SYNC] = GW_2026_PortNum.MANAGEMENT_METER_READING, [GW_2026_AppBid.COMM_TEST] = GW_2026_PortNum.MANAGEMENT_METER_READING, [GW_2026_AppBid.EVENT_REPORT] = GW_2026_PortNum.MANAGEMENT_METER_READING,
+    [GW_2026_AppBid.QUERY_SLAVE_REGISTRATION] = GW_2026_PortNum.MANAGEMENT_METER_READING, [GW_2026_AppBid.START_SLAVE_REGISTRATION] = GW_2026_PortNum.MANAGEMENT_METER_READING, [GW_2026_AppBid.STOP_SLAVE_REGISTRATION] = GW_2026_PortNum.MANAGEMENT_METER_READING, [GW_2026_AppBid.METER_CONTROLLER_CCO] = GW_2026_PortNum.MANAGEMENT_METER_READING, [GW_2026_AppBid.METER_CONTROLLER_SERIAL_FORWARDING] = GW_2026_PortNum.MANAGEMENT_METER_READING,
+    [GW_2026_AppBid.TRANSFORMER_AREA_RELATION] = GW_2026_PortNum.MANAGEMENT_METER_READING, [GW_2026_AppBid.QUERY_ID_INFO] = GW_2026_PortNum.MANAGEMENT_METER_READING, [GW_2026_AppBid.PRECISE_TIME_SYNC] = GW_2026_PortNum.MANAGEMENT_METER_READING,
+    [GW_2026_AppBid.START_UPGRADE] = GW_2026_PortNum.UPGRADE, [GW_2026_AppBid.STOP_UPGRADE] = GW_2026_PortNum.UPGRADE, [GW_2026_AppBid.TRANSFER_FILE_DATA] = GW_2026_PortNum.UPGRADE, [GW_2026_AppBid.TRANSFER_FILE_DATA_UNICAST_TO_LOCAL_BROADCAST] = GW_2026_PortNum.UPGRADE, [GW_2026_AppBid.QUERY_NODE_UPGRADE_STATUS] = GW_2026_PortNum.UPGRADE,
+    [GW_2026_AppBid.EXECUTE_UPGRADE] = GW_2026_PortNum.UPGRADE, [GW_2026_AppBid.QUERY_NODE_INFO] = GW_2026_PortNum.UPGRADE,
 }
 -- 仅有下行报文的业务 ID
 app_spec.DOWN_ONLY = {
-    [0x0004] = true, [0x0006] = true, [0x0012] = true, [0x0013] = true, [0x0031] = true,
-    [0x0032] = true, [0x0033] = true, [0x0035] = true, [0x00A3] = true,
+    [GW_2026_AppBid.TIME_SYNC] = true, [GW_2026_AppBid.COMM_TEST] = true, [GW_2026_AppBid.START_SLAVE_REGISTRATION] = true, [GW_2026_AppBid.STOP_SLAVE_REGISTRATION] = true, [GW_2026_AppBid.STOP_UPGRADE] = true,
+    [GW_2026_AppBid.TRANSFER_FILE_DATA] = true, [GW_2026_AppBid.TRANSFER_FILE_DATA_UNICAST_TO_LOCAL_BROADCAST] = true, [GW_2026_AppBid.EXECUTE_UPGRADE] = true, [GW_2026_AppBid.PRECISE_TIME_SYNC] = true,
 }
 
 -- 端口号不符原因(HDC2.0-4.3 表2 报文端口号)/ 安全机制非明文整体回退原因
@@ -3289,33 +3352,33 @@ function app_spec.decode(B, n, bid, port, sec, tei_dir)
     -- 端口号先于安全机制判定:整体回退(非明文/载荷短于报文头)时端口号不符照样由调用方标红(C++ 同)
     local port_err = nil
     if port ~= A.PORT[bid] then port_err = A.port_why(port, A.PORT[bid]) end
-    if sec ~= 0 then
+    if sec ~= SecurityMechanism.Plaintext then
         ok = A.fail(c, A.sec_why(sec))
         return ok, out, c.why, port_err
     end
-    if A.DOWN_ONLY[bid] and tei_dir == 1 then
+    if A.DOWN_ONLY[bid] and tei_dir == TransDirection.Uplink then
         ok = A.dir_bad(out, c, T("上行", "Uplink"), T("规约未定义该报文的上行格式", "Spec Defines No Uplink Format for This Message"), 0)
-    elseif A.DOWN_ONLY[bid] and bid ~= 0x0033 and tei_dir < 0 then  -- 0x0033 本地广播由 STA 转发(源/目的均非 CCO 属正常),不标红
+    elseif A.DOWN_ONLY[bid] and bid ~= GW_2026_AppBid.TRANSFER_FILE_DATA_UNICAST_TO_LOCAL_BROADCAST and tei_dir < 0 then  -- 0x0033 本地广播由 STA 转发(源/目的均非 CCO 属正常),不标红
         -- 仅下行报文:方向无法判定(源/目的 TEI 均非 CCO)与 0x0003 并发抄表/0x0034 同口径:「传输方向」标红 + 未解析数据(复核意见四,2026-12-14)
         ok = A.dir_bad(out, c, "", A.no_dir(), 0)
-    elseif bid == 0x0001 or bid == 0x0002 or bid == 0x0003 then ok = A.meter_read(out, c, bid, tei_dir)
-    elseif bid == 0x0004 then ok = A.time_sync(out, c)
-    elseif bid == 0x0006 then ok = A.comm_test(out, c)
-    elseif bid == 0x0008 then ok = A.event(out, c)
-    elseif bid == 0x0011 then ok = A.reg_query(out, c)
-    elseif bid == 0x0012 then ok = A.reg_start_stop(out, c, true)
-    elseif bid == 0x0013 then ok = A.reg_start_stop(out, c, false)
-    elseif bid == 0x0030 then ok = A.upg_start(out, c)
-    elseif bid == 0x0031 then ok = A.upg_stop(out, c)
-    elseif bid == 0x0032 or bid == 0x0033 then ok = A.upg_data(out, c)
-    elseif bid == 0x0034 then ok = A.upg_status(out, c, tei_dir)
-    elseif bid == 0x0035 then ok = A.upg_exec(out, c)
-    elseif bid == 0x0036 then ok = A.upg_info(out, c)
-    elseif bid == 0x0040 then ok = A.ctrl_cco(out, c)
-    elseif bid == 0x0041 then ok = A.ctrl_serial(out, c)
-    elseif bid == 0x00A1 then ok = A.area(out, c)
-    elseif bid == 0x00A2 then ok = A.query_id(out, c)
-    elseif bid == 0x00A3 then ok = A.precise_time(out, c)
+    elseif bid == GW_2026_AppBid.TERMINAL_METER_READING or bid == GW_2026_AppBid.ROUTER_METER_READING or bid == GW_2026_AppBid.TERMINAL_CONCURRENT_METER_READING then ok = A.meter_read(out, c, bid, tei_dir)
+    elseif bid == GW_2026_AppBid.TIME_SYNC then ok = A.time_sync(out, c)
+    elseif bid == GW_2026_AppBid.COMM_TEST then ok = A.comm_test(out, c)
+    elseif bid == GW_2026_AppBid.EVENT_REPORT then ok = A.event(out, c)
+    elseif bid == GW_2026_AppBid.QUERY_SLAVE_REGISTRATION then ok = A.reg_query(out, c)
+    elseif bid == GW_2026_AppBid.START_SLAVE_REGISTRATION then ok = A.reg_start_stop(out, c, true)
+    elseif bid == GW_2026_AppBid.STOP_SLAVE_REGISTRATION then ok = A.reg_start_stop(out, c, false)
+    elseif bid == GW_2026_AppBid.START_UPGRADE then ok = A.upg_start(out, c)
+    elseif bid == GW_2026_AppBid.STOP_UPGRADE then ok = A.upg_stop(out, c)
+    elseif bid == GW_2026_AppBid.TRANSFER_FILE_DATA or bid == GW_2026_AppBid.TRANSFER_FILE_DATA_UNICAST_TO_LOCAL_BROADCAST then ok = A.upg_data(out, c)
+    elseif bid == GW_2026_AppBid.QUERY_NODE_UPGRADE_STATUS then ok = A.upg_status(out, c, tei_dir)
+    elseif bid == GW_2026_AppBid.EXECUTE_UPGRADE then ok = A.upg_exec(out, c)
+    elseif bid == GW_2026_AppBid.QUERY_NODE_INFO then ok = A.upg_info(out, c)
+    elseif bid == GW_2026_AppBid.METER_CONTROLLER_CCO then ok = A.ctrl_cco(out, c)
+    elseif bid == GW_2026_AppBid.METER_CONTROLLER_SERIAL_FORWARDING then ok = A.ctrl_serial(out, c)
+    elseif bid == GW_2026_AppBid.TRANSFORMER_AREA_RELATION then ok = A.area(out, c)
+    elseif bid == GW_2026_AppBid.QUERY_ID_INFO then ok = A.query_id(out, c)
+    elseif bid == GW_2026_AppBid.PRECISE_TIME_SYNC then ok = A.precise_time(out, c)
     else ok = false end
     return ok, out, c.why, port_err
 end
@@ -3430,7 +3493,7 @@ local function dissect_sof_vf(tvb, tree, is_rf)
         local ftype = read_bits(tvb, 7*8, 3)
         tree:add(f.sof_frame_type, tvb(7, 1))
         add_val(tree, f.sof_fl, tvb, 8, 2, read_bits(tvb, 8*8, 12))
-        if ftype == 1 then
+        if ftype == SofSubtype.ChannelSounding then
             -- 信道探测帧(表9): 子载波分组(7,3-4,0=4个/1=6个一组)/TF符号数(7,5-7)/
             -- FC符号数(9,4-5)——注意与表7 (9,4,2) 位置不同/训练序列频段标识(9,6-7+10,0)/
             -- 训练序列符号数(10,1-7,(v+1)*2)/扩展目的TEI(11,0,12)
@@ -3440,7 +3503,7 @@ local function dissect_sof_vf(tvb, tree, is_rf)
             add_val(tree, f.sof_train_band, tvb, 9, 2, read_bits(tvb, 9*8+6, 3))
             add_val(tree, f.sof_train_sym, tvb, 10, 1, tvb(10, 1):uint())
             add_val(tree, f.sof_ext_dst, tvb, 11, 2, read_bits(tvb, 11*8, 12))
-        elseif ftype == 2 or ftype == 3 then
+        elseif ftype == SofSubtype.OfdmaDownlink or ftype == SofSubtype.TdaDownlink then
             -- OFDMA 下行(表10-11)/TDA 下行(表12-13)
             tree:add(f.sof_sta_num, tvb(7, 1))
             tree:add(f.sof_tf_sym_num, tvb(7, 1))
@@ -3449,7 +3512,7 @@ local function dissect_sof_vf(tvb, tree, is_rf)
             tree:add(f.sof_efc_sym, tvb(11, 1))
             tree:add(f.sof_plc_encrypt, tvb(10, 1))
                         add_val(tree, f.sof_st0_div, tvb, 11, 1, tvb(11, 1):uint())
-            if ftype == 3 then
+            if ftype == SofSubtype.TdaDownlink then
                 add_val(tree, f.sof_st0_band, tvb, 12, 1, read_bits(tvb, 12*8, 3))
                 tree:add(f.sof_st0_tf, tvb(12, 1))
             else
@@ -3466,7 +3529,7 @@ local function dissect_sof_vf(tvb, tree, is_rf)
                     tree:add_expert_info(PI_MALFORMED, PI_WARN,
                         T("OFDMA/TDA eFC 截断(帧长 < 32B)", "OFDMA/TDA eFC Truncated (Frame Length < 32B)"))
                 end
-            elseif ftype == 2 then
+            elseif ftype == SofSubtype.OfdmaDownlink then
                 for s = 1, sn do
                     local b = 16 + (s - 1) * 3
                     add_val(tree, f.efc1_st_tei, tvb, b, 2, read_bits(tvb, b*8, 12))
@@ -3681,25 +3744,25 @@ end
 -- 提为独立函数:本文件管理区循环与 packet-gw_2022.lua 的版本回退(HDC 1.0 帧的 2.0 独有条目,
 -- 经 _G.HPLC_GW2026_HDC20 钩子)共用同一份解析。
 local function dissect_beacon_entry(tvb, tree, etype, pos, item_len)
-    if etype == 0x00 then
+    if etype == GW_2026_BeaconItemType.STA_CAPABILITY then
         dissect_entry_sta_cap(tvb, tree, pos)
-    elseif etype == 0x01 then
+    elseif etype == GW_2026_BeaconItemType.ROUTE_PARAMETER then
         dissect_entry_route_param(tvb, tree, pos)
-    elseif etype == 0x02 then
+    elseif etype == GW_2026_BeaconItemType.BAND_CHANGE then
         dissect_entry_band_change(tvb, tree, pos)
-    elseif etype == 0x04 then
+    elseif etype == GW_2026_BeaconItemType.RF_CHANNEL_CHANGE then
         dissect_entry_rf_ch(tvb, tree, pos)
-    elseif etype == 0x05 then
+    elseif etype == GW_2026_BeaconItemType.LITE_STA_INFO_SLOT then
         dissect_entry_simple_beacon(tvb, tree, pos)
-    elseif etype == 0x06 and item_len >= 8 then
+    elseif etype == GW_2026_BeaconItemType.PERPETUAL_CALENDAR and item_len >= 8 then
         -- 万年历条目(HDC2.0-4.2 表32): 万历时钟(0,32,自 2000-01-01 秒数) + 对应 NTB(4,32)
         add_le(tree, f.beacon_cal_sec, tvb, pos, 4)
         add_le(tree, f.beacon_cal_ntb, tvb, pos+4, 4)
-    elseif etype == 0x07 and item_len >= 5 then
+    elseif etype == GW_2026_BeaconItemType.BEACON_SWITCH and item_len >= 5 then
         -- 信标机制切换条目(HDC2.0-4.2 表33): 切换目标机制 ID(0,8) + 切换 NTB 时刻(1,32)
         tree:add(f.beacon_sw_target, tvb(pos, 1))
         add_le(tree, f.beacon_sw_ntb, tvb, pos+1, 4)
-    elseif etype == 0x08 then
+    elseif etype == GW_2026_BeaconItemType.MULTI_NETWORK then
         -- HDC2.0-4.2 表36:固定1B,每网络10B,不跨条目边界读取。
         tree:add(f.beacon_spread_en, tvb(pos, 1))
         tree:add(f.beacon_multi_rsv, tvb(pos, 1))
@@ -3717,9 +3780,9 @@ local function dissect_beacon_entry(tvb, tree, etype, pos, item_len)
             tree:add(f.beacon_net_band, tvb(b+8, 1))
             tree:add(f.beacon_net_alt_band, tvb(b+9, 1))
         end
-    elseif etype == 0xC0 then
+    elseif etype == GW_2026_BeaconItemType.TIME_SLOT_ALLOCATION then
         dissect_entry_slot_alloc(tvb, tree, pos)
-    elseif etype == 0xC1 and item_len >= 1 then
+    elseif etype == GW_2026_BeaconItemType.PROXY_ROLE and item_len >= 1 then
         -- 代理角色条目(HDC2.0-4.2 表34): 代理站点总数(0,8) + 代理 TEI 12b 连续打包序列
         -- (TEI i 位于位偏移 (pos+1)*8 + 12*i;N 为奇数时末条目高 4bit 保留)
         tree:add(f.beacon_proxy_cnt, tvb(pos, 1))
@@ -3756,7 +3819,7 @@ local function dissect_beacon_mgmt_info(tvb, tree, off)
         tree:add(f.beacon_ent_type, tvb(pos, 1))
         pos = pos + 1
         -- 长度字段位宽: 0x00-0xBF 为 1B, 0xC0-0xFF 为 2B (表23)
-        local len_bytes = (etype >= 0xC0) and 2 or 1
+        local len_bytes = (etype >= GW_2026_BeaconItemType.TIME_SLOT_ALLOCATION) and 2 or 1
         if pos + len_bytes > tvb:len() then break end
         local len_raw = tvb(pos, len_bytes):le_uint()
         tree:add(f.beacon_ent_len, tvb(pos, len_bytes), len_raw)
@@ -4477,7 +4540,7 @@ end
 local function dissect_rfdl_ie_content(tree, tvb, pos, elen, ie_type, carrier)
     if elen <= 0 then return end
     local ok, err = pcall(function()
-        if ie_type == 0 and ((not carrier and elen >= 14) or (carrier and elen >= 23)) then
+        if ie_type == DiagnoseIeType.StaAttribute and ((not carrier and elen >= 14) or (carrier and elen >= 23)) then
             if carrier then
                 -- 站点属性信息(表58, 23B 定长, 载波发现列表)
                 add_val(tree, f.rfdl_attr_tei, tvb, pos, 2, read_bits(tvb, pos*8, 12))
@@ -4507,7 +4570,7 @@ local function dissect_rfdl_ie_content(tree, tvb, pos, elen, ie_type, carrier)
                 tree:add(f.rfdl_attr_period, tvb(pos+12, 1)):append_text(" s")
                 tree:add(f.rfdl_attr_aging, tvb(pos+13, 1))
             end
-        elseif ie_type == 1 then
+        elseif ie_type == DiagnoseIeType.StaRoute then
             -- 站点路由信息(载波表60/无线表87): 每条 2B = 下一跳 TEI 12b + 路由类型 4b(bit4-7)
             local n = math.floor(elen / 2)
             for i = 0, n - 1 do
@@ -4516,7 +4579,7 @@ local function dissect_rfdl_ie_content(tree, tvb, pos, elen, ie_type, carrier)
                 add_val(it, f.rfdl_route_tei, tvb, p, 2, read_bits(tvb, p*8, 12))
                 it:add(f.rfdl_route_type, tvb(p+1, 1))
             end
-        elseif ie_type == 2 then
+        elseif ie_type == DiagnoseIeType.NeighborChannel then
             -- 邻居信道信息非位图版(表88/表62 + 组合表 表89/表63)
             local combo = band(tvb(pos, 1):uint(), 0x0F)
             local tbl = carrier and rfdl_combo_nonbitmap or rfdl_combo_nonbitmap
@@ -4548,7 +4611,7 @@ local function dissect_rfdl_ie_content(tree, tvb, pos, elen, ie_type, carrier)
                 bitpos = rfdl_neighbour(tree, tvb, bitpos, cb, true, tei, i, carrier)
                 i = i + 1
             end
-        elseif ie_type == 3 then
+        elseif ie_type == DiagnoseIeType.NeighborChannelBitmap then
             -- 邻居信道信息位图版(表96/表70 + 组合表 表97/表71)
             -- 组: 起始TEI 12b + 保留4b + 位图大小1B + 位图L B + 逐置位邻居条目
             local combo = band(tvb(pos, 1):uint(), 0x0F)
@@ -4702,7 +4765,7 @@ local function dissect_ch_eval(tvb, tree, off)
     stree:add(f.ce_gain, sat(1, 1))
     if sat_len >= 3 then
         local mode = band(sat(0, 1):uint(), 0x02) / 2
-        local seg_bits = (mode == 0) and 4 or 5
+        local seg_bits = (mode == ChannelEvalSatMode.Compact) and 4 or 5
         local seg_cnt = read_bits(sat, 2*8, seg_bits) + 1
         local tbl_bytes = math.min(1 + seg_cnt, sat_len - 2)
         local tbl_item = stree:add(f.ce_table, sat(2, tbl_bytes)):
@@ -4711,7 +4774,7 @@ local function dissect_ch_eval(tvb, tree, off)
         local meaning = { T("不使用", "unused"), T("BPSK", "BPSK"), T("QPSK", "QPSK"), T("16QAM", "16QAM") }
         for k = 0, tbl_bytes - 2 do
             local b = sat(3 + k, 1):uint()
-            if mode == 0 then
+            if mode == ChannelEvalSatMode.Compact then
                 for j = 0, 7 do
                     if band(b, 2 ^ j) ~= 0 then
                         tbl_item:add(gw, sat(3 + k, 1),
@@ -4792,29 +4855,29 @@ end
 
 -- 管理消息体分发 (HDC 2.0 表40: 0x0008 改保留; 0x0050-0x0055 废弃; 新增 0x0011-0x0014)
 local function dissect_mgmt_body(tvb, tree, off, mmtype)
-    if mmtype == 0x0000 then dissect_assoc_req(tvb, tree, off)
-    elseif mmtype == 0x0001 then dissect_assoc_cnf(tvb, tree, off)
-    elseif mmtype == 0x0002 then dissect_assoc_gather(tvb, tree, off)
-    elseif mmtype == 0x0003 then dissect_cproxy_req(tvb, tree, off)
-    elseif mmtype == 0x0004 then dissect_cproxy_cnf(tvb, tree, off)
-    elseif mmtype == 0x0005 then dissect_cproxy_bmp(tvb, tree, off)
-    elseif mmtype == 0x0006 then dissect_leave(tvb, tree, off)
-    elseif mmtype == 0x0007 then dissect_heartbeat(tvb, tree, off)
-    elseif mmtype == 0x0008 then
+    if mmtype == GW_2026_MMeType.MME_ASSOC_REQ then dissect_assoc_req(tvb, tree, off)
+    elseif mmtype == GW_2026_MMeType.MME_ASSOC_CNF then dissect_assoc_cnf(tvb, tree, off)
+    elseif mmtype == GW_2026_MMeType.MME_ASSOC_GATHER_IND then dissect_assoc_gather(tvb, tree, off)
+    elseif mmtype == GW_2026_MMeType.MME_CHANGE_PROXY_REQ then dissect_cproxy_req(tvb, tree, off)
+    elseif mmtype == GW_2026_MMeType.MME_CHANGE_PROXY_CNF then dissect_cproxy_cnf(tvb, tree, off)
+    elseif mmtype == GW_2026_MMeType.MME_CHANGE_PROXY_BITMAP_CNF then dissect_cproxy_bmp(tvb, tree, off)
+    elseif mmtype == GW_2026_MMeType.MME_LEAVE_IND then dissect_leave(tvb, tree, off)
+    elseif mmtype == GW_2026_MMeType.MME_HEARTBEAT_CHECK then dissect_heartbeat(tvb, tree, off)
+    elseif mmtype == GW_2026_MMeType.MME_RESERVED_08 then
         -- HDC 2.0 表40: 0x0008 发现列表改保留(改经单跳帧/信标 0xC2 承载), 保留 hex
         local t = tree:add(f.rfdl_ie_data, tvb(off))
         t:append_text(": " .. T("保留(1.0 发现列表,2.0 不再使用)", "Reserved (1.0 DiscoverNodeList, unused in 2.0)"))
-    elseif mmtype == 0x0009 then dissect_succ_rate(tvb, tree, off)
-    elseif mmtype == 0x000A then dissect_net_conflict(tvb, tree, off)
-    elseif mmtype == 0x000B then dissect_zc_collect(tvb, tree, off)
-    elseif mmtype == 0x000C then dissect_zc_report(tvb, tree, off)
-    elseif mmtype == 0x0011 then dissect_bitloading_train(tvb, tree, off, false)
-    elseif mmtype == 0x0012 then dissect_bitloading_train(tvb, tree, off, true)
-    elseif mmtype == 0x0013 then dissect_group_req(tvb, tree, off)
-    elseif mmtype == 0x0014 then dissect_group_cnf(tvb, tree, off)
-    elseif mmtype == 0x0015 then dissect_ch_eval(tvb, tree, off)
-    elseif mmtype == 0x004F then dissect_diag(tvb, tree, off)
-    elseif mmtype == 0x0080 then dissect_rfccr(tvb, tree, off)
+    elseif mmtype == GW_2026_MMeType.MME_SUCCESS_RATE_REPORT then dissect_succ_rate(tvb, tree, off)
+    elseif mmtype == GW_2026_MMeType.MME_NETWORK_CONFLICT_REPORT then dissect_net_conflict(tvb, tree, off)
+    elseif mmtype == GW_2026_MMeType.MME_ZERO_CROSS_NTB_COLLECT_IND then dissect_zc_collect(tvb, tree, off)
+    elseif mmtype == GW_2026_MMeType.MME_ZERO_CROSS_NTB_REPORT then dissect_zc_report(tvb, tree, off)
+    elseif mmtype == GW_2026_MMeType.MME_CHANNEL_ASSESS_REQ then dissect_bitloading_train(tvb, tree, off, false)
+    elseif mmtype == GW_2026_MMeType.MME_CHANNEL_ASSESS_REJECT then dissect_bitloading_train(tvb, tree, off, true)
+    elseif mmtype == GW_2026_MMeType.MME_GROUP_REQ then dissect_group_req(tvb, tree, off)
+    elseif mmtype == GW_2026_MMeType.MME_GROUP_CNF then dissect_group_cnf(tvb, tree, off)
+    elseif mmtype == GW_2026_MMeType.MME_CHANNEL_ASSESS_PARAM_UPDATE then dissect_ch_eval(tvb, tree, off)
+    elseif mmtype == GW_2026_MMeType.MME_DIAGNOSE then dissect_diag(tvb, tree, off)
+    elseif mmtype == GW_2026_MMeType.MME_RF_CHANNEL_CONFLICT_REPORT then dissect_rfccr(tvb, tree, off)
     end
 end
 
@@ -4898,21 +4961,21 @@ function gw.dissector(tvb, pinfo, tree)
 
     -- 源/目的地址列 (Source/Destination 列): 按帧类型提取 TEI
     local src_tei, dst_tei
-    if dt == 0 then
+    if dt == GW_2026_FrameType.BEACON then
         src_tei = read_bits(tvb, 8*8, 12)      -- 信标源TEI (FC 字节8)
-    elseif dt == 1 then
+    elseif dt == GW_2026_FrameType.SOF then
         src_tei = read_bits(tvb, 4*8, 12)      -- SOF 源TEI
         dst_tei = read_bits(tvb, 5*8+4, 12)    -- SOF 目的TEI
-    elseif dt == 2 then
+    elseif dt == GW_2026_FrameType.ACK then
         src_tei = read_bits(tvb, 5*8, 12)      -- SACK 源TEI
         dst_tei = read_bits(tvb, 6*8+4, 12)    -- SACK 目的TEI
-    elseif dt == 3 then
+    elseif dt == GW_2026_FrameType.COORD then
         src_tei = 1                            -- 网间协调帧必然由 CCO 发出 (TEI 1)
     end
     -- 附加 MAC 地址 (历史帧已学到的 TEI↔MAC 映射)
     if src_tei then
         local base
-        if src_tei == 1 then
+        if src_tei == Tei.Cco then
             base = T("CCO (TEI 1)", "CCO (TEI 1)")
         else
             base = string.format(T("STA (TEI %d)", "STA (TEI %d)"), src_tei)
@@ -4925,7 +4988,7 @@ function gw.dissector(tvb, pinfo, tree)
     end
     if dst_tei then
         local base
-        if dst_tei == 0xFFF then
+        if dst_tei == Tei.Broadcast then
             base = T("广播 (TEI 4095)", "Broadcast (TEI 4095)")
         else
             base = string.format("TEI %d", dst_tei)
@@ -4949,13 +5012,13 @@ function gw.dissector(tvb, pinfo, tree)
     fc_tree:add(f.fc_nid_rsv, tvb(3, 1))
 
     local vf_tree = fc_tree:add(f.fc_vf, tvb(4, 9))
-    if dt == 0 then
+    if dt == GW_2026_FrameType.BEACON then
         dissect_beacon_vf(tvb, vf_tree, is_rf)
-    elseif dt == 1 then
+    elseif dt == GW_2026_FrameType.SOF then
         dissect_sof_vf(tvb, vf_tree, is_rf)
-    elseif dt == 2 then
+    elseif dt == GW_2026_FrameType.ACK then
         dissect_sack_vf(tvb, vf_tree, is_rf)
-    elseif dt == 3 then
+    elseif dt == GW_2026_FrameType.COORD then
         dissect_coord_vf(tvb, vf_tree)
     end
 
@@ -4968,7 +5031,7 @@ function gw.dissector(tvb, pinfo, tree)
     fc_tree:add(f.fc_fccs_ok, tvb(13, 1), fccs_calc == fccs_rx)
 
     -- 信标帧载荷 (dt=0)
-    if dt == 0 and tvb:len() > 16 then
+    if dt == GW_2026_FrameType.BEACON and tvb:len() > 16 then
         -- 信标物理块无物理块头, 载荷直接跟在 FC 后
         -- 块大小: 载波由 TMI 定(4-1 表13); 无线由载荷PB大小码(10,0,4)查表17
         local bpbsize
@@ -4995,7 +5058,7 @@ function gw.dissector(tvb, pinfo, tree)
     end
 
     -- SOF 帧载荷: 物理块 -> MAC 帧 (dt=1)
-    if dt == 1 and tvb:len() > 16 then
+    if dt == GW_2026_FrameType.SOF and tvb:len() > 16 then
         -- PB 块大小: 载波由分集拷贝模式定; 无线1-4块,
         --   块大小由载荷PB大小码(9,4,4)查表18, 码>5 为保留值(pbsz=-1, 不分段)
         local pb_count, pbsz
@@ -5006,15 +5069,15 @@ function gw.dissector(tvb, pinfo, tree)
             -- 载波 SOF 按帧子类型分派(表7 (7,0,3)):
             --   0=数据帧(表7) 1=信道探测帧(表9) 2=OFDMA下行(表10/11) 3=TDA下行(表12/13)
             local sof_dt = read_bits(tvb, 7*8, 3)
-            if sof_dt == 1 then
+            if sof_dt == SofSubtype.ChannelSounding then
                 -- 表9(信道探测帧)无 PB/调制/PB个数字段: 载荷为训练序列, 不带数据物理块
                 root:add(gw, tvb(16), TA("信道探测帧无数据物理块(HDC2.0-4.2 表9 无 PB 字段)",
                                         "No Data PB in Channel Sounding Frame (HDC2.0-4.2 Table 9 Has No PB Field)"))
                 return tvb:len()
-            elseif sof_dt == 2 or sof_dt == 3 then
+            elseif sof_dt == SofSubtype.OfdmaDownlink or sof_dt == SofSubtype.TdaDownlink then
                 -- 多站点(OFDMA 表10/11, TDA 表12/13): 逐站点 PB 分组
                 -- eFC 固定 16 字节(表11/13 内部字节号 0-15) ⇒ PB 起点 = 16+16 = 32
-                local is_ofdma = (sof_dt == 2)
+                local is_ofdma = (sof_dt == SofSubtype.OfdmaDownlink)
                 local sn = read_bits(tvb, 7*8+3, 2)   -- 站点数(7,3,2): 0保留 1:2站 2:3站 3:4站
                 local n_sites = (sn >= 1 and sn <= 3) and (sn + 1) or 0
                 if n_sites == 0 then
@@ -5080,7 +5143,7 @@ function gw.dissector(tvb, pinfo, tree)
                     end
                 end
                 return tvb:len()
-            elseif sof_dt >= 4 then
+            elseif sof_dt >= SofSubtype.ReservedFirst then
                 root:add_expert_info(PI_MALFORMED, PI_WARN,
                     T("帧子类型为保留值(HDC2.0-4.2 表7 仅定义 0-3)",
                       "Frame Subtype Is Reserved Value (HDC2.0-4.2 Table 7 Defines 0-3 Only)"))
@@ -5093,9 +5156,9 @@ function gw.dissector(tvb, pinfo, tree)
             local mod_mode = read_bits(tvb, 10*8, 2)
             local mod_param = read_bits(tvb, 10*8+2, 5)
             pb_count = sof_pb_num_decode(read_bits(tvb, 11*8, 2))
-            if mod_mode == 0 or mod_mode == 1 then
+            if mod_mode == SofLoadMode.Static or mod_mode == SofLoadMode.DynamicPower then
                 pbsz = sof_pb_size(mod_param)
-            elseif mod_mode == 2 then
+            elseif mod_mode == SofLoadMode.DynamicBit then
                 pbsz = sof_dynamic_pb_size(mod_param)
             else
                 root:add_expert_info(PI_MALFORMED, PI_WARN,
@@ -5170,10 +5233,10 @@ function gw.dissector(tvb, pinfo, tree)
             local version = read_bits(mac_tvb, mac_off*8, 4)
             local mac_tree = root:add(gw, mac_tvb(mac_off), TA("MAC 帧", "MAC Frame"))
             local msdu_off
-            if version == 0 then
+            if version == GwMacVersion.Standard then
                 local hdr_len = dissect_std_mac_hdr(mac_tvb, mac_tree, mac_off)
                 msdu_off = mac_off + hdr_len
-            elseif version == 1 then
+            elseif version == GwMacVersion.ShortHead then
                 -- 单跳帧(表2,4B 头): 消息类型 0=无线发现列表(表85) / 1=载波发现列表(表57)
                 -- / 2-127=保留 / 128=应用层 / 129=IPv4
                 local hdr_len = dissect_sh_mac_hdr(mac_tvb, mac_tree, mac_off)
@@ -5182,15 +5245,15 @@ function gw.dissector(tvb, pinfo, tree)
                 local sh_msdu_len = read_bits(mac_tvb, mac_off*8+2*8, 11)
                 local msdu_end = msdu_off + sh_msdu_len
                 local msg_type = mac_tvb(mac_off+1, 1):uint()
-                if msg_type == 0 then
+                if msg_type == GW_2026_MsduSType.DISCOVERY_LIST then
                     dissect_rfdl(mac_tvb, mac_tree, msdu_off, false, msdu_end)
-                elseif msg_type == 1 then
+                elseif msg_type == GW_2026_MsduSType.CARRIER_DISCOVERY then
                     dissect_rfdl(mac_tvb, mac_tree, msdu_off, true, msdu_end)
-                elseif msg_type == 129 then
+                elseif msg_type == GW_2026_MsduSType.IPV4 then
                     if msdu_off < mac_tvb:len() then
                         mac_tree:add(gw, mac_tvb(msdu_off), TA("IPv4 报文", "IPv4 Packet"))
                     end
-                elseif msg_type ~= 128 then
+                elseif msg_type ~= GW_2026_MsduSType.APPLICATION then
                     -- 其他类型保留: hex 展示, 范围限于 MSDU(不含尾部 CRC32/填充)。
                     -- ProtoField.bytes 的第三参数是字段的原始字节值: wslua 按 range 长度从该
                     -- Lua 串拷贝(不校验串长), 传说明文字会越界读堆内存, 显示值逐次运行不同;
@@ -5219,14 +5282,14 @@ function gw.dissector(tvb, pinfo, tree)
 
             -- 方向判断: OSTEI=1(源CCO) 且 ODTEI!=0xFFF → 下行; 否则上行
             -- 当前发出者 src_tei != OSTEI → 中继 Relay
-            if version == 0 and mac_off + 16 <= mac_tvb:len() then
+            if version == GwMacVersion.Standard and mac_off + 16 <= mac_tvb:len() then
                 local ostei = read_bits(mac_tvb, mac_off*8+4, 12)
                 local odtei = read_bits(mac_tvb, mac_off*8+2*8, 12)
                 -- 原始目标地址列: ODTEI 格式化 + MAC 映射
                 local ods
-                if odtei == 0xFFF then
+                if odtei == Tei.Broadcast then
                     ods = T("广播 (TEI 4095)", "Broadcast (TEI 4095)")
-                elseif odtei == 1 then
+                elseif odtei == Tei.Cco then
                     ods = T("CCO (TEI 1)", "CCO (TEI 1)")
                 else
                     ods = string.format(T("STA (TEI %d)", "STA (TEI %d)"), odtei)
@@ -5235,9 +5298,9 @@ function gw.dissector(tvb, pinfo, tree)
                 if odmac then ods = ods .. " [" .. odmac .. "]" end
                 tree:add(f.col_orig_dst, mac_tvb(mac_off+2, 2), ods)
                 local oss
-                if ostei == 0xFFF then
+                if ostei == Tei.Broadcast then
                     oss = T("广播 (TEI 4095)", "Broadcast (TEI 4095)")
-                elseif ostei == 1 then
+                elseif ostei == Tei.Cco then
                     oss = T("CCO (TEI 1)", "CCO (TEI 1)")
                 else
                     oss = string.format(T("STA (TEI %d)", "STA (TEI %d)"), ostei)
@@ -5246,9 +5309,9 @@ function gw.dissector(tvb, pinfo, tree)
                 if osmac then oss = oss .. " [" .. osmac .. "]" end
                 tree:add(f.col_orig_src, mac_tvb(mac_off, 2), oss)
                 local dir_mark = ""
-                if ostei == 1 and odtei ~= 0xFFF then
+                if ostei == Tei.Cco and odtei ~= Tei.Broadcast then
                     dir_mark = T(" ↓下行", " ↓Downlink")
-                elseif ostei ~= 1 then
+                elseif ostei ~= Tei.Cco then
                     dir_mark = T(" ↑上行", " ↑Uplink")
                 end
                 if src_tei and ostei and src_tei ~= ostei then
@@ -5260,7 +5323,7 @@ function gw.dissector(tvb, pinfo, tree)
             end
 
             -- 管理消息
-            if msdu_type == 0 and msdu_off + 4 <= mac_tvb:len() then
+            if msdu_type == GW_2026_MsduType.NET_MANAGEMENT and msdu_off + 4 <= mac_tvb:len() then
                 local mgmt_tree = mac_tree:add(gw, mac_tvb(msdu_off), TA("管理消息", "Management Message"))
                 local mmtype = dissect_mgmt_hdr(mac_tvb, mgmt_tree, msdu_off)
                 -- info 列追加管理消息类型
@@ -5291,7 +5354,7 @@ function gw.dissector(tvb, pinfo, tree)
 
             -- 应用层报文 (msdu_type=48): APP_BASE = 端口号 + 报文ID + 控制字
             -- MSDU 长度不足 APP_BASE 4B:不出应用层字段(否则端口号/报文 ID 读到 ICV 字节;C++ 同款守卫,摘要「应用报文 (截断)」)
-            if msdu_type == 48 and msdu_len < 4 then
+            if msdu_type == GW_2026_MsduType.APPLICATION and msdu_len < 4 then
                 -- 仍出 gw_2026.app.truncated(可过滤,同原「MSDU 长度小于 4 只标截断」口径);范围只覆盖 MSDU 实有字节
                 local txt = T(string.format("应用层报文截断：MSDU 长度 %d 字节，不足 APP_BASE 4 字节", msdu_len),
                               string.format("Application packet truncated: MSDU length %d bytes, less than APP_BASE 4 bytes", msdu_len))
@@ -5302,7 +5365,7 @@ function gw.dissector(tvb, pinfo, tree)
                     at:add(f.app_truncated, txt)
                 end
             end
-            if msdu_type == 48 and msdu_len >= 4 and msdu_off + 4 <= mac_tvb:len() then
+            if msdu_type == GW_2026_MsduType.APPLICATION and msdu_len >= 4 and msdu_off + 4 <= mac_tvb:len() then
                 local app_tree = mac_tree:add(gw, mac_tvb(msdu_off), TA("应用层报文", "Application Layer Packet"))
                 local port_it = app_tree:add(f.app_port, mac_tvb(msdu_off, 1))
                 local packet_id = read_bits(mac_tvb, (msdu_off + 1) * 8, 16)
@@ -5321,9 +5384,9 @@ function gw.dissector(tvb, pinfo, tree)
                 -- 0x0005/0x00E2/0x00E3/0x00E5/0x00E6/0x00E7/0x00E8(HDC2.0-4.3 表2,内联标注 / 表60 分支):与 §5.2-§5.12 本组同口径
                 -- (用户 2026-12-14 裁定,C++ 同)——端口号须为表2 规定的 0x11,不符 ⇒ 端口号标红;安全机制非明文 ⇒
                 -- 整体回退原文(不走 decode_ia / 表60 / 通用报文头分支)
-                local hdc20x = business_id == 0x0005 or business_id == 0x00E2 or business_id == 0x00E3
-                    or business_id == 0x00E5 or business_id == 0x00E6 or business_id == 0x00E7 or business_id == 0x00E8
-                local sec_fb = hdc20x and security_id ~= 0
+                local hdc20x = business_id == GW_2026_AppBid.UNIDIRECTIONAL_SERVICE or business_id == GW_2026_AppBid.MINUTE_COLLECT_TASK_CONFIG or business_id == GW_2026_AppBid.MINUTE_COLLECT_TASK_READ
+                    or business_id == GW_2026_AppBid.MULTI_USER_AGGREGATE_FRAME or business_id == GW_2026_AppBid.TEMP_ALARM_THRESHOLD_CONFIG or business_id == GW_2026_AppBid.COLLECT_TASK_AGGREGATE_RW or business_id == GW_2026_AppBid.DATA_ITEM_AGGREGATE_READ
+                local sec_fb = hdc20x and security_id ~= SecurityMechanism.Plaintext
                 local ia_take = ia_id and not sec_fb and app_payload_len >= 0
                     and msdu_off + 4 + app_payload_len <= mac_tvb:len()
                 -- 载荷不足 2B 时的截断节点(C++ 同口径):0x0005 下行不足 6B 补节点(期望 6;仅 MSDU 长度
@@ -5344,9 +5407,9 @@ function gw.dissector(tvb, pinfo, tree)
                     else app_tree:add(f.app_truncated, txt) end
                 end
                 if app_payload_len < 2 then
-                    if business_id == 0x0005 and not ia_take and not sec_fb then
+                    if business_id == GW_2026_AppBid.UNIDIRECTIONAL_SERVICE and not ia_take and not sec_fb then
                         add_short_trunc(6, app_payload_len)
-                    elseif business_id == 0x0020 then
+                    elseif business_id == GW_2026_AppBid.CONFIRM_DENY then
                         add_short_trunc(4, app_payload_len)
                     end
                 end
@@ -5366,7 +5429,7 @@ function gw.dissector(tvb, pinfo, tree)
                 -- 0x00E6 下行(方向位=0,或载荷不足 2B 无法判方向)按表60 走 app_spec 同口径(C++ 同);
                 -- 上行(方向位=1)仍按表16 确认报文走下方通用报文头分支
                 -- 安全机制非明文:0x00E6 两个方向均整体回退原文(与本组同口径,C++ 同),也走此分支
-                local e6_down = business_id == 0x00E6 and (security_id ~= 0 or app_payload_len < 2
+                local e6_down = business_id == GW_2026_AppBid.TEMP_ALARM_THRESHOLD_CONFIG and (security_id ~= SecurityMechanism.Plaintext or app_payload_len < 2
                     or msdu_off + 6 > mac_tvb:len() or band(mac_tvb(msdu_off + 5, 1):uint(), 0x10) == 0)
                 if (spec_id or e6_down or sec_fb) and (app_payload_len <= 0 or msdu_off + 4 + app_payload_len <= mac_tvb:len()) then
                     local n = math.max(app_payload_len, 0)
@@ -5376,12 +5439,12 @@ function gw.dissector(tvb, pinfo, tree)
                     -- 无方向位报文的上/下行:MSDU 原始源 TEI=1(CCO)⇒ 下行,原始目的 TEI=1 ⇒ 上行
                     local ostei = read_bits(mac_tvb, mac_off * 8 + 4, 12)
                     local odtei = read_bits(mac_tvb, (mac_off + 2) * 8, 12)
-                    local tei_dir = (ostei == 1) and 0 or ((odtei == 1) and 1 or -1)
+                    local tei_dir = (ostei == Tei.Cco) and TransDirection.Downlink or ((odtei == Tei.Cco) and TransDirection.Uplink or -1)
                     local ok, nodes, why, port_err
                     if spec_id then
                         ok, nodes, why, port_err = app_spec.decode(B, n, business_id, mac_tvb(msdu_off, 1):uint(),
                             security_id, tei_dir)
-                    elseif security_id ~= 0 then
+                    elseif security_id ~= SecurityMechanism.Plaintext then
                         ok, nodes, why = false, {}, app_spec.sec_why(security_id)
                     else
                         ok, nodes, why = app_spec.decode_e6(B, n)
@@ -5435,12 +5498,12 @@ function gw.dissector(tvb, pinfo, tree)
                         local hlen = band(math.floor(b0 / 64), 0x03) + band(b1, 0x0F) * 4
                         local dir_bit = band(b1, 0x10) / 16
                         local vit = app_tree:add(f.app_version, mac_tvb(pl, 1), ver)
-                        if ver ~= 1 then
+                        if ver ~= AppProtocolVersion.Current then
                             vit:append_text(T(" (异常,规约应为 1)", " (invalid, spec 1)"))
                         end
                         local hit = app_tree:add_le(f.app_hdr_len, mac_tvb(pl, 2), hlen * 64)
                         local expect = nil       -- 报文头长度期望值(nil=无规约期望值,不校验)
-                        if business_id == 0x00E6 and dir_bit == 1 then
+                        if business_id == GW_2026_AppBid.TEMP_ALARM_THRESHOLD_CONFIG and dir_bit == TransDirection.Uplink then
                             -- §5.17.2 上行为表16 确认报文(与 C++ try_uplink_confirm 同口径):
                             -- byte1 bit4 方向位,bit5 确认位,bit6-7 保留;头长期望 4(不足 4B 的截断帧不校验)
                             -- 说明节点不带字节映射(C++ try_uplink_confirm「上行报文格式」同口径,无大小标注)
@@ -5455,7 +5518,7 @@ function gw.dissector(tvb, pinfo, tree)
                                       string.format("Message truncated: expected at least 4 bytes, got %d", app_payload_len))
                                 trunc_sized(app_tree:add(f.app_truncated, mac_tvb(pl, app_payload_len), ttx), app_payload_len, ttx)
                             else expect = 4 end
-                        elseif business_id == 0x0020 then
+                        elseif business_id == GW_2026_AppBid.CONFIRM_DENY then
                             -- HDC2.0-4.3 表16:byte1 bit4 方向位,bit5 确认位,bit6-7 保留
                             add_val(app_tree, f.app_dir_bit, mac_tvb, pl + 1, 1, b1)
                             add_val(app_tree, f.app_ack_bit, mac_tvb, pl + 1, 1, b1)
@@ -5467,7 +5530,7 @@ function gw.dissector(tvb, pinfo, tree)
                             hit:append_text(T(" (异常,规约应为 ", " (invalid, spec ") .. tostring(expect) .. ")")
                         end
                         -- 0x0020 最小固定长度 4(C++ 同口径):载荷不足时补截断节点
-                        if business_id == 0x0020 and app_payload_len < 4 then
+                        if business_id == GW_2026_AppBid.CONFIRM_DENY and app_payload_len < 4 then
                             local ttx = T(string.format("消息截断：期望至少 %d 字节，实际 %d 字节", 4, app_payload_len),
                                   string.format("Message truncated: expected at least %d bytes, got %d", 4, app_payload_len))
                             trunc_sized(app_tree:add(f.app_truncated, mac_tvb(pl, app_payload_len), ttx), app_payload_len, ttx)
