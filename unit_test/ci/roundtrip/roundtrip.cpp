@@ -79,7 +79,7 @@ public:
         ReaderWorker worker;
         worker.m_cfg.mode = ReaderMode::SerialPort;
         worker.m_last_ntb = previous_ntb;
-        worker.m_last_ft = previous_time;
+        worker.m_last_ft_us = previous_time * 1000;  // previous_time 为 epoch ms,时间链已改微秒累加
         worker.m_last_local_ms = first ? 0 : QDateTime::currentMSecsSinceEpoch() - local_gap_ms;
         worker.m_pending_seg_start = first;
         quint32 last_ntb = previous_ntb;
