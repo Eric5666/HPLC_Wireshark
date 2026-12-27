@@ -20,15 +20,9 @@ enum class GW_2026_RfPbSizeCode : quint8 {
     Pb520 = 5,  ///< 520 字节
 };
 
-/// 国网载波分集拷贝模式(HDC2.0 4-1 物理层表13 传输模式指示 TMI 表,有效 0-28)
-enum class GW_2026_DiversityMode : quint8 {
-    Mode0 = 0, Mode1 = 1, Mode2 = 2, Mode3 = 3, Mode4 = 4, Mode5 = 5,
-    Mode6 = 6, Mode7 = 7, Mode8 = 8, Mode9 = 9, Mode10 = 10, Mode11 = 11,
-    Mode12 = 12, Mode13 = 13, Mode14 = 14, Mode15 = 15, Mode16 = 16,
-    Mode17 = 17, Mode18 = 18, Mode19 = 19, Mode20 = 20, Mode21 = 21,
-    Mode22 = 22, Mode23 = 23, Mode24 = 24, Mode25 = 25, Mode26 = 26,
-    Mode27 = 27, Mode28 = 28,
-};
+/// 载波分集拷贝模式末档编号(HDC2.0 第4-1部分物理层表13
+/// 传输模式指示 TMI 表,有效 0-28,29-31 保留)
+inline constexpr quint8 kGw2026DiversityModeLast = 28;
 
 /// 国网无线载荷 PB 大小码 → PB 块大小(字节)(HDC2.0 4-2 表17/表18:0-5 = 16/40/72/136/264/520)。-1 = 保留值
 /// 无线 SOF 支持多 PB 块(1-4 块,表18 (10,0,2))。
@@ -44,12 +38,11 @@ inline int gw_2026_rf_pb_size(quint8 code) {
 /// @deprecated V6 表5/表7 的「载荷传输模式」实为分集拷贝模式(表13),应改用
 ///   gw_2026_diversity_pb_size();本函数已废弃,勿在新解析路径调用。
 inline int gw_2026_pb_size(quint8 tmi) {
-    if (tmi == static_cast<int>(GW_2026_DiversityMode::Mode0) || tmi == static_cast<int>(GW_2026_DiversityMode::Mode1))       return 520;
-    if (tmi >= static_cast<int>(GW_2026_DiversityMode::Mode2) && tmi <= static_cast<int>(GW_2026_DiversityMode::Mode6))       return 136;
-    if (tmi >= static_cast<int>(GW_2026_DiversityMode::Mode7) && tmi <= static_cast<int>(GW_2026_DiversityMode::Mode10))      return 520;
-    if (tmi == static_cast<int>(GW_2026_DiversityMode::Mode11) || tmi == static_cast<int>(GW_2026_DiversityMode::Mode12))     return 264;
-    if (tmi == static_cast<int>(GW_2026_DiversityMode::Mode13) || tmi == static_cast<int>(GW_2026_DiversityMode::Mode14))     return 72;
-    return -1;
+    // 下标即旧 TMI 编号(0-14)
+    static const quint16 kPbSizeByTmi[] = {
+        520, 520, 136, 136, 136, 136, 136, 520, 520, 520, 520, 264, 264, 72, 72,
+    };
+    return (tmi < sizeof(kPbSizeByTmi) / sizeof(kPbSizeByTmi[0])) ? kPbSizeByTmi[tmi] : -1;
 }
 
 /// 国网载波分集拷贝模式 → PB 块大小(字节)。模式 0-28 有效,其余 -1。
@@ -68,7 +61,7 @@ inline int gw_2026_diversity_pb_size(quint8 mode) {
         520, 264, 136, 72,  520, 264, 136, 72,  520, 264, 136, 72,  520, 264, 136,
         72,  520, 264, 136, 72,  520, 264, 136, 72,  520, 264, 136, 72,  520
     };
-    return (mode <= static_cast<int>(GW_2026_DiversityMode::Mode28)) ? int(table[mode]) : -1;
+    return (mode <= kGw2026DiversityModeLast) ? int(table[mode]) : -1;
 }
 
 /// 国网各频段(PL band 0-6)× 分集拷贝模式(0-28)支持的最大 PB 块数量。
@@ -94,7 +87,7 @@ inline constexpr quint8 gw_2026_pb_num_table[7][29] = {
 inline int gw_2026_max_pb_num(quint8 band, quint8 mode) {
     constexpr int kRows = sizeof(gw_2026_pb_num_table) / sizeof(gw_2026_pb_num_table[0]);
     if (band >= kRows) return -1;                   // 频段越界(表行数即有效频段数)
-    if (mode > static_cast<int>(GW_2026_DiversityMode::Mode28)) return -1;                      // 模式 29-31 保留
+    if (mode > kGw2026DiversityModeLast) return -1;                      // 模式 29-31 保留
     return gw_2026_pb_num_table[band][mode];
 }
 

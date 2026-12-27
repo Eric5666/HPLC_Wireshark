@@ -41,11 +41,6 @@ enum class NW_2021_BandSlotEndFlag : quint8 {
     ENDED     = 1,  ///< 上个带宽时隙已经结束
 };
 
-/// 南网 NW_2021 无线 MCS(计量自动化系统双模通信技术规范第2部分 表129:0-6,7 以上保留)
-enum class NW_2021_Mcs : quint8 {
-    MCS_0 = 0, MCS_1 = 1, MCS_2 = 2, MCS_3 = 3, MCS_4 = 4, MCS_5 = 5, MCS_6 = 6,
-};
-
 /// 南网双模 2021 报批版字段树构建器
 class NW_2021_TreeBuilder : public IProtocolTreeBuilder {
 public:

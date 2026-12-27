@@ -416,7 +416,7 @@ struct MMeI18nReg {
 // 表98：应用 VLAN 直接对应 LID；管理报文的 LID 由实现自定义。
 static QString vlan_tag_value(quint32 vlan, quint16 msdu_type, int hex_width) {
     QString meaning;
-    if (msdu_type == static_cast<quint16>(NW_2026_MsduType::APPLICATION_PACKET) && vlan <= static_cast<quint16>(NW_2026_AppLid::PRIORITY_3)) {
+    if (msdu_type == static_cast<quint16>(NW_2026_MsduType::APPLICATION_PACKET) && vlan <= kNw2026AppLidPriorityLast) {
         meaning = trl::L("抄表/数据订阅应用，LID（优先级）=%1").arg(vlan);
     } else if (msdu_type == static_cast<quint16>(NW_2026_MsduType::MANAGEMENT_MESSAGE)
                && vlan == static_cast<quint32>(NW_2026_VlanTag::MANAGEMENT)) {
@@ -1558,7 +1558,7 @@ static void parse_channel_non_bitmap(QVector<MsduFieldNode>& nodes, const QByteA
                                   QVector<QPair<quint16, qint16>>* snrs_out = nullptr) {
     if (c.size() < 1) { pa::warn("nw_2026:content_short", QStringLiteral("channel non-bitmap <1B")); return; }
     const quint8 combo = (quint8)get_bits(c, 0, 0, 4);
-    if (combo > static_cast<quint8>(NW_2026_ChannelComboNonBitmap::COMBO_3)) { pa::warn("nw_2026:combo_unsupported", QStringLiteral("non-bitmap combo=%1>3").arg(combo)); return; }
+    if (combo > kNw2026ChannelComboNonBitmapLast) { pa::warn("nw_2026:combo_unsupported", QStringLiteral("non-bitmap combo=%1>3").arg(combo)); return; }
     MsduFieldNode& head = group(nodes, QStringLiteral("ChannelInfoHead"));
     head.rel_start = rel_base + 0; head.rel_len = 1;
     // 表220 语义:TEI 12b + 接收率 8b 恒有,SNR/RSSI 按组合类型附加
@@ -1598,7 +1598,7 @@ static void parse_channel_bitmap(QVector<MsduFieldNode>& nodes, const QByteArray
                                 QVector<QPair<quint16, qint16>>* snrs_out = nullptr) {
     if (c.size() < 4) { pa::warn("nw_2026:content_short", QStringLiteral("channel bitmap %1B<4B").arg(c.size())); return; }
     const quint8 combo = (quint8)get_bits(c, 0, 0, 4);
-    if (combo > static_cast<quint8>(NW_2026_ChannelComboBitmap::COMBO_5)) { pa::warn("nw_2026:combo_unsupported", QStringLiteral("bitmap combo=%1>5").arg(combo)); return; }
+    if (combo > kNw2026ChannelComboBitmapLast) { pa::warn("nw_2026:combo_unsupported", QStringLiteral("bitmap combo=%1>5").arg(combo)); return; }
     MsduFieldNode& head = group(nodes, QStringLiteral("ChannelInfoHead"));
     head.rel_start = rel_base + 0; head.rel_len = 1;
     // 表227 语义:接收率 0/8b + SNR/RSSI 按组合类型附加(组合 1/2/3 无接收率)

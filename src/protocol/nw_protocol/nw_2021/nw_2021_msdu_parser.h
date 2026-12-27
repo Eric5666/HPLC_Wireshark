@@ -133,13 +133,8 @@ enum class NW_2021_MMeVersion : quint8 {
     SUPPORTED = 1,  ///< 本版本管理消息版本号
 };
 
-/// @brief 应用报文链路标识 LID 优先级(计量自动化系统双模通信技术规范第2部分 8.2.8.5 优先级:0-3 为应用报文优先级)
-enum class NW_2021_AppLid : quint8 {
-    PRIORITY_0 = 0,  ///< 应用报文优先级0
-    PRIORITY_1 = 1,  ///< 应用报文优先级1
-    PRIORITY_2 = 2,  ///< 应用报文优先级2
-    PRIORITY_3 = 3,  ///< 应用报文优先级3(应用报文优先级上限)
-};
+/// @brief 应用报文链路标识 LID 优先级上限(计量自动化系统双模通信技术规范第2部分 8.2.8.5 优先级:0-3 为应用报文优先级)
+inline constexpr quint8 kNw2021AppLidPriorityLast = 3;
 
 /// @brief 停上电事件类型(计量自动化系统双模通信技术规范第2部分 表340/表341)
 enum class NW_2021_PowerEventType : quint8 {
@@ -172,15 +167,11 @@ enum class NW_2021_DiscoverIeType : quint8 {
     CHANNEL_BITMAP  = 3,  ///< 邻居节点信道信息位图版
 };
 
-/// @brief 邻居信道信息组合类型非位图版(计量自动化系统双模通信技术规范第2部分 表220:0-3)
-enum class NW_2021_ChannelComboNonBitmap : quint8 {
-    COMBO_0 = 0, COMBO_1 = 1, COMBO_2 = 2, COMBO_3 = 3,
-};
+/// @brief 邻居信道信息组合类型非位图版末档(计量自动化系统双模通信技术规范第2部分 表220:0-3)
+inline constexpr quint8 kNw2021ChannelComboNonBitmapLast = 3;
 
-/// @brief 邻居信道信息组合类型位图版(计量自动化系统双模通信技术规范第2部分 表227:0-5)
-enum class NW_2021_ChannelComboBitmap : quint8 {
-    COMBO_0 = 0, COMBO_1 = 1, COMBO_2 = 2, COMBO_3 = 3, COMBO_4 = 4, COMBO_5 = 5,
-};
+/// @brief 邻居信道信息组合类型位图版末档(计量自动化系统双模通信技术规范第2部分 表227:0-5)
+inline constexpr quint8 kNw2021ChannelComboBitmapLast = 5;
 
 /// @brief 路由类型(计量自动化系统双模通信技术规范第2部分 表200)
 enum class NW_2021_RouteType : quint8 {

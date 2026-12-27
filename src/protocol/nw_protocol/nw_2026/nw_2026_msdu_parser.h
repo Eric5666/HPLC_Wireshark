@@ -140,13 +140,8 @@ enum class NW_2026_MMeVersion : quint8 {
     SUPPORTED = 1,  ///< 本版本管理消息版本号
 };
 
-/// @brief 应用报文链路标识 LID 优先级(SPLC 第4部分 5.3.1 报文分类:VLAN 标签 0-3 对应 LID 0-3)
-enum class NW_2026_AppLid : quint8 {
-    PRIORITY_0 = 0,  ///< 应用报文优先级0
-    PRIORITY_1 = 1,  ///< 应用报文优先级1
-    PRIORITY_2 = 2,  ///< 应用报文优先级2
-    PRIORITY_3 = 3,  ///< 应用报文优先级3(应用报文优先级上限)
-};
+/// @brief 应用报文链路标识 LID 优先级上限(SPLC 第4部分 5.3.1 报文分类:VLAN 标签 0-3 对应 LID 0-3)
+inline constexpr quint8 kNw2026AppLidPriorityLast = 3;
 
 /// @brief 停上电事件类型(应用层停电事件上报格式,同 BPLC 版取值;SPLC 第4部分无此表)
 enum class NW_2026_PowerEventType : quint8 {
@@ -179,15 +174,11 @@ enum class NW_2026_DiscoverIeType : quint8 {
     CHANNEL_BITMAP  = 3,  ///< 邻居节点信道信息位图版
 };
 
-/// @brief 邻居信道信息组合类型非位图版(SPLC 第4部分 表145:0-3)
-enum class NW_2026_ChannelComboNonBitmap : quint8 {
-    COMBO_0 = 0, COMBO_1 = 1, COMBO_2 = 2, COMBO_3 = 3,
-};
+/// @brief 邻居信道信息组合类型非位图版末档(SPLC 第4部分 表145:0-3)
+inline constexpr quint8 kNw2026ChannelComboNonBitmapLast = 3;
 
-/// @brief 邻居信道信息组合类型位图版(SPLC 第4部分 表152:0-5)
-enum class NW_2026_ChannelComboBitmap : quint8 {
-    COMBO_0 = 0, COMBO_1 = 1, COMBO_2 = 2, COMBO_3 = 3, COMBO_4 = 4, COMBO_5 = 5,
-};
+/// @brief 邻居信道信息组合类型位图版末档(SPLC 第4部分 表152:0-5)
+inline constexpr quint8 kNw2026ChannelComboBitmapLast = 5;
 
 /// @brief 路由类型(SPLC 第4部分 上行路由条目路由类型字段:3 为代理主路径)
 enum class NW_2026_RouteType : quint8 {

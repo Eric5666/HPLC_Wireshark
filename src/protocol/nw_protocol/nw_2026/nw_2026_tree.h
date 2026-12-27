@@ -59,11 +59,6 @@ enum class NW_2026_BandSlotEndFlag : quint8 {
     ENDED     = 1,  ///< 上个带宽时隙已经结束
 };
 
-/// 南网 NW_2026 无线 MCS(SPLC 第4部分 表43:0-6,7 以上保留)
-enum class NW_2026_Mcs : quint8 {
-    MCS_0 = 0, MCS_1 = 1, MCS_2 = 2, MCS_3 = 3, MCS_4 = 4, MCS_5 = 5, MCS_6 = 6,
-};
-
 /// 南网 NW_2026 DL-OFDMA SACK 报文 ID(SPLC 第4部分 表49:0 为 DL-OFDMA 数据帧的 SACK 帧,其他保留)
 enum class NW_2026_PbMsgId : quint8 {
     DL_OFDMA_SACK = 0,  ///< DL-OFDMA 数据帧的 SACK 帧

@@ -4,7 +4,7 @@
 #include <QTreeWidget>   // 实现 TU 恒带 Widgets:完整类型(头文件无 Widgets 时仅前置声明)
 #include <QColor>
 #include "nw_2021_beacon_parser.h"
-#include "nw_2021_msdu_parser.h"   // NW_2021_AppLid
+#include "nw_2021_msdu_parser.h"   // kNw2021AppLidPriorityLast
 #include "nw_2021_pb_table.h"      // NW_2021_PbLenCode
 #include "i18n.h"
 
@@ -57,7 +57,7 @@ QString nw_mcs_text(quint8 mcs) {
         "分集1次 QPSK 码率4/5", "分集1次 16QAM 码率1/2",
         "分集1次 16QAM 码率4/5",
     };
-    const QString desc = (mcs <= static_cast<quint8>(NW_2021_Mcs::MCS_6)) ? trl::L(kDesc[mcs]) : trl::L("保留");
+    const QString desc = (mcs < sizeof(kDesc) / sizeof(kDesc[0])) ? trl::L(kDesc[mcs]) : trl::L("保留");
     return QStringLiteral("%1 - %2").arg(mcs).arg(desc);
 }
 
@@ -152,7 +152,7 @@ void NW_2021_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
         // 链路标识符(LID)= 优先级/业务分类(表98/8.2.13):应用报文 LID 0-3,网络管理 LID 0-255 自定义
         tree_add_bit_field(sof, "Link ID",
             QStringLiteral("%1 - %2").arg(e.mpdu.link_id)
-                .arg(e.mpdu.link_id <= static_cast<quint8>(NW_2021_AppLid::PRIORITY_3) ? trl::L("应用报文 LID(优先级)")
+                .arg(e.mpdu.link_id <= kNw2021AppLidPriorityLast ? trl::L("应用报文 LID(优先级)")
                                          : trl::L("网络管理 LID(自定义 0-255)")),
             4, 0, 8);
         // SOF 可变域按介质分表独立渲染:载波走第5部分表16、无线走第2部分表131

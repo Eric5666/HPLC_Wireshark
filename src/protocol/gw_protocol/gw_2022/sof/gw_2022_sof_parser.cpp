@@ -15,14 +15,8 @@ namespace {
 
 // SOF PB 块长:TMI 主表 + TMI_EXT 扩展(与 Python MPDU_Class 一致)
 int sof_pb_size(quint8 tmi, quint8 tmi_ext) {
-    if (tmi == static_cast<int>(GW_2022_Tmi::Tmi0) || tmi == static_cast<int>(GW_2022_Tmi::Tmi1))                          return 520;
-    if (tmi >= static_cast<int>(GW_2022_Tmi::Tmi2) && tmi <= static_cast<int>(GW_2022_Tmi::Tmi6))                          return 136;
-    if (tmi >= static_cast<int>(GW_2022_Tmi::Tmi7) && tmi <= static_cast<int>(GW_2022_Tmi::Tmi10))                         return 520;
-    if (tmi == static_cast<int>(GW_2022_Tmi::Tmi11) || tmi == static_cast<int>(GW_2022_Tmi::Tmi12))                        return 264;
-    if (tmi == static_cast<int>(GW_2022_Tmi::Tmi13) || tmi == static_cast<int>(GW_2022_Tmi::Tmi14))                        return 72;
-    if (tmi_ext >= static_cast<int>(GW_2022_TmiExt::Ext1) && tmi_ext <= static_cast<int>(GW_2022_TmiExt::Ext6))                  return 520;
-    if (tmi_ext >= static_cast<int>(GW_2022_TmiExt::Ext10) && tmi_ext <= static_cast<int>(GW_2022_TmiExt::Ext14))                return 136;
-    return -1;
+    const int size = gw_2022_pb_size(tmi);
+    return (size > 0) ? size : gw_2022_tmi_ext_pb_size(tmi_ext);
 }
 
 // 无线 SOF 载荷PB大小(表29):索引 0-5 对应 16/40/72/136/264/520 字节
