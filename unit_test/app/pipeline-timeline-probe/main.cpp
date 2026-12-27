@@ -342,6 +342,26 @@ static void test_stat_tiles() {
     tiles.show();
     tiles.grab();  // 绘制路径冒烟(offscreen)
     CHECK(tiles.sample().channel == 12, "tiles sample kept");
+    // 标题栏后缀 + 托盘悬浮明细(与方块同源采样)
+    CHECK(format_title_suffix(s)
+              == QStringLiteral("CH 12 · MCS 5 · Opt 1 · 15.2K fps · 99.8%"),
+          "title suffix rf");
+    Sample plc; plc.has_frame = true; plc.is_rf = false;
+    plc.band = 3; plc.channel = 3; plc.fps = 1200.0;
+    plc.captured = 100; plc.dropped = 0;
+    CHECK(format_title_suffix(plc)
+              == QStringLiteral("PLC Band 3 · 1.2K fps · 100.0%"),
+          "title suffix plc");
+    CHECK(format_title_suffix(Sample{}).isEmpty(), "title suffix empty");
+    const QString tip = format_tray_tooltip(QStringLiteral("BPLC STA Monitor"), s);
+    CHECK(tip.startsWith(QStringLiteral("BPLC STA Monitor\n"))
+              && tip.contains(QStringLiteral("CH 12"))
+              && tip.contains(QStringLiteral("15.2K"))
+              && tip.contains(QStringLiteral("99.8%")),
+          "tray tooltip lines");
+    CHECK(format_tray_tooltip(QStringLiteral("BPLC STA Monitor"), Sample{})
+              == QStringLiteral("BPLC STA Monitor"),
+          "tray tooltip empty");
 }
 
 int main(int argc, char** argv) {

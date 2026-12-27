@@ -62,6 +62,14 @@ inline QString format_value(int v) {
     return v < 0 ? QStringLiteral("—") : QString::number(v);
 }
 
+/// @brief 窗口标题栏紧凑后缀(任务栏按钮文字同源);无帧返回空串
+/// @details 例:无线 "CH 12 · MCS 5 · Opt 1 · 15.2K fps · 99.8%",
+///          载波 "PLC Band 3 · 1.2K fps · 100.0%"(载波信道即频段,不重复)
+QString format_title_suffix(const Sample& s);
+
+/// @brief 托盘图标悬浮提示多行明细(首行为应用名);无帧只回应用名
+QString format_tray_tooltip(const QString& app_name, const Sample& s);
+
 }  // namespace stat_tiles
 
 /// @brief 方块状态条控件(四格,自绘圆角方块 + 彩色强调边)

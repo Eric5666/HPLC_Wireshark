@@ -140,6 +140,7 @@ private:
     void setup_plugin_ui();         // 插件 dock/菜单/引擎(主界面调用插件展示功能界面)
     void connect_plugin_feed();     // 插件引擎 → 主界面(跳帧/弹表格)
     void setup_tray();              // 常驻托盘图标(系统通知载体;不支持时回退状态栏)
+    void update_stat_title();       // 方块状态同步窗口标题后缀+托盘悬浮提示(无帧恢复原标题)
     void notify_user(const QString& title, const QString& body, bool warning = false);
     void watch_dialog_ports(CommConfigDialog& dlg);  // 对话框开着时串口列表自动刷新
 

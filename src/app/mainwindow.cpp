@@ -670,6 +670,7 @@ void MainWindow::on_clear() {
     m_tile_has_frame = false;
     m_tile_band = m_tile_mcs = m_tile_option = m_tile_channel = -1;
     if (m_stat_tiles) m_stat_tiles->set_sample(stat_tiles::Sample{});
+    update_stat_title();
     m_hex_view->clear();
     // RAW DATA 与 hex/协议树同属选中帧详情,清空时一并清显示与右键复制缓存
     if (m_raw_view) m_raw_view->clear();
@@ -1057,6 +1058,28 @@ void MainWindow::on_error(const QString& e) {
     m_status_left->setText(trl::L("[错误] ") + e);
 }
 
+/// @brief 方块状态同步到窗口标题栏与托盘悬浮提示
+/// @details 标题后缀即任务栏按钮文字,任务栏悬浮缩略图标题同源;
+///          托盘图标悬浮出四格多行明细。500ms 刷新周期调用,
+///          文案未变不重复设置,避免任务栏闪烁。无帧(启动/清空后)
+///          恢复原标题与托盘名。
+void MainWindow::update_stat_title() {
+    const QString base =
+        QStringLiteral("BPLC STA Monitor v%1 — Wireshark style").arg(kAppVersion);
+    const stat_tiles::Sample sample =
+        m_stat_tiles ? m_stat_tiles->sample() : stat_tiles::Sample{};
+    const QString suffix = stat_tiles::format_title_suffix(sample);
+    const QString title = suffix.isEmpty()
+        ? base
+        : QStringLiteral("%1 | %2").arg(base, suffix);
+    if (windowTitle() != title) setWindowTitle(title);
+    if (m_tray) {
+        const QString tip = stat_tiles::format_tray_tooltip(
+            QStringLiteral("BPLC STA Monitor"), sample);
+        if (m_tray->toolTip() != tip) m_tray->setToolTip(tip);
+    }
+}
+
 /// @brief 常驻托盘图标:系统通知载体(拔插/采集中断开),双击/菜单回主窗口
 /// @details 托盘不可用(GNOME 无扩展等)时对象照常创建但不显示,
 ///          notify_user 回退状态栏;关闭主窗口行为不变(不最小化到托盘)。
@@ -1195,6 +1218,7 @@ void MainWindow::refresh_status_bar() {
         ts.dropped = v(Key::KEY_DROPPED);
         ts.running = m_capture && m_capture->is_running() && !m_paused;
         m_stat_tiles->set_sample(ts);
+        update_stat_title();
     }
 }
 
