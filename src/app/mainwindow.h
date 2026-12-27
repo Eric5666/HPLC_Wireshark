@@ -23,6 +23,7 @@ class QTabWidget;
 #include "serialwatch.h"
 #include "topo_state.h"
 #include "topo_controller.h"
+#include "stattiles.h"
 
 class QComboBox;
 class UpdateMirrorResolver;
@@ -44,7 +45,6 @@ class QDropEvent;
 
 class McpLauncher;
 class PipelineWidget;
-class StatTilesWidget;
 class ChannelTimeline;
 class PacketListModel;
 class ExportService;
@@ -140,7 +140,7 @@ private:
     void setup_plugin_ui();         // 插件 dock/菜单/引擎(主界面调用插件展示功能界面)
     void connect_plugin_feed();     // 插件引擎 → 主界面(跳帧/弹表格)
     void setup_tray();              // 常驻托盘图标(系统通知载体;不支持时回退状态栏)
-    void update_stat_title();       // 方块状态同步窗口标题后缀+托盘悬浮提示(无帧恢复原标题)
+    void update_stat_title();       // 捕获状态同步窗口标题后缀+托盘悬浮提示(无帧恢复原标题)
     void notify_user(const QString& title, const QString& body, bool warning = false);
     void watch_dialog_ports(CommConfigDialog& dlg);  // 对话框开着时串口列表自动刷新
 
@@ -178,7 +178,6 @@ private:
     QLabel*        m_status_mid;    ///< 状态栏中间:选中两行时间差(选中时让位显示,平时隐藏)
     PipelineWidget* m_pipeline = nullptr;  ///< 状态栏中间:收帧流水线动画(时间差显示时隐藏)
     QLabel*        m_status_right;
-    StatTilesWidget* m_stat_tiles = nullptr;  ///< 主界面方块状态条(常驻顶部)
     ChannelTimeline* m_timeline = nullptr;  ///< 信道示波器绘制控件(装在容器 dock 内)
     QDockWidget*   m_timeline_dock = nullptr;  ///< 示波器容器:顶部停靠,可拖出独立展开
     QAction*       m_act_timeline = nullptr;  ///< 分析菜单「信道时间轴」勾选项
@@ -221,13 +220,9 @@ private:
     qint64 m_pipe_last_total = 0;   ///< 上次采样的模型总帧数
     qint64 m_pipe_last_ms = 0;      ///< 上次采样时刻(epoch ms,0=未采样)
     double m_pipe_fps = 0.0;        ///< 平滑后每秒帧数
-    // 方块状态条最近一帧物理元信息(feed_timeline 批量更新,refresh 周期喂入)
-    bool m_tile_has_frame = false;
-    bool m_tile_is_rf = false;
-    int  m_tile_band = -1;
-    int  m_tile_mcs = -1;
-    int  m_tile_option = -1;
-    int  m_tile_channel = -1;
+    // 捕获状态采样:最近一帧物理元信息(feed_timeline 批量更新)+帧率/完整度
+    // (refresh 周期补齐),只供标题后缀与托盘悬浮,主界面不设方块条
+    stat_tiles::Sample m_stat_sample;
 
     // 信道时间轴段内时间展开:NTB 40ns/tick 累积,断段后从新段起点计
     bool    m_tl_have_prev = false;   ///< 已有上一帧可算段内增量

@@ -1,7 +1,7 @@
 /// @file stattiles.h
-/// @brief 主界面方块状态条:Band/MCS/Option、监听信道、捕获帧/s、采集完整度
-/// @details 四格方块常驻主界面顶部(工具栏下方、示波器容器与帧列表上方),
-///          与示波器显隐无关。数值口径:
+/// @brief 捕获状态采样与格式化:Band/MCS/Option、监听信道、捕获帧/s、采集完整度
+/// @details 主界面不设方块条;同一组数值只进窗口标题栏后缀(任务栏按钮与
+///          悬浮缩略图同源)与托盘图标悬浮明细。数值口径:
 ///          - Band/MCS/Option 与监听信道取最近一帧的物理元信息
 ///            (Band:载波为频段号 meta.channel,无线无频段概念显示 —;
 ///             MCS/Option:仅无线有,载波为占位显示 —;信道:meta.channel,
@@ -9,12 +9,11 @@
 ///          - 捕获帧/s 为模型总数差分平滑帧率(与流水线同一采样);
 ///          - 采集完整度 = 已捕获帧 / (已捕获帧 + 累计丢帧),无帧时显示 —,
 ///            不冒充 100%(丢帧只统计解析分发层丢弃,见 FrameStatistics)。
-///          格式化为纯函数(stat_tiles 命名空间),可探针直测;控件只绘制。
+///          格式化为纯函数(stat_tiles 命名空间),可探针直测。
 #ifndef BPLC_STATTILES_H
 #define BPLC_STATTILES_H
 
 #include <QString>
-#include <QWidget>
 #include <QtGlobal>
 
 namespace stat_tiles {
@@ -30,7 +29,6 @@ struct Sample {
     double fps = 0.0;          ///< 捕获帧/s(平滑后)
     qint64 captured = 0;       ///< 已捕获帧数(模型总数)
     qint64 dropped = 0;        ///< 累计丢帧数
-    bool   running = false;    ///< 采集/回放是否在跑(停时数值变灰)
 };
 
 /// @brief 帧率格式化:15200 → "15.2K",999 → "999",1500000 → "1.5M"
@@ -72,23 +70,5 @@ QString format_tray_tooltip(const QString& app_name, const Sample& s);
 
 }  // namespace stat_tiles
 
-/// @brief 方块状态条控件(四格,自绘圆角方块 + 彩色强调边)
-class StatTilesWidget : public QWidget {
-    Q_OBJECT
-public:
-    explicit StatTilesWidget(QWidget* parent = nullptr);
-
-    /// @brief 喂入一次采样并重绘(值未变时 Qt 自行合并重绘,开销可忽略)
-    void set_sample(const stat_tiles::Sample& s);
-    const stat_tiles::Sample& sample() const { return m_sample; }
-    QSize sizeHint() const override;
-    QSize minimumSizeHint() const override;
-
-protected:
-    void paintEvent(QPaintEvent* event) override;
-
-private:
-    stat_tiles::Sample m_sample;
-};
 
 #endif  // BPLC_STATTILES_H

@@ -390,16 +390,7 @@ void MainWindow::build_ui() {
     m_timeline_dock->setAllowedAreas(Qt::AllDockWidgetAreas);
     m_timeline_dock->setFeatures(QDockWidget::DockWidgetMovable |
                                  QDockWidget::DockWidgetFloatable);
-    // 主界面方块状态条:常驻中央区顶部(工具栏/示波器容器下方、帧列表上方),
-    // 与示波器显隐无关;中央区改容器布局:方块条 + 主分割器
-    m_stat_tiles = new StatTilesWidget(this);
-    auto* central = new QWidget(this);
-    auto* central_layout = new QVBoxLayout(central);
-    central_layout->setContentsMargins(4, 4, 4, 0);
-    central_layout->setSpacing(4);
-    central_layout->addWidget(m_stat_tiles);
-    central_layout->addWidget(m_splitter_main, 1);
-    setCentralWidget(central);
+    setCentralWidget(m_splitter_main);
     addDockWidget(Qt::TopDockWidgetArea, m_timeline_dock);
     m_timeline_dock->setVisible(appcfg::channel_timeline());
     if (appcfg::channel_timeline_floating()) {
@@ -667,9 +658,7 @@ void MainWindow::on_clear() {
     m_tl_hover_index = -1;
     m_pipe_last_total = 0;
     m_pipe_fps = 0.0;
-    m_tile_has_frame = false;
-    m_tile_band = m_tile_mcs = m_tile_option = m_tile_channel = -1;
-    if (m_stat_tiles) m_stat_tiles->set_sample(stat_tiles::Sample{});
+    m_stat_sample = stat_tiles::Sample{};
     update_stat_title();
     m_hex_view->clear();
     // RAW DATA 与 hex/协议树同属选中帧详情,清空时一并清显示与右键复制缓存
@@ -1058,16 +1047,15 @@ void MainWindow::on_error(const QString& e) {
     m_status_left->setText(trl::L("[错误] ") + e);
 }
 
-/// @brief 方块状态同步到窗口标题栏与托盘悬浮提示
+/// @brief 捕获状态同步到窗口标题栏与托盘悬浮提示
 /// @details 标题后缀即任务栏按钮文字,任务栏悬浮缩略图标题同源;
-///          托盘图标悬浮出四格多行明细。500ms 刷新周期调用,
+///          托盘图标悬浮出多行明细。500ms 刷新周期调用,
 ///          文案未变不重复设置,避免任务栏闪烁。无帧(启动/清空后)
 ///          恢复原标题与托盘名。
 void MainWindow::update_stat_title() {
     const QString base =
         QStringLiteral("BPLC STA Monitor v%1 — Wireshark style").arg(kAppVersion);
-    const stat_tiles::Sample sample =
-        m_stat_tiles ? m_stat_tiles->sample() : stat_tiles::Sample{};
+    const stat_tiles::Sample& sample = m_stat_sample;
     const QString suffix = stat_tiles::format_title_suffix(sample);
     const QString title = suffix.isEmpty()
         ? base
@@ -1205,21 +1193,10 @@ void MainWindow::refresh_status_bar() {
             v(Key::KEY_DROPPED),
             m_capture && m_capture->is_running(), m_paused);
     }
-    if (m_stat_tiles) {
-        stat_tiles::Sample ts;
-        ts.has_frame = m_tile_has_frame;
-        ts.is_rf = m_tile_is_rf;
-        ts.band = m_tile_band;
-        ts.mcs = m_tile_mcs;
-        ts.option = m_tile_option;
-        ts.channel = m_tile_channel;
-        ts.fps = m_pipe_fps;
-        ts.captured = m_model ? m_model->total_count() : 0;
-        ts.dropped = v(Key::KEY_DROPPED);
-        ts.running = m_capture && m_capture->is_running() && !m_paused;
-        m_stat_tiles->set_sample(ts);
-        update_stat_title();
-    }
+    m_stat_sample.fps = m_pipe_fps;
+    m_stat_sample.captured = m_model ? m_model->total_count() : 0;
+    m_stat_sample.dropped = v(Key::KEY_DROPPED);
+    update_stat_title();
 }
 
 /// @brief 信道时间轴段状态归零(清空时调用;下一帧从新段起点计)
@@ -1291,14 +1268,14 @@ void MainWindow::feed_timeline(const QVector<PacketEntry>& entries) {
         fr.dst = e.mpdu.dst_tei;
         fr.nid = e.mpdu.net_id;
         m_timeline->append_frame(fr);
-        // 方块状态条取最近一帧:载波 Band=频段号、MCS/Option 为占位不显示;
+        // 标题/托盘状态取最近一帧:载波 Band=频段号、MCS/Option 为占位不显示;
         // 无线 MCS/Option 有值、Band 无概念不显示;信道两媒介均取 meta.channel
-        m_tile_has_frame = true;
-        m_tile_is_rf = e.meta.is_rf;
-        m_tile_channel = e.meta.channel;
-        m_tile_band = e.meta.is_rf ? -1 : e.meta.channel;
-        m_tile_mcs = e.meta.is_rf ? e.mpdu.mcs : -1;
-        m_tile_option = e.meta.is_rf ? e.meta.option : -1;
+        m_stat_sample.has_frame = true;
+        m_stat_sample.is_rf = e.meta.is_rf;
+        m_stat_sample.channel = e.meta.channel;
+        m_stat_sample.band = e.meta.is_rf ? -1 : e.meta.channel;
+        m_stat_sample.mcs = e.meta.is_rf ? e.mpdu.mcs : -1;
+        m_stat_sample.option = e.meta.is_rf ? e.meta.option : -1;
 
         m_tl_prev_ntb = e.meta.timestamp;
         m_tl_prev_epoch_ms = e.epoch_ms;

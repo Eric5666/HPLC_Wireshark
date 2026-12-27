@@ -3,7 +3,7 @@
 /// @details 覆盖:帧长单位换算(载波 10us/无线 100us,12-bit 上限 4095)、
 ///          ACK 不重复计数、重叠区间并集占用率、断段不连、像素聚合、
 ///          点击定位、流水状态机、控件信号/回看跟随、100 万帧聚合耗时、
-///          方块状态条格式化(帧率 K/M、完整度、未知占位)。
+///          捕获状态格式化(帧率 K/M、完整度、未知占位)。
 #include "channeltimeline.h"
 #include "i18n.h"
 #include "pipelinewidget.h"
@@ -332,17 +332,10 @@ static void test_stat_tiles() {
     CHECK(format_completeness(998, 2) == QStringLiteral("99.8%"), "completeness text");
     CHECK(format_completeness(0, 0) == QStringLiteral("—"), "completeness dash");
     CHECK(format_value(-1) == QStringLiteral("—"), "value dash");
-    StatTilesWidget tiles;
-    tiles.resize(900, 54);
     Sample s;
     s.has_frame = true; s.is_rf = true; s.mcs = 5; s.option = 1;
     s.channel = 12; s.fps = 15200.0; s.captured = 998; s.dropped = 2;
-    s.running = true;
-    tiles.set_sample(s);
-    tiles.show();
-    tiles.grab();  // 绘制路径冒烟(offscreen)
-    CHECK(tiles.sample().channel == 12, "tiles sample kept");
-    // 标题栏后缀 + 托盘悬浮明细(与方块同源采样)
+    // 标题栏后缀 + 托盘悬浮明细(主界面无方块条,只此两处展示)
     CHECK(format_title_suffix(s)
               == QStringLiteral("CH 12 · MCS 5 · Opt 1 · 15.2K fps · 99.8%"),
           "title suffix rf");
