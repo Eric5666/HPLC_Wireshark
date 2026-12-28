@@ -28,18 +28,16 @@ QString format_title_suffix(const Sample& s) {
         parts << QStringLiteral("CH %1 · MCS %2 · Opt %3")
                      .arg(format_value(s.rf_channel), format_value(s.mcs),
                           format_value(s.option));
-    const QString head = parts.isEmpty()
-        ? QStringLiteral("PLC Band %1").arg(format_value(s.band))
-        : parts.join(QStringLiteral(" · "));
-    return QStringLiteral("%1 · %2 fps · %3")
-        .arg(head, format_fps(s.fps),
-             format_completeness(s.captured, s.dropped));
+    // 无任何已锁存参数时不标媒介,只显帧率与完整度
+    parts << QStringLiteral("%1 fps").arg(format_fps(s.fps));
+    parts << format_completeness(s.captured, s.dropped);
+    return parts.join(QStringLiteral(" · "));
 }
 
 QString format_tray_tooltip(const QString& app_name, const Sample& s) {
     if (!s.has_frame) return app_name;
     QStringList chans;
-    if (s.channel >= 0) chans << QStringLiteral("PLC %1").arg(s.channel);
+    if (s.band >= 0) chans << QStringLiteral("PLC %1").arg(s.band);
     if (s.rf_channel >= 0) chans << QStringLiteral("CH %1").arg(s.rf_channel);
     const QString channel = chans.isEmpty()
         ? QStringLiteral("—") : chans.join(QStringLiteral(" / "));

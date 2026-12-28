@@ -616,14 +616,14 @@ static void test_stat_tiles() {
     CHECK(format_completeness(0, 0) == QStringLiteral("—"), "completeness dash");
     CHECK(format_value(-1) == QStringLiteral("—"), "value dash");
     Sample s;
-    s.has_frame = true; s.is_rf = true; s.mcs = 5; s.option = 1;
+    s.has_frame = true; s.mcs = 5; s.option = 1;
     s.rf_channel = 12; s.fps = 15200.0; s.captured = 998; s.dropped = 2;
     // 标题栏后缀 + 托盘悬浮明细(主界面无方块条,只此两处展示)
     CHECK(format_title_suffix(s)
               == QStringLiteral("CH 12 · MCS 5 · Opt 1 · 15.2K fps · 99.8%"),
           "title suffix rf");
-    Sample plc; plc.has_frame = true; plc.is_rf = false;
-    plc.band = 3; plc.channel = 3; plc.fps = 1200.0;
+    Sample plc; plc.has_frame = true;
+    plc.band = 3; plc.fps = 1200.0;
     plc.captured = 100; plc.dropped = 0;
     CHECK(format_title_suffix(plc)
               == QStringLiteral("PLC Band 3 · 1.2K fps · 100.0%"),
@@ -640,27 +640,42 @@ static void test_stat_tiles() {
           "tray tooltip empty");
     // 物理参数锁存:异媒介帧不清值,新有效值才覆盖,清空重置写新值
     Sample lat;
-    latch_physical(lat, false, 3, -1, -1);
+    latch_physical(lat, false, MpduFrameType::Beacon, 3, -1, -1);
     CHECK(lat.band == 3 && lat.mcs == -1, "latch plc band");
-    latch_physical(lat, true, 12, 5, 1);
+    latch_physical(lat, true, MpduFrameType::Beacon, 12, 5, 1);
     CHECK(lat.band == 3 && lat.rf_channel == 12 && lat.mcs == 5
               && lat.option == 1, "latch rf keeps band");
-    latch_physical(lat, false, 3, -1, -1);
+    latch_physical(lat, false, MpduFrameType::Beacon, 3, -1, -1);
     CHECK(lat.mcs == 5 && lat.option == 1 && lat.rf_channel == 12,
           "latch plc keeps rf params");
-    latch_physical(lat, true, -1, -1, -1);
+    latch_physical(lat, true, MpduFrameType::Ack, -1, 0, 0);
     CHECK(lat.rf_channel == 12 && lat.mcs == 5, "latch placeholder no clear");
+    // 无线 ACK/COORD 无 MCS 字段,mpdu.mcs 默认 0 不得覆盖信标锁存的 5;
+    // Option 采集头占位 0 不得覆盖已锁存值
+    CHECK(lat.option == 1, "latch ack option zero no overwrite");
+    latch_physical(lat, true, MpduFrameType::Coord, 12, 0, 0);
+    CHECK(lat.mcs == 5 && lat.option == 1, "latch coord mcs zero keeps 5");
+    latch_physical(lat, true, MpduFrameType::Sof, 12, 0, 1);
+    CHECK(lat.mcs == 0, "latch sof mcs zero is valid value");
+    latch_physical(lat, true, MpduFrameType::Beacon, 12, 5, 1);
+    CHECK(lat.mcs == 5, "latch beacon mcs latest valid");
+    // 只收到无线帧但参数全未知:标题不反标载波媒介
+    Sample bare; bare.has_frame = true; bare.fps = 100.0;
+    bare.captured = 10;
+    CHECK(format_title_suffix(bare)
+              == QStringLiteral("100 fps · 100.0%"),
+          "title no params no medium label");
     lat.fps = 1200.0; lat.captured = 100;
     CHECK(format_title_suffix(lat).startsWith(
               QStringLiteral("PLC Band 3 · CH 12 · MCS 5 · Opt 1")),
           "title latched both media");
-    latch_physical(lat, true, 9, 7, 2);  // 换硬件:新参数覆盖
+    latch_physical(lat, true, MpduFrameType::Sof, 9, 7, 2);  // 换硬件:新参数覆盖
     CHECK(lat.rf_channel == 9 && lat.mcs == 7 && lat.option == 2
               && lat.band == 3, "latch new params overwrite");
     lat = Sample{};  // 清空重置
     CHECK(!lat.has_frame && lat.band == -1 && lat.mcs == -1,
           "clear resets latch");
-    latch_physical(lat, false, 5, -1, -1);
+    latch_physical(lat, false, MpduFrameType::Beacon, 5, -1, -1);
     CHECK(lat.band == 5 && lat.mcs == -1, "latch writes new after clear");
 }
 

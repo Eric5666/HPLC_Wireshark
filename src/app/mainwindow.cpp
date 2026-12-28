@@ -1349,9 +1349,10 @@ void MainWindow::feed_timeline(const QVector<PacketEntry>& entries) {
         m_timeline->append_frame(fr);
         // 标题/托盘物理参数锁存:检测到即固定,异媒介帧不清值,
         // 只有捕获到新有效参数才覆盖,清空重置(见 on_clear)
-        stat_tiles::latch_physical(m_stat_sample, e.meta.is_rf,
-                                   e.meta.channel, e.mpdu.mcs,
-                                   e.meta.option);
+        stat_tiles::latch_physical(
+            m_stat_sample, e.meta.is_rf,
+            static_cast<MpduFrameType>(e.mpdu.frame_type),
+            e.meta.channel, e.mpdu.mcs, e.meta.option);
 
     }
 }
