@@ -453,6 +453,8 @@ QVariant PacketListModel::data_color(const PacketEntry& e) const {
             if (static_cast<AckRxRes>(e.mpdu.ack_rx_res) == AckRxRes::PbCrcFailed) return frame_palette::crc_fail();
             return frame_palette::frame_type(type);
         case MpduFrameType::Coord:  return frame_palette::frame_type(type);   // COORD 协调帧:紫色(非异常,不用红)
+        case MpduFrameType::Search:
+        case MpduFrameType::Switch: return frame_palette::frame_type(type);   // 自定义类型 5/6:青/玫红
         default: return frame_palette::other();
     }
 }

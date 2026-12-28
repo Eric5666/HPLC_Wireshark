@@ -17,7 +17,7 @@ namespace frame_palette {
 inline QColor crc_fail() { return QColor(224, 64, 64); }
 /// @brief DROP 行灰(未被接受的帧)
 inline QColor dropped() { return QColor(128, 128, 128); }
-/// @brief 其他/未分类帧型灰(搜索、切换等)
+/// @brief 其他/未分类帧型灰
 inline QColor other() { return QColor(170, 170, 170); }
 
 /// @brief 帧类型基础色(不含 CRC/ACK 失败、管理消息、业务 ID 的覆盖色)
@@ -27,8 +27,10 @@ inline QColor frame_type(MpduFrameType t) {
         case MpduFrameType::Sof:    return QColor(106, 153, 78);   // SOF:绿
         case MpduFrameType::Ack:    return QColor(196, 181, 79);   // 选择确认:黄
         case MpduFrameType::Coord:  return QColor(140, 110, 190);  // 网间协调:紫(非异常,不用红)
-        case MpduFrameType::Search:
-        case MpduFrameType::Switch: break;
+        // 搜索/切换:规范定界符仅定义 0-3,5/6 按自定义类型保留着色,
+        // 沿用示波器原青/玫红,表格同步生效
+        case MpduFrameType::Search: return QColor(0x06, 0xB6, 0xD4);  // 搜索:青
+        case MpduFrameType::Switch: return QColor(0xF4, 0x3F, 0x5E);  // 切换:玫红
     }
     return other();
 }
