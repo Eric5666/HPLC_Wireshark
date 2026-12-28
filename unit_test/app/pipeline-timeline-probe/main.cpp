@@ -12,6 +12,7 @@
 #include "stattiles.h"
 
 #include <QApplication>
+#include <QDateTime>
 #include <QElapsedTimer>
 #include <QKeyEvent>
 #include <QMouseEvent>
@@ -666,6 +667,55 @@ static bool wait_until(auto pred, int timeout_ms = 10000) {
     return pred();
 }
 
+
+// 实时串口无数据回归:信标/协调等只有帧控制头、无 frame_len 字段,
+// 解析器不填帧长(duration=0),旧聚合占用为零且绘制只画占用列,
+// 空闲网络以信标为主时整段空白。零占用帧须有刻度且不计占用。
+static void test_live_zero_duration() {
+    Model m;
+    m.append_frame(make_frame(1, 0, 0, Medium::Carrier, FrameType::Beacon));
+    m.append_frame(make_frame(2, 500'000, 0, Medium::Carrier, FrameType::Coord));
+    m.append_frame(make_frame(3, 1'000'000, 0, Medium::Wireless, FrameType::Beacon));
+    auto cols = m.aggregate(Medium::Carrier, 0, 1'000'000, 10);
+    CHECK(cols[0].frame_count == 1 && cols[0].occupancy == 0.0 &&
+              cols[0].dominant == FrameType::Beacon,
+          "zero-duration beacon counted dominant no occupancy");
+    CHECK(cols[5].frame_count == 1 &&
+              cols[5].dominant == FrameType::Coord,
+          "zero-duration coord dominant");
+    CHECK(m.occupancy(Medium::Carrier, 1'000'000) == 0.0,
+          "zero-duration frames not occupancy");
+    // 实时等价喂数:墙钟锚点为当前时刻,信标逐帧到达,跟随视图内
+    // 刻度像素可见(信标紫),不是空白
+    ChannelTimeline tl;
+    tl.set_force_painter(true);
+    tl.resize(1000, 180);
+    tl.show();
+    QApplication::processEvents();
+    const qint64 now_ms = QDateTime::currentMSecsSinceEpoch();
+    for (int i = 0; i < 20; ++i) {
+        Frame f = make_frame(i + 1, qint64(i) * 500'000, 0,
+                             Medium::Carrier, FrameType::Beacon);
+        f.epoch_ms = now_ms + i * 500;
+        tl.append_frame(f);
+    }
+    CHECK(tl.live_follow(), "live follow on append");
+    tl.grab();
+    CHECK(wait_until([&] { return tl.aggregate_ready(); }),
+          "live beacon aggregate ready");
+    const QImage img = tl.grab().toImage();
+    int purple = 0;
+    for (int y = 0; y < img.height(); ++y)
+        for (int x = 0; x < img.width(); ++x) {
+            const QColor c = img.pixelColor(x, y);
+            if (std::abs(c.red() - 0x8B) < 12 &&
+                std::abs(c.green() - 0x5C) < 12 &&
+                std::abs(c.blue() - 0xF6) < 12)
+                ++purple;
+        }
+    CHECK(purple > 0, "live beacon ticks visible pixels");
+}
+
 static void test_async_worker() {
     // 聚合/统计移工作线程:主线程只画缓存列,结果异步就绪
     ChannelTimeline tl;
@@ -723,6 +773,7 @@ int main(int argc, char** argv) {
     test_stat_tiles();
     test_feeder_relative_time();
     test_perf_million();
+    test_live_zero_duration();
     test_async_worker();
     std::printf("pipeline_timeline_probe: %s (%d checks, %d failures)\n",
                 g_failures == 0 ? "OK" : "FAIL", g_checks, g_failures);

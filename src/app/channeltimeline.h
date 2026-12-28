@@ -377,6 +377,11 @@ public:
         std::vector<std::array<double, kFrameTypeCount>> type_us;
         type_us.resize(std::size_t(columns));
         for (auto& a : type_us) a.fill(0.0);
+        // 零占用帧型计数:信标/协调等无 frame_len(duration=0),占用为零
+        // 但帧存在,主导帧型按帧数定,绘制层画刻度不画占用矩形
+        std::vector<std::array<int, kFrameTypeCount>> type_count;
+        type_count.resize(std::size_t(columns));
+        for (auto& a : type_count) a.fill(0);
         const double col_w = double(view_end - view_begin) / columns;
         const auto col_of = [&](qint64 t) {
             int c = int(double(t - view_begin) / col_w);
@@ -410,6 +415,8 @@ public:
             if (s.global_start >= view_begin && s.global_start < view_end) {
                 Column& col = out[std::size_t(col_of(s.global_start))];
                 ++col.frame_count;
+                ++type_count[std::size_t(col_of(s.global_start))]
+                            [std::size_t(s.frame.frame_type)];
                 if (col.first_index < 0 ||
                     s.frame.frame_index < col.first_index)
                     col.first_index = s.frame.frame_index;
@@ -430,6 +437,17 @@ public:
                 if (type_us[std::size_t(c)][std::size_t(t)] > best) {
                     best = type_us[std::size_t(c)][std::size_t(t)];
                     col.dominant = FrameType(t);
+                }
+            }
+            if (best == 0.0) {  // 全零占用列:主导帧型按帧数(刻度着色)
+                int best_count = 0;
+                for (int t = 0; t < kFrameTypeCount; ++t) {
+                    if (type_count[std::size_t(c)][std::size_t(t)] >
+                        best_count) {
+                        best_count =
+                            type_count[std::size_t(c)][std::size_t(t)];
+                        col.dominant = FrameType(t);
+                    }
                 }
             }
         }
@@ -604,14 +622,22 @@ private:
                 for (qint64 i = 0; i < n; ++i) {
                     const Stored s = from_record(chunk[std::size_t(i)]);
                     if (s.global_start >= end) { done = true; break; }
-                    if (s.global_start >= lo && s.global_end > begin) fn(s);
+                    if (s.global_start >= lo &&
+                        (s.global_end > begin ||
+                         (s.global_end == s.global_start &&
+                          s.global_start >= begin)))
+                        fn(s);
                 }
                 rec += n;
             }
         }
         for (const Stored& s : m_late) {
             if (s.global_start >= end) break;
-            if (s.global_start >= lo && s.global_end > begin) fn(s);
+            if (s.global_start >= lo &&
+                        (s.global_end > begin ||
+                         (s.global_end == s.global_start &&
+                          s.global_start >= begin)))
+                        fn(s);
         }
     }
 

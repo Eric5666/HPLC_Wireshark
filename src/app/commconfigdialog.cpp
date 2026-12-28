@@ -64,6 +64,11 @@ void CommConfigDialog::build_ui() {
 
     m_cmb_port_name = new QComboBox(port_group);
     m_cmb_port_name->setEditable(true);
+    // 左对齐且光标回首:条目为口名加描述的长文本,宽度不足时右滚会把
+    // 起始口名挤出可视区;最小宽度保证口名与描述主体完整显示
+    m_cmb_port_name->lineEdit()->setAlignment(
+        Qt::AlignLeft | Qt::AlignVCenter);
+    m_cmb_port_name->setMinimumWidth(280);
     {
         SerialSnapshot snapshot;
         for (const auto& p : QSerialPortInfo::availablePorts()) {
@@ -276,6 +281,7 @@ void CommConfigDialog::refresh_ports(const SerialSnapshot& snapshot) {
     } else if (!keep_name.isEmpty()) {
         m_cmb_port_name->setEditText(keep_name);
     }
+    m_cmb_port_name->lineEdit()->setCursorPosition(0);
 }
 
 void CommConfigDialog::load_initial(const ReaderConfig& c) {
@@ -286,6 +292,7 @@ void CommConfigDialog::load_initial(const ReaderConfig& c) {
         int pidx = m_cmb_port_name->findData(c.serial_name);
         if (pidx >= 0) m_cmb_port_name->setCurrentIndex(pidx);
         else m_cmb_port_name->setEditText(c.serial_name);
+        m_cmb_port_name->lineEdit()->setCursorPosition(0);
     }
     m_cmb_baud_rate->setEditText(QString::number(c.baud_rate));
     m_cmb_data_bits->setCurrentText("8");

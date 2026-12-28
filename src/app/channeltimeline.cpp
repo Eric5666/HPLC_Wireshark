@@ -266,6 +266,11 @@ protected:
                     if (col.overlap > 1.0)  // 重叠加深:同列再叠一层
                         overlap_rects.append(
                             QRect(x, inner_y, 1, inner_h));
+                } else if (col.frame_count > 0) {
+                    // 零占用帧(信标/协调等无 frame_len):底部刻度示存在,
+                    // 不冒充占用;实时串口空闲时以信标为主,无刻度即空白
+                    batches[std::size_t(col.dominant)].append(
+                        QRect(x, inner_y + inner_h - 4, 1, 4));
                 }
                 if (col.has_error)
                     error_rects.append(QRect(x, inner_y - 3, 1, 2));
@@ -564,6 +569,13 @@ protected:
                                 ImVec2(x, inner_top),
                                 ImVec2(x + 1.0f, inner_bot),
                                 IM_COL32(0, 0, 0, 90));
+                    } else if (col.frame_count > 0) {
+                        // 零占用帧刻度(与回退层一致,不冒充占用)
+                        const QColor qc = frame_type_color(col.dominant);
+                        draw->AddRectFilled(
+                            ImVec2(x, inner_bot - 4.0f),
+                            ImVec2(x + 1.0f, inner_bot),
+                            IM_COL32(qc.red(), qc.green(), qc.blue(), 255));
                     }
                     if (col.has_error)
                         draw->AddRectFilled(

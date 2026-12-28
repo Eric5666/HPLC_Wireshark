@@ -200,6 +200,40 @@ public:
     /// @brief 双模标记:该 TEI 作为发送方发过 RF 帧则置 rf_capable(置位后永不清除)
     /// @note  判据取"发过"而非"收发过"(收到 RF 帧不能证明该节点有 RF 发射能力)
     /// @return 是否实际发生写入(UI 刷新节流用)
+    /// @brief CCO 发出的任意一帧即建网络与 CCO 节点(信标/协调/数据/确认均可)
+    /// @details 此前网络只在拓扑事件或 MSDU 重启采样时创建,空闲网络只有
+    ///          CCO 信标时下拉框无此网络。源 TEI 为 CCO 即证据,无需等事件帧;
+    ///          MAC 未知时节点先建,MAC 后续事件补齐不覆盖。
+    /// @return 是否新建或更新了节点(UI 刷新用)
+    bool note_cco_frame(quint32 net_id, bool is_rf, qint64 epoch_ms,
+                        qint64 frame_index) {
+        if (!net_id) return false;
+        bool changed = false;
+        if (!nid) { nid = net_id; changed = true; }
+        if (first_seen_frame < 0) {
+            first_seen_frame = frame_index;
+            first_seen_ms = epoch_ms;
+            changed = true;
+        }
+        TopoNode& cco = nodes[kTeiCco];
+        if (cco.tei != kTeiCco) { cco.tei = kTeiCco; changed = true; }
+        if (cco.parent_tei != 0) { cco.parent_tei = 0; changed = true; }
+        if (cco.status != NodeStatus::Online) {
+            cco.status = NodeStatus::Online;
+            changed = true;
+        }
+        if (epoch_ms > cco.last_seen_ms) cco.last_seen_ms = epoch_ms;
+        if (!cco.is_rf_known) {
+            cco.is_rf = is_rf;
+            cco.is_rf_known = true;
+            changed = true;
+        }
+        if (is_rf && !cco.rf_capable) {
+            cco.rf_capable = true;
+            changed = true;
+        }
+        return changed;
+    }
     bool note_rf_capable(quint16 src_tei, bool is_rf) {
         if (!src_tei || src_tei == kTeiInvalid || !is_rf) return false;
         auto it = nodes.find(src_tei);

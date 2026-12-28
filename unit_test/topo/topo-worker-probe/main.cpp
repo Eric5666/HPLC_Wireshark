@@ -118,6 +118,21 @@ TopoFrameInput restart_sample_frame(qint64 frame, int restart_count) {
 
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
+    // CCO 任意一帧即建网络与节点:无拓扑事件的信标帧路径
+    // (worker apply_frame 源 TEI 为 CCO 时调 note_cco_frame)
+    {
+        TopoState st;
+        CHECK("cco any frame creates network and node",
+              st.note_cco_frame(0x77, false, 5000, 1) && st.nid == 0x77
+                  && st.nodes.contains(kTeiCco)
+                  && st.nodes.value(kTeiCco).status == NodeStatus::Online
+                  && st.first_seen_frame == 1);
+        CHECK("cco rf frame marks dual mode",
+              st.note_cco_frame(0x77, true, 6000, 2)
+                  && st.nodes.value(kTeiCco).rf_capable);
+        CHECK("cco frame zero nid rejected",
+              !TopoState().note_cco_frame(0, false, 0, 1));
+    }
     QThread worker_thread;
     auto* worker = new TopoReplayWorker(QString(), 2, 4);
     worker->moveToThread(&worker_thread);

@@ -253,6 +253,13 @@ bool TopoReplayWorker::apply_frame(const TopoFrameInput& f, TopoStateMap& states
             mark();
         }
     }
+    if (f.frame_src_tei == kTeiCco) {
+        // CCO 任意一帧即建网络与节点进下拉框,不等拓扑事件
+        TopoState& ts = states[f.net_id];
+        if (ts.note_cco_frame(f.net_id, f.is_rf, f.epoch_ms,
+                              f.frame_index))
+            mark();
+    }
     if (f.msdu_present)
         ensure_restart_sample_state(states, f.net_id, f.restart_count);
     auto it = states.find(f.net_id);

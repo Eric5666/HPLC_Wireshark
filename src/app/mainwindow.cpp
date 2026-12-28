@@ -677,6 +677,7 @@ void MainWindow::on_start() {
 
     m_entry_builder.restart_delta_chain();
     m_tl_feeder.request_break();  // 新采集:信道时间轴起新段(旧帧保留回看)
+    if (m_timeline) m_timeline->go_live();  // 实时串口回到跟随,新段数据不落在旧视图外
     m_capture->start(cfg);
     m_status_left->setText(QString("Running: %1")
         .arg(cfg.mode == ReaderMode::SerialPort
