@@ -762,6 +762,10 @@ ChannelTimeline::ChannelTimeline(QWidget* parent) : QWidget(parent) {
 
     auto* header = new QHBoxLayout();
     m_occupancy_label = new QLabel(this);
+    m_occupancy_label->setObjectName(
+        QStringLiteral("channelTimelineHeader"));
+    // 标题时基处滚轮缩放窗口,不改变实时追踪/停留状态
+    m_occupancy_label->installEventFilter(this);
     m_measure_button = new QPushButton(trl::L("测量"), this);
     m_measure_button->setCheckable(true);
     connect(m_measure_button, &QPushButton::toggled, this,
@@ -1346,46 +1350,75 @@ std::optional<Medium> ChannelTimeline::y_to_medium(
     return y < plot.center().y() ? Medium::Carrier : Medium::Wireless;
 }
 
+int ChannelTimeline::wheel_zoom_steps(QWheelEvent* event) {
+    // 滚轮一格一档;触控板像素滚动累积 40px 一档,余数保留不跳档
+    const QPoint pixel = event->pixelDelta();
+    const QPoint angle = event->angleDelta();
+    double steps_d = 0.0;
+    if (!pixel.isNull()) {
+        m_zoom_accum += pixel.y();
+        steps_d = m_zoom_accum / 40.0;
+    } else if (angle.y() != 0) {
+        m_zoom_accum += angle.y() / 120.0;
+        steps_d = m_zoom_accum;
+    }
+    const int steps = int(steps_d);  // 向零截断,余数留存
+    if (steps != 0)
+        m_zoom_accum -= !pixel.isNull() ? steps * 40.0 : steps;
+    return steps;
+}
+
 bool ChannelTimeline::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == m_occupancy_label) {
+        if (event->type() != QEvent::Wheel)
+            return QWidget::eventFilter(watched, event);
+        // 标题时基处滚轮缩放窗口,不改变实时追踪/停留状态:
+        // 追踪中右缘仍贴最新帧继续滚动,停留时以窗中心缩放
+        const int steps =
+            wheel_zoom_steps(static_cast<QWheelEvent*>(event));
+        if (steps != 0) {
+            if (m_live) {
+                step_timebase(steps, m_view_begin + m_view_span);
+                const qint64 end = m_model.latest_end_us();
+                m_view_begin =
+                    end > m_view_span ? end - m_view_span : 0;
+                clamp_view();
+                schedule_refresh();
+            } else {
+                step_timebase(steps);  // 窗中心为缩放中心
+            }
+        }
+        return true;
+    }
     if (watched != m_canvas) return QWidget::eventFilter(watched, event);
     switch (event->type()) {
         case QEvent::Wheel: {
             auto* we = static_cast<QWheelEvent*>(event);
-            const bool zoom = we->modifiers() & Qt::ControlModifier;
             const QPoint pixel = we->pixelDelta();
             const QPoint angle = we->angleDelta();
-            if (zoom) {
-                // Ctrl+滚轮逐档缩放:滚轮一格一档;触控板像素滚动累积
-                // 40px 一档,余数保留不跳档
-                double steps_d = 0.0;
-                if (!pixel.isNull()) {
-                    m_zoom_accum += pixel.y();
-                    steps_d = m_zoom_accum / 40.0;
-                } else if (angle.y() != 0) {
-                    m_zoom_accum += angle.y() / 120.0;
-                    steps_d = m_zoom_accum;
-                }
-                const int steps = int(steps_d);  // 向零截断,余数留存
-                if (steps != 0) {
-                    m_zoom_accum -= zoom && !pixel.isNull()
-                                        ? steps * 40.0
-                                        : steps;
-                    set_live(false);
-                    step_timebase(
-                        steps,
-                        x_to_time(int(we->position().x()),
-                                  m_canvas->width()));
-                }
-            } else if (!pixel.isNull()) {
-                // 触控板平移:像素量按当前时基比例换算时间
+            const bool horizontal =
+                std::abs(pixel.x()) > std::abs(pixel.y()) ||
+                (pixel.isNull() && angle.y() == 0 && angle.x() != 0);
+            if (horizontal) {
+                // 横向滚动平移回看(纵向滚轮才缩放)
                 const double us_per_px =
                     double(m_view_span) / double(plot_width_px());
-                const int d = pixel.x() != 0 ? pixel.x() : pixel.y();
-                pan_by(-qint64(d * us_per_px));
-            } else if (angle.y() != 0 || angle.x() != 0) {
-                // 滚轮横向回看:一格一档(1 大格),向上看更早
-                const int delta = angle.y() != 0 ? angle.y() : angle.x();
-                pan_by(-qint64(delta / 120.0 * timebase_div_us()));
+                if (!pixel.isNull())
+                    pan_by(-qint64(pixel.x() * us_per_px));
+                else
+                    pan_by(-qint64(angle.x() / 120.0 *
+                                   timebase_div_us()));
+                return true;
+            }
+            // 波形绘制区域滚轮以鼠标位置为中心逐档缩放:
+            // 鼠标所指时刻缩放前后保持同一横向位置,缩放后停留
+            const int steps = wheel_zoom_steps(we);
+            if (steps != 0) {
+                set_live(false);
+                step_timebase(
+                    steps,
+                    x_to_time(int(we->position().x()),
+                              m_canvas->width()));
             }
             return true;
         }

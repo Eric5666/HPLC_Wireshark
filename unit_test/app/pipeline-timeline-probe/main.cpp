@@ -283,6 +283,63 @@ static void test_widgets() {
                                Qt::ControlModifier, Qt::NoScrollPhase, false);
         QApplication::sendEvent(canvas, &ctrl_wheel);
         CHECK(tl.view_span_us() < span_before, "ctrl wheel zooms in");
+        // 波形区普通滚轮以鼠标为中心缩放:鼠标所指时刻横向位置不变
+        const double mouse_frac =
+            double(x - 44) / double(plot_w);
+        const qint64 mouse_t_before = tl.view_begin_us() +
+            qint64(mouse_frac * double(tl.view_span_us()));
+        const qint64 span_wave = tl.view_span_us();
+        QWheelEvent wave_wheel(QPointF(x, y), QPointF(x, y),
+                               QPoint(0, 0), QPoint(0, 120),
+                               Qt::NoButton, Qt::NoModifier,
+                               Qt::NoScrollPhase, false);
+        QApplication::sendEvent(canvas, &wave_wheel);
+        CHECK(tl.view_span_us() < span_wave,
+              "waveform wheel zooms in");
+        const qint64 mouse_t_after = tl.view_begin_us() +
+            qint64(mouse_frac * double(tl.view_span_us()));
+        CHECK(std::llabs(mouse_t_after - mouse_t_before) <=
+                  tl.view_span_us() / 100 + 2,
+              "waveform wheel keeps mouse time anchored");
+        CHECK(!tl.live_follow(), "waveform wheel zoom stays paused");
+        // 标题时基处滚轮缩放不改变状态:停留仍停留,中心不变
+        QWidget* header = tl.findChild<QWidget*>(
+            QStringLiteral("channelTimelineHeader"));
+        CHECK(header != nullptr, "header label found");
+        if (header) {
+            const qint64 center_before =
+                tl.view_begin_us() + tl.view_span_us() / 2;
+            const qint64 span_head = tl.view_span_us();
+            QWheelEvent head_wheel(QPointF(10, 5), QPointF(10, 5),
+                                   QPoint(0, 0), QPoint(0, -120),
+                                   Qt::NoButton, Qt::NoModifier,
+                                   Qt::NoScrollPhase, false);
+            QApplication::sendEvent(header, &head_wheel);
+            CHECK(tl.view_span_us() > span_head,
+                  "header wheel zooms out");
+            CHECK(!tl.live_follow(),
+                  "header wheel keeps paused state");
+            CHECK(std::llabs(tl.view_begin_us() +
+                             tl.view_span_us() / 2 - center_before) <=
+                      tl.view_span_us() / 100 + 2,
+                  "header wheel zooms around window center");
+            // 追踪中标题滚轮缩放仍追踪,右缘贴最新帧
+            tl.go_live();
+            const qint64 span_live = tl.view_span_us();
+            QWheelEvent head_live(QPointF(10, 5), QPointF(10, 5),
+                                  QPoint(0, 0), QPoint(0, 120),
+                                  Qt::NoButton, Qt::NoModifier,
+                                  Qt::NoScrollPhase, false);
+            QApplication::sendEvent(header, &head_live);
+            CHECK(tl.view_span_us() < span_live,
+                  "header wheel zooms while live");
+            CHECK(tl.live_follow(),
+                  "header wheel keeps live tracking");
+            CHECK(tl.view_end_us() >=
+                      tl.model().latest_end_us() -
+                          tl.view_span_us() / 10,
+                  "header live zoom right edge at latest frame");
+        }
     }
     tl.clear();
     CHECK(tl.model().empty() && tl.live_follow(), "clear resets live");

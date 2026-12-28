@@ -25,6 +25,7 @@
 
 class QLabel;
 class QPushButton;
+class QWheelEvent;
 class QThread;
 class QTimer;
 
@@ -800,8 +801,10 @@ inline qint64 tick_step_us(qint64 span_us, int target_ticks = 8) {
 ///          重叠加深,ACK 小标记不重复计数。横轴固定 10 大格,时基按
 ///          1/2/5 档位步进,最细 1ms/格、最粗 5000s/格;大格内 5 小格
 ///          细分。头部显示时基、总窗与最近 1s/10s 分媒介占用率。
-///          交互:Ctrl+滚轮以光标为中心逐档缩放(触控板像素滚动累积
-///          成档,不跳档),滚轮/拖动平移(右界钳在最新帧后一格内),
+///          交互:标题时基处滚轮缩放窗口,不改变实时追踪/停留状态
+///          (追踪时右缘仍贴最新帧,停留时以窗中心缩放);波形绘制
+///          区域滚轮以鼠标位置为中心逐档缩放并停留(触控板像素滚动
+///          累积成档,不跳档),拖动平移(右界钳在最新帧后一格内),
 ///          Shift+拖动框选放大(落到不小于框宽的最近档),双击复位
 ///          默认时基并回到实时,方向键平移、加减号缩放。测量模式下
 ///          双光标 A/B 可拖动,靠近帧占用窗起止边吸附,头部读数给
@@ -918,6 +921,8 @@ private:
     ///        框选十字、拖动平移抓手,特殊状态优先于手指
     void update_canvas_cursor(int x = -1);
     void apply_div_index(int index, qint64 center_us);
+    /// @brief 滚轮缩放步数(触控板像素累积成档,余数留存;0=未满一档)
+    int wheel_zoom_steps(QWheelEvent* event);
     void clamp_view();
     void pan_by(qint64 delta_us);
     QWidget* canvas() const { return m_canvas; }
