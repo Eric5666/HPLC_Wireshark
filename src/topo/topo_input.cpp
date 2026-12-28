@@ -6,7 +6,8 @@ bool valid_tei(quint16 tei) {
     return tei != 0 && tei != kTeiInvalid && tei != kTeiBroadcast;
 }
 
-/// @brief 本帧归一出动画事件(蜜蜂/喇叭/ACK 红叉);信标等不飞,返回空
+/// @brief 本帧归一出动画事件(蜜蜂/喇叭/ACK 红叉);搜索/切换等不飞,返回空
+/// @details 信标与网间协调都算广播,走喇叭动画,国网南网同口径。
 /// @details 只读解析器已填字段,不动解析器与盘块。ACK 失败只认 ACK 自身
 ///          证据(RxRes/RxStatus,见 topo_anim::derive_ack_outcome);
 ///          南网选择确认帧内无发送方 TEI(只有目的=原数据发送方),
@@ -82,8 +83,23 @@ QVector<TopoFrameAnimEvent> make_anim_events(const PacketEntry& e) {
         out.append(ev);
         return out;
     }
+    if (frame_type == MpduFrameType::Beacon
+        || frame_type == MpduFrameType::Coord) {
+        // 信标与网间协调都算广播:喇叭动画,国网南网同口径。
+        // 信标源 TEI 在帧内(中心信标为 CCO,代理信标为代理站),
+        // 按帧内源挂喇叭;网间协调帧内无源 TEI 字段,发送方即
+        // 该网络的 CCO,喇叭挂 CCO 节点。信标源无效时同样回落
+        // CCO,不臆测其它站点。周期信标由采样合并限流。
+        ev.kind = TopoFrameAnimKind::Broadcast;
+        if (!valid_tei(ev.src_tei)) ev.src_tei = kTeiCco;
+        ev.dst_tei = kTeiBroadcast;
+        ev.is_relay = false;  // 广播源即本跳发送方,不标中继
+        ev.orig_src_tei = 0;
+        out.append(ev);
+        return out;
+    }
     if (frame_type != MpduFrameType::Sof)
-        return out;  // 信标/协调/搜索/切换帧不飞
+        return out;  // 搜索/切换帧不飞
     // 南网 OFDMA 先按解析器分类分派(SPLC 第4部分 表26 多站标识
     // 与 OFDMA 帧类型),再走通用广播判定:DL 多站数据目的为广播
     // 不是广播帧,UL 数据源为广播不是无效,DL-SACK 源为广播、

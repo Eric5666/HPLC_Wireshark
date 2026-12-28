@@ -26,7 +26,8 @@ struct TopoFrameInput {
     int restart_count = -1;
     TopoEventKind frame_kind = TopoEventKind::Other;
     /// Frame-animation events normalized from this frame (bee/megaphone/
-    /// ACK red-cross); empty for beacons and other non-animated frames.
+    /// ACK red-cross); beacons and inter-network coordination frames
+    /// count as broadcasts (megaphone); empty for non-animated frames.
     /// Bypass channel for the topology view only; never fed to TopoState.
     QVector<TopoFrameAnimEvent> anim_events;
 };

@@ -816,6 +816,107 @@ private:
     QVector<Badge> m_badges;
 };
 
+/// @brief 视图变换:世界坐标乘缩放加平移等于控件坐标
+/// @details 静态层与动画层共用同一变换:节点、连线、蜜蜂、喇叭、
+///          红叉与徽标都在世界坐标绘制,播放中放大缩小或平移时
+///          动画元素随节点同比例移动与缩放,不跳位不变形。
+struct ViewTransform {
+    qreal scale = 1.0;
+    QPointF offset;
+    QPointF to_screen(const QPointF& world) const {
+        return offset + world * scale;
+    }
+    QPointF to_world(const QPointF& screen) const {
+        return (screen - offset) / scale;
+    }
+    /// @brief 世界尺寸换算到控件像素(与节点同比例缩放)
+    qreal screen_size(qreal world_size) const {
+        return world_size * scale;
+    }
+};
+
+/// @brief 无极缩放因子:按滚轮增量连续比例缩放,无档位跳变
+/// @details 标准一格 angleDelta 为 120,因子 1.15 与原逐格手感
+///          一致;增量减半因子取平方根,连续小步乘积等于一大步。
+///          触控板像素增量同口径连续换算。增量为零因子为一。
+inline qreal zoom_factor(qreal angle_delta, qreal pixel_delta) {
+    constexpr qreal kNotchFactor = 1.15;  // 标准一格的缩放倍率
+    if (angle_delta != 0.0)
+        return std::pow(kNotchFactor, angle_delta / 120.0);
+    if (pixel_delta != 0.0)
+        return std::pow(kNotchFactor, pixel_delta / 40.0);
+    return 1.0;
+}
+
+/// @brief 以控件坐标锚点无极缩放:锚点下世界坐标缩放前后不变
+/// @details 缩放夹到上下限时仍按夹后倍率重算平移,锚点不漂移;
+///          动画元素与节点同变换,播放中缩放随鼠标中心跟随。
+inline ViewTransform zoom_at(const ViewTransform& view,
+                             const QPointF& anchor_screen, qreal factor,
+                             qreal min_scale, qreal max_scale) {
+    const QPointF world = view.to_world(anchor_screen);
+    ViewTransform out;
+    out.scale = qBound(min_scale, view.scale * factor, max_scale);
+    out.offset = anchor_screen - world * out.scale;
+    return out;
+}
+
+/// @brief 动画元素世界几何:尺寸与偏移都以节点框为基准
+/// @details 蜜蜂身长与喇叭本体宽为节点宽一半,徽标半径与各偏移
+///          均为节点宽高的固定比例,绘制时经 ViewTransform 缩放,
+///          放大缩小与节点保持同一比例。
+struct AnimGeom {
+    static constexpr qreal kNodeW = 140.0;
+    static constexpr qreal kNodeH = 118.0;  // 图标 64 加标签 54
+    static constexpr qreal kBeeSize = kNodeW * 0.5;
+    static constexpr qreal kHornSize = kNodeW * 0.5;
+    static constexpr qreal kBadgeR = kNodeW * 0.11;
+    static constexpr qreal kFailR = 15.0;
+    /// @brief 喇叭中心相对发送节点中心的偏移
+    static QPointF horn_offset() {
+        return QPointF(kNodeW * 0.32, -kNodeH * 0.34);
+    }
+    /// @brief 广播中继徽标中心相对发送节点中心的偏移
+    static QPointF horn_relay_offset() {
+        return QPointF(-kNodeW * 0.36, -kNodeH * 0.38);
+    }
+    /// @brief 广播合并徽标中心相对发送节点中心的偏移
+    static QPointF horn_merged_offset() {
+        return QPointF(kNodeW * 0.40, -kNodeH * 0.44);
+    }
+    /// @brief 蜜蜂中继徽标中心相对蜜蜂位置的偏移
+    static QPointF bee_relay_offset() {
+        return QPointF(kNodeW * 0.20, -kNodeW * 0.20);
+    }
+    /// @brief 蜜蜂合并徽标中心相对蜜蜂位置的偏移
+    static QPointF bee_merged_offset() {
+        return QPointF(-kNodeW * 0.22, -kNodeW * 0.22);
+    }
+    /// @brief 红叉中心相对接收节点中心的偏移
+    static QPointF fail_offset() {
+        return QPointF(kNodeW * 0.36, -kNodeH * 0.38);
+    }
+};
+
+/// @brief 静态层重建防抖的视图键跟踪:键变才重启防抖计时
+/// @details 播放中动画每帧重绘,若每帧都重启 150ms 防抖,缩放或
+///          平移后静态层永远停在拉伸贴图,直到动画停下才重建,
+///          节点与动画元素清晰度不一致。只在视图键变化的那一帧
+///          重启,连续缩放逐帧变键仍逐帧重启,停稳后按时重建。
+class ViewChangeTracker {
+public:
+    /// @return true=视图键与上次不同,应重启防抖;false=同键重绘
+    bool note(quint64 key) {
+        const bool changed = !m_seen || key != m_key;
+        m_seen = true;
+        m_key = key;
+        return changed;
+    }
+private:
+    bool m_seen = false;
+    quint64 m_key = 0;
+};
+
 }  // namespace topo_anim
 
 #endif  // BPLC_TOPO_ANIM_H

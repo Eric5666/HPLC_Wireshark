@@ -105,6 +105,7 @@ private:
     QPointF m_cache_offset;      ///< 缓存图对应的平移
     bool m_static_force = false; ///< 防抖到期强制重建静态层
     QTimer* m_static_timer = nullptr; ///< 平移缩放停稳后重建静态层
+    topo_anim::ViewChangeTracker m_view_tracker; ///< 视图键变才重启防抖,动画逐帧重绘不续期
     /// @brief 应用星形布局结果(主线程;centers 与 teis/macs/lvls 同序)
     void apply_star_layout(const QVector<quint16>& teis,
                            const QVector<quint64>& macs,

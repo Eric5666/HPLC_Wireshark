@@ -473,9 +473,47 @@ PacketEntry frame(MpduFrameType type, quint16 src, quint16 dst) {
 }
 
 void test_classify() {
-    // 信标不飞
-    check(make_topo_frame_input(frame(MpduFrameType::Beacon, 1, 0xFFF))
-              .anim_events.isEmpty(), "classify beacon none");
+    // 信标算广播:喇叭挂帧内源(中心信标 CCO),国网南网同口径
+    for (quint8 proto : {kProtocolGw2022, kProtocolGw2026,
+                         kProtocolNw2021, kProtocolNw2026}) {
+        PacketEntry bcn = frame(MpduFrameType::Beacon, 1, 0xFFF);
+        bcn.protocol = proto;
+        const auto bcn_ev = make_topo_frame_input(bcn).anim_events;
+        check(bcn_ev.size() == 1
+                  && bcn_ev[0].kind == TopoFrameAnimKind::Broadcast
+                  && bcn_ev[0].src_tei == 1
+                  && bcn_ev[0].dst_tei == 0xFFF && !bcn_ev[0].is_relay,
+              "classify beacon broadcast horn");
+    }
+    // 代理信标喇叭挂代理站(帧内源),不回落 CCO
+    {
+        const auto proxy_ev = make_topo_frame_input(
+            frame(MpduFrameType::Beacon, 3, 0xFFF)).anim_events;
+        check(proxy_ev.size() == 1
+                  && proxy_ev[0].kind == TopoFrameAnimKind::Broadcast
+                  && proxy_ev[0].src_tei == 3,
+              "classify proxy beacon horn at proxy");
+    }
+    // 网间协调算广播:帧内无源 TEI,喇叭挂该网络 CCO,国网南网同口径
+    for (quint8 proto : {kProtocolGw2022, kProtocolGw2026,
+                         kProtocolNw2021, kProtocolNw2026}) {
+        PacketEntry coord = frame(MpduFrameType::Coord, 0, 0);
+        coord.protocol = proto;
+        const auto coord_ev = make_topo_frame_input(coord).anim_events;
+        check(coord_ev.size() == 1
+                  && coord_ev[0].kind == TopoFrameAnimKind::Broadcast
+                  && coord_ev[0].src_tei == 1
+                  && coord_ev[0].dst_tei == 0xFFF
+                  && !coord_ev[0].is_relay,
+              "classify coord broadcast horn at cco");
+    }
+    // 搜索/切换帧仍不飞
+    check(make_topo_frame_input(frame(MpduFrameType::Search, 1, 0xFFF))
+                  .anim_events.isEmpty()
+              && make_topo_frame_input(
+                     frame(MpduFrameType::Switch, 1, 0xFFF))
+                     .anim_events.isEmpty(),
+          "classify search switch none");
     // 单播数据
     const auto data = make_topo_frame_input(frame(MpduFrameType::Sof, 1, 5));
     check(data.anim_events.size() == 1
@@ -708,6 +746,98 @@ int main(int argc, char** argv) {
         check(topo_anim::segment_visible(QPointF(-50, 50), QPointF(150, 50), view)
               && !topo_anim::segment_visible(QPointF(-50, -50), QPointF(-10, -10), view),
               "segment bbox cull keeps crossing line");
+        // 动画跟随缩放平移:同一世界点两档缩放下相对节点中心的位置
+        // 与尺寸同比例,平移时节点与动画元素同移,逆变换可回世界坐标
+        using Geom = topo_anim::AnimGeom;
+        const QPointF node_c(300, 200);
+        const QPointF bee_w = topo_anim::arc_point(
+            node_c, QPointF(700, 500), 0.5);
+        const topo_anim::ViewTransform small{0.5, QPointF(10, 20)};
+        const topo_anim::ViewTransform big{2.0, QPointF(-30, 40)};
+        const QPointF rel_small = small.to_screen(bee_w)
+            - small.to_screen(node_c);
+        const QPointF rel_big = big.to_screen(bee_w)
+            - big.to_screen(node_c);
+        check(rel_big == rel_small * 4.0,
+              "zoom bee position scales with node");
+        check(small.screen_size(Geom::kBeeSize)
+                  == small.screen_size(Geom::kNodeW) / 2.0
+              && big.screen_size(Geom::kBeeSize)
+                     == big.screen_size(Geom::kNodeW) / 2.0
+              && big.screen_size(Geom::kHornSize)
+                     == small.screen_size(Geom::kHornSize) * 4.0,
+              "zoom bee horn size half node width");
+        check(big.screen_size(Geom::kBadgeR)
+                  == small.screen_size(Geom::kBadgeR) * 4.0
+              && big.screen_size(Geom::kFailR)
+                     == small.screen_size(Geom::kFailR) * 4.0,
+              "zoom badge fail radius scales");
+        const QPointF horn_small = small.to_screen(
+            node_c + Geom::horn_offset()) - small.to_screen(node_c);
+        const QPointF horn_big = big.to_screen(
+            node_c + Geom::horn_offset()) - big.to_screen(node_c);
+        const QPointF fail_small = small.to_screen(
+            node_c + Geom::fail_offset()) - small.to_screen(node_c);
+        const QPointF fail_big = big.to_screen(
+            node_c + Geom::fail_offset()) - big.to_screen(node_c);
+        check(horn_big == horn_small * 4.0
+              && fail_big == fail_small * 4.0,
+              "zoom horn fail offset scales with node");
+        const topo_anim::ViewTransform panned{2.0, QPointF(70, -10)};
+        check(panned.to_screen(bee_w) - big.to_screen(bee_w)
+                  == QPointF(100, -50)
+              && panned.to_screen(node_c) - big.to_screen(node_c)
+                     == QPointF(100, -50),
+              "pan bee and node shift together");
+        check(big.to_world(big.to_screen(bee_w)) == bee_w,
+              "view transform inverse roundtrip");
+        // 防抖只认视图键变化:播放逐帧同键重绘不续期,缩放变键才重启
+        topo_anim::ViewChangeTracker tracker;
+        bool debounce = tracker.note(100) && !tracker.note(100)
+            && !tracker.note(100) && tracker.note(101)
+            && !tracker.note(101) && tracker.note(100);
+        check(debounce, "static debounce restarts only on view change");
+        // 无极缩放:因子随增量连续,小步乘积等于大步,无档位跳变
+        const qreal f120 = topo_anim::zoom_factor(120, 0);
+        const qreal f60 = topo_anim::zoom_factor(60, 0);
+        const qreal f1 = topo_anim::zoom_factor(1, 0);
+        check(std::abs(f120 - 1.15) < 1e-12
+              && std::abs(f60 * f60 - f120) < 1e-12
+              && std::abs(std::pow(f1, 120) - f120) < 1e-9
+              && topo_anim::zoom_factor(0, 0) == 1.0
+              && std::abs(topo_anim::zoom_factor(-120, 0)
+                          - 1.0 / 1.15) < 1e-12,
+              "stepless zoom factor continuous");
+        check(topo_anim::zoom_factor(2, 0) > f1
+              && topo_anim::zoom_factor(1, 0)
+                     < topo_anim::zoom_factor(1.5, 0)
+              && std::abs(topo_anim::zoom_factor(0, 40) - 1.15) < 1e-12,
+              "stepless zoom monotonic pixel delta");
+        // 连续缩放中心锚定:任意锚点多步小缩放后锚点下世界坐标不变,
+        // 与一步大缩放等价;夹到上下限时锚点仍不漂移
+        topo_anim::ViewTransform zview{0.8, QPointF(120, -40)};
+        const QPointF anchor(450, 310);
+        const QPointF world0 = zview.to_world(anchor);
+        topo_anim::ViewTransform stepped = zview;
+        for (int i = 0; i < 37; ++i)
+            stepped = topo_anim::zoom_at(
+                stepped, anchor, topo_anim::zoom_factor(7, 0),
+                0.05, 8.0);
+        const topo_anim::ViewTransform once = topo_anim::zoom_at(
+            zview, anchor, topo_anim::zoom_factor(37 * 7, 0), 0.05, 8.0);
+        check(QLineF(stepped.to_world(anchor), world0).length() < 1e-9
+              && std::abs(stepped.scale - once.scale) < 1e-12
+              && QLineF(stepped.offset, once.offset).length() < 1e-9,
+              "stepless zoom anchor fixed stepped equals once");
+        const topo_anim::ViewTransform clamped = topo_anim::zoom_at(
+            zview, anchor, topo_anim::zoom_factor(100000, 0), 0.05, 8.0);
+        const topo_anim::ViewTransform clamped_lo = topo_anim::zoom_at(
+            zview, anchor, topo_anim::zoom_factor(-100000, 0), 0.05, 8.0);
+        check(clamped.scale == 8.0 && clamped_lo.scale == 0.05
+              && QLineF(clamped.to_world(anchor), world0).length() < 1e-9
+              && QLineF(clamped_lo.to_world(anchor), world0).length()
+                     < 1e-9,
+              "stepless zoom clamp keeps anchor");
         // 红叉队列:未来枚不覆盖当前枚,当前过期后未来枚接上
         topo_anim::FailBadgeQueue badges;
         badges.add(7, 0x1, 1, 1000, 0, 1000);

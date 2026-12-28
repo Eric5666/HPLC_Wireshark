@@ -434,7 +434,7 @@ struct I18nRegTopoWindow {
         trl::register_en("层次布局", "Hierarchy");
         trl::register_en("星形布局", "Star");
         trl::register_en("帧动画", "Frame animation");
-        trl::register_en("数据帧蜜蜂飞行/中继转发带R徽标/广播喇叭/ACK 没收对红叉/南网 ACK 按同链路帧长预留窗配对绿蜂或红蜂飞回", "Bee flight for data frames, R badge on relay-forwarded frames, megaphone for broadcasts, red cross on ACK PB failure, NW ACK paired within the frame-length reservation window on the same link returning as a green or red bee");
+        trl::register_en("数据帧蜜蜂飞行/中继转发带R徽标/广播喇叭(信标与网间协调算广播)/ACK 没收对红叉/南网 ACK 按同链路帧长预留窗配对绿蜂或红蜂飞回;播放中缩放平移动画随节点跟随", "Bee flight for data frames, R badge on relay-forwarded frames, megaphone for broadcasts (beacons and inter-network coordination count as broadcasts), red cross on ACK PB failure, NW ACK paired within the frame-length reservation window on the same link returning as a green or red bee; animation follows zoom and pan with the nodes");
         trl::register_en("缩放并居中显示整张拓扑图，并让本窗口各表列宽按内容重新适配", "Zoom to fit and center the whole topology, and refit this window's table columns to contents");
         // 邻居明细表(载波+无线混合,含可靠度评分)
         trl::register_en("信号强度 (dBm)", "Signal Strength (dBm)");
@@ -668,7 +668,8 @@ void TopoGraphWidget::apply_star_layout(const QVector<quint16>& teis,
                                         const QVector<int>& lvls,
                                         const QVector<QPointF>& centers,
                                         qreal canvas_w, qreal canvas_h) {
-    const qreal node_w = 140.0, node_h = 118.0;
+    using Geom = topo_anim::AnimGeom;
+    const qreal node_w = Geom::kNodeW, node_h = Geom::kNodeH;
     m_layout.clear();
     m_pos.clear();
     for (int i = 0; i < teis.size(); ++i) {
@@ -909,16 +910,24 @@ void TopoGraphWidget::paintEvent(QPaintEvent*) {
         if (view_only_change) {
             // 平移/缩放进行中:旧静态图移位/缩放贴图顶着(边缘露
             // 背景),停稳 150ms 后防抖重建。千节点平移逐帧重建
-            // 实测 21-37ms,贴图约 1ms。
+            // 实测 21-37ms,贴图约 1ms。贴图变换与动画层同一
+            // 世界变换,蜜蜂喇叭红叉徽标随节点同位置同比例。
             p.fillRect(rect(), palette().base());
             p.save();
+            QPainterPath frame_path;
+            frame_path.addRoundedRect(
+                QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 10, 10);
+            p.setClipPath(frame_path);  // 缩放贴图不溢出圆角框
             p.translate(m_offset);
             p.scale(m_scale / m_cache_scale, m_scale / m_cache_scale);
             p.translate(-m_cache_offset);
             p.drawPixmap(0, 0, m_static_cache);
             p.restore();
-            m_static_timer->start();
+            // 只在视图键变化时重启防抖:播放中动画约 30fps 重绘,
+            // 每帧重启会让静态层永远停在拉伸贴图直到动画停下。
+            if (m_view_tracker.note(key)) m_static_timer->start();
         } else {
+            m_view_tracker.note(key);
             p.drawPixmap(0, 0, m_static_cache);
         }
         if (m_anim_enabled && (!m_sampler.empty() || !m_badges.empty())) {
@@ -961,8 +970,9 @@ void TopoGraphWidget::paint_static(QPainter& p) {
     // 视图变换:世界坐标 → widget 坐标(平移 + 缩放)
     p.translate(m_offset);
     p.scale(m_scale, m_scale);
-    const qreal node_w = 140.0, icon_h = 64.0, label_h = 54.0;
-    const qreal node_h = icon_h + label_h;
+    const qreal node_w = topo_anim::AnimGeom::kNodeW;
+    const qreal icon_h = 64.0, label_h = 54.0;
+    const qreal node_h = topo_anim::AnimGeom::kNodeH;  // 图标加标签
     // 可见世界矩形(外扩一节点):缩放平移时只画可见节点与连线
     const QRectF visible_world =
         QRectF(to_world(QPointF(0, 0)), to_world(QPointF(width(), height())))
@@ -1102,7 +1112,8 @@ void TopoGraphWidget::paint_static(QPainter& p) {
 }
 
 void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
-    const qreal node_w = 140.0, node_h = 118.0;
+    using Geom = topo_anim::AnimGeom;
+    const qreal node_w = Geom::kNodeW, node_h = Geom::kNodeH;
     for (const topo_anim::AnimSampler::Active& a : m_sampler.active()) {
         if (!a.visible_at(now_ms)) continue;  // 排队等去程到达,未起飞不画
         const TopoFrameAnimEvent& ev = a.event;
@@ -1121,13 +1132,13 @@ void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
             p.drawEllipse(sit.value(), rr, rr * node_h / node_w);
         }
         if (ev.kind == TopoFrameAnimKind::Broadcast) {
-            draw_megaphone(p, sit.value() + QPointF(node_w * 0.32, -node_h * 0.34),
-                           t, node_w * 0.5);
+            draw_megaphone(p, sit.value() + Geom::horn_offset(),
+                           t, Geom::kHornSize);
             if (ev.is_relay)
-                draw_relay_badge(p, sit.value() + QPointF(-node_w * 0.36, -node_h * 0.38),
-                                 node_w * 0.11);
-            draw_merged_badge(p, sit.value() + QPointF(node_w * 0.40, -node_h * 0.44),
-                              a.merged_count, node_w * 0.11);
+                draw_relay_badge(p, sit.value() + Geom::horn_relay_offset(),
+                                 Geom::kBadgeR);
+            draw_merged_badge(p, sit.value() + Geom::horn_merged_offset(),
+                              a.merged_count, Geom::kBadgeR);
             continue;
         }
         auto dit = m_pos.constFind(ev.dst_tei);
@@ -1162,12 +1173,12 @@ void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
                && ev.ack_outcome == TopoAckOutcome::PbFailed)
                 ? QColor(239, 68, 68)
                 : QColor(250, 197, 46);
-        draw_bee(p, pos, angle, node_w * 0.5, now_ms, bee_color);
+        draw_bee(p, pos, angle, Geom::kBeeSize, now_ms, bee_color);
         if (ev.is_relay)
-            draw_relay_badge(p, pos + QPointF(node_w * 0.20, -node_w * 0.20),
-                             node_w * 0.11);
-        draw_merged_badge(p, pos + QPointF(-node_w * 0.22, -node_w * 0.22),
-                          a.merged_count, node_w * 0.11);
+            draw_relay_badge(p, pos + Geom::bee_relay_offset(),
+                             Geom::kBadgeR);
+        draw_merged_badge(p, pos + Geom::bee_merged_offset(),
+                          a.merged_count, Geom::kBadgeR);
     }
     // ACK 没收对红叉徽标:接收节点右上角,停留约 1.5s 后段淡出
     for (const auto& b : m_badges.visible(now_ms)) {
@@ -1178,10 +1189,10 @@ void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
         const int alpha = age < 1100.0 ? 255
                         : qMax(0, int(255 * (1500.0 - age) / 400.0));
         if (alpha <= 0) continue;
-        const QPointF c = it.value() + QPointF(node_w * 0.36, -node_h * 0.38);
+        const QPointF c = it.value() + Geom::fail_offset();
         p.setPen(QPen(QColor(255, 255, 255, alpha), 2.5));
         p.setBrush(QColor(220, 38, 38, alpha));
-        p.drawEllipse(c, 15.0, 15.0);
+        p.drawEllipse(c, Geom::kFailR, Geom::kFailR);
         p.setPen(QPen(QColor(255, 255, 255, alpha), 4.0, Qt::SolidLine,
                       Qt::RoundCap));
         p.drawLine(c + QPointF(-7, -7), c + QPointF(7, 7));
@@ -1202,13 +1213,12 @@ void TopoGraphWidget::paint_animations(QPainter& p, qint64 now_ms) {
 }
 
 QPointF TopoGraphWidget::to_world(const QPointF& w) const {
-    return QPointF((w.x() - m_offset.x()) / m_scale,
-                   (w.y() - m_offset.y()) / m_scale);
+    return topo_anim::ViewTransform{m_scale, m_offset}.to_world(w);
 }
 
 bool TopoGraphWidget::hit_node(const QPointF& world, quint16& tei, quint64& mac, QRectF& box) const {
-    const qreal node_w = 140.0, icon_h = 64.0, label_h = 54.0;
-    const qreal node_h = icon_h + label_h;
+    const qreal node_w = topo_anim::AnimGeom::kNodeW;
+    const qreal node_h = topo_anim::AnimGeom::kNodeH;
     for (const NodePos& np : m_layout) {
         const QRectF r(np.pos.x(), np.pos.y(), node_w, node_h);
         if (r.contains(world)) {
@@ -1319,13 +1329,16 @@ void TopoGraphWidget::mouseReleaseEvent(QMouseEvent* e) {
 }
 
 void TopoGraphWidget::wheelEvent(QWheelEvent* e) {
-    const qreal factor = (e->angleDelta().y() > 0) ? 1.15 : (1.0 / 1.15);
-    // 以鼠标位置为锚点缩放:先用「旧 scale」反算鼠标下的世界坐标,
-    // 再更新 scale 并重算偏移,使缩放前后鼠标下内容不动
-    const QPointF world = to_world(e->position());
-    // 下限与 fit_view 一致(0.05):fit 后外滚不反跳放大
-    m_scale = qBound(0.05, m_scale * factor, 8.0);
-    m_offset = e->position() - world * m_scale;
+    // 无极缩放:按滚轮增量连续比例缩放,无档位跳变;以鼠标位置
+    // 为锚点,缩放前后鼠标下世界坐标不动,动画播放中随节点跟随。
+    // 下限与 fit_view 一致(0.05):fit 后外滚不反跳放大。
+    const qreal factor = topo_anim::zoom_factor(
+        e->angleDelta().y(), e->pixelDelta().y());
+    if (factor == 1.0) return;
+    const topo_anim::ViewTransform view = topo_anim::zoom_at(
+        {m_scale, m_offset}, e->position(), factor, 0.05, 8.0);
+    m_scale = view.scale;
+    m_offset = view.offset;
     update();
     e->accept();
 }
@@ -1570,7 +1583,7 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
     });
     top_lay->addWidget(m_layout_combo);
     m_anim_check = new QCheckBox(trl::L("帧动画"), this);
-    m_anim_check->setToolTip(trl::L("数据帧蜜蜂飞行/中继转发带R徽标/广播喇叭/ACK 没收对红叉/南网 ACK 按同链路帧长预留窗配对绿蜂或红蜂飞回"));
+    m_anim_check->setToolTip(trl::L("数据帧蜜蜂飞行/中继转发带R徽标/广播喇叭(信标与网间协调算广播)/ACK 没收对红叉/南网 ACK 按同链路帧长预留窗配对绿蜂或红蜂飞回;播放中缩放平移动画随节点跟随"));
     m_anim_check->setChecked(appcfg::settings()
         .value(QStringLiteral("topo/frame_anim"), true).toBool());
     m_graph->set_anim_enabled(m_anim_check->isChecked());
