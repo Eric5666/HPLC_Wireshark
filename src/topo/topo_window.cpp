@@ -1448,7 +1448,7 @@ TopoWindow::TopoWindow(QWidget* parent) : QWidget(parent) {
     graph_lay->setSpacing(6);
     graph_lay->addWidget(m_graph);
     auto* mid_split = new QSplitter(Qt::Horizontal, this);
-    mid_split->setHandleWidth(8);
+    mid_split->setHandleWidth(2);  // +样式两侧 margin 3px,块间总间隙 8px(见 theme.cpp)
     mid_split->addWidget(graph_card);
     mid_split->addWidget(teimac_panel);
     mid_split->setStretchFactor(0, 3);

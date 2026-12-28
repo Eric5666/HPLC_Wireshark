@@ -402,7 +402,7 @@ p_app_toolbar_serial_probe() {   # 工具栏彩色字体图标渲染/禁用灰 +
     local d; d=$(rundir toolbar-serial)
     cp "$UT/app/toolbar-serial-probe/build/toolbar_serial_probe/toolbar_serial_probe" "$d/" || return 1
     (cd "$d" && run toolbar-serial 120 ./toolbar_serial_probe) && OUT="$LOGD/toolbar-serial.out" \
-        && has "toolbar_serial_probe: OK (58 checks, 0 failures)" && lacks "FAIL "
+        && has "toolbar_serial_probe: OK (62 checks, 0 failures)" && lacks "FAIL "
 }
 p_app_pipeline_timeline_probe() {   # 流水线状态机 + 信道时间轴数据层/控件 + 百万帧聚合耗时
     build app/pipeline-timeline-probe || return 1

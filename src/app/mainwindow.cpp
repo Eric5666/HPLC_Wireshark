@@ -316,7 +316,7 @@ void MainWindow::build_ui() {
     };
 
     m_splitter_main = new QSplitter(Qt::Vertical, this);
-    m_splitter_main->setHandleWidth(8);
+    m_splitter_main->setHandleWidth(2);  // +样式两侧 margin 3px,块间总间隙 8px(见 theme.cpp)
 
     m_model = new PacketListModel(this);
     // L2:条目总数达到上限后新帧被丢弃 —— 状态栏明确提示,不静默
@@ -355,7 +355,7 @@ void MainWindow::build_ui() {
     m_splitter_main->addWidget(table_card);
 
     m_splitter_bottom = new QSplitter(Qt::Horizontal, m_splitter_main);
-    m_splitter_bottom->setHandleWidth(8);
+    m_splitter_bottom->setHandleWidth(2);  // +样式两侧 margin 3px,块间总间隙 8px(见 theme.cpp)
 
     m_tree_protocol = new ProtocolTree(m_splitter_bottom);
     m_tree_protocol->setMinimumWidth(220);
@@ -376,7 +376,7 @@ void MainWindow::build_ui() {
     tl->addStretch(1);
 
     m_split_hex = new QSplitter(Qt::Horizontal, hex_pane);
-    m_split_hex->setHandleWidth(8);
+    m_split_hex->setHandleWidth(2);  // +样式两侧 margin 3px,块间总间隙 8px(见 theme.cpp)
     m_hex_view  = new HexView(hex_pane);
     m_raw_view  = new QPlainTextEdit(m_split_hex);
     m_raw_view->setObjectName(QStringLiteral("RawDataView"));

@@ -200,10 +200,14 @@ QHeaderView::section:last { border-top-right-radius: 8px; }
 /* 复选/单选指示器小圆角(深色指示器图由 QDarkStyleSheet 提供,只抬半径) */
 QCheckBox::indicator { border-radius: 4px; }
 QRadioButton::indicator { border-radius: 7px; }
-/* 分割条把手圆角细条:把手区即块间间隙(8px),细条居中可见可拖 */
-QSplitter::handle { background-color: @BORDER@; border-radius: 3px; }
-QSplitter::handle:horizontal { margin: 10px 3px; }
-QSplitter::handle:vertical { margin: 3px 10px; }
+/* 分割条把手圆角细条:把手区即块间间隙。实测坑:样式 margin 沿分割
+   轴分量叠加进把手分配尺寸,且 :horizontal/:vertical 伪状态与分割
+   方向对应关系不可靠(左右分割匹配 :vertical,上下分割也只认
+   :vertical),分方向写 margin 必有一向撑宽(曾实际间隙 28px,字节
+   视图左侧间隔过宽)。故统一 margin 3px,把手宽设 2px,两方向块间
+   总间隙都是 8px 与其它块间隙一致,细条居中,把手几何宽 10px
+   拖动热区可用 */
+QSplitter::handle { background-color: @BORDER@; border-radius: 3px; margin: 3px; }
 /* 方块圆角布局:各大面板装进圆角方块容器,块间留间隙露窗口底色,
    块底色与窗口底色拉开一档层次;块内内边距由布局给(8px),
    内容不贴圆角不被裁切。半径与容器档一致 12px */

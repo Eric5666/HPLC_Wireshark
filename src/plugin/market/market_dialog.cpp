@@ -277,6 +277,7 @@ void PluginMarketDialog::setup_ui() {
 
     // 主体:左列表(顶部重加载按钮 + 列表) + 右详情
     auto* split = new QSplitter(Qt::Horizontal, this);
+    split->setHandleWidth(2);  // +样式两侧 margin 3px,总间隙 8px(见 theme.cpp)
     auto* left = new QWidget(split);
     auto* lv = new QVBoxLayout(left);
     lv->setContentsMargins(0, 0, 0, 0);

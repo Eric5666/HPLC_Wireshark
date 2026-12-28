@@ -7,9 +7,13 @@
 #include <QApplication>
 #include <QImage>
 #include <QSet>
+#include <QFrame>
+#include <QSplitter>
+#include <QWidget>
 #include <cstdio>
 
 #include "serialwatch.h"
+#include "theme.h"
 #include "toolbaricons.h"
 
 namespace {
@@ -150,6 +154,33 @@ int main(int argc, char* argv[]) {
           "simultaneous add and remove confirmed together");
     deb.reset({port("COM9")});
     check(!deb.feed({port("COM9")}).confirmed, "reset baseline not reported");
+
+    // ---- 分割间隙:样式 margin 沿轴分量叠加把手分配尺寸,把手宽 2px
+    //      加两侧 margin 3px,块间总间隙须 8px(曾误写 10px margin +
+    //      把手 8px,实际间隙 28px,字节视图左侧间隔过宽) ----
+    for (const char* name : {"dark", "light"}) {
+        theme::apply(QString::fromLatin1(name));
+        for (const Qt::Orientation ori : {Qt::Horizontal, Qt::Vertical}) {
+            QSplitter sp(ori);
+            sp.setHandleWidth(2);
+            for (int i = 0; i < 2; ++i) {
+                auto* card = new QFrame(&sp);
+                card->setProperty("cardPane", true);
+                sp.addWidget(card);
+            }
+            sp.resize(800, 400);
+            sp.show();
+            app.processEvents();
+            const int gap = ori == Qt::Horizontal
+                ? sp.widget(1)->x() - (sp.widget(0)->x() + sp.widget(0)->width())
+                : sp.widget(1)->y() - (sp.widget(0)->y() + sp.widget(0)->height());
+            const int hot = ori == Qt::Horizontal ? sp.handle(1)->width()
+                                                  : sp.handle(1)->height();
+            std::printf("splitter %s %s gap=%d hot=%d\n", name,
+                        ori == Qt::Horizontal ? "h" : "v", gap, hot);
+            check(gap == 8 && hot >= 8, "splitter card gap is 8px, handle hot zone usable");
+        }
+    }
 
     std::printf("toolbar_serial_probe: %s (%d checks, %d failures)\n",
                 g_failures == 0 ? "OK" : "FAIL", g_checks, g_failures);

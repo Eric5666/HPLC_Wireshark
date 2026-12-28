@@ -7,8 +7,10 @@ TEMPLATE = app
 
 REPO = $$PWD/../../..
 INCLUDEPATH += $$REPO/src/app
-HEADERS += $$REPO/src/app/toolbaricons.h \
+HEADERS += $$REPO/src/app/theme.h \
+           $$REPO/src/app/toolbaricons.h \
            $$REPO/src/app/serialwatch.h
 SOURCES += main.cpp \
+           $$REPO/src/app/theme.cpp \
            $$REPO/src/app/toolbaricons.cpp
 RESOURCES += $$REPO/src/app/toolbaricons.qrc
