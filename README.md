@@ -101,6 +101,19 @@ BPLC/HRF(HPLC) 协议 STA 报文监控上位机(Windows,Qt 6 / C++17)。
   十一个只读工具(登录/打开抓包/摘要/查帧/字段树/上下文/拓扑/异常/
   一站式分析/文档检索),多用户句柄隔离,自带管理网页(剔除/改密码/
   黑白名单)。详见 [tools/mcp-server/README.md](tools/mcp-server/README.md)
+- **彩色图标与方块圆角布局**(v2.6.0):工具栏彩色多色字体图标(Material
+  Icons 子集分层叠色),主界面与拓扑窗口各面板装进方块圆角容器;状态
+  流水线同步窗口标题后缀与托盘悬浮明细
+- **信道示波器**(v2.6.0):载波/无线双泳道占用窗,可停靠或独立浮动;
+  绝对时间轴与帧列表 Time 列同源,持续滚动,历史至首帧;时基 1/2/5
+  步进、最细 1ms/格,测量双光标/框选/键盘/十字线,悬浮字段树;
+  聚合与解压在工作线程,主线程只绘制交互
+- **拓扑动画**(v2.6.0):蜜蜂/喇叭/红叉播放去程与回程,回程等去程
+  到达,合并计数徽标,中继转发同样播放;星形布局不重叠,千节点
+  工作线程布局 + 静态层缓存;CCO 单双模与站点同一检测,无无线
+  证据显未见无线不称单模
+- **串口拔插通知**(v2.6.0):新接入/拔出系统通知带端口名与描述,
+  默认开可关(`app/serial_notify`);捕获中拔掉停捕获,重插不自动重连
 - **崩溃转储**:崩溃时自动生成 minidump(`*.dmp`)到 exe 同级 `crashpad_db/` 下;
   默认 crashpad 后端,`config.ini` `[crash] dsn` 填 Sentry DSN 后崩溃自动上报,
   不填只本地落盘;`--self-crash-test` 触发确定性崩溃自测,`symbolize.sh`
@@ -464,6 +477,12 @@ dist/BPLC_STA_Monitor_Setup_v1.3.0.exe /S /D=C:\my\dir    # 静默装到指定�
 - **ImPlot 0.16**(`3rdparty/implot/`,MIT License):信道示波器绘制层;
   许可副本见 `3rdparty/implot/LICENSE`。两者的许可全文汇总在根目录
   `THIRD_PARTY_LICENSES.md`,随安装包一并分发。
+
+- **Material Icons Regular 1.017**(`src/app/iconfont/`,Apache License
+  2.0):工具栏彩色图标字体子集(Google material-design-icons),
+  子集化后随仓嵌入资源;许可副本见
+  `src/app/iconfont/LICENSE-MaterialIcons.txt`,全文汇总在根目录
+  `THIRD_PARTY_LICENSES.md`。
 
 ## 许可
 

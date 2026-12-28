@@ -1,6 +1,6 @@
 # BPLC STA Monitor User Manual
 
-Applies to: `v1.3.0`  
+Applies to: `v2.6.0`  
 Platform: Windows
 
 ## 1. Overview

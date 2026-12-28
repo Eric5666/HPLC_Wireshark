@@ -598,7 +598,7 @@ footer{
   <div class="inner hero-grid">
     <div>
       <div class="badge-row">
-        <span class="badge live" id="heroVer">v2.2.4</span>
+        <span class="badge live" id="heroVer">v2.6.0</span>
         <span class="badge">Qt 6.11 · C++17</span>
         <span class="badge">Apache-2.0</span>
         <span class="badge">Windows / Linux</span>
@@ -815,6 +815,39 @@ footer{
         <span class="tagline">Reliability</span>
       </div>
     </div>
+
+    <div class="grid g2" style="margin-top:16px">
+      <div class="card reveal">
+        <div class="card-ico">∿</div>
+        <h3>信道示波器</h3>
+        <p>载波 / 无线双泳道信道占用窗，可停靠也可独立展开浮动；时间轴为与帧列表
+           Time 列同源的绝对时间，持续平滑滚动，历史可翻看至首帧。时基 1/2/5 步进、
+           最细 1ms/格，测量双光标、框选、键盘与十字线齐全，悬浮看字段树。</p>
+        <span class="tagline">Channel Scope</span>
+      </div>
+      <div class="card reveal">
+        <div class="card-ico">🐝</div>
+        <h3>拓扑动画</h3>
+        <p>蜜蜂、喇叭与红叉动画播放帧的去程与回程：回程等去程到达再飞，
+           合并计数带徽标，中继转发同样播放。星形布局子节点围绕父节点不重叠，
+           千节点走工作线程布局与静态层缓存；CCO 无无线证据时显「未见无线」。</p>
+        <span class="tagline">Topology Animation</span>
+      </div>
+      <div class="card reveal">
+        <div class="card-ico">⇥</div>
+        <h3>串口拔插通知</h3>
+        <p>串口新接入与拔出弹系统通知，带端口名与描述，设置可关、默认开；
+           捕获中拔掉自动停捕获，重插不自动重连，避免悄悄换口继续抓。</p>
+        <span class="tagline">Serial Hot-plug</span>
+      </div>
+      <div class="card reveal">
+        <div class="card-ico">◍</div>
+        <h3>彩色图标与方块圆角布局</h3>
+        <p>工具栏彩色多色字体图标（Material Icons 分层叠色），主界面与拓扑窗口
+           各面板装进方块圆角容器；状态流水线同步窗口标题后缀与托盘悬浮明细。</p>
+        <span class="tagline">Colourful UI</span>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -1027,8 +1060,8 @@ footer{
             <div class="step-n">1</div>
             <div class="step-body">
               <h4>下载安装包</h4>
-              <p>从 Releases 页面获取 <code class="inline-code js-win-file">BPLC_STA_Monitor_Setup_v2.2.4.exe</code>（Windows）
-                 或 <code class="inline-code js-lin-file">BPLC_STA_Monitor_v2.2.4_linux_x86_64.tar.gz</code>（Linux）。</p>
+              <p>从 Releases 页面获取 <code class="inline-code js-win-file">BPLC_STA_Monitor_Setup_v2.6.0.exe</code>（Windows）
+                 或 <code class="inline-code js-lin-file">BPLC_STA_Monitor_v2.6.0_linux_x86_64.tar.gz</code>（Linux）。</p>
             </div>
           </div>
           <div class="step">
@@ -1038,10 +1071,10 @@ footer{
               <p>默认安装到 <code class="inline-code">%LOCALAPPDATA%\Programs\BPLC_STA_Monitor</code>，
                  自动创建桌面快捷方式与开始菜单项。升级安装会先关闭运行中的程序并覆盖旧文件，
                  同时保留已有的 <code class="inline-code">config.ini</code>。</p>
-              <div class="code-block"><button class="copy-btn" id="silentInstallCopy" data-copy="BPLC_STA_Monitor_Setup_v2.2.4.exe /S">复制</button><span class="cmt"># 静默安装（免 UAC）</span>
-<span class="js-win-file">BPLC_STA_Monitor_Setup_v2.2.4.exe</span> /S
+              <div class="code-block"><button class="copy-btn" id="silentInstallCopy" data-copy="BPLC_STA_Monitor_Setup_v2.6.0.exe /S">复制</button><span class="cmt"># 静默安装（免 UAC）</span>
+<span class="js-win-file">BPLC_STA_Monitor_Setup_v2.6.0.exe</span> /S
 <span class="cmt"># 静默安装到指定目录</span>
-<span class="js-win-file">BPLC_STA_Monitor_Setup_v2.2.4.exe</span> /S /D=C:\my\dir</div>
+<span class="js-win-file">BPLC_STA_Monitor_Setup_v2.6.0.exe</span> /S /D=C:\my\dir</div>
             </div>
           </div>
           <div class="step">
@@ -1129,8 +1162,8 @@ mingw32-make -j4
           <div class="step">
             <div class="step-n">3</div>
             <div class="step-body"><h4>一键打包</h4><p>全量构建 → windeployqt 收集 Qt 运行库 → NSIS 生成安装包。</p>
-              <div class="code-block"><button class="copy-btn" id="packageCopy" data-copy="bash scripts/package.sh 2.2.4">复制</button>bash scripts/package.sh <span class="js-ver">2.2.4</span>
-<span class="cmt"># 产物: dist/<span class="js-win-file">BPLC_STA_Monitor_Setup_v2.2.4.exe</span></span></div>
+              <div class="code-block"><button class="copy-btn" id="packageCopy" data-copy="bash scripts/package.sh 2.6.0">复制</button>bash scripts/package.sh <span class="js-ver">2.6.0</span>
+<span class="cmt"># 产物: dist/<span class="js-win-file">BPLC_STA_Monitor_Setup_v2.6.0.exe</span></span></div>
             </div>
           </div>
           <div class="step">
@@ -1241,13 +1274,18 @@ mingw32-make -j4
         <table>
           <thead><tr><th>配置项</th><th>取值</th><th>说明</th></tr></thead>
           <tbody>
-            <tr><td><code>general/lang</code></td><td><code>auto</code> / <code>zh</code> / <code>en</code></td><td>界面语言，默认跟随系统</td></tr>
-            <tr><td><code>general/protocol</code></td><td><code>gw_2022</code> / <code>nw_2021</code></td><td>国网 / 南网协议栈，运行时切换并持久化</td></tr>
-            <tr><td><code>general/theme</code></td><td><code>auto</code> / <code>dark</code> / <code>light</code></td><td>界面主题，即切即生效</td></tr>
-            <tr><td><code>general/filter</code></td><td>过滤表达式</td><td>帧列表显示过滤器，下次启动自动恢复</td></tr>
-            <tr><td><code>general/update_url</code></td><td>URL</td><td>更新清单 <code>update.json</code> 地址</td></tr>
-            <tr><td><code>general/mirror_mode</code></td><td><code>auto</code> / <code>native</code> / <code>proxy</code></td><td>更新下载加速：按出口 IP 自动选路 / 始终直连 / 始终走代理</td></tr>
-            <tr><td><code>general/mirror_list</code></td><td>逗号分隔前缀</td><td>代理前缀列表，按序探活取第一个可用；留空用内置三项</td></tr>
+            <tr><td><code>app/lang</code></td><td><code>auto</code> / <code>zh</code> / <code>en</code></td><td>界面语言，默认跟随系统</td></tr>
+            <tr><td><code>app/protocol</code></td><td><code>gw_2026</code>（默认）/ <code>gw_2022</code> / <code>nw_2021</code> / <code>nw_2026</code></td><td>国网 / 南网协议栈，运行时切换并持久化</td></tr>
+            <tr><td><code>app/theme</code></td><td><code>auto</code> / <code>dark</code> / <code>light</code></td><td>界面主题，即切即生效</td></tr>
+            <tr><td><code>app/filter</code></td><td>过滤表达式</td><td>帧列表显示过滤器，下次启动自动恢复</td></tr>
+            <tr><td><code>app/update_url</code></td><td>URL</td><td>更新清单 <code>update.json</code> 地址</td></tr>
+            <tr><td><code>app/mirror_mode</code></td><td><code>auto</code> / <code>native</code> / <code>proxy</code></td><td>更新下载加速：按出口 IP 自动选路 / 始终直连 / 始终走代理</td></tr>
+            <tr><td><code>app/mirror_list</code></td><td>逗号分隔前缀</td><td>代理前缀列表，按序探活取第一个可用；留空用内置三项</td></tr>
+            <tr><td><code>app/auto_check</code></td><td><code>true</code> / <code>false</code></td><td>启动时自动检查更新，默认开</td></tr>
+            <tr><td><code>app/serial_notify</code></td><td><code>true</code> / <code>false</code></td><td>串口拔插系统通知，默认开；采集中断开仍提示</td></tr>
+            <tr><td><code>app/channel_timeline</code></td><td><code>true</code> / <code>false</code></td><td>信道示波器双泳道占用窗显示，默认开</td></tr>
+            <tr><td><code>app/channel_timeline_floating</code></td><td><code>true</code> / <code>false</code></td><td>信道示波器独立展开为浮动窗口，默认停靠</td></tr>
+            <tr><td><code>app/channel_timeline_timebase_us</code></td><td>整数（微秒/格）</td><td>信道示波器时基，1/2/5 档位，最细 <code>1000</code> 即 1ms/格</td></tr>
             <tr><td><code>reader/mode</code></td><td><code>0</code> / <code>1</code> / <code>2</code></td><td>0 串口、1 <code>.bin</code> 回放、2 裸 hex</td></tr>
             <tr><td><code>reader/com</code></td><td>COM 名称</td><td>串口名，如 <code>COM3</code></td></tr>
             <tr><td><code>reader/baud</code></td><td>整数</td><td>波特率，默认 <code>460800</code></td></tr>
@@ -1255,6 +1293,9 @@ mingw32-make -j4
             <tr><td><code>crash/backend</code></td><td><code>auto</code> / <code>sentry</code> / <code>crashpad</code></td><td>崩溃转储后端，安装失败自动回退</td></tr>
             <tr><td><code>crash/dsn</code></td><td>Sentry DSN</td><td>填了崩溃自动上报，留空只本地落盘</td></tr>
             <tr><td><code>crash/db_path</code></td><td>目录</td><td>转储目录，留空为 exe 同级 <code>crashpad_db</code></td></tr>
+            <tr><td><code>plugin/heartbeat_interval_ms</code></td><td>整数（毫秒）</td><td>插件心跳活动间隔，默认 <code>5000</code></td></tr>
+            <tr><td><code>plugin/heartbeat_idle_ms</code></td><td>整数（毫秒）</td><td>插件心跳空闲间隔，默认 <code>30000</code></td></tr>
+            <tr><td><code>plugin/heartbeat_timeout_ms</code></td><td>整数（毫秒）</td><td>插件心跳超时禁用，默认 <code>15000</code></td></tr>
           </tbody>
         </table>
       </div>
@@ -1296,6 +1337,12 @@ f+:calendar</div>
               <tr><td><code>Ctrl+L</code></td><td>清空</td></tr>
               <tr><td><code>Ctrl+F</code></td><td>应用显示过滤器</td></tr>
               <tr><td><code>Enter</code></td><td>在过滤框内应用</td></tr>
+              <tr><td><code>Ctrl+滚轮</code></td><td>信道示波器以光标为中心逐档缩放时基</td></tr>
+              <tr><td><code>←</code> / <code>→</code></td><td>信道示波器按一格平移（聚焦示波器时）</td></tr>
+              <tr><td><code>+</code> / <code>-</code></td><td>信道示波器时基逐档放大 / 缩小</td></tr>
+              <tr><td><code>M</code></td><td>信道示波器测量双光标模式开关</td></tr>
+              <tr><td><code>Esc</code></td><td>信道示波器清除测量光标</td></tr>
+              <tr><td><code>Ctrl+C</code></td><td>拓扑表复制选中单元格为 TSV（可粘贴到 Excel）</td></tr>
             </tbody>
           </table>
         </div>
@@ -1907,28 +1954,28 @@ f+:calendar</div>
       <!-- 动态版本徽标：先渲染兜底值，再由脚本替换，min-height 固定避免首屏跳动 -->
       <div class="ver-badge" id="verBadge" data-state="fallback">
         <span class="ver-dot" aria-hidden="true"></span>
-        <span class="ver-txt">最新版本 <strong id="verTag">v2.2.4</strong><span id="verDateWrap"> · 发布于 <span id="verDate">2026-12-15</span></span></span>
-        <a class="ver-link" id="verLink" href="https://github.com/aron566/HPLC_Wireshark/releases/tag/v2.2.4" target="_blank" rel="noopener">查看 Release →</a>
+        <span class="ver-txt">最新版本 <strong id="verTag">v2.6.0</strong><span id="verDateWrap"> · 发布于 <span id="verDate">2026-12-28</span></span></span>
+        <a class="ver-link" id="verLink" href="https://github.com/aron566/HPLC_Wireshark/releases/tag/v2.6.0" target="_blank" rel="noopener">查看 Release →</a>
       </div>
 
       <div class="dl-grid">
         <div class="dl-card">
           <div class="dl-os">Windows · x64</div>
           <div class="dl-name">安装包（推荐）</div>
-          <div class="dl-file js-win-file" id="dlWinFile">BPLC_STA_Monitor_Setup_v2.2.4.exe</div>
-          <a class="dl-link" id="dlWinLink" href="https://github.com/aron566/HPLC_Wireshark/releases/download/v2.2.4/BPLC_STA_Monitor_Setup_v2.2.4.exe" target="_blank" rel="noopener">下载 →</a>
+          <div class="dl-file js-win-file" id="dlWinFile">BPLC_STA_Monitor_Setup_v2.6.0.exe</div>
+          <a class="dl-link" id="dlWinLink" href="https://github.com/aron566/HPLC_Wireshark/releases/download/v2.6.0/BPLC_STA_Monitor_Setup_v2.6.0.exe" target="_blank" rel="noopener">下载 →</a>
         </div>
         <div class="dl-card">
           <div class="dl-os">Linux · x86_64</div>
           <div class="dl-name">便携压缩包</div>
-          <div class="dl-file js-lin-file" id="dlLinFile">BPLC_STA_Monitor_v2.2.4_linux_x86_64.tar.gz</div>
-          <a class="dl-link" id="dlLinLink" href="https://github.com/aron566/HPLC_Wireshark/releases/download/v2.2.4/BPLC_STA_Monitor_v2.2.4_linux_x86_64.tar.gz" target="_blank" rel="noopener">下载 →</a>
+          <div class="dl-file js-lin-file" id="dlLinFile">BPLC_STA_Monitor_v2.6.0_linux_x86_64.tar.gz</div>
+          <a class="dl-link" id="dlLinLink" href="https://github.com/aron566/HPLC_Wireshark/releases/download/v2.6.0/BPLC_STA_Monitor_v2.6.0_linux_x86_64.tar.gz" target="_blank" rel="noopener">下载 →</a>
         </div>
         <div class="dl-card">
           <div class="dl-os">Linux · x86_64</div>
           <div class="dl-name">AppImage（单文件）</div>
-          <div class="dl-file js-app-file" id="dlAppFile">BPLC_STA_Monitor_v2.2.4_linux_x86_64.AppImage</div>
-          <a class="dl-link" id="dlAppLink" href="https://github.com/aron566/HPLC_Wireshark/releases/download/v2.2.4/BPLC_STA_Monitor_v2.2.4_linux_x86_64.AppImage" target="_blank" rel="noopener">下载 →</a>
+          <div class="dl-file js-app-file" id="dlAppFile">BPLC_STA_Monitor_v2.6.0_linux_x86_64.AppImage</div>
+          <a class="dl-link" id="dlAppLink" href="https://github.com/aron566/HPLC_Wireshark/releases/download/v2.6.0/BPLC_STA_Monitor_v2.6.0_linux_x86_64.AppImage" target="_blank" rel="noopener">下载 →</a>
         </div>
         <div class="dl-card">
           <div class="dl-os">全部版本</div>
