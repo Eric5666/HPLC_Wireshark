@@ -153,7 +153,7 @@ Serial port plug/unplug events raise a system notification through the system tr
 |--------|---------|
 | `#` | One-based frame index; resets after `Clear` |
 | `Time` | Frame time. File replay prefers BCD/time-tag values; live capture uses local receive time |
-| `Delta` | Time difference from the previous frame, in seconds |
+| `Delta` | Interval from the previous frame receive sync moment to this frame receive sync moment, in seconds; error frames count too, segment head is zero |
 | `Orig Src` | Original MSDU source TEI, displayed as `CCO` or `STA-N` |
 | `Source` | MPDU source TEI; may show `PLC`, `HRF`, or `DROP` |
 | `Destination` | MPDU destination TEI; broadcast is shown as `BROADCAST` |

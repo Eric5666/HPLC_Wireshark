@@ -10,6 +10,7 @@
 #include "i18n.h"
 #include "pipelinewidget.h"
 #include "stattiles.h"
+#include "iprotocolparser.h"
 
 #include <QApplication>
 #include <QDateTime>
@@ -757,6 +758,33 @@ static void test_async_worker() {
           "worker completes while scrolling");
 }
 
+// Delta 口径:上一帧接收同步时刻至本帧接收同步时刻,坏帧同样更新锚点
+static void test_delta_sync_anchor() {
+    DisplayTimeAnchor a;
+    auto feed = [&](quint32 ntb, bool bad, bool seg) {
+        ParseResult r; r.accept = !bad;
+        r.meta.timestamp = ntb; r.meta.seg_start = seg;
+        r.meta.epoch_ms = seg ? 1700000000000LL : 0;
+        if (bad) { r.mpdu.fch_crc_checked = true; r.mpdu.fch_crc_ok = false; }
+        DisplayContext ctx; ctx.now_ms = 1700000000000LL;
+        a.apply(r, ctx);
+        return r;
+    };
+    CHECK(feed(1000000, false, true).display_delta_us == 0, "seg head delta zero");
+    // +25ms 同步差
+    CHECK(feed(1625000, false, false).display_delta_us == 25000, "delta sync diff");
+    // 坏帧:+10ms,Delta 仍为相邻同步差且更新锚点
+    auto bad = feed(1875000, true, false);
+    CHECK(bad.display_delta_us == 10000, "bad frame delta sync diff");
+    // 坏帧后好帧:+5ms,不得跨坏帧变成 15ms
+    auto nxt = feed(2000000, false, false);
+    CHECK(nxt.display_delta_us == 5000, "after bad delta not spanning");
+    // Time 列与 Delta 累加同源:段首 +25+10+5=40ms
+    CHECK(nxt.meta.epoch_ms == 1700000000040LL, "time col equals delta sum");
+    // 新段首 Delta 归零
+    CHECK(feed(5000000, false, true).display_delta_us == 0, "new seg head delta zero");
+}
+
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
     test_frame_len();
@@ -775,6 +803,7 @@ int main(int argc, char** argv) {
     test_perf_million();
     test_live_zero_duration();
     test_async_worker();
+    test_delta_sync_anchor();
     std::printf("pipeline_timeline_probe: %s (%d checks, %d failures)\n",
                 g_failures == 0 ? "OK" : "FAIL", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

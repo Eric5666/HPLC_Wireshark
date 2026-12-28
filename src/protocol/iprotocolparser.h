@@ -43,9 +43,11 @@ struct DisplayContext {
     qint64 now_ms = 0;     ///< parse 时本地时间(epoch ms),回退值
 };
 
-/// @brief 解析器侧显示时间锚点:上一个好帧(epoch + NTB),边解析边维护,无需往上找
-/// @details 好帧 = accept 且 FCH 未失败且无 PB 失败。DROP 行不进解析器,故永不污染锚点;
-///          CRC 错误帧显示链时间(若有效)或回退本地时间,但不更新锚点。
+/// @brief 解析器侧显示时间锚点:上一帧(epoch + NTB),边解析边维护,无需往上找
+/// @details Delta 口径:上一帧接收同步时刻至本帧接收同步时刻。NTB 是 STA 端同步计数,
+///          在帧封装里,载荷 CRC 失败不影响同步时刻,故坏帧同样更新锚点,Delta 恒为
+///          相邻两帧同步时刻差;示波器落点累加同一 Delta,两者同源不重复计。
+///          DROP 行不进解析器,其后一帧 Delta 跨过被丢行(无同步时刻可依)。
 ///          60s 门与 playbackwriter.h::kMaxNtbGapTicks 同值(NTB 25MHz,60s),两处须保持一致。
 struct DisplayTimeAnchor {
     qint64  anchor_epoch_us = 0;  ///< 上一个好帧的显示时间(epoch us;毫秒余数保留不逐帧截断,与示波器落点同源)
@@ -54,15 +56,11 @@ struct DisplayTimeAnchor {
     bool    have_anchor = false;
 
     void apply(ParseResult& r, const DisplayContext& ctx) {
-        const bool good = r.accept
-            && !(r.mpdu.fch_crc_checked && !r.mpdu.fch_crc_ok)
-            && std::none_of(r.mpdu.pb_crc_oks.cbegin(), r.mpdu.pb_crc_oks.cend(),
-                            [](bool ok) { return !ok; });
         // 段首/时间标签/裸 hex:reader 时间已是权威(段标注/裸 hex 自有时间链),
-        // 解析器不重算;好帧则成为锚点,坏帧不碰锚点
+        // 解析器不重算;本帧同步时刻成为锚点(段首 Delta 为零)
         if (r.meta.seg_start || r.meta.replay_time_tag || r.meta.from_raw) {
             r.display_delta_us = 0;
-            if (good && r.meta.epoch_ms > 0) {
+            if (r.meta.epoch_ms > 0) {
                 anchor_epoch_us = r.meta.epoch_ms * 1000;
                 anchor_ntb = r.meta.timestamp;
                 anchor_row = ctx.row_index;
@@ -80,20 +78,18 @@ struct DisplayTimeAnchor {
                 r.meta.frame_time = QDateTime::fromMSecsSinceEpoch(epoch);
                 r.meta.epoch_ms = epoch;
                 r.display_delta_us = dus;
-                if (good) {
-                    anchor_epoch_us = anchor_epoch_us + dus;
-                    anchor_ntb = r.meta.timestamp;
-                    anchor_row = ctx.row_index;
-                }
+                anchor_epoch_us = anchor_epoch_us + dus;
+                anchor_ntb = r.meta.timestamp;
+                anchor_row = ctx.row_index;
                 return;
             }
         }
-        // 回退:此前无好帧,或偏差超限(<0 或 >60s)——用 reader 收帧时取的本地时间
+        // 回退:此前无锚点,或偏差超限(<0 或 >60s)——用 reader 收帧时取的本地时间
         // (队列积压时比解析时现取更接近收帧时刻,回退误差更小)
         r.meta.frame_time = QDateTime::fromMSecsSinceEpoch(ctx.now_ms);
         r.meta.epoch_ms = ctx.now_ms;
         r.display_delta_us = 0;
-        if (good) {
+        {
             anchor_epoch_us = ctx.now_ms * 1000;
             anchor_ntb = r.meta.timestamp;
             anchor_row = ctx.row_index;

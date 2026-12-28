@@ -157,7 +157,7 @@ chmod +x BPLC_STA_Monitor_v<版本>_linux_x86_64.AppImage
 |----|------|
 | `#` | 从 1 开始的帧序号；清空后重新计数 |
 | `Time` | 帧时间。回放时优先使用文件/分段时间标签；实时采集使用本地接收时间 |
-| `Delta` | 与上一帧的时间差，单位为秒 |
+| `Delta` | 上一帧接收同步时刻至本帧接收同步时刻的间隔，单位为秒；坏帧同样计，段首为零 |
 | `Orig Src` | MSDU 原始源 TEI，显示为 `CCO` 或 `STA-N` |
 | `Source` | MPDU 源 TEI；无法解析时显示 `PLC`、`HRF` 或 `DROP` |
 | `Destination` | MPDU 目的 TEI；广播显示为 `BROADCAST` |

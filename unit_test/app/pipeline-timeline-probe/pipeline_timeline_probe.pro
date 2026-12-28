@@ -6,7 +6,7 @@ TARGET = pipeline_timeline_probe
 TEMPLATE = app
 
 REPO = $$PWD/../../..
-INCLUDEPATH += $$REPO/src/app $$REPO/src/statusbar $$REPO/src/common
+INCLUDEPATH += $$REPO/src/app $$REPO/src/statusbar $$REPO/src/common $$REPO/src/protocol $$REPO/src/io
 HEADERS += $$REPO/src/app/channeltimeline.h \
            $$REPO/src/app/toolbaricons.h \
            $$REPO/src/statusbar/pipelinewidget.h \
