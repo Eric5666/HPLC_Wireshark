@@ -2,14 +2,14 @@
   "updates": {
     "linux": {
       "changelog": "v2.6.0（自 v2.4.5 直升，无 v2.5）<br/>界面：彩色多色字体图标、方块圆角布局、状态流水线同步标题后缀与托盘悬浮<br/>信道示波器：双泳道占用、绝对时间轴与 Time 列同源、持续滚动、历史至首帧、测量双光标、最细 1ms/格<br/>拓扑动画：蜜蜂/喇叭/红叉、合并计数徽标、回程等去程到达、星形布局不重叠、千节点工作线程布局与静态缓存<br/>CCO 单双模与站点同一检测，无无线证据显未见无线不称单模<br/>串口拔插系统通知（带端口名与描述，默认开可关；捕获中拔掉停捕获，重插不自动重连）<br/>南网 SNID 五位仅 SPLC 标准版本号 2 合并高位，NW2021 去除保留位合并，程序与脚本一致<br/>全仓类型判断裸数字改枚举/具名常量，行为与线格式不变<br/>升级须知：盘块格式与插件接口不变；南网保留字段名改 RSV 加序号，存量过滤器旧名失效；SNID 显示口径变化<br/>Windows 真机尚未验证本版界面动画与通知，欢迎反馈",
-      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.4.5/BPLC_STA_Monitor_v2.4.5_linux_x86_64.tar.gz",
-      "latest-version": "2.4.5",
+      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.6.0/BPLC_STA_Monitor_v2.6.0_linux_x86_64.tar.gz",
+      "latest-version": "2.6.0",
       "mandatory-update": false
     },
     "windows": {
       "changelog": "v2.6.0（自 v2.4.5 直升，无 v2.5）<br/>界面：彩色多色字体图标、方块圆角布局、状态流水线同步标题后缀与托盘悬浮<br/>信道示波器：双泳道占用、绝对时间轴与 Time 列同源、持续滚动、历史至首帧、测量双光标、最细 1ms/格<br/>拓扑动画：蜜蜂/喇叭/红叉、合并计数徽标、回程等去程到达、星形布局不重叠、千节点工作线程布局与静态缓存<br/>CCO 单双模与站点同一检测，无无线证据显未见无线不称单模<br/>串口拔插系统通知（带端口名与描述，默认开可关；捕获中拔掉停捕获，重插不自动重连）<br/>南网 SNID 五位仅 SPLC 标准版本号 2 合并高位，NW2021 去除保留位合并，程序与脚本一致<br/>全仓类型判断裸数字改枚举/具名常量，行为与线格式不变<br/>升级须知：盘块格式与插件接口不变；南网保留字段名改 RSV 加序号，存量过滤器旧名失效；SNID 显示口径变化<br/>Windows 真机尚未验证本版界面动画与通知，欢迎反馈",
-      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.4.5/BPLC_STA_Monitor_Setup_v2.4.5.exe",
-      "latest-version": "2.4.5",
+      "download-url": "https://github.com/aron566/HPLC_Wireshark/releases/download/v2.6.0/BPLC_STA_Monitor_Setup_v2.6.0.exe",
+      "latest-version": "2.6.0",
       "mandatory-update": false
     }
   }
