@@ -617,7 +617,7 @@ static void test_stat_tiles() {
     CHECK(format_value(-1) == QStringLiteral("—"), "value dash");
     Sample s;
     s.has_frame = true; s.is_rf = true; s.mcs = 5; s.option = 1;
-    s.channel = 12; s.fps = 15200.0; s.captured = 998; s.dropped = 2;
+    s.rf_channel = 12; s.fps = 15200.0; s.captured = 998; s.dropped = 2;
     // 标题栏后缀 + 托盘悬浮明细(主界面无方块条,只此两处展示)
     CHECK(format_title_suffix(s)
               == QStringLiteral("CH 12 · MCS 5 · Opt 1 · 15.2K fps · 99.8%"),
@@ -638,6 +638,30 @@ static void test_stat_tiles() {
     CHECK(format_tray_tooltip(QStringLiteral("BPLC STA Monitor"), Sample{})
               == QStringLiteral("BPLC STA Monitor"),
           "tray tooltip empty");
+    // 物理参数锁存:异媒介帧不清值,新有效值才覆盖,清空重置写新值
+    Sample lat;
+    latch_physical(lat, false, 3, -1, -1);
+    CHECK(lat.band == 3 && lat.mcs == -1, "latch plc band");
+    latch_physical(lat, true, 12, 5, 1);
+    CHECK(lat.band == 3 && lat.rf_channel == 12 && lat.mcs == 5
+              && lat.option == 1, "latch rf keeps band");
+    latch_physical(lat, false, 3, -1, -1);
+    CHECK(lat.mcs == 5 && lat.option == 1 && lat.rf_channel == 12,
+          "latch plc keeps rf params");
+    latch_physical(lat, true, -1, -1, -1);
+    CHECK(lat.rf_channel == 12 && lat.mcs == 5, "latch placeholder no clear");
+    lat.fps = 1200.0; lat.captured = 100;
+    CHECK(format_title_suffix(lat).startsWith(
+              QStringLiteral("PLC Band 3 · CH 12 · MCS 5 · Opt 1")),
+          "title latched both media");
+    latch_physical(lat, true, 9, 7, 2);  // 换硬件:新参数覆盖
+    CHECK(lat.rf_channel == 9 && lat.mcs == 7 && lat.option == 2
+              && lat.band == 3, "latch new params overwrite");
+    lat = Sample{};  // 清空重置
+    CHECK(!lat.has_frame && lat.band == -1 && lat.mcs == -1,
+          "clear resets latch");
+    latch_physical(lat, false, 5, -1, -1);
+    CHECK(lat.band == 5 && lat.mcs == -1, "latch writes new after clear");
 }
 
 

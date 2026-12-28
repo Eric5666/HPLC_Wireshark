@@ -1347,14 +1347,11 @@ void MainWindow::feed_timeline(const QVector<PacketEntry>& entries) {
         fr.nid = e.mpdu.net_id;
         fr.epoch_ms = e.epoch_ms;  // 墙钟仅作段起始时刻标注,不决定落点
         m_timeline->append_frame(fr);
-        // 标题/托盘状态取最近一帧:载波 Band=频段号、MCS/Option 为占位不显示;
-        // 无线 MCS/Option 有值、Band 无概念不显示;信道两媒介均取 meta.channel
-        m_stat_sample.has_frame = true;
-        m_stat_sample.is_rf = e.meta.is_rf;
-        m_stat_sample.channel = e.meta.channel;
-        m_stat_sample.band = e.meta.is_rf ? -1 : e.meta.channel;
-        m_stat_sample.mcs = e.meta.is_rf ? e.mpdu.mcs : -1;
-        m_stat_sample.option = e.meta.is_rf ? e.meta.option : -1;
+        // 标题/托盘物理参数锁存:检测到即固定,异媒介帧不清值,
+        // 只有捕获到新有效参数才覆盖,清空重置(见 on_clear)
+        stat_tiles::latch_physical(m_stat_sample, e.meta.is_rf,
+                                   e.meta.channel, e.mpdu.mcs,
+                                   e.meta.option);
 
     }
 }

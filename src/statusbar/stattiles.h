@@ -2,10 +2,11 @@
 /// @brief 捕获状态采样与格式化:Band/MCS/Option、监听信道、捕获帧/s、采集完整度
 /// @details 主界面不设方块条;同一组数值只进窗口标题栏后缀(任务栏按钮与
 ///          悬浮缩略图同源)与托盘图标悬浮明细。数值口径:
-///          - Band/MCS/Option 与监听信道取最近一帧的物理元信息
-///            (Band:载波为频段号 meta.channel,无线无频段概念显示 —;
-///             MCS/Option:仅无线有,载波为占位显示 —;信道:meta.channel,
-///             无线为信道索引、载波为频段号,值前标媒介);
+///          - Band/MCS/Option 与监听信道为物理参数,检测到即锁存:
+///            异媒介帧与无此参数的帧不清掉已锁存值,只有捕获到新的
+///            有效参数才覆盖(换硬件),清空一次重置后写新值
+///            (Band:载波为频段号 meta.channel;MCS/Option:仅无线有;
+///             信道:无线为信道索引、载波为频段号,两媒介分别锁存);
 ///          - 捕获帧/s 为模型总数差分平滑帧率(与流水线同一采样);
 ///          - 采集完整度 = 已捕获帧 / (已捕获帧 + 累计丢帧),无帧时显示 —,
 ///            不冒充 100%(丢帧只统计解析分发层丢弃,见 FrameStatistics)。
@@ -25,11 +26,28 @@ struct Sample {
     int    band = -1;          ///< 频段号(载波 meta.channel;无线 -1)
     int    mcs = -1;           ///< 无线 MCS(mpdu.mcs;载波 -1)
     int    option = -1;        ///< 无线 Option(meta.option;载波 -1)
-    int    channel = -1;       ///< 监听信道/频段(meta.channel)
+    int    channel = -1;       ///< 载波频段(meta.channel,锁存)
+    int    rf_channel = -1;    ///< 无线信道索引(meta.channel,锁存)
     double fps = 0.0;          ///< 捕获帧/s(平滑后)
     qint64 captured = 0;       ///< 已捕获帧数(模型总数)
     qint64 dropped = 0;        ///< 累计丢帧数
 };
+
+/// @brief 锁存一帧的物理参数:只写本媒介的有效值,不清异媒介已锁存值
+/// @details 物理参数固定不随帧变动;同媒介捕获到新有效值才覆盖
+///          (换硬件),-1 占位不覆盖。清空由调用方重置整个 Sample。
+inline void latch_physical(Sample& s, bool is_rf, int channel, int mcs,
+                           int option) {
+    s.has_frame = true;
+    if (is_rf) {
+        s.is_rf = true;
+        if (channel >= 0) s.rf_channel = channel;
+        if (mcs >= 0) s.mcs = mcs;
+        if (option >= 0) s.option = option;
+    } else {
+        if (channel >= 0) { s.band = channel; s.channel = channel; }
+    }
+}
 
 /// @brief 帧率格式化:15200 → "15.2K",999 → "999",1500000 → "1.5M"
 inline QString format_fps(double fps) {
