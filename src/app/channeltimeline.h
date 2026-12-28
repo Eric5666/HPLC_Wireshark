@@ -914,6 +914,9 @@ private:
     /// @brief 头部起始时刻标注(首段墙钟;无锚点为空串,轴恒相对)
     QString start_annotation() const;
     void set_live(bool live);
+    /// @brief 画布鼠标光标:常态手指;拖测量线/悬停测量线横向调整、
+    ///        框选十字、拖动平移抓手,特殊状态优先于手指
+    void update_canvas_cursor(int x = -1);
     void apply_div_index(int index, qint64 center_us);
     void clamp_view();
     void pan_by(qint64 delta_us);

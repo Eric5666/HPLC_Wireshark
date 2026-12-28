@@ -792,7 +792,9 @@ ChannelTimeline::ChannelTimeline(QWidget* parent) : QWidget(parent) {
                          new ChannelTimelinePainterCanvas(this))
                    : static_cast<QWidget*>(
                          new ChannelTimelineGlCanvas(this));
+    m_canvas->setObjectName(QStringLiteral("channelTimelineCanvas"));
     m_canvas->installEventFilter(this);
+    update_canvas_cursor();
     layout->addWidget(m_canvas, 1);
 
     // 刷新节流:append 高频到达时合并到约 30 fps
@@ -899,7 +901,9 @@ void ChannelTimeline::apply_force_painter(bool force) {
                            new ChannelTimelinePainterCanvas(this))
                      : static_cast<QWidget*>(
                            new ChannelTimelineGlCanvas(this));
+    m_canvas->setObjectName(QStringLiteral("channelTimelineCanvas"));
     m_canvas->installEventFilter(this);
+    update_canvas_cursor();
     layout->replaceWidget(old, m_canvas);
     // 本函数可能在旧画布自己的事件过滤链里被调(回退触发路径),
     // 直接 delete 是释放后使用;延后到事件循环空闲再销毁
@@ -1063,6 +1067,7 @@ void ChannelTimeline::set_measure_mode(bool on) {
         m_cursor_a = m_view_begin + m_view_span / 3;
         m_cursor_b = m_view_begin + m_view_span * 2 / 3;
     }
+    update_canvas_cursor();
     schedule_refresh();
 }
 
@@ -1076,6 +1081,7 @@ void ChannelTimeline::set_cursors(qint64 a_us, qint64 b_us) {
 void ChannelTimeline::clear_cursors() {
     m_cursor_a.reset();
     m_cursor_b.reset();
+    update_canvas_cursor();
     schedule_refresh();
 }
 
@@ -1083,6 +1089,27 @@ void ChannelTimeline::set_selected_frame(qint64 frame_index) {
     if (m_selected_frame == frame_index) return;
     m_selected_frame = frame_index;
     schedule_refresh();
+}
+
+void ChannelTimeline::update_canvas_cursor(int x) {
+    if (!m_canvas) return;
+    Qt::CursorShape shape = Qt::PointingHandCursor;
+    if (m_drag_cursor != DragCursor::None) {
+        shape = Qt::SizeHorCursor;
+    } else if (m_box_selecting) {
+        shape = Qt::CrossCursor;
+    } else if (m_dragging) {
+        shape = Qt::ClosedHandCursor;
+    } else if (m_measure_mode && x >= 0) {
+        const int w = m_canvas->width();
+        if ((m_cursor_a &&
+             std::abs(x - time_to_x(*m_cursor_a, w)) <= 6) ||
+            (m_cursor_b &&
+             std::abs(x - time_to_x(*m_cursor_b, w)) <= 6))
+            shape = Qt::SizeHorCursor;
+    }
+    if (m_canvas->cursor().shape() != shape)
+        m_canvas->setCursor(shape);
 }
 
 qint64 ChannelTimeline::plot_width_px() const {
@@ -1400,6 +1427,7 @@ bool ChannelTimeline::eventFilter(QObject* watched, QEvent* event) {
                          std::abs(m_press_x - time_to_x(*m_cursor_b, w)) <= 6)
                     m_drag_cursor = DragCursor::B;
             }
+            update_canvas_cursor(m_press_x);
             break;
         }
         case QEvent::MouseMove: {
@@ -1427,6 +1455,7 @@ bool ChannelTimeline::eventFilter(QObject* watched, QEvent* event) {
                         pan_by(-qint64(dx * us_per_px));
                     }
                 }
+                update_canvas_cursor(x);
                 break;
             }
             // 悬浮十字线 + 帧命中(精确优先,像素列回退不落空)
@@ -1452,6 +1481,7 @@ bool ChannelTimeline::eventFilter(QObject* watched, QEvent* event) {
                 // QToolTip 摘要,避免两浮窗重叠遮挡
                 if (frame >= 0) m_hover_timer->start();
             }
+            update_canvas_cursor(x);
             schedule_refresh();
             break;
         }
@@ -1465,6 +1495,7 @@ bool ChannelTimeline::eventFilter(QObject* watched, QEvent* event) {
             m_dragging = false;
             m_box_selecting = false;
             m_drag_cursor = DragCursor::None;
+            update_canvas_cursor(x);
             if (was_box) {
                 // 框选放大:落到总窗不小于框宽的最近档,框中心为中心
                 const qint64 t0 = x_to_time(std::min(m_box_x0, x),

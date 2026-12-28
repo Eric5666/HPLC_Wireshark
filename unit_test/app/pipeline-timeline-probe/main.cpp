@@ -785,6 +785,55 @@ static void test_delta_sync_anchor() {
     CHECK(feed(5000000, false, true).display_delta_us == 0, "new seg head delta zero");
 }
 
+// 示波器鼠标光标:常态手指,拖平移抓手/框选十字/测量线横向调整优先
+static void test_scope_cursor() {
+    ChannelTimeline tl;
+    tl.set_force_painter(true);
+    tl.resize(1000, 180);
+    tl.show();
+    QApplication::processEvents();
+    QWidget* canvas = tl.findChild<QWidget*>(
+        QStringLiteral("channelTimelineCanvas"));
+    CHECK(canvas != nullptr, "scope canvas found");
+    if (!canvas) return;
+    auto shape = [&] { return canvas->cursor().shape(); };
+    auto send = [&](QEvent::Type type, int x, Qt::MouseButtons buttons,
+                    Qt::KeyboardModifiers mods = Qt::NoModifier) {
+        QMouseEvent ev(type, QPointF(x, canvas->height() / 2),
+                       type == QEvent::MouseMove ? Qt::NoButton
+                                                 : Qt::LeftButton,
+                       buttons, mods);
+        QApplication::sendEvent(canvas, &ev);
+    };
+    const int cx = canvas->width() / 2;
+    CHECK(shape() == Qt::PointingHandCursor, "scope cursor pointing hand");
+    send(QEvent::MouseButtonPress, cx, Qt::LeftButton);
+    send(QEvent::MouseMove, cx + 30, Qt::LeftButton);
+    CHECK(shape() == Qt::ClosedHandCursor, "scope drag pan closed hand");
+    send(QEvent::MouseButtonRelease, cx + 30, Qt::NoButton);
+    CHECK(shape() == Qt::PointingHandCursor, "scope release back pointing");
+    send(QEvent::MouseButtonPress, cx, Qt::LeftButton, Qt::ShiftModifier);
+    CHECK(shape() == Qt::CrossCursor, "scope box select cross");
+    send(QEvent::MouseButtonRelease, cx + 40, Qt::NoButton,
+         Qt::ShiftModifier);
+    CHECK(shape() == Qt::PointingHandCursor, "scope box release pointing");
+    // 测量线 A 在总窗五分之一处:悬停/拖动横向调整,离开回手指
+    tl.set_view(0, 10'000'000);
+    tl.set_cursors(2'000'000, 8'000'000);
+    const int plot_w = canvas->width() - 44 - 8;
+    const int ax = 44 + plot_w / 5;
+    send(QEvent::MouseMove, ax, Qt::NoButton);
+    CHECK(shape() == Qt::SizeHorCursor, "scope hover measure size hor");
+    send(QEvent::MouseMove, cx, Qt::NoButton);
+    CHECK(shape() == Qt::PointingHandCursor, "scope hover away pointing");
+    send(QEvent::MouseButtonPress, ax, Qt::LeftButton);
+    CHECK(shape() == Qt::SizeHorCursor, "scope press measure size hor");
+    send(QEvent::MouseMove, ax + 30, Qt::LeftButton);
+    CHECK(shape() == Qt::SizeHorCursor, "scope drag measure size hor");
+    send(QEvent::MouseButtonRelease, cx, Qt::NoButton);
+    CHECK(shape() == Qt::PointingHandCursor, "scope measure release pointing");
+}
+
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
     test_frame_len();
@@ -804,6 +853,7 @@ int main(int argc, char** argv) {
     test_live_zero_duration();
     test_async_worker();
     test_delta_sync_anchor();
+    test_scope_cursor();
     std::printf("pipeline_timeline_probe: %s (%d checks, %d failures)\n",
                 g_failures == 0 ? "OK" : "FAIL", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
