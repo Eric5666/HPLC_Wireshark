@@ -8,6 +8,7 @@
 ///          100 万帧聚合耗时、
 ///          捕获状态格式化(帧率 K/M、完整度、未知占位)。
 #include "channeltimeline.h"
+#include "frame_palette.h"
 #include "i18n.h"
 #include "pipelinewidget.h"
 #include "stattiles.h"
@@ -772,7 +773,7 @@ static void test_live_zero_duration() {
     CHECK(m.occupancy(Medium::Carrier, 1'000'000) == 0.0,
           "zero-duration frames not occupancy");
     // 实时等价喂数:墙钟锚点为当前时刻,信标逐帧到达,跟随视图内
-    // 刻度像素可见(信标紫),不是空白
+    // 刻度像素可见(信标蓝,与表格行同色),不是空白
     ChannelTimeline tl;
     tl.set_force_painter(true);
     tl.resize(1000, 180);
@@ -790,16 +791,17 @@ static void test_live_zero_duration() {
     CHECK(wait_until([&] { return tl.aggregate_ready(); }),
           "live beacon aggregate ready");
     const QImage img = tl.grab().toImage();
-    int purple = 0;
+    const QColor beacon = frame_palette::frame_type(MpduFrameType::Beacon);
+    int beacon_px = 0;
     for (int y = 0; y < img.height(); ++y)
         for (int x = 0; x < img.width(); ++x) {
             const QColor c = img.pixelColor(x, y);
-            if (std::abs(c.red() - 0x8B) < 12 &&
-                std::abs(c.green() - 0x5C) < 12 &&
-                std::abs(c.blue() - 0xF6) < 12)
-                ++purple;
+            if (std::abs(c.red() - beacon.red()) < 12 &&
+                std::abs(c.green() - beacon.green()) < 12 &&
+                std::abs(c.blue() - beacon.blue()) < 12)
+                ++beacon_px;
         }
-    CHECK(purple > 0, "live beacon ticks visible pixels");
+    CHECK(beacon_px > 0, "live beacon ticks visible pixels");
 }
 
 static void test_async_worker() {
@@ -1195,13 +1197,14 @@ static void test_timebase_fine_coarse() {
         QWidget* hcanvas = ht.findChild<QWidget*>(
             QStringLiteral("channelTimelineCanvas"));
         const int hpw = hcanvas->width() - 44 - 8;
-        auto blue_height = [&](int x) {
+        const QColor sof = frame_palette::frame_type(MpduFrameType::Sof);
+        auto blue_height = [&](int x) {  // SOF 色像素高(与表格行同色)
             int n = 0;
             for (int y = 0; y < img.height(); ++y) {
                 const QColor c = img.pixelColor(x, y);
-                if (std::abs(c.red() - 0x25) < 12 &&
-                    std::abs(c.green() - 0x63) < 12 &&
-                    std::abs(c.blue() - 0xEB) < 12)
+                if (std::abs(c.red() - sof.red()) < 12 &&
+                    std::abs(c.green() - sof.green()) < 12 &&
+                    std::abs(c.blue() - sof.blue()) < 12)
                     ++n;
             }
             return n;

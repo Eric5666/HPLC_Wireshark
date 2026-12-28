@@ -7,7 +7,8 @@
 #include "mac_format.h"  // 48-bit MAC 格式化唯一实现(src/common)
 #include "pb_crc_text.h"  // PB CRC 文案唯一实现(与 CSV 导出共用)
 #include "info_text.h"    // Info 列文案唯一实现(与 CSV 导出共用)
-#include "common/msdu_crc_state.h"   // MSDU CRC32 三态唯一实现(与 parser 共用)
+#include "common/msdu_crc_state.h"
+#include "frame_palette.h"   // 帧类型配色唯一实现(与信道示波器共用)   // MSDU CRC32 三态唯一实现(与 parser 共用)
 #include "../protocol/nw_protocol/nw_2026/nw_2026_msdu_parser.h"  // NW_2026_PacketType/AckNackBid(南网应用层帧类型/确认否认 BID,2021 同值)
 #include <algorithm>
 #include <climits>
@@ -409,7 +410,7 @@ QVariant PacketListModel::data(const QModelIndex& idx, int role) const {
         // (最后一条属用户 2026-11 裁决:「MSDU CRC32 FAIL 也标红(与 PB 同等待遇)」;
         //  三态从已序列化的字段树派生,不加 MsduInfo 字段、块格式不变)
         if (frame_crc_red(e))
-            return QColor(224, 64, 64);
+            return frame_palette::crc_fail();
         if (e.msdu.present && e.msdu.mme_type != kMMeTypeNone)
             return mme_color(e.msdu.mme_type);
         if (e.msdu.present && e.msdu.business_id != kBusinessIdNone) {
@@ -431,10 +432,11 @@ QVariant PacketListModel::data(const QModelIndex& idx, int role) const {
 }
 
 QVariant PacketListModel::data_color(const PacketEntry& e) const {
-    if (!e.accepted) return QColor(128, 128, 128);
-    switch (static_cast<MpduFrameType>(e.mpdu.frame_type)) {
-        case MpduFrameType::Beacon: return QColor(86, 156, 214);
-        case MpduFrameType::Sof:    return QColor(106, 153, 78);
+    if (!e.accepted) return frame_palette::dropped();
+    const auto type = static_cast<MpduFrameType>(e.mpdu.frame_type);
+    switch (type) {
+        case MpduFrameType::Beacon:
+        case MpduFrameType::Sof:    return frame_palette::frame_type(type);
         case MpduFrameType::Ack:  // ACK 选择确认帧:校验失败(≥1 PB CRC 未过)红色显著指示
             // GW_2022(HDC1.0 4-2 表24 载波/表35 无线 接收结果值)/南网:byte4 bit0-3 = RxRes(0成功 1失败);
             // GW_2026(表14)该 4bit 拆为 BRU SNR/SAT ID/RxPBNum,无 RxRes,
@@ -444,13 +446,14 @@ QVariant PacketListModel::data_color(const PacketEntry& e) const {
             if ((e.protocol & ~kProtocolPluginBit) == kProtocolGw2026) {
                 const quint8 need = quint8((1u << ((e.mpdu.ack_rx_pb_num & 0x3) + 1)) - 1);
                 return ((e.mpdu.ack_rx_status & need) != need)
-                           ? QColor(224, 64, 64) : QColor(196, 181, 79);
+                           ? frame_palette::crc_fail()
+                           : frame_palette::frame_type(type);
             }
             // 非 GW_2026(HDC1.0) 仍用 ack_rx_res;GW_2026 该字段恒 0(走上一分支)
-            if (static_cast<AckRxRes>(e.mpdu.ack_rx_res) == AckRxRes::PbCrcFailed) return QColor(224, 64, 64);
-            return QColor(196, 181, 79);
-        case MpduFrameType::Coord:  return QColor(140, 110, 190);   // COORD 协调帧:紫色(非异常,不用红)
-        default: return QColor(170, 170, 170);
+            if (static_cast<AckRxRes>(e.mpdu.ack_rx_res) == AckRxRes::PbCrcFailed) return frame_palette::crc_fail();
+            return frame_palette::frame_type(type);
+        case MpduFrameType::Coord:  return frame_palette::frame_type(type);   // COORD 协调帧:紫色(非异常,不用红)
+        default: return frame_palette::other();
     }
 }
 

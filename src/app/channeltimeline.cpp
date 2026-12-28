@@ -9,6 +9,7 @@
 #include "channeltimeline.h"
 
 #include "i18n.h"
+#include "frame_palette.h"
 
 #include <QDateTime>
 #include <QEvent>
@@ -75,17 +76,19 @@ using channel_timeline::FrameType;
 using channel_timeline::Medium;
 
 /// @brief 帧型颜色(固定多色,深浅底均成立;错误另加红边)
+/// @brief 帧型颜色:与帧列表行色同一实现(common/frame_palette.h),
+///        示波器色块与表格行一一对上
 QColor frame_type_color(FrameType t) {
     switch (t) {
-        case FrameType::Beacon: return QColor(0x8B, 0x5C, 0xF6);
-        case FrameType::Sof:    return QColor(0x25, 0x63, 0xEB);
-        case FrameType::Ack:    return QColor(0x22, 0xC5, 0x5E);
-        case FrameType::Coord:  return QColor(0xF5, 0x9E, 0x0B);
-        case FrameType::Search: return QColor(0x06, 0xB6, 0xD4);
-        case FrameType::Switch: return QColor(0xF4, 0x3F, 0x5E);
-        case FrameType::Other:  return QColor(0x94, 0xA3, 0xB8);
+        case FrameType::Beacon: return frame_palette::frame_type(MpduFrameType::Beacon);
+        case FrameType::Sof:    return frame_palette::frame_type(MpduFrameType::Sof);
+        case FrameType::Ack:    return frame_palette::frame_type(MpduFrameType::Ack);
+        case FrameType::Coord:  return frame_palette::frame_type(MpduFrameType::Coord);
+        case FrameType::Search: return frame_palette::frame_type(MpduFrameType::Search);
+        case FrameType::Switch: return frame_palette::frame_type(MpduFrameType::Switch);
+        case FrameType::Other:  return frame_palette::other();
     }
-    return QColor(0x94, 0xA3, 0xB8);
+    return frame_palette::other();
 }
 
 const char* frame_type_label(FrameType t) {
@@ -264,7 +267,7 @@ protected:
             QColor deep(0, 0, 0, 90);
             p.setBrush(deep);
             if (!overlap_rects.isEmpty()) p.drawRects(overlap_rects);
-            p.setBrush(QColor(0xEF, 0x44, 0x44));
+            p.setBrush(frame_palette::crc_fail());  // 与表格 CRC 失败行同红
             if (!error_rects.isEmpty()) p.drawRects(error_rects);
             p.setBrush(frame_type_color(FrameType::Ack));
             if (!ack_rects.isEmpty()) p.drawRects(ack_rects);
@@ -554,7 +557,9 @@ protected:
                         draw->AddRectFilled(
                             ImVec2(x, inner_top - 2.0f),
                             ImVec2(x + 1.0f, inner_top),
-                            IM_COL32(0xEF, 0x44, 0x44, 255));
+                            IM_COL32(frame_palette::crc_fail().red(),
+                                     frame_palette::crc_fail().green(),
+                                     frame_palette::crc_fail().blue(), 255));
                     if (col.has_ack) {
                         const QColor qc = frame_type_color(FrameType::Ack);
                         draw->AddRectFilled(

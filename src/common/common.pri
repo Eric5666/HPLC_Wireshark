@@ -6,12 +6,14 @@
 #   - mac_format.h   48-bit MAC u64 格式化唯一实现(四处旧拷贝委托于此)
 #   - pb_crc_text.h  PB CRC 状态文案唯一实现(列表 Info 列与 CSV 导出共用)
 #   - info_text.h    Info 列文案唯一实现(列表 Info 列与 CSV 导出共用)
+#   - frame_palette.h 帧类型配色唯一实现(帧列表行色与信道示波器共用;需 QtGui)
 #
 # 依赖:QtCore(QByteArray/QString/QDateTime)
 
 HEADERS += \
     $$PWD/bplcframe.h \
     $$PWD/mac_format.h \
+    $$PWD/frame_palette.h \
     $$PWD/pb_crc_text.h \
     $$PWD/info_text.h \
     $$PWD/packet_filter.h \
