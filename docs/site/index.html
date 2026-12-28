@@ -820,9 +820,9 @@ footer{
       <div class="card reveal">
         <div class="card-ico">∿</div>
         <h3>信道示波器</h3>
-        <p>载波 / 无线双泳道信道占用窗，可停靠也可独立展开浮动；时间轴为与帧列表
+        <p>载波 / 无线双泳道信道占用窗，矩形宽为帧长占用耗时、高为总帧长字节比例（满刻度 2096 字节），可停靠也可独立展开浮动；时间轴为与帧列表
            Time 列同源的绝对时间，持续平滑滚动，历史可翻看至首帧。时基 1/2/5 步进、
-           最细 1ms/格，测量双光标、框选、键盘与十字线齐全，悬浮看字段树。</p>
+           最细 10us/格，放大逐档细化、缩小逐档粗化对称，长时捕获粗化上限按全程放宽至首帧入窗，标签精度随档位到微秒/毫秒/秒，测量双光标、框选、键盘与十字线齐全，悬浮看字段树。</p>
         <span class="tagline">Channel Scope</span>
       </div>
       <div class="card reveal">
@@ -1285,7 +1285,7 @@ mingw32-make -j4
             <tr><td><code>app/serial_notify</code></td><td><code>true</code> / <code>false</code></td><td>串口拔插系统通知，默认开；采集中断开仍提示</td></tr>
             <tr><td><code>app/channel_timeline</code></td><td><code>true</code> / <code>false</code></td><td>信道示波器双泳道占用窗显示，默认开</td></tr>
             <tr><td><code>app/channel_timeline_floating</code></td><td><code>true</code> / <code>false</code></td><td>信道示波器独立展开为浮动窗口，默认停靠</td></tr>
-            <tr><td><code>app/channel_timeline_timebase_us</code></td><td>整数（微秒/格）</td><td>信道示波器时基，1/2/5 档位，最细 <code>1000</code> 即 1ms/格</td></tr>
+            <tr><td><code>app/channel_timeline_timebase_us</code></td><td>整数（微秒/格）</td><td>信道示波器时基，1/2/5 档位，最细 <code>10</code> 即 10us/格，常规最粗 5000s/格，长时捕获按全程放宽</td></tr>
             <tr><td><code>reader/mode</code></td><td><code>0</code> / <code>1</code> / <code>2</code></td><td>0 串口、1 <code>.bin</code> 回放、2 裸 hex</td></tr>
             <tr><td><code>reader/com</code></td><td>COM 名称</td><td>串口名，如 <code>COM3</code></td></tr>
             <tr><td><code>reader/baud</code></td><td>整数</td><td>波特率，默认 <code>460800</code></td></tr>

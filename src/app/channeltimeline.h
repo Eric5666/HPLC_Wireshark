@@ -11,8 +11,10 @@
 #ifndef BPLC_CHANNELTIMELINE_H
 #define BPLC_CHANNELTIMELINE_H
 
+#include <QDateTime>
 #include <QElapsedTimer>
 #include <QRectF>
+#include <QString>
 #include <QTemporaryFile>
 #include <QWidget>
 #include <QtGlobal>
@@ -54,25 +56,35 @@ inline constexpr quint16 kFrameLenMax = 4095;
 
 /// @brief 示波器横轴大格数(固定,时基档位全程一致)
 inline constexpr int kDivisions = 10;
-/// @brief 时基最细档:每格 1 毫秒(缩小最多到 1ms 一格)
-inline constexpr qint64 kMinTimebaseUs = 1'000;
-/// @brief 时基最粗档:每格 5000 秒(总窗 50000 秒,约 14 小时,
-///        长抓包适配全部装得下)
+/// @brief 时基最细档:每格 10 微秒(放大最多到 10us 一格,总窗 100us;
+///        落点为微秒累加,此档下帧边/光标仍可分辨)
+inline constexpr qint64 kMinTimebaseUs = 10;
+/// @brief 时基常规最粗档:每格 5000 秒(总窗 50000 秒,约 14 小时)。
+///        全程历史更长时粗化上限按全程时长动态放宽(见
+///        timebase_max_index_for_history),缩小到顶/适配全部保证
+///        首帧入窗;档位表绝对上限为每格 5000000 秒(总窗约 1.6 年)
 inline constexpr qint64 kMaxTimebaseUs = 5'000'000'000LL;
 /// @brief 默认时基:每格 1 秒(总窗 10 秒,与旧默认窗一致)
 inline constexpr qint64 kDefaultTimebaseUs = 1'000'000;
 
-/// @brief 时基档位表(微秒/格):1/2/5 步进,1ms 起至 5000s
-inline const std::array<qint64, 21>& timebase_steps_us() {
-    static const std::array<qint64, 21> steps = {
+/// @brief 时基档位表(微秒/格):1/2/5 步进,10us 起至 5000000s。
+///        放大逐档细化、缩小逐档粗化,两方向同一张表对称步进不跳档;
+///        5000s 以上各档只在全程历史需要时经动态上限/适配全部到达
+inline const std::array<qint64, 36>& timebase_steps_us() {
+    static const std::array<qint64, 36> steps = {
+        10, 20, 50, 100, 200, 500,
         1'000, 2'000, 5'000, 10'000, 20'000, 50'000, 100'000,
         200'000, 500'000,
         1'000'000, 2'000'000, 5'000'000, 10'000'000, 20'000'000,
         50'000'000, 100'000'000, 200'000'000, 500'000'000,
-        1'000'000'000LL, 2'000'000'000LL, 5'000'000'000LL};
+        1'000'000'000LL, 2'000'000'000LL, 5'000'000'000LL,
+        10'000'000'000LL, 20'000'000'000LL, 50'000'000'000LL,
+        100'000'000'000LL, 200'000'000'000LL, 500'000'000'000LL,
+        1'000'000'000'000LL, 2'000'000'000'000LL,
+        5'000'000'000'000LL};
     return steps;
 }
-/// @brief 每格时长 → 档位序号(钳到 [1ms,5000s],取不小于入参的最近档)
+/// @brief 每格时长 → 档位序号(钳到档位表两端,取不小于入参的最近档)
 inline int timebase_index_for_div(qint64 div_us) {
     const auto& steps = timebase_steps_us();
     for (int i = 0; i < int(steps.size()); ++i)
@@ -83,6 +95,16 @@ inline int timebase_index_for_div(qint64 div_us) {
 inline int timebase_index_for_span(qint64 span_us) {
     return timebase_index_for_div((span_us + kDivisions - 1) / kDivisions);
 }
+/// @brief 缩小粗化上限档位序号:常规到 5000s/格;全程历史超过其总窗
+///        (50000s)时按全程时长动态放宽到能装下首帧至最新帧的最近档,
+///        缩小到顶与适配全部落同一档,首帧必入窗
+inline int timebase_max_index_for_history(qint64 first_us,
+                                          qint64 latest_us) {
+    const int nominal = timebase_index_for_div(kMaxTimebaseUs);
+    if (latest_us <= first_us) return nominal;
+    return std::max(nominal,
+                    timebase_index_for_span(latest_us - first_us));
+}
 
 /// @brief 帧长字段值 → 占用时长(微秒):载波 ×10,无线 ×100,超限钳到 4095
 inline qint64 duration_us_from_frame_len(quint16 frame_len, Medium medium) {
@@ -90,11 +112,21 @@ inline qint64 duration_us_from_frame_len(quint16 frame_len, Medium medium) {
     return v * (medium == Medium::Wireless ? 100 : 10);
 }
 
+/// @brief 波形高度满刻度总帧长(字节):最大 PB 520 字节乘 4 块加
+///        16 字节帧控制头,即 2096 字节满高
+inline constexpr quint32 kFullScaleFrameBytes = 520 * 4 + 16;
+/// @brief 总帧长字节数 → 波形高度比例 [0,1](满刻度 2096 字节,超限钳满)
+inline double frame_height_frac(quint32 total_len_bytes) {
+    return double(std::min(total_len_bytes, kFullScaleFrameBytes)) /
+           double(kFullScaleFrameBytes);
+}
+
 /// @brief 喂入控件的一帧(start_us 为段内时间,断段后从新段起点计)
 struct Frame {
     qint64 frame_index = -1;              ///< 帧序号(列表行号)
     qint64 start_us = 0;                  ///< 段内起始时间(微秒)
-    qint64 duration_us = 0;               ///< 占用时长(微秒;见 duration_us_from_frame_len)
+    qint64 duration_us = 0;               ///< 占用时长(微秒;见 duration_us_from_frame_len),矩形宽
+    quint32 total_len_bytes = 0;          ///< 总帧长(字节),矩形高按满刻度 2096 比例
     Medium medium = Medium::Carrier;      ///< 媒介(泳道)
     FrameType frame_type = FrameType::Other;
     bool is_ack = false;                  ///< ACK 帧:只画小标记,不计占用/帧数
@@ -220,6 +252,7 @@ struct Column {
     qint64 first_index = -1;     ///< 列内首个非 ACK 帧序号
     qint64 last_index = -1;      ///< 列内末个非 ACK 帧序号
     int frame_count = 0;         ///< 列内非 ACK 帧数(跨列帧只在起始列计一次)
+    quint32 max_total_len_bytes = 0;  ///< 列内最大总帧长(字节),列高按满刻度比例
 };
 
 /// @brief 工作线程聚合结果(双泳道像素列;主线程只画缓存列)
@@ -407,6 +440,8 @@ public:
                         std::min(double(e), ce) - std::max(double(b), cb);
                     if (part <= 0.0) continue;
                     Column& col = out[std::size_t(c)];
+                    col.max_total_len_bytes = std::max(
+                        col.max_total_len_bytes, s.frame.total_len_bytes);
                     col.overlap += part / col_w;
                     type_us[std::size_t(c)]
                            [std::size_t(s.frame.frame_type)] += part;
@@ -415,6 +450,9 @@ public:
             }
             if (s.global_start >= view_begin && s.global_start < view_end) {
                 Column& col = out[std::size_t(col_of(s.global_start))];
+                // 无帧长刻度帧(duration=0)高同样按其总长:起始列记最大帧长
+                col.max_total_len_bytes = std::max(
+                    col.max_total_len_bytes, s.frame.total_len_bytes);
                 ++col.frame_count;
                 ++type_count[std::size_t(col_of(s.global_start))]
                             [std::size_t(s.frame.frame_type)];
@@ -546,7 +584,10 @@ public:
         if (tolerance_us <= 0) return t_us;
         qint64 best = t_us;
         qint64 best_dist = tolerance_us + 1;
-        for_each_overlapping(t_us - tolerance_us, t_us + tolerance_us + 1,
+        // 搜索窗左界多放 1us:止边恰在 t-tolerance 处的帧其区间与
+        // [t-tolerance, ...) 不相交,按相交遍历会漏掉该边
+        for_each_overlapping(t_us - tolerance_us - 1,
+                             t_us + tolerance_us + 1,
                              [&](const Stored& s) {
             if (s.frame.is_ack) return;
             for (qint64 edge : {s.global_start, s.global_end}) {
@@ -699,7 +740,7 @@ private:
         quint8 frame_type = 0;
         quint8 is_ack = 0;
         quint8 is_error = 0;
-        quint8 reserved[4] = {};
+        quint32 total_len_bytes = 0;
     };
     static_assert(sizeof(Record) == 56, "timeline record layout");
 
@@ -717,6 +758,7 @@ private:
         r.frame_type = quint8(s.frame.frame_type);
         r.is_ack = s.frame.is_ack ? 1 : 0;
         r.is_error = s.frame.is_error ? 1 : 0;
+        r.total_len_bytes = s.frame.total_len_bytes;
         return r;
     }
     Stored from_record(const Record& r) const {
@@ -740,6 +782,7 @@ private:
         f.dst = r.dst;
         f.nid = r.nid;
         f.epoch_ms = r.epoch_ms;
+        f.total_len_bytes = r.total_len_bytes;
         return s;
     }
     void ensure_file() const {
@@ -783,6 +826,81 @@ private:
     bool m_has_frames = false;
 };
 
+/// @brief 时基/总窗时长格式化(档位值恒为 1/2/5 步进,读数不跳变;
+///        微秒档显 us、毫秒档显 ms、秒档显 s)
+inline QString format_timebase_span(qint64 us) {
+    if (us < 1000) return QStringLiteral("%1us").arg(us);
+    if (us < 1'000'000) {
+        const double ms = us / 1000.0;
+        return QStringLiteral("%1ms").arg(
+            ms, 0, 'f', us % 1000 == 0 ? 0 : 1);
+    }
+    const double sec = us / 1'000'000.0;
+    return QStringLiteral("%1s").arg(sec, 0, 'f',
+                                     us % 1'000'000 == 0 ? 0 : 1);
+}
+
+/// @brief 时间差格式化(测量读数:us/ms/s 自适应,精度到微秒位——
+///        微秒量级显整数 us,毫秒量级三位小数,秒量级六位小数至 10s)
+inline QString format_measure_dt(qint64 us) {
+    const qint64 a = us < 0 ? -us : us;
+    QString v;
+    if (a < 1000) v = QStringLiteral("%1us").arg(a);
+    else if (a < 1'000'000)
+        v = QStringLiteral("%1ms").arg(a / 1000.0, 0, 'f', 3);
+    else
+        v = QStringLiteral("%1s").arg(
+            a / 1'000'000.0, 0, 'f',
+            a < 10'000'000 ? 6 : a < 100'000'000 ? 3 : 1);
+    return us < 0 ? QStringLiteral("-") + v : v;
+}
+
+/// @brief 轴时刻格式化,精度随档位细化/收粗两方向对称:
+///        微秒档(每格小于 1ms)到微秒位、毫秒档到毫秒位、秒档到秒位。
+///        有段墙钟锚点时显绝对时刻,与表格 Time 列同源(帧起始落点经
+///        段锚点换算即该帧 Time 值,亚毫秒位由段内相对偏移给出);
+///        落点仍按帧间实际间隔相对增长,回放速率不参与。
+///        无锚点退相对时刻,单位与小数位同样随档位走
+inline QString format_axis_time(const Model& model, qint64 t_us,
+                                qint64 div_us) {
+    if (const auto epoch = model.epoch_us_at(t_us)) {
+        const QDateTime dt =
+            QDateTime::fromMSecsSinceEpoch(*epoch / 1000);
+        if (div_us < 1'000) {
+            // 微秒位:毫秒后补三位微秒(段内偏移的亚毫秒部分)
+            const qint64 us_part = ((*epoch % 1000) + 1000) % 1000;
+            return dt.toString(QStringLiteral("HH:mm:ss.zzz")) +
+                   QStringLiteral("%1").arg(us_part, 3, 10,
+                                            QLatin1Char('0'));
+        }
+        if (div_us < 1'000'000)
+            return dt.toString(QStringLiteral("HH:mm:ss.zzz"));
+        return dt.toString(QStringLiteral("HH:mm:ss"));
+    }
+    if (div_us < 1'000) {
+        // 相对微秒档:量级决定单位,小数位恒到微秒
+        if (t_us < 1'000) return QStringLiteral("%1us").arg(t_us);
+        if (t_us < 1'000'000)
+            return QStringLiteral("%1ms").arg(t_us / 1000.0, 0, 'f', 3);
+        return QStringLiteral("%1s").arg(t_us / 1'000'000.0, 0, 'f', 6);
+    }
+    if (div_us < 1'000'000)
+        return QStringLiteral("%1ms").arg(t_us / 1000.0, 0, 'f',
+                                          div_us < 100'000 ? 1 : 0);
+    return QStringLiteral("%1s").arg(t_us / 1'000'000.0, 0, 'f',
+                                     div_us < 10'000'000 ? 1 : 0);
+}
+
+/// @brief 轴标签密度:每 label_every 格标一个,使相邻标签像素距不小于
+///        标签宽加间隙(微秒档绝对标签变长,自动隔格标注不重叠);
+///        取 1/2/5/10 中满足的最小者
+inline int axis_label_every(double px_per_div, int label_px) {
+    for (int every : {1, 2, 5, 10}) {
+        if (px_per_div * every >= label_px + 8) return every;
+    }
+    return 10;
+}
+
 /// @brief 自适应时间刻度步长(微秒):1/2/5×10^n,使刻度数约 target 个
 inline qint64 tick_step_us(qint64 span_us, int target_ticks = 8) {
     if (span_us <= 0 || target_ticks <= 0) return 1;
@@ -797,9 +915,13 @@ inline qint64 tick_step_us(qint64 span_us, int target_ticks = 8) {
 }  // namespace channel_timeline
 
 /// @brief 信道示波器控件(独立控件,由 MainWindow 放入顶部容器)
-/// @details 双泳道载波/无线;实心矩形为帧长占用窗,颜色分帧型,错误红边,
+/// @details 双泳道载波/无线;实心矩形横向宽为帧长换算的信道占用耗时、
+///          纵向高为该帧总帧长字节数比例(满刻度 2096 字节,即最大
+///          PB 520 乘 4 加 16 字节帧控制头),聚合列高按列内最大帧长,
+///          无帧长刻度帧高按其总长,两绘制层同口径;颜色分帧型,错误红边,
 ///          重叠加深,ACK 小标记不重复计数。横轴固定 10 大格,时基按
-///          1/2/5 档位步进,最细 1ms/格、最粗 5000s/格;大格内 5 小格
+///          1/2/5 档位步进,最细 10us/格、常规最粗 5000s/格(全程
+///          历史更长时粗化上限动态放宽至首帧入窗);大格内 5 小格
 ///          细分。头部显示时基、总窗与最近 1s/10s 分媒介占用率。
 ///          交互:标题时基处滚轮缩放窗口,不改变实时追踪/停留状态
 ///          (追踪时右缘仍贴最新帧,停留时以窗中心缩放);波形绘制
@@ -839,14 +961,15 @@ public:
     qint64 view_span_us() const { return m_view_span; }
     /// @brief 设置视图窗口并暂停跟随(总窗向上落到最近时基档)
     void set_view(qint64 begin_us, qint64 span_us);
-    /// @brief 当前时基(微秒/格,恒在档位表内,最细 1ms)
+    /// @brief 当前时基(微秒/格,恒在档位表内,最细 10us)
     qint64 timebase_div_us() const {
         return channel_timeline::timebase_steps_us()
             [std::size_t(m_div_index)];
     }
-    /// @brief 设置时基(向上落档并钳制;center_us 为缩放中心,-1 取窗中心)
+    /// @brief 设置时基(向上落档并钳到档位表;center_us 为缩放中心,-1 取窗中心)
     void set_timebase_div_us(qint64 div_us, qint64 center_us = -1);
-    /// @brief 逐档缩放:steps>0 放大(时基变细),<0 缩小;到档界钳住
+    /// @brief 逐档缩放:steps>0 放大逐档细化至 10us/格钳住,<0 缩小
+    ///        逐档粗化,上限常规 5000s/格、全程更长时动态放宽至首帧入窗
     void step_timebase(int steps, qint64 center_us = -1);
     /// @brief 适配全部:时基落到能装下全部历史的最近档并定位到首帧
     void fit_all();
@@ -920,7 +1043,12 @@ private:
     /// @brief 画布鼠标光标:常态手指;拖测量线/悬停测量线横向调整、
     ///        框选十字、拖动平移抓手,特殊状态优先于手指
     void update_canvas_cursor(int x = -1);
-    void apply_div_index(int index, qint64 center_us);
+    // explicit_set:配置恢复/显式设档可越过动态粗化上限(钳到档位表);
+    // 滚轮/键盘逐档缩小只到动态上限,放大方向不受影响
+    void apply_div_index(int index, qint64 center_us,
+                         bool explicit_set = false);
+    /// @brief 当前缩小粗化上限档位序号(按全程历史动态放宽)
+    int max_div_index() const;
     /// @brief 滚轮缩放步数(触控板像素累积成档,余数留存;0=未满一档)
     int wheel_zoom_steps(QWheelEvent* event);
     void clamp_view();
@@ -973,6 +1101,9 @@ private:
     std::optional<qint64> m_cursor_b;
     // 触控板像素滚动累积(缩放成档/平移成比例,不跳档)
     double m_zoom_accum = 0.0;
+    // 拖动平移分数微秒累积:10us/格时一像素约 0.1us,逐事件截断会
+    // 永不平移,累积满 1us 才落整微秒
+    double m_pan_accum_us = 0.0;
     // 工作线程(副本模型)与聚合缓存
     QThread* m_worker_thread = nullptr;
     QObject* m_worker = nullptr;

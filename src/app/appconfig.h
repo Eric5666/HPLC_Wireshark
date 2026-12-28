@@ -229,7 +229,7 @@ inline void ensure_default_file() {
         "serial_notify=true\n"
         "; 信道时间轴(true=显示帧列表上方双泳道占用窗 / false=隐藏)\n"
         "channel_timeline=true\n"
-        "; 信道示波器时基(微秒/格,1/2/5 档位,最细 1000=1ms/格)\n"
+        "; 信道示波器时基(微秒/格,1/2/5 档位,最细 10=10us/格,常规最粗 5000s/格,长时捕获按全程放宽)\n"
         "channel_timeline_timebase_us=1000000\n"
         "; 更新下载加速:auto=按出口IP区域自动(中国IP走代理)/ native=始终原生GitHub / proxy=始终走代理\n"
         "mirror_mode=auto\n"
@@ -363,7 +363,7 @@ inline void set_channel_timeline_floating(bool v) {
     settings().setValue(QStringLiteral("app/channel_timeline_floating"), v);
 }
 
-/// @brief 信道示波器时基(微秒/格;控件侧向上落 1/2/5 档并钳 1ms..5000s)
+/// @brief 信道示波器时基(微秒/格;控件侧向上落 1/2/5 档,10us..5000s,长时捕获粗化上限按全程放宽)
 inline qint64 channel_timeline_timebase_us() {
     ensure_default_file();
     return settings()

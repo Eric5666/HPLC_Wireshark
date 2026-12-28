@@ -2,7 +2,8 @@
 /// @brief 流水线状态机 + 信道时间轴数据层/控件探针
 /// @details 覆盖:帧长单位换算(载波 10us/无线 100us,12-bit 上限 4095)、
 ///          ACK 不重复计数、重叠区间并集占用率、断段不连、像素聚合、
-///          点击定位、时基档位(最细 1ms/格)/双光标测量/吸附/框选落档/
+///          点击定位、时基档位(最细 10us/格,放大细化/缩小粗化逐档对称,
+///          长时历史粗化上限动态放宽首帧入窗)/标签精度/双光标测量/吸附/框选落档/
 ///          像素列回退/墙钟锚点、流水状态机、控件信号/回看跟随、
 ///          100 万帧聚合耗时、
 ///          捕获状态格式化(帧率 K/M、完整度、未知占位)。
@@ -16,6 +17,7 @@
 #include <QDateTime>
 #include <QElapsedTimer>
 #include <QKeyEvent>
+#include <QLabel>
 #include <QMouseEvent>
 #include <QWheelEvent>
 #include <cmath>
@@ -367,8 +369,13 @@ static void test_widgets() {
 static void test_timebase_steps() {
     using namespace channel_timeline;
     const auto& steps = timebase_steps_us();
-    CHECK(steps.front() == 1'000, "finest timebase 1ms per div");
-    CHECK(steps.back() == 5'000'000'000LL, "coarsest timebase 5000s per div");
+    CHECK(steps.front() == 10, "finest timebase 10us per div");
+    CHECK(steps.back() == 5'000'000'000'000LL,
+          "absolute coarsest step 5000000s per div");
+    CHECK(steps.size() == 36, "timebase step count");
+    CHECK(channel_timeline::kMinTimebaseUs == 10, "min timebase 10us");
+    CHECK(channel_timeline::kMaxTimebaseUs == 5'000'000'000LL,
+          "nominal max timebase 5000s");
     CHECK(kDivisions == 10, "ten divisions");
     bool seq = true;
     for (std::size_t i = 1; i < steps.size(); ++i) {
@@ -376,11 +383,31 @@ static void test_timebase_steps() {
         if (ratio < 1.99 || ratio > 2.51) seq = false;  // 1/2/5 步进
     }
     CHECK(seq, "timebase 1-2-5 sequence");
-    CHECK(timebase_index_for_div(1) == 0, "below finest clamps to 1ms");
-    CHECK(timebase_index_for_div(1'000) == 0, "1ms exact");
-    CHECK(timebase_index_for_div(1'001) == 1, "above 1ms next step 2ms");
-    CHECK(timebase_index_for_div(9'999'000'000LL) == int(steps.size()) - 1,
-          "above coarsest clamps");
+    CHECK(timebase_index_for_div(1) == 0, "below finest clamps to 10us");
+    CHECK(timebase_index_for_div(10) == 0, "10us exact");
+    CHECK(timebase_index_for_div(11) == 1, "above 10us next step 20us");
+    CHECK(timebase_index_for_div(500) == 5, "500us step");
+    CHECK(timebase_index_for_div(501) == 6, "above 500us next step 1ms");
+    CHECK(timebase_index_for_div(1'000) == 6, "1ms exact");
+    CHECK(steps[std::size_t(timebase_index_for_div(9'999'000'000LL))] ==
+              10'000'000'000LL,
+          "above 5000s next step 10000s for long history");
+    CHECK(timebase_index_for_div(9'999'000'000'000LL) ==
+              int(steps.size()) - 1,
+          "above absolute coarsest clamps");
+    // 微秒框选落档:框宽 100us -> 10us/格(总窗 100us);101us -> 20us/格
+    CHECK(steps[std::size_t(timebase_index_for_span(100))] == 10,
+          "box 100us lands 10us/div");
+    CHECK(steps[std::size_t(timebase_index_for_span(101))] == 20,
+          "box 101us lands 20us/div");
+    // 粗化上限:短历史常规 5000s/格;全程 95000s 动态放宽到 10000s/格
+    CHECK(steps[std::size_t(
+              timebase_max_index_for_history(0, 194'000))] ==
+              5'000'000'000LL,
+          "short history zoom-out cap 5000s/div");
+    CHECK(steps[std::size_t(timebase_max_index_for_history(
+              0, 95'000'000'000LL))] == 10'000'000'000LL,
+          "long history zoom-out cap widened 10000s/div");
     // 框选落档:框宽 30ms -> 总窗不小于框宽的最近档 50ms(5ms/格)
     CHECK(steps[std::size_t(timebase_index_for_span(30'000))] == 5'000,
           "box 30ms lands 5ms/div");
@@ -469,13 +496,14 @@ static void test_scope_widget() {
                      [&clicked](qint64 i) { clicked = i; });
     for (int i = 0; i < 20; ++i)
         tl.append_frame(make_frame(i, i * 10'000, 4'000, Medium::Carrier));
-    // 时基钳制:连放大到最细 1ms/格不再细;设更细值也钳住
+    // 时基钳制:连放大逐档细化到最细 10us/格不再细;设更细值也钳住;
+    // 短历史连缩小逐档粗化到常规最粗 5000s/格钳住
     tl.set_view(0, 1'000'000);
-    for (int i = 0; i < 30; ++i) tl.step_timebase(1);
-    CHECK(tl.timebase_div_us() == 1'000, "zoom in clamps 1ms/div");
-    CHECK(tl.view_span_us() == 10'000, "finest span 10ms");
+    for (int i = 0; i < 40; ++i) tl.step_timebase(1);
+    CHECK(tl.timebase_div_us() == 10, "zoom in clamps 10us/div");
+    CHECK(tl.view_span_us() == 100, "finest span 100us");
     tl.set_timebase_div_us(1);
-    CHECK(tl.timebase_div_us() == 1'000, "set below finest clamps");
+    CHECK(tl.timebase_div_us() == 10, "set below finest clamps");
     for (int i = 0; i < 40; ++i) tl.step_timebase(-1);
     CHECK(tl.timebase_div_us() == 5'000'000'000LL, "zoom out clamps 5000s/div");
     // 适配全部:历史 0..194ms -> 20ms/格(总窗 200ms)
@@ -891,6 +919,301 @@ static void test_scope_cursor() {
     CHECK(shape() == Qt::PointingHandCursor, "scope measure release pointing");
 }
 
+// 时基细化/粗化:放大逐档细化到 10us/格、缩小逐档粗化回秒级两方向
+// 对称不跳档;标签精度随档位(微秒/毫秒/秒);10us 档落点/聚合/命中/
+// 悬浮/吸附/测量/平移不因毫秒截断失效;长时历史缩小到顶首帧入窗
+static void test_timebase_fine_coarse() {
+    using namespace channel_timeline;
+    // 时基/总窗读数各量级
+    CHECK(format_timebase_span(10) == QStringLiteral("10us"), "span 10us");
+    CHECK(format_timebase_span(500) == QStringLiteral("500us"), "span 500us");
+    CHECK(format_timebase_span(100) == QStringLiteral("100us"),
+          "span finest total 100us");
+    CHECK(format_timebase_span(1'000) == QStringLiteral("1ms"), "span 1ms");
+    CHECK(format_timebase_span(500'000) == QStringLiteral("500ms"),
+          "span 500ms");
+    CHECK(format_timebase_span(1'000'000) == QStringLiteral("1s"), "span 1s");
+    CHECK(format_timebase_span(5'000'000'000LL) == QStringLiteral("5000s"),
+          "span 5000s");
+    // 测量时间差精度到微秒
+    CHECK(format_measure_dt(37) == QStringLiteral("37us"), "dt 37us");
+    CHECK(format_measure_dt(1'500) == QStringLiteral("1.500ms"),
+          "dt ms three decimals");
+    CHECK(format_measure_dt(123'456) == QStringLiteral("123.456ms"),
+          "dt ms us digit");
+    CHECK(format_measure_dt(1'500'000) == QStringLiteral("1.500000s"),
+          "dt s six decimals");
+    CHECK(format_measure_dt(-250) == QStringLiteral("-250us"), "dt negative");
+    // 相对轴标签随档位:微秒档到微秒、毫秒档、秒档
+    Model rel;
+    CHECK(format_axis_time(rel, 30, 10) == QStringLiteral("30us"),
+          "axis rel us");
+    CHECK(format_axis_time(rel, 1'230, 100) == QStringLiteral("1.230ms"),
+          "axis rel us div ms value");
+    CHECK(format_axis_time(rel, 1'234'567, 500) ==
+              QStringLiteral("1.234567s"),
+          "axis rel us div s value");
+    CHECK(format_axis_time(rel, 123'400, 1'000) == QStringLiteral("123.4ms"),
+          "axis rel ms div");
+    CHECK(format_axis_time(rel, 12'300'000, 1'000'000) ==
+              QStringLiteral("12.3s"),
+          "axis rel s div");
+    CHECK(format_axis_time(rel, 50'000'000'000LL, 5'000'000'000LL) ==
+              QStringLiteral("50000s"),
+          "axis rel coarse div");
+    // 绝对轴标签随档位收放:微秒档六位小数、毫秒档三位、秒档无小数
+    Model abs;
+    Frame af = make_frame(0, 0, 100, Medium::Carrier);
+    af.epoch_ms = 1'700'000'000'123LL;
+    abs.append_frame(af);
+    const QString us_label = format_axis_time(abs, 456, 10);
+    CHECK(us_label.size() == 15 &&
+              us_label.endsWith(QStringLiteral(".123456")),
+          "axis abs us div microsecond digits");
+    const QString ms_label = format_axis_time(abs, 456, 1'000);
+    CHECK(ms_label.size() == 12 &&
+              ms_label.endsWith(QStringLiteral(".123")),
+          "axis abs ms div millisecond digits");
+    const QString s_label = format_axis_time(abs, 456, 1'000'000);
+    CHECK(s_label.size() == 8 && ms_label.startsWith(s_label),
+          "axis abs s div second digits");
+    // 标签密度:微秒档长标签窄格隔格标注不重叠
+    CHECK(axis_label_every(130.0, 113) == 1, "label every wide div");
+    CHECK(axis_label_every(85.0, 113) == 2, "label every us label skips");
+    CHECK(axis_label_every(30.0, 113) == 5, "label every narrow div");
+    CHECK(axis_label_every(20.0, 113) == 10, "label every narrowest div");
+
+    // 10us 档模型层:聚合分列/命中/吸附/测量按微秒落点
+    Model m;
+    m.append_frame(make_frame(0, 0, 30, Medium::Carrier));
+    m.append_frame(make_frame(1, 40, 20, Medium::Carrier));
+    m.append_frame(make_frame(2, 70, 20, Medium::Wireless));
+    const auto cols = m.aggregate(Medium::Carrier, 0, 100, 100);
+    CHECK(cols.size() == 100 && cols[15].occupancy == 1.0,
+          "10us div aggregate occupied column");
+    CHECK(cols[35].occupancy == 0.0 && cols[35].frame_count == 0,
+          "10us div aggregate gap column");
+    CHECK(cols[40].frame_count == 1 && cols[40].first_index == 1,
+          "10us div aggregate frame start column");
+    CHECK(m.hit_test(Medium::Carrier, 45).value_or(-1) == 1,
+          "10us div hit test");
+    CHECK(!m.hit_test(Medium::Carrier, 35).has_value(), "10us div hit gap");
+    CHECK(m.snap_time(39, 1) == 40, "10us div snap to start edge");
+    CHECK(m.snap_time(31, 1) == 30, "10us div snap to end edge");
+    const auto meas = m.measure(0, 60);
+    CHECK(meas.dt_us == 60 && meas.frame_count == 2,
+          "10us div measure dt and frames");
+    CHECK_NEAR(meas.carrier_occupancy, 50.0 / 60.0, 1e-9,
+               "10us div measure occupancy");
+
+    // 控件逐档放大细化 1s -> 10us,再逐档缩小粗化回 1s,对称不跳档
+    ChannelTimeline tl;
+    tl.set_force_painter(true);
+    tl.resize(1000, 180);
+    tl.show();
+    QApplication::processEvents();
+    tl.append_frame(make_frame(0, 0, 30, Medium::Carrier));
+    tl.append_frame(make_frame(1, 40, 20, Medium::Carrier));
+    tl.append_frame(make_frame(2, 70, 20, Medium::Wireless));
+    tl.append_frame(make_frame(3, 10'000, 30, Medium::Carrier));
+    const qint64 finer[] = {500'000, 200'000, 100'000, 50'000, 20'000,
+                            10'000, 5'000, 2'000, 1'000, 500, 200, 100,
+                            50, 20, 10};
+    tl.set_timebase_div_us(1'000'000);
+    for (qint64 expect : finer) {
+        tl.step_timebase(1);
+        CHECK(tl.timebase_div_us() == expect, "zoom in step by step finer");
+    }
+    tl.step_timebase(1);
+    CHECK(tl.timebase_div_us() == 10, "zoom in stops at 10us/div");
+    for (int i = int(sizeof(finer) / sizeof(finer[0])) - 2; i >= 0; --i) {
+        tl.step_timebase(-1);
+        CHECK(tl.timebase_div_us() == finer[i],
+              "zoom out step by step coarser");
+    }
+    tl.step_timebase(-1);
+    CHECK(tl.timebase_div_us() == 1'000'000, "zoom out back to 1s/div");
+
+    QWidget* canvas = tl.findChild<QWidget*>(
+        QStringLiteral("channelTimelineCanvas"));
+    CHECK(canvas != nullptr, "fine canvas found");
+    if (!canvas) return;
+    const int plot_w = canvas->width() - 44 - 8;
+    const int y = 18 + (canvas->height() - 24) / 4;
+    auto send_mouse = [&](QEvent::Type type, int x) {
+        const bool press = type == QEvent::MouseButtonPress;
+        const bool release = type == QEvent::MouseButtonRelease;
+        QMouseEvent ev(type, QPointF(x, y), QPointF(x, y),
+                       (press || release) ? Qt::LeftButton : Qt::NoButton,
+                       release ? Qt::NoButton : Qt::LeftButton,
+                       Qt::NoModifier);
+        QApplication::sendEvent(canvas, &ev);
+    };
+    auto send_wheel = [&](int delta) {
+        QWheelEvent ev(QPointF(canvas->width() / 2, y),
+                       QPointF(canvas->width() / 2, y), QPoint(0, 0),
+                       QPoint(0, delta), Qt::NoButton, Qt::NoModifier,
+                       Qt::NoScrollPhase, false);
+        QApplication::sendEvent(canvas, &ev);
+    };
+    // 滚轮放大到下限停:10us/格再放大不动,缩小一档 20us,再放大回 10us
+    tl.set_view(0, 100);
+    CHECK(tl.timebase_div_us() == 10 && tl.view_span_us() == 100 &&
+              tl.view_begin_us() == 0,
+          "set view finest span");
+    send_wheel(120);
+    CHECK(tl.timebase_div_us() == 10, "wheel zoom in stops at 10us/div");
+    send_wheel(-120);
+    CHECK(tl.timebase_div_us() == 20, "wheel zoom out one step 20us/div");
+    send_wheel(120);
+    CHECK(tl.timebase_div_us() == 10, "wheel zoom in back to 10us/div");
+    tl.set_view(0, 100);
+    tl.grab();
+    CHECK(wait_until([&] { return tl.aggregate_ready(); }),
+          "10us div aggregate ready");
+    auto* header = tl.findChild<QLabel*>(
+        QStringLiteral("channelTimelineHeader"));
+    CHECK(header && wait_until([&] {
+              return header->text().contains(QStringLiteral("10us"));
+          }),
+          "header shows 10us/div");
+    // 10us 档点击命中与悬浮停留
+    qint64 clicked = -1, hovered = -1;
+    QObject::connect(&tl, &ChannelTimeline::frame_clicked,
+                     [&clicked](qint64 i) { clicked = i; });
+    QObject::connect(&tl, &ChannelTimeline::frame_hovered,
+                     [&hovered](qint64 i) { hovered = i; });
+    const int x45 = 44 + int(plot_w * 0.45);
+    send_mouse(QEvent::MouseButtonPress, x45);
+    send_mouse(QEvent::MouseButtonRelease, x45);
+    CHECK(clicked == 1, "10us div click hits frame");
+    send_mouse(QEvent::MouseMove, x45);
+    CHECK(wait_until([&] { return hovered == 1; }, 3000),
+          "10us div hover hits frame");
+    // 10us 档测量光标拖动吸附:拖到 39us 处吸附帧边 40us
+    tl.set_cursors(40, 90);
+    const int xa = 44 + int(plot_w * 0.40);
+    const int x39 = 44 + int(plot_w * 0.395);
+    send_mouse(QEvent::MouseButtonPress, xa);
+    send_mouse(QEvent::MouseMove, x39);
+    send_mouse(QEvent::MouseButtonRelease, x39);
+    CHECK(tl.cursor_a_us() == 40, "10us div cursor snaps to frame edge");
+    tl.set_cursors(40, 77);
+    CHECK(tl.cursor_b_us() - tl.cursor_a_us() == 37, "10us div cursor dt");
+    // 10us 档拖动平移:逐像素分数累积,10px 约 1us 不被截断吞掉
+    tl.clear_cursors();
+    tl.set_view(5'000, 100);
+    CHECK(tl.view_begin_us() == 5'000, "pan start begin");
+    send_mouse(QEvent::MouseButtonPress, 600);
+    for (int x = 601; x <= 610; ++x) send_mouse(QEvent::MouseMove, x);
+    send_mouse(QEvent::MouseButtonRelease, 610);
+    CHECK(tl.view_begin_us() == 4'999, "10us div fractional pan accumulates");
+
+    // 长时历史(95000s,超常规总窗 50000s):缩小到顶动态放宽,
+    // 首帧入窗;适配全部同档首帧入窗;再缩小停住
+    ChannelTimeline big;
+    big.set_force_painter(true);
+    big.resize(1000, 180);
+    big.show();
+    QApplication::processEvents();
+    big.append_frame(make_frame(0, 0, 1'000, Medium::Carrier));
+    big.append_frame(
+        make_frame(1, 95'000'000'000LL, 1'000, Medium::Carrier));
+    big.set_view(94'000'000'000LL, 10'000'000);  // 尾部 1s/格
+    for (int i = 0; i < 40; ++i) big.step_timebase(-1);
+    CHECK(big.timebase_div_us() == 10'000'000'000LL,
+          "long history zoom out cap widened");
+    CHECK(big.view_begin_us() <= 0 && big.view_end_us() > 0,
+          "zoom out max first frame in window");
+    big.step_timebase(-1);
+    CHECK(big.timebase_div_us() == 10'000'000'000LL,
+          "zoom out stops at widened cap");
+    big.fit_all();
+    CHECK(big.timebase_div_us() == 10'000'000'000LL &&
+              big.view_begin_us() == 0 &&
+              big.view_end_us() >= big.model().latest_end_us(),
+          "fit all long history first frame in window");
+
+    // 波形高度编码:高按总帧长字节比例,满刻度 520*4+16=2096 字节;
+    // 宽按帧长占用耗时(上文落点已验);聚合列高按列内最大帧长,
+    // 无帧长刻度帧高按其总长
+    CHECK(kFullScaleFrameBytes == 520 * 4 + 16 &&
+              kFullScaleFrameBytes == 2096,
+          "height full scale 2096 bytes");
+    CHECK_NEAR(frame_height_frac(0), 0.0, 1e-12, "height frac zero");
+    CHECK_NEAR(frame_height_frac(524), 0.25, 1e-12, "height frac quarter");
+    CHECK_NEAR(frame_height_frac(1048), 0.5, 1e-12, "height frac half");
+    CHECK_NEAR(frame_height_frac(2096), 1.0, 1e-12, "height frac full");
+    CHECK_NEAR(frame_height_frac(3000), 1.0, 1e-12,
+               "height frac over full clamped");
+    {
+        Model hm;
+        Frame a = make_frame(0, 0, 100, Medium::Carrier);
+        a.total_len_bytes = 524;
+        Frame b = make_frame(1, 50, 100, Medium::Carrier);
+        b.total_len_bytes = 2096;  // 与 a 在 50..100 列重叠
+        Frame tick = make_frame(2, 300, 0, Medium::Carrier,
+                                FrameType::Beacon);
+        tick.total_len_bytes = 1048;  // 无帧长刻度帧
+        Frame ack = make_frame(3, 400, 50, Medium::Carrier,
+                               FrameType::Ack, true);
+        ack.total_len_bytes = 2096;  // ACK 只作标记不抬列高
+        hm.append_frame(a);
+        hm.append_frame(b);
+        hm.append_frame(tick);
+        hm.append_frame(ack);
+        const auto hcols = hm.aggregate(Medium::Carrier, 0, 500, 50);
+        CHECK(hcols[2].max_total_len_bytes == 524,
+              "column height quarter frame only");
+        CHECK(hcols[7].max_total_len_bytes == 2096,
+              "column height max of overlapping frames");
+        CHECK(hcols[30].max_total_len_bytes == 1048 &&
+                  hcols[30].occupancy == 0.0,
+              "tick frame height by its total length");
+        CHECK(hcols[40].max_total_len_bytes == 0 && hcols[40].has_ack,
+              "ack does not raise column height");
+    }
+    // 控件像素高比例:满刻度帧高约四分之一帧的四倍
+    {
+        ChannelTimeline ht;
+        ht.set_force_painter(true);
+        ht.resize(1000, 220);
+        ht.show();
+        QApplication::processEvents();
+        Frame full = make_frame(0, 0, 20, Medium::Carrier);
+        full.total_len_bytes = 2096;
+        Frame quarter = make_frame(1, 40, 20, Medium::Carrier);
+        quarter.total_len_bytes = 524;
+        ht.append_frame(full);
+        ht.append_frame(quarter);
+        ht.append_frame(make_frame(2, 10'000, 30, Medium::Carrier));
+        ht.set_view(0, 100);
+        ht.grab();
+        CHECK(wait_until([&] { return ht.aggregate_ready(); }),
+              "height widget aggregate ready");
+        const QImage img = ht.grab().toImage();
+        QWidget* hcanvas = ht.findChild<QWidget*>(
+            QStringLiteral("channelTimelineCanvas"));
+        const int hpw = hcanvas->width() - 44 - 8;
+        auto blue_height = [&](int x) {
+            int n = 0;
+            for (int y = 0; y < img.height(); ++y) {
+                const QColor c = img.pixelColor(x, y);
+                if (std::abs(c.red() - 0x25) < 12 &&
+                    std::abs(c.green() - 0x63) < 12 &&
+                    std::abs(c.blue() - 0xEB) < 12)
+                    ++n;
+            }
+            return n;
+        };
+        const int full_h = blue_height(44 + int(hpw * 0.10));
+        const int quarter_h = blue_height(44 + int(hpw * 0.50));
+        CHECK(full_h > quarter_h * 3 && quarter_h > 4,
+              "widget rect height proportional to total length");
+    }
+}
+
+
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
     test_frame_len();
@@ -911,6 +1234,7 @@ int main(int argc, char** argv) {
     test_async_worker();
     test_delta_sync_anchor();
     test_scope_cursor();
+    test_timebase_fine_coarse();
     std::printf("pipeline_timeline_probe: %s (%d checks, %d failures)\n",
                 g_failures == 0 ? "OK" : "FAIL", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

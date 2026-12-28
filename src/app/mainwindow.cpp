@@ -423,7 +423,7 @@ void MainWindow::build_ui() {
     // 独立展开状态存配置,下次启动恢复。关闭按钮不给,显隐只走分析菜单,
     // 避免与菜单勾选不一致(同插件 dock 口径)。
     m_timeline = new ChannelTimeline(this);
-    // 时基档位存配置:启动恢复,变化即存(控件侧落档钳制 1ms..500s/格)
+    // 时基档位存配置:启动恢复,变化即存(控件侧落档 10us..5000s/格,长时捕获粗化上限按全程放宽)
     m_timeline->set_timebase_div_us(appcfg::channel_timeline_timebase_us());
     connect(m_timeline, &ChannelTimeline::timebase_changed, this,
             [](qint64 div_us) {
@@ -1298,7 +1298,8 @@ void MainWindow::reset_timeline_segment() { m_tl_feeder.reset(); }
 /// @details 段首帧为相对零点,后续帧位置由条目 Delta/NTB 锚点展开
 ///          (见 channel_timeline::Feeder),接收墙钟与回放到达速率不
 ///          参与:回放快放不压缩轴,实时捕获同样自首帧相对增长。
-///          矩形宽度为 frame_len 换算的信道占用估算,ACK 只作标记
+///          矩形宽为 frame_len 换算的信道占用耗时、高为总帧长字节数
+///          比例(满刻度 2096 字节),ACK 只作标记
 ///          不计占用。在 on_flush_buffer 批量调用,导出暂停期间随
 ///          pending 延后,与帧列表保持同步。
 void MainWindow::feed_timeline(const QVector<PacketEntry>& entries) {
@@ -1327,6 +1328,7 @@ void MainWindow::feed_timeline(const QVector<PacketEntry>& entries) {
         fr.start_us = pl.start_us;
         fr.medium = e.meta.is_rf ? Medium::Wireless : Medium::Carrier;
         fr.duration_us = duration_us_from_frame_len(e.mpdu.frame_len, fr.medium);
+        fr.total_len_bytes = quint32(e.raw_bytes.size());  // 总帧长定矩形高
         switch (static_cast<MpduFrameType>(e.mpdu.frame_type)) {
             case MpduFrameType::Beacon: fr.frame_type = FrameType::Beacon; break;
             case MpduFrameType::Sof:    fr.frame_type = FrameType::Sof;    break;

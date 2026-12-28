@@ -101,47 +101,13 @@ const char* frame_type_label(FrameType t) {
     return "其他";
 }
 
-/// @brief 时基/总窗时长格式化(档位值恒为 1/2/5 步进,读数不跳变)
-QString format_span(qint64 us) {
-    if (us < 1000) return QStringLiteral("%1us").arg(us);
-    if (us < 1'000'000) {
-        const double ms = us / 1000.0;
-        return QStringLiteral("%1ms").arg(
-            ms, 0, 'f', us % 1000 == 0 ? 0 : 1);
-    }
-    const double sec = us / 1'000'000.0;
-    return QStringLiteral("%1s").arg(sec, 0, 'f',
-                                     us % 1'000'000 == 0 ? 0 : 1);
-}
-
-/// @brief 时间差格式化(测量读数:us/ms/s 自适应,精度随量级)
-QString format_dt(qint64 us) {
-    const qint64 a = us < 0 ? -us : us;
-    QString v;
-    if (a < 1000) v = QStringLiteral("%1us").arg(a);
-    else if (a < 1'000'000)
-        v = QStringLiteral("%1ms").arg(a / 1000.0, 0, 'f', a < 100'000 ? 2 : 1);
-    else
-        v = QStringLiteral("%1s").arg(a / 1'000'000.0, 0, 'f',
-                                      a < 100'000'000 ? 3 : 1);
-    return us < 0 ? QStringLiteral("-") + v : v;
-}
-
-/// @brief 轴时刻格式化:有段墙钟锚点时显绝对时刻,与表格 Time 列
-///        同格式同源(帧起始落点经段锚点换算即该帧 Time 值,毫秒显示);
-///        落点仍按帧间实际间隔相对增长,回放速率不参与。无锚点退相对时刻
-QString format_axis_time(const channel_timeline::Model& model, qint64 t_us,
-                         qint64 div_us) {
-    if (const auto epoch = model.epoch_us_at(t_us)) {
-        return QDateTime::fromMSecsSinceEpoch(*epoch / 1000)
-            .toString(QStringLiteral("HH:mm:ss.zzz"));
-    }
-    if (div_us < 1'000'000)
-        return QStringLiteral("%1ms").arg(t_us / 1000.0, 0, 'f',
-                                          div_us < 100'000 ? 1 : 0);
-    return QStringLiteral("%1s").arg(t_us / 1'000'000.0, 0, 'f',
-                                     div_us < 10'000'000 ? 1 : 0);
-}
+// 时基/测量/轴时刻格式化与标签密度在头文件 channel_timeline 命名空间
+// 共用实现(探针直接断言):精度随档位细化/收粗,微秒档到微秒位
+using channel_timeline::axis_label_every;
+using channel_timeline::format_axis_time;
+using channel_timeline::format_measure_dt;
+using channel_timeline::format_timebase_span;
+using channel_timeline::frame_height_frac;
 
 /// @brief 泳道矩形(载波上、无线下)
 QRect lane_rect(const QRect& plot, Medium medium) {
@@ -198,8 +164,10 @@ protected:
         const qint64 div = m_owner->timebase_div_us();
         const double px_per_div =
             double(plot.width()) / channel_timeline::kDivisions;
-        const int label_every = px_per_div >= 96 ? 1
-                                : px_per_div >= 48 ? 2 : 5;
+        // 标签宽随精度变长(微秒档绝对时刻 15 字符),按实宽定密度不重叠
+        const int label_px = p.fontMetrics().horizontalAdvance(
+            format_axis_time(m_owner->m_model, begin, div));
+        const int label_every = axis_label_every(px_per_div, label_px);
         const auto x_of = [&](qint64 t) {
             return plot.x() +
                    int(double(t - begin) / span * plot.width());
@@ -224,7 +192,8 @@ protected:
             p.drawLine(x, kAxisTop - 4, x, plot.bottom());
             if ((t / div) % label_every != 0) continue;
             p.setPen(text);
-            p.drawText(QRect(x - 45, 0, 90, kAxisTop - 2),
+            const int lw = label_px + 8;
+            p.drawText(QRect(x - lw / 2, 0, lw, kAxisTop - 2),
                        Qt::AlignCenter,
                        format_axis_time(m_owner->m_model, t, div));
         }
@@ -258,19 +227,18 @@ protected:
                 const Column& col = cols[std::size_t(c)];
                 const int x = plot.x() + col_offset + c;
                 if (x < plot.x() || x >= plot.x() + plot.width()) continue;
-                if (col.occupancy > 0.0) {
+                if (col.occupancy > 0.0 || col.frame_count > 0) {
+                    // 列高按列内最大总帧长比例(满刻度 2096 字节);
+                    // 零占用帧(信标/协调等无 frame_len)同口径按其
+                    // 总长出高,不冒充占用宽;最小 2px 保存在可见
                     const int h = std::max(
-                        2, int(inner_h * col.occupancy));
+                        2, int(inner_h *
+                               frame_height_frac(col.max_total_len_bytes)));
                     batches[std::size_t(col.dominant)].append(
                         QRect(x, inner_y + inner_h - h, 1, h));
-                    if (col.overlap > 1.0)  // 重叠加深:同列再叠一层
+                    if (col.overlap > 1.0)  // 重叠加深:同列同高再叠一层
                         overlap_rects.append(
-                            QRect(x, inner_y, 1, inner_h));
-                } else if (col.frame_count > 0) {
-                    // 零占用帧(信标/协调等无 frame_len):底部刻度示存在,
-                    // 不冒充占用;实时串口空闲时以信标为主,无刻度即空白
-                    batches[std::size_t(col.dominant)].append(
-                        QRect(x, inner_y + inner_h - 4, 1, 4));
+                            QRect(x, inner_y + inner_h - h, 1, h));
                 }
                 if (col.has_error)
                     error_rects.append(QRect(x, inner_y - 3, 1, 2));
@@ -478,11 +446,13 @@ protected:
         const qint64 begin = m_owner->m_view_begin;
         const qint64 span = m_owner->m_view_span;
         const qint64 end = begin + span;
-        // 时间轴单位随同基档固定:每格<1s 用 ms,否则 s(缩放不跳变)
+        // 时间轴单位随档位固定:每格<1ms 用 us、<1s 用 ms,否则 s
+        // (放大细化/缩小收粗两方向对称,单位只在档位跨界时切换)
         const qint64 div = m_owner->timebase_div_us();
-        double scale = 1e3;
-        const char* unit = "ms";
+        double scale = 1.0;
+        const char* unit = "us";
         if (div >= 1'000'000) { scale = 1e6; unit = "s"; }
+        else if (div >= 1'000) { scale = 1e3; unit = "ms"; }
         // 大格刻度对齐时基整数倍,标签与回退层同口径(绝对/相对时刻);
         // 标签密度随每格像素宽自适应
         std::vector<double> tick_values;
@@ -491,8 +461,12 @@ protected:
             const double px_per_div =
                 double(std::max(10, width() - 60)) /
                 channel_timeline::kDivisions;
-            const int label_every = px_per_div >= 96 ? 1
-                                    : px_per_div >= 48 ? 2 : 5;
+            // 标签估宽:ImGui 默认字体约 8px/字符,微秒档标签变长自动隔格
+            const int label_px = int(format_axis_time(
+                                         m_owner->m_model, begin, div)
+                                         .size()) * 8;
+            const int label_every =
+                axis_label_every(px_per_div, label_px);
             for (qint64 t = (begin / div) * div; t <= end; t += div) {
                 if (t < begin) continue;
                 tick_values.push_back(t / scale);
@@ -557,25 +531,22 @@ protected:
                 for (int c = 0; c < int(cols.size()); ++c) {
                     const Column& col = cols[std::size_t(c)];
                     const float x = p0.x + col_offset + float(c);
-                    if (col.occupancy > 0.0) {
+                    if (col.occupancy > 0.0 || col.frame_count > 0) {
+                        // 列高按列内最大总帧长比例(满刻度 2096 字节),
+                        // 与回退层同口径;零占用刻度帧高按其总长
                         const QColor qc = frame_type_color(col.dominant);
                         const float h = std::max(
-                            2.0f, float(inner_h * col.occupancy));
+                            2.0f,
+                            float(inner_h * frame_height_frac(
+                                                col.max_total_len_bytes)));
                         draw->AddRectFilled(
                             ImVec2(x, inner_bot - h), ImVec2(x + 1.0f, inner_bot),
                             IM_COL32(qc.red(), qc.green(), qc.blue(), 255));
                         if (col.overlap > 1.0)
                             draw->AddRectFilled(
-                                ImVec2(x, inner_top),
+                                ImVec2(x, inner_bot - h),
                                 ImVec2(x + 1.0f, inner_bot),
                                 IM_COL32(0, 0, 0, 90));
-                    } else if (col.frame_count > 0) {
-                        // 零占用帧刻度(与回退层一致,不冒充占用)
-                        const QColor qc = frame_type_color(col.dominant);
-                        draw->AddRectFilled(
-                            ImVec2(x, inner_bot - 4.0f),
-                            ImVec2(x + 1.0f, inner_bot),
-                            IM_COL32(qc.red(), qc.green(), qc.blue(), 255));
                     }
                     if (col.has_error)
                         draw->AddRectFilled(
@@ -998,19 +969,37 @@ void ChannelTimeline::set_view(qint64 begin_us, qint64 span_us) {
 }
 
 void ChannelTimeline::clamp_view() {
-    // 左界不早于 0;右界钳在最新帧末尾后一格内,不拖出大片空白
+    // 左界不早于 0;右界钳在最新帧末尾后一格内,不拖出大片空白。
+    // 总窗装得下全程历史时左界另钳在首帧之前:缩小到顶/适配全部
+    // 首帧必入窗(否则右界钳制会把左界推过首帧,首帧被挤出窗外)
     m_view_begin = std::max<qint64>(0, m_view_begin);
     if (!m_model.empty()) {
-        const qint64 max_begin = std::max<qint64>(
+        qint64 max_begin = std::max<qint64>(
             0, m_model.latest_end_us() + timebase_div_us() - m_view_span);
+        if (m_view_span >=
+            m_model.latest_end_us() - m_model.first_start_us())
+            max_begin = std::min(max_begin, m_model.first_start_us());
         m_view_begin = std::min(m_view_begin, max_begin);
     }
 }
 
-void ChannelTimeline::apply_div_index(int index, qint64 center_us) {
-    const int clamped = std::clamp(
-        index, 0,
-        int(channel_timeline::timebase_steps_us().size()) - 1);
+int ChannelTimeline::max_div_index() const {
+    if (m_model.empty())
+        return channel_timeline::timebase_index_for_div(
+            channel_timeline::kMaxTimebaseUs);
+    return channel_timeline::timebase_max_index_for_history(
+        m_model.first_start_us(), m_model.latest_end_us());
+}
+
+void ChannelTimeline::apply_div_index(int index, qint64 center_us,
+                                      bool explicit_set) {
+    // 逐档缩放粗化上限按全程历史动态放宽(缩小到顶首帧入窗);
+    // 已越过上限的显式档位放大时逐档回来,不被上限一下拽回。
+    // 显式设档(配置恢复)只钳档位表,不受动态上限限制
+    const int cap = explicit_set
+        ? int(channel_timeline::timebase_steps_us().size()) - 1
+        : std::max(max_div_index(), m_div_index);
+    const int clamped = std::clamp(index, 0, cap);
     if (center_us < 0) center_us = m_view_begin + m_view_span / 2;
     const double frac =
         m_view_span > 0
@@ -1026,11 +1015,11 @@ void ChannelTimeline::apply_div_index(int index, qint64 center_us) {
 
 void ChannelTimeline::set_timebase_div_us(qint64 div_us, qint64 center_us) {
     apply_div_index(channel_timeline::timebase_index_for_div(div_us),
-                    center_us);
+                    center_us, true);
 }
 
 void ChannelTimeline::step_timebase(int steps, qint64 center_us) {
-    // 放大=时基变细(序号减小),缩小=变粗;到最细 1ms/格或最粗档钳住
+    // 放大=时基变细逐档细化至 10us/格钳住,缩小=逐档粗化至动态上限钳住
     apply_div_index(m_div_index - steps, center_us);
 }
 
@@ -1296,7 +1285,8 @@ void ChannelTimeline::build_header_label() {
     const auto& st = m_header_stats;
     m_occupancy_label->setText(
         trl::L("时基 %1/格 总窗 %2 · 占用 1s 载波 %3% 无线 %4% · 10s 载波 %5% 无线 %6%")
-            .arg(format_span(timebase_div_us()), format_span(m_view_span))
+            .arg(format_timebase_span(timebase_div_us()),
+                         format_timebase_span(m_view_span))
             .arg(st.carrier_1s * 100.0, 0, 'f', 1)
             .arg(st.wireless_1s * 100.0, 0, 'f', 1)
             .arg(st.carrier_10s * 100.0, 0, 'f', 1)
@@ -1313,7 +1303,7 @@ void ChannelTimeline::build_header_label() {
                                           timebase_div_us()),
                          format_axis_time(m_model, *m_cursor_b,
                                           timebase_div_us()),
-                         format_dt(m.dt_us))
+                         format_measure_dt(m.dt_us))
                     .arg(m.frame_count)
                     .arg(m.carrier_occupancy * 100.0, 0, 'f', 1)
                     .arg(m.wireless_occupancy * 100.0, 0, 'f', 1));
@@ -1403,8 +1393,12 @@ bool ChannelTimeline::eventFilter(QObject* watched, QEvent* event) {
                 // 横向滚动平移回看(纵向滚轮才缩放)
                 const double us_per_px =
                     double(m_view_span) / double(plot_width_px());
-                if (!pixel.isNull())
-                    pan_by(-qint64(pixel.x() * us_per_px));
+                if (!pixel.isNull()) {
+                    m_pan_accum_us += -pixel.x() * us_per_px;
+                    const qint64 whole = qint64(m_pan_accum_us);
+                    m_pan_accum_us -= double(whole);
+                    pan_by(whole);
+                }
                 else
                     pan_by(-qint64(angle.x() / 120.0 *
                                    timebase_div_us()));
@@ -1470,8 +1464,12 @@ bool ChannelTimeline::eventFilter(QObject* watched, QEvent* event) {
             if (m_dragging && (me->buttons() & Qt::LeftButton)) {
                 if (m_drag_cursor != DragCursor::None) {
                     const qint64 t = x_to_time(x, m_canvas->width());
-                    const qint64 tol = qint64(
-                        8.0 * m_view_span / double(plot_width_px()));
+                    // 容差 8px 换算微秒:10us/格总窗 100us 时约 0.8us,
+                    // 四舍五入且至少 1us,不截断为零使吸附失效
+                    const qint64 tol = std::max<qint64>(
+                        1, qint64(std::llround(
+                               8.0 * m_view_span /
+                               double(plot_width_px()))));
                     const qint64 snapped = m_model.snap_time(t, tol);
                     if (m_drag_cursor == DragCursor::A) m_cursor_a = snapped;
                     else m_cursor_b = snapped;
@@ -1483,9 +1481,14 @@ bool ChannelTimeline::eventFilter(QObject* watched, QEvent* event) {
                     const int dx = x - m_drag_last_x;
                     m_drag_last_x = x;
                     if (dx != 0) {
+                        // 分数微秒累积:10us/格一像素约 0.1us,逐事件
+                        // 截断会永不平移,累积满 1us 落整微秒
                         const double us_per_px =
                             double(m_view_span) / double(plot_width_px());
-                        pan_by(-qint64(dx * us_per_px));
+                        m_pan_accum_us += -dx * us_per_px;
+                        const qint64 whole = qint64(m_pan_accum_us);
+                        m_pan_accum_us -= double(whole);
+                        pan_by(whole);
                     }
                 }
                 update_canvas_cursor(x);
