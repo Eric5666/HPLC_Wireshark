@@ -1050,7 +1050,8 @@ private:
     /// @brief 当前缩小粗化上限档位序号(按全程历史动态放宽)
     int max_div_index() const;
     /// @brief 滚轮缩放步数(触控板像素累积成档,余数留存;0=未满一档)
-    int wheel_zoom_steps(QWheelEvent* event);
+    /// @param accum 该输入区自己的累加器(单位:档),标题与画布各一
+    int wheel_zoom_steps(QWheelEvent* event, double& accum);
     void clamp_view();
     void pan_by(qint64 delta_us);
     QWidget* canvas() const { return m_canvas; }
@@ -1101,6 +1102,8 @@ private:
     std::optional<qint64> m_cursor_b;
     // 触控板像素滚动累积(缩放成档/平移成比例,不跳档)
     double m_zoom_accum = 0.0;
+    // 标题时基处滚轮缩放累加(单位:档),与画布分开不互相串余数
+    double m_header_zoom_accum = 0.0;
     // 拖动平移分数微秒累积:10us/格时一像素约 0.1us,逐事件截断会
     // 永不平移,累积满 1us 才落整微秒
     double m_pan_accum_us = 0.0;

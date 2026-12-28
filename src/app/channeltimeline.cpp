@@ -461,10 +461,12 @@ protected:
             const double px_per_div =
                 double(std::max(10, width() - 60)) /
                 channel_timeline::kDivisions;
-            // 标签估宽:ImGui 默认字体约 8px/字符,微秒档标签变长自动隔格
-            const int label_px = int(format_axis_time(
-                                         m_owner->m_model, begin, div)
-                                         .size()) * 8;
+            // 标签实宽:与回退层 fontMetrics 同口径,按 ImGui 当前字体
+            // 实测(随 DPI/字号变化),微秒档标签变长自动隔格
+            const QByteArray sample =
+                format_axis_time(m_owner->m_model, begin, div).toUtf8();
+            const int label_px = int(std::ceil(
+                ImGui::CalcTextSize(sample.constData()).x));
             const int label_every =
                 axis_label_every(px_per_div, label_px);
             for (qint64 t = (begin / div) * div; t <= end; t += div) {
@@ -1340,21 +1342,16 @@ std::optional<Medium> ChannelTimeline::y_to_medium(
     return y < plot.center().y() ? Medium::Carrier : Medium::Wireless;
 }
 
-int ChannelTimeline::wheel_zoom_steps(QWheelEvent* event) {
-    // 滚轮一格一档;触控板像素滚动累积 40px 一档,余数保留不跳档
+int ChannelTimeline::wheel_zoom_steps(QWheelEvent* event, double& accum) {
+    // 滚轮一格一档;触控板像素滚动 40px 一档。累加器统一按「档」计
+    // (像素 /40、角度 /120),余数保留不跳档;滚轮与触控板交替时
+    // 余数单位一致,不会把像素余数当档数或反之
     const QPoint pixel = event->pixelDelta();
     const QPoint angle = event->angleDelta();
-    double steps_d = 0.0;
-    if (!pixel.isNull()) {
-        m_zoom_accum += pixel.y();
-        steps_d = m_zoom_accum / 40.0;
-    } else if (angle.y() != 0) {
-        m_zoom_accum += angle.y() / 120.0;
-        steps_d = m_zoom_accum;
-    }
-    const int steps = int(steps_d);  // 向零截断,余数留存
-    if (steps != 0)
-        m_zoom_accum -= !pixel.isNull() ? steps * 40.0 : steps;
+    if (!pixel.isNull()) accum += pixel.y() / 40.0;
+    else if (angle.y() != 0) accum += angle.y() / 120.0;
+    const int steps = int(accum);  // 向零截断,余数留存
+    accum -= steps;
     return steps;
 }
 
@@ -1365,7 +1362,8 @@ bool ChannelTimeline::eventFilter(QObject* watched, QEvent* event) {
         // 标题时基处滚轮缩放窗口,不改变实时追踪/停留状态:
         // 追踪中右缘仍贴最新帧继续滚动,停留时以窗中心缩放
         const int steps =
-            wheel_zoom_steps(static_cast<QWheelEvent*>(event));
+            wheel_zoom_steps(static_cast<QWheelEvent*>(event),
+                             m_header_zoom_accum);
         if (steps != 0) {
             if (m_live) {
                 step_timebase(steps, m_view_begin + m_view_span);
@@ -1406,7 +1404,7 @@ bool ChannelTimeline::eventFilter(QObject* watched, QEvent* event) {
             }
             // 波形绘制区域滚轮以鼠标位置为中心逐档缩放:
             // 鼠标所指时刻缩放前后保持同一横向位置,缩放后停留
-            const int steps = wheel_zoom_steps(we);
+            const int steps = wheel_zoom_steps(we, m_zoom_accum);
             if (steps != 0) {
                 set_live(false);
                 step_timebase(
