@@ -179,7 +179,11 @@ static std::vector<SlotMark> collect_slot_marks(const ChannelTimeline& tl,
         const std::size_t n = tl.model().for_each_slot_period_sampled(
             nid, begin, end, max_visits,
             [&](const channel_timeline::SlotPeriod& sp) { one.push_back(&sp); });
-        for (const auto* sp : one) visit.push_back({sp, n > max_visits});
+        (void)n;
+        // 只画起点的判据按周期自身像素宽(不足 3px),不按窗内个数:实时滚动时
+        // 窗内个数在预算附近来回变,按个数判会让终点线逐帧闪现
+        for (const auto* sp : one)
+            visit.push_back({sp, double(sp->global_end - sp->global_start) < min_gap_us});
     }
     for (const auto& v : visit) {
         const channel_timeline::SlotPeriod& sp = *v.first;
@@ -1542,7 +1546,8 @@ void ChannelTimeline::ensure_aggregate(int columns) {
     m_agg_desired_columns = columns;
     const bool stale = !m_agg_cache_valid || m_agg_span != m_view_span ||
                        m_agg_columns != columns ||
-                       m_agg_begin != m_view_begin ||
+                       m_agg_grid.first != channel_timeline::ColumnGrid::aligned(
+                                               m_view_begin, m_view_span, columns).first ||
                        m_agg_model_size != m_model.size();
     if (stale) request_aggregate();
 }
@@ -1559,21 +1564,21 @@ void ChannelTimeline::request_aggregate() {
     channel_timeline::AggregateResult req;
     req.generation = m_generation;
     req.seq = ++m_agg_seq;
-    req.begin_us = m_view_begin;
     req.span_us = m_view_span;
     req.columns = m_agg_desired_columns;
+    // 列网格对齐绝对时间:实时滚动只平移已有列,不随视图起点重切;
+    // 多算一列补右缘,绘制时按小数像素偏移平移、窗外裁掉
+    req.grid = channel_timeline::ColumnGrid::aligned(m_view_begin, m_view_span,
+                                                     m_agg_desired_columns);
+    req.begin_us = req.grid.begin_us();
     req.model_size = m_model.size();
     auto* worker = static_cast<TimelineWorker*>(m_worker);
     QPointer<ChannelTimeline> self(this);
     QMetaObject::invokeMethod(
         worker,
         [worker, self, req]() mutable {
-            req.carrier = worker->model.aggregate(
-                Medium::Carrier, req.begin_us, req.begin_us + req.span_us,
-                req.columns);
-            req.wireless = worker->model.aggregate(
-                Medium::Wireless, req.begin_us, req.begin_us + req.span_us,
-                req.columns);
+            req.carrier = worker->model.aggregate(Medium::Carrier, req.grid);
+            req.wireless = worker->model.aggregate(Medium::Wireless, req.grid);
             if (!self) return;
             QMetaObject::invokeMethod(
                 self.data(),
@@ -1596,6 +1601,7 @@ void ChannelTimeline::on_aggregate_result(
         m_agg_carrier = std::move(result.carrier);
         m_agg_wireless = std::move(result.wireless);
         m_agg_begin = result.begin_us;
+        m_agg_grid = result.grid;
         m_agg_span = result.span_us;
         m_agg_columns = result.columns;
         m_agg_model_size = result.model_size;
@@ -1604,7 +1610,9 @@ void ChannelTimeline::on_aggregate_result(
     }
     // 过期(总窗/列数已变)或期间又脏:按当前视图再算一轮
     if (m_agg_dirty || !accept ||
-        m_agg_begin != m_view_begin || m_agg_model_size != m_model.size())
+        m_agg_grid.first != channel_timeline::ColumnGrid::aligned(
+                                m_view_begin, m_view_span, m_agg_desired_columns).first ||
+        m_agg_model_size != m_model.size())
         request_aggregate();
 }
 

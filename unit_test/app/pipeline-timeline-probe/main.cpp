@@ -1,7 +1,7 @@
 /// @file main.cpp
 /// @brief 流水线状态机 + 信道时间轴数据层/控件探针
 /// @details 覆盖:帧长单位换算(载波 10us/无线 100us,12-bit 上限 4095)、
-///          ACK 不重复计数、重叠区间并集占用率、断段不连、像素聚合、
+///          标记型确认(is_ack:无线/无时序 ACK)不计数、载波有时序确认按实心帧计入、重叠区间并集占用率、断段不连、像素聚合、
 ///          点击定位、时基档位(最细 10us/格,放大细化/缩小粗化逐档对称,
 ///          长时历史粗化上限动态放宽首帧入窗)/标签精度/双光标测量/吸附/框选落档/
 ///          像素列回退/墙钟锚点、流水状态机、控件信号/回看跟随、
@@ -78,14 +78,15 @@ static void test_frame_len() {
 
 static void test_occupancy_ack_overlap() {
     Model m;
-    // 载波:[0,100) 与 [50,150) 重叠,并集 150;ACK [0,1000) 不计数
+    // 载波:[0,100) 与 [50,150) 重叠,并集 150;[0,1000) 构造为标记型确认(is_ack)不计占用
+    // (载波有物理层时序的确认不带标记标志,按实心帧计入,见下方载波确认用例)
     m.append_frame(make_frame(0, 0, 100, Medium::Carrier));
     m.append_frame(make_frame(1, 50, 100, Medium::Carrier));
     m.append_frame(make_frame(2, 0, 1000, Medium::Carrier, FrameType::Ack, true));
     // 无线:[0,200)
     m.append_frame(make_frame(3, 0, 200, Medium::Wireless));
     CHECK_NEAR(m.occupancy(Medium::Carrier, 1000, 1000), 0.15, 1e-9,
-               "union occupancy carrier ack excluded");
+               "union occupancy carrier marker ack excluded");
     CHECK_NEAR(m.occupancy(Medium::Wireless, 1000, 1000), 0.20, 1e-9,
                "occupancy wireless");
     // 窗口裁剪:[100,200) 内载波并集为 [100,150)=50
@@ -442,11 +443,11 @@ static void test_measure_snap_column_epoch() {
     CHECK_NEAR(meas.wireless_occupancy, 1.0, 1e-9, "measure wireless occ");
     CHECK(m.measure(400, 0).dt_us == 400, "measure reversed cursors");
     CHECK(m.measure(100, 100).frame_count == 0, "measure zero dt");
-    // 吸附:靠近帧边吸附,远离不吸附,ACK 边不吸附
+    // 吸附:靠近帧边吸附,远离不吸附,标记型确认(is_ack)边不吸附(载波有时序确认边照常吸附)
     CHECK(m.snap_time(205, 20) == 200, "snap to frame start");
     CHECK(m.snap_time(96, 20) == 100, "snap to frame end");
     CHECK(m.snap_time(160, 20) == 160, "no snap far from edges");
-    CHECK(m.snap_time(148, 5) == 148, "ack edge not snapped");
+    CHECK(m.snap_time(148, 5) == 148, "marker ack edge not snapped");
     // 像素列回退:间隙处精确未命中,列内有帧起始则命中
     CHECK(!m.hit_test(Medium::Carrier, 150).has_value(), "gap exact miss");
     CHECK(m.hit_test_column(Medium::Carrier, 120, 220).value_or(-1) == 1,
@@ -1202,7 +1203,7 @@ static void test_timebase_fine_coarse() {
         tick.total_len_bytes = 1048;  // 无帧长刻度帧
         Frame ack = make_frame(3, 400, 50, Medium::Carrier,
                                FrameType::Ack, true);
-        ack.total_len_bytes = 2096;  // ACK 只作标记不抬列高
+        ack.total_len_bytes = 2096;  // 标记型确认(is_ack)只置标记不抬列高;载波有时序确认实心参与列高
         hm.append_frame(a);
         hm.append_frame(b);
         hm.append_frame(tick);
@@ -1216,7 +1217,7 @@ static void test_timebase_fine_coarse() {
                   hcols[30].occupancy == 0.0,
               "tick frame height by its total length");
         CHECK(hcols[40].max_total_len_bytes == 0 && hcols[40].has_ack,
-              "ack does not raise column height");
+              "marker ack does not raise column height");
     }
     // 控件像素高比例:满刻度帧高约四分之一帧的四倍
     {
@@ -1590,6 +1591,42 @@ static void test_slot_periods() {
         CHECK(sum == mt.slot_period_count() && sum == std::size_t(total) - std::size_t(dropped) &&
                   oldest == dropped * 1000,
               "slot: trim drops globally oldest across networks");
+    }
+    // 实时滚动不重切:抽样点锚定绝对下标,窗口平移后共同区间内抽中的周期不变
+    {
+        Model ms;
+        BeaconSlotPlan sp1 = plan;
+        sp1.period_us = 1000;
+        for (int i = 0; i < 4000; ++i) {
+            sp1.period_start_ntb = quint32(i);
+            ms.append_slot_period(0xC1, qint64(i) * 1000, sp1);
+        }
+        std::vector<qint64> a, b;
+        ms.for_each_slot_period_sampled(0xC1, 1000000, 2000000, 37,
+            [&](const channel_timeline::SlotPeriod& p) { if (p.global_start >= 1100000 && p.global_start < 1900000) a.push_back(p.global_start); });
+        ms.for_each_slot_period_sampled(0xC1, 1003300, 2003300, 37,
+            [&](const channel_timeline::SlotPeriod& p) { if (p.global_start >= 1100000 && p.global_start < 1900000) b.push_back(p.global_start); });
+        CHECK(!a.empty() && a == b, "slot: sampled periods stable while window scrolls");
+    }
+    // 聚合列网格对齐绝对时间:视图平移不足一列时网格与列内容不变,平移整列时列整体平移
+    {
+        Model mg;
+        mg.append_frame(make_frame(0, 1234, 300, Medium::Carrier));
+        mg.append_frame(make_frame(1, 5678, 40, Medium::Carrier));
+        const auto g0 = channel_timeline::ColumnGrid::aligned(1000, 10000, 100);
+        const auto g1 = channel_timeline::ColumnGrid::aligned(1063, 10000, 100);
+        const auto g2 = channel_timeline::ColumnGrid::aligned(1100, 10000, 100);
+        const auto c0 = mg.aggregate(Medium::Carrier, g0);
+        const auto c1 = mg.aggregate(Medium::Carrier, g1);
+        const auto c2 = mg.aggregate(Medium::Carrier, g2);
+        bool same = g0.first == g1.first && c0.size() == c1.size() && c0.size() == 101;
+        for (std::size_t i = 0; same && i < c0.size(); ++i)
+            same = c0[i].occupancy == c1[i].occupancy && c0[i].frame_count == c1[i].frame_count;
+        bool shifted = g2.first == g0.first + 1;
+        for (std::size_t i = 0; shifted && i + 1 < c0.size(); ++i)
+            shifted = c0[i + 1].occupancy == c2[i].occupancy && c0[i + 1].frame_count == c2[i].frame_count;
+        CHECK(same, "aggregate grid: sub-column scroll keeps columns");
+        CHECK(shifted, "aggregate grid: whole-column scroll shifts columns");
     }
     // 菜单键盘多选:回车切换高亮网络项,不关菜单
     {

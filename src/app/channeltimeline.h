@@ -233,6 +233,30 @@ private:
 ///          时间(1 倍速);回放批次使目标跳远时按剩余距离五分之一
 ///          追赶,约五步到位,帧位置仍按帧间间隔不被回放速率压缩。
 ///          目标在后方时不倒退(看历史由暂停跟随处理)。
+/// @brief 绝对时间对齐的像素列网格:第 j 列覆盖 [j·col_w, (j+1)·col_w)(col_w = 总窗/列数)
+/// @details 实时滚动时列边界固定在绝对时刻上,视图推进只平移列、不重切
+///          (按视图起点重切会让列高/主导色逐帧跳动);列号与起点同一公式算,口径一致
+struct ColumnGrid {
+    qint64 first = 0;      ///< 首列绝对列号 k
+    double col_w = 0.0;    ///< 列宽(µs,可非整数)
+    int count = 0;         ///< 列数
+    static ColumnGrid aligned(qint64 view_begin, qint64 span, int columns, int extra = 1) {
+        ColumnGrid g;
+        if (span <= 0 || columns <= 0) return g;
+        g.col_w = double(span) / double(columns);
+        g.first = index_of(view_begin, g.col_w);
+        g.count = columns + extra;
+        return g;
+    }
+    static qint64 index_of(qint64 t, double col_w) {
+        return qint64(std::floor(double(t) / col_w));
+    }
+    double start_of(qint64 j) const { return double(j) * col_w; }
+    qint64 begin_us() const { return qint64(std::floor(start_of(first))); }
+    qint64 end_us() const { return qint64(std::ceil(start_of(first + count))); }
+    bool valid() const { return count > 0 && col_w > 0.0; }
+};
+
 inline qint64 advance_view_begin(qint64 current, qint64 target,
                                  qint64 elapsed_us) {
     const qint64 lag = target - current;
@@ -286,6 +310,7 @@ struct AggregateResult {
     qint64 begin_us = 0;
     qint64 span_us = 0;
     int columns = 0;
+    ColumnGrid grid;         ///< 绝对对齐网格(多一列补右缘)
     std::size_t model_size = 0;
     std::vector<Column> carrier;
     std::vector<Column> wireless;
@@ -468,9 +493,14 @@ public:
         const std::size_t before = for_each_slot_before(nid, list, mid, begin, fn);
         const std::size_t n = std::size_t(hi - mid);
         const std::size_t budget = max_visits > before ? max_visits - before : 1;
-        const std::size_t step = (max_visits == 0 || n <= budget)
-                                     ? 1 : (n + budget - 1) / budget;
-        for (std::size_t i = 0; i < n; i += step) fn(*(mid + std::ptrdiff_t(i)));
+        // 步长取 2 的幂、抽样点锚定在网络序列的绝对下标(下标 % 步长 == 0):
+        // 实时滚动时窗口平移,抽中的周期不变,线不逐帧跳动
+        std::size_t step = 1;
+        if (max_visits != 0)
+            while (step < n && (n + step - 1) / step > budget) step <<= 1;
+        const std::size_t base = std::size_t(mid - list.begin());
+        for (std::size_t g = (base + step - 1) / step * step; g < base + n; g += step)
+            fn(list[g]);
         return before + n;
     }
     /// @brief 驻留的时隙周期总数(全部网络)
@@ -564,6 +594,16 @@ public:
     ///          主导帧型按列内占用时长取最大。
     std::vector<Column> aggregate(Medium medium, qint64 view_begin,
                                   qint64 view_end, int columns) const {
+        return aggregate_impl(medium, view_begin, view_end, columns, nullptr);
+    }
+    /// @brief 按绝对对齐网格聚合(列号 = ⌊t/col_w⌋ − first,实时滚动不重切)
+    std::vector<Column> aggregate(Medium medium, const ColumnGrid& grid) const {
+        if (!grid.valid()) return {};
+        return aggregate_impl(medium, grid.begin_us(), grid.end_us(), grid.count, &grid);
+    }
+    std::vector<Column> aggregate_impl(Medium medium, qint64 view_begin,
+                                       qint64 view_end, int columns,
+                                       const ColumnGrid* grid) const {
         std::vector<Column> out;
         if (columns <= 0 || view_end <= view_begin) return out;
         out.assign(std::size_t(columns), Column{});
@@ -578,10 +618,16 @@ public:
         std::vector<std::array<double, kFrameTypeCount>> reserve_us;
         reserve_us.resize(std::size_t(columns));
         for (auto& a : reserve_us) a.fill(0.0);
-        const double col_w = double(view_end - view_begin) / columns;
+        const double col_w = grid ? grid->col_w
+                                  : double(view_end - view_begin) / columns;
         const auto col_of = [&](qint64 t) {
-            int c = int(double(t - view_begin) / col_w);
-            return std::clamp(c, 0, columns - 1);
+            const qint64 c = grid ? ColumnGrid::index_of(t, col_w) - grid->first
+                                  : qint64(double(t - view_begin) / col_w);
+            return int(std::clamp<qint64>(c, 0, columns - 1));
+        };
+        const auto col_start = [&](int c) {
+            return grid ? grid->start_of(grid->first + c)
+                        : double(view_begin) + c * col_w;
         };
         for_each_overlapping(view_begin, view_end, [&](const Stored& s) {
             if (s.frame.medium != medium) return;
@@ -598,7 +644,7 @@ public:
                     const int c0 = col_of(rb);
                     const int c1 = col_of(re - 1);
                     for (int c = c0; c <= c1; ++c) {
-                        const double cb = view_begin + c * col_w;
+                        const double cb = col_start(c);
                         const double ce = cb + col_w;
                         const double part =
                             std::min(double(re), ce) - std::max(double(rb), cb);
@@ -619,7 +665,7 @@ public:
                 const int c0 = col_of(b);
                 const int c1 = col_of(e - 1);
                 for (int c = c0; c <= c1; ++c) {
-                    const double cb = view_begin + c * col_w;
+                    const double cb = col_start(c);
                     const double ce = cb + col_w;
                     const double part =
                         std::min(double(e), ce) - std::max(double(b), cb);
@@ -1318,7 +1364,10 @@ private:
     double aggregate_offset_px(qint64 begin, qint64 span,
                                double width_px) const {
         if (!m_agg_cache_valid || span <= 0) return 0.0;
-        return double(m_agg_begin - begin) / double(span) * width_px;
+        // 首列绝对起点相对视图起点的偏移(≤0,不足一列;实时滚动按小数像素平移)
+        const double start = m_agg_grid.valid() ? m_agg_grid.start_of(m_agg_grid.first)
+                                                : double(m_agg_begin);
+        return (start - double(begin)) / double(span) * width_px;
     }
     /// @brief 头部起始时刻标注(首段墙钟;无锚点为空串,轴恒相对)
     QString start_annotation() const;
@@ -1408,6 +1457,7 @@ private:
     std::vector<channel_timeline::Column> m_agg_wireless;
     bool m_agg_cache_valid = false;
     qint64 m_agg_begin = 0;
+    channel_timeline::ColumnGrid m_agg_grid;   ///< 缓存列的绝对网格
     qint64 m_agg_span = 0;
     int m_agg_columns = 0;
     int m_agg_desired_columns = 0;
