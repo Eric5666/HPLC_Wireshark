@@ -116,7 +116,7 @@ static void check_capture(const char* tag, const std::vector<Row>& rows, double 
 
 /// 时隙分配条目:信标携带的规划存在、区段首尾相接覆盖整周期、相邻周期起点间隔 = 周期长度
 static void check_slot_plans(const char* tag, const std::vector<Row>& rows, int min_plans) {
-    int plans = 0, seg_bad = 0, gap_ok = 0, gap_bad = 0;
+    int plans = 0, seg_bad = 0, gap_ok = 0, gap_bad = 0, pco_bad = 0, mac_rows = 0, complete = 0;
     struct Prev { quint32 start = 0, len = 0; };
     std::map<quint32, Prev> prev;   // 按网络标识分开(抓包可含多个网络)
     for (const Row& r : rows) {
@@ -127,6 +127,15 @@ static void check_slot_plans(const char* tag, const std::vector<Row>& rows, int 
         bool ok = !segs.empty() && segs.front().begin_us == 0 && segs.back().end_us == p.period_us;
         for (std::size_t i = 1; i < segs.size(); ++i) ok = ok && segs[i].begin_us == segs[i - 1].end_us;
         if (!ok) ++seg_bad;
+        // 逐个非中央信标类型:代理个数 = 代理信标时隙总数,类型数 = 非中央时隙数
+        int pco = 0;
+        for (quint8 t : p.noncco_types) pco += t ? 1 : 0;
+        if (p.complete) ++complete;
+        if (p.complete && (p.noncco_types.size() != p.noncco_slots || pco != p.pco_slots)) {
+            if (pco_bad < 4) std::printf("  [%s] noncco=%u types=%d pco_slots=%u pco_types=%d\n", tag, p.noncco_slots, int(p.noncco_types.size()), p.pco_slots, pco);
+            ++pco_bad;
+        }
+        if (p.cco_mac != 0 || r.e.mpdu.beacon_cco_mac != 0) ++mac_rows;
         const auto it = prev.find(r.e.mpdu.net_id);
         if (it != prev.end() && p.period_start_ntb != it->second.start) {
             const double d_us = double(quint32(p.period_start_ntb - it->second.start)) * 0.04;
@@ -145,6 +154,9 @@ static void check_slot_plans(const char* tag, const std::vector<Row>& rows, int 
     std::printf("[%s] slot plans=%d seg_bad=%d period_gap_ok=%d bad=%d\n", tag, plans, seg_bad, gap_ok, gap_bad);
     CHECK(plans >= min_plans, "[%s] beacons carry slot plan (%d)", tag, plans);
     CHECK(seg_bad == 0, "[%s] slot segments tile the whole period (%d bad)", tag, seg_bad);
+    std::printf("[%s] complete=%d pco_type_mismatch=%d with_cco_mac=%d\n", tag, complete, pco_bad, mac_rows);
+    CHECK(complete > 0 && pco_bad == 0, "[%s] complete plans: per-slot beacon types match PCO slot count (%d bad of %d)", tag, pco_bad, complete);
+    CHECK(mac_rows * 2 >= plans, "[%s] CCO MAC known for most slot plans (%d of %d)", tag, mac_rows, plans);
     CHECK(gap_ok > 0 && gap_bad == 0, "[%s] consecutive period starts spaced by period length (%d ok, %d bad)", tag, gap_ok, gap_bad);
 }
 

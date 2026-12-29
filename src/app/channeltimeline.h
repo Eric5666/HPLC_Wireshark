@@ -302,6 +302,8 @@ struct SlotPeriod {
     quint32 period_start_ntb = 0;    ///< 信标周期起始 NTB(去重键)
     qint64 global_start = 0;         ///< 周期起点(全局轴微秒)
     qint64 global_end = 0;           ///< 周期终点
+    quint64 cco_mac = 0;             ///< CCO MAC(0=未知)
+    BeaconSlotPlan plan;             ///< 时隙划分参数(悬浮提示用)
     std::vector<slot_plan::SlotSegment> segments;  ///< 周期内区段(相对周期起点)
 };
 
@@ -370,18 +372,28 @@ public:
     /// @brief 记录一个信标周期的时隙规划(start_us 为段内时间,同 Frame.start_us 口径)
     /// @details 同网络同起始 NTB 的周期只记一次(各相线中央信标与代理信标重复携带)
     void append_slot_period(quint32 nid, qint64 start_us,
-                            const BeaconSlotPlan& plan) {
+                            const BeaconSlotPlan& plan, quint64 cco_mac = 0) {
         if (!plan.present || plan.period_us == 0) return;
+        if (cco_mac != 0) m_nid_mac[nid] = cco_mac;
         for (auto it = m_slots.rbegin(); it != m_slots.rend() &&
                                          it - m_slots.rbegin() < 64; ++it)
-            if (it->nid == nid && it->period_start_ntb == plan.period_start_ntb)
+            if (it->nid == nid && it->period_start_ntb == plan.period_start_ntb) {
+                // 已有截短条目、新来完整条目:换成完整规划(起点不变)
+                if (!it->plan.complete && plan.complete) {
+                    it->plan = plan;
+                    it->segments = slot_plan::slot_segments(plan);
+                    if (cco_mac != 0) it->cco_mac = cco_mac;
+                }
                 return;
+            }
         SlotPeriod sp;
         sp.nid = nid;
         sp.period_start_ntb = plan.period_start_ntb;
         sp.global_start = m_segment_base + start_us;
         sp.global_end = sp.global_start + qint64(plan.period_us);
         sp.segments = slot_plan::slot_segments(plan);
+        sp.cco_mac = cco_mac;
+        sp.plan = plan;
         m_max_slot_period = std::max(m_max_slot_period,
                                      sp.global_end - sp.global_start);
         const auto pos = std::upper_bound(
@@ -391,6 +403,11 @@ public:
         if (std::find(m_slot_nids.begin(), m_slot_nids.end(), nid) ==
             m_slot_nids.end())
             m_slot_nids.push_back(nid);
+    }
+    /// @brief 网络的 CCO MAC(该网络任一信标带出过;0=未知)
+    quint64 slot_network_mac(quint32 nid) const {
+        const auto it = m_nid_mac.find(nid);
+        return it == m_nid_mac.end() ? 0 : it->second;
     }
     /// @brief 出现过时隙规划的网络(按首次出现顺序)
     const std::vector<quint32>& slot_networks() const { return m_slot_nids; }
@@ -431,6 +448,7 @@ public:
         m_max_lead = 0;
         m_slots.clear();
         m_slot_nids.clear();
+        m_nid_mac.clear();
         m_max_slot_period = 0;
         m_has_frames = false;
     }
@@ -944,6 +962,7 @@ private:
     qint64 m_max_lead = 0;                       ///< 最大前导让出(矩形起点早于落点)
     std::vector<SlotPeriod> m_slots;             ///< 信标周期时隙规划(按周期起点排序,内存)
     std::vector<quint32> m_slot_nids;            ///< 出现过时隙规划的网络
+    std::unordered_map<quint32, quint64> m_nid_mac;  ///< 网络 → CCO MAC
     qint64 m_max_slot_period = 0;
     bool m_has_frames = false;
 };
@@ -1070,7 +1089,9 @@ public:
     void append_frame(const channel_timeline::Frame& frame);
     /// @brief CCO 时隙规划:start_us 为周期起点段内时间(与 Frame.start_us 同口径)
     void append_slot_period(quint32 nid, qint64 start_us,
-                            const BeaconSlotPlan& plan);
+                            const BeaconSlotPlan& plan, quint64 cco_mac = 0);
+    /// @brief 悬浮时隙标注的提示文本(网络/CCO MAC/区段/划分参数;不在标注带内为空)
+    QString slot_tooltip_at(qint64 time_us, int row) const;
     /// @brief 选中显示时隙分割线的网络(多选;空=不画)
     void set_slot_networks(const std::vector<quint32>& nids);
     const std::vector<quint32>& slot_networks_shown() const { return m_slot_shown; }
@@ -1202,7 +1223,8 @@ private:
     QMenu* m_slot_menu = nullptr;
     std::vector<quint32> m_slot_shown;          ///< 选中显示的网络
     std::size_t m_slot_menu_count = 0;          ///< 菜单已列网络数
-    bool m_slot_user_set = false;               ///< 用户改过选择(不再自动勾选首个网络)
+    bool m_slot_user_set = false;
+    bool m_slot_tip_shown = false;              ///< 时隙提示正在显示               ///< 用户改过选择(不再自动勾选首个网络)
     void rebuild_slot_menu();
     QPushButton* m_live_button = nullptr;
     QTimer* m_refresh_timer = nullptr;

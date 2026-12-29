@@ -1346,6 +1346,26 @@ static void test_slot_periods() {
     CHECK(tl.slot_networks_shown().size() == 2 &&
               tl.slot_network_color(0x11) != tl.slot_network_color(0x22),
           "slot widget: multi-select, distinct colors");
+
+    // 非中央信标按逐个类型分 PCO/DISC 区域;悬浮提示带网络、CCO MAC 与划分参数
+    BeaconSlotPlan p3 = plan;
+    p3.period_start_ntb = 3000;
+    p3.noncco_slots = 3;
+    p3.pco_slots = 2;
+    p3.noncco_types = {1, 1, 0};
+    p3.csma = {{1, 10000}};
+    const auto segs = slot_plan::slot_segments(p3);
+    CHECK(segs.size() >= 7 && segs[3].kind == slot_plan::SlotKind::PcoBeacon && segs[3].region_start &&
+              segs[4].kind == slot_plan::SlotKind::PcoBeacon && !segs[4].region_start &&
+              segs[5].kind == slot_plan::SlotKind::DiscBeacon && segs[5].region_start,
+          "slot: PCO and DISC slots split into separate regions");
+    ChannelTimeline tl3;
+    tl3.append_slot_period(0x33, 0, p3, 0x112233445566ULL);
+    const QString tip = tl3.slot_tooltip_at(45000, 0);   // 第 5 个时隙:代理信标
+    CHECK(tip.contains(QStringLiteral("0x33")) && tip.contains(QStringLiteral("66:55:44:33:22:11")) &&
+              tip.contains(QStringLiteral("PCO")) && tip.contains(QStringLiteral("100 ms")),
+          "slot tooltip: NID, CCO MAC, segment, period");
+    CHECK(tl3.slot_tooltip_at(500000, 0).isEmpty(), "slot tooltip: empty outside periods");
 }
 
 int main(int argc, char** argv) {

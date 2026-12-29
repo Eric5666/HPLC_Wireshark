@@ -438,7 +438,7 @@ static void decode_item_body(quint8 head, const QByteArray& it, int abs0,
             break;
         }
         case GW_2026_BeaconItemType::TIME_SLOT_ALLOCATION: {  // TSA/时隙分配条目:头 17B(HDC2.0-4.2 表27) + 槽信息
-            out.slot_plan = slot_plan::parse_tsa_gw2026(it);  // 示波器时隙分割线
+            slot_plan::assign_tsa(out.slot_plan, slot_plan::parse_tsa_gw2026(it));  // 示波器时隙分割线(保留已取的 CCO MAC)
             add_fields(grp.children, it, 0, kTsaHeadSpec, kTsaHeadSpecN, abs0);
             // TSA 时长字段单位 ms(与 Python log "BeaconSlotLen: 30ms" 一致)
             annotate_unit(grp.children, "BeaconSlotLen", QStringLiteral("ms"));

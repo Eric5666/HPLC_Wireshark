@@ -7,6 +7,6 @@
 - 实网：`unit_test/ci/roundtrip/roundtrip_test.bin`（国网 HDC1.0 频段2）SOF 符号数字段与公式 347/347 吻合、帧长尾段自检全 Ok、SOF→SACK 推出的 RIFS 中位数 400–420 µs。
 
 ```bash
-bash build.sh && ./build/phy_timing_probe            # 期望 RESULT: ALL PASS (45 pass, 0 fail)
+bash build.sh && ./build/phy_timing_probe            # 期望 RESULT: ALL PASS (47 pass, 0 fail)
 ./build/phy_timing_probe <repo-root> <南网抓包.bin>    # 可选：额外核对一份南网实网抓包（不入库）
 ```

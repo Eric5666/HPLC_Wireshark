@@ -36,6 +36,9 @@ struct BeaconSlotPlan {
     quint32 csma_split_us = 0;    ///< CSMA 分片长度(0=不分片)
     QVector<SlotLine> csma;       ///< CSMA 各相线总长
     QVector<SlotLine> bind;       ///< 绑定 CSMA 各相线总长
+    QVector<quint8> noncco_types; ///< 非中央信标时隙逐个信标类型(0=发现 1=代理)
+    quint64 cco_mac = 0;          ///< CCO MAC(南网取路由参数条目;国网由调用方取载荷头;0=未知)
+    bool    complete = false;     ///< 条目长度装得下声明的非中央/CSMA/绑定信息(南网实网有截短条目)
 };
 
 namespace slot_plan {
@@ -67,11 +70,14 @@ inline BeaconSlotPlan parse_tsa_gw2022(const QByteArray& it) {
     p.tdma_slot_us = quint32(bits(it, 8, 0, 8)) * 1000u;
     p.period_start_ntb = quint32(bits(it, 10, 0, 32));
     p.period_us = quint32(bits(it, 14, 0, 32)) * 1000u;
+    for (int i = 0, q = 20; i < p.noncco_slots && q + 2 <= it.size(); ++i, q += 2)
+        p.noncco_types.append(quint8(bits(it, q + 1, 4, 1)));
     int o = 20 + 2 * p.noncco_slots;
     for (int i = 0; i < csma && o + 4 <= it.size(); ++i, o += 4)
         p.csma.append({quint8(bits(it, o + 3, 0, 2)), quint32(bits(it, o, 0, 24)) * 1000u});
     for (int i = 0; i < bind && i < 3 && o + 4 <= it.size(); ++i, o += 4)
         p.bind.append({quint8(bits(it, o + 3, 0, 2)), quint32(bits(it, o, 0, 24)) * 1000u});
+    p.complete = it.size() >= 20 + 2 * p.noncco_slots + 4 * (csma + bind);
     p.present = p.period_us > 0;
     return p;
 }
@@ -89,11 +95,14 @@ inline BeaconSlotPlan parse_tsa_gw2026(const QByteArray& it) {
     p.csma_split_us = quint32(bits(it, 5, 0, 8)) * 10000u;
     p.period_start_ntb = quint32(bits(it, 7, 0, 32));
     p.period_us = quint32(bits(it, 11, 0, 32)) * 1000u;
+    for (int i = 0, q = 17; i < p.noncco_slots && q + 2 <= it.size(); ++i, q += 2)
+        p.noncco_types.append(quint8(bits(it, q + 1, 4, 1)));
     int o = 17 + 2 * p.noncco_slots;
     for (int i = 0; i < csma && o + 3 <= it.size(); ++i, o += 3)
         p.csma.append({quint8(bits(it, o + 2, 0, 2)), quint32(bits(it, o, 0, 16)) * 1000u});
     for (int i = 0; i < bind && o + 3 <= it.size(); ++i, o += 3)
         p.bind.append({quint8(bits(it, o + 2, 0, 2)), quint32(bits(it, o, 0, 16)) * 1000u});
+    p.complete = it.size() >= 17 + 2 * p.noncco_slots + 3 * (csma + bind);
     p.present = p.period_us > 0;
     return p;
 }
@@ -112,19 +121,31 @@ inline BeaconSlotPlan parse_tsa_nw(const QByteArray& it) {
     p.tdma_slot_us = quint32(bits(it, 9, 0, 16)) * 100u;
     p.period_start_ntb = quint32(bits(it, 12, 0, 32));
     p.period_us = quint32(bits(it, 16, 0, 32)) * 100u;
+    for (int i = 0, q = 24; i < p.noncco_slots && q + 2 <= it.size(); ++i, q += 2)
+        p.noncco_types.append(quint8(bits(it, q + 1, 4, 1)));
     int o = 24 + 2 * p.noncco_slots;
     for (int i = 0; i < csma && i < 8 && o + 4 <= it.size(); ++i, o += 4)
         p.csma.append({quint8(bits(it, o + 3, 0, 8)), quint32(bits(it, o, 0, 24)) * 100u});
     for (int i = 0; i < bind && i < 8 && o + 4 <= it.size(); ++i, o += 4)
         p.bind.append({quint8(bits(it, o + 3, 0, 8)), quint32(bits(it, o, 0, 24)) * 100u});
+    p.complete = it.size() >= 24 + 2 * p.noncco_slots + 4 * (csma + bind);
     p.present = p.period_us > 0;
     return p;
+}
+
+/// @brief 写入时隙分配结果,保留条目先后无关的 CCO MAC(路由参数条目可能排在前面)
+inline void assign_tsa(BeaconSlotPlan& dst, const BeaconSlotPlan& src) {
+    const quint64 mac = dst.cco_mac;
+    dst = src;
+    if (dst.cco_mac == 0) dst.cco_mac = mac;
 }
 
 /// @brief 时隙区段类型
 enum class SlotKind : quint8 {
     CcoBeacon,    ///< 中央信标时隙
-    NonCcoBeacon, ///< 代理/发现信标时隙
+    NonCcoBeacon, ///< 非中央信标时隙(类型未知)
+    PcoBeacon,    ///< 代理信标时隙
+    DiscBeacon,   ///< 发现信标时隙
     Tdma,         ///< TDMA 时隙
     Csma,         ///< CSMA 时隙(某相线)
     BindCsma,     ///< 绑定 CSMA 时隙(某相线)
@@ -202,8 +223,15 @@ inline std::vector<SlotSegment> slot_segments(const BeaconSlotPlan& p) {
     };
     for (int i = 0; i < p.cco_slots; ++i)
         push(p.beacon_slot_us, SlotKind::CcoBeacon, quint8(i + 1), i == 0);
-    for (int i = 0; i < p.noncco_slots; ++i)
-        push(p.beacon_slot_us, SlotKind::NonCcoBeacon, 0, i == 0);
+    SlotKind prev_kind = SlotKind::CcoBeacon;
+    for (int i = 0; i < p.noncco_slots; ++i) {
+        // 按逐个时隙的信标类型分开:代理(PCO)/发现(DISC),类型变化处另起区域
+        const SlotKind k = i < p.noncco_types.size()
+            ? (p.noncco_types[i] ? SlotKind::PcoBeacon : SlotKind::DiscBeacon)
+            : SlotKind::NonCcoBeacon;
+        push(p.beacon_slot_us, k, 0, i == 0 || k != prev_kind);
+        prev_kind = k;
+    }
     const int tdma_n = p.tdma_slot_us > 0 ? p.cco_slots + p.pco_slots : 0;
     for (int i = 0; i < tdma_n; ++i)
         push(p.tdma_slot_us, SlotKind::Tdma, 0, i == 0);
@@ -224,8 +252,10 @@ inline std::vector<SlotSegment> slot_segments(const BeaconSlotPlan& p) {
 /// @brief 区段短名(示波器标注;节点名恒英文)
 inline const char* kind_label(SlotKind k) {
     switch (k) {
-        case SlotKind::CcoBeacon:    return "CCO Bcn";
-        case SlotKind::NonCcoBeacon: return "Bcn";
+        case SlotKind::CcoBeacon:    return "CCO";
+        case SlotKind::NonCcoBeacon: return "Beacon";
+        case SlotKind::PcoBeacon:    return "PCO";
+        case SlotKind::DiscBeacon:   return "DISC";
         case SlotKind::Tdma:         return "TDMA";
         case SlotKind::Csma:         return "CSMA";
         case SlotKind::BindCsma:     return "Bind";

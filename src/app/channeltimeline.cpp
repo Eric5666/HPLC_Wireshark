@@ -10,6 +10,7 @@
 
 #include "i18n.h"
 #include "frame_palette.h"
+#include "mac_format.h"
 
 #include <QDateTime>
 #include <QEvent>
@@ -20,6 +21,7 @@
 #include <QMenu>
 #include <QPixmap>
 #include <QToolButton>
+#include <QToolTip>
 #include <QMouseEvent>
 #include <QOpenGLContext>
 #include <QOpenGLFunctions>
@@ -52,6 +54,16 @@ const bool kRegistered = [] {
     trl::register_en("按网络显示 CCO 信标周期时隙分割线(可多选)", "Show CCO beacon-period slot boundaries per network (multi-select)");
     trl::register_en("全选", "Select All");
     trl::register_en("全不选", "Select None");
+    trl::register_en("无", "None");
+    trl::register_en("未知", "Unknown");
+    trl::register_en("未规划", "Unplanned");
+    trl::register_en("+%1 起,时长 %2", "from +%1, length %2");
+    trl::register_en("区段 %1:%2", "Segment %1: %2");
+    trl::register_en("信标周期 %1,起始 NTB 0x%2", "Beacon period %1, start NTB 0x%2");
+    trl::register_en("信标时隙 %1 × 中央 %2 / 代理 %3 / 发现 %4", "Beacon slot %1 x central %2 / proxy %3 / discovery %4");
+    trl::register_en("TDMA 时隙 %1,CSMA 分片 %2", "TDMA slot %1, CSMA split %2");
+    trl::register_en("CSMA:%1", "CSMA: %1");
+    trl::register_en("绑定 CSMA:%1", "Binding CSMA: %1");
     trl::register_en("占用 1s 载波 %1% 无线 %2% · 10s 载波 %3% 无线 %4%", "Occupancy 1s Carrier %1% Wireless %2% · 10s Carrier %3% Wireless %4%");
     trl::register_en("信标", "Beacon");
     trl::register_en("SOF帧", "SOF");
@@ -1087,8 +1099,9 @@ void ChannelTimeline::append_frame(const channel_timeline::Frame& frame) {
 }
 
 void ChannelTimeline::append_slot_period(quint32 nid, qint64 start_us,
-                                         const BeaconSlotPlan& plan) {
-    m_model.append_slot_period(nid, start_us, plan);
+                                         const BeaconSlotPlan& plan,
+                                         quint64 cco_mac) {
+    m_model.append_slot_period(nid, start_us, plan, cco_mac);
     const auto& nets = m_model.slot_networks();
     if (nets.size() != m_slot_menu_count) {
         // 首个网络默认显示;用户取消后不再自动勾选
@@ -1097,6 +1110,65 @@ void ChannelTimeline::append_slot_period(quint32 nid, qint64 start_us,
         rebuild_slot_menu();
     }
     schedule_refresh();
+}
+
+static QString us_text(quint32 us) {
+    if (us % 1000 == 0) return QStringLiteral("%1 ms").arg(us / 1000);
+    return QStringLiteral("%1 ms").arg(double(us) / 1000.0, 0, 'f', 1);
+}
+static QString lines_text(const QVector<SlotLine>& v) {
+    if (v.isEmpty()) return trl::L("无");
+    QStringList parts;
+    for (const SlotLine& l : v) {
+        const QString ph = (l.line >= 1 && l.line <= 3)
+            ? QString(QLatin1Char(char('A' + l.line - 1))) : QString::number(l.line);
+        parts << QStringLiteral("%1 %2").arg(ph, us_text(l.len_us));
+    }
+    return parts.join(QStringLiteral(", "));
+}
+
+QString ChannelTimeline::slot_tooltip_at(qint64 time_us, int row) const {
+    const auto& shown = m_slot_shown;
+    if (shown.empty()) return QString();
+    const channel_timeline::SlotPeriod* best = nullptr;
+    const channel_timeline::SlotPeriod* any = nullptr;
+    m_model.for_each_slot_period(time_us, time_us + 1, [&](const channel_timeline::SlotPeriod& sp) {
+        const auto it = std::find(shown.begin(), shown.end(), sp.nid);
+        if (it == shown.end()) return;
+        if (!any) any = &sp;
+        if (int(it - shown.begin()) % 3 == row && !best) best = &sp;
+    });
+    const channel_timeline::SlotPeriod* sp = best ? best : any;
+    if (!sp) return QString();
+    const BeaconSlotPlan& p = sp->plan;
+    const quint32 rel = quint32(std::max<qint64>(0, time_us - sp->global_start));
+    QString seg_name, seg_span;
+    for (const auto& seg : sp->segments) {
+        if (rel >= seg.begin_us && rel < seg.end_us) {
+            seg_name = seg.kind == slot_plan::SlotKind::Idle ? trl::L("未规划")
+                                                             : slot_label(seg);
+            seg_span = trl::L("+%1 起,时长 %2").arg(us_text(seg.begin_us), us_text(seg.end_us - seg.begin_us));
+            break;
+        }
+    }
+    const quint64 mac = sp->cco_mac ? sp->cco_mac : m_model.slot_network_mac(sp->nid);
+    int pco = 0, disc = 0;
+    for (quint8 t : p.noncco_types) (t ? pco : disc) += 1;
+    QStringList out;
+    out << QStringLiteral("NID %1 (0x%2) · CCO MAC %3")
+               .arg(sp->nid).arg(sp->nid, 0, 16)
+               .arg(mac ? format_mac_u64(mac) : trl::L("未知"));
+    if (!seg_name.isEmpty()) out << trl::L("区段 %1:%2").arg(seg_name, seg_span);
+    out << trl::L("信标周期 %1,起始 NTB 0x%2")
+               .arg(us_text(p.period_us)).arg(p.period_start_ntb, 8, 16, QLatin1Char('0'));
+    out << trl::L("信标时隙 %1 × 中央 %2 / 代理 %3 / 发现 %4")
+               .arg(us_text(p.beacon_slot_us)).arg(p.cco_slots).arg(pco).arg(disc);
+    out << trl::L("TDMA 时隙 %1,CSMA 分片 %2")
+               .arg(p.tdma_slot_us ? us_text(p.tdma_slot_us) : trl::L("无"),
+                    p.csma_split_us ? us_text(p.csma_split_us) : trl::L("无"));
+    out << trl::L("CSMA:%1").arg(lines_text(p.csma));
+    out << trl::L("绑定 CSMA:%1").arg(lines_text(p.bind));
+    return out.join(QLatin1Char('\n'));
 }
 
 void ChannelTimeline::set_slot_networks(const std::vector<quint32>& nids) {
@@ -1735,6 +1807,20 @@ bool ChannelTimeline::eventFilter(QObject* watched, QEvent* event) {
             // 悬浮十字线 + 帧命中(精确优先,像素列回退不落空)
             m_hover_x = x;
             m_hover_time = x_to_time(x, m_canvas->width());
+            {
+                // 时隙标注带(泳道顶部三行):悬浮出网络/CCO MAC/划分参数提示
+                const QRect plot = plot_rect_of(m_canvas->size());
+                const int dy = y - plot.y();
+                const QString tip = (dy >= 0 && dy < 42)
+                    ? slot_tooltip_at(m_hover_time, dy / 14) : QString();
+                if (!tip.isEmpty()) {
+                    QToolTip::showText(me->globalPosition().toPoint(), tip, m_canvas);
+                    m_slot_tip_shown = true;
+                } else if (m_slot_tip_shown) {
+                    QToolTip::hideText();
+                    m_slot_tip_shown = false;
+                }
+            }
             const auto medium = y_to_medium(y, m_canvas->height());
             std::optional<qint64> hit;
             if (medium) {
@@ -1824,6 +1910,7 @@ bool ChannelTimeline::eventFilter(QObject* watched, QEvent* event) {
             break;
         }
         case QEvent::Leave:
+            if (m_slot_tip_shown) { QToolTip::hideText(); m_slot_tip_shown = false; }
             m_hover_frame = -1;
             m_hover_x = -1;
             m_hover_timer->stop();

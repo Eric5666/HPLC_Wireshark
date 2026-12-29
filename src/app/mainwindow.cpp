@@ -1365,9 +1365,12 @@ void MainWindow::feed_timeline(const QVector<PacketEntry>& entries) {
         if (fr.frame_type == FrameType::Beacon && e.beacon.slot_plan.present) {
             const qint64 dn = qint64(qint32(e.beacon.slot_plan.period_start_ntb -
                                             e.mpdu.beacon_timestamp));
+            const quint64 mac = e.beacon.slot_plan.cco_mac
+                                    ? e.beacon.slot_plan.cco_mac
+                                    : e.mpdu.beacon_cco_mac;  // 国网载荷头 CCO MAC
             m_timeline->append_slot_period(e.mpdu.net_id,
                                            pl.start_us + (dn * 40) / 1000,
-                                           e.beacon.slot_plan);
+                                           e.beacon.slot_plan, mac);
         }
         // 标题/托盘物理参数锁存:检测到即固定,异媒介帧不清值,
         // 只有捕获到新有效参数才覆盖,清空重置(见 on_clear)

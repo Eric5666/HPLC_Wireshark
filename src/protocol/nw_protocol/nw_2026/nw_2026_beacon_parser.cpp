@@ -419,7 +419,7 @@ MsduInfo NW_2026_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
                     break;
                 }
                 case NW_2026_BeaconItemType::TIME_SLOT_ALLOC: {  // 时隙分配条目(表34 + 表35/36/37)
-                    out.slot_plan = slot_plan::parse_tsa_nw(it);  // 示波器时隙分割线
+                    slot_plan::assign_tsa(out.slot_plan, slot_plan::parse_tsa_nw(it));  // 示波器时隙分割线(保留已取的 CCO MAC)
                     add_fields(grp.children, it, 0, kTsaHeadSpec, kTsaHeadSpecN, abs0);
                     annotate_unit(grp.children, "BeaconSlotLen", QStringLiteral("00us"));
                     annotate_unit(grp.children, "CSMASlotSize", QStringLiteral("0ms"));
@@ -486,6 +486,7 @@ MsduInfo NW_2026_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
                     break;
                 }
                 case NW_2026_BeaconItemType::ROUTE_PARAM: {  // 路由参数条目(表38)
+                    out.slot_plan.cco_mac = slot_plan::bits(it, 26, 0, 48);  // 表38 CCO MAC(时隙线悬浮提示)
                     add_fields(grp.children, it, 0, kRouteParamSpec, kRouteParamSpecN, abs0);
                     annotate_unit(grp.children, "RoutePeriod", QStringLiteral("s"));
                     annotate_unit(grp.children, "NextRouteEstTime", QStringLiteral("s"));
