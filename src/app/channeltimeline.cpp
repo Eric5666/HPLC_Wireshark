@@ -158,9 +158,11 @@ static QString slot_label(const slot_plan::SlotSegment& seg) {
 /// @brief 收集可见窗内选中网络的时隙线;px_per_us 用于稀疏化(间距不足 3px 的细线略去,
 ///        区域不足 40px 不标注)
 /// @details 严格按像素封顶:标记总数(周期起止线 + 区段线/标注)不超过可见像素宽,
-///          全部已选网络共享——周期起点占 1/2(各网络均分,网络数超过时靠后网络不画)、
-///          终点线 1/8、区段 3/8;区段只生成与窗口
-///          相交的部分,短于 3px 的相邻时隙并段(不论类型),CSMA 分片展开另有共享预算
+///          全部已选网络共享——周期起点占 1/2(按剩余网络动态均分,前面网络用不完的
+///          顺延给后面网络;网络数超过时靠后网络不画)、终点线 1/8、区段 3/8,起点/终点
+///          用剩的预算回收给区段。纵线按像素列取并集:落在已占像素列或窗外的线不画、
+///          不扣预算(同列只留先到者)。区段只生成与窗口相交的部分,短于 3px 的相邻
+///          时隙并段(不论类型),CSMA 分片展开另有共享预算
 std::vector<SlotMark> collect_slot_marks(const ChannelTimeline& tl,
                                          qint64 begin, qint64 end,
                                          double px_per_us) {
@@ -172,15 +174,27 @@ std::vector<SlotMark> collect_slot_marks(const ChannelTimeline& tl,
     const std::size_t mark_cap = std::max<std::size_t>(
         16, std::size_t(std::max(1.0, double(end - begin) * px_per_us)));
     std::size_t start_budget = mark_cap / 2;
-    const std::size_t visit_cap = std::max<std::size_t>(1, start_budget / shown.size());
     std::size_t end_budget = mark_cap / 8;
     std::size_t seg_budget = mark_cap - start_budget - end_budget;
     std::size_t gen_budget = mark_cap * 8;
     const quint32 min_len = quint32(std::min(double(0xFFFFFFFFu), std::ceil(min_gap_us)));
+    // 纵线像素列并集:同一像素列只画一条(先到者),窗外的线不画
+    const std::size_t cols = std::size_t(std::max(1.0, std::ceil(double(end - begin) * px_per_us)));
+    std::vector<bool> col_used(cols, false);
+    const auto take_col = [&](qint64 t) -> bool {
+        if (t < begin || t >= end) return false;
+        const std::size_t c = std::min(cols - 1, std::size_t(double(t - begin) * px_per_us));
+        if (col_used[c]) return false;
+        col_used[c] = true;
+        return true;
+    };
     struct Visit { const channel_timeline::SlotPeriod* sp; bool starts_only; int row; QColor c; };
     std::vector<Visit> visit;
     for (std::size_t ni = 0; ni < shown.size() && start_budget > 0; ++ni) {
         const quint32 nid = shown[ni];
+        // 按剩余网络动态均分:前面网络用不完的顺延给后面
+        const std::size_t visit_cap =
+            std::max<std::size_t>(1, start_budget / (shown.size() - ni));
         std::vector<const channel_timeline::SlotPeriod*> one;
         const auto smp = tl.model().for_each_slot_period_sampled(
             nid, begin, end, std::min(visit_cap, start_budget),
@@ -194,16 +208,29 @@ std::vector<SlotMark> collect_slot_marks(const ChannelTimeline& tl,
             visit.push_back({sp, starts_only, int(ni % 3), c});
         }
     }
-    // 先放全部周期起点(保证每个访问到的周期都有线),再按剩余预算放终点与区段
+    // 先放全部周期起点(窗内每个访问到的周期都有线),再按剩余预算放终点与区段;
+    // 起点预算未用完(访问数不足、或同列/窗外未画)的部分回收给区段
+    std::size_t starts_drawn = 0;
     for (const Visit& v : visit)
-        out.push_back({v.sp->global_start, v.c, true, true, QString(), v.sp->global_start, v.row});
+        if (take_col(v.sp->global_start)) {
+            out.push_back({v.sp->global_start, v.c, true, true, QString(), v.sp->global_start, v.row});
+            ++starts_drawn;
+        }
+    seg_budget += mark_cap / 2 - std::min(mark_cap / 2, starts_drawn);
+    {   // 终点线只给逐个访问的周期用,多出的预算回收给区段
+        std::size_t need = 0;
+        for (const Visit& v : visit) need += v.starts_only ? 0 : 1;
+        if (end_budget > need) { seg_budget += end_budget - need; end_budget = need; }
+    }
     for (const Visit& v : visit) {
         if (v.starts_only) continue;
         const channel_timeline::SlotPeriod& sp = *v.sp;
         if (end_budget == 0 && seg_budget == 0) break;
         if (end_budget > 0) {
-            out.push_back({sp.global_end, v.c, true, true, QString(), sp.global_end, v.row});
             --end_budget;
+            if (take_col(sp.global_end))
+                out.push_back({sp.global_end, v.c, true, true, QString(), sp.global_end, v.row});
+            else ++seg_budget;   // 同列/窗外未画:回收给区段
         }
         if (seg_budget == 0) continue;
         BeaconSlotPlan plan = sp.plan;
@@ -243,7 +270,7 @@ std::vector<SlotMark> collect_slot_marks(const ChannelTimeline& tl,
                 double(lend - t) >= label_min_us)
                 label = slot_label(seg);
             const bool line = t > sp.global_start &&
-                              (major || double(t - last) >= min_gap_us);
+                              (major || double(t - last) >= min_gap_us) && take_col(t);
             if (line || !label.isEmpty())
                 out.push_back({t, v.c, line, major, label, lend, v.row});
             if (line) last = t;

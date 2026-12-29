@@ -426,8 +426,8 @@ public:
                 // 同起点可能落在不同断段(空段不推进轴):断段号也须一致,否则升错段
                 if (it->segment != m_segment ||
                     it->period_start_ntb != plan.period_start_ntb) continue;
-                // 已有截短条目、新来完整条目:换成完整规划(起点不变)
-                if (!it->plan.complete && plan.complete) {
+                // 同周期多份规划取更详者(截短 → 完整;发现信标省略类型 → 中央/代理带类型)
+                if (slot_plan::plan_detail(plan) > slot_plan::plan_detail(it->plan)) {
                     it->plan = plan;
                     if (cco_mac != 0) it->cco_mac = cco_mac;
                 }
@@ -496,10 +496,12 @@ public:
         const auto hi = std::lower_bound(
             mid, list.end(), end,
             [](const SlotPeriod& e, qint64 v) { return e.global_start < v; });
-        // 回看前驱:离窗最近者优先,最多占一半预算(至少 1 个)
+        const std::size_t n = std::size_t(hi - mid);
+        // 回看前驱:离窗最近者优先,最多占一半预算;窗内有周期时预算只有 1 个则不回看
+        // (前驱起点在窗外,占掉唯一预算会让本网络窗内一条起点线都没有)
         std::size_t used = 0;
         {
-            const std::size_t back_cap = std::max<std::size_t>(1, cap / 2);
+            const std::size_t back_cap = n > 0 ? cap / 2 : std::max<std::size_t>(1, cap / 2);
             const SlotPeriod* near[kSlotLookBack];
             std::size_t nb = 0;
             const auto mp = m_max_slot_period.find(nid);
@@ -513,7 +515,6 @@ public:
             for (std::size_t i = nb; i-- > 0;) { fn(*near[i]); ++used; }
             r.total += nb;
         }
-        const std::size_t n = std::size_t(hi - mid);
         r.total += n;
         if (n == 0) return r;
         const std::size_t budget = cap > used ? cap - used : 0;
@@ -523,6 +524,9 @@ public:
         // 预算的 2 的幂倍处才变,抽样点锚定绝对下标,平时抽中的周期不变
         while (r.step < n && (n + r.step - 1) / r.step > budget) r.step <<= 1;
         const std::size_t base = std::size_t(mid - list.begin());
+        // 窗内没有步长整倍数下标时逐级减半,直到有(此时恰好 1 个):至少访问 1 个,
+        // 仍按绝对下标锚定(取窗内对齐位数最高者)
+        while (r.step > 1 && (base + r.step - 1) / r.step * r.step >= base + n) r.step >>= 1;
         std::size_t visits = 0;
         for (std::size_t g = (base + r.step - 1) / r.step * r.step;
              g < base + n && visits < budget; g += r.step, ++visits)
@@ -759,9 +763,9 @@ public:
     }
 
     /// @brief 点击定位:某媒介在 time_us 处命中的帧序号
-    /// @details 实心段命中优先于预留尾,其次非标记帧(载波确认与其他帧同级),
-    ///          再次矩形最短者(嵌套重叠时取最具体一帧);无命中返回空。标记型
-    ///          确认(无线 ACK)仅在无其他命中时返回。
+    /// @details 标记型确认(无线 ACK / 无时序 ACK)仅在无其他命中时返回;其余帧
+    ///          (载波确认与其他帧同级)中实心段命中优先于预留尾,再次矩形最短者
+    ///          (嵌套重叠时取最具体一帧);无命中返回空。
     std::optional<qint64> hit_test(Medium medium, qint64 time_us) const {
         std::optional<qint64> best;
         qint64 best_dur = 0;
@@ -773,11 +777,11 @@ public:
             // 命中与计数同口径:矩形自起点(前导起点)起算;实心段命中优先于预留尾
             const bool solid = time_us < s.solid_end;
             const qint64 dur = s.global_end - s.global_start;
+            // 优先级:非标记帧 > 标记型确认;同类中实心 > 预留尾;再取矩形最短
             const bool better =
-                !best || (solid && !best_solid) ||
-                (solid == best_solid &&
-                 ((best_ack && !s.frame.is_ack) ||
-                  (best_ack == s.frame.is_ack && dur < best_dur)));
+                !best || (best_ack && !s.frame.is_ack) ||
+                (best_ack == s.frame.is_ack &&
+                 ((solid && !best_solid) || (solid == best_solid && dur < best_dur)));
             if (better) {
                 best = s.frame.frame_index;
                 best_dur = dur;

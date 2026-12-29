@@ -18,7 +18,11 @@
 ///            字段,按帧长减预期尾段估算(basis=Estimated)。
 ///          - SOF 帧长 FL 起点为 FC 结束:不等 SACK 时尾段 = CIFS;等 SACK 时尾段 =
 ///            RIFS 上限 + SACK(前导+标准 FC)+ CIFS(实网 RIFS 按上限 2300 预留,类 NAV)。
-///            南网 Bitloading 训练帧单播也不预留 SACK;国网信道评估帧不预留 SACK。
+///            国网 HDC2.0 数据帧 TF 在载荷后:不等 SACK 时尾段 = T-CIFS 200 µs,等 SACK 时
+///            回应间隔按 T-RIFS 上限 800 µs(与 RIFS 上限同值)(《双模通信互联互通技术规范
+///            第4-2部分:数据链路层通信协议》HDC2.0 图7/图10、表109)。
+///            南网 Bitloading 训练帧单播也不预留 SACK;国网信道评估帧不预留 SACK;南网
+///            DL/UL-OFDMA 的 SACK 帧本身是确认,不预留 SACK(尾段 = CIFS)。
 ///          - 多站点帧(国网 OFDMA/TDA 下行、南网 DL/UL-OFDMA 与触发):尾段含多站应答或
 ///            上行数据,单站公式不适用,只画前导 + FC(basis=FcOnly),帧长剩余整段为预留。
 ///          无线(HRF)暂不计算(valid=false),由调用方沿用帧长口径。
@@ -214,6 +218,9 @@ inline Family family_of(quint8 protocol, quint8 version) {
 
 /// @brief 帧间隔(载波):HDC2.0 CIFS 300 / RIFS 上限 800;其余 CIFS 400 / RIFS 上限 2300
 inline double cifs_us(Family f) { return f == Family::GwHdc2 ? 300.0 : 400.0; }
+/// @brief 国网 HDC2.0 携带训练域(TF 在载荷后)数据帧的竞争帧间隔 T-CIFS(《双模通信互联
+///        互通技术规范 第4-2部分:数据链路层通信协议》HDC2.0 表109)
+inline constexpr double kGwHdc2TCifsUs = 200.0;
 inline double rifs_max_us(Family f) { return f == Family::GwHdc2 ? 800.0 : 2300.0; }
 
 /// @brief SACK 占空(前导 + 标准 FC):SOF 预留尾段用
@@ -294,9 +301,16 @@ inline Timing compute(quint8 protocol, const MpduInfo& m, const PhysicalMeta& me
                                || m.sof_kind == MpduInfo::SofKind::TrainingBitloading;
             // 国网信道评估帧(HDC2.0 帧子类型 1)只承载训练序列,不等 SACK
             const bool sounding = fam == Family::GwHdc2 && m.sof_data_type == 1;
-            const bool want_sack = !training && !sounding &&
+            // 南网 OFDMA 的 SACK 帧(DL-OFDMA SACK / UL-OFDMA SACK)本身是确认,不再等 SACK
+            const bool ofdma_sack = m.sof_kind == SK::NwDlOfdmaSack ||
+                                    m.sof_kind == SK::NwUlOfdmaSack;
+            const bool want_sack = !training && !sounding && !ofdma_sack &&
                                    m.dst_tei != kBroadcastTei && !m.bc_flag;
-            t.expected_tail_us = cifs_us(fam)
+            // 国网 HDC2.0 数据帧 TF 在载荷后(表7 TF 符号位置=2)且不等 SACK:间隔为 T-CIFS
+            const bool tf_after = fam == Family::GwHdc2 && m.sof_data_type == 0 &&
+                                  m.sof_tf_symbol_pos == 2;
+            const double gap = (tf_after && !want_sack) ? kGwHdc2TCifsUs : cifs_us(fam);
+            t.expected_tail_us = gap
                 + (want_sack ? rifs_max_us(fam) + sack_air_us(fam, band) : 0.0);
             const double fl_us = m.frame_len * kFlUnitUs;
             if (t.basis == Basis::SymbolField) {

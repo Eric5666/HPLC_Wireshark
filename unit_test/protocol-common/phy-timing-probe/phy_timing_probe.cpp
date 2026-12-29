@@ -119,7 +119,7 @@ static void check_capture(const char* tag, const std::vector<Row>& rows, double 
 /// 与由条目字段独立算出的期望值相等,且区段自 0 起首尾相接止于周期长度;同网络首个相邻
 /// 周期起点间隔在周期长度的 [−2 µs, +0.1%+2 µs] 内(漏收周期时只核不短于周期)
 static void check_slot_plans(const char* tag, const std::vector<Row>& rows, int min_plans) {
-    int plans = 0, seg_bad = 0, gap_ok = 0, gap_bad = 0, pco_bad = 0, mac_rows = 0, complete = 0;
+    int plans = 0, seg_bad = 0, gap_ok = 0, gap_bad = 0, pco_bad = 0, mac_rows = 0, complete = 0, omitted_n = 0;
     struct Prev { quint32 start = 0, len = 0; };
     std::map<quint32, Prev> prev;   // 按网络标识分开(抓包可含多个网络)
     for (const Row& r : rows) {
@@ -157,7 +157,10 @@ static void check_slot_plans(const char* tag, const std::vector<Row>& rows, int 
         int pco = 0;
         for (quint8 t : p.noncco_types) pco += t ? 1 : 0;
         if (p.complete) ++complete;
-        if (p.complete && (p.noncco_types.size() != p.noncco_slots || pco != p.pco_slots)) {
+        // 南网发现信标省略非中央信标信息(BPLC 第2部分 表146 注):类型为空、只核长度
+        const bool omitted = p.complete && p.noncco_slots > 0 && p.noncco_types.isEmpty();
+        if (omitted) ++omitted_n;
+        if (p.complete && !omitted && (p.noncco_types.size() != p.noncco_slots || pco != p.pco_slots)) {
             if (pco_bad < 4) std::printf("  [%s] noncco=%u types=%d pco_slots=%u pco_types=%d\n", tag, p.noncco_slots, int(p.noncco_types.size()), p.pco_slots, pco);
             ++pco_bad;
         }
@@ -180,7 +183,7 @@ static void check_slot_plans(const char* tag, const std::vector<Row>& rows, int 
     std::printf("[%s] slot plans=%d seg_bad=%d period_gap_ok=%d bad=%d\n", tag, plans, seg_bad, gap_ok, gap_bad);
     CHECK(plans >= min_plans, "[%s] beacons carry slot plan (%d)", tag, plans);
     CHECK(seg_bad == 0, "[%s] segment lengths match entry fields (%d bad)", tag, seg_bad);
-    std::printf("[%s] complete=%d pco_type_mismatch=%d with_cco_mac=%d\n", tag, complete, pco_bad, mac_rows);
+    std::printf("[%s] complete=%d noncco_info_omitted=%d pco_type_mismatch=%d with_cco_mac=%d\n", tag, complete, omitted_n, pco_bad, mac_rows);
     CHECK(complete > 0 && pco_bad == 0, "[%s] complete plans: per-slot beacon types match PCO slot count (%d bad of %d)", tag, pco_bad, complete);
     CHECK(mac_rows * 2 >= plans, "[%s] CCO MAC known for most slot plans (%d of %d)", tag, mac_rows, plans);
     CHECK(gap_ok > 0 && gap_bad == 0, "[%s] consecutive period starts spaced by period length (%d ok, %d bad)", tag, gap_ok, gap_bad);
@@ -264,6 +267,28 @@ int main(int argc, char** argv) {
         m.sof_kind = MpduInfo::SofKind::None; m.frame_len = 532;   // SPLC 单播数据帧:FL − (2300+651.04+400)
         const Timing d = compute(kProtocolNw2026, m, plc(0));
         CHECK(d.basis == Basis::Estimated && near(d.payload_us, 5320.0 - 3351.04), "SPLC data SOF estimated with SACK reservation");
+    }
+    {   // 国网 HDC2.0 数据帧 TF 在载荷后:不等 SACK 尾段 = T-CIFS 200;等 SACK 回应按 T-RIFS 上限
+        MpduInfo m = mk(MpduFrameType::Sof); m.version = 1; m.frame_len = 300;
+        m.sof_data_type = 0; m.sof_tf_symbol_pos = 2; m.dst_tei = kBroadcastTei;
+        const Timing t = compute(kProtocolGw2026, m, plc(1));
+        CHECK(near(t.expected_tail_us, 200.0) && near(t.payload_us, 2800.0),
+              "GW HDC2.0 TF-after no-SACK: tail = T-CIFS 200");
+        m.sof_tf_symbol_pos = 1;   // TF 在载荷前:仍为 CIFS
+        CHECK(near(compute(kProtocolGw2026, m, plc(1)).expected_tail_us, 300.0),
+              "GW HDC2.0 TF-before no-SACK: tail = CIFS 300");
+        m.sof_tf_symbol_pos = 2; m.dst_tei = 2;   // 等 SACK:T-RIFS 上限 800 + SACK + CIFS
+        CHECK(near(compute(kProtocolGw2026, m, plc(1)).expected_tail_us,
+                   800.0 + sack_air_us(Family::GwHdc2, 1) + 300.0),
+              "GW HDC2.0 TF-after with SACK: T-RIFS + SACK + CIFS");
+    }
+    {   // 南网 DL/UL-OFDMA 的 SACK 帧本身是确认:单目的也不预留 SACK,尾段 = CIFS
+        for (const auto k : {MpduInfo::SofKind::NwDlOfdmaSack, MpduInfo::SofKind::NwUlOfdmaSack}) {
+            MpduInfo m = mk(MpduFrameType::Sof); m.version = 2; m.frame_len = 100; m.sof_kind = k;
+            const Timing t = compute(kProtocolNw2026, m, plc(0));
+            CHECK(near(t.expected_tail_us, 400.0) && near(t.payload_us, 600.0),
+                  "NW OFDMA SACK: no SACK reservation, tail = CIFS");
+        }
     }
     {   // 南网 SPLC 信标:有符号数字段,但前导可 7.5 ⇒ exact=false
         MpduInfo m = mk(MpduFrameType::Beacon); m.version = 2; m.symbol_num = 72;

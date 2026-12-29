@@ -371,7 +371,8 @@ MsduInfo NW_2021_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
                 break;
             }
             case NW_2021_BeaconItemType::TIME_SLOT_ALLOC: {  // 时隙分配条目(表34 + 表35/36/37)
-                slot_plan::assign_tsa(out.slot_plan, slot_plan::parse_tsa_nw(it));  // 示波器时隙分割线(保留已取的 CCO MAC)
+                slot_plan::assign_tsa(out.slot_plan, slot_plan::parse_tsa_nw(
+                    it, beacon_type == quint8(NW_2021_BeaconType::DISCOVERY)));  // 示波器时隙分割线(保留已取的 CCO MAC)
                 add_fields(grp.children, it, 0, kTsaHeadSpec, kTsaHeadSpecN, abs0);
                 annotate_unit(grp.children, "BeaconSlotLen", QStringLiteral("00us"));
                 annotate_unit(grp.children, "CSMASlotSize", QStringLiteral("0ms"));
