@@ -61,7 +61,7 @@ struct PhysicalMeta {
     quint32  timestamp;       ///< STA 端 NTB 同步计数,25 MHz tick(40 ns/tick)
     quint8   phr_mcs;         ///< HRF 物理头速率(PLC 帧此字段为占位 0)
     quint8   option;          ///< HRF option(1=1M/2=500k/3=200k;PLC 占位)
-    quint16  channel;         ///< HRF:信道索引;PLC:频段号(0-3)
+    quint16  channel;         ///< HRF:信道索引;PLC:频段号(国网 HDC1.0 0-3、HDC2.0 0-6、南网 0-4;实网核对头字段即频段,见 phy_timing.h)
     bool     is_rf;           ///< false=PLC 载波;true=HRF 无线
     bool     has_time_tag;    ///< 是否携带 8 字节 BCD 时间标签(has_time_tag=1)
     QDateTime frame_time;     ///< 帧时间(BCD 解码或 PC 本地时间)

@@ -477,6 +477,12 @@ jobs:
           (cd unit_test/filter/pb-crc-red-probe && bash build.sh)
           ./unit_test/filter/pb-crc-red-probe/build/pb_crc_red_probe
 
+          # 载波物理层帧时序(phy_timing.h):常数/FC 表/TMI 公式 + 合成帧口径 +
+          # roundtrip_test.bin 实网核对(符号数字段=公式、SOF 帧长尾段自检、RIFS 中位数)
+          (cd unit_test/protocol-common/phy-timing-probe && bash build.sh)
+          ./unit_test/protocol-common/phy-timing-probe/build/phy_timing_probe | tee "$RUNNER_TEMP/phy-timing.out"
+          grep -qF "RESULT: ALL PASS (39 pass, 0 fail)" "$RUNNER_TEMP/phy-timing.out"
+
       - name: Plugin backend / script sandbox / block format regression
         env:
           QT_QPA_PLATFORM: offscreen

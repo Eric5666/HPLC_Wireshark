@@ -1,0 +1,292 @@
+/// @file phy_timing.h
+/// @brief 载波(PLC)物理层帧时序:前导/帧控制/载荷各段时长、SOF 帧长尾段与自检
+/// @details 纯函数、只读已解析字段(MpduInfo + PhysicalMeta),不依赖 GUI。
+///          只覆盖实网抓包已核实的口径(2026-12-29,国网 HDC1.0 roundtrip_test.bin、
+///          南网 BPLC/SPLC 实网抓包):
+///          - 前导:HDC1.0 / BPLC 固定 10.5 SYNCP + 2.5 SYNCM = 13 × 40.96 = 532.48 µs;
+///            HDC2.0(SYNCP 5.5–10.5)与 SPLC(10.5 或 7.5)帧内不携带 SYNCP 个数,
+///            按 13 个符号计并标 exact=false。
+///          - 符号步长:FC 59.28 µs(1024+GI 458);FC 之后第 1–2 个符号 59.28 µs,
+///            第 3 个起 51.52 µs(GI 264),RI 与相邻符号重叠不另计。
+///          - FC 符号数:HDC1.0 频段0=4、其余=12;南网频段0=2/1=8/2=12/3=4/4=8
+///            (SPLC 第3部分 §5.4.3,实网 ACK→ACK 最短 699.5 µs 佐证频段0=2);
+///            HDC2.0 频段1/2/4/6 短/标准/长=8/12/16、频段0/5=2/4/8,ACK/协调固定标准 FC。
+///          - 时间戳锚点:采集 ts 按 FC 起点(BTT 口径)处理,矩形起点 = ts − pre_us。
+///          - 载荷符号数:HDC1.0 / BPLC 信标与 SOF 取 9 位符号数字段;HDC1.0 / BPLC TMI
+///            公式只作自检(两份抓包 SOF 全吻合)。HDC2.0 SOF、SPLC 数据/训练帧无符号数
+///            字段,按帧长减预期尾段估算(basis=Estimated)。
+///          - SOF 帧长 FL 起点为 FC 结束:不等 SACK 时尾段 = CIFS;等 SACK 时尾段 =
+///            RIFS 上限 + SACK(前导+标准 FC)+ CIFS(实网 RIFS 按上限 2300 预留,类 NAV)。
+///            南网 Bitloading 训练帧单播也不预留 SACK。
+///          无线(HRF)暂不计算(valid=false),由调用方沿用帧长口径。
+#ifndef BPLC_PHY_TIMING_H
+#define BPLC_PHY_TIMING_H
+
+#include <QtGlobal>
+#include <cmath>
+#include "bplcframe.h"
+
+namespace phy_timing {
+
+inline constexpr double kSyncSymUs = 40.96;   ///< 前导 SYNCP/SYNCM 符号(1024 点 @25 MHz)
+inline constexpr double kFcSymUs   = 59.28;   ///< FC 符号步长(1024 + GI 458)
+inline constexpr double kPlSymUs   = 51.52;   ///< 载荷第 3 个起符号步长(1024 + GI 264)
+inline constexpr double kRiUs      = 4.96;    ///< 滚降间隔 RI(124 点,与相邻符号重叠)
+inline constexpr int    kPreSymsFixed = 13;   ///< 固定前导符号数(10.5 SYNCP + 2.5 SYNCM)
+inline constexpr double kFlUnitUs  = 10.0;    ///< 载波帧长单位
+inline constexpr double kFlTolUs   = 40.0;    ///< 帧长自检容差(FL 10 µs 取整 + 实网 RIFS 预留偏差)
+inline constexpr quint16 kBroadcastTei = 0xFFF;
+
+/// @brief 载波标准族(决定前导、FC 表、帧间隔与载荷符号数来源)
+enum class Family : quint8 {
+    Unknown,
+    GwHdc1,   ///< 国网 HDC1.0(GW_2022,或 GW_2026 解析的版本 0 帧)
+    GwHdc2,   ///< 国网 HDC2.0
+    NwBplc,   ///< 南网 BPLC(版本 1)
+    NwSplc,   ///< 南网 SPLC(版本 2)
+};
+
+/// @brief 载荷时长依据
+enum class Basis : quint8 {
+    None,         ///< 无载荷(ACK/协调)或未计算
+    SymbolField,  ///< 帧内符号数字段
+    Estimated,    ///< 帧长减预期尾段估算
+};
+
+/// @brief SOF 帧长自检
+enum class FlCheck : quint8 {
+    NotApplicable,  ///< 非 SOF / 估算帧 / 无帧长
+    Ok,             ///< 尾段与预期相符(±kFlTolUs)
+    Mismatch,       ///< 尾段偏离预期(或为负:载荷比帧长还长)
+};
+
+/// @brief 一帧的载波物理层时序(单位 µs;以 FC 起点为 0 点:前导在其前)
+struct Timing {
+    bool    valid = false;       ///< 已计算(载波且标准族已知)
+    bool    exact = false;       ///< 前导与载荷符号数都确定(HDC1.0/BPLC 用字段时)
+    Family  family = Family::Unknown;
+    Basis   basis = Basis::None;
+    FlCheck fl_check = FlCheck::NotApplicable;
+    int     pre_symbols = 0;     ///< 前导符号数(不确定时按 13)
+    int     fc_symbols = 0;      ///< FC 符号数
+    int     payload_symbols = 0; ///< 载荷(含 TF)符号数;估算时为 0
+    int     formula_symbols = -1;///< TMI 公式算出的载荷符号数(-1=不适用/查不到)
+    double  pre_us = 0.0;        ///< 前导时长
+    double  fc_us = 0.0;         ///< 帧控制时长
+    double  payload_us = 0.0;    ///< 载荷(含 TF)时长
+    double  tail_us = 0.0;       ///< SOF 帧长剩余段(FL×10 − 载荷;非 SOF 为 0;负值钳 0)
+    double  expected_tail_us = 0.0;  ///< 按帧间隔规则预期的尾段(SOF)
+
+    double air_us() const { return pre_us + fc_us + payload_us; }   ///< 实际占空
+    double reserve_end_us() const { return fc_us + payload_us + tail_us; } ///< FC 起点到预留结束
+};
+
+/// @brief FC 之后 n 个符号(TF+载荷)的时长:前 2 个 59.28,第 3 个起 51.52
+inline double post_symbols_us(int n) {
+    if (n <= 0) return 0.0;
+    if (n <= 2) return kFcSymUs * n;
+    return kPlSymUs * n + 2.0 * (kFcSymUs - kPlSymUs);
+}
+
+/// @brief 国网 HDC1.0 FC 符号数(4-1 §5.1.4.4):频段0=4,其余 12
+inline int fc_symbols_hdc1(int band) { return band == 0 ? 4 : 12; }
+
+/// @brief 南网 FC 符号数(SPLC 第3部分 §5.4.3,BPLC 同):0=2 1=8 2=12 3=4 4=8;未知 -1
+inline int fc_symbols_nw(int band) {
+    switch (band) {
+        case 0: return 2;
+        case 1: return 8;
+        case 2: return 12;
+        case 3: return 4;
+        case 4: return 8;
+        default: return -1;
+    }
+}
+
+/// @brief 国网 HDC2.0 FC 符号数(4-1 §5.6.4):fc_code 0=标准 1=长 2=短;未知 -1
+inline int fc_symbols_hdc2(int band, int fc_code) {
+    int s = 0, n = 0, l = 0;
+    switch (band) {
+        case 1: case 2: case 4: case 6: s = 8; n = 12; l = 16; break;
+        case 0: case 5:                 s = 2; n = 4;  l = 8;  break;
+        default: return -1;
+    }
+    switch (fc_code) {
+        case 0: return n;
+        case 1: return l;
+        case 2: return s;
+        default: return -1;
+    }
+}
+
+/// @brief HDC1.0 / BPLC 有效载波数(频段0–3:411/131/89/49);未知 -1
+inline int valid_carriers_hdc1(int band) {
+    switch (band) {
+        case 0: return 411;
+        case 1: return 131;
+        case 2: return 89;
+        case 3: return 49;
+        default: return -1;
+    }
+}
+
+/// @brief HDC1.0 TMI 参数(4-1 表22/23):PB 字节、拷贝次数、每载波比特、码率是否 16/18
+struct TmiParam { int pb; int copies; int bpc; bool rate_16_18; };
+
+/// @brief 查 HDC1.0 TMI(基本 0–14;基本 15 时用扩展 tmi_ext);查不到返回 false
+inline bool hdc1_tmi(int tmi, int tmi_ext, TmiParam& out) {
+    static const TmiParam kBase[15] = {
+        {520, 4, 2, false}, {520, 2, 2, false}, {136, 5, 2, false}, {136, 11, 1, false},
+        {136, 7, 1, false}, {136, 11, 2, false}, {136, 7, 2, false}, {520, 7, 1, false},
+        {520, 4, 1, false}, {520, 7, 2, false}, {520, 2, 1, false}, {264, 7, 2, false},
+        {264, 7, 1, false}, {72, 7, 2, false},  {72, 7, 1, false}};
+    if (tmi >= 0 && tmi < 15) { out = kBase[tmi]; return true; }
+    if (tmi != 15) return false;
+    switch (tmi_ext) {
+        case 1:  out = {520, 1, 4, true};  return true;
+        case 2:  out = {520, 2, 4, true};  return true;
+        case 3:  out = {520, 1, 4, false}; return true;
+        case 4:  out = {520, 2, 4, false}; return true;
+        case 5:  out = {520, 4, 4, false}; return true;
+        case 6:  out = {520, 1, 2, false}; return true;
+        case 10: out = {136, 5, 4, false}; return true;
+        case 11: out = {136, 2, 2, false}; return true;
+        case 12: out = {136, 2, 4, false}; return true;
+        case 13: out = {136, 1, 2, false}; return true;
+        case 14: out = {136, 1, 4, false}; return true;
+        default: return false;
+    }
+}
+
+/// @brief 交织单元数(按拷贝次数;1 次不取整返回 1)
+inline int inter_num_for_copies(int copies) {
+    switch (copies) {
+        case 1: return 1;
+        case 2: case 4: return 8;
+        case 5: return 10;
+        case 7: return 14;
+        case 11: return 11;
+        case 13: return 13;
+        default: return -1;
+    }
+}
+
+/// @brief HDC1.0 / BPLC 每 PB 符号数:⌈(PB×8÷码率) ÷ (BPC × ⌊Used÷Copy⌋)⌉,
+///        Used = InterNum × ⌊Valid ÷ InterNum⌋;查不到返回 -1
+inline int hdc1_symbols_per_pb(int band, int tmi, int tmi_ext) {
+    TmiParam t{};
+    if (!hdc1_tmi(tmi, tmi_ext, t)) return -1;
+    const int valid = valid_carriers_hdc1(band);
+    const int inter = inter_num_for_copies(t.copies);
+    if (valid <= 0 || inter <= 0) return -1;
+    const int coded_bits = t.rate_16_18 ? t.pb * 8 * 18 / 16 : t.pb * 8 * 2;
+    const int used = inter * (valid / inter);
+    const int bits_per_sym = t.bpc * (used / t.copies);
+    if (bits_per_sym <= 0) return -1;
+    return (coded_bits + bits_per_sym - 1) / bits_per_sym;
+}
+
+/// @brief 协议标识 + 标准版本号 → 载波标准族
+inline Family family_of(quint8 protocol, quint8 version) {
+    switch (protocol & ~kProtocolPluginBit) {
+        case kProtocolGw2022: return Family::GwHdc1;
+        case kProtocolGw2026: return version == 0 ? Family::GwHdc1 : Family::GwHdc2;
+        case kProtocolNw2021: return Family::NwBplc;
+        case kProtocolNw2026: return version == 2 ? Family::NwSplc : Family::NwBplc;
+        default: return Family::Unknown;
+    }
+}
+
+/// @brief 帧间隔(载波):HDC2.0 CIFS 300 / RIFS 上限 800;其余 CIFS 400 / RIFS 上限 2300
+inline double cifs_us(Family f) { return f == Family::GwHdc2 ? 300.0 : 400.0; }
+inline double rifs_max_us(Family f) { return f == Family::GwHdc2 ? 800.0 : 2300.0; }
+
+/// @brief SACK 占空(前导 + 标准 FC):SOF 预留尾段用
+inline double sack_air_us(Family f, int band) {
+    int fc = -1;
+    switch (f) {
+        case Family::GwHdc1: fc = fc_symbols_hdc1(band); break;
+        case Family::GwHdc2: fc = fc_symbols_hdc2(band, 0); break;
+        case Family::NwBplc: case Family::NwSplc: fc = fc_symbols_nw(band); break;
+        default: break;
+    }
+    if (fc < 0) return 0.0;
+    return kPreSymsFixed * kSyncSymUs + fc * kFcSymUs;
+}
+
+/// @brief 计算一帧的载波物理层时序;无线或未知标准族返回 valid=false
+inline Timing compute(quint8 protocol, const MpduInfo& m, const PhysicalMeta& meta) {
+    Timing t;
+    if (meta.is_rf) return t;
+    const Family fam = family_of(protocol, m.version);
+    if (fam == Family::Unknown) return t;
+    const int band = int(meta.channel);
+    const auto type = static_cast<MpduFrameType>(m.frame_type);
+
+    // FC 符号数
+    int fc = -1;
+    switch (fam) {
+        case Family::GwHdc1: fc = fc_symbols_hdc1(band); break;
+        case Family::NwBplc: case Family::NwSplc: fc = fc_symbols_nw(band); break;
+        case Family::GwHdc2: {
+            int code = 0;   // ACK/协调固定标准 FC
+            if (type == MpduFrameType::Sof) code = m.sof_fch_sym_num;
+            else if (type == MpduFrameType::Beacon) code = m.beacon_fch_sym ? 1 : 0;
+            fc = fc_symbols_hdc2(band, code);
+            break;
+        }
+        default: break;
+    }
+    if (fc < 0) return t;
+
+    t.valid = true;
+    t.family = fam;
+    t.pre_symbols = kPreSymsFixed;
+    t.pre_us = kPreSymsFixed * kSyncSymUs;
+    t.fc_symbols = fc;
+    t.fc_us = fc * kFcSymUs;
+    const bool fixed_pre = (fam == Family::GwHdc1 || fam == Family::NwBplc);
+    const bool has_sym_field = fixed_pre || (type == MpduFrameType::Beacon
+                                             && (fam == Family::GwHdc2 || fam == Family::NwSplc));
+
+    if (type == MpduFrameType::Beacon || type == MpduFrameType::Sof) {
+        if (type == MpduFrameType::Beacon && has_sym_field) {
+            t.payload_symbols = m.symbol_num;
+            t.payload_us = post_symbols_us(m.symbol_num);
+            t.basis = Basis::SymbolField;
+        } else if (type == MpduFrameType::Sof && fixed_pre) {
+            t.payload_symbols = m.symbol_num;
+            t.payload_us = post_symbols_us(m.symbol_num);
+            t.basis = Basis::SymbolField;
+            const int per_pb = hdc1_symbols_per_pb(band, m.tmi, m.tmi_ext);
+            if (per_pb > 0 && m.pb_num > 0) t.formula_symbols = per_pb * m.pb_num;
+        }
+        if (type == MpduFrameType::Sof && m.frame_len > 0) {
+            const bool training = m.sof_kind == MpduInfo::SofKind::TrainingMimo
+                               || m.sof_kind == MpduInfo::SofKind::TrainingBitloading;
+            const bool want_sack = !training && m.dst_tei != kBroadcastTei && !m.bc_flag;
+            t.expected_tail_us = cifs_us(fam)
+                + (want_sack ? rifs_max_us(fam) + sack_air_us(fam, band) : 0.0);
+            const double fl_us = m.frame_len * kFlUnitUs;
+            if (t.basis == Basis::SymbolField) {
+                const double tail = fl_us - t.payload_us;
+                t.tail_us = tail > 0.0 ? tail : 0.0;
+                t.fl_check = (tail >= 0.0 && std::fabs(tail - t.expected_tail_us) <= kFlTolUs)
+                                 ? FlCheck::Ok : FlCheck::Mismatch;
+            } else {
+                // 无符号数字段:载荷 ≈ 帧长 − 预期尾段(估算;含 TF 与未写明的固定段)
+                const double est = fl_us - t.expected_tail_us;
+                t.payload_us = est > 0.0 ? est : 0.0;
+                t.tail_us = fl_us - t.payload_us;
+                t.basis = Basis::Estimated;
+            }
+        }
+    }
+    t.exact = fixed_pre && (t.basis == Basis::SymbolField || type == MpduFrameType::Ack
+                            || type == MpduFrameType::Coord);
+    return t;
+}
+
+}  // namespace phy_timing
+
+#endif  // BPLC_PHY_TIMING_H
