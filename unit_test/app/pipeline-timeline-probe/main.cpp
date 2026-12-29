@@ -16,6 +16,8 @@
 
 #include <QApplication>
 #include <QMenu>
+#include <QKeyEvent>
+#include <limits>
 #include <QPointer>
 #include <QDateTime>
 #include <QElapsedTimer>
@@ -1495,6 +1497,120 @@ static void test_slot_periods() {
               tip2.indexOf(QStringLiteral("0x82")) < tip2.indexOf(QStringLiteral("0x81")),
           "slot tooltip: all selected networks, hovered row first");
     CHECK(tip2.contains(trl::L("时隙分配条目截短,只画信标区")), "slot tooltip: truncated entry flagged");
+
+    // 抽样不受异常长周期污染:别的网络或本网络的超长周期都不把抽样起点拉出窗外
+    {
+        Model mx;
+        BeaconSlotPlan nb = plan;
+        nb.period_us = 1000;
+        BeaconSlotPlan huge = plan;
+        huge.period_us = 0xFFFFFFF0u;
+        huge.period_start_ntb = 1;
+        mx.append_slot_period(0x91, 0, huge);              // 别的网络:超长周期
+        mx.append_slot_period(0x92, 0, huge);              // 本网络:先一个超长周期
+        for (int i = 0; i < 5000; ++i) {
+            nb.period_start_ntb = quint32(100 + i);
+            mx.append_slot_period(0x92, qint64(i + 1) * 1000, nb);
+        }
+        const qint64 wb = 2500000, we = 2600000;          // 窗在序列中段
+        int hit = 0, outside = 0;
+        mx.for_each_slot_period_sampled(0x92, wb, we, 10, [&](const channel_timeline::SlotPeriod& sp) {
+            if (sp.global_end <= wb || sp.global_start >= we) ++outside;
+            else if (sp.plan.period_us == 1000) ++hit;
+        });
+        CHECK(hit >= 5 && outside == 0,
+              "slot: abnormal long period does not empty the sampled window");
+        int tip_hits = 0;
+        mx.for_each_slot_period(wb + 10, wb + 11, [&](const channel_timeline::SlotPeriod& sp) {
+            if (sp.nid == 0x92 && sp.plan.period_us == 1000) ++tip_hits;
+        });
+        CHECK(tip_hits == 1, "slot: point query finds the normal period despite a long one");
+    }
+    // 完整条目升级核对断段号:空断段同起点同 NTB,不能把另一断段的截短条目升级
+    {
+        Model mu;
+        BeaconSlotPlan tr = plan, full = plan;
+        tr.complete = false;
+        full.complete = true;
+        mu.append_slot_period(0xA1, 0, tr);
+        mu.segment_break();                                 // 空段:段基址不变,同起点
+        mu.append_slot_period(0xA1, 0, tr);
+        mu.append_slot_period(0xA1, 0, full);               // 只该升级第 1 段那条
+        const auto& v = mu.slot_periods(0xA1);
+        CHECK(v.size() == 2 && v[0].segment == 0 && !v[0].plan.complete &&
+                  v[1].segment == 1 && v[1].plan.complete,
+              "slot: complete upgrade matches segment");
+    }
+    // 同相合并 64 位相加后钳位,不回绕
+    {
+        const QVector<SlotLine> same = {{1, 0xFFFFFFF0u}, {1, 0x100u}};
+        const auto v = slot_plan::balance_csma(same, 0);
+        CHECK(v.size() == 1 && v[0].len_us == 0xFFFFFFFFu, "slot: same-phase merge saturates");
+    }
+    // 粗粒度区段:短时隙/分片并段,区段数不随时隙/分片个数增长,仍覆盖整周期
+    {
+        BeaconSlotPlan dense = plan;
+        dense.period_us = 2000000;
+        dense.cco_slots = 15;
+        dense.noncco_slots = 250;
+        dense.pco_slots = 200;
+        dense.noncco_types.clear();
+        for (int i = 0; i < 250; ++i) dense.noncco_types.push_back(i < 200 ? 1 : 0);
+        dense.beacon_slot_us = 100;
+        dense.tdma_slot_us = 50;
+        dense.csma_split_us = 500;
+        dense.csma = {{1, 400000}, {2, 400000}, {3, 400000}};
+        const auto fine = slot_plan::slot_segments(dense);
+        const auto coarse = slot_plan::slot_segments(dense, 1000);
+        quint64 csma_fine = 0, csma_coarse = 0;
+        for (const auto& g : fine) if (g.kind == slot_plan::SlotKind::Csma) csma_fine += g.end_us - g.begin_us;
+        for (const auto& g : coarse) if (g.kind == slot_plan::SlotKind::Csma) csma_coarse += g.end_us - g.begin_us;
+        CHECK(fine.size() > 1000 && coarse.size() <= 10 && !coarse.empty() &&
+                  coarse.back().end_us == dense.period_us && csma_fine == csma_coarse,
+              "slot: coarse segments bounded and cover the same period");
+    }
+    // 修剪按全局最旧丢弃(多网络交错),驻留数有界
+    {
+        Model mt;
+        BeaconSlotPlan tp = plan;
+        tp.period_us = 1000;
+        const int total = int(channel_timeline::kMaxSlotPeriods) + 30;
+        for (int i = 0; i < total; ++i) {
+            tp.period_start_ntb = quint32(i);
+            mt.append_slot_period(quint32(0xB0 + i % 7), qint64(i) * 1000, tp);
+        }
+        qint64 oldest = std::numeric_limits<qint64>::max();
+        std::size_t sum = 0;
+        for (quint32 nid = 0xB0; nid < 0xB7; ++nid) {
+            const auto& v = mt.slot_periods(nid);
+            sum += v.size();
+            if (!v.empty()) oldest = std::min(oldest, v.front().global_start);
+        }
+        const qint64 dropped = qint64(channel_timeline::kMaxSlotPeriods / 8);
+        CHECK(sum == mt.slot_period_count() && sum == std::size_t(total) - std::size_t(dropped) &&
+                  oldest == dropped * 1000,
+              "slot: trim drops globally oldest across networks");
+    }
+    // 菜单键盘多选:回车切换高亮网络项,不关菜单
+    {
+        ChannelTimeline tk;
+        tk.append_frame(make_frame(0, 0, 100, Medium::Carrier, FrameType::Beacon));
+        tk.append_slot_period(0x11, 0, plan);
+        tk.append_slot_period(0x22, 10, p2);
+        QMenu* km = tk.findChild<QMenu*>(QStringLiteral("channelTimelineSlotMenu"));
+        if (km) QMetaObject::invokeMethod(km, "aboutToShow");
+        QAction* k22 = nullptr;
+        if (km) for (QAction* a : km->actions()) if (a->isCheckable() && a->data().toUInt() == 0x22) k22 = a;
+        bool consumed = false;
+        if (km && k22) {
+            km->setActiveAction(k22);
+            QKeyEvent ev(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+            // 直接调过滤器(QObject::eventFilter 公有虚函数):返回 true 即吃掉回车、菜单不关
+            consumed = static_cast<QObject&>(tk).eventFilter(km, &ev) && k22->isChecked();
+        }
+        CHECK(k22 && consumed && tk.slot_networks_shown().size() == 2,
+              "slot menu: Enter toggles highlighted network without closing");
+    }
 }
 
 int main(int argc, char** argv) {

@@ -3,8 +3,9 @@
 /// 2) 合成帧:各标准族的 exact/basis/尾段/自检口径(HDC2.0、SPLC 不定长前导 ⇒ exact=false;
 ///    SPLC/HDC2.0 SOF 无符号数字段 ⇒ 帧长估算;Bitloading 训练帧单播不预留 SACK;无线不计算)
 /// 3) 实网抓包(入库 unit_test/ci/roundtrip/roundtrip_test.bin,国网 HDC1.0 频段2):
-///    SOF/信标符号数字段与 TMI 公式全吻合;SOF 帧长尾段自检全 Ok;
-///    SOF→SACK 间隔扣 FC+载荷+SACK 前导后的 RIFS 中位数落在 400–420 µs(锚点=FC 起点)
+///    该抓包内 SOF/信标符号数字段与 TMI 公式全吻合(仅有符号数字段的帧);SOF 帧长尾段自检
+///    全 Ok(仅 HDC1.0/BPLC 可算尾段的 SOF);同一对 SOF→SACK 间隔扣 FC+载荷+SACK 前导后的
+///    RIFS 中位数落在 400–420 µs(锚点=FC 起点;仅该抓包实测,非规范值)
 /// 可选:./phy_timing_probe <repo-root> [南网 .bin] —— 额外跑一份南网实网抓包
 ///    (符号数字段与公式吻合、BPLC SOF 帧长自检全 Ok;不入库,本地核对用)
 /// exit 0 = 全部断言通过
@@ -114,7 +115,9 @@ static void check_capture(const char* tag, const std::vector<Row>& rows, double 
 }
 
 
-/// 时隙分配条目:信标携带的规划存在、区段首尾相接覆盖整周期、相邻周期起点间隔 = 周期长度
+/// 时隙分配条目:信标携带的规划存在;完整且装得下的条目各类区段总长(信标/TDMA/CSMA/绑定)
+/// 与由条目字段独立算出的期望值相等,且区段自 0 起首尾相接止于周期长度;同网络首个相邻
+/// 周期起点间隔在周期长度的 [−2 µs, +0.1%+2 µs] 内(漏收周期时只核不短于周期)
 static void check_slot_plans(const char* tag, const std::vector<Row>& rows, int min_plans) {
     int plans = 0, seg_bad = 0, gap_ok = 0, gap_bad = 0, pco_bad = 0, mac_rows = 0, complete = 0;
     struct Prev { quint32 start = 0, len = 0; };
@@ -125,22 +128,30 @@ static void check_slot_plans(const char* tag, const std::vector<Row>& rows, int 
         ++plans;
         const auto segs = slot_plan::slot_segments(p);
         // 独立核对(不依赖区段函数自身的平铺):各类区段总长 = 由条目字段直接算出的期望值
-        // (信标 = (中央+非中央)×信标时隙;CSMA/绑定 = 各相线总长之和;只核完整且装得下的条目)
-        quint64 beacon = 0, csma = 0, bind = 0;
+        // (信标 = (中央+非中央)×信标时隙;TDMA = (中央+代理)×TDMA 时隙;CSMA/绑定 = 各相线
+        // 总长之和;只核完整且装得下的条目),另核区段自 0 起首尾相接、止于周期长度
+        quint64 beacon = 0, tdma = 0, csma = 0, bind = 0;
+        quint32 cursor = 0;
+        bool tiled = true;
         for (const auto& g : segs) {
             const quint64 len = g.end_us - g.begin_us;
+            if (g.begin_us != cursor || g.end_us <= g.begin_us) tiled = false;
+            cursor = g.end_us;
             if (g.kind == slot_plan::SlotKind::Csma) csma += len;
             else if (g.kind == slot_plan::SlotKind::BindCsma) bind += len;
-            else if (g.kind != slot_plan::SlotKind::Tdma && g.kind != slot_plan::SlotKind::Idle) beacon += len;
+            else if (g.kind == slot_plan::SlotKind::Tdma) tdma += len;
+            else if (g.kind != slot_plan::SlotKind::Idle) beacon += len;
         }
+        if (cursor != p.period_us) tiled = false;
         quint64 exp_csma = 0, exp_bind = 0;
         for (const auto& l : p.csma) exp_csma += l.len_us;
         for (const auto& l : p.bind) exp_bind += l.len_us;
         const quint64 exp_beacon = quint64(p.cco_slots + p.noncco_slots) * p.beacon_slot_us;
         const quint64 tdma_total = p.tdma_slot_us ? quint64(p.cco_slots + p.pco_slots) * p.tdma_slot_us : 0;
         const bool fits = exp_beacon + tdma_total + exp_csma + exp_bind <= p.period_us;
-        const bool ok = !p.complete || !fits ||
-                        (beacon == exp_beacon && csma == exp_csma && bind == exp_bind);
+        const bool ok = tiled && (!p.complete || !fits ||
+                        (beacon == exp_beacon && tdma == tdma_total &&
+                         csma == exp_csma && bind == exp_bind));
         if (!ok) ++seg_bad;
         // 逐个非中央信标类型:代理个数 = 代理信标时隙总数,类型数 = 非中央时隙数
         int pco = 0;

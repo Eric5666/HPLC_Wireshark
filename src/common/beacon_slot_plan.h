@@ -231,14 +231,21 @@ inline std::vector<SlotLine> balance_csma(const QVector<SlotLine>& lines, quint3
             ? split_us
             : p.l.len_us - quint32(p.n - 1) * (p.n > 1 ? split_us : 0u);
         ++used[std::size_t(k)];
-        if (!out.empty() && out.back().line == p.l.line) out.back().len_us += piece;
+        // 同相相邻片合并:64 位相加后钳到 quint32 上限,不回绕
+        if (!out.empty() && out.back().line == p.l.line)
+            out.back().len_us = quint32(std::min<quint64>(
+                0xFFFFFFFFull, quint64(out.back().len_us) + piece));
         else out.push_back({p.l.line, piece});
     }
     return out;
 }
 
 /// @brief 周期内区段划分(相对周期起点,超出周期长度的部分截掉)
-inline std::vector<SlotSegment> slot_segments(const BeaconSlotPlan& p) {
+/// @param coarse_below_us 粗粒度门限(0=逐时隙):单个信标/TDMA 时隙短于它时同区连续
+///        时隙并成一段,CSMA 分片短于它时不分片(每相一段)。示波器粗缩放按像素给出,
+///        区段数随可见像素封顶,不随时隙/分片个数增长
+inline std::vector<SlotSegment> slot_segments(const BeaconSlotPlan& p,
+                                              quint32 coarse_below_us = 0) {
     std::vector<SlotSegment> out;
     if (!p.present || p.period_us == 0) return out;
     quint32 t = 0;
@@ -253,25 +260,44 @@ inline std::vector<SlotSegment> slot_segments(const BeaconSlotPlan& p) {
         out.push_back(s);
         t = s.end_us;
     };
-    for (int i = 0; i < p.cco_slots; ++i)
-        push(p.beacon_slot_us, SlotKind::CcoBeacon, quint8(i + 1), i == 0);
+    const auto times = [](int n, quint32 len) {
+        return quint32(std::min<quint64>(0xFFFFFFFFull, quint64(n < 0 ? 0 : n) * len));
+    };
+    const bool coarse_beacon = p.beacon_slot_us < coarse_below_us;
+    if (coarse_beacon)
+        push(times(p.cco_slots, p.beacon_slot_us), SlotKind::CcoBeacon, 0, true);
+    else
+        for (int i = 0; i < p.cco_slots; ++i)
+            push(p.beacon_slot_us, SlotKind::CcoBeacon, quint8(i + 1), i == 0);
     SlotKind prev_kind = SlotKind::CcoBeacon;
+    int run = 0;   // 粗粒度:同类型连续时隙个数
     for (int i = 0; i < p.noncco_slots; ++i) {
         // 按逐个时隙的信标类型分开:代理(PCO)/发现(DISC),类型变化处另起区域
         const SlotKind k = i < p.noncco_types.size()
             ? (p.noncco_types[i] ? SlotKind::PcoBeacon : SlotKind::DiscBeacon)
             : SlotKind::NonCcoBeacon;
-        push(p.beacon_slot_us, k, 0, i == 0 || k != prev_kind);
+        if (coarse_beacon) {
+            if (run > 0 && k != prev_kind) { push(times(run, p.beacon_slot_us), prev_kind, 0, true); run = 0; }
+            ++run;
+        } else {
+            push(p.beacon_slot_us, k, 0, i == 0 || k != prev_kind);
+        }
         prev_kind = k;
     }
+    if (coarse_beacon && run > 0) push(times(run, p.beacon_slot_us), prev_kind, 0, true);
     const int tdma_n = p.tdma_slot_us > 0 ? p.cco_slots + p.pco_slots : 0;
     const auto push_tdma = [&] {
+        if (p.tdma_slot_us < coarse_below_us) {
+            push(times(tdma_n, p.tdma_slot_us), SlotKind::Tdma, 0, true);
+            return;
+        }
         for (int i = 0; i < tdma_n; ++i)
             push(p.tdma_slot_us, SlotKind::Tdma, 0, i == 0);
     };
+    const quint32 split = p.csma_split_us < coarse_below_us ? 0u : p.csma_split_us;
     const auto push_lines = [&](const QVector<SlotLine>& lines, SlotKind kind) {
         bool first = true;
-        for (const SlotLine& l : balance_csma(lines, p.csma_split_us)) {
+        for (const SlotLine& l : balance_csma(lines, split)) {
             push(l.len_us, kind, l.line, first);
             first = false;
         }

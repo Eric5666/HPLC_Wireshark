@@ -29,6 +29,7 @@
 #include <array>
 #include <cmath>
 #include <optional>
+#include <queue>
 #include <map>
 #include <tuple>
 #include <unordered_map>
@@ -396,7 +397,9 @@ public:
                 list.begin(), list.end(), known->second,
                 [](const SlotPeriod& e, qint64 v) { return e.global_start < v; });
             for (; it != list.end() && it->global_start == known->second; ++it) {
-                if (it->period_start_ntb != plan.period_start_ntb) continue;
+                // 同起点可能落在不同断段(空段不推进轴):断段号也须一致,否则升错段
+                if (it->segment != m_segment ||
+                    it->period_start_ntb != plan.period_start_ntb) continue;
                 // 已有截短条目、新来完整条目:换成完整规划(起点不变)
                 if (!it->plan.complete && plan.complete) {
                     it->plan = plan;
@@ -414,8 +417,8 @@ public:
         sp.global_end = sp.global_start + qint64(plan.period_us);
         sp.cco_mac = cco_mac;
         sp.plan = plan;
-        m_max_slot_period = std::max(m_max_slot_period,
-                                     sp.global_end - sp.global_start);
+        qint64& maxp = m_max_slot_period[nid];   // 按网络:别的网络的异常长周期不影响本网络查找
+        maxp = std::max(maxp, sp.global_end - sp.global_start);
         const auto pos = std::upper_bound(
             list.begin(), list.end(), sp.global_start,
             [](qint64 v, const SlotPeriod& e) { return v < e.global_start; });
@@ -434,16 +437,17 @@ public:
     }
     /// @brief 出现过时隙规划的网络(按首次出现顺序)
     const std::vector<quint32>& slot_networks() const { return m_slot_nids; }
+    /// @brief 起点在 begin 之前、仍与 begin 相交的周期最多回看几个(周期正常首尾相接,
+    ///        只有紧邻前一个跨过 begin;异常长周期也只回看有界个数)
+    static constexpr std::size_t kSlotLookBack = 64;
     /// @brief 遍历与 [begin,end) 相交的信标周期(全部网络)
     template <typename Fn>
     void for_each_slot_period(qint64 begin, qint64 end, Fn&& fn) const {
         for (const auto& kv : m_slots) {
             const auto& list = kv.second;
-            auto it = std::lower_bound(
-                list.begin(), list.end(), begin - m_max_slot_period,
-                [](const SlotPeriod& e, qint64 v) { return e.global_start < v; });
-            for (; it != list.end() && it->global_start < end; ++it)
-                if (it->global_end > begin) fn(*it);
+            const auto mid = slot_lower(list, begin);
+            for_each_slot_before(kv.first, list, mid, begin, fn);
+            for (auto it = mid; it != list.end() && it->global_start < end; ++it) fn(*it);
         }
     }
     /// @brief 某网络与 [begin,end) 相交的周期,最多访问 max_visits 个(等步长抽样;
@@ -455,20 +459,19 @@ public:
         const auto found = m_slots.find(nid);
         if (found == m_slots.end()) return 0;
         const auto& list = found->second;
-        const auto lo = std::lower_bound(
-            list.begin(), list.end(), begin - m_max_slot_period,
-            [](const SlotPeriod& e, qint64 v) { return e.global_start < v; });
+        // 抽样只在起点落窗内的周期上做;跨过 begin 的前驱单独回看(有界),
+        // 不让一个异常长周期把抽样起点拉到窗外、使窗内的线整片被跳过
+        const auto mid = slot_lower(list, begin);
         const auto hi = std::lower_bound(
-            lo, list.end(), end,
+            mid, list.end(), end,
             [](const SlotPeriod& e, qint64 v) { return e.global_start < v; });
-        const std::size_t n = std::size_t(hi - lo);
-        const std::size_t step = (max_visits == 0 || n <= max_visits)
-                                     ? 1 : (n + max_visits - 1) / max_visits;
-        for (std::size_t i = 0; i < n; i += step) {
-            const SlotPeriod& sp = *(lo + std::ptrdiff_t(i));
-            if (sp.global_end > begin) fn(sp);
-        }
-        return n;
+        const std::size_t before = for_each_slot_before(nid, list, mid, begin, fn);
+        const std::size_t n = std::size_t(hi - mid);
+        const std::size_t budget = max_visits > before ? max_visits - before : 1;
+        const std::size_t step = (max_visits == 0 || n <= budget)
+                                     ? 1 : (n + budget - 1) / budget;
+        for (std::size_t i = 0; i < n; i += step) fn(*(mid + std::ptrdiff_t(i)));
+        return before + n;
     }
     /// @brief 驻留的时隙周期总数(全部网络)
     std::size_t slot_period_count() const { return m_slot_total; }
@@ -509,7 +512,7 @@ public:
         m_nid_mac.clear();
         m_slot_keys.clear();
         m_slot_total = 0;
-        m_max_slot_period = 0;
+        m_max_slot_period.clear();
         m_has_frames = false;
     }
 
@@ -1042,25 +1045,46 @@ private:
     std::unordered_map<quint32, quint64> m_nid_mac;  ///< 网络 → CCO MAC
     std::map<SlotKey, qint64> m_slot_keys;       ///< 去重键 → 周期起点
     std::size_t m_slot_total = 0;                ///< 驻留周期总数
-    qint64 m_max_slot_period = 0;
-    /// @brief 超上限:丢全局最旧的 1/8(逐个取各网络最旧者),去重索引同步删
+    std::unordered_map<quint32, qint64> m_max_slot_period;  ///< 网络 → 最长周期(只增不减)
+    using SlotIt = std::vector<SlotPeriod>::const_iterator;
+    static SlotIt slot_lower(const std::vector<SlotPeriod>& list, qint64 t) {
+        return std::lower_bound(list.begin(), list.end(), t,
+                                [](const SlotPeriod& e, qint64 v) { return e.global_start < v; });
+    }
+    /// @brief 回看 mid 之前起点、终点越过 begin 的周期(本网络最长周期为界,至多
+    ///        kSlotLookBack 个),按起点升序回调;返回回调个数
+    template <typename Fn>
+    std::size_t for_each_slot_before(quint32 nid, const std::vector<SlotPeriod>& list,
+                                     SlotIt mid, qint64 begin, Fn& fn) const {
+        const auto mp = m_max_slot_period.find(nid);
+        const qint64 reach = mp == m_max_slot_period.end() ? 0 : mp->second;
+        SlotIt first = mid;
+        for (std::size_t k = 0; first != list.begin() && k < kSlotLookBack; ++k) {
+            if (std::prev(first)->global_start < begin - reach) break;
+            --first;
+        }
+        std::size_t n = 0;
+        for (SlotIt it = first; it != mid; ++it)
+            if (it->global_end > begin) { fn(*it); ++n; }
+        return n;
+    }
+    /// @brief 超上限:丢全局最旧的 1/8(各网络已排序,小顶堆按网络归并,
+    ///        O(丢弃数 × log 网络数)),去重索引同步删
     void trim_slot_periods() {
         std::size_t drop = kMaxSlotPeriods / 8;
         std::unordered_map<quint32, std::size_t> cut;   // 网络 → 前缀删几个
-        while (drop > 0 && m_slot_total > 0) {
-            quint32 best_nid = 0;
-            qint64 best_t = 0;
-            bool any = false;
-            for (const auto& kv : m_slots) {
-                const std::size_t c = cut[kv.first];
-                if (c >= kv.second.size()) continue;
-                const qint64 t = kv.second[c].global_start;
-                if (!any || t < best_t) { any = true; best_t = t; best_nid = kv.first; }
-            }
-            if (!any) break;
-            ++cut[best_nid];
+        using Head = std::pair<qint64, quint32>;        // (起点, 网络)
+        std::priority_queue<Head, std::vector<Head>, std::greater<Head>> heap;
+        for (const auto& kv : m_slots)
+            if (!kv.second.empty()) heap.push({kv.second.front().global_start, kv.first});
+        while (drop > 0 && m_slot_total > 0 && !heap.empty()) {
+            const quint32 nid = heap.top().second;
+            heap.pop();
+            const std::size_t c = ++cut[nid];
             --drop;
             --m_slot_total;
+            const auto& list = m_slots[nid];
+            if (c < list.size()) heap.push({list[c].global_start, nid});
         }
         for (const auto& kc : cut) {
             auto& list = m_slots[kc.first];

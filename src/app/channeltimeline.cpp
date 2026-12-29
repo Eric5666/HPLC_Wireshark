@@ -165,9 +165,13 @@ static std::vector<SlotMark> collect_slot_marks(const ChannelTimeline& tl,
     if (shown.empty() || end <= begin || px_per_us <= 0.0) return out;
     const double min_gap_us = 3.0 / px_per_us;
     const double label_min_us = 40.0 / px_per_us;
-    // 访问数按可见宽度封顶(每 3px 一个):粗缩放/适配全部时抽样只画周期起点,重绘有界
-    const std::size_t max_visits = std::size_t(
-        std::max(1.0, double(end - begin) * px_per_us / 3.0));
+    // 访问数按可见宽度封顶(每 3px 一个),多个已选网络分摊同一预算:粗缩放/适配全部时
+    // 抽样只画周期起点,重绘总量不随网络数倍增
+    const std::size_t max_visits = std::max<std::size_t>(1, std::size_t(
+        std::max(1.0, double(end - begin) * px_per_us / 3.0)) / shown.size());
+    // 区段粗粒度门限 = 细线最小间距:短于 3px 的时隙/分片并段生成,单周期区段数
+    // 按其像素宽封顶,不随时隙个数或 CSMA 分片个数增长
+    const quint32 coarse_us = quint32(std::min(double(0xFFFFFFFFu), std::ceil(min_gap_us)));
     // 先按已选网络过滤再逐网络抽样:别的网络周期再多也挤不掉已选网络的线
     std::vector<std::pair<const channel_timeline::SlotPeriod*, bool>> visit;
     for (quint32 nid : shown) {
@@ -187,7 +191,7 @@ static std::vector<SlotMark> collect_slot_marks(const ChannelTimeline& tl,
         out.push_back({sp.global_end, c, true, true, QString(), sp.global_end, row});
         if (double(sp.global_end - sp.global_start) < min_gap_us * 2) continue;
         qint64 last = sp.global_start;
-        auto segs = slot_plan::slot_segments(sp.plan);
+        auto segs = slot_plan::slot_segments(sp.plan, coarse_us);
         if (!sp.plan.complete) {
             // 截短条目(装不下声明的 CSMA/TDMA 信息):只画信标区,完整条目到了再补全
             segs.erase(std::remove_if(segs.begin(), segs.end(), [](const slot_plan::SlotSegment& g) {
@@ -1737,6 +1741,19 @@ bool ChannelTimeline::eventFilter(QObject* watched, QEvent* event) {
         if (act && act->isCheckable() && act->isEnabled()) {
             act->trigger();
             return true;
+        }
+        return false;
+    }
+    if (watched == m_slot_menu && event->type() == QEvent::KeyPress) {
+        // 键盘多选:回车/空格切换当前高亮的网络项,同样不关菜单
+        const int key = static_cast<QKeyEvent*>(event)->key();
+        if (key == Qt::Key_Return || key == Qt::Key_Enter || key == Qt::Key_Space ||
+            key == Qt::Key_Select) {
+            QAction* act = m_slot_menu->activeAction();
+            if (act && act->isCheckable() && act->isEnabled()) {
+                act->trigger();
+                return true;
+            }
         }
         return false;
     }
