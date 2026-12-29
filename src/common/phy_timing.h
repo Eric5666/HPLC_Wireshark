@@ -35,6 +35,8 @@ inline constexpr double kSyncSymUs = 40.96;   ///< 前导 SYNCP/SYNCM 符号(102
 inline constexpr double kFcSymUs   = 59.28;   ///< FC 符号步长(1024 + GI 458)
 inline constexpr double kPlSymUs   = 51.52;   ///< 载荷第 3 个起符号步长(1024 + GI 264)
 inline constexpr double kRiUs      = 4.96;    ///< 滚降间隔 RI(124 点,与相邻符号重叠)
+// RI 按与相邻符号重叠处理、不另计:前导/FC、FC/载荷与帧尾各一处,合计约 10 µs 未计入,
+// 属已知偏差(实网帧长自检容差 kFlTolUs 已覆盖)
 inline constexpr int    kPreSymsFixed = 13;   ///< 固定前导符号数(10.5 SYNCP + 2.5 SYNCM)
 inline constexpr double kFlUnitUs  = 10.0;    ///< 载波帧长单位
 inline constexpr double kFlTolUs   = 40.0;    ///< 帧长自检容差(FL 10 µs 取整 + 实网 RIFS 预留偏差)

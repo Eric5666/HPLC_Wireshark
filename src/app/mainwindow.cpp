@@ -1362,14 +1362,15 @@ void MainWindow::feed_timeline(const QVector<PacketEntry>& entries) {
         fr.epoch_ms = e.epoch_ms;  // 墙钟仅作段起始时刻标注,不决定落点
         m_timeline->append_frame(fr);
         // CCO 时隙规划:信标周期起点 = 本信标落点(FC 起点 ≈ BTS)+(起始 NTB − BTS)
-        if (fr.frame_type == FrameType::Beacon && e.beacon.slot_plan.present) {
+        // 错误/拒收信标(帧控制或物理块 CRC 错)不建周期:规划字段不可信
+        if (fr.frame_type == FrameType::Beacon && e.beacon.slot_plan.present && !fr.is_error) {
             const qint64 dn = qint64(qint32(e.beacon.slot_plan.period_start_ntb -
                                             e.mpdu.beacon_timestamp));
             const quint64 mac = e.beacon.slot_plan.cco_mac
                                     ? e.beacon.slot_plan.cco_mac
                                     : e.mpdu.beacon_cco_mac;  // 国网载荷头 CCO MAC
             m_timeline->append_slot_period(e.mpdu.net_id,
-                                           pl.start_us + (dn * 40) / 1000,
+                                           pl.start_us + qint64(std::llround(double(dn) * 0.04)),  // NTB 25 MHz → µs 四舍五入
                                            e.beacon.slot_plan, mac);
         }
         // 标题/托盘物理参数锁存:检测到即固定,异媒介帧不清值,

@@ -65,6 +65,7 @@ const bool kRegistered = [] {
     trl::register_en("TDMA 时隙 %1,CSMA 分片 %2", "TDMA slot %1, CSMA split %2");
     trl::register_en("CSMA:%1", "CSMA: %1");
     trl::register_en("绑定 CSMA:%1", "Binding CSMA: %1");
+    trl::register_en("时隙分配条目截短,只画信标区", "Slot Allocation Entry Truncated, Beacon Region Only");
     trl::register_en("占用 1s 载波 %1% 无线 %2% · 10s 载波 %3% 无线 %4%", "Occupancy 1s Carrier %1% Wireless %2% · 10s Carrier %3% Wireless %4%");
     trl::register_en("信标", "Beacon");
     trl::register_en("SOF帧", "SOF");
@@ -183,7 +184,16 @@ static std::vector<SlotMark> collect_slot_marks(const ChannelTimeline& tl,
         out.push_back({sp.global_end, c, true, true, QString(), sp.global_end, row});
         if (double(sp.global_end - sp.global_start) < min_gap_us * 2) continue;
         qint64 last = sp.global_start;
-        const auto segs = slot_plan::slot_segments(sp.plan);
+        auto segs = slot_plan::slot_segments(sp.plan);
+        if (!sp.plan.complete) {
+            // 截短条目(装不下声明的 CSMA/TDMA 信息):只画信标区,完整条目到了再补全
+            segs.erase(std::remove_if(segs.begin(), segs.end(), [](const slot_plan::SlotSegment& g) {
+                           return g.kind != slot_plan::SlotKind::CcoBeacon &&
+                                  g.kind != slot_plan::SlotKind::PcoBeacon &&
+                                  g.kind != slot_plan::SlotKind::DiscBeacon &&
+                                  g.kind != slot_plan::SlotKind::NonCcoBeacon;
+                       }), segs.end());
+        }
         for (std::size_t i = 0; i < segs.size(); ++i) {
             const auto& seg = segs[i];
             const qint64 t = sp.global_start + qint64(seg.begin_us);
@@ -320,7 +330,7 @@ protected:
                 m_owner->aggregate_offset_px(begin, span, plot.width())));
             std::array<QVector<QRect>, channel_timeline::kFrameTypeCount>
                 batches;
-            // 预留尾(SOF 帧长剩余,不计占用):同帧型色浅画,实心列不画
+            // 预留尾(SOF 帧长剩余,不计占用):同帧型色浅画,先画,实心列盖在上面
             std::array<QVector<QRect>, channel_timeline::kFrameTypeCount>
                 reserve_batches;
             QVector<QRect> overlap_rects;
@@ -335,8 +345,7 @@ protected:
                 const Column& col = cols[std::size_t(c)];
                 const int x = plot.x() + col_offset + c;
                 if (x < plot.x() || x >= plot.x() + plot.width()) continue;
-                if (col.reserve > 0.0 && col.occupancy <= 0.0
-                    && col.frame_count == 0) {
+                if (col.reserve > 0.0) {   // 先画浅色预留,实心列再盖在上面
                     const int h = std::max(
                         2, int(inner_h * frame_height_frac(
                                              col.reserve_max_len_bytes)));
@@ -687,8 +696,7 @@ protected:
                 for (int c = 0; c < int(cols.size()); ++c) {
                     const Column& col = cols[std::size_t(c)];
                     const float x = p0.x + col_offset + float(c);
-                    if (col.reserve > 0.0 && col.occupancy <= 0.0
-                        && col.frame_count == 0) {
+                    if (col.reserve > 0.0) {
                         // 预留尾:同帧型色浅画(与回退层同口径)
                         const QColor rc = frame_type_color(col.reserve_type);
                         const float h = std::max(
@@ -1153,45 +1161,52 @@ static QString lines_text(const QVector<SlotLine>& v) {
 QString ChannelTimeline::slot_tooltip_at(qint64 time_us, int row) const {
     const auto& shown = m_slot_shown;
     if (shown.empty()) return QString();
-    const channel_timeline::SlotPeriod* best = nullptr;
-    const channel_timeline::SlotPeriod* any = nullptr;
+    // 该时刻所有已选网络都列出;鼠标所在标注行的网络排第一
+    std::vector<std::pair<int, const channel_timeline::SlotPeriod*>> hits;
     m_model.for_each_slot_period(time_us, time_us + 1, [&](const channel_timeline::SlotPeriod& sp) {
         const auto it = std::find(shown.begin(), shown.end(), sp.nid);
         if (it == shown.end()) return;
-        if (!any) any = &sp;
-        if (int(it - shown.begin()) % 3 == row && !best) best = &sp;
+        const int idx = int(it - shown.begin());
+        hits.push_back({idx % 3 == row ? -1 : idx, &sp});
     });
-    const channel_timeline::SlotPeriod* sp = best ? best : any;
-    if (!sp) return QString();
-    const BeaconSlotPlan& p = sp->plan;
-    const quint32 rel = quint32(std::max<qint64>(0, time_us - sp->global_start));
-    QString seg_name, seg_span;
-    for (const auto& seg : slot_plan::slot_segments(sp->plan)) {
-        if (rel >= seg.begin_us && rel < seg.end_us) {
-            seg_name = seg.kind == slot_plan::SlotKind::Idle ? trl::L("未规划")
-                                                             : slot_label(seg);
-            seg_span = trl::L("+%1 起,时长 %2").arg(us_text(seg.begin_us), us_text(seg.end_us - seg.begin_us));
-            break;
+    if (hits.empty()) return QString();
+    std::stable_sort(hits.begin(), hits.end(),
+                     [](const auto& a, const auto& b) { return a.first < b.first; });
+    QStringList blocks;
+    for (const auto& h : hits) {
+        const channel_timeline::SlotPeriod* sp = h.second;
+        const BeaconSlotPlan& p = sp->plan;
+        const quint32 rel = quint32(std::max<qint64>(0, time_us - sp->global_start));
+        QString seg_name, seg_span;
+        for (const auto& seg : slot_plan::slot_segments(p)) {
+            if (rel >= seg.begin_us && rel < seg.end_us) {
+                seg_name = seg.kind == slot_plan::SlotKind::Idle ? trl::L("未规划")
+                                                                 : slot_label(seg);
+                seg_span = trl::L("+%1 起,时长 %2").arg(us_text(seg.begin_us), us_text(seg.end_us - seg.begin_us));
+                break;
+            }
         }
+        const quint64 mac = sp->cco_mac ? sp->cco_mac : m_model.slot_network_mac(sp->nid);
+        int pco = 0, disc = 0;
+        for (quint8 t : p.noncco_types) (t ? pco : disc) += 1;
+        QStringList out;
+        out << QStringLiteral("NID %1 (0x%2) · CCO MAC %3")
+                   .arg(sp->nid).arg(sp->nid, 0, 16)
+                   .arg(mac ? format_mac_u64(mac) : trl::L("未知"));
+        if (!p.complete) out << trl::L("时隙分配条目截短,只画信标区");
+        if (!seg_name.isEmpty()) out << trl::L("区段 %1:%2").arg(seg_name, seg_span);
+        out << trl::L("信标周期 %1,起始 NTB 0x%2")
+                   .arg(us_text(p.period_us)).arg(p.period_start_ntb, 8, 16, QLatin1Char('0'));
+        out << trl::L("信标时隙 %1 × 中央 %2 / 代理 %3 / 发现 %4")
+                   .arg(us_text(p.beacon_slot_us)).arg(p.cco_slots).arg(pco).arg(disc);
+        out << trl::L("TDMA 时隙 %1,CSMA 分片 %2")
+                   .arg(p.tdma_slot_us ? us_text(p.tdma_slot_us) : trl::L("无"),
+                        p.csma_split_us ? us_text(p.csma_split_us) : trl::L("无"));
+        out << trl::L("CSMA:%1").arg(lines_text(p.csma));
+        out << trl::L("绑定 CSMA:%1").arg(lines_text(p.bind));
+        blocks << out.join(QLatin1Char('\n'));
     }
-    const quint64 mac = sp->cco_mac ? sp->cco_mac : m_model.slot_network_mac(sp->nid);
-    int pco = 0, disc = 0;
-    for (quint8 t : p.noncco_types) (t ? pco : disc) += 1;
-    QStringList out;
-    out << QStringLiteral("NID %1 (0x%2) · CCO MAC %3")
-               .arg(sp->nid).arg(sp->nid, 0, 16)
-               .arg(mac ? format_mac_u64(mac) : trl::L("未知"));
-    if (!seg_name.isEmpty()) out << trl::L("区段 %1:%2").arg(seg_name, seg_span);
-    out << trl::L("信标周期 %1,起始 NTB 0x%2")
-               .arg(us_text(p.period_us)).arg(p.period_start_ntb, 8, 16, QLatin1Char('0'));
-    out << trl::L("信标时隙 %1 × 中央 %2 / 代理 %3 / 发现 %4")
-               .arg(us_text(p.beacon_slot_us)).arg(p.cco_slots).arg(pco).arg(disc);
-    out << trl::L("TDMA 时隙 %1,CSMA 分片 %2")
-               .arg(p.tdma_slot_us ? us_text(p.tdma_slot_us) : trl::L("无"),
-                    p.csma_split_us ? us_text(p.csma_split_us) : trl::L("无"));
-    out << trl::L("CSMA:%1").arg(lines_text(p.csma));
-    out << trl::L("绑定 CSMA:%1").arg(lines_text(p.bind));
-    return out.join(QLatin1Char('\n'));
+    return blocks.join(QStringLiteral("\n\n"));
 }
 
 void ChannelTimeline::set_slot_networks(const std::vector<quint32>& nids) {

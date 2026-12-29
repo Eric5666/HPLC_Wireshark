@@ -175,6 +175,8 @@ struct SlotSegment {
 /// @brief CSMA / 绑定 CSMA 各相线按分片长度均衡分片交错排列,相邻同相合并(《双模通信
 ///        互联互通技术规范 第4-2部分:数据链路层通信协议》HDC1.0 §5.2.3.4/§5.2.3.5;
 ///        《计量自动化系统双模通信技术规范 第2部分:无线通信接入协议》§8.2.5/§8.2.7)
+/// @note 南网规范示例表(BPLC 第2部分 表228 CSMA 时隙排列表、SPLC 第4部分 表165)的排列与
+///       正文算法描述不完全一致;这里以正文算法为准(各相线按分片长度切片后轮转交错)
 /// @return 依次排列的 (相线, 时长 µs)
 inline std::vector<SlotLine> balance_csma(const QVector<SlotLine>& lines, quint32 split_us) {
     std::vector<SlotLine> out;

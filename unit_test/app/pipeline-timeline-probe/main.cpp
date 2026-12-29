@@ -1304,6 +1304,8 @@ static void test_phy_lead_air_reserve() {
     // 吸附吸实心止边(1300),不吸预留尾止边(2500)
     CHECK(m.snap_time(1310, 50) == 1300 && m.snap_time(2490, 50) == 2490,
           "phy: snap to solid end, not reserve tail");
+    // 命中:实心段优先于他帧预留尾(SACK [1100,1700) 落在 SOF 预留尾 [1300,2500) 内)
+    CHECK(m.hit_test(Medium::Carrier, 1500).value_or(-1) == 2, "phy: hit prefers solid over reserve tail");
 
     // 前导不同、起点序与落点序相反:A 落点 1000 无前导 [1000,1100),B 落点 1050
     // 前导 532 [518,1118);并集 = 600(旧算法按遍历序合并只得 118)
@@ -1440,6 +1442,35 @@ static void test_slot_periods() {
         big.slot_periods().front().global_start, big.slot_periods().back().global_end, 10,
         [&](const channel_timeline::SlotPeriod&) { ++visits; });
     CHECK(total > 1000 && visits <= 10, "slot: sampled visits bounded");
+
+    // 全量去重:隔 100 个周期后同网络同起始 NTB 再来,不新增
+    Model dd;
+    BeaconSlotPlan dp = plan;
+    dp.period_us = 1000;
+    dp.period_start_ntb = 7;
+    dd.append_slot_period(0x66, 0, dp);
+    for (int i = 0; i < 100; ++i) {
+        BeaconSlotPlan o2 = dp;
+        o2.period_start_ntb = quint32(1000 + i);
+        dd.append_slot_period(0x77, qint64(i + 1) * 1000, o2);
+    }
+    dd.append_slot_period(0x66, 200000, dp);
+    CHECK(dd.slot_periods().size() == 101, "slot: dedupe is not limited to recent periods");
+
+    // 悬浮提示列出该时刻所有已选网络;截短条目标注
+    ChannelTimeline tl4;
+    BeaconSlotPlan pa = plan, pb = plan;
+    pa.complete = true;
+    pb.period_start_ntb = 4242;
+    pb.complete = false;
+    tl4.append_slot_period(0x81, 0, pa, 0x0102030405ULL);
+    tl4.append_slot_period(0x82, 0, pb);
+    tl4.set_slot_networks({0x81, 0x82});
+    const QString tip2 = tl4.slot_tooltip_at(1000, 1);
+    CHECK(tip2.contains(QStringLiteral("0x81")) && tip2.contains(QStringLiteral("0x82")) &&
+              tip2.indexOf(QStringLiteral("0x82")) < tip2.indexOf(QStringLiteral("0x81")),
+          "slot tooltip: all selected networks, hovered row first");
+    CHECK(tip2.contains(trl::L("时隙分配条目截短,只画信标区")), "slot tooltip: truncated entry flagged");
 }
 
 int main(int argc, char** argv) {
