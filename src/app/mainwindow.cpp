@@ -19,6 +19,7 @@
 #include "toolbaricons.h"
 #include "pipelinewidget.h"
 #include "stattiles.h"
+#include "phy_timing.h"
 #include "channeltimeline.h"
 #include "roundedpopup.h"
 #include "serialportwatcher.h"
@@ -1328,6 +1329,17 @@ void MainWindow::feed_timeline(const QVector<PacketEntry>& entries) {
         fr.start_us = pl.start_us;
         fr.medium = e.meta.is_rf ? Medium::Wireless : Medium::Carrier;
         fr.duration_us = duration_us_from_frame_len(e.mpdu.frame_len, fr.medium);
+        // 载波物理层时序(phy_timing.h):落点按 FC 起点,矩形起点让出前导;
+        // 实心段 = 前导+FC+载荷,SOF 帧长剩余为浅色预留尾(不计占用)。
+        // 无线/未知标准沿用帧长口径(整段实心)
+        const phy_timing::Timing pt =
+            phy_timing::compute(e.protocol, e.mpdu, e.meta);
+        if (pt.valid) {
+            fr.lead_us = std::llround(pt.pre_us);
+            fr.air_us = std::llround(pt.air_us());
+            fr.duration_us = std::max<qint64>(
+                fr.air_us, std::llround(pt.pre_us + pt.reserve_end_us()));
+        }
         fr.total_len_bytes = quint32(e.raw_bytes.size());  // 总帧长定矩形高
         switch (static_cast<MpduFrameType>(e.mpdu.frame_type)) {
             case MpduFrameType::Beacon: fr.frame_type = FrameType::Beacon; break;
@@ -1338,7 +1350,9 @@ void MainWindow::feed_timeline(const QVector<PacketEntry>& entries) {
             case MpduFrameType::Switch: fr.frame_type = FrameType::Switch; break;
             default:                    fr.frame_type = FrameType::Other;  break;
         }
-        fr.is_ack = fr.frame_type == FrameType::Ack;
+        // 载波 SACK 有实际宽度(前导+FC)且不在 SOF 实心段内,按实心帧计占用;
+        // 无线 SACK 已含在 SOF 帧长里,仍只作标记
+        fr.is_ack = fr.frame_type == FrameType::Ack && !pt.valid;
         fr.is_error = !e.accepted
                       || (e.mpdu.fch_crc_checked && !e.mpdu.fch_crc_ok)
                       || pb_crc_bad;

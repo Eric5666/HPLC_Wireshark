@@ -8,6 +8,9 @@
 ///          像素聚合绘制;两层共用同一聚合结果。
 ///          帧长换算:frame_len 为 12-bit 字段(上限 4095),载波每单位
 ///          10 微秒、无线每单位 100 微秒(见 bplcframe.h frame_len 注释)。
+///          载波帧有物理层时序(phy_timing.h)时:排序键为落点(FC 起点),
+///          矩形起点让出前导 lead_us,实心段 air_us 计占用,其后至
+///          duration_us 为浅色预留尾(SOF 帧长剩余,不计占用)。
 #ifndef BPLC_CHANNELTIMELINE_H
 #define BPLC_CHANNELTIMELINE_H
 
@@ -125,7 +128,11 @@ inline double frame_height_frac(quint32 total_len_bytes) {
 struct Frame {
     qint64 frame_index = -1;              ///< 帧序号(列表行号)
     qint64 start_us = 0;                  ///< 段内起始时间(微秒)
-    qint64 duration_us = 0;               ///< 占用时长(微秒;见 duration_us_from_frame_len),矩形宽
+    qint64 duration_us = 0;               ///< 矩形总宽(微秒):无物理层时序时为帧长换算(见 duration_us_from_frame_len);
+                                          ///< 有时序时为 前导+FC+载荷+SOF 帧长剩余预留
+    qint64 lead_us = 0;                   ///< 落点(FC 起点)之前画出的前导时长;矩形起点 = 落点 − lead_us
+    qint64 air_us = -1;                   ///< 实心段(实际占空:前导+FC+载荷)时长;-1=整段实心(旧口径)。
+                                          ///< 实心段之后到 duration_us 为浅色预留尾(SOF 帧长剩余,不计占用)
     quint32 total_len_bytes = 0;          ///< 总帧长(字节),矩形高按满刻度 2096 比例
     Medium medium = Medium::Carrier;      ///< 媒介(泳道)
     FrameType frame_type = FrameType::Other;
@@ -253,6 +260,9 @@ struct Column {
     qint64 last_index = -1;      ///< 列内末个非 ACK 帧序号
     int frame_count = 0;         ///< 列内非 ACK 帧数(跨列帧只在起始列计一次)
     quint32 max_total_len_bytes = 0;  ///< 列内最大总帧长(字节),列高按满刻度比例
+    double reserve = 0.0;        ///< 预留尾覆盖比例 [0,1](SOF 帧长剩余段,不计占用,浅色画)
+    quint32 reserve_max_len_bytes = 0;  ///< 列内预留尾所属帧的最大总帧长(字节)
+    FrameType reserve_type = FrameType::Other;  ///< 预留尾主导帧型(按覆盖时长)
 };
 
 /// @brief 工作线程聚合结果(双泳道像素列;主线程只画缓存列)
@@ -303,20 +313,26 @@ public:
         Stored s;
         s.frame = f;
         s.segment = m_segment;
-        s.global_start = m_segment_base + f.start_us;
+        // 排序键 = 落点(单调到达);矩形起点向前让出前导 lead_us
+        s.key = m_segment_base + f.start_us;
+        const qint64 lead = std::max<qint64>(f.lead_us, 0);
+        s.global_start = s.key - lead;
         s.global_end = s.global_start + std::max<qint64>(f.duration_us, 0);
-        if (m_count == 0 || s.global_start >= m_last_start) {
+        s.solid_end = f.air_us >= 0
+            ? std::min(s.global_end, s.global_start + f.air_us)
+            : s.global_end;
+        if (m_count == 0 || s.key >= m_last_start) {
             if (m_count % kSparseEvery == 0)
-                m_sparse.push_back({s.global_start, m_count});
+                m_sparse.push_back({s.key, m_count});
             m_write_buf.push_back(to_record(s));
             if (qint64(m_write_buf.size()) >= kLoadChunk) flush_buf();
             ++m_count;
-            m_last_start = s.global_start;
+            m_last_start = s.key;
             if (m_count == 1) m_first_index = f.frame_index;
         } else {
             const auto it = std::upper_bound(
-                m_late.begin(), m_late.end(), s.global_start,
-                [](qint64 v, const Stored& e) { return v < e.global_start; });
+                m_late.begin(), m_late.end(), s.key,
+                [](qint64 v, const Stored& e) { return v < e.key; });
             m_late.insert(it, s);
         }
         ensure_segment_info();
@@ -325,7 +341,8 @@ public:
             seg.epoch_at_base_us = f.epoch_ms * 1000 - f.start_us;
             seg.has_epoch = true;
         }
-        m_max_duration = std::max(m_max_duration, s.global_end - s.global_start);
+        m_max_duration = std::max(m_max_duration, s.global_end - s.key);
+        m_max_lead = std::max(m_max_lead, lead);
         m_latest_end = std::max(m_latest_end, s.global_end);
         m_segment_end = std::max(m_segment_end, s.global_end);
         if (!m_has_frames) {
@@ -360,6 +377,7 @@ public:
         m_first_start = 0;
         m_latest_end = 0;
         m_max_duration = 0;
+        m_max_lead = 0;
         m_has_frames = false;
     }
 
@@ -383,8 +401,9 @@ public:
         bool open = false;
         for_each_overlapping(begin, end, [&](const Stored& s) {
             if (s.frame.medium != medium || s.frame.is_ack) return;
+            // 只计实心段(实际占空);预留尾不计
             const qint64 b = std::max(s.global_start, begin);
-            const qint64 e = std::min(s.global_end, end);
+            const qint64 e = std::min(s.solid_end, end);
             if (e <= b) return;
             if (open && s.segment == cur_segment && b <= cur_end) {
                 cur_end = std::max(cur_end, e);
@@ -416,6 +435,9 @@ public:
         std::vector<std::array<int, kFrameTypeCount>> type_count;
         type_count.resize(std::size_t(columns));
         for (auto& a : type_count) a.fill(0);
+        std::vector<std::array<double, kFrameTypeCount>> reserve_us;
+        reserve_us.resize(std::size_t(columns));
+        for (auto& a : reserve_us) a.fill(0.0);
         const double col_w = double(view_end - view_begin) / columns;
         const auto col_of = [&](qint64 t) {
             int c = int(double(t - view_begin) / col_w);
@@ -428,8 +450,30 @@ public:
                     out[std::size_t(col_of(s.global_start))].has_ack = true;
                 return;
             }
+            // 预留尾(实心段之后):浅色,不计占用/主导帧型
+            {
+                const qint64 rb = std::max(s.solid_end, view_begin);
+                const qint64 re = std::min(s.global_end, view_end);
+                if (re > rb) {
+                    const int c0 = col_of(rb);
+                    const int c1 = col_of(re - 1);
+                    for (int c = c0; c <= c1; ++c) {
+                        const double cb = view_begin + c * col_w;
+                        const double ce = cb + col_w;
+                        const double part =
+                            std::min(double(re), ce) - std::max(double(rb), cb);
+                        if (part <= 0.0) continue;
+                        Column& col = out[std::size_t(c)];
+                        col.reserve += part / col_w;
+                        col.reserve_max_len_bytes = std::max(
+                            col.reserve_max_len_bytes, s.frame.total_len_bytes);
+                        reserve_us[std::size_t(c)]
+                                  [std::size_t(s.frame.frame_type)] += part;
+                    }
+                }
+            }
             const qint64 b = std::max(s.global_start, view_begin);
-            const qint64 e = std::min(s.global_end, view_end);
+            const qint64 e = std::min(s.solid_end, view_end);
             if (e > b) {
                 const int c0 = col_of(b);
                 const int c1 = col_of(e - 1);
@@ -471,6 +515,14 @@ public:
         for (int c = 0; c < columns; ++c) {
             Column& col = out[std::size_t(c)];
             col.occupancy = std::min(1.0, col.overlap);
+            col.reserve = std::min(1.0, col.reserve);
+            double best_r = 0.0;
+            for (int t = 0; t < kFrameTypeCount; ++t) {
+                if (reserve_us[std::size_t(c)][std::size_t(t)] > best_r) {
+                    best_r = reserve_us[std::size_t(c)][std::size_t(t)];
+                    col.reserve_type = FrameType(t);
+                }
+            }
             double best = 0.0;
             for (int t = 0; t < kFrameTypeCount; ++t) {
                 if (type_us[std::size_t(c)][std::size_t(t)] > best) {
@@ -636,8 +688,10 @@ private:
     struct Stored {
         Frame frame;
         int segment = 0;
-        qint64 global_start = 0;
-        qint64 global_end = 0;
+        qint64 key = 0;           ///< 排序键:落点(FC 起点;单调到达)
+        qint64 global_start = 0;  ///< 矩形起点 = key − lead_us
+        qint64 global_end = 0;    ///< 矩形止点(含预留尾)
+        qint64 solid_end = 0;     ///< 实心段止点(之后为预留尾)
     };
 
     /// @brief 稀疏索引定位后顺序载窗遍历与 [begin,end) 相交的帧
@@ -654,6 +708,8 @@ private:
                 const std::size_t mid = (a + b) / 2;
                 if (m_sparse[mid].first <= lo) a = mid + 1; else b = mid;
             }
+            // 矩形起点可早于排序键 lead_us:落点越过 end 再多扫 m_max_lead
+            const qint64 stop = end + m_max_lead;
             if (a > 0) rec = m_sparse[a - 1].second;
             std::vector<Record> chunk;
             chunk.resize(std::size_t(kLoadChunk));
@@ -663,8 +719,8 @@ private:
                 if (!read_records(rec, chunk.data(), n)) break;
                 for (qint64 i = 0; i < n; ++i) {
                     const Stored s = from_record(chunk[std::size_t(i)]);
-                    if (s.global_start >= end) { done = true; break; }
-                    if (s.global_start >= lo &&
+                    if (s.key >= stop) { done = true; break; }
+                    if (s.key >= lo && s.global_start < end &&
                         (s.global_end > begin ||
                          (s.global_end == s.global_start &&
                           s.global_start >= begin)))
@@ -674,8 +730,8 @@ private:
             }
         }
         for (const Stored& s : m_late) {
-            if (s.global_start >= end) break;
-            if (s.global_start >= lo &&
+            if (s.key >= end + m_max_lead) break;
+            if (s.key >= lo && s.global_start < end &&
                         (s.global_end > begin ||
                          (s.global_end == s.global_start &&
                           s.global_start >= begin)))
@@ -728,8 +784,10 @@ private:
 
     /// @brief 落盘定长记录(结构体加 sizeof;临时文件进程内自用)
     struct Record {
+        qint64 key = 0;
         qint64 global_start = 0;
         qint64 global_end = 0;
+        qint64 solid_end = 0;
         qint64 epoch_ms = 0;
         qint64 frame_index = -1;
         quint32 nid = 0;
@@ -742,12 +800,14 @@ private:
         quint8 is_error = 0;
         quint32 total_len_bytes = 0;
     };
-    static_assert(sizeof(Record) == 56, "timeline record layout");
+    static_assert(sizeof(Record) == 72, "timeline record layout");
 
     static Record to_record(const Stored& s) {
         Record r;
+        r.key = s.key;
         r.global_start = s.global_start;
         r.global_end = s.global_end;
+        r.solid_end = s.solid_end;
         r.epoch_ms = s.frame.epoch_ms;
         r.frame_index = s.frame.frame_index;
         r.nid = s.frame.nid;
@@ -764,16 +824,20 @@ private:
     Stored from_record(const Record& r) const {
         Stored s;
         s.segment = r.segment;
+        s.key = r.key;
         s.global_start = r.global_start;
         s.global_end = r.global_end;
+        s.solid_end = r.solid_end;
         Frame& f = s.frame;
         f.frame_index = r.frame_index;
         const qint64 base = (r.segment >= 0 &&
                              r.segment < int(m_segments.size()))
                                 ? m_segments[std::size_t(r.segment)].global_base
                                 : 0;
-        f.start_us = r.global_start - base;
+        f.start_us = r.key - base;
+        f.lead_us = r.key - r.global_start;
         f.duration_us = r.global_end - r.global_start;
+        f.air_us = r.solid_end - r.global_start;
         f.medium = Medium(r.medium);
         f.frame_type = FrameType(r.frame_type);
         f.is_ack = r.is_ack != 0;
@@ -822,7 +886,8 @@ private:
     qint64 m_segment_end = 0;
     qint64 m_first_start = 0;
     qint64 m_latest_end = 0;
-    qint64 m_max_duration = 0;
+    qint64 m_max_duration = 0;                   ///< 最大(矩形止点 − 落点)
+    qint64 m_max_lead = 0;                       ///< 最大前导让出(矩形起点早于落点)
     bool m_has_frames = false;
 };
 

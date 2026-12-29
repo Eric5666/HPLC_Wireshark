@@ -111,6 +111,8 @@ using channel_timeline::format_axis_time;
 using channel_timeline::format_measure_dt;
 using channel_timeline::format_timebase_span;
 using channel_timeline::frame_height_frac;
+/// @brief 预留尾透明度(0-255):浅色,与实心段区分
+constexpr int kReserveAlpha = 70;
 
 /// @brief 泳道矩形(载波上、无线下)
 QRect lane_rect(const QRect& plot, Medium medium) {
@@ -218,6 +220,9 @@ protected:
                 m_owner->aggregate_offset_px(begin, span, plot.width())));
             std::array<QVector<QRect>, channel_timeline::kFrameTypeCount>
                 batches;
+            // 预留尾(SOF 帧长剩余,不计占用):同帧型色浅画,实心列不画
+            std::array<QVector<QRect>, channel_timeline::kFrameTypeCount>
+                reserve_batches;
             QVector<QRect> overlap_rects;
             QVector<QRect> error_rects;
             QVector<QRect> ack_rects;
@@ -230,6 +235,14 @@ protected:
                 const Column& col = cols[std::size_t(c)];
                 const int x = plot.x() + col_offset + c;
                 if (x < plot.x() || x >= plot.x() + plot.width()) continue;
+                if (col.reserve > 0.0 && col.occupancy <= 0.0
+                    && col.frame_count == 0) {
+                    const int h = std::max(
+                        2, int(inner_h * frame_height_frac(
+                                             col.reserve_max_len_bytes)));
+                    reserve_batches[std::size_t(col.reserve_type)].append(
+                        QRect(x, inner_y + inner_h - h, 1, h));
+                }
                 if (col.occupancy > 0.0 || col.frame_count > 0) {
                     // 列高按列内最大总帧长比例(满刻度 2096 字节);
                     // 零占用帧(信标/协调等无 frame_len)同口径按其
@@ -259,6 +272,13 @@ protected:
                 QRectF(lane_frame.adjusted(0, 0, -1, -1)), 8, 8);
             p.setClipPath(lane_clip);
             p.setPen(Qt::NoPen);
+            for (int t = 0; t < channel_timeline::kFrameTypeCount; ++t) {
+                if (reserve_batches[std::size_t(t)].isEmpty()) continue;
+                QColor rc = frame_type_color(FrameType(t));
+                rc.setAlpha(kReserveAlpha);
+                p.setBrush(rc);
+                p.drawRects(reserve_batches[std::size_t(t)]);
+            }
             for (int t = 0; t < channel_timeline::kFrameTypeCount; ++t) {
                 if (batches[std::size_t(t)].isEmpty()) continue;
                 p.setBrush(frame_type_color(FrameType(t)));
@@ -536,6 +556,17 @@ protected:
                 for (int c = 0; c < int(cols.size()); ++c) {
                     const Column& col = cols[std::size_t(c)];
                     const float x = p0.x + col_offset + float(c);
+                    if (col.reserve > 0.0 && col.occupancy <= 0.0
+                        && col.frame_count == 0) {
+                        // 预留尾:同帧型色浅画(与回退层同口径)
+                        const QColor rc = frame_type_color(col.reserve_type);
+                        const float h = std::max(
+                            2.0f, float(inner_h * frame_height_frac(
+                                                      col.reserve_max_len_bytes)));
+                        draw->AddRectFilled(
+                            ImVec2(x, inner_bot - h), ImVec2(x + 1.0f, inner_bot),
+                            IM_COL32(rc.red(), rc.green(), rc.blue(), kReserveAlpha));
+                    }
                     if (col.occupancy > 0.0 || col.frame_count > 0) {
                         // 列高按列内最大总帧长比例(满刻度 2096 字节),
                         // 与回退层同口径;零占用刻度帧高按其总长

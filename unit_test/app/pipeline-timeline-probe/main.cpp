@@ -1256,6 +1256,51 @@ static void test_timebase_fine_coarse() {
 }
 
 
+/// 载波物理层时序(phy_timing.h)落入模型:矩形起点 = 落点 − 前导,实心段计占用,
+/// 预留尾只浅画不计占用;前导让出不破坏单调落盘与窗查询
+static void test_phy_lead_air_reserve() {
+    Model m;
+    // SOF:落点 1000,前导 500,实心 800(前导+FC+载荷),总宽 2000(含预留尾 1200)
+    Frame sof = make_frame(0, 1000, 2000, Medium::Carrier);
+    sof.lead_us = 500;
+    sof.air_us = 800;
+    m.append_frame(sof);
+    // 无线帧落点 1100 早于下一载波帧的矩形起点:仍单调落盘(排序键=落点)
+    m.append_frame(make_frame(1, 1100, 300, Medium::Wireless));
+    // SACK(载波,有时序):落点 1600,前导 500 → 矩形 [1100,1700) 全实心
+    Frame ack = make_frame(2, 1600, 600, Medium::Carrier, FrameType::Ack);
+    ack.lead_us = 500;
+    ack.air_us = 600;
+    m.append_frame(ack);
+    const auto sp = m.span_of(0);
+    CHECK(sp && sp->global_start == 500 && sp->global_end == 2500,
+          "phy: rect starts at anchor - lead, ends after reserve");
+    const Frame* f = m.find_frame(0);
+    CHECK(f && f->start_us == 1000 && f->lead_us == 500 && f->air_us == 800 &&
+              f->duration_us == 2000,
+          "phy: record round-trips anchor/lead/air");
+    // 占用只计实心:SOF [500,1300) ∪ SACK [1100,1700) = [500,1700) = 1200
+    CHECK_NEAR(m.occupancy(Medium::Carrier, 2500, 2500), 1200.0 / 2500.0, 1e-9,
+               "phy: occupancy counts solid only");
+    // 聚合 [0,2500) 25 列 × 100us:列 5 实心,列 20 只有预留尾
+    auto cols = m.aggregate(Medium::Carrier, 0, 2500, 25);
+    CHECK(cols.size() == 25 && cols[5].occupancy > 0.99 && cols[5].frame_count == 1,
+          "phy: solid column at rect start");
+    CHECK(cols[20].occupancy == 0.0 && cols[20].reserve > 0.99 &&
+              cols[20].reserve_type == FrameType::Sof &&
+              cols[20].frame_count == 0,
+          "phy: reserve-only column light, not occupancy");
+    CHECK(cols[4].occupancy == 0.0 && cols[4].reserve == 0.0, "phy: empty before lead");
+    // 窗口只落在前导段(落点之后):仍能查到该帧
+    CHECK(m.hit_test(Medium::Carrier, 600).value_or(-1) == 0,
+          "phy: hit inside preamble before anchor");
+    auto lead_cols = m.aggregate(Medium::Carrier, 500, 900, 4);
+    CHECK(!lead_cols.empty() && lead_cols[0].occupancy > 0.99,
+          "phy: window ending before anchor still sees preamble");
+    // SACK 作实心帧计数(不再只是标记)
+    CHECK(m.measure(0, 2500).frame_count == 3, "phy: carrier SACK counted as frame");
+}
+
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
     test_frame_len();
@@ -1277,6 +1322,7 @@ int main(int argc, char** argv) {
     test_delta_sync_anchor();
     test_scope_cursor();
     test_timebase_fine_coarse();
+    test_phy_lead_air_reserve();
     std::printf("pipeline_timeline_probe: %s (%d checks, %d failures)\n",
                 g_failures == 0 ? "OK" : "FAIL", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

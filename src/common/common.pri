@@ -2,6 +2,7 @@
 #
 # 模块内文件:
 #   - bplcframe.h    帧/元信息/条目定义
+#   - phy_timing.h   载波物理层帧时序(前导/FC/载荷/SOF 帧长预留;示波器宽度用)
 #   - i18n.h/.cpp    运行时中文/英文显示翻译(L()/register_en)
 #   - mac_format.h   48-bit MAC u64 格式化唯一实现(四处旧拷贝委托于此)
 #   - pb_crc_text.h  PB CRC 状态文案唯一实现(列表 Info 列与 CSV 导出共用)
@@ -12,6 +13,7 @@
 
 HEADERS += \
     $$PWD/bplcframe.h \
+    $$PWD/phy_timing.h \
     $$PWD/mac_format.h \
     $$PWD/frame_palette.h \
     $$PWD/pb_crc_text.h \
