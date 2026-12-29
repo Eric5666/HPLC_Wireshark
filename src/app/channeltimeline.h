@@ -481,8 +481,8 @@ public:
     /// @brief 某网络与 [begin,end) 相交的周期,回调总数严格不超过 max_visits(含回看)
     /// @details 先按网络过滤再抽样,已选网络不被别的网络挤掉。抽样只在起点落窗内的周期
     ///          上做,跨过 begin 的前驱有界回看(取离窗最近的若干个,也计入预算)。
-    ///          步长取 2 的幂、按「窗长 / 首个窗内周期长」估算(只随缩放变,不随滚动
-    ///          来回变),抽样点锚定网络序列绝对下标:实时滚动时抽中的周期不变
+    ///          步长取满足预算的最小 2 的幂(按窗内实际周期数),抽样点锚定网络序列
+    ///          绝对下标:实时滚动时抽中的周期不变
     template <typename Fn>
     SlotSample for_each_slot_period_sampled(quint32 nid, qint64 begin, qint64 end,
                                             std::size_t max_visits, Fn&& fn) const {
@@ -518,10 +518,10 @@ public:
         if (n == 0) return r;
         const std::size_t budget = cap > used ? cap - used : 0;
         if (budget == 0) return r;
-        const qint64 len0 = std::max<qint64>(1, mid->global_end - mid->global_start);
-        const std::size_t est = std::size_t(std::max<qint64>(1, (end - begin + len0 - 1) / len0));
-        while (r.step < (std::size_t(1) << 40) && (est + r.step - 1) / r.step > budget)
-            r.step <<= 1;
+        // 步长按窗内实际周期数 n 取最小的 2 的幂(⌈n/步长⌉ ≤ 预算):稀疏或长短不一的
+        // 周期不会被误抽样丢弃,也不会因低估而只画窗左一截;滚动时步长只在 n 跨过
+        // 预算的 2 的幂倍处才变,抽样点锚定绝对下标,平时抽中的周期不变
+        while (r.step < n && (n + r.step - 1) / r.step > budget) r.step <<= 1;
         const std::size_t base = std::size_t(mid - list.begin());
         std::size_t visits = 0;
         for (std::size_t g = (base + r.step - 1) / r.step * r.step;

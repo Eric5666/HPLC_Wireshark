@@ -1684,6 +1684,24 @@ static void test_slot_periods() {
         for (const auto& g : ws) inside = inside && g.end_us > 300 && g.begin_us < 2000;
         CHECK(inside && ws.size() <= 2000 / 100 + 2, "slot window segments clipped and merged");
     }
+    // 稀疏周期不误抽样:首个窗内周期很短、其余稀疏,窗内 10 个周期全部访问且不判抽样
+    {
+        Model mp;
+        BeaconSlotPlan shortp = plan, sparse = plan;
+        shortp.period_us = 100;
+        sparse.period_us = 1000;
+        shortp.period_start_ntb = 1;
+        mp.append_slot_period(0xD1, 0, shortp);
+        for (int i = 1; i < 10; ++i) {
+            sparse.period_start_ntb = quint32(1 + i);
+            mp.append_slot_period(0xD1, qint64(i) * 100000, sparse);
+        }
+        int seen = 0;
+        const auto smp = mp.for_each_slot_period_sampled(0xD1, 0, 1000000, 20,
+            [&](const channel_timeline::SlotPeriod&) { ++seen; });
+        CHECK(seen == 10 && smp.step == 1 && smp.total == 10,
+              "slot: sparse periods not dropped by sampling");
+    }
     // 菜单键盘多选:回车切换高亮网络项,不关菜单
     {
         ChannelTimeline tk;
