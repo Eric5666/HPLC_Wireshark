@@ -968,6 +968,16 @@ do
     check("P8 无线信标标志=5 (同隙载波+无线标准)", rf[1], 5)
 end
 
+print("\n== P8b 发现信标省略非中央信标信息(条目长恰为省略形态) ==")
+do
+    -- 发现信标(固定头全 0 → 信标类型 0):非中央总数 3,CSMA 1 相;条目 = 17B 头 + 1×3B CSMA
+    local slot = hex("03 10 00 00 00 00 00  00 00 00 00  00 00 00 00  00 00"
+        .. "  C8 00 02")  -- CSMA[0]: 200 ms, 相线 B
+    local rec = run_dissector(dissector_fn, build_beacon({{etype = 0xC0, data = slot}}))
+    check("P8b 省略形态:CSMA 时隙长度=200", field_vals(rec, "gw_2026.beacon.csma.len")[1], 200)
+    check("P8b 省略形态:不展开非中央 TEI", #field_vals(rec, "gw_2026.beacon.ncb.tei"), 0)
+end
+
 -- ---- L-7: 保留位渲染 (表41 关联请求, 保留位非零验证) ----
 print("\n== L-7 保留位渲染: 表41 相线/模块类型/byte57-59 ==")
 do

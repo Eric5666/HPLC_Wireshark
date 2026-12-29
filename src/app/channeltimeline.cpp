@@ -233,13 +233,8 @@ std::vector<SlotMark> collect_slot_marks(const ChannelTimeline& tl,
             else ++seg_budget;   // 同列/窗外未画:回收给区段
         }
         if (seg_budget == 0) continue;
-        BeaconSlotPlan plan = sp.plan;
-        if (!plan.complete) {
-            // 截短条目(装不下声明的 CSMA/TDMA 信息):只画信标区,完整条目到了再补全
-            plan.csma.clear();
-            plan.bind.clear();
-            plan.tdma_slot_us = 0;
-        }
+        // 截短条目只画信标区(与悬停提示同一 drawable_plan)
+        const BeaconSlotPlan plan = slot_plan::drawable_plan(sp.plan);
         slot_plan::SegmentWindow w;
         w.begin_us = quint32(std::clamp<qint64>(begin - sp.global_start, 0, 0xFFFFFFFFll));
         w.end_us = quint32(std::clamp<qint64>(end - sp.global_start, 0, 0xFFFFFFFFll));
@@ -493,6 +488,7 @@ protected:
                     const int x1 = x_of(std::min(mk.label_end, end));
                     if (x1 - x >= 24) {
                         p.setPen(mk.color);
+                        m_owner->m_slot_row_px = 12;
                         p.drawText(QRect(x + 3, plot.y() + 1 + mk.row * 12, x1 - x - 4, 12),
                                    Qt::AlignLeft | Qt::AlignVCenter,
                                    p.fontMetrics().elidedText(
@@ -836,6 +832,7 @@ protected:
                             const float x1 = x_px(std::min(mk.label_end, end));
                             const QByteArray txt = mk.label.toUtf8();
                             const ImVec2 sz = ImGui::CalcTextSize(txt.constData());
+                            m_owner->m_slot_row_px = std::max(1, int(std::ceil(sz.y + 1.0f)));
                             if (x1 - x >= sz.x + 6.0f)
                                 draw->AddText(ImVec2(x + 3.0f, top + 1.0f + float(mk.row) * (sz.y + 1.0f)),
                                               IM_COL32(c.red(), c.green(), c.blue(), 255),
@@ -1242,7 +1239,7 @@ QString ChannelTimeline::slot_tooltip_at(qint64 time_us, int row) const {
         const BeaconSlotPlan& p = sp->plan;
         const quint32 rel = quint32(std::max<qint64>(0, time_us - sp->global_start));
         QString seg_name, seg_span;
-        for (const auto& seg : slot_plan::slot_segments(p)) {
+        for (const auto& seg : slot_plan::slot_segments(slot_plan::drawable_plan(p))) {
             if (rel >= seg.begin_us && rel < seg.end_us) {
                 seg_name = seg.kind == slot_plan::SlotKind::Idle ? trl::L("未规划")
                                                                  : slot_label(seg);
@@ -1956,9 +1953,11 @@ bool ChannelTimeline::eventFilter(QObject* watched, QEvent* event) {
             {
                 // 时隙标注带(泳道顶部三行):悬浮出网络/CCO MAC/划分参数提示
                 const QRect plot = plot_rect_of(m_canvas->size());
-                const int dy = y - plot.y();
-                const QString tip = (dy >= 0 && dy < 42)
-                    ? slot_tooltip_at(m_hover_time, dy / 14) : QString();
+                // 行高取绘制层实际标注行高(QPainter 12px / ImPlot 字高 + 1),标注自 plot 顶 +1 起
+                const int row_px = std::max(1, m_slot_row_px);
+                const int dy = y - plot.y() - 1;
+                const QString tip = (dy >= 0 && dy < 3 * row_px)
+                    ? slot_tooltip_at(m_hover_time, dy / row_px) : QString();
                 if (!tip.isEmpty()) {
                     QToolTip::showText(me->globalPosition().toPoint(), tip, m_canvas);
                     m_slot_tip_shown = true;

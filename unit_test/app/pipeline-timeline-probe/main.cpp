@@ -1806,6 +1806,23 @@ static void test_slot_periods() {
         CHECK(gd.complete && gd.csma.size() == 1 && gd.csma[0].len_us == 200000 &&
                   gd.csma[0].line == 2 && gd.noncco_types.isEmpty(),
               "slot GW HDC1.0 discovery: omitted non-CCO info parsed at offset 20");
+        // 截短的发现信标条目(长度不等于省略形态):按完整形态解析、complete=false,
+        // 不把非中央信息读成 CSMA;绘制与悬停同一 drawable_plan(只剩信标区)
+        QByteArray tr = it;
+        tr.append(char(0x11)).append(char(0x10));   // 24+4+2:既非省略形态也装不下完整形态
+        const BeaconSlotPlan dt = slot_plan::parse_tsa_nw(tr, true);
+        CHECK(!dt.complete && dt.noncco_types.size() == 3 &&
+                  slot_plan::drawable_plan(dt).csma.isEmpty(),
+              "slot NW discovery truncated: full form, incomplete, not misread as CSMA");
+        // 国网 HDC1.0 绑定 CSMA 字段 5(>3):解析与长度同一封顶 3 条,条目完整
+        QByteArray gb3(20 + 4 * 3, '\0');
+        gb3[1] = char(0x01);
+        gb3[4] = char(10);
+        gb3[6] = char(5);                           // 绑定 CSMA 相线数字段 5
+        gb3[14] = char(0xE8); gb3[15] = char(0x03);
+        for (int k = 0; k < 3; ++k) { gb3[20 + 4 * k] = char(50); gb3[23 + 4 * k] = char(k + 1); }
+        const BeaconSlotPlan b3 = slot_plan::parse_tsa_gw2022(gb3);
+        CHECK(b3.complete && b3.bind.size() == 3, "slot GW HDC1.0 bind field > 3 capped, plan complete");
         Model md;
         md.append_slot_period(0xF1, 0, d);
         BeaconSlotPlan full = d;

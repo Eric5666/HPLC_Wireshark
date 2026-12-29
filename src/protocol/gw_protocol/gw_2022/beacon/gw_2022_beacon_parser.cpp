@@ -449,7 +449,7 @@ MsduInfo GW_2022_BeaconParser::parse_beacon(const QByteArray& payload, bool is_r
                 int o = 20;
                 // 发现信标省略非中央信标信息(总数仍填总数):CSMA 紧接固定头,与时隙规划同一判定
                 const int noncco_nb = slot_plan::noncco_info_bytes(
-                    int(it.size()), 20, noncco, 4 * (csma + bind), beacon_type == quint8(GW_2022_BeaconType::DISCOVERY));
+                    int(it.size()), 20, noncco, 4 * (csma + std::min(bind, 3)), beacon_type == quint8(GW_2022_BeaconType::DISCOVERY));
                 if (noncco > 0 && noncco_nb == 0)
                     slot_leaf(grp.children, QStringLiteral("NonCCOBeaconInfo [%1]").arg(noncco),
                               trl::L("发现信标省略(不影响时隙计算)"), abs0 + o, 0);

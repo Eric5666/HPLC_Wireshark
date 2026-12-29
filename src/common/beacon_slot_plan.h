@@ -77,13 +77,15 @@ inline quint64 bits(const QByteArray& d, int byte, int bit, int len) {
 /// @details 国网 HDC1.0(《双模通信互联互通技术规范 第4-2部分:数据链路层通信协议》HDC1.0
 ///          表51 前正文)、南网 BPLC(第2部分 表146 注)/SPLC(第4部分 表63 注):"在发现信标
 ///          中,为节省报文空间,省略了该字段"。国网 HDC2.0 表27 写"发现信标中该字段可填0",
-///          填 0 时自然为 0 字节;仍有设备省略而总数非 0 时同样处理。判定:发现信标且条目
-///          装不下完整形态 → 省略(0 字节);装得下仍按完整形态。示波器规划与字段树共用
+///          填 0 时自然为 0 字节;仍有设备省略而总数非 0 时同样处理。判定:发现信标、总数非 0
+///          且条目长度恰为省略形态(固定头 + CSMA/绑定信息)→ 省略(0 字节);其余一律按完整
+///          形态(装不下则 complete=false,只画信标区),截短条目不会被误当省略形态把非中央
+///          信息读成 CSMA。示波器规划、C++ 字段树与 Lua 同一判定
 /// @param item_size 条目内容字节数  @param head 固定头字节数  @param noncco 非中央时隙总数
 /// @param lines_bytes CSMA + 绑定 CSMA 信息字节数
 inline int noncco_info_bytes(int item_size, int head, int noncco, int lines_bytes, bool discovery) {
     const int full = 2 * (noncco < 0 ? 0 : noncco);
-    return (discovery && item_size < head + full + lines_bytes) ? 0 : full;
+    return (discovery && full > 0 && item_size == head + lines_bytes) ? 0 : full;
 }
 
 /// @brief 国网 HDC1.0 时隙分配条目(《双模通信互联互通技术规范 第4-2部分:数据链路层
@@ -102,16 +104,17 @@ inline BeaconSlotPlan parse_tsa_gw2022(const QByteArray& it, bool discovery = fa
     p.tdma_slot_us = to_us(bits(it, 8, 0, 8), 1000);
     p.period_start_ntb = quint32(bits(it, 10, 0, 32));
     p.period_us = to_us(bits(it, 14, 0, 32), 1000);
-    const int nb = noncco_info_bytes(int(it.size()), 20, p.noncco_slots, 4 * (csma + bind), discovery);
+    const int bind_n = std::min(bind, 3);   // 绑定 CSMA 最多 3 相,解析与长度判定同一封顶
+    const int nb = noncco_info_bytes(int(it.size()), 20, p.noncco_slots, 4 * (csma + bind_n), discovery);
     if (nb > 0)
         for (int i = 0, q = 20; i < p.noncco_slots && q + 2 <= it.size(); ++i, q += 2)
             p.noncco_types.append(quint8(bits(it, q + 1, 4, 1)));
     int o = 20 + nb;
     for (int i = 0; i < csma && o + 4 <= it.size(); ++i, o += 4)
         p.csma.append({quint8(bits(it, o + 3, 0, 2)), to_us(bits(it, o, 0, 24), 1000)});
-    for (int i = 0; i < bind && i < 3 && o + 4 <= it.size(); ++i, o += 4)
+    for (int i = 0; i < bind_n && o + 4 <= it.size(); ++i, o += 4)
         p.bind.append({quint8(bits(it, o + 3, 0, 2)), to_us(bits(it, o, 0, 24), 1000)});
-    p.complete = it.size() >= 20 + nb + 4 * (csma + bind);
+    p.complete = it.size() >= 20 + nb + 4 * (csma + bind_n);
     p.present = p.period_us > 0;
     return p;
 }
@@ -189,6 +192,18 @@ inline void assign_tsa(BeaconSlotPlan& dst, const BeaconSlotPlan& src) {
     const quint64 mac = dst.cco_mac;
     dst = src;
     if (dst.cco_mac == 0) dst.cco_mac = mac;
+}
+
+/// @brief 实际绘制用的规划:截短条目(装不下声明的 CSMA/TDMA 信息)只保留信标区,
+///        完整条目到了再补全。示波器绘制与悬停提示共用,两者区段一致
+inline BeaconSlotPlan drawable_plan(const BeaconSlotPlan& p) {
+    BeaconSlotPlan d = p;
+    if (!d.complete) {
+        d.csma.clear();
+        d.bind.clear();
+        d.tdma_slot_us = 0;
+    }
+    return d;
 }
 
 /// @brief 时隙区段类型

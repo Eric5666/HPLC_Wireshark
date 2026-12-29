@@ -1482,9 +1482,6 @@ local function dissect_entry_sta_cap(tvb, tree, off)
 end
 
 -- 时隙分配条目 (0x02, 固定头 24B + 可变长区)
--- 当前信标的信标类型(信标载荷头 bit0-2,0=发现信标):时隙分配条目判定省略形态用
-local g_tsa_beacon_type = nil
-
 -- item_len: 条目内容长;discovery: 本信标为发现信标(省略非中央信标信息,总数仍填总数)
 local function dissect_entry_slot_alloc(tvb, tree, off, item_len, discovery)
     local nc_beacon_cnt = tvb(off, 1):uint()
@@ -1507,10 +1504,11 @@ local function dissect_entry_slot_alloc(tvb, tree, off, item_len, discovery)
     local pos = off + 24
     -- 非中央信标信息 (2B/条): TEI 12b + 信标类型 1b + 保留 3b
     -- 发现信标省略非中央信标信息(国网 HDC1.0 4-2 表51 前正文;南网 BPLC 第2部分 表146 注 /
-    -- SPLC 第4部分 表63 注;国网 HDC2.0 表27 可填 0):条目装不下完整形态时 CSMA 紧接固定头
+    -- SPLC 第4部分 表63 注;国网 HDC2.0 表27 可填 0):条目长度恰为省略形态(固定头 + CSMA/绑定)
+    -- 时 CSMA 紧接固定头;其余(含截短)一律按完整形态,不把非中央信息读成 CSMA
     local nc_show = nc_beacon_cnt
     if discovery and item_len and nc_beacon_cnt > 0 and
-       item_len < 24 + 2 * nc_beacon_cnt + 4 * (math.min(csma_cnt, 8) + math.min(bcsma_cnt, 8)) then
+       item_len == 24 + 4 * (math.min(csma_cnt, 8) + math.min(bcsma_cnt, 8)) then
         nc_show = 0
         tree:add_expert_info(PI_PROTOCOL, PI_NOTE,
             T("发现信标省略非中央信标信息(不影响时隙计算)",
@@ -1593,7 +1591,8 @@ end
 -- 条目长度语义(与 Qt nw_2021_beaconparser 一致):
 --   长度字段值 len_raw = 头(1B) + 长度字段(1/2B) + 内容
 --   内容长 = len_raw - 2 (普通) / len_raw - 3 (0x02 时隙分配, 长度字段 2B)
-local function dissect_beacon_mgmt_info(tvb, tree, off, mgmt_end)
+-- discovery: 本信标为发现信标(信标载荷头 bit0-2 = 0),由调用方逐包传入
+local function dissect_beacon_mgmt_info(tvb, tree, off, mgmt_end, discovery)
     if off >= tvb:len() then return off end
     tree:add(f.beacon_entry_cnt, tvb(off, 1))
     local cnt = tvb(off, 1):uint()
@@ -1617,7 +1616,7 @@ local function dissect_beacon_mgmt_info(tvb, tree, off, mgmt_end)
         if etype == NW_2021_BeaconItemType.STA_CAPABILITY then
             dissect_entry_sta_cap(tvb, tree, pos)
         elseif etype == NW_2021_BeaconItemType.TIME_SLOT_ALLOC then
-            dissect_entry_slot_alloc(tvb, tree, pos, item_len, g_tsa_beacon_type == 0)
+            dissect_entry_slot_alloc(tvb, tree, pos, item_len, discovery)
         elseif etype == NW_2021_BeaconItemType.ROUTE_PARAM then
             dissect_entry_route_param(tvb, tree, pos)
         elseif etype == NW_2021_BeaconItemType.BAND_CHANGE then
@@ -1650,7 +1649,6 @@ local function dissect_beacon_payload(tvb, tree, off, pbsize, is_rf)
         -- 表154 精简信标专用头:类型/组网/精简标志/保留/开始关联/信标使用 + 组网序列号 + CCO MAC + 信标周期计数
         -- 管理区仅含 0x0E 精简信标站点信息及时隙条目
         tree:add(f.beacon_type, tvb(off, 1))
-        g_tsa_beacon_type = tvb(off, 1):uint() % 8
         tree:add(f.beacon_net_cplt, tvb(off, 1))
         tree:add(f.lite_reduce, tvb(off, 1))
         tree:add(f.lite_rsv0, tvb(off, 1))
@@ -1661,7 +1659,6 @@ local function dissect_beacon_payload(tvb, tree, off, pbsize, is_rf)
         add_le(tree, f.lite_period, tvb, off + 8, 4)
     else
         tree:add(f.beacon_type, tvb(off, 1))
-        g_tsa_beacon_type = tvb(off, 1):uint() % 8
         tree:add(f.beacon_net_cplt, tvb(off, 1))
         tree:add(f.beacon_multi_net, tvb(off, 1))
         tree:add(f.beacon_start_assoc, tvb(off, 1))
@@ -1671,7 +1668,8 @@ local function dissect_beacon_payload(tvb, tree, off, pbsize, is_rf)
     end
 
     -- 信标管理信息:标准信标自 off+6,精简信标自 off+12,到 BPCS 起点(gb_end-5)
-    local pos = dissect_beacon_mgmt_info(tvb, tree, reduce_beacon and (off + 12) or (off + 6), gb_end - 5)
+    local pos = dissect_beacon_mgmt_info(tvb, tree, reduce_beacon and (off + 12) or (off + 6), gb_end - 5,
+        tvb(off, 1):uint() % 8 == 0)
 
     -- 填充区: 管理区消费终点到 BPCS 前
     if pos < gb_end - 5 then

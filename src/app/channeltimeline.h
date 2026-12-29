@@ -1467,6 +1467,7 @@ private:
     // 悬浮十字线与高亮
     qint64 m_hover_frame = -1;
     int m_hover_x = -1;
+    int m_slot_row_px = 12;   ///< 时隙标注行高(像素;当前绘制层画标注时写入,悬停判行用同一值)
     qint64 m_hover_time = 0;
     qint64 m_selected_frame = -1;
     // 测量双光标
