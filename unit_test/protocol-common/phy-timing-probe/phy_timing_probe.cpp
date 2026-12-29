@@ -13,10 +13,12 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <map>
 #include <memory>
 #include <vector>
 #include "bplcframe.h"
 #include "phy_timing.h"
+#include "beacon_slot_plan.h"
 #include "nw_2026_parser.h"
 #include "gw_2022_parser.h"
 #include "playbackwriter.h"
@@ -58,6 +60,7 @@ static std::vector<Row> parse_all(IProtocolParser& p, const std::vector<QByteArr
         if (!r.accept) continue;
         Row row;
         row.e.meta = r.meta; row.e.mpdu = r.mpdu; row.e.protocol = entry_protocol_id(r.protocol);
+        row.e.beacon = r.beacon;
         row.t = compute(row.e.protocol, row.e.mpdu, row.e.meta);
         rows.push_back(row);
     }
@@ -108,6 +111,41 @@ static void check_capture(const char* tag, const std::vector<Row>& rows, double 
     } else if (rifs_lo >= 0) {
         CHECK(false, "[%s] no SOF->SACK pairs", tag);
     }
+}
+
+
+/// 时隙分配条目:信标携带的规划存在、区段首尾相接覆盖整周期、相邻周期起点间隔 = 周期长度
+static void check_slot_plans(const char* tag, const std::vector<Row>& rows, int min_plans) {
+    int plans = 0, seg_bad = 0, gap_ok = 0, gap_bad = 0;
+    struct Prev { quint32 start = 0, len = 0; };
+    std::map<quint32, Prev> prev;   // 按网络标识分开(抓包可含多个网络)
+    for (const Row& r : rows) {
+        const BeaconSlotPlan& p = r.e.beacon.slot_plan;
+        if (static_cast<MpduFrameType>(r.e.mpdu.frame_type) != MpduFrameType::Beacon || !p.present) continue;
+        ++plans;
+        const auto segs = slot_plan::slot_segments(p);
+        bool ok = !segs.empty() && segs.front().begin_us == 0 && segs.back().end_us == p.period_us;
+        for (std::size_t i = 1; i < segs.size(); ++i) ok = ok && segs[i].begin_us == segs[i - 1].end_us;
+        if (!ok) ++seg_bad;
+        const auto it = prev.find(r.e.mpdu.net_id);
+        if (it != prev.end() && p.period_start_ntb != it->second.start) {
+            const double d_us = double(quint32(p.period_start_ntb - it->second.start)) * 0.04;
+            // 相邻周期:起点间隔 = 上一周期长度(漏收若干周期时为长度之和,只检查首个相邻)
+            // 南网实网相邻周期间有约 6 ms 余隙(15 s 周期),容差取周期长度的 0.1%
+            if (d_us >= it->second.len - 2.0 && d_us <= it->second.len * 1.001 + 2.0) ++gap_ok;
+            else if (d_us < it->second.len) { ++gap_bad; if (gap_bad <= 3) std::printf("  [%s] nid=%u gap %.1f us < period %u\n", tag, r.e.mpdu.net_id, d_us, it->second.len); }
+        }
+        if (it == prev.end() || p.period_start_ntb != it->second.start) prev[r.e.mpdu.net_id] = {p.period_start_ntb, p.period_us};
+        if (plans == 1) {
+            std::printf("[%s] first plan: period=%u us cco=%u noncco=%u pco=%u bslot=%u tdma=%u split=%u csma=%d bind=%d segs=%zu\n",
+                        tag, p.period_us, p.cco_slots, p.noncco_slots, p.pco_slots, p.beacon_slot_us, p.tdma_slot_us,
+                        p.csma_split_us, int(p.csma.size()), int(p.bind.size()), segs.size());
+        }
+    }
+    std::printf("[%s] slot plans=%d seg_bad=%d period_gap_ok=%d bad=%d\n", tag, plans, seg_bad, gap_ok, gap_bad);
+    CHECK(plans >= min_plans, "[%s] beacons carry slot plan (%d)", tag, plans);
+    CHECK(seg_bad == 0, "[%s] slot segments tile the whole period (%d bad)", tag, seg_bad);
+    CHECK(gap_ok > 0 && gap_bad == 0, "[%s] consecutive period starts spaced by period length (%d ok, %d bad)", tag, gap_ok, gap_bad);
 }
 
 static MpduInfo mk(MpduFrameType type) {
@@ -196,16 +234,38 @@ int main(int argc, char** argv) {
         CHECK(compute(quint8(kProtocolGw2022 | kProtocolPluginBit), mk(MpduFrameType::Ack), plc(2)).valid, "plugin bit masked");
     }
 
+    {   // CSMA 均衡分片(4-2 §5.2.3.4 示例:分片 10,三相 0/8/12 → 0/1/1 片)
+        QVector<SlotLine> l = {{1, 0}, {2, 8000}, {3, 12000}};
+        auto v = slot_plan::balance_csma(l, 10000);
+        CHECK(v.size() == 2 && v[0].line == 2 && v[0].len_us == 8000 && v[1].line == 3 && v[1].len_us == 12000,
+              "CSMA split example 0/8/12 -> B8 C12");
+        // A30 B10 C20 分片 10 → 片数 3/1/2,M=6:B@0,C@1,4,A 填 2,3,5 → B C A A C A → 合并 B10 C10 A20 C10 A10
+        l = {{1, 30000}, {2, 10000}, {3, 20000}};
+        v = slot_plan::balance_csma(l, 10000);
+        CHECK(v.size() == 5 && v[0].line == 2 && v[1].line == 3 && v[2].line == 1 && v[2].len_us == 20000
+                  && v[3].line == 3 && v[4].line == 1, "CSMA balanced interleave + merge");
+        BeaconSlotPlan p; p.present = true; p.period_us = 100000; p.cco_slots = 3; p.beacon_slot_us = 10000;
+        p.pco_slots = 1; p.noncco_slots = 2; p.tdma_slot_us = 5000; p.csma = {{1, 20000}};
+        const auto segs = slot_plan::slot_segments(p);
+        // 3 CCO + 2 非中央 + 4 TDMA + 1 CSMA + 剩余 10 ms
+        CHECK(segs.size() == 11 && segs[5].kind == slot_plan::SlotKind::Tdma && segs[5].begin_us == 50000
+                  && segs[9].kind == slot_plan::SlotKind::Csma && segs[9].end_us == 90000
+                  && segs[10].kind == slot_plan::SlotKind::Idle && segs[10].end_us == 100000,
+              "slot segments order beacon->TDMA->CSMA->idle");
+    }
+
     // ---- 3) 实网抓包 ----
     {
         GW_2022_Parser gw;
         const auto rows = parse_all(gw, load_wire(R + "/unit_test/ci/roundtrip/roundtrip_test.bin"));
         check_capture("GW HDC1.0 roundtrip", rows, 400.0, 420.0);
+        check_slot_plans("GW HDC1.0 roundtrip", rows, 100);
     }
     if (argc > 2) {
         NW_2026_Parser nw;
         const auto rows = parse_all(nw, load_wire(QString::fromLocal8Bit(argv[2])));
         check_capture("NW extra", rows, -1, -1);
+        check_slot_plans("NW extra", rows, 10);
     }
 
     std::printf("RESULT: %s (%d pass, %d fail)\n", g_fail ? "FAIL" : "ALL PASS", g_ok, g_fail);

@@ -1301,6 +1301,53 @@ static void test_phy_lead_air_reserve() {
     CHECK(m.measure(0, 2500).frame_count == 3, "phy: carrier SACK counted as frame");
 }
 
+/// CCO 时隙规划落轴:同网络同起始 NTB 去重、段基址换算、窗查询、控件网络多选与取色
+static void test_slot_periods() {
+    BeaconSlotPlan plan;
+    plan.present = true;
+    plan.period_start_ntb = 1000;
+    plan.period_us = 100000;
+    plan.cco_slots = 3;
+    plan.beacon_slot_us = 10000;
+    plan.csma = {{1, 30000}, {2, 20000}, {3, 20000}};
+    Model m;
+    m.append_frame(make_frame(0, 0, 100, Medium::Carrier, FrameType::Beacon));
+    m.append_slot_period(0x11, -500, plan);
+    m.append_slot_period(0x11, -480, plan);   // 同周期(另一相线中央信标)不重复
+    CHECK(m.slot_networks().size() == 1, "slot: one network");
+    int n = 0;
+    m.for_each_slot_period(0, 200000, [&](const channel_timeline::SlotPeriod& sp) {
+        ++n;
+        CHECK(sp.global_start == -500 && sp.global_end == 99500 && sp.segments.size() == 6,
+              "slot: period placed, 3 beacon + 3 CSMA fill the period");
+    });
+    CHECK(n == 1, "slot: dedupe same period start");
+    m.segment_break();
+    BeaconSlotPlan p2 = plan; p2.period_start_ntb = 2000;
+    m.append_slot_period(0x22, 0, p2);
+    CHECK(m.slot_networks().size() == 2, "slot: second network");
+    n = 0;
+    m.for_each_slot_period(150, 151, [&](const channel_timeline::SlotPeriod&) { ++n; });
+    CHECK(n == 2, "slot: second period starts at segment base (100), both cover t=150");
+    n = 0;
+    m.for_each_slot_period(200000, 300000, [&](const channel_timeline::SlotPeriod&) { ++n; });
+    CHECK(n == 0, "slot: no period outside window");
+    m.clear();
+    CHECK(m.slot_networks().empty(), "slot: clear drops plans");
+
+    ChannelTimeline tl;
+    tl.append_frame(make_frame(0, 0, 100, Medium::Carrier, FrameType::Beacon));
+    tl.append_slot_period(0x11, 0, plan);
+    CHECK(tl.slot_networks_shown().size() == 1 && tl.slot_networks_shown()[0] == 0x11,
+          "slot widget: first network shown by default");
+    tl.append_slot_period(0x22, 10, p2);
+    CHECK(tl.slot_networks_shown().size() == 1, "slot widget: later networks not auto-shown");
+    tl.set_slot_networks({0x11, 0x22});
+    CHECK(tl.slot_networks_shown().size() == 2 &&
+              tl.slot_network_color(0x11) != tl.slot_network_color(0x22),
+          "slot widget: multi-select, distinct colors");
+}
+
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
     test_frame_len();
@@ -1323,6 +1370,7 @@ int main(int argc, char** argv) {
     test_scope_cursor();
     test_timebase_fine_coarse();
     test_phy_lead_air_reserve();
+    test_slot_periods();
     std::printf("pipeline_timeline_probe: %s (%d checks, %d failures)\n",
                 g_failures == 0 ? "OK" : "FAIL", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

@@ -17,6 +17,9 @@
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMenu>
+#include <QPixmap>
+#include <QToolButton>
 #include <QMouseEvent>
 #include <QOpenGLContext>
 #include <QOpenGLFunctions>
@@ -45,6 +48,10 @@ namespace {
 const bool kRegistered = [] {
     trl::register_en("回到实时", "Back to Live");
     trl::register_en("实时", "Live");
+    trl::register_en("时隙", "Slots");
+    trl::register_en("按网络显示 CCO 信标周期时隙分割线(可多选)", "Show CCO beacon-period slot boundaries per network (multi-select)");
+    trl::register_en("全选", "Select All");
+    trl::register_en("全不选", "Select None");
     trl::register_en("占用 1s 载波 %1% 无线 %2% · 10s 载波 %3% 无线 %4%", "Occupancy 1s Carrier %1% Wireless %2% · 10s Carrier %3% Wireless %4%");
     trl::register_en("信标", "Beacon");
     trl::register_en("SOF帧", "SOF");
@@ -113,6 +120,75 @@ using channel_timeline::format_timebase_span;
 using channel_timeline::frame_height_frac;
 /// @brief 预留尾透明度(0-255):浅色,与实心段区分
 constexpr int kReserveAlpha = 70;
+
+/// @brief 时隙分割纵线(两绘制层共用):周期起止与各区域首段为主线,区域内分割为细线
+struct SlotMark {
+    qint64 t = 0;          ///< 全局轴时刻
+    QColor color;
+    bool line = true;      ///< 画纵线(周期首段的线由周期起点画,只出标注)
+    bool major = false;
+    QString label;         ///< 区域标注(空=不标)
+    qint64 label_end = 0;  ///< 标注可用到的时刻(区域止点)
+    int row = 0;           ///< 标注行(多网络错行,避免叠字)
+};
+
+static QString slot_label(const slot_plan::SlotSegment& seg) {
+    QString l = QString::fromLatin1(slot_plan::kind_label(seg.kind));
+    if ((seg.kind == slot_plan::SlotKind::Csma ||
+         seg.kind == slot_plan::SlotKind::BindCsma) &&
+        seg.line >= 1 && seg.line <= 3)
+        { l += QLatin1Char(' '); l += QLatin1Char(char('A' + seg.line - 1)); }
+    return l;
+}
+
+/// @brief 收集可见窗内选中网络的时隙线;px_per_us 用于稀疏化(间距不足 3px 的细线略去,
+///        区域不足 40px 不标注)
+static std::vector<SlotMark> collect_slot_marks(const ChannelTimeline& tl,
+                                                qint64 begin, qint64 end,
+                                                double px_per_us) {
+    std::vector<SlotMark> out;
+    const auto& shown = tl.slot_networks_shown();
+    if (shown.empty() || end <= begin || px_per_us <= 0.0) return out;
+    const double min_gap_us = 3.0 / px_per_us;
+    const double label_min_us = 40.0 / px_per_us;
+    tl.model().for_each_slot_period(begin, end, [&](const channel_timeline::SlotPeriod& sp) {
+        if (std::find(shown.begin(), shown.end(), sp.nid) == shown.end()) return;
+        const QColor c = tl.slot_network_color(sp.nid);
+        const int row = int(std::find(shown.begin(), shown.end(), sp.nid) - shown.begin()) % 3;
+        out.push_back({sp.global_start, c, true, true, QString(), sp.global_start, row});
+        out.push_back({sp.global_end, c, true, true, QString(), sp.global_end, row});
+        if (double(sp.global_end - sp.global_start) < min_gap_us * 2) return;
+        qint64 last = sp.global_start;
+        const auto& segs = sp.segments;
+        for (std::size_t i = 0; i < segs.size(); ++i) {
+            const auto& seg = segs[i];
+            const qint64 t = sp.global_start + qint64(seg.begin_us);
+            if (t >= end) break;
+            const bool per_seg = seg.kind == slot_plan::SlotKind::Csma ||
+                                 seg.kind == slot_plan::SlotKind::BindCsma;
+            qint64 lend = sp.global_start + qint64(seg.end_us);
+            if (!per_seg && seg.region_start) {
+                std::size_t j = i + 1;
+                while (j < segs.size() && !segs[j].region_start &&
+                       segs[j].kind == seg.kind) ++j;
+                lend = sp.global_start + qint64(segs[j - 1].end_us);
+            }
+            if (lend <= begin) { last = t; continue; }
+            // 主线只画区域首段;CSMA 分片(相线交替)为细线但逐段标相线
+            const bool major = seg.region_start;
+            QString label;
+            if ((major || per_seg) && seg.kind != slot_plan::SlotKind::Idle &&
+                double(lend - t) >= label_min_us)
+                label = slot_label(seg);
+            const bool line = t > sp.global_start &&
+                              (major || double(t - last) >= min_gap_us);
+            if (line || !label.isEmpty())
+                out.push_back({t, c, line, major, label, lend, row});
+            if (line) last = t;
+        }
+    });
+    return out;
+}
 
 /// @brief 泳道矩形(载波上、无线下)
 QRect lane_rect(const QRect& plot, Medium medium) {
@@ -301,6 +377,37 @@ protected:
             p.setBrush(Qt::NoBrush);
             p.drawRoundedRect(lane_frame.adjusted(0, 0, -1, -1), 8, 8);
             p.setRenderHint(QPainter::Antialiasing, false);
+        }
+
+        // CCO 时隙分割纵线(选中网络,各网络一色;主线实、区域内细线淡)
+        {
+            const auto marks = collect_slot_marks(
+                *m_owner, begin, end,
+                span > 0 ? double(plot.width()) / double(span) : 0.0);
+            QFont small = p.font();
+            small.setPointSizeF(std::max(6.0, small.pointSizeF() - 1.5));
+            p.save();
+            p.setFont(small);
+            for (const SlotMark& mk : marks) {
+                const int x = x_of(std::clamp(mk.t, begin, end));
+                if (mk.line && mk.t >= begin && mk.t <= end) {
+                    QColor c = mk.color;
+                    c.setAlpha(mk.major ? 220 : 130);
+                    p.setPen(QPen(c, 1, mk.major ? Qt::SolidLine : Qt::DotLine));
+                    p.drawLine(x, plot.y(), x, plot.bottom());
+                }
+                if (!mk.label.isEmpty()) {
+                    const int x1 = x_of(std::min(mk.label_end, end));
+                    if (x1 - x >= 24) {
+                        p.setPen(mk.color);
+                        p.drawText(QRect(x + 3, plot.y() + 1 + mk.row * 12, x1 - x - 4, 12),
+                                   Qt::AlignLeft | Qt::AlignVCenter,
+                                   p.fontMetrics().elidedText(
+                                       mk.label, Qt::ElideRight, x1 - x - 4));
+                    }
+                }
+            }
+            p.restore();
         }
 
         // 叠加层:选中帧标记、悬浮帧描边、十字线、测量光标、框选
@@ -619,6 +726,31 @@ protected:
                     draw->AddLine(ImVec2(x, top), ImVec2(x, bottom),
                                   IM_COL32(160, 160, 160, 60));
                 }
+                // CCO 时隙分割纵线(与回退层同口径)
+                {
+                    const float x_b = x_px(begin), x_e = x_px(end);
+                    const auto marks = collect_slot_marks(
+                        *m_owner, begin, end,
+                        end > begin ? double(x_e - x_b) / double(end - begin) : 0.0);
+                    for (const SlotMark& mk : marks) {
+                        const float x = x_px(std::clamp(mk.t, begin, end));
+                        const QColor& c = mk.color;
+                        if (mk.line && mk.t >= begin && mk.t <= end)
+                            draw->AddLine(ImVec2(x, top), ImVec2(x, bottom),
+                                          IM_COL32(c.red(), c.green(), c.blue(),
+                                                   mk.major ? 220 : 130),
+                                          1.0f);
+                        if (!mk.label.isEmpty()) {
+                            const float x1 = x_px(std::min(mk.label_end, end));
+                            const QByteArray txt = mk.label.toUtf8();
+                            const ImVec2 sz = ImGui::CalcTextSize(txt.constData());
+                            if (x1 - x >= sz.x + 6.0f)
+                                draw->AddText(ImVec2(x + 3.0f, top + 1.0f + float(mk.row) * (sz.y + 1.0f)),
+                                              IM_COL32(c.red(), c.green(), c.blue(), 255),
+                                              txt.constData());
+                        }
+                    }
+                }
                 const auto mark_frame = [&](qint64 index, ImU32 color,
                                             float width) {
                     auto sp = m_owner->m_model.span_of(index);
@@ -762,6 +894,7 @@ private:
     QOpenGLContext* m_connected_ctx = nullptr;  ///< 已挂销毁释放的 GL 上下文
 };
 
+
 // ---- ChannelTimeline ----------------------------------------------------
 ChannelTimeline::ChannelTimeline(QWidget* parent) : QWidget(parent) {
     (void)kRegistered;
@@ -786,7 +919,16 @@ ChannelTimeline::ChannelTimeline(QWidget* parent) : QWidget(parent) {
     m_live_button->setEnabled(false);
     connect(m_live_button, &QPushButton::clicked, this,
             [this] { go_live(); });
+    // 时隙分割线:选择网络(多选),按 CCO 中央信标时隙分配条目画纵线
+    m_slot_button = new QToolButton(this);
+    m_slot_button->setText(trl::L("时隙"));
+    m_slot_button->setToolTip(trl::L("按网络显示 CCO 信标周期时隙分割线(可多选)"));
+    m_slot_button->setPopupMode(QToolButton::InstantPopup);
+    m_slot_menu = new QMenu(m_slot_button);
+    m_slot_button->setMenu(m_slot_menu);
+    m_slot_button->setEnabled(false);
     header->addWidget(m_occupancy_label, 1);
+    header->addWidget(m_slot_button);
     header->addWidget(m_measure_button);
     header->addWidget(m_fit_button);
     header->addWidget(m_live_button);
@@ -944,6 +1086,67 @@ void ChannelTimeline::append_frame(const channel_timeline::Frame& frame) {
     schedule_refresh();
 }
 
+void ChannelTimeline::append_slot_period(quint32 nid, qint64 start_us,
+                                         const BeaconSlotPlan& plan) {
+    m_model.append_slot_period(nid, start_us, plan);
+    const auto& nets = m_model.slot_networks();
+    if (nets.size() != m_slot_menu_count) {
+        // 首个网络默认显示;用户取消后不再自动勾选
+        if (m_slot_menu_count == 0 && m_slot_shown.empty() && !m_slot_user_set)
+            m_slot_shown.push_back(nets.front());
+        rebuild_slot_menu();
+    }
+    schedule_refresh();
+}
+
+void ChannelTimeline::set_slot_networks(const std::vector<quint32>& nids) {
+    m_slot_shown = nids;
+    m_slot_user_set = true;
+    rebuild_slot_menu();
+    schedule_refresh();
+}
+
+QColor ChannelTimeline::slot_network_color(quint32 nid) const {
+    static const QColor kPalette[] = {
+        QColor(0x22, 0xC5, 0x5E), QColor(0x3B, 0x82, 0xF6), QColor(0xEC, 0x48, 0x99),
+        QColor(0xA8, 0x55, 0xF7), QColor(0x14, 0xB8, 0xA6), QColor(0xF9, 0x73, 0x16),
+        QColor(0xEA, 0xB3, 0x08), QColor(0x64, 0x74, 0x8B)};
+    const auto& nets = m_model.slot_networks();
+    const auto it = std::find(nets.begin(), nets.end(), nid);
+    const std::size_t i = it == nets.end() ? 0 : std::size_t(it - nets.begin());
+    return kPalette[i % (sizeof(kPalette) / sizeof(kPalette[0]))];
+}
+
+void ChannelTimeline::rebuild_slot_menu() {
+    if (!m_slot_menu) return;
+    m_slot_menu->clear();
+    const auto& nets = m_model.slot_networks();
+    m_slot_menu_count = nets.size();
+    for (quint32 nid : nets) {
+        QPixmap swatch(10, 10);
+        swatch.fill(slot_network_color(nid));
+        QAction* act = m_slot_menu->addAction(
+            QIcon(swatch), QStringLiteral("NID %1 (0x%2)").arg(nid).arg(nid, 0, 16));
+        act->setCheckable(true);
+        act->setChecked(std::find(m_slot_shown.begin(), m_slot_shown.end(), nid) !=
+                        m_slot_shown.end());
+        connect(act, &QAction::toggled, this, [this, nid](bool on) {
+            std::vector<quint32> v = m_slot_shown;
+            v.erase(std::remove(v.begin(), v.end(), nid), v.end());
+            if (on) v.push_back(nid);
+            set_slot_networks(v);
+        });
+    }
+    if (!nets.empty()) {
+        m_slot_menu->addSeparator();
+        connect(m_slot_menu->addAction(trl::L("全选")), &QAction::triggered, this,
+                [this] { set_slot_networks(m_model.slot_networks()); });
+        connect(m_slot_menu->addAction(trl::L("全不选")), &QAction::triggered, this,
+                [this] { set_slot_networks({}); });
+    }
+    if (m_slot_button) m_slot_button->setEnabled(!nets.empty());
+}
+
 void ChannelTimeline::clear() {
     ++m_generation;  // 在飞计算结果全部作废
     m_pending_worker.clear();
@@ -957,6 +1160,7 @@ void ChannelTimeline::clear() {
                                   Qt::QueuedConnection);
     }
     m_model.clear();
+    rebuild_slot_menu();   // 网络列表随历史清空;已选网络保留,再次出现时照旧显示
     m_view_begin = 0;
     m_cursor_a.reset();
     m_cursor_b.reset();

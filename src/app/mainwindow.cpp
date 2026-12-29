@@ -1361,6 +1361,14 @@ void MainWindow::feed_timeline(const QVector<PacketEntry>& entries) {
         fr.nid = e.mpdu.net_id;
         fr.epoch_ms = e.epoch_ms;  // 墙钟仅作段起始时刻标注,不决定落点
         m_timeline->append_frame(fr);
+        // CCO 时隙规划:信标周期起点 = 本信标落点(FC 起点 ≈ BTS)+(起始 NTB − BTS)
+        if (fr.frame_type == FrameType::Beacon && e.beacon.slot_plan.present) {
+            const qint64 dn = qint64(qint32(e.beacon.slot_plan.period_start_ntb -
+                                            e.mpdu.beacon_timestamp));
+            m_timeline->append_slot_period(e.mpdu.net_id,
+                                           pl.start_us + (dn * 40) / 1000,
+                                           e.beacon.slot_plan);
+        }
         // 标题/托盘物理参数锁存:检测到即固定,异媒介帧不清值,
         // 只有捕获到新有效参数才覆盖,清空重置(见 on_clear)
         stat_tiles::latch_physical(

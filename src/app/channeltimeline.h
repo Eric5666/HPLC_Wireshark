@@ -14,6 +14,7 @@
 #ifndef BPLC_CHANNELTIMELINE_H
 #define BPLC_CHANNELTIMELINE_H
 
+#include <QColor>
 #include <QDateTime>
 #include <QElapsedTimer>
 #include <QRectF>
@@ -28,7 +29,11 @@
 #include <unordered_map>
 #include <vector>
 
+#include "beacon_slot_plan.h"
+
 class QLabel;
+class QMenu;
+class QToolButton;
 class QPushButton;
 class QWheelEvent;
 class QThread;
@@ -291,6 +296,15 @@ struct HeaderStats {
     Measure measure;
 };
 
+/// @brief CCO 信标周期时隙规划落在全局轴上(示波器纵线;按网络标识区分)
+struct SlotPeriod {
+    quint32 nid = 0;                 ///< 网络标识
+    quint32 period_start_ntb = 0;    ///< 信标周期起始 NTB(去重键)
+    qint64 global_start = 0;         ///< 周期起点(全局轴微秒)
+    qint64 global_end = 0;           ///< 周期终点
+    std::vector<slot_plan::SlotSegment> segments;  ///< 周期内区段(相对周期起点)
+};
+
 /// @brief 时间轴数据模型:帧区间落盘存储 + 占用率/聚合/定位查询
 /// @details 历史从首帧起全程可翻看,不截断最旧。存储选定长记录
 ///          追加落盘(临时文件,结构体加 sizeof 定长)加内存稀疏索引
@@ -353,6 +367,43 @@ public:
         }
     }
 
+    /// @brief 记录一个信标周期的时隙规划(start_us 为段内时间,同 Frame.start_us 口径)
+    /// @details 同网络同起始 NTB 的周期只记一次(各相线中央信标与代理信标重复携带)
+    void append_slot_period(quint32 nid, qint64 start_us,
+                            const BeaconSlotPlan& plan) {
+        if (!plan.present || plan.period_us == 0) return;
+        for (auto it = m_slots.rbegin(); it != m_slots.rend() &&
+                                         it - m_slots.rbegin() < 64; ++it)
+            if (it->nid == nid && it->period_start_ntb == plan.period_start_ntb)
+                return;
+        SlotPeriod sp;
+        sp.nid = nid;
+        sp.period_start_ntb = plan.period_start_ntb;
+        sp.global_start = m_segment_base + start_us;
+        sp.global_end = sp.global_start + qint64(plan.period_us);
+        sp.segments = slot_plan::slot_segments(plan);
+        m_max_slot_period = std::max(m_max_slot_period,
+                                     sp.global_end - sp.global_start);
+        const auto pos = std::upper_bound(
+            m_slots.begin(), m_slots.end(), sp.global_start,
+            [](qint64 v, const SlotPeriod& e) { return v < e.global_start; });
+        m_slots.insert(pos, std::move(sp));
+        if (std::find(m_slot_nids.begin(), m_slot_nids.end(), nid) ==
+            m_slot_nids.end())
+            m_slot_nids.push_back(nid);
+    }
+    /// @brief 出现过时隙规划的网络(按首次出现顺序)
+    const std::vector<quint32>& slot_networks() const { return m_slot_nids; }
+    /// @brief 遍历与 [begin,end) 相交的信标周期
+    template <typename Fn>
+    void for_each_slot_period(qint64 begin, qint64 end, Fn&& fn) const {
+        auto it = std::lower_bound(
+            m_slots.begin(), m_slots.end(), begin - m_max_slot_period,
+            [](const SlotPeriod& e, qint64 v) { return e.global_start < v; });
+        for (; it != m_slots.end() && it->global_start < end; ++it)
+            if (it->global_end > begin) fn(*it);
+    }
+
     /// @brief 断段:其后帧的 start_us 按新段起点计,全局轴接在上一段末尾
     void segment_break() {
         ++m_segment;
@@ -378,6 +429,9 @@ public:
         m_latest_end = 0;
         m_max_duration = 0;
         m_max_lead = 0;
+        m_slots.clear();
+        m_slot_nids.clear();
+        m_max_slot_period = 0;
         m_has_frames = false;
     }
 
@@ -888,6 +942,9 @@ private:
     qint64 m_latest_end = 0;
     qint64 m_max_duration = 0;                   ///< 最大(矩形止点 − 落点)
     qint64 m_max_lead = 0;                       ///< 最大前导让出(矩形起点早于落点)
+    std::vector<SlotPeriod> m_slots;             ///< 信标周期时隙规划(按周期起点排序,内存)
+    std::vector<quint32> m_slot_nids;            ///< 出现过时隙规划的网络
+    qint64 m_max_slot_period = 0;
     bool m_has_frames = false;
 };
 
@@ -1011,6 +1068,14 @@ public:
 
     /// @brief 追加一帧(实时跟随时视图随之右移;刷新节流合并)
     void append_frame(const channel_timeline::Frame& frame);
+    /// @brief CCO 时隙规划:start_us 为周期起点段内时间(与 Frame.start_us 同口径)
+    void append_slot_period(quint32 nid, qint64 start_us,
+                            const BeaconSlotPlan& plan);
+    /// @brief 选中显示时隙分割线的网络(多选;空=不画)
+    void set_slot_networks(const std::vector<quint32>& nids);
+    const std::vector<quint32>& slot_networks_shown() const { return m_slot_shown; }
+    /// @brief 网络时隙线颜色(按首次出现顺序取色板)
+    QColor slot_network_color(quint32 nid) const;
     /// @brief 清空全部帧与断段,回到实时(时基与测量开关保留,光标清除)
     void clear();
     /// @brief 断段:其后帧 start_us 按新段起点计
@@ -1133,6 +1198,12 @@ private:
     QLabel* m_measure_label = nullptr;
     QPushButton* m_measure_button = nullptr;
     QPushButton* m_fit_button = nullptr;
+    QToolButton* m_slot_button = nullptr;       ///< 时隙分割线网络多选
+    QMenu* m_slot_menu = nullptr;
+    std::vector<quint32> m_slot_shown;          ///< 选中显示的网络
+    std::size_t m_slot_menu_count = 0;          ///< 菜单已列网络数
+    bool m_slot_user_set = false;               ///< 用户改过选择(不再自动勾选首个网络)
+    void rebuild_slot_menu();
     QPushButton* m_live_button = nullptr;
     QTimer* m_refresh_timer = nullptr;
     QTimer* m_scroll_timer = nullptr;  // 持续滚动推进(约 30fps)
