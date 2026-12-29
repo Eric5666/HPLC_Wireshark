@@ -4,7 +4,9 @@
 ///          Model 保存帧区间(段内时间 + 断段),提供占用率(实心段按
 ///          起点排序求并集,预留尾与无线 ACK 标记不计)、像素列聚合
 ///          (每列占用比例/预留/错误/主导帧型/首末序号)、点击定位
-///          (实心优先)与 CCO 时隙周期(按网络存放,抽样有界)。绘制层优先 Dear ImGui + ImPlot
+///          (实心优先)与 CCO 时隙周期(按网络存放,抽样有界)。
+///          载波 ACK 有物理层时序时按实心帧计占用与帧数,无线 ACK 只作
+///          小标记不计。绘制层优先 Dear ImGui + ImPlot
 ///          (3rdparty,MIT)宿主于 QOpenGLWidget,GL 不可用时回退 QPainter
 ///          像素聚合绘制;两层共用同一聚合结果。
 ///          帧长换算:frame_len 为 12-bit 字段(上限 4095),载波每单位
@@ -50,7 +52,7 @@ enum class Medium {
     Wireless,  ///< 无线(HRF)
 };
 
-/// @brief 帧型(定界符类型;颜色区分,ACK 只作小标记不重复计数)
+/// @brief 帧型(定界符类型;颜色区分。载波 ACK 有时序时实心计占用,无线 ACK 只作小标记)
 enum class FrameType {
     Beacon,
     Sof,
@@ -144,7 +146,8 @@ struct Frame {
     quint32 total_len_bytes = 0;          ///< 总帧长(字节),矩形高按满刻度 2096 比例
     Medium medium = Medium::Carrier;      ///< 媒介(泳道)
     FrameType frame_type = FrameType::Other;
-    bool is_ack = false;                  ///< ACK 帧:只画小标记,不计占用/帧数
+    /// 标记型确认(无线 ACK / 无时序 ACK):只画小标记,不计占用/帧数;载波有时序 ACK 为 false
+    bool is_ack = false;
     bool is_error = false;                ///< 错误帧:红边/红顶
     quint16 src = 0;                      ///< 源 TEI
     quint16 dst = 0;                      ///< 目的 TEI
@@ -259,15 +262,16 @@ struct Measure {
 
 /// @brief 像素列聚合结果(绘制与探针共用)
 struct Column {
-    double occupancy = 0.0;      ///< 占用比例 [0,1](ACK 不计)
+    double occupancy = 0.0;      ///< 实心占用比例 [0,1](预留尾与标记型确认不计;载波确认计入)
     double overlap = 0.0;        ///< 重叠倍数(区间总长/列宽,>1 表示重叠加深)
     bool has_error = false;      ///< 列内有错误帧
-    bool has_ack = false;        ///< 列内有 ACK 标记
+    bool has_ack = false;        ///< 列内有标记型确认(无线 ACK)
     bool segment_break = false;  ///< 列内含断段界
     FrameType dominant = FrameType::Other;  ///< 主导帧型(按占用时长)
     qint64 first_index = -1;     ///< 列内首帧序号(不含无线 ACK 标记)
     qint64 last_index = -1;      ///< 列内末帧序号(不含无线 ACK 标记)
-    int frame_count = 0;         ///< 列内帧数(按矩形起点,跨列帧只在起始列计一次;无线 ACK 标记不计)
+    /// 列内帧数(按矩形起点,跨列帧只在起始列计一次;载波确认计入,无线 ACK 标记不计)
+    int frame_count = 0;
     quint32 max_total_len_bytes = 0;  ///< 列内最大总帧长(字节),列高按满刻度比例
     double reserve = 0.0;        ///< 预留尾覆盖比例 [0,1](SOF 帧长剩余段,不计占用,浅色画)
     quint32 reserve_max_len_bytes = 0;  ///< 列内预留尾所属帧的最大总帧长(字节)
@@ -517,7 +521,8 @@ public:
 
     /// @brief 最近 window_us 内某媒介占用率 [0,1]
     /// @details 帧实心段(预留尾不计;无线 ACK 标记不计)与窗口求交后按
-    ///          (断段, 起点)排序做并集(重叠不重复计,断段不连),总占用 / 窗口长。now_us<=0 时取最新帧末尾。
+    ///          (断段, 起点)排序做并集(重叠不重复计,断段不连),总占用 / 窗口长。
+    ///          now_us<=0 时取最新帧末尾。
     double occupancy(Medium medium, qint64 window_us,
                      qint64 now_us = 0) const {
         if (window_us <= 0 || empty()) return 0.0;
@@ -552,7 +557,8 @@ public:
 
     /// @brief 像素列聚合:[view_begin, view_end) 切 columns 列逐列统计
     /// @details 跨列帧的占用按列切分计入各列;帧数/首末序号只在起始列计;
-    ///          ACK 只置 has_ack。主导帧型按列内占用时长取最大。
+    ///          标记型确认(无线 ACK)只置 has_ack;载波有时序确认按实心帧全套统计。
+    ///          主导帧型按列内占用时长取最大。
     std::vector<Column> aggregate(Medium medium, qint64 view_begin,
                                   qint64 view_end, int columns) const {
         std::vector<Column> out;
@@ -678,8 +684,9 @@ public:
     }
 
     /// @brief 点击定位:某媒介在 time_us 处命中的帧序号
-    /// @details 实心段命中优先于预留尾,其次非 ACK,再次矩形最短者(嵌套重叠时
-    ///          取最具体一帧);无命中返回空。ACK 仅在无非 ACK 命中时返回。
+    /// @details 实心段命中优先于预留尾,其次非标记帧(载波确认与其他帧同级),
+    ///          再次矩形最短者(嵌套重叠时取最具体一帧);无命中返回空。标记型
+    ///          确认(无线 ACK)仅在无其他命中时返回。
     std::optional<qint64> hit_test(Medium medium, qint64 time_us) const {
         std::optional<qint64> best;
         qint64 best_dur = 0;
@@ -769,7 +776,8 @@ public:
         return out;
     }
 
-    /// @brief 光标吸附:容差内最近的非 ACK 帧占用边(实心段起/止);无则原值
+    /// @brief 光标吸附:容差内最近的帧占用边(实心段起/止);无则原值
+    /// @details 载波确认边可吸;标记型确认(无线 ACK)不吸,预留尾止边不吸
     qint64 snap_time(qint64 t_us, qint64 tolerance_us) const {
         if (tolerance_us <= 0) return t_us;
         qint64 best = t_us;
@@ -791,7 +799,7 @@ public:
 
     /// @brief 像素列回退命中:列区间内无精确命中时按列取帧
     /// @details 优先矩形起点落在列内的帧(最早一帧),其次与列相交的帧
-    ///          (矩形最短者),最后无线 ACK 标记。远缩放一像素多帧、
+    ///          (矩形最短者,载波确认同级),最后标记型确认(无线 ACK)。远缩放一像素多帧、
     ///          鼠标落在帧间隙时悬浮不落空。
     std::optional<qint64> hit_test_column(Medium medium, qint64 col_begin,
                                           qint64 col_end) const {
@@ -1153,11 +1161,14 @@ inline qint64 tick_step_us(qint64 span_us, int target_ticks = 8) {
 }  // namespace channel_timeline
 
 /// @brief 信道示波器控件(独立控件,由 MainWindow 放入顶部容器)
-/// @details 双泳道载波/无线;实心矩形横向宽为帧长换算的信道占用耗时、
+/// @details 双泳道载波/无线;载波帧按物理层时序画:矩形起点让出前导,实心段
+///          为物理占空(前导 + FC + 载荷),其后为浅色预留尾(SOF 帧长剩余);
+///          无线帧实心宽为帧长换算的信道占用耗时;
 ///          纵向高为该帧总帧长字节数比例(满刻度 2096 字节,即最大
 ///          PB 520 乘 4 加 16 字节帧控制头),聚合列高按列内最大帧长,
 ///          无帧长刻度帧高按其总长,两绘制层同口径;颜色分帧型,错误红边,
-///          重叠加深,ACK 小标记不重复计数。横轴固定 10 大格,时基按
+///          重叠加深,载波确认按实心计占用,无线确认只作小标记不重复计数。
+///          横轴固定 10 大格,时基按
 ///          1/2/5 档位步进,最细 10us/格、常规最粗 5000s/格(全程
 ///          历史更长时粗化上限动态放宽至首帧入窗);大格内 5 小格
 ///          细分。头部显示时基、总窗与最近 1s/10s 分媒介占用率。
@@ -1322,7 +1333,7 @@ private:
     std::size_t m_slot_menu_count = 0;          ///< 菜单已列网络数
     bool m_slot_auto_pending = true;            ///< 本轮(启动/清空后)首个网络待默认勾选
     bool m_slot_menu_dirty = false;             ///< 网络列表变了,菜单弹出前重建
-    bool m_slot_tip_shown = false;              ///< 时隙提示正在显示               ///< 用户改过选择(不再自动勾选首个网络)
+    bool m_slot_tip_shown = false;              ///< 时隙提示正在显示
     void rebuild_slot_menu();
     void sync_slot_menu_checks();
     QPushButton* m_live_button = nullptr;
