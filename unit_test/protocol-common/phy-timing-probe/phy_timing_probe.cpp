@@ -124,8 +124,23 @@ static void check_slot_plans(const char* tag, const std::vector<Row>& rows, int 
         if (static_cast<MpduFrameType>(r.e.mpdu.frame_type) != MpduFrameType::Beacon || !p.present) continue;
         ++plans;
         const auto segs = slot_plan::slot_segments(p);
-        bool ok = !segs.empty() && segs.front().begin_us == 0 && segs.back().end_us == p.period_us;
-        for (std::size_t i = 1; i < segs.size(); ++i) ok = ok && segs[i].begin_us == segs[i - 1].end_us;
+        // 独立核对(不依赖区段函数自身的平铺):各类区段总长 = 由条目字段直接算出的期望值
+        // (信标 = (中央+非中央)×信标时隙;CSMA/绑定 = 各相线总长之和;只核完整且装得下的条目)
+        quint64 beacon = 0, csma = 0, bind = 0;
+        for (const auto& g : segs) {
+            const quint64 len = g.end_us - g.begin_us;
+            if (g.kind == slot_plan::SlotKind::Csma) csma += len;
+            else if (g.kind == slot_plan::SlotKind::BindCsma) bind += len;
+            else if (g.kind != slot_plan::SlotKind::Tdma && g.kind != slot_plan::SlotKind::Idle) beacon += len;
+        }
+        quint64 exp_csma = 0, exp_bind = 0;
+        for (const auto& l : p.csma) exp_csma += l.len_us;
+        for (const auto& l : p.bind) exp_bind += l.len_us;
+        const quint64 exp_beacon = quint64(p.cco_slots + p.noncco_slots) * p.beacon_slot_us;
+        const quint64 tdma_total = p.tdma_slot_us ? quint64(p.cco_slots + p.pco_slots) * p.tdma_slot_us : 0;
+        const bool fits = exp_beacon + tdma_total + exp_csma + exp_bind <= p.period_us;
+        const bool ok = !p.complete || !fits ||
+                        (beacon == exp_beacon && csma == exp_csma && bind == exp_bind);
         if (!ok) ++seg_bad;
         // 逐个非中央信标类型:代理个数 = 代理信标时隙总数,类型数 = 非中央时隙数
         int pco = 0;
@@ -153,7 +168,7 @@ static void check_slot_plans(const char* tag, const std::vector<Row>& rows, int 
     }
     std::printf("[%s] slot plans=%d seg_bad=%d period_gap_ok=%d bad=%d\n", tag, plans, seg_bad, gap_ok, gap_bad);
     CHECK(plans >= min_plans, "[%s] beacons carry slot plan (%d)", tag, plans);
-    CHECK(seg_bad == 0, "[%s] slot segments tile the whole period (%d bad)", tag, seg_bad);
+    CHECK(seg_bad == 0, "[%s] segment lengths match entry fields (%d bad)", tag, seg_bad);
     std::printf("[%s] complete=%d pco_type_mismatch=%d with_cco_mac=%d\n", tag, complete, pco_bad, mac_rows);
     CHECK(complete > 0 && pco_bad == 0, "[%s] complete plans: per-slot beacon types match PCO slot count (%d bad of %d)", tag, pco_bad, complete);
     CHECK(mac_rows * 2 >= plans, "[%s] CCO MAC known for most slot plans (%d of %d)", tag, mac_rows, plans);

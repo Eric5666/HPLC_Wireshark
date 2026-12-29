@@ -3,8 +3,8 @@
 /// @details 两绘制层共用 Model::aggregate 像素列聚合;交互(滚轮/拖动/
 ///          悬浮/点击)在 ChannelTimeline 事件过滤器统一处理,与绘制层无关。
 ///          ImPlot 宿主:QOpenGLWidget 提供上下文,Dear ImGui OpenGL3 后端
-///          渲染;ImPlot 只管坐标轴/刻度,占用窗矩形经其绘图列表按像素列
-///          批量画出。中文文本走 Qt 头部/悬浮提示,GL 内仅数字与 PLC/RF
+///          渲染;ImPlot 只管坐标轴/刻度,帧矩形(实心 + 浅色预留尾)与
+///          时隙分割线经其绘图列表按像素列批量画出。中文文本走 Qt 头部/悬浮提示,GL 内仅数字与 PLC/RF
 ///          等 ASCII 标签,另尝试加载系统 CJK 字体进 ImGui 字形图集。
 #include "channeltimeline.h"
 
@@ -168,15 +168,18 @@ static std::vector<SlotMark> collect_slot_marks(const ChannelTimeline& tl,
     // 访问数按可见宽度封顶(每 3px 一个):粗缩放/适配全部时抽样只画周期起点,重绘有界
     const std::size_t max_visits = std::size_t(
         std::max(1.0, double(end - begin) * px_per_us / 3.0));
-    bool sampled = false;
-    std::vector<const channel_timeline::SlotPeriod*> visit;
-    const std::size_t n = tl.model().for_each_slot_period_sampled(
-        begin, end, max_visits,
-        [&](const channel_timeline::SlotPeriod& sp) { visit.push_back(&sp); });
-    sampled = n > max_visits;
-    for (const channel_timeline::SlotPeriod* spp : visit) {
-        const channel_timeline::SlotPeriod& sp = *spp;
-        if (std::find(shown.begin(), shown.end(), sp.nid) == shown.end()) continue;
+    // 先按已选网络过滤再逐网络抽样:别的网络周期再多也挤不掉已选网络的线
+    std::vector<std::pair<const channel_timeline::SlotPeriod*, bool>> visit;
+    for (quint32 nid : shown) {
+        std::vector<const channel_timeline::SlotPeriod*> one;
+        const std::size_t n = tl.model().for_each_slot_period_sampled(
+            nid, begin, end, max_visits,
+            [&](const channel_timeline::SlotPeriod& sp) { one.push_back(&sp); });
+        for (const auto* sp : one) visit.push_back({sp, n > max_visits});
+    }
+    for (const auto& v : visit) {
+        const channel_timeline::SlotPeriod& sp = *v.first;
+        const bool sampled = v.second;
         const QColor c = tl.slot_network_color(sp.nid);
         const int row = int(std::find(shown.begin(), shown.end(), sp.nid) - shown.begin()) % 3;
         out.push_back({sp.global_start, c, true, true, QString(), sp.global_start, row});
@@ -959,6 +962,7 @@ ChannelTimeline::ChannelTimeline(QWidget* parent) : QWidget(parent) {
     m_slot_menu = new QMenu(m_slot_button);
     m_slot_menu->setObjectName(QStringLiteral("channelTimelineSlotMenu"));
     m_slot_button->setMenu(m_slot_menu);
+    m_slot_menu->installEventFilter(this);   // 勾选网络不关菜单,连续多选
     connect(m_slot_menu, &QMenu::aboutToShow, this, [this] {
         if (m_slot_menu_dirty) rebuild_slot_menu();
     });
@@ -1144,8 +1148,11 @@ void ChannelTimeline::append_slot_period(quint32 nid, qint64 start_us,
 }
 
 static QString us_text(quint32 us) {
+    // 整毫秒不带小数;否则按实际精度到微秒,去尾零(南网 100 µs 单位、国网 1 ms 单位)
     if (us % 1000 == 0) return QStringLiteral("%1 ms").arg(us / 1000);
-    return QStringLiteral("%1 ms").arg(double(us) / 1000.0, 0, 'f', 1);
+    QString frac = QStringLiteral("%1").arg(us % 1000, 3, 10, QLatin1Char('0'));
+    while (frac.endsWith(QLatin1Char('0'))) frac.chop(1);
+    return QStringLiteral("%1.%2 ms").arg(us / 1000).arg(frac);
 }
 static QString lines_text(const QVector<SlotLine>& v) {
     if (v.isEmpty()) return trl::L("无");
@@ -1191,12 +1198,13 @@ QString ChannelTimeline::slot_tooltip_at(qint64 time_us, int row) const {
         for (quint8 t : p.noncco_types) (t ? pco : disc) += 1;
         QStringList out;
         out << QStringLiteral("NID %1 (0x%2) · CCO MAC %3")
-                   .arg(sp->nid).arg(sp->nid, 0, 16)
+                   .arg(sp->nid).arg(QString::number(sp->nid, 16).toUpper())
                    .arg(mac ? format_mac_u64(mac) : trl::L("未知"));
         if (!p.complete) out << trl::L("时隙分配条目截短,只画信标区");
         if (!seg_name.isEmpty()) out << trl::L("区段 %1:%2").arg(seg_name, seg_span);
         out << trl::L("信标周期 %1,起始 NTB 0x%2")
-                   .arg(us_text(p.period_us)).arg(p.period_start_ntb, 8, 16, QLatin1Char('0'));
+                   .arg(us_text(p.period_us))
+                   .arg(QStringLiteral("%1").arg(p.period_start_ntb, 8, 16, QLatin1Char('0')).toUpper());
         out << trl::L("信标时隙 %1 × 中央 %2 / 代理 %3 / 发现 %4")
                    .arg(us_text(p.beacon_slot_us)).arg(p.cco_slots).arg(pco).arg(disc);
         out << trl::L("TDMA 时隙 %1,CSMA 分片 %2")
@@ -1248,7 +1256,7 @@ void ChannelTimeline::rebuild_slot_menu() {
         QPixmap swatch(10, 10);
         swatch.fill(slot_network_color(nid));
         QAction* act = m_slot_menu->addAction(
-            QIcon(swatch), QStringLiteral("NID %1 (0x%2)").arg(nid).arg(nid, 0, 16));
+            QIcon(swatch), QStringLiteral("NID %1 (0x%2)").arg(nid).arg(QString::number(nid, 16).toUpper()));
         act->setCheckable(true);
         act->setData(nid);
         act->setChecked(std::find(m_slot_shown.begin(), m_slot_shown.end(), nid) !=
@@ -1722,6 +1730,16 @@ int ChannelTimeline::wheel_zoom_steps(QWheelEvent* event, double& accum) {
 }
 
 bool ChannelTimeline::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == m_slot_menu && event->type() == QEvent::MouseButtonRelease) {
+        // 网络勾选项:就地切换并保持菜单打开(多选不必反复点开);全选/全不选照常关闭
+        auto* me = static_cast<QMouseEvent*>(event);
+        QAction* act = m_slot_menu->actionAt(me->position().toPoint());
+        if (act && act->isCheckable() && act->isEnabled()) {
+            act->trigger();
+            return true;
+        }
+        return false;
+    }
     if (watched == m_occupancy_label) {
         if (event->type() != QEvent::Wheel)
             return QWidget::eventFilter(watched, event);

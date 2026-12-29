@@ -1,9 +1,10 @@
 /// @file channeltimeline.h
-/// @brief 顶部信道时间轴控件:载波/无线双泳道帧占用窗
+/// @brief 顶部信道时间轴控件:载波/无线双泳道(载波按物理层时序画实心段 + 预留尾)
 /// @details 数据层(channel_timeline 命名空间,纯逻辑可探针)与绘制层分离:
-///          Model 保存帧区间(段内时间 + 断段),提供占用率(区间并集,
-///          ACK 不重复计数)、像素列聚合(每列占用比例/错误/主导帧型/
-///          首末序号)、点击定位(二分)。绘制层优先 Dear ImGui + ImPlot
+///          Model 保存帧区间(段内时间 + 断段),提供占用率(实心段按
+///          起点排序求并集,预留尾与无线 ACK 标记不计)、像素列聚合
+///          (每列占用比例/预留/错误/主导帧型/首末序号)、点击定位
+///          (实心优先)与 CCO 时隙周期(按网络存放,抽样有界)。绘制层优先 Dear ImGui + ImPlot
 ///          (3rdparty,MIT)宿主于 QOpenGLWidget,GL 不可用时回退 QPainter
 ///          像素聚合绘制;两层共用同一聚合结果。
 ///          帧长换算:frame_len 为 12-bit 字段(上限 4095),载波每单位
@@ -26,6 +27,8 @@
 #include <array>
 #include <cmath>
 #include <optional>
+#include <map>
+#include <tuple>
 #include <unordered_map>
 #include <vector>
 
@@ -262,9 +265,9 @@ struct Column {
     bool has_ack = false;        ///< 列内有 ACK 标记
     bool segment_break = false;  ///< 列内含断段界
     FrameType dominant = FrameType::Other;  ///< 主导帧型(按占用时长)
-    qint64 first_index = -1;     ///< 列内首个非 ACK 帧序号
-    qint64 last_index = -1;      ///< 列内末个非 ACK 帧序号
-    int frame_count = 0;         ///< 列内非 ACK 帧数(跨列帧只在起始列计一次)
+    qint64 first_index = -1;     ///< 列内首帧序号(不含无线 ACK 标记)
+    qint64 last_index = -1;      ///< 列内末帧序号(不含无线 ACK 标记)
+    int frame_count = 0;         ///< 列内帧数(按矩形起点,跨列帧只在起始列计一次;无线 ACK 标记不计)
     quint32 max_total_len_bytes = 0;  ///< 列内最大总帧长(字节),列高按满刻度比例
     double reserve = 0.0;        ///< 预留尾覆盖比例 [0,1](SOF 帧长剩余段,不计占用,浅色画)
     quint32 reserve_max_len_bytes = 0;  ///< 列内预留尾所属帧的最大总帧长(字节)
@@ -300,6 +303,7 @@ struct HeaderStats {
 /// @brief CCO 信标周期时隙规划落在全局轴上(示波器纵线;按网络标识区分)
 struct SlotPeriod {
     quint32 nid = 0;                 ///< 网络标识
+    int segment = 0;                 ///< 所在断段(去重键之一)
     quint32 period_start_ntb = 0;    ///< 信标周期起始 NTB(去重键)
     qint64 global_start = 0;         ///< 周期起点(全局轴微秒)
     qint64 global_end = 0;           ///< 周期终点
@@ -374,20 +378,21 @@ public:
     }
 
     /// @brief 记录一个信标周期的时隙规划(start_us 为段内时间,同 Frame.start_us 口径)
-    /// @details 同网络同起始 NTB 的周期只记一次(各相线中央信标与代理信标重复携带)
+    /// @details 同断段、同网络、同起始 NTB 的周期只记一次(各相线中央信标与代理信标
+    ///          重复携带);跨断段 NTB 可重复,不去重。按网络分开存放,各网络内按起点排序。
     void append_slot_period(quint32 nid, qint64 start_us,
                             const BeaconSlotPlan& plan, quint64 cco_mac = 0) {
         if (!plan.present || plan.period_us == 0) return;
         if (cco_mac != 0) m_nid_mac[nid] = cco_mac;
-        // 全量去重:网络 + 起始 NTB → 周期起点;同周期再来时按起点二分定位
-        const quint64 key = (quint64(nid) << 32) | plan.period_start_ntb;
+        std::vector<SlotPeriod>& list = m_slots[nid];
+        const SlotKey key{m_segment, nid, plan.period_start_ntb};
         const auto known = m_slot_keys.find(key);
         if (known != m_slot_keys.end()) {
             auto it = std::lower_bound(
-                m_slots.begin(), m_slots.end(), known->second,
+                list.begin(), list.end(), known->second,
                 [](const SlotPeriod& e, qint64 v) { return e.global_start < v; });
-            for (; it != m_slots.end() && it->global_start == known->second; ++it) {
-                if (it->nid != nid || it->period_start_ntb != plan.period_start_ntb) continue;
+            for (; it != list.end() && it->global_start == known->second; ++it) {
+                if (it->period_start_ntb != plan.period_start_ntb) continue;
                 // 已有截短条目、新来完整条目:换成完整规划(起点不变)
                 if (!it->plan.complete && plan.complete) {
                     it->plan = plan;
@@ -399,6 +404,7 @@ public:
         }
         SlotPeriod sp;
         sp.nid = nid;
+        sp.segment = m_segment;
         sp.period_start_ntb = plan.period_start_ntb;
         sp.global_start = m_segment_base + start_us;
         sp.global_end = sp.global_start + qint64(plan.period_us);
@@ -407,16 +413,12 @@ public:
         m_max_slot_period = std::max(m_max_slot_period,
                                      sp.global_end - sp.global_start);
         const auto pos = std::upper_bound(
-            m_slots.begin(), m_slots.end(), sp.global_start,
+            list.begin(), list.end(), sp.global_start,
             [](qint64 v, const SlotPeriod& e) { return v < e.global_start; });
         m_slot_keys.emplace(key, sp.global_start);
-        m_slots.insert(pos, std::move(sp));
-        if (m_slots.size() > kMaxSlotPeriods) {   // 内存有界:丢最旧一批(去重索引同步删)
-            const auto cut = m_slots.begin() + std::ptrdiff_t(kMaxSlotPeriods / 8);
-            for (auto it = m_slots.begin(); it != cut; ++it)
-                m_slot_keys.erase((quint64(it->nid) << 32) | it->period_start_ntb);
-            m_slots.erase(m_slots.begin(), cut);
-        }
+        list.insert(pos, std::move(sp));
+        ++m_slot_total;
+        if (m_slot_total > kMaxSlotPeriods) trim_slot_periods();
         if (std::find(m_slot_nids.begin(), m_slot_nids.end(), nid) ==
             m_slot_nids.end())
             m_slot_nids.push_back(nid);
@@ -428,25 +430,32 @@ public:
     }
     /// @brief 出现过时隙规划的网络(按首次出现顺序)
     const std::vector<quint32>& slot_networks() const { return m_slot_nids; }
-    /// @brief 遍历与 [begin,end) 相交的信标周期
+    /// @brief 遍历与 [begin,end) 相交的信标周期(全部网络)
     template <typename Fn>
     void for_each_slot_period(qint64 begin, qint64 end, Fn&& fn) const {
-        auto it = std::lower_bound(
-            m_slots.begin(), m_slots.end(), begin - m_max_slot_period,
-            [](const SlotPeriod& e, qint64 v) { return e.global_start < v; });
-        for (; it != m_slots.end() && it->global_start < end; ++it)
-            if (it->global_end > begin) fn(*it);
+        for (const auto& kv : m_slots) {
+            const auto& list = kv.second;
+            auto it = std::lower_bound(
+                list.begin(), list.end(), begin - m_max_slot_period,
+                [](const SlotPeriod& e, qint64 v) { return e.global_start < v; });
+            for (; it != list.end() && it->global_start < end; ++it)
+                if (it->global_end > begin) fn(*it);
+        }
     }
-    /// @brief 同上,但最多访问 max_visits 个(等步长抽样;粗缩放重绘有界)
-    /// @return 窗内周期总数(大于 max_visits 时调用方只画抽样到的周期起点)
+    /// @brief 某网络与 [begin,end) 相交的周期,最多访问 max_visits 个(等步长抽样;
+    ///        先按网络过滤再抽样,已选网络的线不会被别的网络挤掉;粗缩放重绘有界)
+    /// @return 该网络窗内周期总数(大于 max_visits 时调用方只画抽样到的周期起点)
     template <typename Fn>
-    std::size_t for_each_slot_period_sampled(qint64 begin, qint64 end,
+    std::size_t for_each_slot_period_sampled(quint32 nid, qint64 begin, qint64 end,
                                              std::size_t max_visits, Fn&& fn) const {
+        const auto found = m_slots.find(nid);
+        if (found == m_slots.end()) return 0;
+        const auto& list = found->second;
         const auto lo = std::lower_bound(
-            m_slots.begin(), m_slots.end(), begin - m_max_slot_period,
+            list.begin(), list.end(), begin - m_max_slot_period,
             [](const SlotPeriod& e, qint64 v) { return e.global_start < v; });
         const auto hi = std::lower_bound(
-            lo, m_slots.end(), end,
+            lo, list.end(), end,
             [](const SlotPeriod& e, qint64 v) { return e.global_start < v; });
         const std::size_t n = std::size_t(hi - lo);
         const std::size_t step = (max_visits == 0 || n <= max_visits)
@@ -457,8 +466,14 @@ public:
         }
         return n;
     }
-    /// @brief 驻留的时隙周期(落盘序列化用)
-    const std::vector<SlotPeriod>& slot_periods() const { return m_slots; }
+    /// @brief 驻留的时隙周期总数(全部网络)
+    std::size_t slot_period_count() const { return m_slot_total; }
+    /// @brief 某网络驻留的时隙周期(按起点排序;无则空)
+    const std::vector<SlotPeriod>& slot_periods(quint32 nid) const {
+        static const std::vector<SlotPeriod> kEmpty;
+        const auto it = m_slots.find(nid);
+        return it == m_slots.end() ? kEmpty : it->second;
+    }
 
     /// @brief 断段:其后帧的 start_us 按新段起点计,全局轴接在上一段末尾
     void segment_break() {
@@ -489,6 +504,7 @@ public:
         m_slot_nids.clear();
         m_nid_mac.clear();
         m_slot_keys.clear();
+        m_slot_total = 0;
         m_max_slot_period = 0;
         m_has_frames = false;
     }
@@ -774,8 +790,8 @@ public:
     }
 
     /// @brief 像素列回退命中:列区间内无精确命中时按列取帧
-    /// @details 优先起始落在列内的非 ACK 帧(最早一帧),其次与列相交的
-    ///          非 ACK 帧(占用窗最短者),最后 ACK。远缩放一像素多帧、
+    /// @details 优先矩形起点落在列内的帧(最早一帧),其次与列相交的帧
+    ///          (矩形最短者),最后无线 ACK 标记。远缩放一像素多帧、
     ///          鼠标落在帧间隙时悬浮不落空。
     std::optional<qint64> hit_test_column(Medium medium, qint64 col_begin,
                                           qint64 col_end) const {
@@ -1011,11 +1027,40 @@ private:
     qint64 m_latest_end = 0;
     qint64 m_max_duration = 0;                   ///< 最大(矩形止点 − 落点)
     qint64 m_max_lead = 0;                       ///< 最大前导让出(矩形起点早于落点)
-    std::vector<SlotPeriod> m_slots;             ///< 信标周期时隙规划(按周期起点排序,内存)
+    /// 去重键:断段 + 网络 + 起始 NTB(跨断段 NTB 可重复)
+    using SlotKey = std::tuple<int, quint32, quint32>;
+    std::unordered_map<quint32, std::vector<SlotPeriod>> m_slots;  ///< 网络 → 周期(按起点排序,内存)
     std::vector<quint32> m_slot_nids;            ///< 出现过时隙规划的网络
     std::unordered_map<quint32, quint64> m_nid_mac;  ///< 网络 → CCO MAC
-    std::unordered_map<quint64, qint64> m_slot_keys; ///< (网络<<32 | 起始 NTB) → 周期起点(去重)
+    std::map<SlotKey, qint64> m_slot_keys;       ///< 去重键 → 周期起点
+    std::size_t m_slot_total = 0;                ///< 驻留周期总数
     qint64 m_max_slot_period = 0;
+    /// @brief 超上限:丢全局最旧的 1/8(逐个取各网络最旧者),去重索引同步删
+    void trim_slot_periods() {
+        std::size_t drop = kMaxSlotPeriods / 8;
+        std::unordered_map<quint32, std::size_t> cut;   // 网络 → 前缀删几个
+        while (drop > 0 && m_slot_total > 0) {
+            quint32 best_nid = 0;
+            qint64 best_t = 0;
+            bool any = false;
+            for (const auto& kv : m_slots) {
+                const std::size_t c = cut[kv.first];
+                if (c >= kv.second.size()) continue;
+                const qint64 t = kv.second[c].global_start;
+                if (!any || t < best_t) { any = true; best_t = t; best_nid = kv.first; }
+            }
+            if (!any) break;
+            ++cut[best_nid];
+            --drop;
+            --m_slot_total;
+        }
+        for (const auto& kc : cut) {
+            auto& list = m_slots[kc.first];
+            for (std::size_t i = 0; i < kc.second; ++i)
+                m_slot_keys.erase(SlotKey{list[i].segment, list[i].nid, list[i].period_start_ntb});
+            list.erase(list.begin(), list.begin() + std::ptrdiff_t(kc.second));
+        }
+    }
     bool m_has_frames = false;
 };
 

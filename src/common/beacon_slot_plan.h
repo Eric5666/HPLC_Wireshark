@@ -49,6 +49,15 @@ struct BeaconSlotPlan {
 
 namespace slot_plan {
 
+/// @brief 字段值 × 单位换成 µs,超出 quint32 钳到上限(极端字段不回绕)
+inline quint32 to_us(quint64 raw, quint64 unit_us) {
+    const quint64 v = raw * unit_us;
+    return v > 0xFFFFFFFFull ? 0xFFFFFFFFu : quint32(v);
+}
+
+/// @brief CSMA / 绑定 CSMA 均衡分片总片数上限:超出不分片(按相线总长直排),防异常长度刷爆
+inline constexpr int kMaxCsmaPieces = 4096;
+
 /// @brief LSB 位序取位(越界返回 0)
 inline quint64 bits(const QByteArray& d, int byte, int bit, int len) {
     if (byte < 0 || bit < 0 || len <= 0 || len > 64) return 0;
@@ -71,19 +80,19 @@ inline BeaconSlotPlan parse_tsa_gw2022(const QByteArray& it) {
     p.cco_slots = quint16(bits(it, 1, 0, 4));
     const int csma = int(bits(it, 1, 4, 2));
     p.pco_slots = quint16(bits(it, 3, 0, 8));
-    p.beacon_slot_us = quint32(bits(it, 4, 0, 8)) * 1000u;
-    p.csma_split_us = quint32(bits(it, 5, 0, 8)) * 10000u;
+    p.beacon_slot_us = to_us(bits(it, 4, 0, 8), 1000);
+    p.csma_split_us = to_us(bits(it, 5, 0, 8), 10000);
     const int bind = int(bits(it, 6, 0, 8));
-    p.tdma_slot_us = quint32(bits(it, 8, 0, 8)) * 1000u;
+    p.tdma_slot_us = to_us(bits(it, 8, 0, 8), 1000);
     p.period_start_ntb = quint32(bits(it, 10, 0, 32));
-    p.period_us = quint32(bits(it, 14, 0, 32)) * 1000u;
+    p.period_us = to_us(bits(it, 14, 0, 32), 1000);
     for (int i = 0, q = 20; i < p.noncco_slots && q + 2 <= it.size(); ++i, q += 2)
         p.noncco_types.append(quint8(bits(it, q + 1, 4, 1)));
     int o = 20 + 2 * p.noncco_slots;
     for (int i = 0; i < csma && o + 4 <= it.size(); ++i, o += 4)
-        p.csma.append({quint8(bits(it, o + 3, 0, 2)), quint32(bits(it, o, 0, 24)) * 1000u});
+        p.csma.append({quint8(bits(it, o + 3, 0, 2)), to_us(bits(it, o, 0, 24), 1000)});
     for (int i = 0; i < bind && i < 3 && o + 4 <= it.size(); ++i, o += 4)
-        p.bind.append({quint8(bits(it, o + 3, 0, 2)), quint32(bits(it, o, 0, 24)) * 1000u});
+        p.bind.append({quint8(bits(it, o + 3, 0, 2)), to_us(bits(it, o, 0, 24), 1000)});
     p.complete = it.size() >= 20 + 2 * p.noncco_slots + 4 * (csma + bind);
     p.present = p.period_us > 0;
     return p;
@@ -99,17 +108,17 @@ inline BeaconSlotPlan parse_tsa_gw2026(const QByteArray& it) {
     const int csma = int(bits(it, 1, 4, 2));
     const int bind = int(bits(it, 1, 6, 2));
     p.pco_slots = quint16(bits(it, 3, 0, 8));
-    p.beacon_slot_us = quint32(bits(it, 4, 0, 8)) * 1000u;
-    p.csma_split_us = quint32(bits(it, 5, 0, 8)) * 10000u;
+    p.beacon_slot_us = to_us(bits(it, 4, 0, 8), 1000);
+    p.csma_split_us = to_us(bits(it, 5, 0, 8), 10000);
     p.period_start_ntb = quint32(bits(it, 7, 0, 32));
-    p.period_us = quint32(bits(it, 11, 0, 32)) * 1000u;
+    p.period_us = to_us(bits(it, 11, 0, 32), 1000);
     for (int i = 0, q = 17; i < p.noncco_slots && q + 2 <= it.size(); ++i, q += 2)
         p.noncco_types.append(quint8(bits(it, q + 1, 4, 1)));
     int o = 17 + 2 * p.noncco_slots;
     for (int i = 0; i < csma && o + 3 <= it.size(); ++i, o += 3)
-        p.csma.append({quint8(bits(it, o + 2, 0, 2)), quint32(bits(it, o, 0, 16)) * 1000u});
+        p.csma.append({quint8(bits(it, o + 2, 0, 2)), to_us(bits(it, o, 0, 16), 1000)});
     for (int i = 0; i < bind && o + 3 <= it.size(); ++i, o += 3)
-        p.bind.append({quint8(bits(it, o + 2, 0, 2)), quint32(bits(it, o, 0, 16)) * 1000u});
+        p.bind.append({quint8(bits(it, o + 2, 0, 2)), to_us(bits(it, o, 0, 16), 1000)});
     p.complete = it.size() >= 17 + 2 * p.noncco_slots + 3 * (csma + bind);
     p.present = p.period_us > 0;
     return p;
@@ -125,19 +134,19 @@ inline BeaconSlotPlan parse_tsa_nw(const QByteArray& it) {
     p.cco_slots = quint16(bits(it, 1, 0, 8));
     const int csma = int(bits(it, 2, 0, 8));
     p.pco_slots = quint16(bits(it, 3, 0, 8));
-    p.beacon_slot_us = quint32(bits(it, 4, 0, 16)) * 100u;
-    p.csma_split_us = quint32(bits(it, 6, 0, 8)) * 10000u;
+    p.beacon_slot_us = to_us(bits(it, 4, 0, 16), 100);
+    p.csma_split_us = to_us(bits(it, 6, 0, 8), 10000);
     const int bind = int(bits(it, 7, 0, 8));
-    p.tdma_slot_us = quint32(bits(it, 9, 0, 16)) * 100u;
+    p.tdma_slot_us = to_us(bits(it, 9, 0, 16), 100);
     p.period_start_ntb = quint32(bits(it, 12, 0, 32));
-    p.period_us = quint32(bits(it, 16, 0, 32)) * 100u;
+    p.period_us = to_us(bits(it, 16, 0, 32), 100);
     for (int i = 0, q = 24; i < p.noncco_slots && q + 2 <= it.size(); ++i, q += 2)
         p.noncco_types.append(quint8(bits(it, q + 1, 4, 1)));
     int o = 24 + 2 * p.noncco_slots;
     for (int i = 0; i < csma && i < 8 && o + 4 <= it.size(); ++i, o += 4)
-        p.csma.append({quint8(bits(it, o + 3, 0, 8)), quint32(bits(it, o, 0, 24)) * 100u});
+        p.csma.append({quint8(bits(it, o + 3, 0, 8)), to_us(bits(it, o, 0, 24), 100)});
     for (int i = 0; i < bind && i < 8 && o + 4 <= it.size(); ++i, o += 4)
-        p.bind.append({quint8(bits(it, o + 3, 0, 8)), quint32(bits(it, o, 0, 24)) * 100u});
+        p.bind.append({quint8(bits(it, o + 3, 0, 8)), to_us(bits(it, o, 0, 24), 100)});
     p.complete = it.size() >= 24 + 2 * p.noncco_slots + 4 * (csma + bind);
     p.tdma_after_csma = true;
     p.present = p.period_us > 0;
@@ -184,11 +193,19 @@ inline std::vector<SlotLine> balance_csma(const QVector<SlotLine>& lines, quint3
     std::vector<Ph> ph;
     for (int i = 0; i < lines.size(); ++i) {
         if (lines[i].len_us == 0) continue;
-        int n = 1;
-        if (split_us > 0 && lines[i].len_us > split_us) n = int(lines[i].len_us / split_us);
-        ph.push_back({lines[i], std::max(1, n), i});
+        quint64 n = 1;
+        if (split_us > 0 && lines[i].len_us > split_us) n = lines[i].len_us / split_us;
+        ph.push_back({lines[i], int(std::min<quint64>(n, quint64(kMaxCsmaPieces) + 1)), i});
     }
     if (ph.empty()) return out;
+    {   // 片数超上限(异常长度/极小分片):不分片,按相线总长直排
+        qint64 total = 0;
+        for (const Ph& p : ph) total += p.n;
+        if (total > kMaxCsmaPieces) {
+            for (const Ph& p : ph) out.push_back(p.l);
+            return out;
+        }
+    }
     std::stable_sort(ph.begin(), ph.end(), [](const Ph& a, const Ph& b) { return a.n < b.n; });
     int m = 0;
     for (const Ph& p : ph) m += p.n;
@@ -229,7 +246,7 @@ inline std::vector<SlotSegment> slot_segments(const BeaconSlotPlan& p) {
         if (len == 0 || t >= p.period_us) return;
         SlotSegment s;
         s.begin_us = t;
-        s.end_us = std::min<quint32>(p.period_us, t + len);
+        s.end_us = quint32(std::min<quint64>(p.period_us, quint64(t) + len));   // 不回绕
         s.kind = kind;
         s.line = line;
         s.region_start = region;

@@ -1426,6 +1426,15 @@ static void test_slot_periods() {
     int bind_pieces = 0;
     for (const auto& sg : ns) if (sg.kind == slot_plan::SlotKind::BindCsma) ++bind_pieces;
     CHECK(bind_pieces == 4, "slot: binding CSMA split evenly like CSMA");
+    // 异常长度/极小分片:片数超上限不分片;极端字段钳到 quint32 上限不回绕
+    BeaconSlotPlan wild = nw;
+    wild.csma_split_us = 10000;
+    wild.bind = {{1, 0xFFFFFF00u}, {2, 0xFFFFFF00u}};
+    CHECK(slot_plan::balance_csma(wild.bind, wild.csma_split_us).size() == 2,
+          "slot: abnormal binding length not split (bounded pieces)");
+    CHECK(slot_plan::to_us(0xFFFFFFFFull, 1000) == 0xFFFFFFFFu &&
+              slot_plan::to_us(1500, 1000) == 1500000u,
+          "slot: field x unit clamps instead of wrapping");
 
     // 抽样访问有界;驻留周期数有上限
     Model big;
@@ -1435,13 +1444,24 @@ static void test_slot_periods() {
         bp.period_start_ntb = quint32(i);
         big.append_slot_period(0x55, qint64(i) * 1000, bp);
     }
-    CHECK(big.slot_periods().size() <= channel_timeline::kMaxSlotPeriods,
+    CHECK(big.slot_period_count() <= channel_timeline::kMaxSlotPeriods &&
+              big.slot_periods(0x55).size() == big.slot_period_count(),
           "slot: resident periods bounded");
     int visits = 0;
     const std::size_t total = big.for_each_slot_period_sampled(
-        big.slot_periods().front().global_start, big.slot_periods().back().global_end, 10,
+        0x55, big.slot_periods(0x55).front().global_start,
+        big.slot_periods(0x55).back().global_end, 10,
         [&](const channel_timeline::SlotPeriod&) { ++visits; });
     CHECK(total > 1000 && visits <= 10, "slot: sampled visits bounded");
+    // 先过滤后抽样:别的网络周期再多,已选网络的周期照样被访问
+    BeaconSlotPlan lone = bp;
+    lone.period_start_ntb = 0xABCDu;
+    big.append_slot_period(0x56, 20000000, lone);
+    int lone_visits = 0;
+    big.for_each_slot_period_sampled(0x56, big.slot_periods(0x55).front().global_start,
+                                     big.slot_periods(0x55).back().global_end, 10,
+                                     [&](const channel_timeline::SlotPeriod&) { ++lone_visits; });
+    CHECK(lone_visits == 1, "slot: sampling per network keeps the selected network");
 
     // 全量去重:隔 100 个周期后同网络同起始 NTB 再来,不新增
     Model dd;
@@ -1455,7 +1475,11 @@ static void test_slot_periods() {
         dd.append_slot_period(0x77, qint64(i + 1) * 1000, o2);
     }
     dd.append_slot_period(0x66, 200000, dp);
-    CHECK(dd.slot_periods().size() == 101, "slot: dedupe is not limited to recent periods");
+    CHECK(dd.slot_period_count() == 101, "slot: dedupe is not limited to recent periods");
+    // 跨断段同 NTB 不去重(NTB 重置后可重复)
+    dd.segment_break();
+    dd.append_slot_period(0x66, 0, dp);
+    CHECK(dd.slot_period_count() == 102, "slot: dedupe key includes segment");
 
     // 悬浮提示列出该时刻所有已选网络;截短条目标注
     ChannelTimeline tl4;
