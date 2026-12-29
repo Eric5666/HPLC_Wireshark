@@ -187,10 +187,33 @@ int main(int argc, char** argv) {
     CHECK(hdc1_symbols_per_pb(0, 9, 0) == 72, "band0 TMI9 = 72 (got %d)", hdc1_symbols_per_pb(0, 9, 0));
     CHECK(hdc1_symbols_per_pb(0, 10, 0) == 41, "band0 TMI10 = 41 (got %d)", hdc1_symbols_per_pb(0, 10, 0));
     CHECK(hdc1_symbols_per_pb(0, 15, 7) == -1 && hdc1_symbols_per_pb(5, 4, 0) == -1, "unknown TMI/band => -1");
+    // 南网 BPLC 扩展触发值 13(国网 15);南网无 13/14 基本档
+    CHECK(hdc1_symbols_per_pb(0, 13, 4, true) == hdc1_symbols_per_pb(0, 15, 4) &&
+              hdc1_symbols_per_pb(0, 13, 4, true) > 0,
+          "NW TMI 13 triggers extension like GW 15");
+    CHECK(hdc1_symbols_per_pb(0, 15, 4, true) == -1 && hdc1_symbols_per_pb(0, 14, 0, true) == -1,
+          "NW TMI 14/15 undefined");
     CHECK(near(sack_air_us(Family::GwHdc1, 1), 1243.84), "GW HDC1.0 band1 SACK air 1243.84");
     CHECK(near(sack_air_us(Family::NwBplc, 0), 651.04), "NW band0 SACK air 651.04");
 
     // ---- 2) 合成帧 ----
+    {   // 多站点帧:只计前导 + FC,帧长整段为预留;国网信道评估帧不预留 SACK
+        MpduInfo m = mk(MpduFrameType::Sof); m.version = 1; m.frame_len = 800;
+        m.sof_kind = MpduInfo::SofKind::GwOfdmaDownlink;
+        const Timing t = compute(kProtocolGw2026, m, plc(1));
+        CHECK(t.valid && t.basis == Basis::FcOnly && near(t.payload_us, 0.0) && near(t.tail_us, 8000.0) &&
+                  !t.exact,
+              "GW OFDMA downlink: FC-only, whole FL reserved");
+        m.sof_kind = MpduInfo::SofKind::NwUlOfdmaTrigger;
+        const Timing n = compute(kProtocolNw2026, m, plc(0));
+        CHECK(n.valid && n.basis == Basis::FcOnly && near(n.air_us(), n.pre_us + n.fc_us),
+              "NW UL trigger: uplink data not counted as solid");
+        MpduInfo snd = mk(MpduFrameType::Sof); snd.version = 1; snd.frame_len = 100;
+        snd.sof_data_type = 1;   // 信道评估帧
+        const Timing st = compute(kProtocolGw2026, snd, plc(1));
+        CHECK(st.valid && near(st.expected_tail_us, cifs_us(Family::GwHdc2)),
+              "GW sounding SOF: tail = CIFS, no SACK reservation");
+    }
     {   // 南网 BPLC 单播 SOF:TMI4 1 块 38 符号,FL=532 → 尾段 3346.72 ≈ 2300+651.04+400
         MpduInfo m = mk(MpduFrameType::Sof); m.version = 1; m.tmi = 4; m.pb_num = 1; m.symbol_num = 38; m.frame_len = 532;
         const Timing t = compute(kProtocolNw2026, m, plc(0));

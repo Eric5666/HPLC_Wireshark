@@ -22,6 +22,7 @@
 #include <QPixmap>
 #include <QToolButton>
 #include <QToolTip>
+#include <QSignalBlocker>
 #include <QMouseEvent>
 #include <QOpenGLContext>
 #include <QOpenGLFunctions>
@@ -57,7 +58,7 @@ const bool kRegistered = [] {
     trl::register_en("无", "None");
     trl::register_en("未知", "Unknown");
     trl::register_en("未规划", "Unplanned");
-    trl::register_en("+%1 起,时长 %2", "from +%1, length %2");
+    trl::register_en("+%1 起,时长 %2", "From +%1, Length %2");
     trl::register_en("区段 %1:%2", "Segment %1: %2");
     trl::register_en("信标周期 %1,起始 NTB 0x%2", "Beacon period %1, start NTB 0x%2");
     trl::register_en("信标时隙 %1 × 中央 %2 / 代理 %3 / 发现 %4", "Beacon slot %1 x central %2 / proxy %3 / discovery %4");
@@ -163,15 +164,26 @@ static std::vector<SlotMark> collect_slot_marks(const ChannelTimeline& tl,
     if (shown.empty() || end <= begin || px_per_us <= 0.0) return out;
     const double min_gap_us = 3.0 / px_per_us;
     const double label_min_us = 40.0 / px_per_us;
-    tl.model().for_each_slot_period(begin, end, [&](const channel_timeline::SlotPeriod& sp) {
-        if (std::find(shown.begin(), shown.end(), sp.nid) == shown.end()) return;
+    // 访问数按可见宽度封顶(每 3px 一个):粗缩放/适配全部时抽样只画周期起点,重绘有界
+    const std::size_t max_visits = std::size_t(
+        std::max(1.0, double(end - begin) * px_per_us / 3.0));
+    bool sampled = false;
+    std::vector<const channel_timeline::SlotPeriod*> visit;
+    const std::size_t n = tl.model().for_each_slot_period_sampled(
+        begin, end, max_visits,
+        [&](const channel_timeline::SlotPeriod& sp) { visit.push_back(&sp); });
+    sampled = n > max_visits;
+    for (const channel_timeline::SlotPeriod* spp : visit) {
+        const channel_timeline::SlotPeriod& sp = *spp;
+        if (std::find(shown.begin(), shown.end(), sp.nid) == shown.end()) continue;
         const QColor c = tl.slot_network_color(sp.nid);
         const int row = int(std::find(shown.begin(), shown.end(), sp.nid) - shown.begin()) % 3;
         out.push_back({sp.global_start, c, true, true, QString(), sp.global_start, row});
+        if (sampled) continue;
         out.push_back({sp.global_end, c, true, true, QString(), sp.global_end, row});
-        if (double(sp.global_end - sp.global_start) < min_gap_us * 2) return;
+        if (double(sp.global_end - sp.global_start) < min_gap_us * 2) continue;
         qint64 last = sp.global_start;
-        const auto& segs = sp.segments;
+        const auto segs = slot_plan::slot_segments(sp.plan);
         for (std::size_t i = 0; i < segs.size(); ++i) {
             const auto& seg = segs[i];
             const qint64 t = sp.global_start + qint64(seg.begin_us);
@@ -198,7 +210,7 @@ static std::vector<SlotMark> collect_slot_marks(const ChannelTimeline& tl,
                 out.push_back({t, c, line, major, label, lend, row});
             if (line) last = t;
         }
-    });
+    }
     return out;
 }
 
@@ -937,7 +949,11 @@ ChannelTimeline::ChannelTimeline(QWidget* parent) : QWidget(parent) {
     m_slot_button->setToolTip(trl::L("按网络显示 CCO 信标周期时隙分割线(可多选)"));
     m_slot_button->setPopupMode(QToolButton::InstantPopup);
     m_slot_menu = new QMenu(m_slot_button);
+    m_slot_menu->setObjectName(QStringLiteral("channelTimelineSlotMenu"));
     m_slot_button->setMenu(m_slot_menu);
+    connect(m_slot_menu, &QMenu::aboutToShow, this, [this] {
+        if (m_slot_menu_dirty) rebuild_slot_menu();
+    });
     m_slot_button->setEnabled(false);
     header->addWidget(m_occupancy_label, 1);
     header->addWidget(m_slot_button);
@@ -1104,10 +1120,17 @@ void ChannelTimeline::append_slot_period(quint32 nid, qint64 start_us,
     m_model.append_slot_period(nid, start_us, plan, cco_mac);
     const auto& nets = m_model.slot_networks();
     if (nets.size() != m_slot_menu_count) {
-        // 首个网络默认显示;用户取消后不再自动勾选
-        if (m_slot_menu_count == 0 && m_slot_shown.empty() && !m_slot_user_set)
-            m_slot_shown.push_back(nets.front());
-        rebuild_slot_menu();
+        // 清空(或启动)后出现的首个网络默认勾选,与旧选择无关;此前用户已在
+        // 本轮改过选择则不再自动勾选
+        if (m_slot_auto_pending && !nets.empty()) {
+            m_slot_auto_pending = false;
+            if (std::find(m_slot_shown.begin(), m_slot_shown.end(), nets.front()) ==
+                m_slot_shown.end())
+                m_slot_shown.push_back(nets.front());
+        }
+        m_slot_menu_count = nets.size();
+        m_slot_menu_dirty = true;   // 菜单下次弹出前重建,不在任何菜单信号内清动作
+        if (m_slot_button) m_slot_button->setEnabled(true);
     }
     schedule_refresh();
 }
@@ -1143,7 +1166,7 @@ QString ChannelTimeline::slot_tooltip_at(qint64 time_us, int row) const {
     const BeaconSlotPlan& p = sp->plan;
     const quint32 rel = quint32(std::max<qint64>(0, time_us - sp->global_start));
     QString seg_name, seg_span;
-    for (const auto& seg : sp->segments) {
+    for (const auto& seg : slot_plan::slot_segments(sp->plan)) {
         if (rel >= seg.begin_us && rel < seg.end_us) {
             seg_name = seg.kind == slot_plan::SlotKind::Idle ? trl::L("未规划")
                                                              : slot_label(seg);
@@ -1173,9 +1196,20 @@ QString ChannelTimeline::slot_tooltip_at(qint64 time_us, int row) const {
 
 void ChannelTimeline::set_slot_networks(const std::vector<quint32>& nids) {
     m_slot_shown = nids;
-    m_slot_user_set = true;
-    rebuild_slot_menu();
+    m_slot_auto_pending = false;
+    sync_slot_menu_checks();   // 只改勾选态,不删动作(可能正处在某动作的信号里)
     schedule_refresh();
+}
+
+void ChannelTimeline::sync_slot_menu_checks() {
+    if (!m_slot_menu) return;
+    for (QAction* act : m_slot_menu->actions()) {
+        if (!act->isCheckable()) continue;
+        const quint32 nid = act->data().toUInt();
+        const QSignalBlocker block(act);
+        act->setChecked(std::find(m_slot_shown.begin(), m_slot_shown.end(), nid) !=
+                        m_slot_shown.end());
+    }
 }
 
 QColor ChannelTimeline::slot_network_color(quint32 nid) const {
@@ -1191,6 +1225,7 @@ QColor ChannelTimeline::slot_network_color(quint32 nid) const {
 
 void ChannelTimeline::rebuild_slot_menu() {
     if (!m_slot_menu) return;
+    m_slot_menu_dirty = false;
     m_slot_menu->clear();
     const auto& nets = m_model.slot_networks();
     m_slot_menu_count = nets.size();
@@ -1200,6 +1235,7 @@ void ChannelTimeline::rebuild_slot_menu() {
         QAction* act = m_slot_menu->addAction(
             QIcon(swatch), QStringLiteral("NID %1 (0x%2)").arg(nid).arg(nid, 0, 16));
         act->setCheckable(true);
+        act->setData(nid);
         act->setChecked(std::find(m_slot_shown.begin(), m_slot_shown.end(), nid) !=
                         m_slot_shown.end());
         connect(act, &QAction::toggled, this, [this, nid](bool on) {
@@ -1232,7 +1268,10 @@ void ChannelTimeline::clear() {
                                   Qt::QueuedConnection);
     }
     m_model.clear();
-    rebuild_slot_menu();   // 网络列表随历史清空;已选网络保留,再次出现时照旧显示
+    // 网络列表随历史清空;已选网络保留(再次出现时照旧显示),新一轮首个网络照样默认勾选
+    m_slot_auto_pending = true;
+    m_slot_menu_count = 0;
+    rebuild_slot_menu();   // clear() 不在菜单信号内调用,可直接重建
     m_view_begin = 0;
     m_cursor_a.reset();
     m_cursor_b.reset();

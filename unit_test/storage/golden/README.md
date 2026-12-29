@@ -23,7 +23,7 @@ mkdir -p build/run && cd build/run
 ## 格式有意变更时
 
 `packetentry_serialize.h` 改了块格式就必须 bump `block_version()`（读取器只接受
-22/23/24，旧版缺字段降级：v22 名字未索引、v22/v23 `sof_kind=None`），
+22–25，旧版缺字段降级：v22 名字未索引、v22/v23 `sof_kind=None`、v22–v24 `slot_plan` 为空），
 然后重录 golden 并删除旧版本文件（旧块回退夹具除外）：
 
 ```
@@ -46,3 +46,5 @@ cd build/run && ../golden/golden --record ../.. && git rm ../../v<旧版本>_n*.
 保留 `v22_n57.bin` 一份作旧块未索引回退夹具（name-index-probe 用），其余 v22 文件删除。
 2026-12-22：`block_version` 升到 24（`MpduInfo::sof_kind` SOF 分类，合成条目全枚举轮换）
 后重录 v24、删除 v23 文件；保留 `v22_n57.bin` 旧块回退夹具，读取器接受 22/23/24。
+2026-12-29：`block_version` 升到 25（`MsduInfo::slot_plan` CCO 时隙分配，示波器时隙分割线保存重开不丢；合成条目每 5 条带一份规划）
+后重录 v25、删除 v24 文件；保留 `v22_n57.bin` 旧块回退夹具，读取器接受 22–25。

@@ -438,7 +438,7 @@ MsduInfo NW_2021_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
                 break;
             }
             case NW_2021_BeaconItemType::ROUTE_PARAM: {  // 路由参数条目(表38)
-                out.slot_plan.cco_mac = slot_plan::bits(it, 26, 0, 48);  // 表38 CCO MAC(时隙线悬浮提示)
+                out.slot_plan.cco_mac = slot_plan::bits(it, 26, 0, 48);  // CCO MAC(BPLC 第2部分 表149 字节28,内容偏移 26;时隙线悬浮提示)
                 add_fields(grp.children, it, 0, kRouteParamSpec, kRouteParamSpecN, abs0);
                 annotate_unit(grp.children, "RoutePeriod", QStringLiteral("s"));
                 annotate_unit(grp.children, "NextRouteEstTime", QStringLiteral("s"));

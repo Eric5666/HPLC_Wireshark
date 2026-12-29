@@ -15,6 +15,8 @@
 #include "iprotocolparser.h"
 
 #include <QApplication>
+#include <QMenu>
+#include <QPointer>
 #include <QDateTime>
 #include <QElapsedTimer>
 #include <QKeyEvent>
@@ -1299,6 +1301,25 @@ static void test_phy_lead_air_reserve() {
           "phy: window ending before anchor still sees preamble");
     // SACK 作实心帧计数(不再只是标记)
     CHECK(m.measure(0, 2500).frame_count == 3, "phy: carrier SACK counted as frame");
+    // 吸附吸实心止边(1300),不吸预留尾止边(2500)
+    CHECK(m.snap_time(1310, 50) == 1300 && m.snap_time(2490, 50) == 2490,
+          "phy: snap to solid end, not reserve tail");
+
+    // 前导不同、起点序与落点序相反:A 落点 1000 无前导 [1000,1100),B 落点 1050
+    // 前导 532 [518,1118);并集 = 600(旧算法按遍历序合并只得 118)
+    Model u;
+    Frame a = make_frame(0, 1000, 100, Medium::Carrier);
+    a.lead_us = 0;
+    a.air_us = 100;
+    u.append_frame(a);
+    Frame b = make_frame(1, 1050, 600, Medium::Carrier);
+    b.lead_us = 532;
+    b.air_us = 600;
+    u.append_frame(b);
+    CHECK_NEAR(u.occupancy(Medium::Carrier, 1200, 1200), 600.0 / 1200.0, 1e-9,
+               "phy: union with mixed preambles sorts by start");
+    CHECK_NEAR(u.measure(0, 1200).carrier_occupancy, 600.0 / 1200.0, 1e-9,
+               "phy: measure union with mixed preambles");
 }
 
 /// CCO 时隙规划落轴:同网络同起始 NTB 去重、段基址换算、窗查询、控件网络多选与取色
@@ -1318,7 +1339,7 @@ static void test_slot_periods() {
     int n = 0;
     m.for_each_slot_period(0, 200000, [&](const channel_timeline::SlotPeriod& sp) {
         ++n;
-        CHECK(sp.global_start == -500 && sp.global_end == 99500 && sp.segments.size() == 6,
+        CHECK(sp.global_start == -500 && sp.global_end == 99500 && slot_plan::slot_segments(sp.plan).size() == 6,
               "slot: period placed, 3 beacon + 3 CSMA fill the period");
     });
     CHECK(n == 1, "slot: dedupe same period start");
@@ -1366,6 +1387,59 @@ static void test_slot_periods() {
               tip.contains(QStringLiteral("PCO")) && tip.contains(QStringLiteral("100 ms")),
           "slot tooltip: NID, CCO MAC, segment, period");
     CHECK(tl3.slot_tooltip_at(500000, 0).isEmpty(), "slot tooltip: empty outside periods");
+
+    // 菜单:勾选回调里不删动作(弹出前才重建);全选只改勾选态
+    QMenu* menu = tl.findChild<QMenu*>(QStringLiteral("channelTimelineSlotMenu"));
+    if (menu) QMetaObject::invokeMethod(menu, "aboutToShow");
+    QPointer<QAction> act22;
+    if (menu) for (QAction* a : menu->actions()) if (a->isCheckable() && a->data().toUInt() == 0x22) act22 = a;
+    tl.set_slot_networks({0x11});
+    if (act22) act22->trigger();
+    CHECK(act22 && !act22.isNull() && act22->isChecked() && tl.slot_networks_shown().size() == 2,
+          "slot menu: toggling keeps its own action alive");
+    // 清空后新一轮首个网络照样默认勾选,与旧选择无关
+    tl.clear();
+    tl.append_slot_period(0x44, 0, plan);
+    CHECK(std::find(tl.slot_networks_shown().begin(), tl.slot_networks_shown().end(), 0x44u) !=
+              tl.slot_networks_shown().end(),
+          "slot widget: first network after clear shown by default");
+
+    // 南网区段顺序:信标 → CSMA → TDMA → 绑定;绑定 CSMA 也均衡分片
+    BeaconSlotPlan nw = plan;
+    nw.period_start_ntb = 9000;
+    nw.tdma_slot_us = 1000;
+    nw.pco_slots = 0;
+    nw.noncco_slots = 0;
+    nw.csma_split_us = 10000;
+    nw.csma = {{1, 20000}};
+    nw.bind = {{1, 20000}, {2, 20000}};
+    nw.tdma_after_csma = true;
+    const auto ns = slot_plan::slot_segments(nw);
+    std::vector<slot_plan::SlotKind> order;
+    for (const auto& sg : ns) if (sg.region_start) order.push_back(sg.kind);
+    CHECK(order.size() >= 4 && order[0] == slot_plan::SlotKind::CcoBeacon &&
+              order[1] == slot_plan::SlotKind::Csma && order[2] == slot_plan::SlotKind::Tdma &&
+              order[3] == slot_plan::SlotKind::BindCsma,
+          "slot: NW order beacon, CSMA, TDMA, binding");
+    int bind_pieces = 0;
+    for (const auto& sg : ns) if (sg.kind == slot_plan::SlotKind::BindCsma) ++bind_pieces;
+    CHECK(bind_pieces == 4, "slot: binding CSMA split evenly like CSMA");
+
+    // 抽样访问有界;驻留周期数有上限
+    Model big;
+    BeaconSlotPlan bp = plan;
+    bp.period_us = 1000;
+    for (int i = 0; i < int(channel_timeline::kMaxSlotPeriods) + 100; ++i) {
+        bp.period_start_ntb = quint32(i);
+        big.append_slot_period(0x55, qint64(i) * 1000, bp);
+    }
+    CHECK(big.slot_periods().size() <= channel_timeline::kMaxSlotPeriods,
+          "slot: resident periods bounded");
+    int visits = 0;
+    const std::size_t total = big.for_each_slot_period_sampled(
+        big.slot_periods().front().global_start, big.slot_periods().back().global_end, 10,
+        [&](const channel_timeline::SlotPeriod&) { ++visits; });
+    CHECK(total > 1000 && visits <= 10, "slot: sampled visits bounded");
 }
 
 int main(int argc, char** argv) {

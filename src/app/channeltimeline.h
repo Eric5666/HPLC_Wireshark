@@ -303,9 +303,11 @@ struct SlotPeriod {
     qint64 global_start = 0;         ///< 周期起点(全局轴微秒)
     qint64 global_end = 0;           ///< 周期终点
     quint64 cco_mac = 0;             ///< CCO MAC(0=未知)
-    BeaconSlotPlan plan;             ///< 时隙划分参数(悬浮提示用)
-    std::vector<slot_plan::SlotSegment> segments;  ///< 周期内区段(相对周期起点)
+    BeaconSlotPlan plan;             ///< 时隙划分参数(区段按需由 slot_plan::slot_segments 生成)
 };
+
+/// @brief 时隙周期驻留上限:超出丢最旧 1/8(南网 15 s 周期约 270 小时、国网 2.1 s 约 38 小时)
+inline constexpr std::size_t kMaxSlotPeriods = 65536;
 
 /// @brief 时间轴数据模型:帧区间落盘存储 + 占用率/聚合/定位查询
 /// @details 历史从首帧起全程可翻看,不截断最旧。存储选定长记录
@@ -381,7 +383,6 @@ public:
                 // 已有截短条目、新来完整条目:换成完整规划(起点不变)
                 if (!it->plan.complete && plan.complete) {
                     it->plan = plan;
-                    it->segments = slot_plan::slot_segments(plan);
                     if (cco_mac != 0) it->cco_mac = cco_mac;
                 }
                 return;
@@ -391,7 +392,6 @@ public:
         sp.period_start_ntb = plan.period_start_ntb;
         sp.global_start = m_segment_base + start_us;
         sp.global_end = sp.global_start + qint64(plan.period_us);
-        sp.segments = slot_plan::slot_segments(plan);
         sp.cco_mac = cco_mac;
         sp.plan = plan;
         m_max_slot_period = std::max(m_max_slot_period,
@@ -400,6 +400,9 @@ public:
             m_slots.begin(), m_slots.end(), sp.global_start,
             [](qint64 v, const SlotPeriod& e) { return v < e.global_start; });
         m_slots.insert(pos, std::move(sp));
+        if (m_slots.size() > kMaxSlotPeriods)   // 内存有界:丢最旧一批
+            m_slots.erase(m_slots.begin(),
+                          m_slots.begin() + std::ptrdiff_t(kMaxSlotPeriods / 8));
         if (std::find(m_slot_nids.begin(), m_slot_nids.end(), nid) ==
             m_slot_nids.end())
             m_slot_nids.push_back(nid);
@@ -420,6 +423,28 @@ public:
         for (; it != m_slots.end() && it->global_start < end; ++it)
             if (it->global_end > begin) fn(*it);
     }
+    /// @brief 同上,但最多访问 max_visits 个(等步长抽样;粗缩放重绘有界)
+    /// @return 窗内周期总数(大于 max_visits 时调用方只画抽样到的周期起点)
+    template <typename Fn>
+    std::size_t for_each_slot_period_sampled(qint64 begin, qint64 end,
+                                             std::size_t max_visits, Fn&& fn) const {
+        const auto lo = std::lower_bound(
+            m_slots.begin(), m_slots.end(), begin - m_max_slot_period,
+            [](const SlotPeriod& e, qint64 v) { return e.global_start < v; });
+        const auto hi = std::lower_bound(
+            lo, m_slots.end(), end,
+            [](const SlotPeriod& e, qint64 v) { return e.global_start < v; });
+        const std::size_t n = std::size_t(hi - lo);
+        const std::size_t step = (max_visits == 0 || n <= max_visits)
+                                     ? 1 : (n + max_visits - 1) / max_visits;
+        for (std::size_t i = 0; i < n; i += step) {
+            const SlotPeriod& sp = *(lo + std::ptrdiff_t(i));
+            if (sp.global_end > begin) fn(sp);
+        }
+        return n;
+    }
+    /// @brief 驻留的时隙周期(落盘序列化用)
+    const std::vector<SlotPeriod>& slot_periods() const { return m_slots; }
 
     /// @brief 断段:其后帧的 start_us 按新段起点计,全局轴接在上一段末尾
     void segment_break() {
@@ -467,27 +492,30 @@ public:
         if (window_us <= 0 || empty()) return 0.0;
         const qint64 end = now_us > 0 ? now_us : m_latest_end;
         const qint64 begin = end - window_us;
-        qint64 covered = 0;
-        qint64 cur_begin = 0, cur_end = 0;
-        int cur_segment = -1;
-        bool open = false;
+        // 起点 = 落点 − 前导,前导不同的帧起点序可与落点序相反:先收集再按
+        // (断段, 起点) 排序后合并,不假设遍历序单调
+        struct Iv { int seg; qint64 b; qint64 e; };
+        std::vector<Iv> ivs;
         for_each_overlapping(begin, end, [&](const Stored& s) {
             if (s.frame.medium != medium || s.frame.is_ack) return;
             // 只计实心段(实际占空);预留尾不计
             const qint64 b = std::max(s.global_start, begin);
             const qint64 e = std::min(s.solid_end, end);
-            if (e <= b) return;
-            if (open && s.segment == cur_segment && b <= cur_end) {
-                cur_end = std::max(cur_end, e);
-            } else {
-                if (open) covered += cur_end - cur_begin;
-                cur_begin = b;
-                cur_end = e;
-                cur_segment = s.segment;
-                open = true;
-            }
+            if (e > b) ivs.push_back({s.segment, b, e});
         });
-        if (open) covered += cur_end - cur_begin;
+        std::sort(ivs.begin(), ivs.end(), [](const Iv& x, const Iv& y) {
+            return x.seg != y.seg ? x.seg < y.seg : x.b < y.b;
+        });
+        qint64 covered = 0;
+        for (std::size_t i = 0; i < ivs.size();) {
+            qint64 cb = ivs[i].b, ce = ivs[i].e;
+            const int seg = ivs[i].seg;
+            std::size_t j = i + 1;
+            for (; j < ivs.size() && ivs[j].seg == seg && ivs[j].b <= ce; ++j)
+                ce = std::max(ce, ivs[j].e);
+            covered += ce - cb;
+            i = j;
+        }
         return std::min(1.0, double(covered) / double(window_us));
     }
 
@@ -703,7 +731,7 @@ public:
         return out;
     }
 
-    /// @brief 光标吸附:容差内最近的非 ACK 帧占用窗起/止边;无则原值
+    /// @brief 光标吸附:容差内最近的非 ACK 帧占用边(实心段起/止);无则原值
     qint64 snap_time(qint64 t_us, qint64 tolerance_us) const {
         if (tolerance_us <= 0) return t_us;
         qint64 best = t_us;
@@ -714,7 +742,8 @@ public:
                              t_us + tolerance_us + 1,
                              [&](const Stored& s) {
             if (s.frame.is_ack) return;
-            for (qint64 edge : {s.global_start, s.global_end}) {
+            // 吸实心段起/止边(占用边);预留尾不计占用,不吸
+            for (qint64 edge : {s.global_start, s.solid_end}) {
                 const qint64 d = edge >= t_us ? edge - t_us : t_us - edge;
                 if (d < best_dist) { best_dist = d; best = edge; }
             }
@@ -1223,9 +1252,11 @@ private:
     QMenu* m_slot_menu = nullptr;
     std::vector<quint32> m_slot_shown;          ///< 选中显示的网络
     std::size_t m_slot_menu_count = 0;          ///< 菜单已列网络数
-    bool m_slot_user_set = false;
+    bool m_slot_auto_pending = true;            ///< 本轮(启动/清空后)首个网络待默认勾选
+    bool m_slot_menu_dirty = false;             ///< 网络列表变了,菜单弹出前重建
     bool m_slot_tip_shown = false;              ///< 时隙提示正在显示               ///< 用户改过选择(不再自动勾选首个网络)
     void rebuild_slot_menu();
+    void sync_slot_menu_checks();
     QPushButton* m_live_button = nullptr;
     QTimer* m_refresh_timer = nullptr;
     QTimer* m_scroll_timer = nullptr;  // 持续滚动推进(约 30fps)

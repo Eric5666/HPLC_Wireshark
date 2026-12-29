@@ -19,6 +19,21 @@ static PacketEntry make_entry(int i) {
     e.meta.frame_time = QDateTime::fromMSecsSinceEpoch(e.epoch_ms);
     e.mpdu.frame_type = quint8(i % 4); e.mpdu.src_tei = quint16(100 + (i % 50));
     e.mpdu.sof_kind = static_cast<MpduInfo::SofKind>(i % 10);   // v24: SOF 分类随块往返(全枚举轮换)
+    if (i % 5 == 0) {   // v25: 时隙分配规划随块往返
+        BeaconSlotPlan& sp = e.beacon.slot_plan;
+        sp.present = true;
+        sp.period_start_ntb = 0x12345678u + quint32(i);
+        sp.period_us = 2100000;
+        sp.beacon_slot_us = 30000;
+        sp.cco_slots = 3; sp.noncco_slots = 2; sp.pco_slots = 1;
+        sp.csma_split_us = 50000;
+        sp.csma = {{1, 600000}, {2, 600000}, {3, 600000}};
+        sp.bind = {{1, 10000}};
+        sp.noncco_types = {1, 0};
+        sp.cco_mac = 0x112233445566ULL;
+        sp.tdma_after_csma = (i % 2) != 0;
+        sp.complete = true;
+    }
     e.mpdu.dst_tei = (i % 5 == 0) ? quint16(0xFFF) : quint16(200 + (i % 30));
     e.mpdu.beacon_cco_mac = 0x112233445566ULL;
     e.msdu.present = true; e.msdu.msdu_seq = quint16(i);

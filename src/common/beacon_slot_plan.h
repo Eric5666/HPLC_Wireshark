@@ -1,12 +1,17 @@
 /// @file beacon_slot_plan.h
 /// @brief CCO 中央信标时隙分配条目 → 结构化信标周期规划 + 时隙分割边界
 /// @details 纯逻辑,只依赖 QtCore。解析器在时隙分配条目处调用 parse_tsa_*()
-///          填 MsduInfo::slot_plan;示波器用 slot_boundaries() 得到周期内各分割点。
-///          分割顺序(国网 4-2 §5.2.3 图11/12/13/14,南网同构):
-///          中央信标时隙(按相线 A/B/C,每个"信标时隙长度")→ 非中央信标时隙
-///          (代理在前、发现在后,逐个"信标时隙长度")→ TDMA 时隙(个数 = 中央 +
-///          代理信标时隙数,每个"TDMA 时隙长度")→ CSMA 时隙(各相线总长按"CSMA
-///          时隙分片长度"均衡分片交错排列,相邻同相合并)→ 绑定 CSMA 时隙 → 周期结束。
+///          填 MsduInfo::slot_plan;示波器用 slot_segments() 得到周期内各区段。
+///          分割顺序:
+///          - 国网(《双模通信互联互通技术规范 第4-2部分:数据链路层通信协议》HDC1.0
+///            §5.2.3.3–5.2.3.5、HDC2.0 §6.2.2.1–6.2.4):信标时隙 → TDMA 时隙 → CSMA
+///            时隙 → 绑定 CSMA 时隙;
+///          - 南网(《计量自动化系统双模通信技术规范 第2部分:无线通信接入协议》§8.2.1
+///            图63,《通感一体化低压电力线宽带载波通信(SPLC)规约 第4部分:数据链路层
+///            通信协议》§5.2.5–5.2.7 同):信标时隙 → CSMA 时隙 → TDMA 时隙 → 绑定 CSMA。
+///          信标时隙内:中央(按相线逐个"信标时隙长度")→ 非中央(按逐个信标类型分代理/
+///          发现);TDMA 个数 = 中央 + 代理信标时隙数;CSMA 与绑定 CSMA 都按"CSMA 时隙
+///          分片长度"均衡分片交错排列(同一算法),相邻同相合并。
 ///          单位:国网 HDC1.0/2.0 时长 1 ms、分片 10 ms;南网时长 100 µs、分片 10 ms。
 #ifndef BPLC_BEACON_SLOT_PLAN_H
 #define BPLC_BEACON_SLOT_PLAN_H
@@ -38,6 +43,7 @@ struct BeaconSlotPlan {
     QVector<SlotLine> bind;       ///< 绑定 CSMA 各相线总长
     QVector<quint8> noncco_types; ///< 非中央信标时隙逐个信标类型(0=发现 1=代理)
     quint64 cco_mac = 0;          ///< CCO MAC(南网取路由参数条目;国网由调用方取载荷头;0=未知)
+    bool    tdma_after_csma = false; ///< 南网:TDMA 排在 CSMA 之后(国网在前)
     bool    complete = false;     ///< 条目长度装得下声明的非中央/CSMA/绑定信息(南网实网有截短条目)
 };
 
@@ -56,7 +62,8 @@ inline quint64 bits(const QByteArray& d, int byte, int bit, int len) {
     return v;
 }
 
-/// @brief 国网 HDC1.0 时隙分配条目(4-2 表50–53):头 20B,CSMA/绑定 4B/条(24b 长度 ms + 2b 相线)
+/// @brief 国网 HDC1.0 时隙分配条目(《双模通信互联互通技术规范 第4-2部分:数据链路层
+///        通信协议》HDC1.0 表50–53):头 20B,CSMA/绑定 4B/条(24b 长度 ms + 2b 相线)
 inline BeaconSlotPlan parse_tsa_gw2022(const QByteArray& it) {
     BeaconSlotPlan p;
     if (it.size() < 20) return p;
@@ -82,7 +89,8 @@ inline BeaconSlotPlan parse_tsa_gw2022(const QByteArray& it) {
     return p;
 }
 
-/// @brief 国网 HDC2.0 时隙分配条目(4-2 表27–30):头 17B,无 TDMA,CSMA/绑定 3B/条(16b 长度 ms + 2b 相线)
+/// @brief 国网 HDC2.0 时隙分配条目(《双模通信互联互通技术规范 第4-2部分:数据链路层
+///        通信协议》HDC2.0 表27–30):头 17B,无 TDMA,CSMA/绑定 3B/条(16b 长度 ms + 2b 相线)
 inline BeaconSlotPlan parse_tsa_gw2026(const QByteArray& it) {
     BeaconSlotPlan p;
     if (it.size() < 17) return p;
@@ -107,7 +115,9 @@ inline BeaconSlotPlan parse_tsa_gw2026(const QByteArray& it) {
     return p;
 }
 
-/// @brief 南网 BPLC/SPLC 时隙分配条目(表34–37):头 24B,时长 100 µs,CSMA/绑定 4B/条(24b 长度 + 8b 相线)
+/// @brief 南网时隙分配条目(BPLC:《计量自动化系统双模通信技术规范 第2部分:无线通信接入
+///        协议》表145–148;SPLC:《通感一体化低压电力线宽带载波通信(SPLC)规约 第4部分:
+///        数据链路层通信协议》表62–65):头 24B,时长 100 µs,CSMA/绑定 4B/条(24b 长度 + 8b 相线)
 inline BeaconSlotPlan parse_tsa_nw(const QByteArray& it) {
     BeaconSlotPlan p;
     if (it.size() < 24) return p;
@@ -129,6 +139,7 @@ inline BeaconSlotPlan parse_tsa_nw(const QByteArray& it) {
     for (int i = 0; i < bind && i < 8 && o + 4 <= it.size(); ++i, o += 4)
         p.bind.append({quint8(bits(it, o + 3, 0, 8)), quint32(bits(it, o, 0, 24)) * 100u});
     p.complete = it.size() >= 24 + 2 * p.noncco_slots + 4 * (csma + bind);
+    p.tdma_after_csma = true;
     p.present = p.period_us > 0;
     return p;
 }
@@ -161,7 +172,9 @@ struct SlotSegment {
     bool     region_start = false;  ///< 新区域首段(画主线);同区域内后续段画细线
 };
 
-/// @brief CSMA 各相线按分片长度均衡分片交错排列(4-2 §5.2.3.4),相邻同相合并
+/// @brief CSMA / 绑定 CSMA 各相线按分片长度均衡分片交错排列,相邻同相合并(《双模通信
+///        互联互通技术规范 第4-2部分:数据链路层通信协议》HDC1.0 §5.2.3.4/§5.2.3.5;
+///        《计量自动化系统双模通信技术规范 第2部分:无线通信接入协议》§8.2.5/§8.2.7)
 /// @return 依次排列的 (相线, 时长 µs)
 inline std::vector<SlotLine> balance_csma(const QVector<SlotLine>& lines, quint32 split_us) {
     std::vector<SlotLine> out;
@@ -233,18 +246,21 @@ inline std::vector<SlotSegment> slot_segments(const BeaconSlotPlan& p) {
         prev_kind = k;
     }
     const int tdma_n = p.tdma_slot_us > 0 ? p.cco_slots + p.pco_slots : 0;
-    for (int i = 0; i < tdma_n; ++i)
-        push(p.tdma_slot_us, SlotKind::Tdma, 0, i == 0);
-    bool first = true;
-    for (const SlotLine& l : balance_csma(p.csma, p.csma_split_us)) {
-        push(l.len_us, SlotKind::Csma, l.line, first);
-        first = false;
-    }
-    first = true;
-    for (const SlotLine& l : p.bind) {
-        push(l.len_us, SlotKind::BindCsma, l.line, first);
-        first = false;
-    }
+    const auto push_tdma = [&] {
+        for (int i = 0; i < tdma_n; ++i)
+            push(p.tdma_slot_us, SlotKind::Tdma, 0, i == 0);
+    };
+    const auto push_lines = [&](const QVector<SlotLine>& lines, SlotKind kind) {
+        bool first = true;
+        for (const SlotLine& l : balance_csma(lines, p.csma_split_us)) {
+            push(l.len_us, kind, l.line, first);
+            first = false;
+        }
+    };
+    if (!p.tdma_after_csma) push_tdma();
+    push_lines(p.csma, SlotKind::Csma);
+    if (p.tdma_after_csma) push_tdma();
+    push_lines(p.bind, SlotKind::BindCsma);
     if (t < p.period_us) push(p.period_us - t, SlotKind::Idle, 0, true);
     return out;
 }

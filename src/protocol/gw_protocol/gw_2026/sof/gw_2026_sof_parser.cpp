@@ -67,6 +67,9 @@ QString assemble(const QByteArray& body, MpduInfo& info, MsduState& msdu,
         // 载波 SOF(表7 数据帧):帧子类型/TF描述/帧长后为 FC 符号数(跨字节)/
         // 调制方式与参数/2b 编码 PB 个数/广播·加密·重传/频段标识/增益/加载表ID
         info.sof_data_type     = (quint8) get_bits_unchecked(p, 7, 0, 3);
+        // FC 符号数四类子帧同位(HDC2.0 第4-2部分 表7/表9/表10/表12 (9,4,2)):0标准/1长/2短/3保留。
+        // 分派前即填,信道评估/OFDMA/TDA 提前返回也有(物理层时序按它取 FC 时长)
+        info.sof_fch_sym_num   = (quint8) get_bits_unchecked(p, 9, 4, 2);
         // 载波 SOF 按帧子类型分派(表7 (7,0,3)):
         //   0=数据帧(表7) 1=信道评估帧(表9) 2=OFDMA下行(表10/11) 3=TDA下行(表12/13)
         const auto sof_dt = static_cast<GW_2026_SofDataType>(info.sof_data_type);
@@ -227,8 +230,7 @@ QString assemble(const QByteArray& body, MpduInfo& info, MsduState& msdu,
 
         info.sof_tf_symbol_pos = (quint8) get_bits_unchecked(p, 7, 3, 2);
         info.sof_tf_symbol_num = (quint8) get_bits_unchecked(p, 7, 5, 3);
-        // byte9: bit0-3=帧长FL高4bit;bit4-5=FC符号数(表7 (9,4,2)):0标准/1长/2短/3保留;bit6-7=保留(表7,2bit)
-        info.sof_fch_sym_num   = (quint8) get_bits_unchecked(p, 9, 4, 2);
+        // byte9: bit0-3=帧长FL高4bit;bit4-5=FC符号数(已在分派前填);bit6-7=保留(表7,2bit)
         info.sof_mod_mode      = (quint8) get_bits_unchecked(p, 10, 0, 2);   // 表7 (10,0,2):0静态/1动态功率/2动态比特
         info.sof_mod_param     = (quint8) get_bits_unchecked(p, 10, 2, 5);
         // PB 个数 2b 编码(表7 (11,0,2)):0-3 = 1-4 块
