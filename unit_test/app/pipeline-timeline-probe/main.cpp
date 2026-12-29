@@ -1454,7 +1454,7 @@ static void test_slot_periods() {
     const std::size_t total = big.for_each_slot_period_sampled(
         0x55, big.slot_periods(0x55).front().global_start,
         big.slot_periods(0x55).back().global_end, 10,
-        [&](const channel_timeline::SlotPeriod&) { ++visits; });
+        [&](const channel_timeline::SlotPeriod&) { ++visits; }).total;
     CHECK(total > 1000 && visits <= 10, "slot: sampled visits bounded");
     // 先过滤后抽样:别的网络周期再多,已选网络的周期照样被访问
     BeaconSlotPlan lone = bp;
@@ -1627,6 +1627,62 @@ static void test_slot_periods() {
             shifted = c0[i + 1].occupancy == c2[i].occupancy && c0[i + 1].frame_count == c2[i].frame_count;
         CHECK(same, "aggregate grid: sub-column scroll keeps columns");
         CHECK(shifted, "aggregate grid: whole-column scroll shifts columns");
+    }
+    // 粗缩放标记严格按像素封顶:类型交替 × 多网络、异常长 CSMA × 多网络、周期伸出窗外
+    {
+        const double px_per_us = 1800.0 / 1000000.0;   // 1 s 窗、1800 px
+        ChannelTimeline ta;
+        std::vector<quint32> nets;
+        BeaconSlotPlan alt = plan;
+        alt.complete = true;
+        alt.cco_slots = 15;
+        alt.noncco_slots = 255;
+        alt.pco_slots = 128;
+        alt.noncco_types.clear();
+        for (int i = 0; i < 255; ++i) alt.noncco_types.push_back(quint8(i % 2));
+        alt.beacon_slot_us = 15;
+        alt.period_us = 4250;                           // ≈ 7.65 px
+        alt.csma = {{1, 100}};
+        for (quint32 k = 0; k < 600; ++k) {
+            alt.period_start_ntb = 50000 + k;
+            ta.append_slot_period(0x1000 + k, qint64(k) * 1500, alt);
+            nets.push_back(0x1000 + k);
+        }
+        ta.set_slot_networks(nets);
+        const std::size_t na = ta.slot_mark_count(0, 1000000, px_per_us);
+        CHECK(na > 0 && na <= 1800, "slot marks capped: alternating types x 600 networks");
+
+        ChannelTimeline tc;
+        BeaconSlotPlan lng = plan;
+        lng.complete = true;
+        lng.period_us = 0xFFFFFFF0u;                    // 异常长,伸出窗外
+        lng.csma_split_us = 2000;                       // 不小于 3px 门限(≈1667 µs)
+        lng.csma = {{1, 2000u * 1365}, {2, 2000u * 1365}, {3, 2000u * 1365}};
+        lng.cco_slots = 1;
+        lng.beacon_slot_us = 10;
+        nets.clear();
+        for (quint32 k = 0; k < 100; ++k) {
+            lng.period_start_ntb = 90000 + k;
+            tc.append_slot_period(0x2000 + k, -qint64(k) * 7, lng);
+            nets.push_back(0x2000 + k);
+        }
+        tc.set_slot_networks(nets);
+        const std::size_t nc = tc.slot_mark_count(0, 1000000, px_per_us);
+        const std::size_t nc2 = tc.slot_mark_count(5000000, 6000000, px_per_us);
+        CHECK(nc > 0 && nc <= 1800 && nc2 > 0 && nc2 <= 1800,
+              "slot marks capped: long CSMA x 100 networks, wide periods");
+        // 窗口生成:窗左整区跳过、右缘即停,短时隙并段不因类型交替断开
+        std::size_t ob = 1000, gb = 100000;
+        slot_plan::SegmentWindow sw;
+        sw.begin_us = 300;
+        sw.end_us = 2000;
+        sw.min_len_us = 100;
+        sw.out_budget = &ob;
+        sw.gen_budget = &gb;
+        const auto ws = slot_plan::slot_segments_window(alt, sw);
+        bool inside = !ws.empty();
+        for (const auto& g : ws) inside = inside && g.end_us > 300 && g.begin_us < 2000;
+        CHECK(inside && ws.size() <= 2000 / 100 + 2, "slot window segments clipped and merged");
     }
     // 菜单键盘多选:回车切换高亮网络项,不关菜单
     {

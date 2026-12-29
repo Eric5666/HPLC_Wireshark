@@ -157,60 +157,77 @@ static QString slot_label(const slot_plan::SlotSegment& seg) {
 
 /// @brief 收集可见窗内选中网络的时隙线;px_per_us 用于稀疏化(间距不足 3px 的细线略去,
 ///        区域不足 40px 不标注)
-static std::vector<SlotMark> collect_slot_marks(const ChannelTimeline& tl,
-                                                qint64 begin, qint64 end,
-                                                double px_per_us) {
+/// @details 严格按像素封顶:标记总数(周期起止线 + 区段线/标注)不超过可见像素宽,
+///          全部已选网络共享——周期起点占 1/2(各网络均分,网络数超过时靠后网络不画)、
+///          终点线 1/8、区段 3/8;区段只生成与窗口
+///          相交的部分,短于 3px 的相邻时隙并段(不论类型),CSMA 分片展开另有共享预算
+std::vector<SlotMark> collect_slot_marks(const ChannelTimeline& tl,
+                                         qint64 begin, qint64 end,
+                                         double px_per_us) {
     std::vector<SlotMark> out;
     const auto& shown = tl.slot_networks_shown();
     if (shown.empty() || end <= begin || px_per_us <= 0.0) return out;
     const double min_gap_us = 3.0 / px_per_us;
     const double label_min_us = 40.0 / px_per_us;
-    // 访问数按可见宽度封顶(每 3px 一个),多个已选网络分摊同一预算:粗缩放/适配全部时
-    // 抽样只画周期起点,重绘总量不随网络数倍增
-    const std::size_t max_visits = std::max<std::size_t>(1, std::size_t(
-        std::max(1.0, double(end - begin) * px_per_us / 3.0)) / shown.size());
-    // 区段粗粒度门限 = 细线最小间距:短于 3px 的时隙/分片并段生成,单周期区段数
-    // 按其像素宽封顶,不随时隙个数或 CSMA 分片个数增长
-    const quint32 coarse_us = quint32(std::min(double(0xFFFFFFFFu), std::ceil(min_gap_us)));
-    // 先按已选网络过滤再逐网络抽样:别的网络周期再多也挤不掉已选网络的线
-    std::vector<std::pair<const channel_timeline::SlotPeriod*, bool>> visit;
-    for (quint32 nid : shown) {
+    const std::size_t mark_cap = std::max<std::size_t>(
+        16, std::size_t(std::max(1.0, double(end - begin) * px_per_us)));
+    std::size_t start_budget = mark_cap / 2;
+    const std::size_t visit_cap = std::max<std::size_t>(1, start_budget / shown.size());
+    std::size_t end_budget = mark_cap / 8;
+    std::size_t seg_budget = mark_cap - start_budget - end_budget;
+    std::size_t gen_budget = mark_cap * 8;
+    const quint32 min_len = quint32(std::min(double(0xFFFFFFFFu), std::ceil(min_gap_us)));
+    struct Visit { const channel_timeline::SlotPeriod* sp; bool starts_only; int row; QColor c; };
+    std::vector<Visit> visit;
+    for (std::size_t ni = 0; ni < shown.size() && start_budget > 0; ++ni) {
+        const quint32 nid = shown[ni];
         std::vector<const channel_timeline::SlotPeriod*> one;
-        const std::size_t n = tl.model().for_each_slot_period_sampled(
-            nid, begin, end, max_visits,
+        const auto smp = tl.model().for_each_slot_period_sampled(
+            nid, begin, end, std::min(visit_cap, start_budget),
             [&](const channel_timeline::SlotPeriod& sp) { one.push_back(&sp); });
-        (void)n;
-        // 只画起点的判据按周期自身像素宽(不足 3px),不按窗内个数:实时滚动时
-        // 窗内个数在预算附近来回变,按个数判会让终点线逐帧闪现
-        for (const auto* sp : one)
-            visit.push_back({sp, double(sp->global_end - sp->global_start) < min_gap_us});
-    }
-    for (const auto& v : visit) {
-        const channel_timeline::SlotPeriod& sp = *v.first;
-        const bool sampled = v.second;
-        const QColor c = tl.slot_network_color(sp.nid);
-        const int row = int(std::find(shown.begin(), shown.end(), sp.nid) - shown.begin()) % 3;
-        out.push_back({sp.global_start, c, true, true, QString(), sp.global_start, row});
-        if (sampled) continue;
-        out.push_back({sp.global_end, c, true, true, QString(), sp.global_end, row});
-        if (double(sp.global_end - sp.global_start) < min_gap_us * 2) continue;
-        qint64 last = sp.global_start;
-        auto segs = slot_plan::slot_segments(sp.plan, coarse_us);
-        if (!sp.plan.complete) {
-            // 截短条目(装不下声明的 CSMA/TDMA 信息):只画信标区,完整条目到了再补全
-            segs.erase(std::remove_if(segs.begin(), segs.end(), [](const slot_plan::SlotSegment& g) {
-                           return g.kind != slot_plan::SlotKind::CcoBeacon &&
-                                  g.kind != slot_plan::SlotKind::PcoBeacon &&
-                                  g.kind != slot_plan::SlotKind::DiscBeacon &&
-                                  g.kind != slot_plan::SlotKind::NonCcoBeacon;
-                       }), segs.end());
+        const QColor c = tl.slot_network_color(nid);
+        start_budget -= std::min(start_budget, one.size());
+        for (const auto* sp : one) {
+            // 抽样网络(步长 > 1)一律只画起点;逐个访问时窄于 3px 的周期也只画起点
+            const bool starts_only = smp.step > 1 ||
+                double(sp->global_end - sp->global_start) < 2 * min_gap_us;
+            visit.push_back({sp, starts_only, int(ni % 3), c});
         }
+    }
+    // 先放全部周期起点(保证每个访问到的周期都有线),再按剩余预算放终点与区段
+    for (const Visit& v : visit)
+        out.push_back({v.sp->global_start, v.c, true, true, QString(), v.sp->global_start, v.row});
+    for (const Visit& v : visit) {
+        if (v.starts_only) continue;
+        const channel_timeline::SlotPeriod& sp = *v.sp;
+        if (end_budget == 0 && seg_budget == 0) break;
+        if (end_budget > 0) {
+            out.push_back({sp.global_end, v.c, true, true, QString(), sp.global_end, v.row});
+            --end_budget;
+        }
+        if (seg_budget == 0) continue;
+        BeaconSlotPlan plan = sp.plan;
+        if (!plan.complete) {
+            // 截短条目(装不下声明的 CSMA/TDMA 信息):只画信标区,完整条目到了再补全
+            plan.csma.clear();
+            plan.bind.clear();
+            plan.tdma_slot_us = 0;
+        }
+        slot_plan::SegmentWindow w;
+        w.begin_us = quint32(std::clamp<qint64>(begin - sp.global_start, 0, 0xFFFFFFFFll));
+        w.end_us = quint32(std::clamp<qint64>(end - sp.global_start, 0, 0xFFFFFFFFll));
+        w.min_len_us = min_len;
+        w.out_budget = &seg_budget;
+        w.gen_budget = &gen_budget;
+        const auto segs = slot_plan::slot_segments_window(plan, w);
+        qint64 last = sp.global_start;
         for (std::size_t i = 0; i < segs.size(); ++i) {
             const auto& seg = segs[i];
             const qint64 t = sp.global_start + qint64(seg.begin_us);
             if (t >= end) break;
-            const bool per_seg = seg.kind == slot_plan::SlotKind::Csma ||
-                                 seg.kind == slot_plan::SlotKind::BindCsma;
+            const bool per_seg = !seg.merged &&
+                                 (seg.kind == slot_plan::SlotKind::Csma ||
+                                  seg.kind == slot_plan::SlotKind::BindCsma);
             qint64 lend = sp.global_start + qint64(seg.end_us);
             if (!per_seg && seg.region_start) {
                 std::size_t j = i + 1;
@@ -219,16 +236,16 @@ static std::vector<SlotMark> collect_slot_marks(const ChannelTimeline& tl,
                 lend = sp.global_start + qint64(segs[j - 1].end_us);
             }
             if (lend <= begin) { last = t; continue; }
-            // 主线只画区域首段;CSMA 分片(相线交替)为细线但逐段标相线
+            // 主线只画区域首段;CSMA 分片(相线交替)为细线但逐段标相线;并段不标注
             const bool major = seg.region_start;
             QString label;
-            if ((major || per_seg) && seg.kind != slot_plan::SlotKind::Idle &&
+            if (!seg.merged && (major || per_seg) && seg.kind != slot_plan::SlotKind::Idle &&
                 double(lend - t) >= label_min_us)
                 label = slot_label(seg);
             const bool line = t > sp.global_start &&
                               (major || double(t - last) >= min_gap_us);
             if (line || !label.isEmpty())
-                out.push_back({t, c, line, major, label, lend, row});
+                out.push_back({t, v.c, line, major, label, lend, v.row});
             if (line) last = t;
         }
     }
@@ -251,6 +268,11 @@ QRect plot_rect_of(const QSize& canvas) {
 }
 
 }  // namespace
+
+std::size_t ChannelTimeline::slot_mark_count(qint64 begin, qint64 end,
+                                             double px_per_us) const {
+    return collect_slot_marks(*this, begin, end, px_per_us).size();
+}
 
 /// @brief 示波器计算工作线程载体:持副本模型,聚合/占用率/测量在此算
 /// @details 主线程模型只供交互小查询(命中/吸附/区间,实测亚毫秒);

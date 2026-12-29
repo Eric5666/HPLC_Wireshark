@@ -30,6 +30,7 @@
 #include <cmath>
 #include <optional>
 #include <queue>
+#include <limits>
 #include <map>
 #include <tuple>
 #include <unordered_map>
@@ -475,33 +476,58 @@ public:
             for (auto it = mid; it != list.end() && it->global_start < end; ++it) fn(*it);
         }
     }
-    /// @brief 某网络与 [begin,end) 相交的周期,最多访问 max_visits 个(等步长抽样;
-    ///        先按网络过滤再抽样,已选网络的线不会被别的网络挤掉;粗缩放重绘有界)
-    /// @return 该网络窗内周期总数(大于 max_visits 时调用方只画抽样到的周期起点)
+    /// @brief 抽样结果:窗内(含跨过窗起点的前驱)周期数与抽样步长(1 = 逐个访问)
+    struct SlotSample { std::size_t total = 0; std::size_t step = 1; };
+    /// @brief 某网络与 [begin,end) 相交的周期,回调总数严格不超过 max_visits(含回看)
+    /// @details 先按网络过滤再抽样,已选网络不被别的网络挤掉。抽样只在起点落窗内的周期
+    ///          上做,跨过 begin 的前驱有界回看(取离窗最近的若干个,也计入预算)。
+    ///          步长取 2 的幂、按「窗长 / 首个窗内周期长」估算(只随缩放变,不随滚动
+    ///          来回变),抽样点锚定网络序列绝对下标:实时滚动时抽中的周期不变
     template <typename Fn>
-    std::size_t for_each_slot_period_sampled(quint32 nid, qint64 begin, qint64 end,
-                                             std::size_t max_visits, Fn&& fn) const {
+    SlotSample for_each_slot_period_sampled(quint32 nid, qint64 begin, qint64 end,
+                                            std::size_t max_visits, Fn&& fn) const {
+        SlotSample r;
         const auto found = m_slots.find(nid);
-        if (found == m_slots.end()) return 0;
+        if (found == m_slots.end() || end <= begin) return r;
         const auto& list = found->second;
-        // 抽样只在起点落窗内的周期上做;跨过 begin 的前驱单独回看(有界),
-        // 不让一个异常长周期把抽样起点拉到窗外、使窗内的线整片被跳过
+        const std::size_t cap = max_visits == 0 ? std::numeric_limits<std::size_t>::max()
+                                                : max_visits;
         const auto mid = slot_lower(list, begin);
         const auto hi = std::lower_bound(
             mid, list.end(), end,
             [](const SlotPeriod& e, qint64 v) { return e.global_start < v; });
-        const std::size_t before = for_each_slot_before(nid, list, mid, begin, fn);
+        // 回看前驱:离窗最近者优先,最多占一半预算(至少 1 个)
+        std::size_t used = 0;
+        {
+            const std::size_t back_cap = std::max<std::size_t>(1, cap / 2);
+            const SlotPeriod* near[kSlotLookBack];
+            std::size_t nb = 0;
+            const auto mp = m_max_slot_period.find(nid);
+            const qint64 reach = mp == m_max_slot_period.end() ? 0 : mp->second;
+            SlotIt it = mid;
+            for (std::size_t k = 0; it != list.begin() && k < kSlotLookBack && nb < back_cap; ++k) {
+                --it;
+                if (it->global_start < begin - reach) break;
+                if (it->global_end > begin) near[nb++] = &*it;
+            }
+            for (std::size_t i = nb; i-- > 0;) { fn(*near[i]); ++used; }
+            r.total += nb;
+        }
         const std::size_t n = std::size_t(hi - mid);
-        const std::size_t budget = max_visits > before ? max_visits - before : 1;
-        // 步长取 2 的幂、抽样点锚定在网络序列的绝对下标(下标 % 步长 == 0):
-        // 实时滚动时窗口平移,抽中的周期不变,线不逐帧跳动
-        std::size_t step = 1;
-        if (max_visits != 0)
-            while (step < n && (n + step - 1) / step > budget) step <<= 1;
+        r.total += n;
+        if (n == 0) return r;
+        const std::size_t budget = cap > used ? cap - used : 0;
+        if (budget == 0) return r;
+        const qint64 len0 = std::max<qint64>(1, mid->global_end - mid->global_start);
+        const std::size_t est = std::size_t(std::max<qint64>(1, (end - begin + len0 - 1) / len0));
+        while (r.step < (std::size_t(1) << 40) && (est + r.step - 1) / r.step > budget)
+            r.step <<= 1;
         const std::size_t base = std::size_t(mid - list.begin());
-        for (std::size_t g = (base + step - 1) / step * step; g < base + n; g += step)
+        std::size_t visits = 0;
+        for (std::size_t g = (base + r.step - 1) / r.step * r.step;
+             g < base + n && visits < budget; g += r.step, ++visits)
             fn(list[g]);
-        return before + n;
+        return r;
     }
     /// @brief 驻留的时隙周期总数(全部网络)
     std::size_t slot_period_count() const { return m_slot_total; }
@@ -1323,6 +1349,8 @@ public:
                m_agg_model_size == m_model.size();
     }
     qint64 aggregate_begin_us() const { return m_agg_begin; }
+    /// @brief 可见窗 [begin,end) 内时隙标记数(探针用;与两绘制层同一收集函数)
+    std::size_t slot_mark_count(qint64 begin, qint64 end, double px_per_us) const;
     quint64 aggregate_completed() const { return m_agg_completed; }
     /// @brief 实际绘制层:"implot" 或 "qpainter"(GL 初始化失败自动回退)
     QString renderer_name() const;

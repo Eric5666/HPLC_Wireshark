@@ -179,6 +179,7 @@ struct SlotSegment {
     SlotKind kind = SlotKind::Idle;
     quint8   line = 0;      ///< CSMA/绑定的相线;信标时隙为相线序号(中央)
     bool     region_start = false;  ///< 新区域首段(画主线);同区域内后续段画细线
+    bool     merged = false;        ///< 窗口生成:多个短时隙并成的段(可跨类型,不标注)
 };
 
 /// @brief CSMA / 绑定 CSMA 各相线按分片长度均衡分片交错排列,相邻同相合并(《双模通信
@@ -307,6 +308,118 @@ inline std::vector<SlotSegment> slot_segments(const BeaconSlotPlan& p,
     if (p.tdma_after_csma) push_tdma();
     push_lines(p.bind, SlotKind::BindCsma);
     if (t < p.period_us) push(p.period_us - t, SlotKind::Idle, 0, true);
+    return out;
+}
+
+/// @brief 窗口内区段生成的预算与范围(示波器粗缩放用,严格按像素封顶)
+struct SegmentWindow {
+    quint32 begin_us = 0;           ///< 窗口(相对周期起点)
+    quint32 end_us = 0xFFFFFFFFu;
+    quint32 min_len_us = 0;         ///< 短于它的相邻时隙并段(不论类型)
+    std::size_t* out_budget = nullptr;  ///< 剩余可输出区段数(共享,逐段扣减;到 0 停)
+    std::size_t* gen_budget = nullptr;  ///< 剩余可展开的 CSMA 分片数(共享;不足则该区不分片)
+};
+
+/// @brief 只生成与窗口相交的区段:窗口左侧整区跳过不展开,越过右缘即停;
+///        相邻短时隙(短于 min_len_us)并段,不因类型交替断开;输出与 CSMA 分片展开
+///        都扣共享预算,单周期、多网络合计都不超过调用方给的像素预算
+inline std::vector<SlotSegment> slot_segments_window(const BeaconSlotPlan& p,
+                                                     const SegmentWindow& w) {
+    std::vector<SlotSegment> out;
+    if (!p.present || p.period_us == 0 || w.end_us <= w.begin_us) return out;
+    const quint32 win_end = std::min(w.end_us, p.period_us);
+    quint64 t = 0;
+    bool stop = false;
+    bool pending = false;
+    SlotSegment cur;
+    const auto budget_left = [&]() -> bool {
+        return !w.out_budget || *w.out_budget > 0;
+    };
+    const auto flush = [&] {
+        if (!pending) return;
+        out.push_back(cur);
+        pending = false;
+        if (w.out_budget && *w.out_budget > 0) --*w.out_budget;
+        if (!budget_left()) stop = true;
+    };
+    const auto put_piece = [&](quint64 len, SlotKind kind, quint8 line, bool region) {
+        if (stop || len == 0) return;
+        const quint64 b = t;
+        const quint64 e = std::min<quint64>(p.period_us, t + len);
+        t = e;
+        if (e <= w.begin_us) return;                    // 窗口左侧:只推进
+        if (b >= win_end) { stop = true; return; }      // 越过右缘:停
+        const bool short_piece = (e - b) < w.min_len_us;
+        if (pending && cur.end_us == quint32(b) &&
+            (short_piece || (cur.end_us - cur.begin_us) < w.min_len_us)) {
+            if (cur.kind != kind || cur.line != line) cur.merged = true;
+            cur.region_start = cur.region_start || region;
+            cur.end_us = quint32(e);
+            return;
+        }
+        flush();
+        if (stop) return;
+        cur = SlotSegment{};
+        cur.begin_us = quint32(b);
+        cur.end_us = quint32(e);
+        cur.kind = kind;
+        cur.line = line;
+        cur.region_start = region;
+        pending = true;
+    };
+    const auto times = [](int n, quint32 len) { return quint64(n < 0 ? 0 : n) * len; };
+    // 整区在窗口左侧:直接推进,不逐时隙展开
+    const auto skip_if_left = [&](quint64 total) {
+        if (t + total <= w.begin_us) { t = std::min<quint64>(p.period_us, t + total); return true; }
+        return false;
+    };
+    if (!skip_if_left(times(p.cco_slots, p.beacon_slot_us)))
+        for (int i = 0; i < p.cco_slots && !stop; ++i)
+            put_piece(p.beacon_slot_us, SlotKind::CcoBeacon, quint8(i + 1), i == 0);
+    if (!stop && !skip_if_left(times(p.noncco_slots, p.beacon_slot_us))) {
+        SlotKind prev = SlotKind::CcoBeacon;
+        for (int i = 0; i < p.noncco_slots && !stop; ++i) {
+            const SlotKind k = i < p.noncco_types.size()
+                ? (p.noncco_types[i] ? SlotKind::PcoBeacon : SlotKind::DiscBeacon)
+                : SlotKind::NonCcoBeacon;
+            put_piece(p.beacon_slot_us, k, 0, i == 0 || k != prev);
+            prev = k;
+        }
+    }
+    const int tdma_n = p.tdma_slot_us > 0 ? p.cco_slots + p.pco_slots : 0;
+    const auto do_tdma = [&] {
+        if (stop || skip_if_left(times(tdma_n, p.tdma_slot_us))) return;
+        for (int i = 0; i < tdma_n && !stop; ++i) put_piece(p.tdma_slot_us, SlotKind::Tdma, 0, i == 0);
+    };
+    const auto do_lines = [&](const QVector<SlotLine>& lines, SlotKind kind) {
+        if (stop) return;
+        quint64 total = 0, pieces = 0;
+        for (const SlotLine& l : lines) {
+            total += l.len_us;
+            if (l.len_us) pieces += (p.csma_split_us > 0 && l.len_us > p.csma_split_us)
+                                        ? l.len_us / p.csma_split_us : 1;
+        }
+        if (skip_if_left(total)) return;
+        // 分片短于并段门限、或展开预算不够:该区不分片(每相一段)
+        quint32 split = p.csma_split_us < w.min_len_us ? 0u : p.csma_split_us;
+        if (split && w.gen_budget) {
+            if (pieces > *w.gen_budget) split = 0;
+            else *w.gen_budget -= std::size_t(pieces);
+        }
+        bool first = true;
+        for (const SlotLine& l : balance_csma(lines, split)) {
+            if (stop) break;
+            put_piece(l.len_us, kind, l.line, first);
+            first = false;
+        }
+    };
+    if (!p.tdma_after_csma) do_tdma();
+    do_lines(p.csma, SlotKind::Csma);
+    if (p.tdma_after_csma) do_tdma();
+    do_lines(p.bind, SlotKind::BindCsma);
+    if (!stop && t < p.period_us) put_piece(p.period_us - t, SlotKind::Idle, 0, true);
+    if (!stop) flush();
+    else if (pending && budget_left()) flush();
     return out;
 }
 
