@@ -382,8 +382,14 @@ MsduInfo NW_2021_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
                 const int csma   = (int)get_bits(it, 2, 0, 8);
                 const int bind   = (int)get_bits(it, 7, 0, 8);
                 int o = 24;  // 固定头 24B(byte0-23),可变长区从 byte24 起
+                // 发现信标省略非中央信标信息(总数仍填总数):CSMA 紧接固定头,与时隙规划同一判定
+                const int noncco_nb = slot_plan::noncco_info_bytes(
+                    int(it.size()), 24, noncco, 4 * (std::min(csma, 8) + std::min(bind, 8)), beacon_type == quint8(NW_2021_BeaconType::DISCOVERY));
+                if (noncco > 0 && noncco_nb == 0)
+                    slot_leaf(grp.children, QStringLiteral("NonCCOBeaconInfo [%1]").arg(noncco),
+                              trl::L("发现信标省略(不影响时隙计算)"), abs0 + o, 0);
                 // 非中央信标信息(2B/条,表35):TEI 12b + 信标类型 1b + 保留 3b
-                if (noncco > 0) {
+                if (noncco > 0 && noncco_nb > 0) {
                     auto& ng = group(grp.children, QStringLiteral("NonCCOBeaconInfo [%1]").arg(noncco));
                     for (int i = 0; i < noncco && o + 2 <= it.size(); ++i) {
                         auto& sg = group(ng.children, QStringLiteral("NonCCO[%1] (2B)").arg(i), QString());
@@ -591,6 +597,7 @@ struct I18nReg {
         trl::register_en("成功", "OK");
         trl::register_en("失败", "FAIL");
         trl::register_en("发现信标", "Discovery Beacon");
+        trl::register_en("发现信标省略(不影响时隙计算)", "Omitted in discovery beacon (slot calculation unaffected)");
         trl::register_en("代理信标", "Proxy Beacon");
         trl::register_en("中央信标", "Central Beacon");
         trl::register_en("保留", "Reserved");

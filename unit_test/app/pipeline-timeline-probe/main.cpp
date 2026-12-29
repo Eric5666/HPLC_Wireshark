@@ -1794,6 +1794,18 @@ static void test_slot_periods() {
               "slot NW discovery: omitted non-CCO info parsed at offset 24");
         const BeaconSlotPlan bad = slot_plan::parse_tsa_nw(it, false);
         CHECK(!bad.complete, "slot NW non-discovery: same bytes read as truncated");
+        // 国网 HDC1.0 发现信标同样省略(4-2 表51 前正文):CSMA 紧接 20B 头
+        QByteArray g(20 + 4, '\0');
+        g[0] = char(3);                         // 非中央 3(省略)
+        g[1] = char(0x01 | (1 << 4));           // 中央 1,CSMA 相线 1
+        g[4] = char(10);                        // 信标时隙 10 ms
+        g[14] = char(0xE8); g[15] = char(0x03); // 周期 1000 ms
+        g[20] = char(0xC8);                     // CSMA 200 ms
+        g[23] = char(2);                        // 相线 B
+        const BeaconSlotPlan gd = slot_plan::parse_tsa_gw2022(g, true);
+        CHECK(gd.complete && gd.csma.size() == 1 && gd.csma[0].len_us == 200000 &&
+                  gd.csma[0].line == 2 && gd.noncco_types.isEmpty(),
+              "slot GW HDC1.0 discovery: omitted non-CCO info parsed at offset 20");
         Model md;
         md.append_slot_period(0xF1, 0, d);
         BeaconSlotPlan full = d;

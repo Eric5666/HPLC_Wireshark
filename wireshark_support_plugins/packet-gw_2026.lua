@@ -3672,7 +3672,11 @@ local function dissect_entry_band_change(tvb, tree, off)
 end
 
 -- 时隙分配条目 (表27)
-local function dissect_entry_slot_alloc(tvb, tree, off)
+-- 当前信标的信标类型(信标载荷头 bit0-2,0=发现信标):时隙分配条目判定省略形态用
+local g_tsa_beacon_type = nil
+
+-- item_len: 条目内容长;discovery: 本信标为发现信标(省略非中央信标信息,总数仍填总数)
+local function dissect_entry_slot_alloc(tvb, tree, off, item_len, discovery)
     -- 固定头 17B(表27): byte0 非中央信标总数 / byte1 bit0-3 中央信标·bit4-5 CSMA相线数·
     -- bit6-7 绑定CSMA相线数 / byte2 保留 / byte3 代理信标总数 / byte4 信标时隙长度 /
     -- byte5 CSMA分片长度 / byte6 绑定CSMA链路标识符 / byte7-10 NTB / byte11-14 周期长度 /
@@ -3697,7 +3701,17 @@ local function dissect_entry_slot_alloc(tvb, tree, off)
     add_val(tree, f.ent_rf_beacon_len, tvb, off+15, 2, read_bits(tvb, (off+15)*8, 10)):append_text(" ms")
     -- 非中央信标信息 (表28): 每条 2 字节 (TEI 12b + 信标类型 1b + 无线信标标志 3b)
     local pos = off + 17
-    for i = 1, nc_beacon_cnt do
+    -- 发现信标省略非中央信标信息(国网 HDC1.0 4-2 表51 前正文;南网 BPLC 第2部分 表146 注 /
+    -- SPLC 第4部分 表63 注;国网 HDC2.0 表27 可填 0):条目装不下完整形态时 CSMA 紧接固定头
+    local nc_show = nc_beacon_cnt
+    if discovery and item_len and nc_beacon_cnt > 0 and
+       item_len < 17 + 2 * nc_beacon_cnt + 3 * (csma_phase_cnt + bcsma_phase_cnt) then
+        nc_show = 0
+        tree:add_expert_info(PI_PROTOCOL, PI_NOTE,
+            T("发现信标省略非中央信标信息(不影响时隙计算)",
+              "Non-CCO beacon info omitted in discovery beacon (slot calculation unaffected)"))
+    end
+    for i = 1, nc_show do
         add_val(tree, f.ent_ncb_tei, tvb, pos, 2, read_bits(tvb, pos*8, 12))
         local ncb_byte = tvb(pos+1, 1):uint()
         add_val(tree, f.ent_ncb_type, tvb, pos+1, 1, ncb_byte)      -- bit4
@@ -3781,7 +3795,7 @@ local function dissect_beacon_entry(tvb, tree, etype, pos, item_len)
             tree:add(f.beacon_net_alt_band, tvb(b+9, 1))
         end
     elseif etype == GW_2026_BeaconItemType.TIME_SLOT_ALLOCATION then
-        dissect_entry_slot_alloc(tvb, tree, pos)
+        dissect_entry_slot_alloc(tvb, tree, pos, item_len, g_tsa_beacon_type == 0)
     elseif etype == GW_2026_BeaconItemType.PROXY_ROLE and item_len >= 1 then
         -- 代理角色条目(HDC2.0-4.2 表34): 代理站点总数(0,8) + 代理 TEI 12b 连续打包序列
         -- (TEI i 位于位偏移 (pos+1)*8 + 12*i;N 为奇数时末条目高 4bit 保留)
@@ -3857,6 +3871,7 @@ local function dissect_beacon_payload(tvb, tree, off, is_rf)
 
     -- 固定头 (标准: 0..15, 16B)
     tree:add(f.beacon_type, tvb(off, 1))
+    g_tsa_beacon_type = tvb(off, 1):uint() % 8
     tree:add(f.beacon_net_cplt, tvb(off, 1))
     tree:add(f.beacon_simple, tvb(off, 1))
     tree:add(f.beacon_start_assoc, tvb(off, 1))
@@ -3912,6 +3927,7 @@ local function dissect_simple_beacon_payload(tvb, tree, off, is_rf)
     local gb_end = off + pbsize - 3
 
     tree:add(f.beacon_type, tvb(off, 1))
+    g_tsa_beacon_type = tvb(off, 1):uint() % 8
     tree:add(f.beacon_net_cplt, tvb(off, 1))
     tree:add(f.beacon_simple, tvb(off, 1))
     tree:add(f.beacon_start_assoc, tvb(off, 1))

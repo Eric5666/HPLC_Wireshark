@@ -434,7 +434,8 @@ MsduInfo GW_2022_BeaconParser::parse_beacon(const QByteArray& payload, bool is_r
                 break;
             }
             case GW_2022_BeaconItemType::TIME_SLOT_ALLOCATION: {  // TSA/时隙分配条目:头 20B + 槽信息
-                slot_plan::assign_tsa(out.slot_plan, slot_plan::parse_tsa_gw2022(it));  // 示波器时隙分割线(保留已取的 CCO MAC)
+                slot_plan::assign_tsa(out.slot_plan, slot_plan::parse_tsa_gw2022(
+                    it, beacon_type == quint8(GW_2022_BeaconType::DISCOVERY)));  // 示波器时隙分割线(保留已取的 CCO MAC)
                 add_fields(grp.children, it, 0, kTsaHeadSpec, kTsaHeadSpecN, abs0);
                 // TSA 时长字段单位 ms(与 Python log "BeaconSlotLen: 30ms" 一致)
                 annotate_unit(grp.children, "BeaconSlotLen", QStringLiteral("ms"));
@@ -446,8 +447,14 @@ MsduInfo GW_2022_BeaconParser::parse_beacon(const QByteArray& payload, bool is_r
                 int csma   = (int)get_bits(it, 1, 4, 2);
                 int bind   = (int)get_bits(it, 6, 0, 8);
                 int o = 20;
+                // 发现信标省略非中央信标信息(总数仍填总数):CSMA 紧接固定头,与时隙规划同一判定
+                const int noncco_nb = slot_plan::noncco_info_bytes(
+                    int(it.size()), 20, noncco, 4 * (csma + bind), beacon_type == quint8(GW_2022_BeaconType::DISCOVERY));
+                if (noncco > 0 && noncco_nb == 0)
+                    slot_leaf(grp.children, QStringLiteral("NonCCOBeaconInfo [%1]").arg(noncco),
+                              trl::L("发现信标省略(不影响时隙计算)"), abs0 + o, 0);
                 // 三段槽信息独立分组,槽内字段按 51242 表51/52/53 逐行展开
-                if (noncco > 0) {  // 非中央信标信息(2B/条):代理/发现站点时隙
+                if (noncco > 0 && noncco_nb > 0) {  // 非中央信标信息(2B/条):代理/发现站点时隙
                     auto& ng = group(grp.children,
                         QStringLiteral("NonCCOBeaconInfo [%1]").arg(noncco));
                     for (int i = 0; i < noncco && o + 2 <= it.size(); ++i) {
@@ -604,6 +611,7 @@ struct I18nReg {
         trl::register_en("时隙分配条目(TSA,标准信标必选)", "Time Slot Allocation Item (mandatory, standard beacon)");
         trl::register_en("保留", "Reserved");
         trl::register_en("发现信标", "Discovery Beacon");
+        trl::register_en("发现信标省略(不影响时隙计算)", "Omitted in discovery beacon (slot calculation unaffected)");
         trl::register_en("代理信标", "Proxy Beacon");
         trl::register_en("中央信标", "Central Beacon");
         // 相线/无线信标标志(表51/52/53)

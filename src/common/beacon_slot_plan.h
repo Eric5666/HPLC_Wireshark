@@ -73,9 +73,23 @@ inline quint64 bits(const QByteArray& d, int byte, int bit, int len) {
     return v;
 }
 
+/// @brief "非中央信标信息"字段实占字节数:发现信标省略该字段(总数仍填总数)
+/// @details 国网 HDC1.0(《双模通信互联互通技术规范 第4-2部分:数据链路层通信协议》HDC1.0
+///          表51 前正文)、南网 BPLC(第2部分 表146 注)/SPLC(第4部分 表63 注):"在发现信标
+///          中,为节省报文空间,省略了该字段"。国网 HDC2.0 表27 写"发现信标中该字段可填0",
+///          填 0 时自然为 0 字节;仍有设备省略而总数非 0 时同样处理。判定:发现信标且条目
+///          装不下完整形态 → 省略(0 字节);装得下仍按完整形态。示波器规划与字段树共用
+/// @param item_size 条目内容字节数  @param head 固定头字节数  @param noncco 非中央时隙总数
+/// @param lines_bytes CSMA + 绑定 CSMA 信息字节数
+inline int noncco_info_bytes(int item_size, int head, int noncco, int lines_bytes, bool discovery) {
+    const int full = 2 * (noncco < 0 ? 0 : noncco);
+    return (discovery && item_size < head + full + lines_bytes) ? 0 : full;
+}
+
 /// @brief 国网 HDC1.0 时隙分配条目(《双模通信互联互通技术规范 第4-2部分:数据链路层
 ///        通信协议》HDC1.0 表50–53):头 20B,CSMA/绑定 4B/条(24b 长度 ms + 2b 相线)
-inline BeaconSlotPlan parse_tsa_gw2022(const QByteArray& it) {
+/// @param discovery 本信标为发现信标(省略非中央信标信息,见 noncco_info_bytes)
+inline BeaconSlotPlan parse_tsa_gw2022(const QByteArray& it, bool discovery = false) {
     BeaconSlotPlan p;
     if (it.size() < 20) return p;
     p.noncco_slots = quint16(bits(it, 0, 0, 8));
@@ -88,21 +102,24 @@ inline BeaconSlotPlan parse_tsa_gw2022(const QByteArray& it) {
     p.tdma_slot_us = to_us(bits(it, 8, 0, 8), 1000);
     p.period_start_ntb = quint32(bits(it, 10, 0, 32));
     p.period_us = to_us(bits(it, 14, 0, 32), 1000);
-    for (int i = 0, q = 20; i < p.noncco_slots && q + 2 <= it.size(); ++i, q += 2)
-        p.noncco_types.append(quint8(bits(it, q + 1, 4, 1)));
-    int o = 20 + 2 * p.noncco_slots;
+    const int nb = noncco_info_bytes(int(it.size()), 20, p.noncco_slots, 4 * (csma + bind), discovery);
+    if (nb > 0)
+        for (int i = 0, q = 20; i < p.noncco_slots && q + 2 <= it.size(); ++i, q += 2)
+            p.noncco_types.append(quint8(bits(it, q + 1, 4, 1)));
+    int o = 20 + nb;
     for (int i = 0; i < csma && o + 4 <= it.size(); ++i, o += 4)
         p.csma.append({quint8(bits(it, o + 3, 0, 2)), to_us(bits(it, o, 0, 24), 1000)});
     for (int i = 0; i < bind && i < 3 && o + 4 <= it.size(); ++i, o += 4)
         p.bind.append({quint8(bits(it, o + 3, 0, 2)), to_us(bits(it, o, 0, 24), 1000)});
-    p.complete = it.size() >= 20 + 2 * p.noncco_slots + 4 * (csma + bind);
+    p.complete = it.size() >= 20 + nb + 4 * (csma + bind);
     p.present = p.period_us > 0;
     return p;
 }
 
 /// @brief 国网 HDC2.0 时隙分配条目(《双模通信互联互通技术规范 第4-2部分:数据链路层
 ///        通信协议》HDC2.0 表27–30):头 17B,无 TDMA,CSMA/绑定 3B/条(16b 长度 ms + 2b 相线)
-inline BeaconSlotPlan parse_tsa_gw2026(const QByteArray& it) {
+/// @param discovery 本信标为发现信标(省略非中央信标信息,见 noncco_info_bytes)
+inline BeaconSlotPlan parse_tsa_gw2026(const QByteArray& it, bool discovery = false) {
     BeaconSlotPlan p;
     if (it.size() < 17) return p;
     p.noncco_slots = quint16(bits(it, 0, 0, 8));
@@ -114,14 +131,16 @@ inline BeaconSlotPlan parse_tsa_gw2026(const QByteArray& it) {
     p.csma_split_us = to_us(bits(it, 5, 0, 8), 10000);
     p.period_start_ntb = quint32(bits(it, 7, 0, 32));
     p.period_us = to_us(bits(it, 11, 0, 32), 1000);
-    for (int i = 0, q = 17; i < p.noncco_slots && q + 2 <= it.size(); ++i, q += 2)
-        p.noncco_types.append(quint8(bits(it, q + 1, 4, 1)));
-    int o = 17 + 2 * p.noncco_slots;
+    const int nb = noncco_info_bytes(int(it.size()), 17, p.noncco_slots, 3 * (csma + bind), discovery);
+    if (nb > 0)
+        for (int i = 0, q = 17; i < p.noncco_slots && q + 2 <= it.size(); ++i, q += 2)
+            p.noncco_types.append(quint8(bits(it, q + 1, 4, 1)));
+    int o = 17 + nb;
     for (int i = 0; i < csma && o + 3 <= it.size(); ++i, o += 3)
         p.csma.append({quint8(bits(it, o + 2, 0, 2)), to_us(bits(it, o, 0, 16), 1000)});
     for (int i = 0; i < bind && o + 3 <= it.size(); ++i, o += 3)
         p.bind.append({quint8(bits(it, o + 2, 0, 2)), to_us(bits(it, o, 0, 16), 1000)});
-    p.complete = it.size() >= 17 + 2 * p.noncco_slots + 3 * (csma + bind);
+    p.complete = it.size() >= 17 + nb + 3 * (csma + bind);
     p.present = p.period_us > 0;
     return p;
 }
@@ -129,9 +148,8 @@ inline BeaconSlotPlan parse_tsa_gw2026(const QByteArray& it) {
 /// @brief 南网时隙分配条目(BPLC:《计量自动化系统双模通信技术规范 第2部分:无线通信接入
 ///        协议》表145–148;SPLC:《通感一体化低压电力线宽带载波通信(SPLC)规约 第4部分:
 ///        数据链路层通信协议》表62–65):头 24B,时长 100 µs,CSMA/绑定 4B/条(24b 长度 + 8b 相线)
-/// @param discovery 本信标为发现信标:BPLC 第2部分 表146 注——发现信标省略"非中央信标
-///        信息"字段(非中央时隙总数仍填),CSMA 信息紧接 24B 头。条目装不下完整形态时按
-///        省略形态解析(逐个类型未知,只画"Beacon");装得下则仍按完整形态
+/// @param discovery 本信标为发现信标(省略非中央信标信息,见 noncco_info_bytes;逐个类型
+///        未知,只画"Beacon")
 inline BeaconSlotPlan parse_tsa_nw(const QByteArray& it, bool discovery = false) {
     BeaconSlotPlan p;
     if (it.size() < 24) return p;
@@ -146,8 +164,7 @@ inline BeaconSlotPlan parse_tsa_nw(const QByteArray& it, bool discovery = false)
     p.period_start_ntb = quint32(bits(it, 12, 0, 32));
     p.period_us = to_us(bits(it, 16, 0, 32), 100);
     const int lines_bytes = 4 * (std::min(csma, 8) + std::min(bind, 8));
-    const int noncco_bytes =
-        (discovery && it.size() < 24 + 2 * p.noncco_slots + lines_bytes) ? 0 : 2 * p.noncco_slots;
+    const int noncco_bytes = noncco_info_bytes(int(it.size()), 24, p.noncco_slots, lines_bytes, discovery);
     if (noncco_bytes > 0)
         for (int i = 0, q = 24; i < p.noncco_slots && q + 2 <= it.size(); ++i, q += 2)
             p.noncco_types.append(quint8(bits(it, q + 1, 4, 1)));
