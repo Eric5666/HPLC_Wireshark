@@ -1734,6 +1734,8 @@ local function dissect_entry_slot_alloc(tvb, tree, off, item_len, discovery)
     add_le(tree, f.ent_slot_rsv, tvb, off + 20, 4)
     -- 可变长区从固定头 24B 后开始
     local pos = off + 24
+    -- 条目内容末尾:各循环逐条查条目边界(不只查包尾),不读入下一条目
+    local item_end = item_len and math.min(off + item_len, tvb:len()) or tvb:len()
     -- 非中央信标信息 (2B/条): TEI 12b + 信标类型 1b + 保留 3b
     -- 发现信标省略非中央信标信息(国网 HDC1.0 4-2 表51 前正文;南网 BPLC 第2部分 表146 注 /
     -- SPLC 第4部分 表63 注;国网 HDC2.0 表27 可填 0):条目长度恰为省略形态(固定头 + CSMA/绑定)
@@ -1747,22 +1749,22 @@ local function dissect_entry_slot_alloc(tvb, tree, off, item_len, discovery)
               "Non-CCO beacon info omitted in discovery beacon (slot calculation unaffected)"))
     end
     for i = 1, nc_show do
-        if pos + 2 > tvb:len() then return end
+        if pos + 2 > item_end then return end
         add_tei12(tree, f.ent_ncb_tei, tvb, pos)
         tree:add(f.ent_ncb_type, tvb(pos + 1, 1))
         tree:add(f.ent_ncb_rsv, tvb(pos + 1, 1))
         pos = pos + 2
     end
     -- CSMA 时隙信息 (4B/条): 时隙长度 24b + 相线 8b
-    for i = 1, csma_cnt do
-        if pos + 4 > tvb:len() then return end
+    for i = 1, math.min(csma_cnt, 8) do   -- 最多 8 相,与 C++ 解析、省略判定同一封顶
+        if pos + 4 > item_end then return end
         tree:add(f.ent_csma_len, tvb(pos, 3), tvb(pos, 3):le_uint())
         tree:add(f.ent_csma_phase, tvb(pos + 3, 1))
         pos = pos + 4
     end
     -- 绑定 CSMA 时隙信息 (4B/条)
-    for i = 1, bcsma_cnt do
-        if pos + 4 > tvb:len() then return end
+    for i = 1, math.min(bcsma_cnt, 8) do
+        if pos + 4 > item_end then return end
         tree:add(f.ent_bcsma_len, tvb(pos, 3), tvb(pos, 3):le_uint())
         tree:add(f.ent_bcsma_phase, tvb(pos + 3, 1))
         pos = pos + 4

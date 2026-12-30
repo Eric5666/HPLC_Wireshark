@@ -978,6 +978,16 @@ do
     check("P8b 省略形态:不展开非中央 TEI", #field_vals(rec, "gw_2026.beacon.ncb.tei"), 0)
 end
 
+print("\n== P8c 时隙分配条目截短:各循环按条目边界停读 ==")
+do
+    -- 非中央总数 3、CSMA 1 相,条目只有 17B 头 + 2B(装下 1 条非中央):既非省略形态也装不下完整形态
+    local slot = hex("03 10 00 00 00 00 00  00 00 00 00  00 00 00 00  00 00  00 21")
+    local rec = run_dissector(dissector_fn, build_beacon({{etype = 0xC0, data = slot}}))
+    check("P8c 只展开条目内 1 条非中央 TEI", #field_vals(rec, "gw_2026.beacon.ncb.tei"), 1)
+    check("P8c 不读出条目外的 CSMA", #field_vals(rec, "gw_2026.beacon.csma.len"), 0)
+    check("P8c 截短挂 expert", #field_vals(rec, "expert") > 0, true)
+end
+
 -- ---- L-7: 保留位渲染 (表41 关联请求, 保留位非零验证) ----
 print("\n== L-7 保留位渲染: 表41 相线/模块类型/byte57-59 ==")
 do

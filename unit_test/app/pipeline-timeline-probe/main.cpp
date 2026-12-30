@@ -133,6 +133,16 @@ static void test_aggregate() {
               cols[0].last_index == 10,
           "col0 count/index");
     CHECK(cols[1].overlap > 1.9, "col1 overlap deepened");
+    {
+        // 列占用率按并集:同列两帧 [0,50) 完全重叠 → 占用 0.5(不是 1.0),overlap 仍为总长倍数 1.0
+        Model mu;
+        mu.append_frame(make_frame(0, 0, 50, Medium::Carrier));
+        mu.append_frame(make_frame(1, 0, 50, Medium::Carrier));
+        const auto cu = mu.aggregate(Medium::Carrier, 0, 100, 1);
+        CHECK(cu.size() == 1 && std::abs(cu[0].occupancy - 0.5) < 1e-9 &&
+                  std::abs(cu[0].overlap - 1.0) < 1e-9,
+              "column occupancy is union (same as header occupancy)");
+    }
     CHECK(cols[1].has_error, "col1 error flag");
     CHECK_NEAR(cols[2].occupancy, 0.5, 1e-9, "col2 half");
     CHECK(cols[5].has_ack && cols[5].frame_count == 0 &&
@@ -1831,6 +1841,14 @@ static void test_slot_periods() {
         CHECK(!dt.complete && dt.noncco_types.size() == 3 &&
                   slot_plan::drawable_plan(dt).csma.isEmpty(),
               "slot NW discovery truncated: full form, incomplete, not misread as CSMA");
+        // 精确长度规则边界:省略形态 +1 字节填充 → 按完整形态;非中央总数 0 → 0 字节;
+        // 恰好完整形态 → 完整;非发现信标即使长度恰为省略形态也按完整形态
+        CHECK(slot_plan::noncco_info_bytes(24 + 4 + 1, 24, 5, 4, true) == 10 &&
+                  slot_plan::noncco_info_bytes(24 + 4, 24, 0, 4, true) == 0 &&
+                  slot_plan::noncco_info_bytes(24 + 10 + 4, 24, 5, 4, true) == 10 &&
+                  slot_plan::noncco_info_bytes(24 + 4, 24, 5, 4, false) == 10 &&
+                  slot_plan::noncco_info_bytes(24 + 4, 24, 5, 4, true) == 0,
+              "slot noncco_info_bytes exact-length rule boundaries");
         // 国网 HDC1.0 绑定 CSMA 字段 5(>3):解析与长度同一封顶 3 条,条目完整
         QByteArray gb3(20 + 4 * 3, '\0');
         gb3[1] = char(0x01);

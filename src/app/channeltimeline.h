@@ -288,7 +288,8 @@ struct Measure {
 
 /// @brief 像素列聚合结果(绘制与探针共用)
 struct Column {
-    double occupancy = 0.0;      ///< 实心占用比例 [0,1](预留尾与标记型确认不计;载波确认计入)
+    double occupancy = 0.0;      ///< 实心占用比例 [0,1](列内实心段并集/列宽,重叠不重复计;与头部
+                                 ///< occupancy() 同口径。预留尾与标记型确认不计;载波确认计入)
     double overlap = 0.0;        ///< 重叠倍数(区间总长/列宽,>1 表示重叠加深)
     bool has_error = false;      ///< 列内有错误帧
     bool has_ack = false;        ///< 列内有标记型确认(无线 ACK)
@@ -659,6 +660,8 @@ public:
             return grid ? grid->start_of(grid->first + c)
                         : double(view_begin) + c * col_w;
         };
+        // 实心段区间:列占用率按并集算(overlap 仍为总长倍数,只用于重叠加深)
+        std::vector<std::pair<qint64, qint64>> solid_ivs;
         for_each_overlapping(view_begin, view_end, [&](const Stored& s) {
             if (s.frame.medium != medium) return;
             if (s.frame.is_ack) {
@@ -692,6 +695,7 @@ public:
             const qint64 b = std::max(s.global_start, view_begin);
             const qint64 e = std::min(s.solid_end, view_end);
             if (e > b) {
+                solid_ivs.emplace_back(b, e);
                 const int c0 = col_of(b);
                 const int c1 = col_of(e - 1);
                 for (int c = c0; c <= c1; ++c) {
@@ -729,9 +733,27 @@ public:
             if (br > view_begin && br < view_end)
                 out[std::size_t(col_of(br))].segment_break = true;
         }
+        // 并集后按列切分:重叠帧不重复计占用
+        std::sort(solid_ivs.begin(), solid_ivs.end());
+        std::vector<double> union_us(std::size_t(columns), 0.0);
+        for (std::size_t i = 0; i < solid_ivs.size();) {
+            const qint64 ub = solid_ivs[i].first;
+            qint64 ue = solid_ivs[i].second;
+            std::size_t j = i + 1;
+            for (; j < solid_ivs.size() && solid_ivs[j].first <= ue; ++j)
+                ue = std::max(ue, solid_ivs[j].second);
+            i = j;
+            const int c0 = col_of(ub);
+            const int c1 = col_of(ue - 1);
+            for (int c = c0; c <= c1; ++c) {
+                const double cb = col_start(c);
+                const double part = std::min(double(ue), cb + col_w) - std::max(double(ub), cb);
+                if (part > 0.0) union_us[std::size_t(c)] += part;
+            }
+        }
         for (int c = 0; c < columns; ++c) {
             Column& col = out[std::size_t(c)];
-            col.occupancy = std::min(1.0, col.overlap);
+            col.occupancy = std::min(1.0, union_us[std::size_t(c)] / col_w);
             col.reserve = std::min(1.0, col.reserve);
             double best_r = 0.0;
             for (int t = 0; t < kFrameTypeCount; ++t) {
@@ -1471,7 +1493,7 @@ private:
     // 悬浮十字线与高亮
     qint64 m_hover_frame = -1;
     int m_hover_x = -1;
-    int m_slot_row_px = 12;
+    int m_slot_row_px = 12;   ///< 时隙标注行高(像素;当前绘制层画标注时写入,悬停判行用同一值)
     /// @brief 悬停区段缓存:鼠标在同一周期内移动不再每次完整展开区段。键 = 去重键
     ///        (网络/断段/周期起始 NTB)+ 规划详细度 + 完整标志(同周期换成更详规划即失效);
     ///        最多 kSlotSegCacheMax 条(LRU),空闲 kSlotSegCacheIdleMs 无悬停即整体释放
@@ -1489,7 +1511,7 @@ private:
     QTimer* m_slot_seg_cache_timer = nullptr;                 ///< 单次:空闲到期释放缓存
     const std::vector<slot_plan::SlotSegment>& cached_slot_segments(
         const channel_timeline::SlotPeriod& sp) const;
-    void release_slot_seg_cache();   ///< 时隙标注行高(像素;当前绘制层画标注时写入,悬停判行用同一值)
+    void release_slot_seg_cache();   ///< 清空缓存并归还容量(空闲到期/clear())
     qint64 m_hover_time = 0;
     qint64 m_selected_frame = -1;
     // 测量双光标

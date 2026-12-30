@@ -3698,6 +3698,9 @@ local function dissect_entry_slot_alloc(tvb, tree, off, item_len, discovery)
     add_val(tree, f.ent_rf_beacon_len, tvb, off+15, 2, read_bits(tvb, (off+15)*8, 10)):append_text(" ms")
     -- 非中央信标信息 (表28): 每条 2 字节 (TEI 12b + 信标类型 1b + 无线信标标志 3b)
     local pos = off + 17
+    -- 条目内容末尾:各循环逐条查边界,字段值超出实际长度时不读出条目/包尾
+    local item_end = item_len and math.min(off + item_len, tvb:len()) or tvb:len()
+    local truncated = false
     -- 发现信标省略非中央信标信息(国网 HDC1.0 4-2 表51 前正文;南网 BPLC 第2部分 表146 注 /
     -- SPLC 第4部分 表63 注;国网 HDC2.0 表27 可填 0):条目长度恰为省略形态(固定头 + CSMA/绑定)
     -- 时 CSMA 紧接固定头;其余(含截短)一律按完整形态,不把非中央信息读成 CSMA
@@ -3710,6 +3713,7 @@ local function dissect_entry_slot_alloc(tvb, tree, off, item_len, discovery)
               "Non-CCO beacon info omitted in discovery beacon (slot calculation unaffected)"))
     end
     for i = 1, nc_show do
+        if pos + 2 > item_end then truncated = true; break end
         add_val(tree, f.ent_ncb_tei, tvb, pos, 2, read_bits(tvb, pos*8, 12))
         local ncb_byte = tvb(pos+1, 1):uint()
         add_val(tree, f.ent_ncb_type, tvb, pos+1, 1, ncb_byte)      -- bit4
@@ -3718,6 +3722,7 @@ local function dissect_entry_slot_alloc(tvb, tree, off, item_len, discovery)
     end
     -- CSMA时隙信息 (表29): 每条 3 字节 (长度 16b + 相线 2b + 保留 6b)
     for i = 1, csma_phase_cnt do
+        if pos + 3 > item_end then truncated = true; break end
         add_le(tree, f.ent_csma_len, tvb, pos, 2):append_text(" ms")
         add_val(tree, f.ent_csma_phase, tvb, pos+2, 1, band(tvb(pos+2, 1):uint(), 0x03))
         add_val(tree, f.csma_slot_rsv, tvb, pos+2, 1, tvb(pos+2, 1):uint())  -- L-7: bit2-7 保留
@@ -3725,10 +3730,16 @@ local function dissect_entry_slot_alloc(tvb, tree, off, item_len, discovery)
     end
     -- 绑定CSMA时隙信息 (表30): 每条 3 字节 (长度 16b + 相线 2b + 保留 6b)
     for i = 1, bcsma_phase_cnt do
+        if pos + 3 > item_end then truncated = true; break end
         add_le(tree, f.ent_bcsma_len, tvb, pos, 2):append_text(" ms")
         add_val(tree, f.ent_bcsma_phase, tvb, pos+2, 1, band(tvb(pos+2, 1):uint(), 0x03))
         add_val(tree, f.csma_slot_rsv, tvb, pos+2, 1, tvb(pos+2, 1):uint())  -- L-7: bit2-7 保留
         pos = pos + 3
+    end
+    if truncated then
+        tree:add_expert_info(PI_MALFORMED, PI_WARN,
+            T("时隙分配条目截短:声明的非中央/CSMA/绑定CSMA信息超出条目长度",
+              "Slot allocation entry truncated: declared non-CCO/CSMA/bound CSMA info exceeds entry length"))
     end
 end
 

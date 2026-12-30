@@ -80,7 +80,10 @@ inline quint64 bits(const QByteArray& d, int byte, int bit, int len) {
 ///          填 0 时自然为 0 字节;仍有设备省略而总数非 0 时同样处理。判定:发现信标、总数非 0
 ///          且条目长度恰为省略形态(固定头 + CSMA/绑定信息)→ 省略(0 字节);其余一律按完整
 ///          形态(装不下则 complete=false,只画信标区),截短条目不会被误当省略形态把非中央
-///          信息读成 CSMA。示波器规划、C++ 字段树与 Lua 同一判定
+///          信息读成 CSMA。示波器规划、C++ 字段树与 Lua 同一判定。
+///          局限:只认精确长度。省略形态后若带填充字节、或截短条目恰好截在"固定头 + CSMA/绑定"
+///          长度上,均无法与真省略区分(前者按完整形态解析、complete=false 只画信标区;后者按
+///          省略形态解析,CSMA 取自非中央信息字节)。实网 GW 56 / NW 4371 个省略条目均为精确长度
 /// @param item_size 条目内容字节数  @param head 固定头字节数  @param noncco 非中央时隙总数
 /// @param lines_bytes CSMA + 绑定 CSMA 信息字节数
 inline int noncco_info_bytes(int item_size, int head, int noncco, int lines_bytes, bool discovery) {

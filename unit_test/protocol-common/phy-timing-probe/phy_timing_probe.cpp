@@ -22,6 +22,7 @@
 #include "beacon_slot_plan.h"
 #include "nw_2026_parser.h"
 #include "gw_2022_parser.h"
+#include "gw_2026_parser.h"
 #include "playbackwriter.h"
 
 static int g_fail = 0;
@@ -346,6 +347,15 @@ int main(int argc, char** argv) {
         const auto rows = parse_all(gw, load_wire(R + "/unit_test/ci/roundtrip/roundtrip_test.bin"));
         check_capture("GW HDC1.0 roundtrip", rows, 400.0, 420.0);
         check_slot_plans("GW HDC1.0 roundtrip", rows, 100);
+        // GW_2026 会话解析同一批 HDC1.0 帧(委托 GW_2022 + 版本回退):回退只替换 2.0 独有条目分组,
+        // slot_plan 原样保留,规划数与 GW_2022 一致
+        GW_2026_Parser gw26;
+        const auto rows26 = parse_all(gw26, load_wire(R + "/unit_test/ci/roundtrip/roundtrip_test.bin"));
+        const auto plans = [](const std::vector<Row>& v) {
+            return std::count_if(v.begin(), v.end(), [](const Row& r) { return r.e.beacon.slot_plan.present; });
+        };
+        std::printf("[GW_2026 HDC1.0 delegate] plans=%ld (GW_2022 %ld)\n", long(plans(rows26)), long(plans(rows)));
+        CHECK(plans(rows) > 0 && plans(rows26) == plans(rows), "GW_2026 HDC1.0 delegate/fallback keeps slot_plan");
     }
     if (argc > 2) {
         NW_2026_Parser nw;
