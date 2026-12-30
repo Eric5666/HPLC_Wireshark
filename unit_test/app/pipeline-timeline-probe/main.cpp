@@ -1903,6 +1903,89 @@ static void test_slot_periods() {
     }
 }
 
+/// 复核遗留修复:负起点细缩放、时间均匀抽样、起点预算按画出扣、悬停非中央计数
+static void test_review_residuals() {
+    {   // 段首帧前导让出后矩形起点为负:细缩放/平移也能到达,不只 fit_all
+        ChannelTimeline tl;
+        Frame f = make_frame(0, 100, 1000, Medium::Carrier);
+        f.lead_us = 500;   // 全局起点 -400
+        tl.append_frame(f);
+        tl.set_view(-1000, 100);
+        CHECK(tl.view_begin_us() == -400, "view: fine zoom reaches negative first-frame start");
+        tl.step_timebase(-1, -400);   // 以负起点为中心缩小再放大:左界仍可停在负区
+        tl.step_timebase(1, -400);
+        CHECK(tl.view_begin_us() < 0 && tl.view_begin_us() >= -400,
+              "view: wheel zoom around negative start keeps negative left edge");
+    }
+    {   // 密短周期接长周期:抽样按时间均匀,长周期段照样有起点
+        Model mh;
+        BeaconSlotPlan p;
+        p.present = true;
+        p.cco_slots = 1;
+        p.beacon_slot_us = 10;
+        p.period_us = 100;
+        for (int i = 0; i < 2000; ++i) {
+            p.period_start_ntb = quint32(i);
+            mh.append_slot_period(0xF1, qint64(i) * 100, p);
+        }
+        p.period_us = 40000;
+        for (int i = 0; i < 20; ++i) {
+            p.period_start_ntb = quint32(10000 + i);
+            mh.append_slot_period(0xF1, 200000 + qint64(i) * 40000, p);
+        }
+        int right = 0, seen = 0;
+        mh.for_each_slot_period_sampled(0xF1, 0, 1000000, 20,
+            [&](const channel_timeline::SlotPeriod& sp) { ++seen; right += sp.global_start >= 200000 ? 1 : 0; });
+        CHECK(seen <= 20 && right >= 5, "slot: heterogeneous periods sampled uniformly in time");
+    }
+    {   // 起点预算按画出扣:窗外前驱没画出的名额顺延给后面的网络,每个窗内有周期的网络都在场
+        const double px_per_us = 40.0 / 1000000.0;   // 1 s 窗、40 px → 起点预算 20
+        ChannelTimeline tm;
+        BeaconSlotPlan q;
+        q.present = true;
+        q.cco_slots = 1;
+        q.beacon_slot_us = 1000;
+        q.complete = true;
+        std::vector<quint32> nets;
+        for (quint32 k = 0; k < 30; ++k) {
+            q.period_start_ntb = 9000 + k;
+            if (k < 10) {   // 前 10 个网络:只有跨过窗起点的前驱(起点在窗外,不画)
+                q.period_us = 100000;
+                tm.append_slot_period(0x4000 + k, -50000, q);
+            } else {        // 后 20 个网络:窗内各一个周期,起点分属不同像素列
+                q.period_us = 10000;
+                tm.append_slot_period(0x4000 + k, 100000 + qint64(k - 10) * 30000, q);
+            }
+            nets.push_back(0x4000 + k);
+        }
+        tm.set_slot_networks(nets);
+        CHECK(tm.slot_start_network_count(0, 1000000, px_per_us) == 20 &&
+                  tm.slot_mark_count(0, 1000000, px_per_us) <= 40,
+              "slot marks: undrawn start quota passes to later networks");
+    }
+    {   // 悬停信标行:省略形态只给非中央总数;截短标明已解/声明
+        BeaconSlotPlan p;
+        p.present = true;
+        p.period_us = 100000;
+        p.cco_slots = 2;
+        p.beacon_slot_us = 10000;
+        p.noncco_slots = 3;
+        p.complete = true;
+        ChannelTimeline a;
+        a.append_slot_period(0x51, 0, p);
+        const QString ta = a.slot_tooltip_at(1000, 0);
+        CHECK((ta.contains(QStringLiteral("类型省略")) || ta.contains(QStringLiteral("types omitted"))) &&
+                  !ta.contains(QStringLiteral("代理 0")) && !ta.contains(QStringLiteral("proxy 0")),
+              "slot tooltip: omitted non-central types not shown as 0/0");
+        p.noncco_types = {1};
+        ChannelTimeline b;
+        b.append_slot_period(0x52, 0, p);
+        const QString tb = b.slot_tooltip_at(1000, 0);
+        CHECK(tb.contains(QStringLiteral("已解 1 / 声明 3")) || tb.contains(QStringLiteral("decoded 1 of 3")),
+              "slot tooltip: truncated non-central counts marked partial");
+    }
+}
+
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
     test_frame_len();
@@ -1926,6 +2009,7 @@ int main(int argc, char** argv) {
     test_timebase_fine_coarse();
     test_phy_lead_air_reserve();
     test_slot_periods();
+    test_review_residuals();
     std::printf("pipeline_timeline_probe: %s (%d checks, %d failures)\n",
                 g_failures == 0 ? "OK" : "FAIL", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

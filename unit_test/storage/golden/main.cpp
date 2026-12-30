@@ -32,7 +32,9 @@ static PacketEntry make_entry(int i) {
         sp.noncco_types = {1, 0};
         sp.cco_mac = 0x112233445566ULL;
         sp.tdma_after_csma = (i % 2) != 0;
-        sp.complete = true;
+        sp.tdma_slot_us = (i % 10 == 0) ? 20000 : 0;   // TDMA 时长随块往返(半数条目非 0)
+        sp.complete = (i % 15) != 0;                    // 截短标志随块往返
+        if (i % 3 == 0) e.msdu.slot_plan = sp;          // MSDU 侧规划同样往返
     }
     e.mpdu.dst_tei = (i % 5 == 0) ? quint16(0xFFF) : quint16(200 + (i % 30));
     e.mpdu.beacon_cco_mac = 0x112233445566ULL;

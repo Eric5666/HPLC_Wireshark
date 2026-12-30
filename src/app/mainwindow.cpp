@@ -1428,6 +1428,10 @@ void MainWindow::on_timeline_hovered(qint64 frame_index) {
                                                    : e.beacon.summary;
             if (!summary.isEmpty()) lines << summary;
             if (!e.accepted && !e.reason.isEmpty()) lines << e.reason;
+            // 时序可信度:估算/多站点/帧长不符/非精确帧与精确帧同色绘制、同等计占用,只在此标注
+            if (const char* note = phy_timing::note_text(phy_timing::note_of(
+                    phy_timing::compute(e.protocol, e.mpdu, e.meta))))
+                lines << trl::L(note);
             m_tl_hover_head->setText(lines.join(QLatin1Char('\n')));
             m_tl_hover_tree->show_packet(e);
             m_tl_hover_popup->adjustSize();
@@ -1628,6 +1632,14 @@ struct I18nRegMainWindow {
         trl::register_en("时间 %1", "Time %1");
         trl::register_en("源 %1 目的 %2 网络 %3",
                          "Source %1 Destination %2 Network %3");
+        trl::register_en("时序:载荷按帧长估算(无符号数字段)",
+                         "Timing: payload estimated from frame length (no symbol count field)");
+        trl::register_en("时序:多站点帧,只画前导+帧控制,其余为预留",
+                         "Timing: multi-station frame, only preamble + frame control drawn, rest reserved");
+        trl::register_en("时序:帧长与预期尾段不符",
+                         "Timing: frame length does not match expected tail");
+        trl::register_en("时序:非精确(前导按 13 个符号计或版本号保留)",
+                         "Timing: inexact (preamble assumed 13 symbols or reserved version)");
     }
 };
 const I18nRegMainWindow g_i18n_reg_mainwindow;

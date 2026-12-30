@@ -59,6 +59,12 @@ inline quint32 to_us(quint64 raw, quint64 unit_us) {
 
 /// @brief CSMA / 绑定 CSMA 均衡分片总片数上限:超出不分片(按相线总长直排),防异常长度刷爆
 inline constexpr int kMaxCsmaPieces = 4096;
+/// @brief 南网 CSMA/绑定 CSMA 条目封顶(时隙规划、C++ 字段树、Lua 三处同一封顶)
+inline constexpr int kNwMaxSlotLines = 8;
+/// @brief 南网声明的 CSMA/绑定 CSMA 条数超出封顶(异常条目:规划 complete=false,字段树/Lua 挂警告)
+inline constexpr bool nw_slot_lines_over(int csma, int bind) {
+    return csma > kNwMaxSlotLines || bind > kNwMaxSlotLines;
+}
 
 /// @brief LSB 位序取位(越界返回 0)
 inline quint64 bits(const QByteArray& d, int byte, int bit, int len) {
@@ -169,17 +175,21 @@ inline BeaconSlotPlan parse_tsa_nw(const QByteArray& it, bool discovery = false)
     p.tdma_slot_us = to_us(bits(it, 9, 0, 16), 100);
     p.period_start_ntb = quint32(bits(it, 12, 0, 32));
     p.period_us = to_us(bits(it, 16, 0, 32), 100);
-    const int lines_bytes = 4 * (std::min(csma, 8) + std::min(bind, 8));
+    const int lines_bytes = 4 * (std::min(csma, kNwMaxSlotLines) + std::min(bind, kNwMaxSlotLines));
     const int noncco_bytes = noncco_info_bytes(int(it.size()), 24, p.noncco_slots, lines_bytes, discovery);
     if (noncco_bytes > 0)
         for (int i = 0, q = 24; i < p.noncco_slots && q + 2 <= it.size(); ++i, q += 2)
             p.noncco_types.append(quint8(bits(it, q + 1, 4, 1)));
     int o = 24 + noncco_bytes;
-    for (int i = 0; i < csma && i < 8 && o + 4 <= it.size(); ++i, o += 4)
+    for (int i = 0; i < std::min(csma, kNwMaxSlotLines) && o + 4 <= it.size(); ++i, o += 4)
         p.csma.append({quint8(bits(it, o + 3, 0, 8)), to_us(bits(it, o, 0, 24), 100)});
-    for (int i = 0; i < bind && i < 8 && o + 4 <= it.size(); ++i, o += 4)
-        p.bind.append({quint8(bits(it, o + 3, 0, 8)), to_us(bits(it, o, 0, 24), 100)});
-    p.complete = it.size() >= 24 + noncco_bytes + lines_bytes;
+    // CSMA 声明超出封顶时,其后字节仍是 CSMA 条目:不再往下读绑定(否则偏移错位)
+    if (csma <= kNwMaxSlotLines)
+        for (int i = 0; i < std::min(bind, kNwMaxSlotLines) && o + 4 <= it.size(); ++i, o += 4)
+            p.bind.append({quint8(bits(it, o + 3, 0, 8)), to_us(bits(it, o, 0, 24), 100)});
+    // 声明超出封顶视同异常条目:complete=false,只画信标区(字段树/Lua 同挂警告)
+    p.complete = !nw_slot_lines_over(csma, bind) &&
+                 it.size() >= 24 + noncco_bytes + lines_bytes;
     p.tdma_after_csma = true;
     p.present = p.period_us > 0;
     return p;

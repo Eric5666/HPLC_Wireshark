@@ -8,7 +8,7 @@
 ///            按 13 个符号计并标 exact=false。
 ///          - 符号步长:FC 59.28 µs(1024+GI 458);FC 之后第 1–2 个符号 59.28 µs,
 ///            第 3 个起 51.52 µs(GI 264),RI 与相邻符号重叠不另计。
-///          - FC 符号数:HDC1.0 频段0=4、其余=12;南网频段0=2/1=8/2=12/3=4/4=8
+///          - FC 符号数:HDC1.0 频段0=4、1-3=12(其余频段无效,valid=false);南网频段0=2/1=8/2=12/3=4/4=8
 ///            (《通感一体化低压电力线宽带载波通信(SPLC)规约 第3部分 物理层通信协议》
 ///            §5.4.3 帧控制分集拷贝,实网 ACK→ACK 最短 699.5 µs 佐证频段0=2);
 ///            HDC2.0 频段1/2/4/6 短/标准/长=8/12/16、频段0/5=2/4/8,ACK/协调固定标准 FC。
@@ -25,6 +25,7 @@
 ///            DL/UL-OFDMA 的 SACK 帧本身是确认,不预留 SACK(尾段 = CIFS)。
 ///          - 多站点帧(国网 OFDMA/TDA 下行、南网 DL/UL-OFDMA 与触发):尾段含多站应答或
 ///            上行数据,单站公式不适用,只画前导 + FC(basis=FcOnly),帧长剩余整段为预留。
+///          - 标准版本号为保留值(version_defined 为假)时仍按 family_of 归族绘制,但 exact=false。
 ///          无线(HRF)暂不计算(valid=false),由调用方沿用帧长口径。
 #ifndef BPLC_PHY_TIMING_H
 #define BPLC_PHY_TIMING_H
@@ -99,8 +100,11 @@ inline double post_symbols_us(int n) {
 }
 
 /// @brief 国网 HDC1.0 FC 符号数(《双模通信互联互通技术规范 第4-1部分:物理层通信协议》
-///        HDC1.0 帧控制分集拷贝):频段0=4,其余 12
-inline int fc_symbols_hdc1(int band) { return band == 0 ? 4 : 12; }
+///        HDC1.0 帧控制分集拷贝):频段0=4,1-3=12;HDC1.0 只定义频段 0-3,其余 -1(无效)
+inline int fc_symbols_hdc1(int band) {
+    if (band < 0 || band > 3) return -1;
+    return band == 0 ? 4 : 12;
+}
 
 /// @brief 南网 FC 符号数(《通感一体化低压电力线宽带载波通信(SPLC)规约 第3部分 物理层
 ///        通信协议》§5.4.3,BPLC 同):0=2 1=8 2=12 3=4 4=8;未知 -1
@@ -203,6 +207,19 @@ inline int hdc1_symbols_per_pb(int band, int tmi, int tmi_ext, bool nw = false) 
     const int bits_per_sym = t.bpc * (used / t.copies);
     if (bits_per_sym <= 0) return -1;
     return (coded_bits + bits_per_sym - 1) / bits_per_sym;
+}
+
+/// @brief 标准版本号是否为规范定义值(国网 2022:0;国网 2026:0=HDC1.0、1=HDC2.0;
+///        南网 2021:1=BPLC;南网 2026:1=BPLC、2=SPLC)。保留值仍按 family_of 归族绘制,
+///        但时序不算精确(exact=false)
+inline bool version_defined(quint8 protocol, quint8 version) {
+    switch (protocol & ~kProtocolPluginBit) {
+        case kProtocolGw2022: return version == 0;
+        case kProtocolGw2026: return version <= 1;
+        case kProtocolNw2021: return version == 1;
+        case kProtocolNw2026: return version == 1 || version == 2;
+        default: return false;
+    }
 }
 
 /// @brief 协议标识 + 标准版本号 → 载波标准族
@@ -327,9 +344,40 @@ inline Timing compute(quint8 protocol, const MpduInfo& m, const PhysicalMeta& me
             }
         }
     }
-    t.exact = fixed_pre && (t.basis == Basis::SymbolField || type == MpduFrameType::Ack
-                            || type == MpduFrameType::Coord);
+    t.exact = fixed_pre && version_defined(protocol, m.version)
+              && (t.basis == Basis::SymbolField || type == MpduFrameType::Ack
+                  || type == MpduFrameType::Coord);
     return t;
+}
+
+/// @brief 时序可信度标注(示波器悬停浮窗用;绘制与占用率不区分,帧在物理上同样占信道)
+enum class Note : quint8 {
+    None,          ///< 精确(或无时序)
+    Estimated,     ///< 载荷按帧长减预期尾段估算(无符号数字段)
+    FcOnly,        ///< 多站点帧:只画前导 + FC,帧长剩余为预留
+    FlMismatch,    ///< 帧长与预期尾段不符
+    Inexact,       ///< 前导符号数按 13 计(HDC2.0/SPLC)或标准版本号为保留值
+};
+
+/// @brief 取一帧时序的标注(优先级:多站点 > 估算 > 帧长不符 > 非精确)
+inline Note note_of(const Timing& t) {
+    if (!t.valid) return Note::None;
+    if (t.basis == Basis::FcOnly) return Note::FcOnly;
+    if (t.basis == Basis::Estimated) return Note::Estimated;
+    if (t.fl_check == FlCheck::Mismatch) return Note::FlMismatch;
+    if (!t.exact) return Note::Inexact;
+    return Note::None;
+}
+
+/// @brief 标注文案(中文键,调用方经 trl::L 翻译;None 返回 nullptr)
+inline const char* note_text(Note n) {
+    switch (n) {
+        case Note::Estimated:  return "时序:载荷按帧长估算(无符号数字段)";
+        case Note::FcOnly:     return "时序:多站点帧,只画前导+帧控制,其余为预留";
+        case Note::FlMismatch: return "时序:帧长与预期尾段不符";
+        case Note::Inexact:    return "时序:非精确(前导按 13 个符号计或版本号保留)";
+        default:               return nullptr;
+    }
 }
 
 }  // namespace phy_timing

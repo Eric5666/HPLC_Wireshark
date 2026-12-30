@@ -62,6 +62,8 @@ const bool kRegistered = [] {
     trl::register_en("区段 %1:%2", "Segment %1: %2");
     trl::register_en("信标周期 %1,起始 NTB 0x%2", "Beacon period %1, start NTB 0x%2");
     trl::register_en("信标时隙 %1 × 中央 %2 / 代理 %3 / 发现 %4", "Beacon slot %1 x central %2 / proxy %3 / discovery %4");
+    trl::register_en("信标时隙 %1 × 中央 %2 / 非中央 %3(类型省略)", "Beacon slot %1 x central %2 / non-central %3 (types omitted)");
+    trl::register_en("信标时隙 %1 × 中央 %2 / 代理 %3 / 发现 %4(已解 %5 / 声明 %6,截短)", "Beacon slot %1 x central %2 / proxy %3 / discovery %4 (decoded %5 of %6, truncated)");
     trl::register_en("TDMA 时隙 %1,CSMA 分片 %2", "TDMA slot %1, CSMA split %2");
     trl::register_en("CSMA:%1", "CSMA: %1");
     trl::register_en("绑定 CSMA:%1", "Binding CSMA: %1");
@@ -145,6 +147,8 @@ struct SlotMark {
     QString label;         ///< 区域标注(空=不标)
     qint64 label_end = 0;  ///< 标注可用到的时刻(区域止点)
     int row = 0;           ///< 标注行(多网络错行,避免叠字)
+    quint32 nid = 0;       ///< 所属网络
+    bool period_start = false;  ///< 周期起点线
 };
 
 static QString slot_label(const slot_plan::SlotSegment& seg) {
@@ -159,10 +163,11 @@ static QString slot_label(const slot_plan::SlotSegment& seg) {
 /// @brief 收集可见窗内选中网络的时隙线;px_per_us 用于稀疏化(间距不足 3px 的细线略去,
 ///        区域不足 40px 不标注)
 /// @details 严格按像素封顶:标记总数(周期起止线 + 区段线/标注)不超过可见像素宽,
-///          全部已选网络共享——周期起点占 1/2(按剩余网络动态均分,前面网络用不完的
-///          顺延给后面网络;网络数超过时靠后网络不画)、终点线 1/8、区段 3/8,起点/终点
-///          用剩的预算回收给区段。纵线按像素列取并集:落在已占像素列或窗外的线不画、
-///          不扣预算(同列只留先到者)。区段只生成与窗口相交的部分,短于 3px 的相邻
+///          全部已选网络共享——周期起点占 1/2(按剩余网络动态均分,按实际画出扣减,
+///          前面网络未画出的名额顺延给后面网络;网络数超过时靠后网络不画)、终点线 1/8、
+///          区段 3/8,起点/终点用剩的预算回收给区段,区段生成而未画的名额退回。纵线按
+///          像素列取并集:落在已占像素列或窗外的线不画、不扣预算(同列只留先到者)。
+///          标记上限取可见像素宽,下限 16(极窄窗口仍留少量标记)。区段只生成与窗口相交的部分,短于 3px 的相邻
 ///          时隙并段(不论类型),CSMA 分片展开另有共享预算
 std::vector<SlotMark> collect_slot_marks(const ChannelTimeline& tl,
                                          qint64 begin, qint64 end,
@@ -189,11 +194,13 @@ std::vector<SlotMark> collect_slot_marks(const ChannelTimeline& tl,
         col_used[c] = true;
         return true;
     };
-    struct Visit { const channel_timeline::SlotPeriod* sp; bool starts_only; int row; QColor c; };
+    struct Visit { const channel_timeline::SlotPeriod* sp; bool starts_only; int row; QColor c; quint32 nid; };
     std::vector<Visit> visit;
+    // 周期起点:逐网络按剩余网络均分剩余起点预算,按实际画出的线扣减——同列/窗外未画的
+    // 名额先顺延给后面的网络,全部网络放完仍剩的再回收给区段
+    std::size_t starts_drawn = 0;
     for (std::size_t ni = 0; ni < shown.size() && start_budget > 0; ++ni) {
         const quint32 nid = shown[ni];
-        // 按剩余网络动态均分:前面网络用不完的顺延给后面
         const std::size_t visit_cap =
             std::max<std::size_t>(1, start_budget / (shown.size() - ni));
         std::vector<const channel_timeline::SlotPeriod*> one;
@@ -201,22 +208,20 @@ std::vector<SlotMark> collect_slot_marks(const ChannelTimeline& tl,
             nid, begin, end, std::min(visit_cap, start_budget),
             [&](const channel_timeline::SlotPeriod& sp) { one.push_back(&sp); });
         const QColor c = tl.slot_network_color(nid);
-        start_budget -= std::min(start_budget, one.size());
+        std::size_t drawn = 0;
         for (const auto* sp : one) {
             // 抽样网络(步长 > 1)一律只画起点;逐个访问时窄于 3px 的周期也只画起点
             const bool starts_only = smp.step > 1 ||
                 double(sp->global_end - sp->global_start) < 2 * min_gap_us;
-            visit.push_back({sp, starts_only, int(ni % 3), c});
+            visit.push_back({sp, starts_only, int(ni % 3), c, nid});
+            if (take_col(sp->global_start)) {
+                out.push_back({sp->global_start, c, true, true, QString(), sp->global_start, int(ni % 3), nid, true});
+                ++drawn;
+            }
         }
+        start_budget -= std::min(start_budget, drawn);
+        starts_drawn += drawn;
     }
-    // 先放全部周期起点(窗内每个访问到的周期都有线),再按剩余预算放终点与区段;
-    // 起点预算未用完(访问数不足、或同列/窗外未画)的部分回收给区段
-    std::size_t starts_drawn = 0;
-    for (const Visit& v : visit)
-        if (take_col(v.sp->global_start)) {
-            out.push_back({v.sp->global_start, v.c, true, true, QString(), v.sp->global_start, v.row});
-            ++starts_drawn;
-        }
     seg_budget += mark_cap / 2 - std::min(mark_cap / 2, starts_drawn);
     {   // 终点线只给逐个访问的周期用,多出的预算回收给区段
         std::size_t need = 0;
@@ -230,7 +235,7 @@ std::vector<SlotMark> collect_slot_marks(const ChannelTimeline& tl,
         if (end_budget > 0) {
             --end_budget;
             if (take_col(sp.global_end))
-                out.push_back({sp.global_end, v.c, true, true, QString(), sp.global_end, v.row});
+                out.push_back({sp.global_end, v.c, true, true, QString(), sp.global_end, v.row, v.nid, false});
             else ++seg_budget;   // 同列/窗外未画:回收给区段
         }
         if (seg_budget == 0) continue;
@@ -243,6 +248,7 @@ std::vector<SlotMark> collect_slot_marks(const ChannelTimeline& tl,
         w.out_budget = &seg_budget;
         w.gen_budget = &gen_budget;
         const auto segs = slot_plan::slot_segments_window(plan, w);
+        const std::size_t out_before = out.size();
         qint64 last = sp.global_start;
         for (std::size_t i = 0; i < segs.size(); ++i) {
             const auto& seg = segs[i];
@@ -268,9 +274,12 @@ std::vector<SlotMark> collect_slot_marks(const ChannelTimeline& tl,
             const bool line = t > sp.global_start &&
                               (major || double(t - last) >= min_gap_us) && take_col(t);
             if (line || !label.isEmpty())
-                out.push_back({t, v.c, line, major, label, lend, v.row});
+                out.push_back({t, v.c, line, major, label, lend, v.row, v.nid, false});
             if (line) last = t;
         }
+        // 区段按画出扣减:生成了但未画(同列、过密、窗外)的名额退回给后续周期
+        const std::size_t emitted = out.size() - out_before;
+        if (segs.size() > emitted) seg_budget += segs.size() - emitted;
     }
     return out;
 }
@@ -295,6 +304,15 @@ QRect plot_rect_of(const QSize& canvas) {
 std::size_t ChannelTimeline::slot_mark_count(qint64 begin, qint64 end,
                                              double px_per_us) const {
     return collect_slot_marks(*this, begin, end, px_per_us).size();
+}
+
+std::size_t ChannelTimeline::slot_start_network_count(qint64 begin, qint64 end,
+                                                      double px_per_us) const {
+    std::vector<quint32> nids;
+    for (const SlotMark& m : collect_slot_marks(*this, begin, end, px_per_us))
+        if (m.period_start && std::find(nids.begin(), nids.end(), m.nid) == nids.end())
+            nids.push_back(m.nid);
+    return nids.size();
 }
 
 /// @brief 示波器计算工作线程载体:持副本模型,聚合/占用率/测量在此算
@@ -1300,8 +1318,20 @@ QString ChannelTimeline::slot_tooltip_at(qint64 time_us, int row) const {
         out << trl::L("信标周期 %1,起始 NTB 0x%2")
                    .arg(us_text(p.period_us))
                    .arg(QStringLiteral("%1").arg(p.period_start_ntb, 8, 16, QLatin1Char('0')).toUpper());
-        out << trl::L("信标时隙 %1 × 中央 %2 / 代理 %3 / 发现 %4")
-                   .arg(us_text(p.beacon_slot_us)).arg(p.cco_slots).arg(pco).arg(disc);
+        // 非中央逐个类型:全知才给代理/发现计数;发现信标省略(一个未知)只给总数;
+        // 截短只解出一部分时标明已解/声明,不把部分计数当总数
+        const int nc_known = int(p.noncco_types.size());
+        const int nc_decl = int(p.noncco_slots);
+        if (nc_decl > 0 && nc_known == 0)
+            out << trl::L("信标时隙 %1 × 中央 %2 / 非中央 %3(类型省略)")
+                       .arg(us_text(p.beacon_slot_us)).arg(p.cco_slots).arg(nc_decl);
+        else if (nc_known < nc_decl)
+            out << trl::L("信标时隙 %1 × 中央 %2 / 代理 %3 / 发现 %4(已解 %5 / 声明 %6,截短)")
+                       .arg(us_text(p.beacon_slot_us)).arg(p.cco_slots).arg(pco).arg(disc)
+                       .arg(nc_known).arg(nc_decl);
+        else
+            out << trl::L("信标时隙 %1 × 中央 %2 / 代理 %3 / 发现 %4")
+                       .arg(us_text(p.beacon_slot_us)).arg(p.cco_slots).arg(pco).arg(disc);
         // 文字行与区段判定同一 drawable_plan:截短条目的 TDMA/CSMA 分片/CSMA/绑定 CSMA 图上未画,只标"截短未画"
         // (首行已有"截短,只画信标区"说明),不列出与图对不上的条数/时长
         const QString undrawn = trl::L("截短未画");
@@ -1438,7 +1468,7 @@ void ChannelTimeline::set_live(bool live) {
 void ChannelTimeline::set_view(qint64 begin_us, qint64 span_us) {
     m_div_index = channel_timeline::timebase_index_for_span(span_us);
     m_view_span = timebase_div_us() * channel_timeline::kDivisions;
-    m_view_begin = std::max<qint64>(0, begin_us);
+    m_view_begin = begin_us;   // 左界由 clamp_view 统一钳(含首帧前导负起点)
     clamp_view();
     set_live(false);
     emit timebase_changed(timebase_div_us());
@@ -1446,13 +1476,16 @@ void ChannelTimeline::set_view(qint64 begin_us, qint64 span_us) {
 }
 
 void ChannelTimeline::clamp_view() {
-    // 左界不早于 0;右界钳在最新帧末尾后一格内,不拖出大片空白。
+    // 左界不早于 0 与首帧矩形起点中较早者(段首帧前导让出后起点可为负,细缩放也要
+    // 能看到);右界钳在最新帧末尾后一格内,不拖出大片空白。
     // 总窗装得下全程历史时左界另钳在首帧之前:缩小到顶/适配全部
     // 首帧必入窗(否则右界钳制会把左界推过首帧,首帧被挤出窗外)
-    m_view_begin = std::max<qint64>(0, m_view_begin);
+    const qint64 min_begin =
+        m_model.empty() ? 0 : std::min<qint64>(0, m_model.first_start_us());
+    m_view_begin = std::max<qint64>(min_begin, m_view_begin);
     if (!m_model.empty()) {
         qint64 max_begin = std::max<qint64>(
-            0, m_model.latest_end_us() + timebase_div_us() - m_view_span);
+            min_begin, m_model.latest_end_us() + timebase_div_us() - m_view_span);
         if (m_view_span >=
             m_model.latest_end_us() - m_model.first_start_us())
             max_begin = std::min(max_begin, m_model.first_start_us());

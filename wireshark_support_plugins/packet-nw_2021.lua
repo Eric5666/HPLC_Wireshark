@@ -1536,6 +1536,13 @@ local function dissect_entry_slot_alloc(tvb, tree, off, item_len, discovery)
         tree:add(f.ent_csma_phase, tvb(pos + 3, 1))
         pos = pos + 4
     end
+    -- 声明超出封顶(与 C++ 时隙规划/字段树同一封顶):CSMA 超出时其后字节仍是 CSMA 条目,不再读绑定
+    if csma_cnt > 8 or bcsma_cnt > 8 then
+        tree:add_expert_info(PI_MALFORMED, PI_WARN,
+            T("声明的 CSMA/绑定 CSMA 条数超过 8,超出部分未解析",
+              "Declared CSMA/bound CSMA count exceeds 8, excess not decoded"))
+        if csma_cnt > 8 then return end
+    end
     -- 绑定 CSMA 时隙信息 (4B/条)
     for i = 1, math.min(bcsma_cnt, 8) do
         if pos + 4 > item_end then warn_truncated(); return end

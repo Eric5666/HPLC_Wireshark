@@ -477,13 +477,14 @@ public:
             for (auto it = mid; it != list.end() && it->global_start < end; ++it) fn(*it);
         }
     }
-    /// @brief 抽样结果:窗内(含跨过窗起点的前驱)周期数与抽样步长(1 = 逐个访问)
+    /// @brief 抽样结果:窗内(含跨过窗起点的前驱)周期数与抽样步长(1 = 逐个访问;
+    ///        >1 = 已抽样,值为窗内周期数 / 实际访问数的近似平均间隔)
     struct SlotSample { std::size_t total = 0; std::size_t step = 1; };
     /// @brief 某网络与 [begin,end) 相交的周期,回调总数严格不超过 max_visits(含回看)
     /// @details 先按网络过滤再抽样,已选网络不被别的网络挤掉。抽样只在起点落窗内的周期
     ///          上做,跨过 begin 的前驱有界回看(取离窗最近的若干个,也计入预算)。
-    ///          步长取满足预算的最小 2 的幂(按窗内实际周期数),抽样点锚定网络序列
-    ///          绝对下标:实时滚动时抽中的周期不变
+    ///          装不下时按绝对时间分桶(桶宽 2 的幂微秒),每桶取第一个周期:时间上均匀,
+    ///          桶边界锚定绝对时间,实时滚动时抽中的周期不变
     template <typename Fn>
     SlotSample for_each_slot_period_sampled(quint32 nid, qint64 begin, qint64 end,
                                             std::size_t max_visits, Fn&& fn) const {
@@ -520,18 +521,33 @@ public:
         if (n == 0) return r;
         const std::size_t budget = cap > used ? cap - used : 0;
         if (budget == 0) return r;
-        // 步长按窗内实际周期数 n 取最小的 2 的幂(⌈n/步长⌉ ≤ 预算):稀疏或长短不一的
-        // 周期不会被误抽样丢弃,也不会因低估而只画窗左一截;滚动时步长只在 n 跨过
-        // 预算的 2 的幂倍处才变,抽样点锚定绝对下标,平时抽中的周期不变
-        while (r.step < n && (n + r.step - 1) / r.step > budget) r.step <<= 1;
-        const std::size_t base = std::size_t(mid - list.begin());
-        // 窗内没有步长整倍数下标时逐级减半,直到有(此时恰好 1 个):至少访问 1 个,
-        // 仍按绝对下标锚定(取窗内对齐位数最高者)
-        while (r.step > 1 && (base + r.step - 1) / r.step * r.step >= base + n) r.step >>= 1;
+        if (n <= budget) {   // 装得下:逐个访问
+            for (auto it = mid; it != hi; ++it) fn(*it);
+            return r;
+        }
+        // 按绝对时间分桶抽样:桶宽取 2 的幂微秒(窗内最多 budget 个桶),每桶取起点落在
+        // 桶内(且在窗内)的第一个周期。密短周期与长周期混排时,长周期段照样每桶一条,
+        // 不会因按下标均匀抽样而整段空白;桶边界锚定绝对时间,实时滚动时共同区间内
+        // 抽中的周期不变(只有窗左缘那个残桶随窗起点变化)
+        const qint64 span = end - begin;
+        qint64 bucket = 1;
+        while (bucket < span &&
+               (budget <= 1 || bucket * qint64(budget - 1) < span)) bucket <<= 1;
+        const auto floor_div = [](qint64 a, qint64 b) {
+            return a >= 0 ? a / b : -((-a + b - 1) / b);
+        };
         std::size_t visits = 0;
-        for (std::size_t g = (base + r.step - 1) / r.step * r.step;
-             g < base + n && visits < budget; g += r.step, ++visits)
-            fn(list[g]);
+        SlotIt lo_it = mid;
+        for (qint64 k = floor_div(begin, bucket); visits < budget; ++k) {
+            const qint64 b0 = std::max(k * bucket, begin);
+            if (b0 >= end) break;
+            const qint64 b1 = std::min(k * bucket + bucket, end);
+            lo_it = std::lower_bound(lo_it, hi, b0,
+                [](const SlotPeriod& e, qint64 v) { return e.global_start < v; });
+            if (lo_it == hi) break;
+            if (lo_it->global_start < b1) { fn(*lo_it); ++visits; ++lo_it; }
+        }
+        r.step = visits > 0 ? std::max<std::size_t>(2, (n + visits - 1) / visits) : 2;
         return r;
     }
     /// @brief 驻留的时隙周期总数(全部网络)
@@ -1383,6 +1399,8 @@ public:
     qint64 aggregate_begin_us() const { return m_agg_begin; }
     /// @brief 可见窗 [begin,end) 内时隙标记数(探针用;与两绘制层同一收集函数)
     std::size_t slot_mark_count(qint64 begin, qint64 end, double px_per_us) const;
+    /// @brief 可见窗内画出周期起点线的网络数(探针用:每个已选网络都应在场)
+    std::size_t slot_start_network_count(qint64 begin, qint64 end, double px_per_us) const;
     /// @brief 悬停区段缓存条目数(探针用)
     std::size_t slot_seg_cache_size() const { return m_slot_seg_cache.size(); }
     /// @brief 悬停区段缓存空闲过期时间(毫秒;探针缩短用,默认 kSlotSegCacheIdleMs)

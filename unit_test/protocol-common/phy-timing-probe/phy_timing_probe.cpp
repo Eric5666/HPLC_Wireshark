@@ -319,6 +319,49 @@ int main(int argc, char** argv) {
         CHECK(!compute(kProtocolNw2021, mk(MpduFrameType::Sof), rf).valid, "RF not computed");
         CHECK(!compute(kProtocolNw2021, mk(MpduFrameType::Ack), plc(7)).valid, "NW unknown band not computed");
         CHECK(compute(quint8(kProtocolGw2022 | kProtocolPluginBit), mk(MpduFrameType::Ack), plc(2)).valid, "plugin bit masked");
+        // HDC1.0 只定义频段 0-3:频段 4 起不算时序
+        CHECK(!compute(kProtocolGw2022, mk(MpduFrameType::Ack), plc(4)).valid &&
+                  compute(kProtocolGw2022, mk(MpduFrameType::Ack), plc(3)).valid,
+              "HDC1.0 band >= 4 invalid, band 3 valid");
+    }
+    {   // 保留版本号:仍按族绘制,但不算精确(南网 2021 定义 1、南网 2026 定义 1/2)
+        MpduInfo m = mk(MpduFrameType::Sof); m.tmi = 4; m.pb_num = 1; m.symbol_num = 38; m.frame_len = 532;
+        m.version = 0;
+        const Timing r21 = compute(kProtocolNw2021, m, plc(0));
+        m.version = 3;
+        const Timing r26 = compute(kProtocolNw2026, m, plc(0));
+        m.version = 1;
+        const Timing ok = compute(kProtocolNw2021, m, plc(0));
+        CHECK(r21.valid && !r21.exact && r26.valid && !r26.exact && r26.family == Family::NwBplc && ok.exact,
+              "reserved version: drawn but not exact");
+        CHECK(note_of(r21) == Note::Inexact && note_of(ok) == Note::None, "note: reserved version inexact, exact none");
+        MpduInfo e = mk(MpduFrameType::Sof); e.version = 2; e.frame_len = 532;
+        MpduInfo f = mk(MpduFrameType::Sof); f.version = 2; f.frame_len = 300;
+        f.sof_kind = MpduInfo::SofKind::NwDlOfdma;
+        m.frame_len = 300; m.dst_tei = kBroadcastTei;
+        CHECK(note_of(compute(kProtocolNw2026, e, plc(0))) == Note::Estimated &&
+                  note_of(compute(kProtocolNw2026, f, plc(0))) == Note::FcOnly &&
+                  note_of(compute(kProtocolNw2021, m, plc(0))) == Note::FlMismatch,
+              "note: estimated / multi-station / FL mismatch");
+        CHECK(note_text(Note::None) == nullptr && note_text(Note::Estimated) != nullptr, "note text");
+    }
+    {   // 南网 CSMA 声明超出封顶 8:不往下读绑定(偏移会错位),complete=false
+        QByteArray it(24 + 9 * 4 + 4, char(0));
+        it[2] = char(9);            // CSMA 9 条
+        it[7] = char(1);            // 绑定 1 条
+        it[16] = char(0x10); it[17] = char(0x27);   // 周期 10000 × 100 µs
+        for (int i = 0; i < 9; ++i) { it[24 + 4 * i] = char(100); it[24 + 4 * i + 3] = char(1 + i % 3); }
+        it[24 + 36] = char(0x55);   // 真正的绑定条目
+        const BeaconSlotPlan p = slot_plan::parse_tsa_nw(it);
+        CHECK(p.present && p.csma.size() == 8 && p.bind.isEmpty() && !p.complete,
+              "NW CSMA count > 8: no bind misread, incomplete");
+        QByteArray it2(24 + 4 + 4, char(0));
+        it2[2] = char(1); it2[7] = char(1);
+        it2[16] = char(0x10); it2[17] = char(0x27);
+        const BeaconSlotPlan q = slot_plan::parse_tsa_nw(it2);
+        CHECK(q.csma.size() == 1 && q.bind.size() == 1 && q.complete, "NW CSMA/bind within cap complete");
+        it2[7] = char(9);
+        CHECK(!slot_plan::parse_tsa_nw(it2).complete, "NW bind count > 8 incomplete");
     }
 
     {   // CSMA 均衡分片(4-2 §5.2.3.4 示例:分片 10,三相 0/8/12 → 0/1/1 片)
