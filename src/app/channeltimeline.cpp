@@ -1085,6 +1085,10 @@ ChannelTimeline::ChannelTimeline(QWidget* parent) : QWidget(parent) {
     m_scroll_clock.start();
     m_scroll_timer->start();
     // 悬浮停留 150ms 后发 frame_hovered
+    m_slot_seg_cache_timer = new QTimer(this);
+    m_slot_seg_cache_timer->setSingleShot(true);
+    m_slot_seg_cache_timer->setInterval(kSlotSegCacheIdleMs);
+    connect(m_slot_seg_cache_timer, &QTimer::timeout, this, [this] { release_slot_seg_cache(); });
     m_hover_timer = new QTimer(this);
     m_hover_timer->setSingleShot(true);
     m_hover_timer->setInterval(150);
@@ -1219,6 +1223,42 @@ static QString lines_text(const QVector<SlotLine>& v) {
     return parts.join(QStringLiteral(", "));
 }
 
+void ChannelTimeline::release_slot_seg_cache() {
+    std::vector<SlotSegCacheEntry>().swap(m_slot_seg_cache);   // 连容量一起释放
+}
+
+void ChannelTimeline::set_slot_seg_cache_idle_ms(int ms) {
+    if (m_slot_seg_cache_timer) m_slot_seg_cache_timer->setInterval(std::max(1, ms));
+}
+
+const std::vector<slot_plan::SlotSegment>& ChannelTimeline::cached_slot_segments(
+    const channel_timeline::SlotPeriod& sp) const {
+    // 每次命中/新建都顺延空闲计时;到期整体释放
+    if (m_slot_seg_cache_timer) m_slot_seg_cache_timer->start();
+    const int detail = slot_plan::plan_detail(sp.plan);
+    const bool complete = sp.plan.complete;
+    for (auto it = m_slot_seg_cache.begin(); it != m_slot_seg_cache.end(); ++it) {
+        if (it->nid == sp.nid && it->segment == sp.segment &&
+            it->period_start_ntb == sp.period_start_ntb &&
+            it->detail == detail && it->complete == complete) {
+            if (it != m_slot_seg_cache.begin())
+                std::rotate(m_slot_seg_cache.begin(), it, it + 1);   // 移到最前
+            return m_slot_seg_cache.front().segs;
+        }
+    }
+    SlotSegCacheEntry e;
+    e.nid = sp.nid;
+    e.segment = sp.segment;
+    e.period_start_ntb = sp.period_start_ntb;
+    e.detail = detail;
+    e.complete = complete;
+    // 与绘制同一 drawable_plan:截短条目只剩信标区
+    e.segs = slot_plan::slot_segments(slot_plan::drawable_plan(sp.plan));
+    if (m_slot_seg_cache.size() >= kSlotSegCacheMax) m_slot_seg_cache.pop_back();
+    m_slot_seg_cache.insert(m_slot_seg_cache.begin(), std::move(e));
+    return m_slot_seg_cache.front().segs;
+}
+
 QString ChannelTimeline::slot_tooltip_at(qint64 time_us, int row) const {
     const auto& shown = m_slot_shown;
     if (shown.empty()) return QString();
@@ -1239,7 +1279,7 @@ QString ChannelTimeline::slot_tooltip_at(qint64 time_us, int row) const {
         const BeaconSlotPlan& p = sp->plan;
         const quint32 rel = quint32(std::max<qint64>(0, time_us - sp->global_start));
         QString seg_name, seg_span;
-        for (const auto& seg : slot_plan::slot_segments(slot_plan::drawable_plan(p))) {
+        for (const auto& seg : cached_slot_segments(*sp)) {
             if (rel >= seg.begin_us && rel < seg.end_us) {
                 seg_name = seg.kind == slot_plan::SlotKind::Idle ? trl::L("未规划")
                                                                  : slot_label(seg);
@@ -1334,6 +1374,7 @@ void ChannelTimeline::rebuild_slot_menu() {
 
 void ChannelTimeline::clear() {
     ++m_generation;  // 在飞计算结果全部作废
+    release_slot_seg_cache();
     m_pending_worker.clear();
     m_agg_cache_valid = false;
     m_agg_carrier.clear();

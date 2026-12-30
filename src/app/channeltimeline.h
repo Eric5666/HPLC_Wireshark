@@ -1355,6 +1355,10 @@ public:
     qint64 aggregate_begin_us() const { return m_agg_begin; }
     /// @brief 可见窗 [begin,end) 内时隙标记数(探针用;与两绘制层同一收集函数)
     std::size_t slot_mark_count(qint64 begin, qint64 end, double px_per_us) const;
+    /// @brief 悬停区段缓存条目数(探针用)
+    std::size_t slot_seg_cache_size() const { return m_slot_seg_cache.size(); }
+    /// @brief 悬停区段缓存空闲过期时间(毫秒;探针缩短用,默认 kSlotSegCacheIdleMs)
+    void set_slot_seg_cache_idle_ms(int ms);
     quint64 aggregate_completed() const { return m_agg_completed; }
     /// @brief 实际绘制层:"implot" 或 "qpainter"(GL 初始化失败自动回退)
     QString renderer_name() const;
@@ -1467,7 +1471,25 @@ private:
     // 悬浮十字线与高亮
     qint64 m_hover_frame = -1;
     int m_hover_x = -1;
-    int m_slot_row_px = 12;   ///< 时隙标注行高(像素;当前绘制层画标注时写入,悬停判行用同一值)
+    int m_slot_row_px = 12;
+    /// @brief 悬停区段缓存:鼠标在同一周期内移动不再每次完整展开区段。键 = 去重键
+    ///        (网络/断段/周期起始 NTB)+ 规划详细度 + 完整标志(同周期换成更详规划即失效);
+    ///        最多 kSlotSegCacheMax 条(LRU),空闲 kSlotSegCacheIdleMs 无悬停即整体释放
+    struct SlotSegCacheEntry {
+        quint32 nid = 0;
+        int segment = 0;
+        quint32 period_start_ntb = 0;
+        int detail = 0;
+        bool complete = false;
+        std::vector<slot_plan::SlotSegment> segs;
+    };
+    static constexpr std::size_t kSlotSegCacheMax = 8;
+    static constexpr int kSlotSegCacheIdleMs = 3000;
+    mutable std::vector<SlotSegCacheEntry> m_slot_seg_cache;  ///< 前端最新(LRU)
+    QTimer* m_slot_seg_cache_timer = nullptr;                 ///< 单次:空闲到期释放缓存
+    const std::vector<slot_plan::SlotSegment>& cached_slot_segments(
+        const channel_timeline::SlotPeriod& sp) const;
+    void release_slot_seg_cache();   ///< 时隙标注行高(像素;当前绘制层画标注时写入,悬停判行用同一值)
     qint64 m_hover_time = 0;
     qint64 m_selected_frame = -1;
     // 测量双光标

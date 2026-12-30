@@ -14,6 +14,8 @@
 #include "stattiles.h"
 #include "iprotocolparser.h"
 
+#include <QTimer>
+#include <QEventLoop>
 #include <QApplication>
 #include <QMenu>
 #include <QKeyEvent>
@@ -1401,6 +1403,21 @@ static void test_slot_periods() {
               tip.contains(QStringLiteral("PCO")) && tip.contains(QStringLiteral("100 ms")),
           "slot tooltip: NID, CCO MAC, segment, period");
     CHECK(tl3.slot_tooltip_at(500000, 0).isEmpty(), "slot tooltip: empty outside periods");
+    {
+        // 悬停区段缓存:同周期内移动复用一条;空闲到期整体释放;clear() 立即释放
+        tl3.set_slot_seg_cache_idle_ms(40);
+        (void)tl3.slot_tooltip_at(45000, 0);
+        (void)tl3.slot_tooltip_at(46000, 0);
+        const std::size_t cached = tl3.slot_seg_cache_size();
+        QEventLoop loop;
+        QTimer::singleShot(150, &loop, &QEventLoop::quit);
+        loop.exec();
+        CHECK(cached == 1 && tl3.slot_seg_cache_size() == 0,
+              "slot tooltip segment cache: reused within period, released after idle timeout");
+        (void)tl3.slot_tooltip_at(45000, 0);
+        tl3.clear();
+        CHECK(tl3.slot_seg_cache_size() == 0, "slot tooltip segment cache: released on clear()");
+    }
 
     // 菜单:勾选回调里不删动作(弹出前才重建);全选只改勾选态
     QMenu* menu = tl.findChild<QMenu*>(QStringLiteral("channelTimelineSlotMenu"));
