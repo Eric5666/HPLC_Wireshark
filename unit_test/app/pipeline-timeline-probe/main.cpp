@@ -1983,6 +1983,14 @@ static void test_review_residuals() {
         const QString tb = b.slot_tooltip_at(1000, 0);
         CHECK(tb.contains(QStringLiteral("已解 1 / 声明 3")) || tb.contains(QStringLiteral("decoded 1 of 3")),
               "slot tooltip: truncated non-central counts marked partial");
+        p.noncco_types.clear();
+        p.complete = false;   // 截短且一个都没解出:不是省略,标已解 0 / 声明 3
+        ChannelTimeline c;
+        c.append_slot_period(0x53, 0, p);
+        const QString tc = c.slot_tooltip_at(1000, 0);
+        CHECK(!tc.contains(QStringLiteral("类型省略")) && !tc.contains(QStringLiteral("types omitted")) &&
+                  (tc.contains(QStringLiteral("已解 0 / 声明 3")) || tc.contains(QStringLiteral("decoded 0 of 3"))),
+              "slot tooltip: truncated with no types decoded not shown as omitted");
     }
 }
 

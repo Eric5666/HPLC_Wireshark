@@ -340,5 +340,27 @@ do
           "SOF 载波 SNID 不合并字节5 保留位")
     set_encap(47)
 end
+-- 时隙分配条目异常分支(插件冒烟钩子直调):截短警告、声明 CSMA/绑定超过 8 条警告
+do
+    local sa = HPLC_SMOKE_HOOKS and HPLC_SMOKE_HOOKS.slot_alloc
+    local function slot_item(len, csma, bind)
+        local b = {}
+        for i = 0, len - 1 do b[i] = 0 end
+        b[2] = csma; b[7] = bind
+        b[16] = 0x10; b[17] = 0x27                -- 信标周期 10000 × 100 µs
+        for i = 24, len - 4, 4 do b[i] = 100; b[i + 3] = 1 end
+        local root = make_tree("slot")
+        sa(to_tvb(b), root, 0, len, false)
+        return tree_blob(root)
+    end
+    local t1 = sa and slot_item(24 + 4, 2, 0) or ""
+    check(t1:find("WARN:时隙分配条目截短", 1, true) ~= nil or t1:find("WARN:Slot allocation entry truncated", 1, true) ~= nil,
+          "时隙分配:声明 CSMA 2 条只带 1 条 → 截短警告")
+    local t2 = sa and slot_item(24 + 40, 9, 1) or ""
+    check((t2:find("WARN:声明的 CSMA/绑定 CSMA 条数超过 8", 1, true) ~= nil or
+           t2:find("WARN:Declared CSMA/bound CSMA count exceeds 8", 1, true) ~= nil) and
+          t2:find("WARN:时隙分配条目截短", 1, true) == nil,
+          "时隙分配:声明 CSMA 9 条 → 超过 8 条警告、不读绑定、不报截短")
+end
 print(string.format("APP SMOKE RESULT: %d passed, %d failed", pass, fail))
 smoke_ok = (fail == 0)

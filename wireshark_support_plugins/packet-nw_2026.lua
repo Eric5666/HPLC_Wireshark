@@ -1784,6 +1784,9 @@ local function dissect_entry_slot_alloc(tvb, tree, off, item_len, discovery)
     end
 end
 
+-- 冒烟钩子:仅当测试桩预置 HPLC_SMOKE_HOOKS 表时登记(真实 Wireshark 下不存在,无副作用)
+if rawget(_G, "HPLC_SMOKE_HOOKS") then HPLC_SMOKE_HOOKS.slot_alloc = dissect_entry_slot_alloc end
+
 -- 路由参数条目 (0x06, 内容 32B)
 local function dissect_entry_route_param(tvb, tree, off)
     add_le(tree, f.ent_route_period, tvb, off, 2):append_text(" s")

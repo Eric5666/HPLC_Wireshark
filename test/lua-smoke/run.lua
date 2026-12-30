@@ -9,6 +9,7 @@ assert(proto and case, "用法: run.lua <nw_2026|nw_2021> <case.lua>")
 local plugins = here .. "/../../wireshark_support_plugins/"
 local stub = (proto == "nw_2021") and "stub_nw2021.lua" or "stub.lua"
 dofile(here .. "/" .. stub)
+HPLC_SMOKE_HOOKS = {}   -- 插件登记内部函数供用例直调(真实 Wireshark 无此表)
 HPLC_METER_FRAME = dofile(plugins .. "hplc_meter_frame.lua")
 HPLC_NW_APP = dofile(plugins .. "hplc_nw_app.lua")
 dofile(plugins .. "packet-" .. proto .. ".lua")

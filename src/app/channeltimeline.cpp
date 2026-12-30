@@ -1322,7 +1322,7 @@ QString ChannelTimeline::slot_tooltip_at(qint64 time_us, int row) const {
         // 截短只解出一部分时标明已解/声明,不把部分计数当总数
         const int nc_known = int(p.noncco_types.size());
         const int nc_decl = int(p.noncco_slots);
-        if (nc_decl > 0 && nc_known == 0)
+        if (nc_decl > 0 && nc_known == 0 && p.complete)   // 截短条目一个都没解出不是省略,走下面的截短分支
             out << trl::L("信标时隙 %1 × 中央 %2 / 非中央 %3(类型省略)")
                        .arg(us_text(p.beacon_slot_us)).arg(p.cco_slots).arg(nc_decl);
         else if (nc_known < nc_decl)
