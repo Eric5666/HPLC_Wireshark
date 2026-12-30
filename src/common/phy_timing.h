@@ -11,14 +11,18 @@
 ///            59.28 µs,第 3 个起 51.52 µs(GI 264),RI 与相邻符号重叠不另计。
 ///            国网 HDC2.0 SOF 无载荷符号数字段、按帧长估算,eFC/TF 已含在估算段内;
 ///            用符号数字段的帧型(HDC1.0/BPLC、信标、SPLC 训练帧)FC 后无 eFC。
+///            南网沿用同一步长组:仓内无南网载波物理层 GI 表(BPLC 载波物理层规约不在仓内,
+///            SPLC 第3部分未列 GI),系推定;前 2 个长 GI 符号与全短 GI 只差 15.52 µs,
+///            小于帧长自检容差,实网分不出(实测 SPLC 训练帧 TF 更接近全短 GI,见
+///            docs/PHY_TIMING_MEASUREMENTS.md)。
 ///          - FC 符号数:HDC1.0 频段0=4、1-3=12(其余频段无效,valid=false);南网频段0=2/1=8/2=12/3=4/4=8
 ///            (《通感一体化低压电力线宽带载波通信(SPLC)规约 第3部分 物理层通信协议》
 ///            §5.4.3 帧控制分集拷贝,实网 ACK→ACK 最短 699.5 µs 佐证频段0=2);
 ///            HDC2.0 频段1/2/4/6 短/标准/长=8/12/16、频段0/5=2/4/8,ACK/协调固定标准 FC。
 ///          - 时间戳锚点:采集 ts 按 FC 起点(BTT 口径)处理,矩形起点 = ts − pre_us。
 ///          - 载荷符号数:HDC1.0 / BPLC 信标与 SOF 取 9 位符号数字段;HDC1.0 / BPLC TMI
-///            公式只作自检(两份抓包 SOF 全吻合)。HDC2.0 SOF、SPLC 数据/训练帧无符号数
-///            字段,按帧长减预期尾段估算(basis=Estimated)。SPLC 训练帧按 FC 的 TF 符号数
+///            公式只作自检(两份抓包 SOF 全吻合)。HDC2.0 SOF 与 SPLC 数据帧无载荷符号数
+///            字段,按帧长减预期尾段估算(basis=Estimated)。SPLC 训练帧例外:按 FC 的 TF 符号数
 ///            ((配置值+1)×2)与 PL 符号数(Bitloading 2×配置值+1,MIMO 为 0)精确计算
 ///            (《通感一体化低压电力线宽带载波通信(SPLC)规约 第4部分 数据链路层通信协议》
 ///            表24/表25,解析器写入 symbol_num = TF + PL)。实网训练帧帧长多出约 265 µs 的
@@ -28,7 +32,7 @@
 ///            国网 HDC2.0 数据帧 TF 在载荷后:不等 SACK 时尾段 = T-CIFS 200 µs,等 SACK 时
 ///            回应间隔按 T-RIFS 上限 800 µs(与 RIFS 上限同值)(《双模通信互联互通技术规范
 ///            第4-2部分:数据链路层通信协议》HDC2.0 图7/图10、表109)。
-///            是否等 SACK 只看目的 TEI:广播报文也可指定一个站点回选择确认(目的 TEI 填该
+///            是否等 SACK 只看目的 TEI(0 与 0xFFF 不等):广播报文也可指定一个站点回选择确认(目的 TEI 填该
 ///            站点;HDC1.0/HDC2.0 第4-2部分 §5.2.8、SPLC 第4部分 §5.2.17),故广播标志位不作判据。
 ///            南网 Bitloading 训练帧单播也不预留 SACK;国网信道评估帧不预留 SACK;南网
 ///            DL/UL-OFDMA 的 SACK 帧本身是确认,不预留 SACK(尾段 = CIFS)。
@@ -338,8 +342,10 @@ inline Timing compute(quint8 protocol, const MpduInfo& m, const PhysicalMeta& me
             // 南网 OFDMA 的 SACK 帧(DL-OFDMA SACK / UL-OFDMA SACK)本身是确认,不再等 SACK
             const bool ofdma_sack = m.sof_kind == SK::NwDlOfdmaSack ||
                                     m.sof_kind == SK::NwUlOfdmaSack;
+            // 只看目的 TEI:广播可指定站点回 SACK(国网第4-2部分 §5.2.8、南网 SPLC 第4部分
+            // §5.2.17);目的 TEI 0 非有效站点,不预留
             const bool want_sack = !training && !sounding && !ofdma_sack &&
-                                   m.dst_tei != kBroadcastTei;   // 广播可指定站点回 SACK(§5.2.8)
+                                   m.dst_tei != kBroadcastTei && m.dst_tei != 0;
             // 国网 HDC2.0 数据帧 TF 在载荷后(表7 TF 符号位置=2)且不等 SACK:间隔为 T-CIFS
             const bool tf_after = fam == Family::GwHdc2 && m.sof_data_type == 0 &&
                                   m.sof_tf_symbol_pos == 2;

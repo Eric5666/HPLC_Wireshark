@@ -461,9 +461,11 @@ void NW_2026_TreeBuilder::build(QTreeWidgetItem* root, const PacketEntry& e) {
                 // 训练帧(表24/25):PL符号数(4,2,6)/训练帧类型(5,0,1)/TF符号数(5,1,3)/
                 // 子载波分组大小(5,4,2)/流数(5,6,2)/频段标识(6,0,3)/RU信噪比估计(6,3,1)
                 const quint8 pl_sym = (raw_sz > 4) ? ((d[4] >> 2) & 0x3F) : 0;
-                tree_add_bit_field(sof, "PL SymbolNum",
-                    trl::L("%1 (实际=%2)").arg(pl_sym).arg(pl_sym * 2 + 1), 4, 2, 6);
                 const quint8 tt = (raw_sz > 5) ? (d[5] & 0x01) : 0;
+                // Bitloading 实际 2×配置值+1;MIMO 训练帧无 PL(表24 固定填 0),实际恒 0
+                const bool bl = (tt == static_cast<quint8>(NW_2026_TrainType::Bitloading));
+                tree_add_bit_field(sof, "PL SymbolNum",
+                    trl::L("%1 (实际=%2)").arg(pl_sym).arg(bl ? pl_sym * 2 + 1 : 0), 4, 2, 6);
                 tree_add_bit_field(sof, "TrainFrameType",
                     tt == static_cast<quint8>(NW_2026_TrainType::Bitloading)
                         ? QStringLiteral("1 - %1").arg(trl::L("Bitloading训练帧"))

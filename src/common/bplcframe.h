@@ -198,7 +198,9 @@ struct MpduInfo {
     quint8  pb_num_field;  ///< SOF 原始 PB 字段值:GW=字节9 bit4-7(载波块数表19/无线大小码表29);NW_2021 载波=字节7 bit0-3 线 PBNum(归一门覆盖 pb_num 前留存)
     quint8  pblen;         ///< 南网无线载荷PB大小索引(表130:0-5=16/40/72/136/264/520;载波/国网无效,填 0)
     quint8  mcs;           ///< 无线 MCS(国网表28 / 南网表129:0-6=分集/调制/码率;载波无此字段,填 0)
-    quint16 symbol_num;    ///< 符号数 9-bit(载波 SOF 表19;无线 SOF 表30 该位段为保留,存原始值、不参与解析)
+    quint16 symbol_num;    ///< 符号数 9-bit(载波 SOF 表19;无线 SOF 表30 该位段为保留,存原始值、不参与解析)。
+                           ///< 例外:南网 SPLC 训练帧(sof_kind=TrainingMimo/TrainingBitloading)为派生值
+                           ///< TF + PL 实际符号数(《SPLC 规约 第4部分》表24/25),非帧内字段,供 phy_timing 用
     bool    bc_flag;       ///< SOF 广播标志位
     bool    re_send_flag;  ///< SOF 重发标志位
     bool    encryp_flag;   ///< SOF 加密标志位

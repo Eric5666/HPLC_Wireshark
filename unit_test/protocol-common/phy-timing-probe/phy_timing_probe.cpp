@@ -6,8 +6,10 @@
 ///    该抓包内 SOF/信标符号数字段与 TMI 公式全吻合(仅有符号数字段的帧);SOF 帧长尾段自检
 ///    全 Ok(仅 HDC1.0/BPLC 可算尾段的 SOF);同一对 SOF→SACK 间隔扣 FC+载荷+SACK 前导后的
 ///    RIFS 中位数落在 400–420 µs(锚点=FC 起点;仅该抓包实测,非规范值)
+/// 4) 解析器取位:合成 SPLC 训练帧 FC(表24/25),核 symbol_num = TF + PL(MIMO 不计 PL)
 /// 可选:./phy_timing_probe <repo-root> [南网 .bin] —— 额外跑一份南网实网抓包
-///    (符号数字段与公式吻合、BPLC SOF 帧长自检全 Ok;不入库,本地核对用)
+///    (符号数字段与公式吻合、BPLC SOF 帧长自检全 Ok;SPLC 训练帧帧长含约 265 µs 固定段、
+///    预期报不符,单列计数不计入断言;不入库,本地核对用)
 /// exit 0 = 全部断言通过
 #include <QCoreApplication>
 #include <QFile>
@@ -71,7 +73,7 @@ static std::vector<Row> parse_all(IProtocolParser& p, const std::vector<QByteArr
 
 /// 抓包级口径;rifs_lo/hi < 0 时不检查 RIFS
 static void check_capture(const char* tag, const std::vector<Row>& rows, double rifs_lo, double rifs_hi) {
-    int sym_rows = 0, sym_mis = 0, fl_rows = 0, fl_bad = 0, rf_valid = 0;
+    int sym_rows = 0, sym_mis = 0, fl_rows = 0, fl_bad = 0, rf_valid = 0, train_fl_rows = 0, train_fl_bad = 0;
     std::vector<double> rifs;
     for (std::size_t i = 0; i < rows.size(); ++i) {
         const Row& r = rows[i];
@@ -81,7 +83,14 @@ static void check_capture(const char* tag, const std::vector<Row>& rows, double 
             ++sym_rows;
             if (r.t.formula_symbols != r.t.payload_symbols) ++sym_mis;
         }
-        if (r.t.fl_check != FlCheck::NotApplicable) {
+        const auto kind = r.e.mpdu.sof_kind;
+        const bool training = kind == MpduInfo::SofKind::TrainingMimo || kind == MpduInfo::SofKind::TrainingBitloading;
+        if (training && r.t.fl_check != FlCheck::NotApplicable) {
+            // SPLC 训练帧:实网帧长多出约 265 µs 固定段(无规约出处,docs/PHY_TIMING_MEASUREMENTS.md),
+            // 预期报不符;单列计数,不计入全 Ok 断言
+            ++train_fl_rows;
+            if (r.t.fl_check != FlCheck::Ok) ++train_fl_bad;
+        } else if (r.t.fl_check != FlCheck::NotApplicable) {
             ++fl_rows;
             if (r.t.fl_check != FlCheck::Ok) {
                 if (fl_bad < 5)
@@ -100,8 +109,9 @@ static void check_capture(const char* tag, const std::vector<Row>& rows, double 
             }
         }
     }
-    std::printf("[%s] rows=%zu sym_checked=%d sym_mismatch=%d fl_checked=%d fl_bad=%d sof_sack_pairs=%zu\n",
-                tag, rows.size(), sym_rows, sym_mis, fl_rows, fl_bad, rifs.size());
+    std::printf("[%s] rows=%zu sym_checked=%d sym_mismatch=%d fl_checked=%d fl_bad=%d sof_sack_pairs=%zu"
+                " splc_training_fl=%d (mismatch %d, expected)\n",
+                tag, rows.size(), sym_rows, sym_mis, fl_rows, fl_bad, rifs.size(), train_fl_rows, train_fl_bad);
     CHECK(sym_rows > 0 && sym_mis == 0, "[%s] SOF symbol field == TMI formula (%d/%d mismatch)", tag, sym_mis, sym_rows);
     CHECK(fl_rows > 0 && fl_bad == 0, "[%s] SOF FL tail self-check all Ok (%d bad of %d)", tag, fl_bad, fl_rows);
     CHECK(rf_valid == 0, "[%s] RF frames not computed (%d valid)", tag, rf_valid);
@@ -198,6 +208,48 @@ static MpduInfo mk(MpduFrameType type) {
 }
 static PhysicalMeta plc(int band) { PhysicalMeta p; p.is_rf = false; p.channel = quint16(band); return p; }
 
+/// 按 LSB 序写位段(与 build_nw2026_ul_ofdma.py set_bits 一致)
+static void set_bits(QByteArray& b, int byte, int bit, int len, quint32 v) {
+    for (int i = 0; i < len; ++i) {
+        const int pos = byte * 8 + bit + i;
+        char& c = b[pos / 8];
+        if ((v >> i) & 1u) c = char(quint8(c) | (1u << (pos % 8)));
+        else               c = char(quint8(c) & ~(1u << (pos % 8)));
+    }
+}
+/// crc24 LSB(poly 0xC60001, init 0),覆盖前 len−3 字节,小端存末 3 字节
+static void store_crc24(QByteArray& b, int len) {
+    quint32 crc = 0;
+    for (int i = 0; i < len - 3; ++i)
+        for (int j = 0; j < 8; ++j) {
+            const quint32 in = (quint8(b[i]) >> j) & 1u;
+            const quint32 lsb = crc & 1u;
+            crc >>= 1;
+            if (in ^ lsb) crc ^= 0xC60001u;
+        }
+    b[len - 3] = char(crc & 0xFF); b[len - 2] = char((crc >> 8) & 0xFF); b[len - 1] = char((crc >> 16) & 0xFF);
+}
+/// SPLC 单站点训练帧 FC(《SPLC 规约 第4部分》表24/25),频段0,版本 2
+static BplcFrame splc_training_fc(bool bitloading, int pl_cfg, int tf_cfg) {
+    QByteArray f(16, '\0');
+    set_bits(f, 0, 0, 3, 1);          // 定界符 1 = SOF
+    set_bits(f, 1, 0, 8, 1);          // 源 TEI 1
+    set_bits(f, 2, 4, 4, 2);          // 目的 TEI 2
+    set_bits(f, 4, 0, 1, 0);          // 单站点帧
+    set_bits(f, 4, 1, 1, 1);          // 训练帧
+    set_bits(f, 4, 2, 6, quint32(pl_cfg));
+    set_bits(f, 5, 0, 1, bitloading ? 1 : 0);
+    set_bits(f, 5, 1, 3, quint32(tf_cfg));
+    set_bits(f, 8, 0, 12, 100);
+    set_bits(f, 12, 4, 4, 2);         // 标准版本 2 = SPLC
+    store_crc24(f, 16);
+    BplcFrame fr;
+    fr.data = QByteArray(1, '\0') + f;   // isRF=0 前缀 + MPDU
+    fr.meta.from_raw = true;
+    fr.meta.has_time_tag = false;
+    return fr;
+}
+
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
     const QString R = argc > 1 ? QString::fromLocal8Bit(argv[1]) : QStringLiteral(REPO_ROOT);
@@ -225,6 +277,24 @@ int main(int argc, char** argv) {
           "NW TMI 14/15 undefined");
     CHECK(near(sack_air_us(Family::GwHdc1, 1), 1243.84), "GW HDC1.0 band1 SACK air 1243.84");
     CHECK(near(sack_air_us(Family::NwBplc, 0), 651.04), "NW band0 SACK air 651.04");
+
+    // ---- 解析器取位:SPLC 训练帧 symbol_num = TF + PL ----
+    {
+        struct Case { bool bl; int pl_cfg; int tf_cfg; int want; const char* what; };
+        const Case cases[] = {
+            {true, 15, 1, 4 + 31, "SPLC BL training: TF (1+1)*2 + PL 2*15+1 = 35"},
+            {true, 0, 0, 2 + 1, "SPLC BL training: cfg 0 => TF 2 + PL 1"},
+            {false, 0, 2, 6, "SPLC MIMO training: TF (2+1)*2, PL 0"},
+            {false, 5, 2, 6, "SPLC MIMO training: nonzero PL field ignored (fixed 0)"},
+        };
+        for (const Case& c : cases) {
+            NW_2026_Parser p; MsduState st; NW_2026_Parser::Filter flt;
+            const auto r = p.parse(splc_training_fc(c.bl, c.pl_cfg, c.tf_cfg), st, flt);
+            const auto want_kind = c.bl ? MpduInfo::SofKind::TrainingBitloading : MpduInfo::SofKind::TrainingMimo;
+            CHECK(r.accept && r.mpdu.sof_kind == want_kind && r.mpdu.symbol_num == c.want,
+                  "%s (got %u)", c.what, unsigned(r.mpdu.symbol_num));
+        }
+    }
 
     // ---- 2) 合成帧 ----
     {   // 多站点帧:只计前导 + FC,帧长整段为预留;国网信道评估帧不预留 SACK
@@ -255,11 +325,9 @@ int main(int argc, char** argv) {
         CHECK(compute(kProtocolNw2021, m, plc(0)).fl_check == FlCheck::Ok, "NW broadcast SOF tail = CIFS");
         m.frame_len = 300;
         CHECK(compute(kProtocolNw2021, m, plc(0)).fl_check == FlCheck::Mismatch, "NW broadcast SOF wrong FL => Mismatch");
-        {   // 广播 + 指定站点回 SACK(目的 TEI 为具体站点):预留 SACK(§5.2.8)
-            MpduInfo b = m; b.bc_flag = true; b.dst_tei = 5; b.frame_len = 532;
-            const Timing bt = compute(kProtocolNw2021, b, plc(0));
-            CHECK(near(bt.expected_tail_us, 3351.04) && bt.fl_check == FlCheck::Ok,
-                  "broadcast with designated SACK responder reserves SACK");
+        {   // 目的 TEI 0 非有效站点:不预留 SACK,尾段 = CIFS
+            MpduInfo z = m; z.dst_tei = 0; z.frame_len = 237;
+            CHECK(compute(kProtocolNw2021, z, plc(0)).fl_check == FlCheck::Ok, "NW dst TEI 0: no SACK, tail = CIFS");
         }
         m.frame_len = 100;   // 载荷比帧长长
         const Timing neg = compute(kProtocolNw2021, m, plc(0));
@@ -311,6 +379,25 @@ int main(int argc, char** argv) {
         MpduInfo m = mk(MpduFrameType::Beacon); m.version = 2; m.symbol_num = 72;
         const Timing t = compute(kProtocolNw2026, m, plc(0));
         CHECK(t.valid && !t.exact && t.basis == Basis::SymbolField && near(t.payload_us, post_symbols_us(72)), "SPLC beacon symbol field, not exact");
+    }
+    {   // 国网广播标志位=1 且目的 TEI 为具体站点(指定站点回 SACK,第4-2部分 §5.2.8):预留 SACK
+        // HDC1.0 频段1 TMI4 1 块 38 符号:载荷 1973.28;尾段 = 2300 + SACK(532.48+12×59.28) + CIFS 400
+        MpduInfo m = mk(MpduFrameType::Sof); m.tmi = 4; m.pb_num = 1; m.symbol_num = 38;
+        m.bc_flag = true; m.dst_tei = 5;
+        const double want = 2300.0 + 532.48 + 12 * 59.28 + 400.0;
+        const Timing t = compute(kProtocolGw2022, m, plc(1));
+        m.frame_len = quint16(std::lround((t.payload_us + want) / 10.0));
+        const Timing t2 = compute(kProtocolGw2022, m, plc(1));
+        CHECK(near(t2.expected_tail_us, want) && t2.fl_check == FlCheck::Ok,
+              "GW HDC1.0 bc=1 + designated dst TEI: SACK reserved, FL Ok");
+        CHECK(compute(kProtocolGw2026, m, plc(1)).fl_check == FlCheck::Ok,
+              "GW_2026 HDC1.0 bc=1 + designated dst TEI: SACK reserved");
+        m.dst_tei = kBroadcastTei;   // 真广播(目的 0xFFF):不等 SACK,同一帧长报不符
+        CHECK(compute(kProtocolGw2022, m, plc(1)).fl_check == FlCheck::Mismatch,
+              "GW HDC1.0 bc=1 + dst 0xFFF: no SACK");
+        MpduInfo h = mk(MpduFrameType::Sof); h.version = 1; h.frame_len = 400; h.bc_flag = true; h.dst_tei = 5;
+        CHECK(near(compute(kProtocolGw2026, h, plc(1)).expected_tail_us, 300.0 + 800.0 + 532.48 + 12 * 59.28),
+              "GW HDC2.0 bc=1 + designated dst TEI: SACK reserved");
     }
     {   // 国网 HDC1.0 SACK(频段1):前导+12 符号 FC,无载荷
         const MpduInfo m = mk(MpduFrameType::Ack);
