@@ -409,7 +409,7 @@ p_app_pipeline_timeline_probe() {   # 流水线状态机 + 信道时间轴数据
     local d; d=$(rundir pipeline-timeline)
     cp "$UT/app/pipeline-timeline-probe/build/pipeline_timeline_probe/pipeline_timeline_probe" "$d/" || return 1
     (cd "$d" && run pipeline-timeline 180 ./pipeline_timeline_probe) && OUT="$LOGD/pipeline-timeline.out" \
-        && has "pipeline_timeline_probe: OK (398 checks, 0 failures)" && lacks "FAIL "
+        && has "pipeline_timeline_probe: OK (399 checks, 0 failures)" && lacks "FAIL "
 }
 p_app_mirror_probe() {   # 更新镜像解析:需联网(raw.githubusercontent / cloudflare trace / country.is / ipwho.is)
     build app/mirror-probe || return 1

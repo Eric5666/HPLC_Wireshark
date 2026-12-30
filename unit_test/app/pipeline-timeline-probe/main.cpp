@@ -142,6 +142,19 @@ static void test_aggregate() {
         CHECK(cu.size() == 1 && std::abs(cu[0].occupancy - 0.5) < 1e-9 &&
                   std::abs(cu[0].overlap - 1.0) < 1e-9,
               "column occupancy is union (same as header occupancy)");
+        // 按断段分组:段0 [0,100);断段后段1 首帧前导 50 早于断段界,全局 [50,150);
+        // 不同断段不合并,列占用 = 头部 occupancy() = 200/300
+        Model ms;
+        ms.append_frame(make_frame(0, 0, 100, Medium::Carrier));
+        ms.segment_break();
+        Frame lf = make_frame(1, 0, 100, Medium::Carrier);
+        lf.lead_us = 50;
+        ms.append_frame(lf);
+        const auto cs = ms.aggregate(Medium::Carrier, 0, 300, 1);
+        const double hdr = ms.occupancy(Medium::Carrier, 300, 300);
+        CHECK(cs.size() == 1 && std::abs(hdr - 200.0 / 300.0) < 1e-9 &&
+                  std::abs(cs[0].occupancy - hdr) < 1e-9,
+              "column occupancy grouped by segment like header occupancy");
     }
     CHECK(cols[1].has_error, "col1 error flag");
     CHECK_NEAR(cols[2].occupancy, 0.5, 1e-9, "col2 half");

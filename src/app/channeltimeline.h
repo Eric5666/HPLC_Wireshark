@@ -660,8 +660,11 @@ public:
             return grid ? grid->start_of(grid->first + c)
                         : double(view_begin) + c * col_w;
         };
-        // 实心段区间:列占用率按并集算(overlap 仍为总长倍数,只用于重叠加深)
-        std::vector<std::pair<qint64, qint64>> solid_ivs;
+        // 实心段区间:列占用率按并集算(overlap 仍为总长倍数,只用于重叠加深)。
+        // 与头部 occupancy() 同口径按断段分组:新断段首帧起点 = 落点 − 前导,可早于断段界,
+        // 与上一断段尾部在全局轴上交叠,不同断段不互相合并
+        struct SolidIv { int seg; qint64 b; qint64 e; };
+        std::vector<SolidIv> solid_ivs;
         for_each_overlapping(view_begin, view_end, [&](const Stored& s) {
             if (s.frame.medium != medium) return;
             if (s.frame.is_ack) {
@@ -695,7 +698,7 @@ public:
             const qint64 b = std::max(s.global_start, view_begin);
             const qint64 e = std::min(s.solid_end, view_end);
             if (e > b) {
-                solid_ivs.emplace_back(b, e);
+                solid_ivs.push_back({s.segment, b, e});
                 const int c0 = col_of(b);
                 const int c1 = col_of(e - 1);
                 for (int c = c0; c <= c1; ++c) {
@@ -734,14 +737,17 @@ public:
                 out[std::size_t(col_of(br))].segment_break = true;
         }
         // 并集后按列切分:重叠帧不重复计占用
-        std::sort(solid_ivs.begin(), solid_ivs.end());
+        std::sort(solid_ivs.begin(), solid_ivs.end(), [](const SolidIv& x, const SolidIv& y) {
+            return x.seg != y.seg ? x.seg < y.seg : x.b < y.b;
+        });
         std::vector<double> union_us(std::size_t(columns), 0.0);
         for (std::size_t i = 0; i < solid_ivs.size();) {
-            const qint64 ub = solid_ivs[i].first;
-            qint64 ue = solid_ivs[i].second;
+            const int seg = solid_ivs[i].seg;
+            const qint64 ub = solid_ivs[i].b;
+            qint64 ue = solid_ivs[i].e;
             std::size_t j = i + 1;
-            for (; j < solid_ivs.size() && solid_ivs[j].first <= ue; ++j)
-                ue = std::max(ue, solid_ivs[j].second);
+            for (; j < solid_ivs.size() && solid_ivs[j].seg == seg && solid_ivs[j].b <= ue; ++j)
+                ue = std::max(ue, solid_ivs[j].e);
             i = j;
             const int c0 = col_of(ub);
             const int c1 = col_of(ue - 1);
