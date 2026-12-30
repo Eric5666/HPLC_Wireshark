@@ -255,16 +255,32 @@ int main(int argc, char** argv) {
         CHECK(compute(kProtocolNw2021, m, plc(0)).fl_check == FlCheck::Ok, "NW broadcast SOF tail = CIFS");
         m.frame_len = 300;
         CHECK(compute(kProtocolNw2021, m, plc(0)).fl_check == FlCheck::Mismatch, "NW broadcast SOF wrong FL => Mismatch");
+        {   // 广播 + 指定站点回 SACK(目的 TEI 为具体站点):预留 SACK(§5.2.8)
+            MpduInfo b = m; b.bc_flag = true; b.dst_tei = 5; b.frame_len = 532;
+            const Timing bt = compute(kProtocolNw2021, b, plc(0));
+            CHECK(near(bt.expected_tail_us, 3351.04) && bt.fl_check == FlCheck::Ok,
+                  "broadcast with designated SACK responder reserves SACK");
+        }
         m.frame_len = 100;   // 载荷比帧长长
         const Timing neg = compute(kProtocolNw2021, m, plc(0));
         CHECK(neg.fl_check == FlCheck::Mismatch && neg.tail_us == 0.0, "negative tail => Mismatch, clamped 0");
     }
-    {   // 南网 SPLC Bitloading 训练帧(单播,FL=226):不预留 SACK,载荷按 FL−400 估算
+    {   // 南网 SPLC Bitloading 训练帧(单播):不预留 SACK;按 TF+PL 符号数精确算(表24/25)
         MpduInfo m = mk(MpduFrameType::Sof); m.version = 2; m.frame_len = 226;
         m.sof_kind = MpduInfo::SofKind::TrainingBitloading;
+        const Timing t0 = compute(kProtocolNw2026, m, plc(0));   // 未带符号数:退回估算
+        CHECK(t0.valid && !t0.exact && t0.family == Family::NwSplc && t0.basis == Basis::Estimated, "SPLC training w/o symbols estimated");
+        CHECK(near(t0.expected_tail_us, 400.0) && near(t0.payload_us, 1860.0) && t0.fl_check == FlCheck::NotApplicable, "SPLC BL training: no SACK reservation");
+        m.symbol_num = 4 + 31;   // TF 4 + PL 31:59.28×2 + 51.52×33 = 1818.72,FL=222 → 尾段 401.28
+        m.frame_len = 222;
         const Timing t = compute(kProtocolNw2026, m, plc(0));
-        CHECK(t.valid && !t.exact && t.family == Family::NwSplc && t.basis == Basis::Estimated, "SPLC training estimated, not exact");
-        CHECK(near(t.expected_tail_us, 400.0) && near(t.payload_us, 1860.0) && t.fl_check == FlCheck::NotApplicable, "SPLC BL training: no SACK reservation");
+        CHECK(t.basis == Basis::SymbolField && near(t.payload_us, 1818.72) && t.fl_check == FlCheck::Ok && !t.exact,
+              "SPLC BL training: TF+PL symbols exact payload, FL Ok, preamble still assumed");
+        m.sof_kind = MpduInfo::SofKind::TrainingMimo; m.symbol_num = 4; m.frame_len = 52;   // MIMO:PL=0,TF 4 → 221.6,FL=52 尾段 298.4
+        CHECK(compute(kProtocolNw2026, m, plc(0)).fl_check == FlCheck::Mismatch, "SPLC MIMO training: FL off => Mismatch");
+        m.frame_len = 62;
+        CHECK(compute(kProtocolNw2026, m, plc(0)).fl_check == FlCheck::Ok, "SPLC MIMO training: TF-only payload, tail = CIFS");
+        m.symbol_num = 0;
         m.sof_kind = MpduInfo::SofKind::None; m.frame_len = 532;   // SPLC 单播数据帧:FL − (2300+651.04+400)
         const Timing d = compute(kProtocolNw2026, m, plc(0));
         CHECK(d.basis == Basis::Estimated && near(d.payload_us, 5320.0 - 3351.04), "SPLC data SOF estimated with SACK reservation");

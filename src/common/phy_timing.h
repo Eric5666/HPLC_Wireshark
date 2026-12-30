@@ -6,8 +6,11 @@
 ///          - 前导:HDC1.0 / BPLC 固定 10.5 SYNCP + 2.5 SYNCM = 13 × 40.96 = 532.48 µs;
 ///            HDC2.0(SYNCP 5.5–10.5)与 SPLC(10.5 或 7.5)帧内不携带 SYNCP 个数,
 ///            按 13 个符号计并标 exact=false。
-///          - 符号步长:FC 59.28 µs(1024+GI 458);FC 之后第 1–2 个符号 59.28 µs,
-///            第 3 个起 51.52 µs(GI 264),RI 与相邻符号重叠不另计。
+///          - 符号步长:FC 59.28 µs(1024+GI 458);FC 之后的符号序列(含 eFC、TF、载荷,
+///            《双模通信互联互通技术规范 第4-1部分:物理层通信协议》HDC2.0 表14)第 1–2 个
+///            59.28 µs,第 3 个起 51.52 µs(GI 264),RI 与相邻符号重叠不另计。
+///            国网 HDC2.0 SOF 无载荷符号数字段、按帧长估算,eFC/TF 已含在估算段内;
+///            用符号数字段的帧型(HDC1.0/BPLC、信标、SPLC 训练帧)FC 后无 eFC。
 ///          - FC 符号数:HDC1.0 频段0=4、1-3=12(其余频段无效,valid=false);南网频段0=2/1=8/2=12/3=4/4=8
 ///            (《通感一体化低压电力线宽带载波通信(SPLC)规约 第3部分 物理层通信协议》
 ///            §5.4.3 帧控制分集拷贝,实网 ACK→ACK 最短 699.5 µs 佐证频段0=2);
@@ -15,12 +18,18 @@
 ///          - 时间戳锚点:采集 ts 按 FC 起点(BTT 口径)处理,矩形起点 = ts − pre_us。
 ///          - 载荷符号数:HDC1.0 / BPLC 信标与 SOF 取 9 位符号数字段;HDC1.0 / BPLC TMI
 ///            公式只作自检(两份抓包 SOF 全吻合)。HDC2.0 SOF、SPLC 数据/训练帧无符号数
-///            字段,按帧长减预期尾段估算(basis=Estimated)。
+///            字段,按帧长减预期尾段估算(basis=Estimated)。SPLC 训练帧按 FC 的 TF 符号数
+///            ((配置值+1)×2)与 PL 符号数(Bitloading 2×配置值+1,MIMO 为 0)精确计算
+///            (《通感一体化低压电力线宽带载波通信(SPLC)规约 第4部分 数据链路层通信协议》
+///            表24/表25,解析器写入 symbol_num = TF + PL)。实网训练帧帧长多出约 265 µs 的
+///            固定段(无规约出处,见 docs/PHY_TIMING_MEASUREMENTS.md),帧长自检会报不符。
 ///          - SOF 帧长 FL 起点为 FC 结束:不等 SACK 时尾段 = CIFS;等 SACK 时尾段 =
 ///            RIFS 上限 + SACK(前导+标准 FC)+ CIFS(实网 RIFS 按上限 2300 预留,类 NAV)。
 ///            国网 HDC2.0 数据帧 TF 在载荷后:不等 SACK 时尾段 = T-CIFS 200 µs,等 SACK 时
 ///            回应间隔按 T-RIFS 上限 800 µs(与 RIFS 上限同值)(《双模通信互联互通技术规范
 ///            第4-2部分:数据链路层通信协议》HDC2.0 图7/图10、表109)。
+///            是否等 SACK 只看目的 TEI:广播报文也可指定一个站点回选择确认(目的 TEI 填该
+///            站点;HDC1.0/HDC2.0 第4-2部分 §5.2.8、SPLC 第4部分 §5.2.17),故广播标志位不作判据。
 ///            南网 Bitloading 训练帧单播也不预留 SACK;国网信道评估帧不预留 SACK;南网
 ///            DL/UL-OFDMA 的 SACK 帧本身是确认,不预留 SACK(尾段 = CIFS)。
 ///          - 多站点帧(国网 OFDMA/TDA 下行、南网 DL/UL-OFDMA 与触发):尾段含多站应答或
@@ -40,8 +49,8 @@ inline constexpr double kSyncSymUs = 40.96;   ///< 前导 SYNCP/SYNCM 符号(102
 inline constexpr double kFcSymUs   = 59.28;   ///< FC 符号步长(1024 + GI 458)
 inline constexpr double kPlSymUs   = 51.52;   ///< 载荷第 3 个起符号步长(1024 + GI 264)
 inline constexpr double kRiUs      = 4.96;    ///< 滚降间隔 RI(124 点,与相邻符号重叠)
-// RI 按与相邻符号重叠处理、不另计:前导/FC、FC/载荷与帧尾各一处,合计约 10 µs 未计入,
-// 属已知偏差(实网帧长自检容差 kFlTolUs 已覆盖)
+// RI 每处 4.96 µs:符号之间的 RI 与相邻符号重叠、不占时长;只有前导之前与最后一个符号之后
+// 各余一个 RI(合计 9.92 µs)未计入,属已知偏差(实网帧长自检容差 kFlTolUs 已覆盖)
 inline constexpr int    kPreSymsFixed = 13;   ///< 固定前导符号数(10.5 SYNCP + 2.5 SYNCM)
 inline constexpr double kFlUnitUs  = 10.0;    ///< 载波帧长单位
 inline constexpr double kFlTolUs   = 40.0;    ///< 帧长自检容差(FL 10 µs 取整 + 实网 RIFS 预留偏差)
@@ -80,7 +89,7 @@ struct Timing {
     FlCheck fl_check = FlCheck::NotApplicable;
     int     pre_symbols = 0;     ///< 前导符号数(不确定时按 13)
     int     fc_symbols = 0;      ///< FC 符号数
-    int     payload_symbols = 0; ///< 载荷(含 TF)符号数;估算时为 0
+    int     payload_symbols = 0; ///< FC 后符号数(含 eFC/TF/载荷);估算时为 0
     int     formula_symbols = -1;///< TMI 公式算出的载荷符号数(-1=不适用/查不到)
     double  pre_us = 0.0;        ///< 前导时长
     double  fc_us = 0.0;         ///< 帧控制时长
@@ -287,6 +296,10 @@ inline Timing compute(quint8 protocol, const MpduInfo& m, const PhysicalMeta& me
     const bool fixed_pre = (fam == Family::GwHdc1 || fam == Family::NwBplc);
     const bool has_sym_field = fixed_pre || (type == MpduFrameType::Beacon
                                              && (fam == Family::GwHdc2 || fam == Family::NwSplc));
+    // SPLC 训练帧:解析器按表24/25 写入 symbol_num = TF + PL 符号数
+    const bool splc_training = fam == Family::NwSplc && type == MpduFrameType::Sof &&
+        (m.sof_kind == MpduInfo::SofKind::TrainingMimo ||
+         m.sof_kind == MpduInfo::SofKind::TrainingBitloading) && m.symbol_num > 0;
 
     using SK = MpduInfo::SofKind;
     const bool multi_station = type == MpduFrameType::Sof &&
@@ -302,6 +315,10 @@ inline Timing compute(quint8 protocol, const MpduInfo& m, const PhysicalMeta& me
     }
     if (type == MpduFrameType::Beacon || type == MpduFrameType::Sof) {
         if (type == MpduFrameType::Beacon && has_sym_field) {
+            t.payload_symbols = m.symbol_num;
+            t.payload_us = post_symbols_us(m.symbol_num);
+            t.basis = Basis::SymbolField;
+        } else if (splc_training) {
             t.payload_symbols = m.symbol_num;
             t.payload_us = post_symbols_us(m.symbol_num);
             t.basis = Basis::SymbolField;
@@ -322,7 +339,7 @@ inline Timing compute(quint8 protocol, const MpduInfo& m, const PhysicalMeta& me
             const bool ofdma_sack = m.sof_kind == SK::NwDlOfdmaSack ||
                                     m.sof_kind == SK::NwUlOfdmaSack;
             const bool want_sack = !training && !sounding && !ofdma_sack &&
-                                   m.dst_tei != kBroadcastTei && !m.bc_flag;
+                                   m.dst_tei != kBroadcastTei;   // 广播可指定站点回 SACK(§5.2.8)
             // 国网 HDC2.0 数据帧 TF 在载荷后(表7 TF 符号位置=2)且不等 SACK:间隔为 T-CIFS
             const bool tf_after = fam == Family::GwHdc2 && m.sof_data_type == 0 &&
                                   m.sof_tf_symbol_pos == 2;

@@ -437,6 +437,14 @@ NW_2026_Parser::Result NW_2026_Parser::parse_inner(const BplcFrame& in, MsduStat
                     r.mpdu.sof_kind = (train_type == NW_2026_TrainType::Bitloading)
                         ? MpduInfo::SofKind::TrainingBitloading
                         : MpduInfo::SofKind::TrainingMimo;
+                    // 物理层时序用:symbol_num = TF + PL 符号数(表24/25:TF (5,1-3) 实际 (配置值+1)×2;
+                    // PL (4,2-7) Bitloading 实际 2×配置值+1,MIMO 固定 0)
+                    {
+                        const int tf = (int(get_bits_unchecked(p, 5, 1, 3)) + 1) * 2;
+                        const int pl = (train_type == NW_2026_TrainType::Bitloading)
+                            ? 2 * int(get_bits_unchecked(p, 4, 2, 6)) + 1 : 0;
+                        r.mpdu.symbol_num = quint16(tf + pl);
+                    }
                     r.msdu.present = true;
                     r.msdu.summary = (train_type == NW_2026_TrainType::Bitloading)
                         ? trl::L("训练帧（Bitloading训练帧）")
