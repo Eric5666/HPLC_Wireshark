@@ -1482,7 +1482,8 @@ local function dissect_entry_sta_cap(tvb, tree, off)
 end
 
 -- 时隙分配条目 (0x02, 固定头 24B + 可变长区)
-local function dissect_entry_slot_alloc(tvb, tree, off)
+-- item_len: 条目内容长;discovery: 本信标为发现信标(省略非中央信标信息,总数仍填总数)
+local function dissect_entry_slot_alloc(tvb, tree, off, item_len, discovery)
     local nc_beacon_cnt = tvb(off, 1):uint()
     local csma_cnt = tvb(off + 2, 1):uint()
     local bcsma_cnt = tvb(off + 7, 1):uint()
@@ -1501,29 +1502,58 @@ local function dissect_entry_slot_alloc(tvb, tree, off)
     add_le(tree, f.ent_slot_rsv, tvb, off + 20, 4)
     -- 可变长区从固定头 24B 后开始
     local pos = off + 24
+    -- 条目内容末尾:各循环逐条查条目边界(不只查包尾),不读入下一条目
+    local item_end = item_len and math.min(off + item_len, tvb:len()) or tvb:len()
+    -- 截短:声明条数超出条目长度时停读并挂警告(与国网两版同口径)
+    local function warn_truncated()
+        tree:add_expert_info(PI_MALFORMED, PI_WARN,
+            T("时隙分配条目截短:声明的非中央/CSMA/绑定CSMA信息超出条目长度",
+              "Slot allocation entry truncated: declared non-CCO/CSMA/bound CSMA info exceeds entry length"))
+    end
     -- 非中央信标信息 (2B/条): TEI 12b + 信标类型 1b + 保留 3b
-    for i = 1, nc_beacon_cnt do
-        if pos + 2 > tvb:len() then return end
+    -- 发现信标省略非中央信标信息(国网 HDC1.0 4-2 表51 前正文;南网 BPLC 第2部分 表146 注 /
+    -- SPLC 第4部分 表63 注;国网 HDC2.0 表27 可填 0):条目长度恰为省略形态(固定头 + CSMA/绑定)
+    -- 时 CSMA 紧接固定头;其余(含截短)一律按完整形态,不把非中央信息读成 CSMA
+    local nc_show = nc_beacon_cnt
+    if discovery and item_len and nc_beacon_cnt > 0 and
+       item_len == 24 + 4 * (csma_cnt + bcsma_cnt) then   -- 按声明条数(不封顶),与 C++ 同
+        nc_show = 0
+        tree:add_expert_info(PI_PROTOCOL, PI_NOTE,
+            T("发现信标省略非中央信标信息(不影响时隙计算)",
+              "Non-CCO beacon info omitted in discovery beacon (slot calculation unaffected)"))
+    end
+    for i = 1, nc_show do
+        if pos + 2 > item_end then warn_truncated(); return end
         add_tei12(tree, f.ent_ncb_tei, tvb, pos)
         tree:add(f.ent_ncb_type, tvb(pos + 1, 1))
         tree:add(f.ent_ncb_rsv, tvb(pos + 1, 1))
         pos = pos + 2
     end
     -- CSMA 时隙信息 (4B/条): 时隙长度 24b + 相线 8b
-    for i = 1, csma_cnt do
-        if pos + 4 > tvb:len() then return end
+    for i = 1, math.min(csma_cnt, 8) do   -- 最多 8 相,与 C++ 解析同一封顶(省略判定按声明条数)
+        if pos + 4 > item_end then warn_truncated(); return end
         tree:add(f.ent_csma_len, tvb(pos, 3), tvb(pos, 3):le_uint())
         tree:add(f.ent_csma_phase, tvb(pos + 3, 1))
         pos = pos + 4
     end
+    -- 声明超出封顶(与 C++ 时隙规划/字段树同一封顶):CSMA 超出时其后字节仍是 CSMA 条目,不再读绑定
+    if csma_cnt > 8 or bcsma_cnt > 8 then
+        tree:add_expert_info(PI_MALFORMED, PI_WARN,
+            T("声明的 CSMA/绑定 CSMA 条数超过 8,超出部分未解析",
+              "Declared CSMA/bound CSMA count exceeds 8, excess not decoded"))
+        if csma_cnt > 8 then return end
+    end
     -- 绑定 CSMA 时隙信息 (4B/条)
-    for i = 1, bcsma_cnt do
-        if pos + 4 > tvb:len() then return end
+    for i = 1, math.min(bcsma_cnt, 8) do
+        if pos + 4 > item_end then warn_truncated(); return end
         tree:add(f.ent_bcsma_len, tvb(pos, 3), tvb(pos, 3):le_uint())
         tree:add(f.ent_bcsma_phase, tvb(pos + 3, 1))
         pos = pos + 4
     end
 end
+
+-- 冒烟钩子:仅当测试桩预置 HPLC_SMOKE_HOOKS 表时登记(真实 Wireshark 下不存在,无副作用)
+if rawget(_G, "HPLC_SMOKE_HOOKS") then HPLC_SMOKE_HOOKS.slot_alloc = dissect_entry_slot_alloc end
 
 -- 路由参数条目 (0x06, 内容 32B)
 local function dissect_entry_route_param(tvb, tree, off)
@@ -1579,7 +1609,8 @@ end
 -- 条目长度语义(与 Qt nw_2021_beaconparser 一致):
 --   长度字段值 len_raw = 头(1B) + 长度字段(1/2B) + 内容
 --   内容长 = len_raw - 2 (普通) / len_raw - 3 (0x02 时隙分配, 长度字段 2B)
-local function dissect_beacon_mgmt_info(tvb, tree, off, mgmt_end)
+-- discovery: 本信标为发现信标(信标载荷头 bit0-2 = 0),由调用方逐包传入
+local function dissect_beacon_mgmt_info(tvb, tree, off, mgmt_end, discovery)
     if off >= tvb:len() then return off end
     tree:add(f.beacon_entry_cnt, tvb(off, 1))
     local cnt = tvb(off, 1):uint()
@@ -1603,7 +1634,7 @@ local function dissect_beacon_mgmt_info(tvb, tree, off, mgmt_end)
         if etype == NW_2021_BeaconItemType.STA_CAPABILITY then
             dissect_entry_sta_cap(tvb, tree, pos)
         elseif etype == NW_2021_BeaconItemType.TIME_SLOT_ALLOC then
-            dissect_entry_slot_alloc(tvb, tree, pos)
+            dissect_entry_slot_alloc(tvb, tree, pos, item_len, discovery)
         elseif etype == NW_2021_BeaconItemType.ROUTE_PARAM then
             dissect_entry_route_param(tvb, tree, pos)
         elseif etype == NW_2021_BeaconItemType.BAND_CHANGE then
@@ -1655,7 +1686,8 @@ local function dissect_beacon_payload(tvb, tree, off, pbsize, is_rf)
     end
 
     -- 信标管理信息:标准信标自 off+6,精简信标自 off+12,到 BPCS 起点(gb_end-5)
-    local pos = dissect_beacon_mgmt_info(tvb, tree, reduce_beacon and (off + 12) or (off + 6), gb_end - 5)
+    local pos = dissect_beacon_mgmt_info(tvb, tree, reduce_beacon and (off + 12) or (off + 6), gb_end - 5,
+        tvb(off, 1):uint() % 8 == 0)
 
     -- 填充区: 管理区消费终点到 BPCS 前
     if pos < gb_end - 5 then

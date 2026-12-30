@@ -3,13 +3,14 @@
 /// @details 两绘制层共用 Model::aggregate 像素列聚合;交互(滚轮/拖动/
 ///          悬浮/点击)在 ChannelTimeline 事件过滤器统一处理,与绘制层无关。
 ///          ImPlot 宿主:QOpenGLWidget 提供上下文,Dear ImGui OpenGL3 后端
-///          渲染;ImPlot 只管坐标轴/刻度,占用窗矩形经其绘图列表按像素列
-///          批量画出。中文文本走 Qt 头部/悬浮提示,GL 内仅数字与 PLC/RF
+///          渲染;ImPlot 只管坐标轴/刻度,帧矩形(实心 + 浅色预留尾)与
+///          时隙分割线经其绘图列表按像素列批量画出。中文文本走 Qt 头部/悬浮提示,GL 内仅数字与 PLC/RF
 ///          等 ASCII 标签,另尝试加载系统 CJK 字体进 ImGui 字形图集。
 #include "channeltimeline.h"
 
 #include "i18n.h"
 #include "frame_palette.h"
+#include "mac_format.h"
 
 #include <QDateTime>
 #include <QEvent>
@@ -17,6 +18,11 @@
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMenu>
+#include <QPixmap>
+#include <QToolButton>
+#include <QToolTip>
+#include <QSignalBlocker>
 #include <QMouseEvent>
 #include <QOpenGLContext>
 #include <QOpenGLFunctions>
@@ -45,6 +51,24 @@ namespace {
 const bool kRegistered = [] {
     trl::register_en("回到实时", "Back to Live");
     trl::register_en("实时", "Live");
+    trl::register_en("时隙", "Slots");
+    trl::register_en("按网络显示 CCO 信标周期时隙分割线(可多选)", "Show CCO beacon-period slot boundaries per network (multi-select)");
+    trl::register_en("全选", "Select All");
+    trl::register_en("全不选", "Select None");
+    trl::register_en("无", "None");
+    trl::register_en("未知", "Unknown");
+    trl::register_en("未规划", "Unplanned");
+    trl::register_en("+%1 起,时长 %2", "From +%1, Length %2");
+    trl::register_en("区段 %1:%2", "Segment %1: %2");
+    trl::register_en("信标周期 %1,起始 NTB 0x%2", "Beacon period %1, start NTB 0x%2");
+    trl::register_en("信标时隙 %1 × 中央 %2 / 代理 %3 / 发现 %4", "Beacon slot %1 x central %2 / proxy %3 / discovery %4");
+    trl::register_en("信标时隙 %1 × 中央 %2 / 非中央 %3(类型省略)", "Beacon slot %1 x central %2 / non-central %3 (types omitted)");
+    trl::register_en("信标时隙 %1 × 中央 %2 / 代理 %3 / 发现 %4(已解 %5 / 声明 %6,截短)", "Beacon slot %1 x central %2 / proxy %3 / discovery %4 (decoded %5 of %6, truncated)");
+    trl::register_en("TDMA 时隙 %1,CSMA 分片 %2", "TDMA slot %1, CSMA split %2");
+    trl::register_en("CSMA:%1", "CSMA: %1");
+    trl::register_en("绑定 CSMA:%1", "Binding CSMA: %1");
+    trl::register_en("时隙分配条目截短,只画信标区", "Slot Allocation Entry Truncated, Beacon Region Only");
+    trl::register_en("截短未画", "Truncated, Not Drawn");
     trl::register_en("占用 1s 载波 %1% 无线 %2% · 10s 载波 %3% 无线 %4%", "Occupancy 1s Carrier %1% Wireless %2% · 10s Carrier %3% Wireless %4%");
     trl::register_en("信标", "Beacon");
     trl::register_en("SOF帧", "SOF");
@@ -111,6 +135,154 @@ using channel_timeline::format_axis_time;
 using channel_timeline::format_measure_dt;
 using channel_timeline::format_timebase_span;
 using channel_timeline::frame_height_frac;
+/// @brief 预留尾透明度(0-255):浅色,与实心段区分
+constexpr int kReserveAlpha = 70;
+
+/// @brief 时隙分割纵线(两绘制层共用):周期起止与各区域首段为主线,区域内分割为细线
+struct SlotMark {
+    qint64 t = 0;          ///< 全局轴时刻
+    QColor color;
+    bool line = true;      ///< 画纵线(周期首段的线由周期起点画,只出标注)
+    bool major = false;
+    QString label;         ///< 区域标注(空=不标)
+    qint64 label_end = 0;  ///< 标注可用到的时刻(区域止点)
+    int row = 0;           ///< 标注行(多网络错行,避免叠字)
+    quint32 nid = 0;       ///< 所属网络
+    bool period_start = false;  ///< 周期起点线
+};
+
+static QString slot_label(const slot_plan::SlotSegment& seg) {
+    QString l = QString::fromLatin1(slot_plan::kind_label(seg.kind));
+    if ((seg.kind == slot_plan::SlotKind::Csma ||
+         seg.kind == slot_plan::SlotKind::BindCsma) &&
+        seg.line >= 1 && seg.line <= 3)
+        { l += QLatin1Char(' '); l += QLatin1Char(char('A' + seg.line - 1)); }
+    return l;
+}
+
+/// @brief 收集可见窗内选中网络的时隙线;px_per_us 用于稀疏化(间距不足 3px 的细线略去,
+///        区域不足 40px 不标注)
+/// @details 严格按像素封顶:标记总数(周期起止线 + 区段线/标注)不超过可见像素宽,
+///          全部已选网络共享——周期起点占 1/2(按剩余网络动态均分,按实际画出扣减,
+///          前面网络未画出的名额顺延给后面网络;网络数超过时靠后网络不画)、终点线 1/8、
+///          区段 3/8,起点/终点用剩的预算回收给区段,区段生成而未画的名额退回。纵线按
+///          像素列取并集:落在已占像素列或窗外的线不画、不扣预算(同列只留先到者)。
+///          标记上限取可见像素宽,下限 16(极窄窗口仍留少量标记)。区段只生成与窗口相交的部分,短于 3px 的相邻
+///          时隙并段(不论类型),CSMA 分片展开另有共享预算
+std::vector<SlotMark> collect_slot_marks(const ChannelTimeline& tl,
+                                         qint64 begin, qint64 end,
+                                         double px_per_us) {
+    std::vector<SlotMark> out;
+    const auto& shown = tl.slot_networks_shown();
+    if (shown.empty() || end <= begin || px_per_us <= 0.0) return out;
+    const double min_gap_us = 3.0 / px_per_us;
+    const double label_min_us = 40.0 / px_per_us;
+    const std::size_t mark_cap = std::max<std::size_t>(
+        16, std::size_t(std::max(1.0, double(end - begin) * px_per_us)));
+    std::size_t start_budget = mark_cap / 2;
+    std::size_t end_budget = mark_cap / 8;
+    std::size_t seg_budget = mark_cap - start_budget - end_budget;
+    std::size_t gen_budget = mark_cap * 8;
+    const quint32 min_len = quint32(std::min(double(0xFFFFFFFFu), std::ceil(min_gap_us)));
+    // 纵线像素列并集:同一像素列只画一条(先到者),窗外的线不画
+    const std::size_t cols = std::size_t(std::max(1.0, std::ceil(double(end - begin) * px_per_us)));
+    std::vector<bool> col_used(cols, false);
+    const auto take_col = [&](qint64 t) -> bool {
+        if (t < begin || t >= end) return false;
+        const std::size_t c = std::min(cols - 1, std::size_t(double(t - begin) * px_per_us));
+        if (col_used[c]) return false;
+        col_used[c] = true;
+        return true;
+    };
+    struct Visit { const channel_timeline::SlotPeriod* sp; bool starts_only; int row; QColor c; quint32 nid; };
+    std::vector<Visit> visit;
+    // 周期起点:逐网络按剩余网络均分剩余起点预算,按实际画出的线扣减——同列/窗外未画的
+    // 名额先顺延给后面的网络,全部网络放完仍剩的再回收给区段
+    std::size_t starts_drawn = 0;
+    for (std::size_t ni = 0; ni < shown.size() && start_budget > 0; ++ni) {
+        const quint32 nid = shown[ni];
+        const std::size_t visit_cap =
+            std::max<std::size_t>(1, start_budget / (shown.size() - ni));
+        std::vector<const channel_timeline::SlotPeriod*> one;
+        const auto smp = tl.model().for_each_slot_period_sampled(
+            nid, begin, end, std::min(visit_cap, start_budget),
+            [&](const channel_timeline::SlotPeriod& sp) { one.push_back(&sp); });
+        const QColor c = tl.slot_network_color(nid);
+        std::size_t drawn = 0;
+        for (const auto* sp : one) {
+            // 抽样网络(步长 > 1)一律只画起点;逐个访问时窄于 3px 的周期也只画起点
+            const bool starts_only = smp.step > 1 ||
+                double(sp->global_end - sp->global_start) < 2 * min_gap_us;
+            visit.push_back({sp, starts_only, int(ni % 3), c, nid});
+            if (take_col(sp->global_start)) {
+                out.push_back({sp->global_start, c, true, true, QString(), sp->global_start, int(ni % 3), nid, true});
+                ++drawn;
+            }
+        }
+        start_budget -= std::min(start_budget, drawn);
+        starts_drawn += drawn;
+    }
+    seg_budget += mark_cap / 2 - std::min(mark_cap / 2, starts_drawn);
+    {   // 终点线只给逐个访问的周期用,多出的预算回收给区段
+        std::size_t need = 0;
+        for (const Visit& v : visit) need += v.starts_only ? 0 : 1;
+        if (end_budget > need) { seg_budget += end_budget - need; end_budget = need; }
+    }
+    for (const Visit& v : visit) {
+        if (v.starts_only) continue;
+        const channel_timeline::SlotPeriod& sp = *v.sp;
+        if (end_budget == 0 && seg_budget == 0) break;
+        if (end_budget > 0) {
+            --end_budget;
+            if (take_col(sp.global_end))
+                out.push_back({sp.global_end, v.c, true, true, QString(), sp.global_end, v.row, v.nid, false});
+            else ++seg_budget;   // 同列/窗外未画:回收给区段
+        }
+        if (seg_budget == 0) continue;
+        // 截短条目只画信标区(与悬停提示同一 drawable_plan)
+        const BeaconSlotPlan plan = slot_plan::drawable_plan(sp.plan);
+        slot_plan::SegmentWindow w;
+        w.begin_us = quint32(std::clamp<qint64>(begin - sp.global_start, 0, 0xFFFFFFFFll));
+        w.end_us = quint32(std::clamp<qint64>(end - sp.global_start, 0, 0xFFFFFFFFll));
+        w.min_len_us = min_len;
+        w.out_budget = &seg_budget;
+        w.gen_budget = &gen_budget;
+        const auto segs = slot_plan::slot_segments_window(plan, w);
+        const std::size_t out_before = out.size();
+        qint64 last = sp.global_start;
+        for (std::size_t i = 0; i < segs.size(); ++i) {
+            const auto& seg = segs[i];
+            const qint64 t = sp.global_start + qint64(seg.begin_us);
+            if (t >= end) break;
+            const bool per_seg = !seg.merged &&
+                                 (seg.kind == slot_plan::SlotKind::Csma ||
+                                  seg.kind == slot_plan::SlotKind::BindCsma);
+            qint64 lend = sp.global_start + qint64(seg.end_us);
+            if (!per_seg && seg.region_start) {
+                std::size_t j = i + 1;
+                while (j < segs.size() && !segs[j].region_start &&
+                       segs[j].kind == seg.kind) ++j;
+                lend = sp.global_start + qint64(segs[j - 1].end_us);
+            }
+            if (lend <= begin) { last = t; continue; }
+            // 主线只画区域首段;CSMA 分片(相线交替)为细线但逐段标相线;并段不标注
+            const bool major = seg.region_start;
+            QString label;
+            if (!seg.merged && (major || per_seg) && seg.kind != slot_plan::SlotKind::Idle &&
+                double(lend - t) >= label_min_us)
+                label = slot_label(seg);
+            const bool line = t > sp.global_start &&
+                              (major || double(t - last) >= min_gap_us) && take_col(t);
+            if (line || !label.isEmpty())
+                out.push_back({t, v.c, line, major, label, lend, v.row, v.nid, false});
+            if (line) last = t;
+        }
+        // 区段按画出扣减:生成了但未画(同列、过密、窗外)的名额退回给后续周期
+        const std::size_t emitted = out.size() - out_before;
+        if (segs.size() > emitted) seg_budget += segs.size() - emitted;
+    }
+    return out;
+}
 
 /// @brief 泳道矩形(载波上、无线下)
 QRect lane_rect(const QRect& plot, Medium medium) {
@@ -128,6 +300,20 @@ QRect plot_rect_of(const QSize& canvas) {
 }
 
 }  // namespace
+
+std::size_t ChannelTimeline::slot_mark_count(qint64 begin, qint64 end,
+                                             double px_per_us) const {
+    return collect_slot_marks(*this, begin, end, px_per_us).size();
+}
+
+std::size_t ChannelTimeline::slot_start_network_count(qint64 begin, qint64 end,
+                                                      double px_per_us) const {
+    std::vector<quint32> nids;
+    for (const SlotMark& m : collect_slot_marks(*this, begin, end, px_per_us))
+        if (m.period_start && std::find(nids.begin(), nids.end(), m.nid) == nids.end())
+            nids.push_back(m.nid);
+    return nids.size();
+}
 
 /// @brief 示波器计算工作线程载体:持副本模型,聚合/占用率/测量在此算
 /// @details 主线程模型只供交互小查询(命中/吸附/区间,实测亚毫秒);
@@ -218,6 +404,9 @@ protected:
                 m_owner->aggregate_offset_px(begin, span, plot.width())));
             std::array<QVector<QRect>, channel_timeline::kFrameTypeCount>
                 batches;
+            // 预留尾(SOF 帧长剩余,不计占用):同帧型色浅画,先画,实心列盖在上面
+            std::array<QVector<QRect>, channel_timeline::kFrameTypeCount>
+                reserve_batches;
             QVector<QRect> overlap_rects;
             QVector<QRect> error_rects;
             QVector<QRect> ack_rects;
@@ -230,6 +419,13 @@ protected:
                 const Column& col = cols[std::size_t(c)];
                 const int x = plot.x() + col_offset + c;
                 if (x < plot.x() || x >= plot.x() + plot.width()) continue;
+                if (col.reserve > 0.0) {   // 先画浅色预留,实心列再盖在上面
+                    const int h = std::max(
+                        2, int(inner_h * frame_height_frac(
+                                             col.reserve_max_len_bytes)));
+                    reserve_batches[std::size_t(col.reserve_type)].append(
+                        QRect(x, inner_y + inner_h - h, 1, h));
+                }
                 if (col.occupancy > 0.0 || col.frame_count > 0) {
                     // 列高按列内最大总帧长比例(满刻度 2096 字节);
                     // 零占用帧(信标/协调等无 frame_len)同口径按其
@@ -260,6 +456,13 @@ protected:
             p.setClipPath(lane_clip);
             p.setPen(Qt::NoPen);
             for (int t = 0; t < channel_timeline::kFrameTypeCount; ++t) {
+                if (reserve_batches[std::size_t(t)].isEmpty()) continue;
+                QColor rc = frame_type_color(FrameType(t));
+                rc.setAlpha(kReserveAlpha);
+                p.setBrush(rc);
+                p.drawRects(reserve_batches[std::size_t(t)]);
+            }
+            for (int t = 0; t < channel_timeline::kFrameTypeCount; ++t) {
                 if (batches[std::size_t(t)].isEmpty()) continue;
                 p.setBrush(frame_type_color(FrameType(t)));
                 p.drawRects(batches[std::size_t(t)]);
@@ -281,6 +484,38 @@ protected:
             p.setBrush(Qt::NoBrush);
             p.drawRoundedRect(lane_frame.adjusted(0, 0, -1, -1), 8, 8);
             p.setRenderHint(QPainter::Antialiasing, false);
+        }
+
+        // CCO 时隙分割纵线(选中网络,各网络一色;主线实、区域内细线淡)
+        {
+            const auto marks = collect_slot_marks(
+                *m_owner, begin, end,
+                span > 0 ? double(plot.width()) / double(span) : 0.0);
+            QFont small = p.font();
+            small.setPointSizeF(std::max(6.0, small.pointSizeF() - 1.5));
+            p.save();
+            p.setFont(small);
+            for (const SlotMark& mk : marks) {
+                const int x = x_of(std::clamp(mk.t, begin, end));
+                if (mk.line && mk.t >= begin && mk.t <= end) {
+                    QColor c = mk.color;
+                    c.setAlpha(mk.major ? 220 : 130);
+                    p.setPen(QPen(c, 1, mk.major ? Qt::SolidLine : Qt::DotLine));
+                    p.drawLine(x, plot.y(), x, plot.bottom());
+                }
+                if (!mk.label.isEmpty()) {
+                    const int x1 = x_of(std::min(mk.label_end, end));
+                    if (x1 - x >= 24) {
+                        p.setPen(mk.color);
+                        m_owner->m_slot_row_px = 12;
+                        p.drawText(QRect(x + 3, plot.y() + 1 + mk.row * 12, x1 - x - 4, 12),
+                                   Qt::AlignLeft | Qt::AlignVCenter,
+                                   p.fontMetrics().elidedText(
+                                       mk.label, Qt::ElideRight, x1 - x - 4));
+                    }
+                }
+            }
+            p.restore();
         }
 
         // 叠加层:选中帧标记、悬浮帧描边、十字线、测量光标、框选
@@ -536,6 +771,16 @@ protected:
                 for (int c = 0; c < int(cols.size()); ++c) {
                     const Column& col = cols[std::size_t(c)];
                     const float x = p0.x + col_offset + float(c);
+                    if (col.reserve > 0.0) {
+                        // 预留尾:同帧型色浅画(与回退层同口径)
+                        const QColor rc = frame_type_color(col.reserve_type);
+                        const float h = std::max(
+                            2.0f, float(inner_h * frame_height_frac(
+                                                      col.reserve_max_len_bytes)));
+                        draw->AddRectFilled(
+                            ImVec2(x, inner_bot - h), ImVec2(x + 1.0f, inner_bot),
+                            IM_COL32(rc.red(), rc.green(), rc.blue(), kReserveAlpha));
+                    }
                     if (col.occupancy > 0.0 || col.frame_count > 0) {
                         // 列高按列内最大总帧长比例(满刻度 2096 字节),
                         // 与回退层同口径;零占用刻度帧高按其总长
@@ -587,6 +832,32 @@ protected:
                     const float x = x_px(t);
                     draw->AddLine(ImVec2(x, top), ImVec2(x, bottom),
                                   IM_COL32(160, 160, 160, 60));
+                }
+                // CCO 时隙分割纵线(与回退层同口径)
+                {
+                    const float x_b = x_px(begin), x_e = x_px(end);
+                    const auto marks = collect_slot_marks(
+                        *m_owner, begin, end,
+                        end > begin ? double(x_e - x_b) / double(end - begin) : 0.0);
+                    for (const SlotMark& mk : marks) {
+                        const float x = x_px(std::clamp(mk.t, begin, end));
+                        const QColor& c = mk.color;
+                        if (mk.line && mk.t >= begin && mk.t <= end)
+                            draw->AddLine(ImVec2(x, top), ImVec2(x, bottom),
+                                          IM_COL32(c.red(), c.green(), c.blue(),
+                                                   mk.major ? 220 : 130),
+                                          1.0f);
+                        if (!mk.label.isEmpty()) {
+                            const float x1 = x_px(std::min(mk.label_end, end));
+                            const QByteArray txt = mk.label.toUtf8();
+                            const ImVec2 sz = ImGui::CalcTextSize(txt.constData());
+                            m_owner->m_slot_row_px = std::max(1, int(std::ceil(sz.y + 1.0f)));
+                            if (x1 - x >= sz.x + 6.0f)
+                                draw->AddText(ImVec2(x + 3.0f, top + 1.0f + float(mk.row) * (sz.y + 1.0f)),
+                                              IM_COL32(c.red(), c.green(), c.blue(), 255),
+                                              txt.constData());
+                        }
+                    }
                 }
                 const auto mark_frame = [&](qint64 index, ImU32 color,
                                             float width) {
@@ -731,6 +1002,7 @@ private:
     QOpenGLContext* m_connected_ctx = nullptr;  ///< 已挂销毁释放的 GL 上下文
 };
 
+
 // ---- ChannelTimeline ----------------------------------------------------
 ChannelTimeline::ChannelTimeline(QWidget* parent) : QWidget(parent) {
     (void)kRegistered;
@@ -755,7 +1027,21 @@ ChannelTimeline::ChannelTimeline(QWidget* parent) : QWidget(parent) {
     m_live_button->setEnabled(false);
     connect(m_live_button, &QPushButton::clicked, this,
             [this] { go_live(); });
+    // 时隙分割线:选择网络(多选),按 CCO 中央信标时隙分配条目画纵线
+    m_slot_button = new QToolButton(this);
+    m_slot_button->setText(trl::L("时隙"));
+    m_slot_button->setToolTip(trl::L("按网络显示 CCO 信标周期时隙分割线(可多选)"));
+    m_slot_button->setPopupMode(QToolButton::InstantPopup);
+    m_slot_menu = new QMenu(m_slot_button);
+    m_slot_menu->setObjectName(QStringLiteral("channelTimelineSlotMenu"));
+    m_slot_button->setMenu(m_slot_menu);
+    m_slot_menu->installEventFilter(this);   // 勾选网络不关菜单,连续多选
+    connect(m_slot_menu, &QMenu::aboutToShow, this, [this] {
+        if (m_slot_menu_dirty) rebuild_slot_menu();
+    });
+    m_slot_button->setEnabled(false);
     header->addWidget(m_occupancy_label, 1);
+    header->addWidget(m_slot_button);
     header->addWidget(m_measure_button);
     header->addWidget(m_fit_button);
     header->addWidget(m_live_button);
@@ -818,6 +1104,10 @@ ChannelTimeline::ChannelTimeline(QWidget* parent) : QWidget(parent) {
     m_scroll_clock.start();
     m_scroll_timer->start();
     // 悬浮停留 150ms 后发 frame_hovered
+    m_slot_seg_cache_timer = new QTimer(this);
+    m_slot_seg_cache_timer->setSingleShot(true);
+    m_slot_seg_cache_timer->setInterval(kSlotSegCacheIdleMs);
+    connect(m_slot_seg_cache_timer, &QTimer::timeout, this, [this] { release_slot_seg_cache(); });
     m_hover_timer = new QTimer(this);
     m_hover_timer->setSingleShot(true);
     m_hover_timer->setInterval(150);
@@ -913,8 +1203,214 @@ void ChannelTimeline::append_frame(const channel_timeline::Frame& frame) {
     schedule_refresh();
 }
 
+void ChannelTimeline::append_slot_period(quint32 nid, qint64 start_us,
+                                         const BeaconSlotPlan& plan,
+                                         quint64 cco_mac) {
+    m_model.append_slot_period(nid, start_us, plan, cco_mac);
+    const auto& nets = m_model.slot_networks();
+    if (nets.size() != m_slot_menu_count) {
+        // 清空(或启动)后出现的首个网络默认勾选,与旧选择无关;此前用户已在
+        // 本轮改过选择则不再自动勾选
+        if (m_slot_auto_pending && !nets.empty()) {
+            m_slot_auto_pending = false;
+            if (std::find(m_slot_shown.begin(), m_slot_shown.end(), nets.front()) ==
+                m_slot_shown.end())
+                m_slot_shown.push_back(nets.front());
+        }
+        m_slot_menu_count = nets.size();
+        m_slot_menu_dirty = true;   // 菜单下次弹出前重建,不在任何菜单信号内清动作
+        if (m_slot_button) m_slot_button->setEnabled(true);
+    }
+    schedule_refresh();
+}
+
+static QString us_text(quint32 us) {
+    // 整毫秒不带小数;否则按实际精度到微秒,去尾零(南网 100 µs 单位、国网 1 ms 单位)
+    if (us % 1000 == 0) return QStringLiteral("%1 ms").arg(us / 1000);
+    QString frac = QStringLiteral("%1").arg(us % 1000, 3, 10, QLatin1Char('0'));
+    while (frac.endsWith(QLatin1Char('0'))) frac.chop(1);
+    return QStringLiteral("%1.%2 ms").arg(us / 1000).arg(frac);
+}
+static QString lines_text(const QVector<SlotLine>& v) {
+    if (v.isEmpty()) return trl::L("无");
+    QStringList parts;
+    for (const SlotLine& l : v) {
+        const QString ph = (l.line >= 1 && l.line <= 3)
+            ? QString(QLatin1Char(char('A' + l.line - 1))) : QString::number(l.line);
+        parts << QStringLiteral("%1 %2").arg(ph, us_text(l.len_us));
+    }
+    return parts.join(QStringLiteral(", "));
+}
+
+void ChannelTimeline::release_slot_seg_cache() {
+    std::vector<SlotSegCacheEntry>().swap(m_slot_seg_cache);   // 连容量一起释放
+}
+
+void ChannelTimeline::set_slot_seg_cache_idle_ms(int ms) {
+    if (m_slot_seg_cache_timer) m_slot_seg_cache_timer->setInterval(std::max(1, ms));
+}
+
+const std::vector<slot_plan::SlotSegment>& ChannelTimeline::cached_slot_segments(
+    const channel_timeline::SlotPeriod& sp) const {
+    // 每次命中/新建都顺延空闲计时;到期整体释放
+    if (m_slot_seg_cache_timer) m_slot_seg_cache_timer->start();
+    const int detail = slot_plan::plan_detail(sp.plan);
+    const bool complete = sp.plan.complete;
+    for (auto it = m_slot_seg_cache.begin(); it != m_slot_seg_cache.end(); ++it) {
+        if (it->nid == sp.nid && it->segment == sp.segment &&
+            it->period_start_ntb == sp.period_start_ntb &&
+            it->detail == detail && it->complete == complete) {
+            if (it != m_slot_seg_cache.begin())
+                std::rotate(m_slot_seg_cache.begin(), it, it + 1);   // 移到最前
+            return m_slot_seg_cache.front().segs;
+        }
+    }
+    SlotSegCacheEntry e;
+    e.nid = sp.nid;
+    e.segment = sp.segment;
+    e.period_start_ntb = sp.period_start_ntb;
+    e.detail = detail;
+    e.complete = complete;
+    // 与绘制同一 drawable_plan:截短条目只剩信标区
+    e.segs = slot_plan::slot_segments(slot_plan::drawable_plan(sp.plan));
+    if (m_slot_seg_cache.size() >= kSlotSegCacheMax) m_slot_seg_cache.pop_back();
+    m_slot_seg_cache.insert(m_slot_seg_cache.begin(), std::move(e));
+    return m_slot_seg_cache.front().segs;
+}
+
+QString ChannelTimeline::slot_tooltip_at(qint64 time_us, int row) const {
+    const auto& shown = m_slot_shown;
+    if (shown.empty()) return QString();
+    // 该时刻所有已选网络都列出;鼠标所在标注行的网络排第一
+    std::vector<std::pair<int, const channel_timeline::SlotPeriod*>> hits;
+    m_model.for_each_slot_period(time_us, time_us + 1, [&](const channel_timeline::SlotPeriod& sp) {
+        const auto it = std::find(shown.begin(), shown.end(), sp.nid);
+        if (it == shown.end()) return;
+        const int idx = int(it - shown.begin());
+        hits.push_back({idx % 3 == row ? -1 : idx, &sp});
+    });
+    if (hits.empty()) return QString();
+    std::stable_sort(hits.begin(), hits.end(),
+                     [](const auto& a, const auto& b) { return a.first < b.first; });
+    QStringList blocks;
+    for (const auto& h : hits) {
+        const channel_timeline::SlotPeriod* sp = h.second;
+        const BeaconSlotPlan& p = sp->plan;
+        const quint32 rel = quint32(std::max<qint64>(0, time_us - sp->global_start));
+        QString seg_name, seg_span;
+        for (const auto& seg : cached_slot_segments(*sp)) {
+            if (rel >= seg.begin_us && rel < seg.end_us) {
+                seg_name = seg.kind == slot_plan::SlotKind::Idle ? trl::L("未规划")
+                                                                 : slot_label(seg);
+                seg_span = trl::L("+%1 起,时长 %2").arg(us_text(seg.begin_us), us_text(seg.end_us - seg.begin_us));
+                break;
+            }
+        }
+        const quint64 mac = sp->cco_mac ? sp->cco_mac : m_model.slot_network_mac(sp->nid);
+        int pco = 0, disc = 0;
+        for (quint8 t : p.noncco_types) (t ? pco : disc) += 1;
+        QStringList out;
+        out << QStringLiteral("NID %1 (0x%2) · CCO MAC %3")
+                   .arg(sp->nid).arg(QString::number(sp->nid, 16).toUpper())
+                   .arg(mac ? format_mac_u64(mac) : trl::L("未知"));
+        if (!p.complete) out << trl::L("时隙分配条目截短,只画信标区");
+        if (!seg_name.isEmpty()) out << trl::L("区段 %1:%2").arg(seg_name, seg_span);
+        out << trl::L("信标周期 %1,起始 NTB 0x%2")
+                   .arg(us_text(p.period_us))
+                   .arg(QStringLiteral("%1").arg(p.period_start_ntb, 8, 16, QLatin1Char('0')).toUpper());
+        // 非中央逐个类型:全知才给代理/发现计数;发现信标省略(一个未知)只给总数;
+        // 截短只解出一部分时标明已解/声明,不把部分计数当总数
+        const int nc_known = int(p.noncco_types.size());
+        const int nc_decl = int(p.noncco_slots);
+        if (nc_decl > 0 && nc_known == 0 && p.complete)   // 截短条目一个都没解出不是省略,走下面的截短分支
+            out << trl::L("信标时隙 %1 × 中央 %2 / 非中央 %3(类型省略)")
+                       .arg(us_text(p.beacon_slot_us)).arg(p.cco_slots).arg(nc_decl);
+        else if (nc_known < nc_decl)
+            out << trl::L("信标时隙 %1 × 中央 %2 / 代理 %3 / 发现 %4(已解 %5 / 声明 %6,截短)")
+                       .arg(us_text(p.beacon_slot_us)).arg(p.cco_slots).arg(pco).arg(disc)
+                       .arg(nc_known).arg(nc_decl);
+        else
+            out << trl::L("信标时隙 %1 × 中央 %2 / 代理 %3 / 发现 %4")
+                       .arg(us_text(p.beacon_slot_us)).arg(p.cco_slots).arg(pco).arg(disc);
+        // 文字行与区段判定同一 drawable_plan:截短条目的 TDMA/CSMA 分片/CSMA/绑定 CSMA 图上未画,只标"截短未画"
+        // (首行已有"截短,只画信标区"说明),不列出与图对不上的条数/时长
+        const QString undrawn = trl::L("截短未画");
+        out << trl::L("TDMA 时隙 %1,CSMA 分片 %2")
+                   .arg(!p.complete ? undrawn
+                                    : p.tdma_slot_us ? us_text(p.tdma_slot_us) : trl::L("无"),
+                        !p.complete ? undrawn
+                                    : p.csma_split_us ? us_text(p.csma_split_us) : trl::L("无"));
+        out << trl::L("CSMA:%1").arg(p.complete ? lines_text(p.csma) : undrawn);
+        out << trl::L("绑定 CSMA:%1").arg(p.complete ? lines_text(p.bind) : undrawn);
+        blocks << out.join(QLatin1Char('\n'));
+    }
+    return blocks.join(QStringLiteral("\n\n"));
+}
+
+void ChannelTimeline::set_slot_networks(const std::vector<quint32>& nids) {
+    m_slot_shown = nids;
+    m_slot_auto_pending = false;
+    sync_slot_menu_checks();   // 只改勾选态,不删动作(可能正处在某动作的信号里)
+    schedule_refresh();
+}
+
+void ChannelTimeline::sync_slot_menu_checks() {
+    if (!m_slot_menu) return;
+    for (QAction* act : m_slot_menu->actions()) {
+        if (!act->isCheckable()) continue;
+        const quint32 nid = act->data().toUInt();
+        const QSignalBlocker block(act);
+        act->setChecked(std::find(m_slot_shown.begin(), m_slot_shown.end(), nid) !=
+                        m_slot_shown.end());
+    }
+}
+
+QColor ChannelTimeline::slot_network_color(quint32 nid) const {
+    static const QColor kPalette[] = {
+        QColor(0x22, 0xC5, 0x5E), QColor(0x3B, 0x82, 0xF6), QColor(0xEC, 0x48, 0x99),
+        QColor(0xA8, 0x55, 0xF7), QColor(0x14, 0xB8, 0xA6), QColor(0xF9, 0x73, 0x16),
+        QColor(0xEA, 0xB3, 0x08), QColor(0x64, 0x74, 0x8B)};
+    const auto& nets = m_model.slot_networks();
+    const auto it = std::find(nets.begin(), nets.end(), nid);
+    const std::size_t i = it == nets.end() ? 0 : std::size_t(it - nets.begin());
+    return kPalette[i % (sizeof(kPalette) / sizeof(kPalette[0]))];
+}
+
+void ChannelTimeline::rebuild_slot_menu() {
+    if (!m_slot_menu) return;
+    m_slot_menu_dirty = false;
+    m_slot_menu->clear();
+    const auto& nets = m_model.slot_networks();
+    m_slot_menu_count = nets.size();
+    for (quint32 nid : nets) {
+        QPixmap swatch(10, 10);
+        swatch.fill(slot_network_color(nid));
+        QAction* act = m_slot_menu->addAction(
+            QIcon(swatch), QStringLiteral("NID %1 (0x%2)").arg(nid).arg(QString::number(nid, 16).toUpper()));
+        act->setCheckable(true);
+        act->setData(nid);
+        act->setChecked(std::find(m_slot_shown.begin(), m_slot_shown.end(), nid) !=
+                        m_slot_shown.end());
+        connect(act, &QAction::toggled, this, [this, nid](bool on) {
+            std::vector<quint32> v = m_slot_shown;
+            v.erase(std::remove(v.begin(), v.end(), nid), v.end());
+            if (on) v.push_back(nid);
+            set_slot_networks(v);
+        });
+    }
+    if (!nets.empty()) {
+        m_slot_menu->addSeparator();
+        connect(m_slot_menu->addAction(trl::L("全选")), &QAction::triggered, this,
+                [this] { set_slot_networks(m_model.slot_networks()); });
+        connect(m_slot_menu->addAction(trl::L("全不选")), &QAction::triggered, this,
+                [this] { set_slot_networks({}); });
+    }
+    if (m_slot_button) m_slot_button->setEnabled(!nets.empty());
+}
+
 void ChannelTimeline::clear() {
     ++m_generation;  // 在飞计算结果全部作废
+    release_slot_seg_cache();
     m_pending_worker.clear();
     m_agg_cache_valid = false;
     m_agg_carrier.clear();
@@ -926,6 +1422,10 @@ void ChannelTimeline::clear() {
                                   Qt::QueuedConnection);
     }
     m_model.clear();
+    // 网络列表随历史清空;已选网络保留(再次出现时照旧显示),新一轮首个网络照样默认勾选
+    m_slot_auto_pending = true;
+    m_slot_menu_count = 0;
+    rebuild_slot_menu();   // clear() 不在菜单信号内调用,可直接重建
     m_view_begin = 0;
     m_cursor_a.reset();
     m_cursor_b.reset();
@@ -968,7 +1468,7 @@ void ChannelTimeline::set_live(bool live) {
 void ChannelTimeline::set_view(qint64 begin_us, qint64 span_us) {
     m_div_index = channel_timeline::timebase_index_for_span(span_us);
     m_view_span = timebase_div_us() * channel_timeline::kDivisions;
-    m_view_begin = std::max<qint64>(0, begin_us);
+    m_view_begin = begin_us;   // 左界由 clamp_view 统一钳(含首帧前导负起点)
     clamp_view();
     set_live(false);
     emit timebase_changed(timebase_div_us());
@@ -976,13 +1476,16 @@ void ChannelTimeline::set_view(qint64 begin_us, qint64 span_us) {
 }
 
 void ChannelTimeline::clamp_view() {
-    // 左界不早于 0;右界钳在最新帧末尾后一格内,不拖出大片空白。
+    // 左界不早于 0 与首帧矩形起点中较早者(段首帧前导让出后起点可为负,细缩放也要
+    // 能看到);右界钳在最新帧末尾后一格内,不拖出大片空白。
     // 总窗装得下全程历史时左界另钳在首帧之前:缩小到顶/适配全部
     // 首帧必入窗(否则右界钳制会把左界推过首帧,首帧被挤出窗外)
-    m_view_begin = std::max<qint64>(0, m_view_begin);
+    const qint64 min_begin =
+        m_model.empty() ? 0 : std::min<qint64>(0, m_model.first_start_us());
+    m_view_begin = std::max<qint64>(min_begin, m_view_begin);
     if (!m_model.empty()) {
         qint64 max_begin = std::max<qint64>(
-            0, m_model.latest_end_us() + timebase_div_us() - m_view_span);
+            min_begin, m_model.latest_end_us() + timebase_div_us() - m_view_span);
         if (m_view_span >=
             m_model.latest_end_us() - m_model.first_start_us())
             max_begin = std::min(max_begin, m_model.first_start_us());
@@ -1169,7 +1672,8 @@ void ChannelTimeline::ensure_aggregate(int columns) {
     m_agg_desired_columns = columns;
     const bool stale = !m_agg_cache_valid || m_agg_span != m_view_span ||
                        m_agg_columns != columns ||
-                       m_agg_begin != m_view_begin ||
+                       m_agg_grid.first != channel_timeline::ColumnGrid::aligned(
+                                               m_view_begin, m_view_span, columns).first ||
                        m_agg_model_size != m_model.size();
     if (stale) request_aggregate();
 }
@@ -1186,21 +1690,21 @@ void ChannelTimeline::request_aggregate() {
     channel_timeline::AggregateResult req;
     req.generation = m_generation;
     req.seq = ++m_agg_seq;
-    req.begin_us = m_view_begin;
     req.span_us = m_view_span;
     req.columns = m_agg_desired_columns;
+    // 列网格对齐绝对时间:实时滚动只平移已有列,不随视图起点重切;
+    // 多算一列补右缘,绘制时按小数像素偏移平移、窗外裁掉
+    req.grid = channel_timeline::ColumnGrid::aligned(m_view_begin, m_view_span,
+                                                     m_agg_desired_columns);
+    req.begin_us = req.grid.begin_us();
     req.model_size = m_model.size();
     auto* worker = static_cast<TimelineWorker*>(m_worker);
     QPointer<ChannelTimeline> self(this);
     QMetaObject::invokeMethod(
         worker,
         [worker, self, req]() mutable {
-            req.carrier = worker->model.aggregate(
-                Medium::Carrier, req.begin_us, req.begin_us + req.span_us,
-                req.columns);
-            req.wireless = worker->model.aggregate(
-                Medium::Wireless, req.begin_us, req.begin_us + req.span_us,
-                req.columns);
+            req.carrier = worker->model.aggregate(Medium::Carrier, req.grid);
+            req.wireless = worker->model.aggregate(Medium::Wireless, req.grid);
             if (!self) return;
             QMetaObject::invokeMethod(
                 self.data(),
@@ -1223,6 +1727,7 @@ void ChannelTimeline::on_aggregate_result(
         m_agg_carrier = std::move(result.carrier);
         m_agg_wireless = std::move(result.wireless);
         m_agg_begin = result.begin_us;
+        m_agg_grid = result.grid;
         m_agg_span = result.span_us;
         m_agg_columns = result.columns;
         m_agg_model_size = result.model_size;
@@ -1231,7 +1736,9 @@ void ChannelTimeline::on_aggregate_result(
     }
     // 过期(总窗/列数已变)或期间又脏:按当前视图再算一轮
     if (m_agg_dirty || !accept ||
-        m_agg_begin != m_view_begin || m_agg_model_size != m_model.size())
+        m_agg_grid.first != channel_timeline::ColumnGrid::aligned(
+                                m_view_begin, m_view_span, m_agg_desired_columns).first ||
+        m_agg_model_size != m_model.size())
         request_aggregate();
 }
 
@@ -1361,6 +1868,29 @@ int ChannelTimeline::wheel_zoom_steps(QWheelEvent* event, double& accum) {
 }
 
 bool ChannelTimeline::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == m_slot_menu && event->type() == QEvent::MouseButtonRelease) {
+        // 网络勾选项:就地切换并保持菜单打开(多选不必反复点开);全选/全不选照常关闭
+        auto* me = static_cast<QMouseEvent*>(event);
+        QAction* act = m_slot_menu->actionAt(me->position().toPoint());
+        if (act && act->isCheckable() && act->isEnabled()) {
+            act->trigger();
+            return true;
+        }
+        return false;
+    }
+    if (watched == m_slot_menu && event->type() == QEvent::KeyPress) {
+        // 键盘多选:回车/空格切换当前高亮的网络项,同样不关菜单
+        const int key = static_cast<QKeyEvent*>(event)->key();
+        if (key == Qt::Key_Return || key == Qt::Key_Enter || key == Qt::Key_Space ||
+            key == Qt::Key_Select) {
+            QAction* act = m_slot_menu->activeAction();
+            if (act && act->isCheckable() && act->isEnabled()) {
+                act->trigger();
+                return true;
+            }
+        }
+        return false;
+    }
     if (watched == m_occupancy_label) {
         if (event->type() != QEvent::Wheel)
             return QWidget::eventFilter(watched, event);
@@ -1500,6 +2030,25 @@ bool ChannelTimeline::eventFilter(QObject* watched, QEvent* event) {
             // 悬浮十字线 + 帧命中(精确优先,像素列回退不落空)
             m_hover_x = x;
             m_hover_time = x_to_time(x, m_canvas->width());
+            {
+                // 时隙标注带(泳道顶部三行):悬浮出网络/CCO MAC/划分参数提示
+                // 起点与行高都取绘制层实际值:QPainter 自 plot_rect_of 顶、行高 12px;
+                // GPU(ImPlot)自其绘图区顶 m_gl_plot.y()、行高字高 + 1。标注自顶 +1 起
+                const bool gl = m_gl_plot_valid && !m_force_painter;
+                const int band_top = gl ? int(std::lround(m_gl_plot.y()))
+                                        : plot_rect_of(m_canvas->size()).y();
+                const int row_px = std::max(1, m_slot_row_px);
+                const int dy = y - band_top - 1;
+                const QString tip = (dy >= 0 && dy < 3 * row_px)
+                    ? slot_tooltip_at(m_hover_time, dy / row_px) : QString();
+                if (!tip.isEmpty()) {
+                    QToolTip::showText(me->globalPosition().toPoint(), tip, m_canvas);
+                    m_slot_tip_shown = true;
+                } else if (m_slot_tip_shown) {
+                    QToolTip::hideText();
+                    m_slot_tip_shown = false;
+                }
+            }
             const auto medium = y_to_medium(y, m_canvas->height());
             std::optional<qint64> hit;
             if (medium) {
@@ -1589,6 +2138,7 @@ bool ChannelTimeline::eventFilter(QObject* watched, QEvent* event) {
             break;
         }
         case QEvent::Leave:
+            if (m_slot_tip_shown) { QToolTip::hideText(); m_slot_tip_shown = false; }
             m_hover_frame = -1;
             m_hover_x = -1;
             m_hover_timer->stop();

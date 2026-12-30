@@ -295,4 +295,3 @@ inline void entry_orig_teis(const PacketEntry& e,
 }  // namespace packet_filter
 
 #endif  // BPLC_COMMON_PACKET_FILTER_H
-

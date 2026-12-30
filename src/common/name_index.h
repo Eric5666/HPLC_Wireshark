@@ -473,7 +473,7 @@ inline bool entry_matches_term(const QString& term_lower, NameScope scope,
             return false;
         };
     if (walk_d(e.dissect_fields)) return true;
-    // 帧型/摘要消息名(与 collect_entry_ids 同口径)
+    // 帧型消息名 msg:<frame_type_name>(仅过滤时现拼匹配;collect_entry_ids 只登记 MMe 根组的 msg:X)
     if (detail::term_matches_name(
             term_lower, scope,
             QStringLiteral("msg:") + e.mpdu.frame_type_name(), pairs))

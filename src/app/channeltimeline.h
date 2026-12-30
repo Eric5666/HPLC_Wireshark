@@ -1,16 +1,23 @@
 /// @file channeltimeline.h
-/// @brief 顶部信道时间轴控件:载波/无线双泳道帧占用窗
+/// @brief 顶部信道时间轴控件:载波/无线双泳道(载波按物理层时序画实心段 + 预留尾)
 /// @details 数据层(channel_timeline 命名空间,纯逻辑可探针)与绘制层分离:
-///          Model 保存帧区间(段内时间 + 断段),提供占用率(区间并集,
-///          ACK 不重复计数)、像素列聚合(每列占用比例/错误/主导帧型/
-///          首末序号)、点击定位(二分)。绘制层优先 Dear ImGui + ImPlot
+///          Model 保存帧区间(段内时间 + 断段),提供占用率(实心段按
+///          起点排序求并集,预留尾与无线 ACK 标记不计)、像素列聚合
+///          (每列占用比例/预留/错误/主导帧型/首末序号)、点击定位
+///          (实心优先)与 CCO 时隙周期(按网络存放,抽样有界)。
+///          载波 ACK 有物理层时序时按实心帧计占用与帧数,无线 ACK 只作
+///          小标记不计。绘制层优先 Dear ImGui + ImPlot
 ///          (3rdparty,MIT)宿主于 QOpenGLWidget,GL 不可用时回退 QPainter
 ///          像素聚合绘制;两层共用同一聚合结果。
 ///          帧长换算:frame_len 为 12-bit 字段(上限 4095),载波每单位
 ///          10 微秒、无线每单位 100 微秒(见 bplcframe.h frame_len 注释)。
+///          载波帧有物理层时序(phy_timing.h)时:排序键为落点(FC 起点),
+///          矩形起点让出前导 lead_us,实心段 air_us 计占用,其后至
+///          duration_us 为浅色预留尾(SOF 帧长剩余,不计占用)。
 #ifndef BPLC_CHANNELTIMELINE_H
 #define BPLC_CHANNELTIMELINE_H
 
+#include <QColor>
 #include <QDateTime>
 #include <QElapsedTimer>
 #include <QRectF>
@@ -22,10 +29,18 @@
 #include <array>
 #include <cmath>
 #include <optional>
+#include <queue>
+#include <limits>
+#include <map>
+#include <tuple>
 #include <unordered_map>
 #include <vector>
 
+#include "beacon_slot_plan.h"
+
 class QLabel;
+class QMenu;
+class QToolButton;
 class QPushButton;
 class QWheelEvent;
 class QThread;
@@ -39,7 +54,7 @@ enum class Medium {
     Wireless,  ///< 无线(HRF)
 };
 
-/// @brief 帧型(定界符类型;颜色区分,ACK 只作小标记不重复计数)
+/// @brief 帧型(定界符类型;颜色区分。载波 ACK 有时序时实心计占用,无线 ACK 只作小标记)
 enum class FrameType {
     Beacon,
     Sof,
@@ -125,11 +140,16 @@ inline double frame_height_frac(quint32 total_len_bytes) {
 struct Frame {
     qint64 frame_index = -1;              ///< 帧序号(列表行号)
     qint64 start_us = 0;                  ///< 段内起始时间(微秒)
-    qint64 duration_us = 0;               ///< 占用时长(微秒;见 duration_us_from_frame_len),矩形宽
+    qint64 duration_us = 0;               ///< 矩形总宽(微秒):无物理层时序时为帧长换算(见 duration_us_from_frame_len);
+                                          ///< 有时序时为 前导+FC+载荷+SOF 帧长剩余预留
+    qint64 lead_us = 0;                   ///< 落点(FC 起点)之前画出的前导时长;矩形起点 = 落点 − lead_us
+    qint64 air_us = -1;                   ///< 实心段(实际占空:前导+FC+载荷)时长;-1=整段实心(旧口径)。
+                                          ///< 实心段之后到 duration_us 为浅色预留尾(SOF 帧长剩余,不计占用)
     quint32 total_len_bytes = 0;          ///< 总帧长(字节),矩形高按满刻度 2096 比例
     Medium medium = Medium::Carrier;      ///< 媒介(泳道)
     FrameType frame_type = FrameType::Other;
-    bool is_ack = false;                  ///< ACK 帧:只画小标记,不计占用/帧数
+    /// 标记型确认(无线 ACK / 无时序 ACK):只画小标记,不计占用/帧数;载波有时序 ACK 为 false
+    bool is_ack = false;
     bool is_error = false;                ///< 错误帧:红边/红顶
     quint16 src = 0;                      ///< 源 TEI
     quint16 dst = 0;                      ///< 目的 TEI
@@ -214,6 +234,30 @@ private:
 ///          时间(1 倍速);回放批次使目标跳远时按剩余距离五分之一
 ///          追赶,约五步到位,帧位置仍按帧间间隔不被回放速率压缩。
 ///          目标在后方时不倒退(看历史由暂停跟随处理)。
+/// @brief 绝对时间对齐的像素列网格:第 j 列覆盖 [j·col_w, (j+1)·col_w)(col_w = 总窗/列数)
+/// @details 实时滚动时列边界固定在绝对时刻上,视图推进只平移列、不重切
+///          (按视图起点重切会让列高/主导色逐帧跳动);列号与起点同一公式算,口径一致
+struct ColumnGrid {
+    qint64 first = 0;      ///< 首列绝对列号 k
+    double col_w = 0.0;    ///< 列宽(µs,可非整数)
+    int count = 0;         ///< 列数
+    static ColumnGrid aligned(qint64 view_begin, qint64 span, int columns, int extra = 1) {
+        ColumnGrid g;
+        if (span <= 0 || columns <= 0) return g;
+        g.col_w = double(span) / double(columns);
+        g.first = index_of(view_begin, g.col_w);
+        g.count = columns + extra;
+        return g;
+    }
+    static qint64 index_of(qint64 t, double col_w) {
+        return qint64(std::floor(double(t) / col_w));
+    }
+    double start_of(qint64 j) const { return double(j) * col_w; }
+    qint64 begin_us() const { return qint64(std::floor(start_of(first))); }
+    qint64 end_us() const { return qint64(std::ceil(start_of(first + count))); }
+    bool valid() const { return count > 0 && col_w > 0.0; }
+};
+
 inline qint64 advance_view_begin(qint64 current, qint64 target,
                                  qint64 elapsed_us) {
     const qint64 lag = target - current;
@@ -231,8 +275,9 @@ struct FrameSpan {
     bool is_ack = false;
 };
 
-/// @brief 双光标测量结果(口径:帧数计起始落在 [A,B) 内的非 ACK 帧;
-///        占用率为该媒介非 ACK 占用窗与 [A,B) 求交后的并集 / 时间差,
+/// @brief 双光标测量结果(口径:帧数计矩形起点(前导起点)落在 [A,B) 内的帧,
+///        载波 SACK 有实际宽度计入、无线 ACK 标记不计;占用率为该媒介实心段
+///        与 [A,B) 求交后的并集 / 时间差(预留尾不计),
 ///        两媒介分别给出,不做跨媒介合计以免掩盖单信道拥塞)
 struct Measure {
     qint64 dt_us = 0;
@@ -243,16 +288,21 @@ struct Measure {
 
 /// @brief 像素列聚合结果(绘制与探针共用)
 struct Column {
-    double occupancy = 0.0;      ///< 占用比例 [0,1](ACK 不计)
+    double occupancy = 0.0;      ///< 实心占用比例 [0,1](列内实心段并集/列宽,重叠不重复计;与头部
+                                 ///< occupancy() 同口径。预留尾与标记型确认不计;载波确认计入)
     double overlap = 0.0;        ///< 重叠倍数(区间总长/列宽,>1 表示重叠加深)
     bool has_error = false;      ///< 列内有错误帧
-    bool has_ack = false;        ///< 列内有 ACK 标记
+    bool has_ack = false;        ///< 列内有标记型确认(无线 ACK)
     bool segment_break = false;  ///< 列内含断段界
     FrameType dominant = FrameType::Other;  ///< 主导帧型(按占用时长)
-    qint64 first_index = -1;     ///< 列内首个非 ACK 帧序号
-    qint64 last_index = -1;      ///< 列内末个非 ACK 帧序号
-    int frame_count = 0;         ///< 列内非 ACK 帧数(跨列帧只在起始列计一次)
+    qint64 first_index = -1;     ///< 列内首帧序号(不含无线 ACK 标记)
+    qint64 last_index = -1;      ///< 列内末帧序号(不含无线 ACK 标记)
+    /// 列内帧数(按矩形起点,跨列帧只在起始列计一次;载波确认计入,无线 ACK 标记不计)
+    int frame_count = 0;
     quint32 max_total_len_bytes = 0;  ///< 列内最大总帧长(字节),列高按满刻度比例
+    double reserve = 0.0;        ///< 预留尾覆盖比例 [0,1](SOF 帧长剩余段,不计占用,浅色画)
+    quint32 reserve_max_len_bytes = 0;  ///< 列内预留尾所属帧的最大总帧长(字节)
+    FrameType reserve_type = FrameType::Other;  ///< 预留尾主导帧型(按覆盖时长)
 };
 
 /// @brief 工作线程聚合结果(双泳道像素列;主线程只画缓存列)
@@ -262,6 +312,7 @@ struct AggregateResult {
     qint64 begin_us = 0;
     qint64 span_us = 0;
     int columns = 0;
+    ColumnGrid grid;         ///< 绝对对齐网格(多一列补右缘)
     std::size_t model_size = 0;
     std::vector<Column> carrier;
     std::vector<Column> wireless;
@@ -280,6 +331,20 @@ struct HeaderStats {
     qint64 cursor_b = 0;
     Measure measure;
 };
+
+/// @brief CCO 信标周期时隙规划落在全局轴上(示波器纵线;按网络标识区分)
+struct SlotPeriod {
+    quint32 nid = 0;                 ///< 网络标识
+    int segment = 0;                 ///< 所在断段(去重键之一)
+    quint32 period_start_ntb = 0;    ///< 信标周期起始 NTB(去重键)
+    qint64 global_start = 0;         ///< 周期起点(全局轴微秒)
+    qint64 global_end = 0;           ///< 周期终点
+    quint64 cco_mac = 0;             ///< CCO MAC(0=未知)
+    BeaconSlotPlan plan;             ///< 时隙划分参数(区段按需由 slot_plan::slot_segments 生成)
+};
+
+/// @brief 时隙周期驻留上限:超出丢最旧 1/8(南网 15 s 周期约 270 小时、国网 2.1 s 约 38 小时)
+inline constexpr std::size_t kMaxSlotPeriods = 65536;
 
 /// @brief 时间轴数据模型:帧区间落盘存储 + 占用率/聚合/定位查询
 /// @details 历史从首帧起全程可翻看,不截断最旧。存储选定长记录
@@ -303,20 +368,27 @@ public:
         Stored s;
         s.frame = f;
         s.segment = m_segment;
-        s.global_start = m_segment_base + f.start_us;
+        // 排序键 = 落点(单调到达);矩形起点向前让出前导 lead_us
+        // 段首帧的前导可早于段起点(全局轴上为段基址之前):保留不钳制,轴从前导起点画
+        s.key = m_segment_base + f.start_us;
+        const qint64 lead = std::max<qint64>(f.lead_us, 0);
+        s.global_start = s.key - lead;
         s.global_end = s.global_start + std::max<qint64>(f.duration_us, 0);
-        if (m_count == 0 || s.global_start >= m_last_start) {
+        s.solid_end = f.air_us >= 0
+            ? std::min(s.global_end, s.global_start + f.air_us)
+            : s.global_end;
+        if (m_count == 0 || s.key >= m_last_start) {
             if (m_count % kSparseEvery == 0)
-                m_sparse.push_back({s.global_start, m_count});
+                m_sparse.push_back({s.key, m_count});
             m_write_buf.push_back(to_record(s));
             if (qint64(m_write_buf.size()) >= kLoadChunk) flush_buf();
             ++m_count;
-            m_last_start = s.global_start;
+            m_last_start = s.key;
             if (m_count == 1) m_first_index = f.frame_index;
         } else {
             const auto it = std::upper_bound(
-                m_late.begin(), m_late.end(), s.global_start,
-                [](qint64 v, const Stored& e) { return v < e.global_start; });
+                m_late.begin(), m_late.end(), s.key,
+                [](qint64 v, const Stored& e) { return v < e.key; });
             m_late.insert(it, s);
         }
         ensure_segment_info();
@@ -325,7 +397,8 @@ public:
             seg.epoch_at_base_us = f.epoch_ms * 1000 - f.start_us;
             seg.has_epoch = true;
         }
-        m_max_duration = std::max(m_max_duration, s.global_end - s.global_start);
+        m_max_duration = std::max(m_max_duration, s.global_end - s.key);
+        m_max_lead = std::max(m_max_lead, lead);
         m_latest_end = std::max(m_latest_end, s.global_end);
         m_segment_end = std::max(m_segment_end, s.global_end);
         if (!m_has_frames) {
@@ -334,6 +407,156 @@ public:
         } else {
             m_first_start = std::min(m_first_start, s.global_start);
         }
+    }
+
+    /// @brief 记录一个信标周期的时隙规划(start_us 为段内时间,同 Frame.start_us 口径)
+    /// @details 同断段、同网络、同起始 NTB 的周期只记一次(各相线中央信标与代理信标
+    ///          重复携带);跨断段 NTB 可重复,不去重。按网络分开存放,各网络内按起点排序。
+    void append_slot_period(quint32 nid, qint64 start_us,
+                            const BeaconSlotPlan& plan, quint64 cco_mac = 0) {
+        if (!plan.present || plan.period_us == 0) return;
+        if (cco_mac != 0) m_nid_mac[nid] = cco_mac;
+        std::vector<SlotPeriod>& list = m_slots[nid];
+        const SlotKey key{m_segment, nid, plan.period_start_ntb};
+        const auto known = m_slot_keys.find(key);
+        if (known != m_slot_keys.end()) {
+            auto it = std::lower_bound(
+                list.begin(), list.end(), known->second,
+                [](const SlotPeriod& e, qint64 v) { return e.global_start < v; });
+            for (; it != list.end() && it->global_start == known->second; ++it) {
+                // 同起点可能落在不同断段(空段不推进轴):断段号也须一致,否则升错段
+                if (it->segment != m_segment ||
+                    it->period_start_ntb != plan.period_start_ntb) continue;
+                // 同周期多份规划取更详者(截短 → 完整;发现信标省略类型 → 中央/代理带类型)
+                if (slot_plan::plan_detail(plan) > slot_plan::plan_detail(it->plan)) {
+                    it->plan = plan;
+                    if (cco_mac != 0) it->cco_mac = cco_mac;
+                }
+                break;
+            }
+            return;
+        }
+        SlotPeriod sp;
+        sp.nid = nid;
+        sp.segment = m_segment;
+        sp.period_start_ntb = plan.period_start_ntb;
+        sp.global_start = m_segment_base + start_us;
+        sp.global_end = sp.global_start + qint64(plan.period_us);
+        sp.cco_mac = cco_mac;
+        sp.plan = plan;
+        qint64& maxp = m_max_slot_period[nid];   // 按网络:别的网络的异常长周期不影响本网络查找
+        maxp = std::max(maxp, sp.global_end - sp.global_start);
+        const auto pos = std::upper_bound(
+            list.begin(), list.end(), sp.global_start,
+            [](qint64 v, const SlotPeriod& e) { return v < e.global_start; });
+        m_slot_keys.emplace(key, sp.global_start);
+        list.insert(pos, std::move(sp));
+        ++m_slot_total;
+        if (m_slot_total > kMaxSlotPeriods) trim_slot_periods();
+        if (std::find(m_slot_nids.begin(), m_slot_nids.end(), nid) ==
+            m_slot_nids.end())
+            m_slot_nids.push_back(nid);
+    }
+    /// @brief 网络的 CCO MAC(该网络任一信标带出过;0=未知)
+    quint64 slot_network_mac(quint32 nid) const {
+        const auto it = m_nid_mac.find(nid);
+        return it == m_nid_mac.end() ? 0 : it->second;
+    }
+    /// @brief 出现过时隙规划的网络(按首次出现顺序)
+    const std::vector<quint32>& slot_networks() const { return m_slot_nids; }
+    /// @brief 起点在 begin 之前、仍与 begin 相交的周期最多回看几个(周期正常首尾相接,
+    ///        只有紧邻前一个跨过 begin;异常长周期也只回看有界个数)
+    static constexpr std::size_t kSlotLookBack = 64;
+    /// @brief 遍历与 [begin,end) 相交的信标周期(全部网络)
+    template <typename Fn>
+    void for_each_slot_period(qint64 begin, qint64 end, Fn&& fn) const {
+        for (const auto& kv : m_slots) {
+            const auto& list = kv.second;
+            const auto mid = slot_lower(list, begin);
+            for_each_slot_before(kv.first, list, mid, begin, fn);
+            for (auto it = mid; it != list.end() && it->global_start < end; ++it) fn(*it);
+        }
+    }
+    /// @brief 抽样结果:窗内(含跨过窗起点的前驱)周期数与抽样步长(1 = 逐个访问;
+    ///        >1 = 已抽样,值为窗内周期数 / 实际访问数的近似平均间隔)
+    struct SlotSample { std::size_t total = 0; std::size_t step = 1; };
+    /// @brief 某网络与 [begin,end) 相交的周期,回调总数严格不超过 max_visits(含回看)
+    /// @details 先按网络过滤再抽样,已选网络不被别的网络挤掉。抽样只在起点落窗内的周期
+    ///          上做,跨过 begin 的前驱有界回看(取离窗最近的若干个,也计入预算)。
+    ///          装不下时按绝对时间分桶(桶宽 2 的幂微秒),每桶取第一个周期:时间上均匀,
+    ///          桶边界锚定绝对时间,实时滚动时抽中的周期不变
+    template <typename Fn>
+    SlotSample for_each_slot_period_sampled(quint32 nid, qint64 begin, qint64 end,
+                                            std::size_t max_visits, Fn&& fn) const {
+        SlotSample r;
+        const auto found = m_slots.find(nid);
+        if (found == m_slots.end() || end <= begin) return r;
+        const auto& list = found->second;
+        const std::size_t cap = max_visits == 0 ? std::numeric_limits<std::size_t>::max()
+                                                : max_visits;
+        const auto mid = slot_lower(list, begin);
+        const auto hi = std::lower_bound(
+            mid, list.end(), end,
+            [](const SlotPeriod& e, qint64 v) { return e.global_start < v; });
+        const std::size_t n = std::size_t(hi - mid);
+        // 回看前驱:离窗最近者优先,最多占一半预算;窗内有周期时预算只有 1 个则不回看
+        // (前驱起点在窗外,占掉唯一预算会让本网络窗内一条起点线都没有)
+        std::size_t used = 0;
+        {
+            const std::size_t back_cap = n > 0 ? cap / 2 : std::max<std::size_t>(1, cap / 2);
+            const SlotPeriod* near[kSlotLookBack];
+            std::size_t nb = 0;
+            const auto mp = m_max_slot_period.find(nid);
+            const qint64 reach = mp == m_max_slot_period.end() ? 0 : mp->second;
+            SlotIt it = mid;
+            for (std::size_t k = 0; it != list.begin() && k < kSlotLookBack && nb < back_cap; ++k) {
+                --it;
+                if (it->global_start < begin - reach) break;
+                if (it->global_end > begin) near[nb++] = &*it;
+            }
+            for (std::size_t i = nb; i-- > 0;) { fn(*near[i]); ++used; }
+            r.total += nb;
+        }
+        r.total += n;
+        if (n == 0) return r;
+        const std::size_t budget = cap > used ? cap - used : 0;
+        if (budget == 0) return r;
+        if (n <= budget) {   // 装得下:逐个访问
+            for (auto it = mid; it != hi; ++it) fn(*it);
+            return r;
+        }
+        // 按绝对时间分桶抽样:桶宽取 2 的幂微秒(窗内最多 budget 个桶),每桶取起点落在
+        // 桶内(且在窗内)的第一个周期。密短周期与长周期混排时,长周期段照样每桶一条,
+        // 不会因按下标均匀抽样而整段空白;桶边界锚定绝对时间,实时滚动时共同区间内
+        // 抽中的周期不变(只有窗左缘那个残桶随窗起点变化)
+        const qint64 span = end - begin;
+        qint64 bucket = 1;
+        while (bucket < span &&
+               (budget <= 1 || bucket * qint64(budget - 1) < span)) bucket <<= 1;
+        const auto floor_div = [](qint64 a, qint64 b) {
+            return a >= 0 ? a / b : -((-a + b - 1) / b);
+        };
+        std::size_t visits = 0;
+        SlotIt lo_it = mid;
+        for (qint64 k = floor_div(begin, bucket); visits < budget; ++k) {
+            const qint64 b0 = std::max(k * bucket, begin);
+            if (b0 >= end) break;
+            const qint64 b1 = std::min(k * bucket + bucket, end);
+            lo_it = std::lower_bound(lo_it, hi, b0,
+                [](const SlotPeriod& e, qint64 v) { return e.global_start < v; });
+            if (lo_it == hi) break;
+            if (lo_it->global_start < b1) { fn(*lo_it); ++visits; ++lo_it; }
+        }
+        r.step = visits > 0 ? std::max<std::size_t>(2, (n + visits - 1) / visits) : 2;
+        return r;
+    }
+    /// @brief 驻留的时隙周期总数(全部网络)
+    std::size_t slot_period_count() const { return m_slot_total; }
+    /// @brief 某网络驻留的时隙周期(按起点排序;无则空)
+    const std::vector<SlotPeriod>& slot_periods(quint32 nid) const {
+        static const std::vector<SlotPeriod> kEmpty;
+        const auto it = m_slots.find(nid);
+        return it == m_slots.end() ? kEmpty : it->second;
     }
 
     /// @brief 断段:其后帧的 start_us 按新段起点计,全局轴接在上一段末尾
@@ -360,6 +583,13 @@ public:
         m_first_start = 0;
         m_latest_end = 0;
         m_max_duration = 0;
+        m_max_lead = 0;
+        m_slots.clear();
+        m_slot_nids.clear();
+        m_nid_mac.clear();
+        m_slot_keys.clear();
+        m_slot_total = 0;
+        m_max_slot_period.clear();
         m_has_frames = false;
     }
 
@@ -370,41 +600,57 @@ public:
     const std::vector<qint64>& breaks() const { return m_breaks; }
 
     /// @brief 最近 window_us 内某媒介占用率 [0,1]
-    /// @details 非 ACK 帧区间与窗口求交后按段做并集(重叠不重复计,
-    ///          断段不连),总占用 / 窗口长。now_us<=0 时取最新帧末尾。
+    /// @details 帧实心段(预留尾不计;无线 ACK 标记不计)与窗口求交后按
+    ///          (断段, 起点)排序做并集(重叠不重复计,断段不连),总占用 / 窗口长。
+    ///          now_us<=0 时取最新帧末尾。
     double occupancy(Medium medium, qint64 window_us,
                      qint64 now_us = 0) const {
         if (window_us <= 0 || empty()) return 0.0;
         const qint64 end = now_us > 0 ? now_us : m_latest_end;
         const qint64 begin = end - window_us;
-        qint64 covered = 0;
-        qint64 cur_begin = 0, cur_end = 0;
-        int cur_segment = -1;
-        bool open = false;
+        // 起点 = 落点 − 前导,前导不同的帧起点序可与落点序相反:先收集再按
+        // (断段, 起点) 排序后合并,不假设遍历序单调
+        struct Iv { int seg; qint64 b; qint64 e; };
+        std::vector<Iv> ivs;
         for_each_overlapping(begin, end, [&](const Stored& s) {
             if (s.frame.medium != medium || s.frame.is_ack) return;
+            // 只计实心段(实际占空);预留尾不计
             const qint64 b = std::max(s.global_start, begin);
-            const qint64 e = std::min(s.global_end, end);
-            if (e <= b) return;
-            if (open && s.segment == cur_segment && b <= cur_end) {
-                cur_end = std::max(cur_end, e);
-            } else {
-                if (open) covered += cur_end - cur_begin;
-                cur_begin = b;
-                cur_end = e;
-                cur_segment = s.segment;
-                open = true;
-            }
+            const qint64 e = std::min(s.solid_end, end);
+            if (e > b) ivs.push_back({s.segment, b, e});
         });
-        if (open) covered += cur_end - cur_begin;
+        std::sort(ivs.begin(), ivs.end(), [](const Iv& x, const Iv& y) {
+            return x.seg != y.seg ? x.seg < y.seg : x.b < y.b;
+        });
+        qint64 covered = 0;
+        for (std::size_t i = 0; i < ivs.size();) {
+            qint64 cb = ivs[i].b, ce = ivs[i].e;
+            const int seg = ivs[i].seg;
+            std::size_t j = i + 1;
+            for (; j < ivs.size() && ivs[j].seg == seg && ivs[j].b <= ce; ++j)
+                ce = std::max(ce, ivs[j].e);
+            covered += ce - cb;
+            i = j;
+        }
         return std::min(1.0, double(covered) / double(window_us));
     }
 
     /// @brief 像素列聚合:[view_begin, view_end) 切 columns 列逐列统计
     /// @details 跨列帧的占用按列切分计入各列;帧数/首末序号只在起始列计;
-    ///          ACK 只置 has_ack。主导帧型按列内占用时长取最大。
+    ///          标记型确认(无线 ACK)只置 has_ack;载波有时序确认按实心帧全套统计。
+    ///          主导帧型按列内占用时长取最大。
     std::vector<Column> aggregate(Medium medium, qint64 view_begin,
                                   qint64 view_end, int columns) const {
+        return aggregate_impl(medium, view_begin, view_end, columns, nullptr);
+    }
+    /// @brief 按绝对对齐网格聚合(列号 = ⌊t/col_w⌋ − first,实时滚动不重切)
+    std::vector<Column> aggregate(Medium medium, const ColumnGrid& grid) const {
+        if (!grid.valid()) return {};
+        return aggregate_impl(medium, grid.begin_us(), grid.end_us(), grid.count, &grid);
+    }
+    std::vector<Column> aggregate_impl(Medium medium, qint64 view_begin,
+                                       qint64 view_end, int columns,
+                                       const ColumnGrid* grid) const {
         std::vector<Column> out;
         if (columns <= 0 || view_end <= view_begin) return out;
         out.assign(std::size_t(columns), Column{});
@@ -416,11 +662,25 @@ public:
         std::vector<std::array<int, kFrameTypeCount>> type_count;
         type_count.resize(std::size_t(columns));
         for (auto& a : type_count) a.fill(0);
-        const double col_w = double(view_end - view_begin) / columns;
+        std::vector<std::array<double, kFrameTypeCount>> reserve_us;
+        reserve_us.resize(std::size_t(columns));
+        for (auto& a : reserve_us) a.fill(0.0);
+        const double col_w = grid ? grid->col_w
+                                  : double(view_end - view_begin) / columns;
         const auto col_of = [&](qint64 t) {
-            int c = int(double(t - view_begin) / col_w);
-            return std::clamp(c, 0, columns - 1);
+            const qint64 c = grid ? ColumnGrid::index_of(t, col_w) - grid->first
+                                  : qint64(double(t - view_begin) / col_w);
+            return int(std::clamp<qint64>(c, 0, columns - 1));
         };
+        const auto col_start = [&](int c) {
+            return grid ? grid->start_of(grid->first + c)
+                        : double(view_begin) + c * col_w;
+        };
+        // 实心段区间:列占用率按并集算(overlap 仍为总长倍数,只用于重叠加深)。
+        // 与头部 occupancy() 同口径按断段分组:新断段首帧起点 = 落点 − 前导,可早于断段界,
+        // 与上一断段尾部在全局轴上交叠,不同断段不互相合并
+        struct SolidIv { int seg; qint64 b; qint64 e; };
+        std::vector<SolidIv> solid_ivs;
         for_each_overlapping(view_begin, view_end, [&](const Stored& s) {
             if (s.frame.medium != medium) return;
             if (s.frame.is_ack) {
@@ -428,13 +688,37 @@ public:
                     out[std::size_t(col_of(s.global_start))].has_ack = true;
                 return;
             }
+            // 预留尾(实心段之后):浅色,不计占用/主导帧型
+            {
+                const qint64 rb = std::max(s.solid_end, view_begin);
+                const qint64 re = std::min(s.global_end, view_end);
+                if (re > rb) {
+                    const int c0 = col_of(rb);
+                    const int c1 = col_of(re - 1);
+                    for (int c = c0; c <= c1; ++c) {
+                        const double cb = col_start(c);
+                        const double ce = cb + col_w;
+                        const double part =
+                            std::min(double(re), ce) - std::max(double(rb), cb);
+                        if (part <= 0.0) continue;
+                        Column& col = out[std::size_t(c)];
+                        col.reserve += part / col_w;
+                        col.reserve_max_len_bytes = std::max(
+                            col.reserve_max_len_bytes, s.frame.total_len_bytes);
+                        reserve_us[std::size_t(c)]
+                                  [std::size_t(s.frame.frame_type)] += part;
+                        if (s.frame.is_error) col.has_error = true;  // 预留尾同样标错误
+                    }
+                }
+            }
             const qint64 b = std::max(s.global_start, view_begin);
-            const qint64 e = std::min(s.global_end, view_end);
+            const qint64 e = std::min(s.solid_end, view_end);
             if (e > b) {
+                solid_ivs.push_back({s.segment, b, e});
                 const int c0 = col_of(b);
                 const int c1 = col_of(e - 1);
                 for (int c = c0; c <= c1; ++c) {
-                    const double cb = view_begin + c * col_w;
+                    const double cb = col_start(c);
                     const double ce = cb + col_w;
                     const double part =
                         std::min(double(e), ce) - std::max(double(b), cb);
@@ -468,9 +752,38 @@ public:
             if (br > view_begin && br < view_end)
                 out[std::size_t(col_of(br))].segment_break = true;
         }
+        // 并集后按列切分:重叠帧不重复计占用
+        std::sort(solid_ivs.begin(), solid_ivs.end(), [](const SolidIv& x, const SolidIv& y) {
+            return x.seg != y.seg ? x.seg < y.seg : x.b < y.b;
+        });
+        std::vector<double> union_us(std::size_t(columns), 0.0);
+        for (std::size_t i = 0; i < solid_ivs.size();) {
+            const int seg = solid_ivs[i].seg;
+            const qint64 ub = solid_ivs[i].b;
+            qint64 ue = solid_ivs[i].e;
+            std::size_t j = i + 1;
+            for (; j < solid_ivs.size() && solid_ivs[j].seg == seg && solid_ivs[j].b <= ue; ++j)
+                ue = std::max(ue, solid_ivs[j].e);
+            i = j;
+            const int c0 = col_of(ub);
+            const int c1 = col_of(ue - 1);
+            for (int c = c0; c <= c1; ++c) {
+                const double cb = col_start(c);
+                const double part = std::min(double(ue), cb + col_w) - std::max(double(ub), cb);
+                if (part > 0.0) union_us[std::size_t(c)] += part;
+            }
+        }
         for (int c = 0; c < columns; ++c) {
             Column& col = out[std::size_t(c)];
-            col.occupancy = std::min(1.0, col.overlap);
+            col.occupancy = std::min(1.0, union_us[std::size_t(c)] / col_w);
+            col.reserve = std::min(1.0, col.reserve);
+            double best_r = 0.0;
+            for (int t = 0; t < kFrameTypeCount; ++t) {
+                if (reserve_us[std::size_t(c)][std::size_t(t)] > best_r) {
+                    best_r = reserve_us[std::size_t(c)][std::size_t(t)];
+                    col.reserve_type = FrameType(t);
+                }
+            }
             double best = 0.0;
             for (int t = 0; t < kFrameTypeCount; ++t) {
                 if (type_us[std::size_t(c)][std::size_t(t)] > best) {
@@ -494,23 +807,30 @@ public:
     }
 
     /// @brief 点击定位:某媒介在 time_us 处命中的帧序号
-    /// @details 优先非 ACK,其次占用窗最短者(嵌套重叠时取最具体一帧);
-    ///          无命中返回空。ACK 仅在无非 ACK 命中时返回。
+    /// @details 标记型确认(无线 ACK / 无时序 ACK)仅在无其他命中时返回;其余帧
+    ///          (载波确认与其他帧同级)中实心段命中优先于预留尾,再次矩形最短者
+    ///          (嵌套重叠时取最具体一帧);无命中返回空。
     std::optional<qint64> hit_test(Medium medium, qint64 time_us) const {
         std::optional<qint64> best;
         qint64 best_dur = 0;
         bool best_ack = true;
+        bool best_solid = false;
         for_each_overlapping(time_us, time_us + 1, [&](const Stored& s) {
             if (s.frame.medium != medium) return;
             if (time_us < s.global_start || time_us >= s.global_end) return;
+            // 命中与计数同口径:矩形自起点(前导起点)起算;实心段命中优先于预留尾
+            const bool solid = time_us < s.solid_end;
             const qint64 dur = s.global_end - s.global_start;
+            // 优先级:非标记帧 > 标记型确认;同类中实心 > 预留尾;再取矩形最短
             const bool better =
                 !best || (best_ack && !s.frame.is_ack) ||
-                (best_ack == s.frame.is_ack && dur < best_dur);
+                (best_ack == s.frame.is_ack &&
+                 ((solid && !best_solid) || (solid == best_solid && dur < best_dur)));
             if (better) {
                 best = s.frame.frame_index;
                 best_dur = dur;
                 best_ack = s.frame.is_ack;
+                best_solid = solid;
             }
         });
         return best;
@@ -579,7 +899,8 @@ public:
         return out;
     }
 
-    /// @brief 光标吸附:容差内最近的非 ACK 帧占用窗起/止边;无则原值
+    /// @brief 光标吸附:容差内最近的帧占用边(实心段起/止);无则原值
+    /// @details 载波确认边可吸;标记型确认(无线 ACK)不吸,预留尾止边不吸
     qint64 snap_time(qint64 t_us, qint64 tolerance_us) const {
         if (tolerance_us <= 0) return t_us;
         qint64 best = t_us;
@@ -590,7 +911,8 @@ public:
                              t_us + tolerance_us + 1,
                              [&](const Stored& s) {
             if (s.frame.is_ack) return;
-            for (qint64 edge : {s.global_start, s.global_end}) {
+            // 吸实心段起/止边(占用边);预留尾不计占用,不吸
+            for (qint64 edge : {s.global_start, s.solid_end}) {
                 const qint64 d = edge >= t_us ? edge - t_us : t_us - edge;
                 if (d < best_dist) { best_dist = d; best = edge; }
             }
@@ -599,8 +921,8 @@ public:
     }
 
     /// @brief 像素列回退命中:列区间内无精确命中时按列取帧
-    /// @details 优先起始落在列内的非 ACK 帧(最早一帧),其次与列相交的
-    ///          非 ACK 帧(占用窗最短者),最后 ACK。远缩放一像素多帧、
+    /// @details 优先矩形起点落在列内的帧(最早一帧),其次与列相交的帧
+    ///          (矩形最短者,载波确认同级),最后标记型确认(无线 ACK)。远缩放一像素多帧、
     ///          鼠标落在帧间隙时悬浮不落空。
     std::optional<qint64> hit_test_column(Medium medium, qint64 col_begin,
                                           qint64 col_end) const {
@@ -636,8 +958,10 @@ private:
     struct Stored {
         Frame frame;
         int segment = 0;
-        qint64 global_start = 0;
-        qint64 global_end = 0;
+        qint64 key = 0;           ///< 排序键:落点(FC 起点;单调到达)
+        qint64 global_start = 0;  ///< 矩形起点 = key − lead_us
+        qint64 global_end = 0;    ///< 矩形止点(含预留尾)
+        qint64 solid_end = 0;     ///< 实心段止点(之后为预留尾)
     };
 
     /// @brief 稀疏索引定位后顺序载窗遍历与 [begin,end) 相交的帧
@@ -654,6 +978,8 @@ private:
                 const std::size_t mid = (a + b) / 2;
                 if (m_sparse[mid].first <= lo) a = mid + 1; else b = mid;
             }
+            // 矩形起点可早于排序键 lead_us:落点越过 end 再多扫 m_max_lead
+            const qint64 stop = end + m_max_lead;
             if (a > 0) rec = m_sparse[a - 1].second;
             std::vector<Record> chunk;
             chunk.resize(std::size_t(kLoadChunk));
@@ -663,8 +989,8 @@ private:
                 if (!read_records(rec, chunk.data(), n)) break;
                 for (qint64 i = 0; i < n; ++i) {
                     const Stored s = from_record(chunk[std::size_t(i)]);
-                    if (s.global_start >= end) { done = true; break; }
-                    if (s.global_start >= lo &&
+                    if (s.key >= stop) { done = true; break; }
+                    if (s.key >= lo && s.global_start < end &&
                         (s.global_end > begin ||
                          (s.global_end == s.global_start &&
                           s.global_start >= begin)))
@@ -674,8 +1000,8 @@ private:
             }
         }
         for (const Stored& s : m_late) {
-            if (s.global_start >= end) break;
-            if (s.global_start >= lo &&
+            if (s.key >= end + m_max_lead) break;
+            if (s.key >= lo && s.global_start < end &&
                         (s.global_end > begin ||
                          (s.global_end == s.global_start &&
                           s.global_start >= begin)))
@@ -728,8 +1054,10 @@ private:
 
     /// @brief 落盘定长记录(结构体加 sizeof;临时文件进程内自用)
     struct Record {
+        qint64 key = 0;
         qint64 global_start = 0;
         qint64 global_end = 0;
+        qint64 solid_end = 0;
         qint64 epoch_ms = 0;
         qint64 frame_index = -1;
         quint32 nid = 0;
@@ -742,12 +1070,14 @@ private:
         quint8 is_error = 0;
         quint32 total_len_bytes = 0;
     };
-    static_assert(sizeof(Record) == 56, "timeline record layout");
+    static_assert(sizeof(Record) == 72, "timeline record layout");
 
     static Record to_record(const Stored& s) {
         Record r;
+        r.key = s.key;
         r.global_start = s.global_start;
         r.global_end = s.global_end;
+        r.solid_end = s.solid_end;
         r.epoch_ms = s.frame.epoch_ms;
         r.frame_index = s.frame.frame_index;
         r.nid = s.frame.nid;
@@ -764,16 +1094,20 @@ private:
     Stored from_record(const Record& r) const {
         Stored s;
         s.segment = r.segment;
+        s.key = r.key;
         s.global_start = r.global_start;
         s.global_end = r.global_end;
+        s.solid_end = r.solid_end;
         Frame& f = s.frame;
         f.frame_index = r.frame_index;
         const qint64 base = (r.segment >= 0 &&
                              r.segment < int(m_segments.size()))
                                 ? m_segments[std::size_t(r.segment)].global_base
                                 : 0;
-        f.start_us = r.global_start - base;
+        f.start_us = r.key - base;
+        f.lead_us = r.key - r.global_start;
         f.duration_us = r.global_end - r.global_start;
+        f.air_us = r.solid_end - r.global_start;
         f.medium = Medium(r.medium);
         f.frame_type = FrameType(r.frame_type);
         f.is_ack = r.is_ack != 0;
@@ -822,7 +1156,63 @@ private:
     qint64 m_segment_end = 0;
     qint64 m_first_start = 0;
     qint64 m_latest_end = 0;
-    qint64 m_max_duration = 0;
+    qint64 m_max_duration = 0;                   ///< 最大(矩形止点 − 落点)
+    qint64 m_max_lead = 0;                       ///< 最大前导让出(矩形起点早于落点)
+    /// 去重键:断段 + 网络 + 起始 NTB(跨断段 NTB 可重复)
+    using SlotKey = std::tuple<int, quint32, quint32>;
+    std::unordered_map<quint32, std::vector<SlotPeriod>> m_slots;  ///< 网络 → 周期(按起点排序,内存)
+    std::vector<quint32> m_slot_nids;            ///< 出现过时隙规划的网络
+    std::unordered_map<quint32, quint64> m_nid_mac;  ///< 网络 → CCO MAC
+    std::map<SlotKey, qint64> m_slot_keys;       ///< 去重键 → 周期起点
+    std::size_t m_slot_total = 0;                ///< 驻留周期总数
+    std::unordered_map<quint32, qint64> m_max_slot_period;  ///< 网络 → 最长周期(只增不减)
+    using SlotIt = std::vector<SlotPeriod>::const_iterator;
+    static SlotIt slot_lower(const std::vector<SlotPeriod>& list, qint64 t) {
+        return std::lower_bound(list.begin(), list.end(), t,
+                                [](const SlotPeriod& e, qint64 v) { return e.global_start < v; });
+    }
+    /// @brief 回看 mid 之前起点、终点越过 begin 的周期(本网络最长周期为界,至多
+    ///        kSlotLookBack 个),按起点升序回调;返回回调个数
+    template <typename Fn>
+    std::size_t for_each_slot_before(quint32 nid, const std::vector<SlotPeriod>& list,
+                                     SlotIt mid, qint64 begin, Fn& fn) const {
+        const auto mp = m_max_slot_period.find(nid);
+        const qint64 reach = mp == m_max_slot_period.end() ? 0 : mp->second;
+        SlotIt first = mid;
+        for (std::size_t k = 0; first != list.begin() && k < kSlotLookBack; ++k) {
+            if (std::prev(first)->global_start < begin - reach) break;
+            --first;
+        }
+        std::size_t n = 0;
+        for (SlotIt it = first; it != mid; ++it)
+            if (it->global_end > begin) { fn(*it); ++n; }
+        return n;
+    }
+    /// @brief 超上限:丢全局最旧的 1/8(各网络已排序,小顶堆按网络归并,
+    ///        O(丢弃数 × log 网络数)),去重索引同步删
+    void trim_slot_periods() {
+        std::size_t drop = kMaxSlotPeriods / 8;
+        std::unordered_map<quint32, std::size_t> cut;   // 网络 → 前缀删几个
+        using Head = std::pair<qint64, quint32>;        // (起点, 网络)
+        std::priority_queue<Head, std::vector<Head>, std::greater<Head>> heap;
+        for (const auto& kv : m_slots)
+            if (!kv.second.empty()) heap.push({kv.second.front().global_start, kv.first});
+        while (drop > 0 && m_slot_total > 0 && !heap.empty()) {
+            const quint32 nid = heap.top().second;
+            heap.pop();
+            const std::size_t c = ++cut[nid];
+            --drop;
+            --m_slot_total;
+            const auto& list = m_slots[nid];
+            if (c < list.size()) heap.push({list[c].global_start, nid});
+        }
+        for (const auto& kc : cut) {
+            auto& list = m_slots[kc.first];
+            for (std::size_t i = 0; i < kc.second; ++i)
+                m_slot_keys.erase(SlotKey{list[i].segment, list[i].nid, list[i].period_start_ntb});
+            list.erase(list.begin(), list.begin() + std::ptrdiff_t(kc.second));
+        }
+    }
     bool m_has_frames = false;
 };
 
@@ -915,11 +1305,14 @@ inline qint64 tick_step_us(qint64 span_us, int target_ticks = 8) {
 }  // namespace channel_timeline
 
 /// @brief 信道示波器控件(独立控件,由 MainWindow 放入顶部容器)
-/// @details 双泳道载波/无线;实心矩形横向宽为帧长换算的信道占用耗时、
+/// @details 双泳道载波/无线;载波帧按物理层时序画:矩形起点让出前导,实心段
+///          为物理占空(前导 + FC + 载荷),其后为浅色预留尾(SOF 帧长剩余);
+///          无线帧实心宽为帧长换算的信道占用耗时;
 ///          纵向高为该帧总帧长字节数比例(满刻度 2096 字节,即最大
 ///          PB 520 乘 4 加 16 字节帧控制头),聚合列高按列内最大帧长,
 ///          无帧长刻度帧高按其总长,两绘制层同口径;颜色分帧型,错误红边,
-///          重叠加深,ACK 小标记不重复计数。横轴固定 10 大格,时基按
+///          重叠加深,载波确认按实心计占用,无线确认只作小标记不重复计数。
+///          横轴固定 10 大格,时基按
 ///          1/2/5 档位步进,最细 10us/格、常规最粗 5000s/格(全程
 ///          历史更长时粗化上限动态放宽至首帧入窗);大格内 5 小格
 ///          细分。头部显示时基、总窗与最近 1s/10s 分媒介占用率。
@@ -929,7 +1322,7 @@ inline qint64 tick_step_us(qint64 span_us, int target_ticks = 8) {
 ///          累积成档,不跳档),拖动平移(右界钳在最新帧后一格内),
 ///          Shift+拖动框选放大(落到不小于框宽的最近档),双击复位
 ///          默认时基并回到实时,方向键平移、加减号缩放。测量模式下
-///          双光标 A/B 可拖动,靠近帧占用窗起止边吸附,头部读数给
+///          双光标 A/B 可拖动,靠近帧实心段起止边吸附,头部读数给
 ///          A/B 时刻、时间差、区间帧数与分媒介占用率;Esc 或右键
 ///          清除光标。悬浮十字线加时刻读数,悬浮帧描边高亮,远缩放
 ///          按像素列回退命中;悬浮停留 150ms 发 frame_hovered 供
@@ -946,6 +1339,16 @@ public:
 
     /// @brief 追加一帧(实时跟随时视图随之右移;刷新节流合并)
     void append_frame(const channel_timeline::Frame& frame);
+    /// @brief CCO 时隙规划:start_us 为周期起点段内时间(与 Frame.start_us 同口径)
+    void append_slot_period(quint32 nid, qint64 start_us,
+                            const BeaconSlotPlan& plan, quint64 cco_mac = 0);
+    /// @brief 悬浮时隙标注的提示文本(网络/CCO MAC/区段/划分参数;不在标注带内为空)
+    QString slot_tooltip_at(qint64 time_us, int row) const;
+    /// @brief 选中显示时隙分割线的网络(多选;空=不画)
+    void set_slot_networks(const std::vector<quint32>& nids);
+    const std::vector<quint32>& slot_networks_shown() const { return m_slot_shown; }
+    /// @brief 网络时隙线颜色(按首次出现顺序取色板)
+    QColor slot_network_color(quint32 nid) const;
     /// @brief 清空全部帧与断段,回到实时(时基与测量开关保留,光标清除)
     void clear();
     /// @brief 断段:其后帧 start_us 按新段起点计
@@ -994,6 +1397,14 @@ public:
                m_agg_model_size == m_model.size();
     }
     qint64 aggregate_begin_us() const { return m_agg_begin; }
+    /// @brief 可见窗 [begin,end) 内时隙标记数(探针用;与两绘制层同一收集函数)
+    std::size_t slot_mark_count(qint64 begin, qint64 end, double px_per_us) const;
+    /// @brief 可见窗内画出周期起点线的网络数(探针用:每个已选网络都应在场)
+    std::size_t slot_start_network_count(qint64 begin, qint64 end, double px_per_us) const;
+    /// @brief 悬停区段缓存条目数(探针用)
+    std::size_t slot_seg_cache_size() const { return m_slot_seg_cache.size(); }
+    /// @brief 悬停区段缓存空闲过期时间(毫秒;探针缩短用,默认 kSlotSegCacheIdleMs)
+    void set_slot_seg_cache_idle_ms(int ms);
     quint64 aggregate_completed() const { return m_agg_completed; }
     /// @brief 实际绘制层:"implot" 或 "qpainter"(GL 初始化失败自动回退)
     QString renderer_name() const;
@@ -1035,7 +1446,10 @@ private:
     double aggregate_offset_px(qint64 begin, qint64 span,
                                double width_px) const {
         if (!m_agg_cache_valid || span <= 0) return 0.0;
-        return double(m_agg_begin - begin) / double(span) * width_px;
+        // 首列绝对起点相对视图起点的偏移(≤0,不足一列;实时滚动按小数像素平移)
+        const double start = m_agg_grid.valid() ? m_agg_grid.start_of(m_agg_grid.first)
+                                                : double(m_agg_begin);
+        return (start - double(begin)) / double(span) * width_px;
     }
     /// @brief 头部起始时刻标注(首段墙钟;无锚点为空串,轴恒相对)
     QString start_annotation() const;
@@ -1068,6 +1482,15 @@ private:
     QLabel* m_measure_label = nullptr;
     QPushButton* m_measure_button = nullptr;
     QPushButton* m_fit_button = nullptr;
+    QToolButton* m_slot_button = nullptr;       ///< 时隙分割线网络多选
+    QMenu* m_slot_menu = nullptr;
+    std::vector<quint32> m_slot_shown;          ///< 选中显示的网络
+    std::size_t m_slot_menu_count = 0;          ///< 菜单已列网络数
+    bool m_slot_auto_pending = true;            ///< 本轮(启动/清空后)首个网络待默认勾选
+    bool m_slot_menu_dirty = false;             ///< 网络列表变了,菜单弹出前重建
+    bool m_slot_tip_shown = false;              ///< 时隙提示正在显示
+    void rebuild_slot_menu();
+    void sync_slot_menu_checks();
     QPushButton* m_live_button = nullptr;
     QTimer* m_refresh_timer = nullptr;
     QTimer* m_scroll_timer = nullptr;  // 持续滚动推进(约 30fps)
@@ -1094,6 +1517,25 @@ private:
     // 悬浮十字线与高亮
     qint64 m_hover_frame = -1;
     int m_hover_x = -1;
+    int m_slot_row_px = 12;   ///< 时隙标注行高(像素;当前绘制层画标注时写入,悬停判行用同一值)
+    /// @brief 悬停区段缓存:鼠标在同一周期内移动不再每次完整展开区段。键 = 去重键
+    ///        (网络/断段/周期起始 NTB)+ 规划详细度 + 完整标志(同周期换成更详规划即失效);
+    ///        最多 kSlotSegCacheMax 条(LRU),空闲 kSlotSegCacheIdleMs 无悬停即整体释放
+    struct SlotSegCacheEntry {
+        quint32 nid = 0;
+        int segment = 0;
+        quint32 period_start_ntb = 0;
+        int detail = 0;
+        bool complete = false;
+        std::vector<slot_plan::SlotSegment> segs;
+    };
+    static constexpr std::size_t kSlotSegCacheMax = 8;
+    static constexpr int kSlotSegCacheIdleMs = 3000;
+    mutable std::vector<SlotSegCacheEntry> m_slot_seg_cache;  ///< 前端最新(LRU)
+    QTimer* m_slot_seg_cache_timer = nullptr;                 ///< 单次:空闲到期释放缓存
+    const std::vector<slot_plan::SlotSegment>& cached_slot_segments(
+        const channel_timeline::SlotPeriod& sp) const;
+    void release_slot_seg_cache();   ///< 清空缓存并归还容量(空闲到期/clear())
     qint64 m_hover_time = 0;
     qint64 m_selected_frame = -1;
     // 测量双光标
@@ -1116,6 +1558,7 @@ private:
     std::vector<channel_timeline::Column> m_agg_wireless;
     bool m_agg_cache_valid = false;
     qint64 m_agg_begin = 0;
+    channel_timeline::ColumnGrid m_agg_grid;   ///< 缓存列的绝对网格
     qint64 m_agg_span = 0;
     int m_agg_columns = 0;
     int m_agg_desired_columns = 0;

@@ -19,6 +19,23 @@ static PacketEntry make_entry(int i) {
     e.meta.frame_time = QDateTime::fromMSecsSinceEpoch(e.epoch_ms);
     e.mpdu.frame_type = quint8(i % 4); e.mpdu.src_tei = quint16(100 + (i % 50));
     e.mpdu.sof_kind = static_cast<MpduInfo::SofKind>(i % 10);   // v24: SOF 分类随块往返(全枚举轮换)
+    if (i % 5 == 0) {   // v25: 时隙分配规划随块往返
+        BeaconSlotPlan& sp = e.beacon.slot_plan;
+        sp.present = true;
+        sp.period_start_ntb = 0x12345678u + quint32(i);
+        sp.period_us = 2100000;
+        sp.beacon_slot_us = 30000;
+        sp.cco_slots = 3; sp.noncco_slots = 2; sp.pco_slots = 1;
+        sp.csma_split_us = 50000;
+        sp.csma = {{1, 600000}, {2, 600000}, {3, 600000}};
+        sp.bind = {{1, 10000}};
+        sp.noncco_types = {1, 0};
+        sp.cco_mac = 0x112233445566ULL;
+        sp.tdma_after_csma = (i % 2) != 0;
+        sp.tdma_slot_us = (i % 10 == 0) ? 20000 : 0;   // TDMA 时长随块往返(半数条目非 0)
+        sp.complete = (i % 15) != 0;                    // 截短标志随块往返
+        if (i % 3 == 0) e.msdu.slot_plan = sp;          // MSDU 侧规划同样往返
+    }
     e.mpdu.dst_tei = (i % 5 == 0) ? quint16(0xFFF) : quint16(200 + (i % 30));
     e.mpdu.beacon_cco_mac = 0x112233445566ULL;
     e.msdu.present = true; e.msdu.msdu_seq = quint16(i);
@@ -114,6 +131,34 @@ int main(int argc, char** argv) {
                                  .arg(blob.size()));
         if (same_content && ref != blob)
             std::printf("  note: n=%d bytes differ only in zlib output (different zlib build); content identical\n", n);
+    }
+    // --check ④旧块回退夹具(v22/v23/v24 各一份 57 条):当前读取器能解,缺的字段按降级口径
+    // (v22/v23 sof_kind=None,v22–v24 slot_plan 为空)后与当前合成条目内容一致
+    if (mode == QLatin1String("check")) {
+        for (int ver : {22, 23, 24}) {
+            const QString base = QStringLiteral("v%1_n57.bin").arg(ver);
+            QFile f(dir + QLatin1Char('/') + base);
+            if (!f.open(QIODevice::ReadOnly)) { check(QStringLiteral("legacy %1 present").arg(base), false); continue; }
+            QVector<PacketEntry> got;
+            const bool dec = pser::decode_block(f.readAll(), got) && got.size() == 57;
+            check(QStringLiteral("legacy %1 decodes with current reader").arg(base), dec);
+            if (!dec) continue;
+            QVector<PacketEntry> want;
+            for (int i = 0; i < 57; ++i) {
+                PacketEntry e = make_entry(i);
+                if (ver < 24) e.mpdu.sof_kind = MpduInfo::SofKind::None;
+                e.beacon.slot_plan = BeaconSlotPlan{};
+                e.msdu.slot_plan = BeaconSlotPlan{};
+                want.append(e);
+            }
+            bool degraded = true;
+            for (const PacketEntry& e : got)
+                degraded = degraded && !e.beacon.slot_plan.present && !e.msdu.slot_plan.present &&
+                           (ver >= 24 || e.mpdu.sof_kind == MpduInfo::SofKind::None);
+            check(QStringLiteral("legacy %1 missing fields degraded").arg(base), degraded);
+            check(QStringLiteral("legacy %1 content == current entries (degraded)").arg(base),
+                  pser::encode_block(got) == pser::encode_block(want));
+        }
     }
     if (mode == QLatin1String("check"))
         std::printf("RESULT: %s (%d failures)\n", fails ? "FAIL" : "ALL PASS", fails);

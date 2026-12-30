@@ -419,6 +419,8 @@ MsduInfo NW_2026_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
                     break;
                 }
                 case NW_2026_BeaconItemType::TIME_SLOT_ALLOC: {  // 时隙分配条目(表34 + 表35/36/37)
+                    slot_plan::assign_tsa(out.slot_plan, slot_plan::parse_tsa_nw(
+                        it, beacon_type == quint8(NW_2026_BeaconType::DISCOVERY)));  // 示波器时隙分割线(保留已取的 CCO MAC)
                     add_fields(grp.children, it, 0, kTsaHeadSpec, kTsaHeadSpecN, abs0);
                     annotate_unit(grp.children, "BeaconSlotLen", QStringLiteral("00us"));
                     annotate_unit(grp.children, "CSMASlotSize", QStringLiteral("0ms"));
@@ -428,8 +430,15 @@ MsduInfo NW_2026_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
                     const int csma   = (int)get_bits(it, 2, 0, 8);
                     const int bind   = (int)get_bits(it, 7, 0, 8);
                     int o = 24;  // 固定头 24B(byte0-23),可变长区从 byte24 起
+                    // 发现信标省略非中央信标信息(总数仍填总数):CSMA 紧接固定头,与时隙规划同一判定
+                    const int noncco_nb = slot_plan::noncco_info_bytes(
+                        int(it.size()), 24, noncco, 4 * (csma + bind)  /* 省略判定按声明条数,与时隙规划同 */,
+                        beacon_type == quint8(NW_2026_BeaconType::DISCOVERY));
+                    if (noncco > 0 && noncco_nb == 0)
+                        slot_leaf(grp.children, QStringLiteral("NonCCOBeaconInfo [%1]").arg(noncco),
+                                  trl::L("发现信标省略(不影响时隙计算)"), abs0 + o, 0);
                     // 非中央信标信息(2B/条,表35):TEI 12b + 信标类型 1b + 保留 3b
-                    if (noncco > 0) {
+                    if (noncco > 0 && noncco_nb > 0) {
                         auto& ng = group(grp.children, QStringLiteral("NonCCOBeaconInfo [%1]").arg(noncco));
                         for (int i = 0; i < noncco && o + 2 <= it.size(); ++i) {
                             auto& sg = group(ng.children, QStringLiteral("NonCCO[%1] (2B)").arg(i), QString());
@@ -455,7 +464,7 @@ MsduInfo NW_2026_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
                     // CSMA 时隙信息(4B/条,表36):CSMA 时隙长度 24b + 相线 8b
                     if (csma > 0) {
                         auto& cg = group(grp.children, QStringLiteral("CSMASlotInfo [%1]").arg(csma));
-                        for (int i = 0; i < csma && o + 4 <= it.size(); ++i) {
+                        for (int i = 0; i < std::min(csma, slot_plan::kNwMaxSlotLines) && o + 4 <= it.size(); ++i) {
                             auto& sg = group(cg.children, QStringLiteral("CSMA[%1] (4B)").arg(i), QString());
                             const quint32 len = (quint32)get_bits(it, o, 0, 24);
                             const quint8 ln  = (quint8)get_bits(it, o + 3, 0, 8);
@@ -467,10 +476,16 @@ MsduInfo NW_2026_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
                             o += 4;
                         }
                     }
+                    // 声明超出封顶(与时隙规划/Lua 同一封顶):CSMA 超出时其后字节仍是 CSMA 条目,不再读绑定
+                    if (slot_plan::nw_slot_lines_over(csma, bind)) {
+                        slot_leaf(grp.children, QStringLiteral("Malformed"),
+                                  trl::L("声明的 CSMA/绑定 CSMA 条数超过 8,超出部分未解析"), abs0 + o, 0);
+                        grp.children.last().severity = static_cast<quint8>(NW_2026_FieldSeverity::Warning);
+                    }
                     // 绑定 CSMA 时隙信息(4B/条,表37):绑定长度 24b + 相线 8b
-                    if (bind > 0) {
+                    if (bind > 0 && csma <= slot_plan::kNwMaxSlotLines) {
                         auto& bg = group(grp.children, QStringLiteral("BindingCSMASlotInfo [%1]").arg(bind));
-                        for (int i = 0; i < bind && o + 4 <= it.size(); ++i) {
+                        for (int i = 0; i < std::min(bind, slot_plan::kNwMaxSlotLines) && o + 4 <= it.size(); ++i) {
                             auto& sg = group(bg.children, QStringLiteral("Binding[%1] (4B)").arg(i), QString());
                             const quint32 len = (quint32)get_bits(it, o, 0, 24);
                             const quint8 ln  = (quint8)get_bits(it, o + 3, 0, 8);
@@ -485,6 +500,7 @@ MsduInfo NW_2026_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
                     break;
                 }
                 case NW_2026_BeaconItemType::ROUTE_PARAM: {  // 路由参数条目(表38)
+                    out.slot_plan.cco_mac = slot_plan::bits(it, 26, 0, 48);  // CCO MAC(SPLC 第4部分 表66;时隙线悬浮提示)
                     add_fields(grp.children, it, 0, kRouteParamSpec, kRouteParamSpecN, abs0);
                     annotate_unit(grp.children, "RoutePeriod", QStringLiteral("s"));
                     annotate_unit(grp.children, "NextRouteEstTime", QStringLiteral("s"));
@@ -688,6 +704,8 @@ struct I18nReg {
         trl::register_en("成功", "OK");
         trl::register_en("失败", "FAIL");
         trl::register_en("发现信标", "Discovery Beacon");
+        trl::register_en("发现信标省略(不影响时隙计算)", "Omitted in discovery beacon (slot calculation unaffected)");
+        trl::register_en("声明的 CSMA/绑定 CSMA 条数超过 8,超出部分未解析", "Declared CSMA/bound CSMA count exceeds 8, excess not decoded");
         trl::register_en("代理信标", "Proxy Beacon");
         trl::register_en("中央信标", "Central Beacon");
         trl::register_en("保留", "Reserved");

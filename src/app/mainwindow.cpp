@@ -19,6 +19,7 @@
 #include "toolbaricons.h"
 #include "pipelinewidget.h"
 #include "stattiles.h"
+#include "phy_timing.h"
 #include "channeltimeline.h"
 #include "roundedpopup.h"
 #include "serialportwatcher.h"
@@ -1298,9 +1299,10 @@ void MainWindow::reset_timeline_segment() { m_tl_feeder.reset(); }
 /// @details 段首帧为相对零点,后续帧位置由条目 Delta/NTB 锚点展开
 ///          (见 channel_timeline::Feeder),接收墙钟与回放到达速率不
 ///          参与:回放快放不压缩轴,实时捕获同样自首帧相对增长。
-///          矩形宽为 frame_len 换算的信道占用耗时、高为总帧长字节数
-///          比例(满刻度 2096 字节),ACK 只作标记
-///          不计占用。在 on_flush_buffer 批量调用,导出暂停期间随
+///          载波帧按物理层时序(phy_timing.h)给前导/实心/预留尾,无线帧宽为
+///          frame_len 换算的信道占用耗时;高为总帧长字节数比例(满刻度 2096
+///          字节)。载波有时序 ACK 按实心帧计占用,无线 ACK 只作标记不计占用。
+///          在 on_flush_buffer 批量调用,导出暂停期间随
 ///          pending 延后,与帧列表保持同步。
 void MainWindow::feed_timeline(const QVector<PacketEntry>& entries) {
     if (!m_timeline) return;
@@ -1328,6 +1330,17 @@ void MainWindow::feed_timeline(const QVector<PacketEntry>& entries) {
         fr.start_us = pl.start_us;
         fr.medium = e.meta.is_rf ? Medium::Wireless : Medium::Carrier;
         fr.duration_us = duration_us_from_frame_len(e.mpdu.frame_len, fr.medium);
+        // 载波物理层时序(phy_timing.h):落点按 FC 起点,矩形起点让出前导;
+        // 实心段 = 前导+FC+载荷,SOF 帧长剩余为浅色预留尾(不计占用)。
+        // 无线/未知标准沿用帧长口径(整段实心)
+        const phy_timing::Timing pt =
+            phy_timing::compute(e.protocol, e.mpdu, e.meta);
+        if (pt.valid) {
+            fr.lead_us = std::llround(pt.pre_us);
+            fr.air_us = std::llround(pt.air_us());
+            fr.duration_us = std::max<qint64>(
+                fr.air_us, std::llround(pt.pre_us + pt.reserve_end_us()));
+        }
         fr.total_len_bytes = quint32(e.raw_bytes.size());  // 总帧长定矩形高
         switch (static_cast<MpduFrameType>(e.mpdu.frame_type)) {
             case MpduFrameType::Beacon: fr.frame_type = FrameType::Beacon; break;
@@ -1338,7 +1351,9 @@ void MainWindow::feed_timeline(const QVector<PacketEntry>& entries) {
             case MpduFrameType::Switch: fr.frame_type = FrameType::Switch; break;
             default:                    fr.frame_type = FrameType::Other;  break;
         }
-        fr.is_ack = fr.frame_type == FrameType::Ack;
+        // 载波 SACK 有实际宽度(前导+FC)且不在 SOF 实心段内,按实心帧计占用;
+        // 无线 SACK 已含在 SOF 帧长里,仍只作标记
+        fr.is_ack = fr.frame_type == FrameType::Ack && !pt.valid;
         fr.is_error = !e.accepted
                       || (e.mpdu.fch_crc_checked && !e.mpdu.fch_crc_ok)
                       || pb_crc_bad;
@@ -1347,6 +1362,18 @@ void MainWindow::feed_timeline(const QVector<PacketEntry>& entries) {
         fr.nid = e.mpdu.net_id;
         fr.epoch_ms = e.epoch_ms;  // 墙钟仅作段起始时刻标注,不决定落点
         m_timeline->append_frame(fr);
+        // CCO 时隙规划:信标周期起点 = 本信标落点(FC 起点 ≈ BTS)+(起始 NTB − BTS)
+        // 错误/拒收信标(帧控制或物理块 CRC 错)不建周期:规划字段不可信
+        if (fr.frame_type == FrameType::Beacon && e.beacon.slot_plan.present && !fr.is_error) {
+            const qint64 dn = qint64(qint32(e.beacon.slot_plan.period_start_ntb -
+                                            e.mpdu.beacon_timestamp));
+            const quint64 mac = e.beacon.slot_plan.cco_mac
+                                    ? e.beacon.slot_plan.cco_mac
+                                    : e.mpdu.beacon_cco_mac;  // 国网载荷头 CCO MAC
+            m_timeline->append_slot_period(e.mpdu.net_id,
+                                           pl.start_us + qint64(std::llround(double(dn) * 0.04)),  // NTB 25 MHz → µs 四舍五入
+                                           e.beacon.slot_plan, mac);
+        }
         // 标题/托盘物理参数锁存:检测到即固定,异媒介帧不清值,
         // 只有捕获到新有效参数才覆盖,清空重置(见 on_clear)
         stat_tiles::latch_physical(
@@ -1401,6 +1428,10 @@ void MainWindow::on_timeline_hovered(qint64 frame_index) {
                                                    : e.beacon.summary;
             if (!summary.isEmpty()) lines << summary;
             if (!e.accepted && !e.reason.isEmpty()) lines << e.reason;
+            // 时序可信度:估算/多站点/帧长不符/非精确帧与精确帧同色绘制、同等计占用,只在此标注
+            if (const char* note = phy_timing::note_text(phy_timing::note_of(
+                    phy_timing::compute(e.protocol, e.mpdu, e.meta), e.protocol, e.mpdu.version)))
+                lines << trl::L(note);
             m_tl_hover_head->setText(lines.join(QLatin1Char('\n')));
             m_tl_hover_tree->show_packet(e);
             m_tl_hover_popup->adjustSize();
@@ -1601,6 +1632,16 @@ struct I18nRegMainWindow {
         trl::register_en("时间 %1", "Time %1");
         trl::register_en("源 %1 目的 %2 网络 %3",
                          "Source %1 Destination %2 Network %3");
+        trl::register_en("时序:载荷按帧长估算(无符号数字段)",
+                         "Timing: payload estimated from frame length (no symbol count field)");
+        trl::register_en("时序:多站点帧,只画前导+帧控制,其余为预留",
+                         "Timing: multi-station frame, only preamble + frame control drawn, rest reserved");
+        trl::register_en("时序:帧长与预期尾段不符",
+                         "Timing: frame length does not match expected tail");
+        trl::register_en("时序:标准版本号为保留值,按协议族估画",
+                         "Timing: reserved standard version, drawn by protocol family");
+        trl::register_en("时序:前导符号数帧内未携带,按 13 个计",
+                         "Timing: preamble symbol count not carried, assumed 13");
     }
 };
 const I18nRegMainWindow g_i18n_reg_mainwindow;

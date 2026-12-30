@@ -254,7 +254,7 @@ static const int kTsaHeadSpecN = int(sizeof(kTsaHeadSpec) / sizeof(kTsaHeadSpec[
 // 提为文件级函数:parse_beacon 与版本回退(apply_hdc1_fallback,HDC 1.0 帧的 2.0 独有条目)共用同一份解析,
 // 回退路径字段树与原生 HDC 2.0 帧逐节点一致。grp 为条目分组(头/长度行已追加),out 收 TEI→MAC 学习对。
 static void decode_item_body(quint8 head, const QByteArray& it, int abs0,
-                             MsduFieldNode& grp, MsduInfo& out) {
+                             MsduFieldNode& grp, MsduInfo& out, bool discovery) {
     switch (static_cast<GW_2026_BeaconItemType>(head)) {
         case GW_2026_BeaconItemType::STA_CAPABILITY: {  // STA Cap(13B)
             add_fields(grp.children, it, 0, kStaCapSpec, kStaCapSpecN, abs0);
@@ -438,6 +438,7 @@ static void decode_item_body(quint8 head, const QByteArray& it, int abs0,
             break;
         }
         case GW_2026_BeaconItemType::TIME_SLOT_ALLOCATION: {  // TSA/时隙分配条目:头 17B(HDC2.0-4.2 表27) + 槽信息
+            slot_plan::assign_tsa(out.slot_plan, slot_plan::parse_tsa_gw2026(it, discovery));  // 示波器时隙分割线(保留已取的 CCO MAC)
             add_fields(grp.children, it, 0, kTsaHeadSpec, kTsaHeadSpecN, abs0);
             // TSA 时长字段单位 ms(与 Python log "BeaconSlotLen: 30ms" 一致)
             annotate_unit(grp.children, "BeaconSlotLen", QStringLiteral("ms"));
@@ -448,8 +449,14 @@ static void decode_item_body(quint8 head, const QByteArray& it, int abs0,
             int csma   = (int)get_bits(it, 1, 4, 2);
             int bind   = (int)get_bits(it, 1, 6, 2);  // HDC2.0-4.2 表27:绑定CSMA相线个数(byte1 bit6-7,2bit)
             int o = 17;
+            // 发现信标省略非中央信标信息(总数仍填总数):CSMA 紧接固定头,与时隙规划同一判定
+            const int noncco_nb = slot_plan::noncco_info_bytes(
+                int(it.size()), 17, noncco, 3 * (csma + bind), discovery);
+            if (noncco > 0 && noncco_nb == 0)
+                slot_leaf(grp.children, QStringLiteral("NonCCOBeaconInfo [%1]").arg(noncco),
+                          trl::L("发现信标省略(不影响时隙计算)"), abs0 + o, 0);
             // 三段槽信息独立分组,槽内字段按 HDC2.0-4.2 表28/HDC2.0-4.2 表29/HDC2.0-4.2 表30 逐行展开
-            if (noncco > 0) {  // 非中央信标信息(2B/条):代理/发现站点时隙
+            if (noncco > 0 && noncco_nb > 0) {  // 非中央信标信息(2B/条):代理/发现站点时隙
                 auto& ng = group(grp.children,
                     QStringLiteral("NonCCOBeaconInfo [%1]").arg(noncco));
                 for (int i = 0; i < noncco && o + 2 <= it.size(); ++i) {
@@ -659,7 +666,8 @@ MsduInfo GW_2026_BeaconParser::parse_beacon(const QByteArray& payload, bool is_r
                               .arg(n).arg(beacon_item_head_name(head)).arg(item_len));
         grp.children.append(hd);
         grp.children.append(ln);
-        decode_item_body(head, it, abs0, grp, out);
+        decode_item_body(head, it, abs0, grp, out,
+                         beacon_type == quint8(GW_2026_BeaconType::DISCOVERY));
     }
     // 管理条目之后的填充区(条目消费终点 pos 到 CRC32 前):正常为全 0x00,
     // 与 Python 原版 "tails in Beacon Mgr Info is not 0" 校验语义一致;
@@ -819,7 +827,8 @@ void GW_2026_BeaconParser::apply_hdc1_fallback(MsduInfo& beacon, const QByteArra
         grp.children.append(hd);
         grp.children.append(ln);
         MsduInfo learn;   // 2.0 独有条目无 TEI→MAC 学习;仍按同一签名收集并并入(防御)
-        decode_item_body(head, it, abs0, grp, learn);
+        decode_item_body(head, it, abs0, grp, learn,
+                         quint8(get_bits(gb, 0, 0, 3)) == quint8(GW_2026_BeaconType::DISCOVERY));
         for (const auto& p : learn.tei_mac_pairs) beacon.tei_mac_pairs.append(p);
         *old = grp;
     }
@@ -859,6 +868,7 @@ struct I18nReg {
         trl::register_en("固定信标机制", "Fixed beacon mechanism");
         trl::register_en("竞争信标机制", "Contention beacon mechanism");
         trl::register_en("发现信标", "Discovery Beacon");
+        trl::register_en("发现信标省略(不影响时隙计算)", "Omitted in discovery beacon (slot calculation unaffected)");
         trl::register_en("代理信标", "Proxy Beacon");
         trl::register_en("中央信标", "Central Beacon");
         // 相线/无线信标标志(表24/29/30 相线;无线信标发送类型见表28)

@@ -22,7 +22,8 @@ enum class BlockVersion : quint32 {
     V22     = 22,  ///< MsduFieldNode 补 severity
     V23     = 23,  ///< 轻量索引补 name_set + 本地名字/集合表段
     V24     = 24,  ///< MpduInfo 补 sof_kind
-    Current = V24,
+    V25     = 25,  ///< MsduInfo 补 slot_plan(CCO 时隙分配,示波器时隙分割线)
+    Current = V25,
 };
 
 /// @brief 编码侧块内字符串池:千条目间字段名/值海量重复,存索引代替存字符串
@@ -237,7 +238,7 @@ inline void write_mpdu(QDataStream& s, const MpduInfo& m) {
     write_u8(s, quint8(m.sof_kind));   // v24 补: SOF 分类(解析器填,Info 列文案判据)
 }
 
-/// @brief 读 MpduInfo;version=盘块版本(默认 24=当前 block_version(),该函数
+/// @brief 读 MpduInfo;version=盘块版本(默认 Current=当前 block_version(),该函数
 ///        定义在本文件后部,故默认参写常量;旧版 22/23 无 sof_kind 字节,
 ///        降级为 SofKind::None,Info 走默认分支)
 inline void read_mpdu(QDataStream& s, MpduInfo& m,
@@ -517,10 +518,33 @@ inline void write_msdu_info(QDataStream& s, const MsduInfo& m, StrPool& pool) {
     for (const TeiMacPair& p : m.orig_srcs) { write_u16(s, p.tei); s << p.mac; }
     write_u32(s, quint32(m.orig_dsts.size()));
     for (const TeiMacPair& p : m.orig_dsts) { write_u16(s, p.tei); s << p.mac; }
+    // v25: 时隙分配规划(示波器时隙分割线;保存重开/换页后不丢)
+    const BeaconSlotPlan& sp = m.slot_plan;
+    write_bool(s, sp.present);
+    if (sp.present) {
+        write_u32(s, sp.period_start_ntb);
+        write_u32(s, sp.period_us);
+        write_u32(s, sp.beacon_slot_us);
+        write_u16(s, sp.cco_slots);
+        write_u16(s, sp.noncco_slots);
+        write_u16(s, sp.pco_slots);
+        write_u32(s, sp.tdma_slot_us);
+        write_u32(s, sp.csma_split_us);
+        write_u32(s, quint32(sp.csma.size()));
+        for (const SlotLine& l : sp.csma) { write_u8(s, l.line); write_u32(s, l.len_us); }
+        write_u32(s, quint32(sp.bind.size()));
+        for (const SlotLine& l : sp.bind) { write_u8(s, l.line); write_u32(s, l.len_us); }
+        write_u32(s, quint32(sp.noncco_types.size()));
+        for (quint8 t : sp.noncco_types) write_u8(s, t);
+        s << sp.cco_mac;
+        write_bool(s, sp.tdma_after_csma);
+        write_bool(s, sp.complete);
+    }
 }
 
 inline void read_msdu_info(QDataStream& s, MsduInfo& m,
-                           const QVector<QString>& table) {
+                           const QVector<QString>& table,
+                           quint32 version = quint32(BlockVersion::Current)) {
     read_bool(s, m.present);
     read_bool(s, m.simple_head);
     read_bool(s, m.cascade);           // 聚合帧级联标记(SPLC 表47/48)
@@ -559,6 +583,30 @@ inline void read_msdu_info(QDataStream& s, MsduInfo& m,
       for (quint32 i = 0; more(s, i, n); ++i) { TeiMacPair p; read_u16(s, p.tei); s >> p.mac; m.orig_srcs.append(p); } }
     { quint32 n = 0; read_count(s, n, 10); m.orig_dsts.clear();
       for (quint32 i = 0; more(s, i, n); ++i) { TeiMacPair p; read_u16(s, p.tei); s >> p.mac; m.orig_dsts.append(p); } }
+    m.slot_plan = BeaconSlotPlan{};
+    if (static_cast<BlockVersion>(version) >= BlockVersion::V25) {   // v25: 时隙分配(旧块无,保持空)
+        BeaconSlotPlan& sp = m.slot_plan;
+        read_bool(s, sp.present);
+        if (sp.present) {
+            read_u32(s, sp.period_start_ntb);
+            read_u32(s, sp.period_us);
+            read_u32(s, sp.beacon_slot_us);
+            read_u16(s, sp.cco_slots);
+            read_u16(s, sp.noncco_slots);
+            read_u16(s, sp.pco_slots);
+            read_u32(s, sp.tdma_slot_us);
+            read_u32(s, sp.csma_split_us);
+            { quint32 n = 0; read_count(s, n, 5);
+              for (quint32 i = 0; more(s, i, n); ++i) { SlotLine l; read_u8(s, l.line); read_u32(s, l.len_us); sp.csma.append(l); } }
+            { quint32 n = 0; read_count(s, n, 5);
+              for (quint32 i = 0; more(s, i, n); ++i) { SlotLine l; read_u8(s, l.line); read_u32(s, l.len_us); sp.bind.append(l); } }
+            { quint32 n = 0; read_count(s, n, 1);
+              for (quint32 i = 0; more(s, i, n); ++i) { quint8 t = 0; read_u8(s, t); sp.noncco_types.append(t); } }
+            s >> sp.cco_mac;
+            read_bool(s, sp.tdma_after_csma);
+            read_bool(s, sp.complete);
+        }
+    }
 }
 
 /// @brief 序列化一个 PacketEntry 到字节流(不含长度前缀)
@@ -588,7 +636,7 @@ inline QByteArray serialize_entry(const PacketEntry& e, StrPool& pool) {
 /// @brief 反序列化一个 PacketEntry(与 serialize_entry 严格互逆)
 /// @param rebuild_search true=按派生规则重建 search_text(单条往返/旧路径);
 ///        false=不重建,由调用方从块索引回填 v3 落盘值(BlockReader 用)
-/// @param version 盘块版本(默认 24=当前 block_version(),定义在本文件后部
+/// @param version 盘块版本(默认 Current=当前 block_version(),定义在本文件后部
 ///        故写常量;BlockReader 传实际块版本,旧版 sof_kind 降级 None)
 inline bool deserialize_entry(const QByteArray& buf, PacketEntry& e,
                               const QVector<QString>& table,
@@ -605,8 +653,8 @@ inline bool deserialize_entry(const QByteArray& buf, PacketEntry& e,
     read_mpdu(s, e.mpdu, version);
     read_u8(s, e.protocol);
     read_bytes(s, e.msdu_body);
-    read_msdu_info(s, e.msdu, table);
-    read_msdu_info(s, e.beacon, table);
+    read_msdu_info(s, e.msdu, table, version);
+    read_msdu_info(s, e.beacon, table, version);
     read_i32(s, e.msdu_raw_base);
     read_bytes(s, e.raw_bytes);
     if (s.status() != QDataStream::Ok)
@@ -640,7 +688,7 @@ inline bool deserialize_entry(const QByteArray& buf, PacketEntry& e,
 // ---------------------------------------------------------------------------
 
 inline quint32 block_magic()   { return 0x50424C4Bu; }  // "PBLK"
-inline quint32 block_version() { return quint32(BlockVersion::Current); }  // v24: MpduInfo 补 sof_kind(u8,SOF 分类,解析器填/UI 只显示;读端接受 22/23 旧块,sof_kind 降级 None); v23: 轻量索引补 name_set(u16 名字集合编号)+ 本地名字/集合表段(打开时映射到全局表,过滤盘块不解码正文); v22: MsduFieldNode 补 severity(字段标红,GW_2026 应用层非法字段); v21: MsduInfo::business_id u8→u16(12bit 业务 ID,HDC2.0-4.3 表2); v20: 轻量索引补 orig_src_teis/orig_dst_teis(TEI-only 段亦含,过滤 sta- 条件纯 TEI 比对,不扫 search_text); v19: MsduInfo 补 orig_dsts(聚合/多站点原始目的,与 orig_srcs 镜像); v18: MsduInfo 补 orig_srcs(聚合/多站点原始源); v17: MsduInfo 补 topo_extra_events(多站点后续拓扑事件); v16: 补 MsduInfo::trans_direction_flag(APP 传输方向,P2P Dir 列); v15: TopoEvent 补 sender_mac(STA 重启按发送方建基线); v14: 删 MpduInfo::sof_multi_site_verified(死字段,UI 零读取); v13: 补 MpduInfo::sof_stations(多站点 PB 分组 OFDMA/TDA) + sof_multi_site_verified; v12: 补 fch_crc_checked(FCH CRC 三态);v11: 补 MsduInfo::cascade + TopoEvent 23 字段 + MpduInfo 13 字段;v10: 删死字段 pb_index/coord_option/ack_search_freq;补写 coord_rsv1/2/3(树渲染依赖,原先漏写导致换页后恒 0);v9 增 mcs;v8 增 pblen;v7 增 beacon_rsv;v6 三线合流并集
+inline quint32 block_version() { return quint32(BlockVersion::Current); }  // v25: MsduInfo 补 slot_plan(时隙分配,示波器时隙分割线;读端接受旧块,slot_plan 为空); v24: MpduInfo 补 sof_kind(u8,SOF 分类,解析器填/UI 只显示;读端接受 22/23 旧块,sof_kind 降级 None); v23: 轻量索引补 name_set(u16 名字集合编号)+ 本地名字/集合表段(打开时映射到全局表,过滤盘块不解码正文); v22: MsduFieldNode 补 severity(字段标红,GW_2026 应用层非法字段); v21: MsduInfo::business_id u8→u16(12bit 业务 ID,HDC2.0-4.3 表2); v20: 轻量索引补 orig_src_teis/orig_dst_teis(TEI-only 段亦含,过滤 sta- 条件纯 TEI 比对,不扫 search_text); v19: MsduInfo 补 orig_dsts(聚合/多站点原始目的,与 orig_srcs 镜像); v18: MsduInfo 补 orig_srcs(聚合/多站点原始源); v17: MsduInfo 补 topo_extra_events(多站点后续拓扑事件); v16: 补 MsduInfo::trans_direction_flag(APP 传输方向,P2P Dir 列); v15: TopoEvent 补 sender_mac(STA 重启按发送方建基线); v14: 删 MpduInfo::sof_multi_site_verified(死字段,UI 零读取); v13: 补 MpduInfo::sof_stations(多站点 PB 分组 OFDMA/TDA) + sof_multi_site_verified; v12: 补 fch_crc_checked(FCH CRC 三态);v11: 补 MsduInfo::cascade + TopoEvent 23 字段 + MpduInfo 13 字段;v10: 删死字段 pb_index/coord_option/ack_search_freq;补写 coord_rsv1/2/3(树渲染依赖,原先漏写导致换页后恒 0);v9 增 mcs;v8 增 pblen;v7 增 beacon_rsv;v6 三线合流并集
 /// @brief 独立压缩分块的条目数(随机解码粒度:解一条最多解压一个分块)
 inline constexpr int kBlockChunkEntries = 50;
 
@@ -888,8 +936,8 @@ public:
         s >> magic >> ver >> count >> pool_zipped >> pool_blob >> index_raw
           >> orig_raw;
         if (static_cast<BlockVersion>(ver) >= BlockVersion::V23) s >> nameset_raw;  // v22 无名字表段,name_set 未索引
-        // 接受 22/23/24:v22 无名字表段(未索引回退),v22/v23 无 sof_kind
-        // (降级 None);其余版本拒收
+        // 接受 22-25:v22 无名字表段(未索引回退),v22/v23 无 sof_kind
+        // (降级 None),v22-v24 无 slot_plan(无时隙线);其余版本拒收
         if (s.status() != QDataStream::Ok || magic != block_magic()
             || static_cast<BlockVersion>(ver) < BlockVersion::V22
             || static_cast<BlockVersion>(ver) > BlockVersion::Current
@@ -1131,7 +1179,7 @@ private:
     }
 
     QByteArray          m_data;
-    quint32             m_ver = 0;   // 实际盘块版本(22/23/24,解码条目时传 deserialize_entry)
+    quint32             m_ver = 0;   // 实际盘块版本(22-25,解码条目时传 deserialize_entry)
     int                 m_count = 0;
     QVector<QString>    m_table;
     QVector<IndexEntry> m_index;

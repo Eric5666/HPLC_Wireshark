@@ -3672,7 +3672,8 @@ local function dissect_entry_band_change(tvb, tree, off)
 end
 
 -- 时隙分配条目 (表27)
-local function dissect_entry_slot_alloc(tvb, tree, off)
+-- item_len: 条目内容长;discovery: 本信标为发现信标(省略非中央信标信息,总数仍填总数)
+local function dissect_entry_slot_alloc(tvb, tree, off, item_len, discovery)
     -- 固定头 17B(表27): byte0 非中央信标总数 / byte1 bit0-3 中央信标·bit4-5 CSMA相线数·
     -- bit6-7 绑定CSMA相线数 / byte2 保留 / byte3 代理信标总数 / byte4 信标时隙长度 /
     -- byte5 CSMA分片长度 / byte6 绑定CSMA链路标识符 / byte7-10 NTB / byte11-14 周期长度 /
@@ -3697,7 +3698,22 @@ local function dissect_entry_slot_alloc(tvb, tree, off)
     add_val(tree, f.ent_rf_beacon_len, tvb, off+15, 2, read_bits(tvb, (off+15)*8, 10)):append_text(" ms")
     -- 非中央信标信息 (表28): 每条 2 字节 (TEI 12b + 信标类型 1b + 无线信标标志 3b)
     local pos = off + 17
-    for i = 1, nc_beacon_cnt do
+    -- 条目内容末尾:各循环逐条查边界,字段值超出实际长度时不读出条目/包尾
+    local item_end = item_len and math.min(off + item_len, tvb:len()) or tvb:len()
+    local truncated = false
+    -- 发现信标省略非中央信标信息(国网 HDC1.0 4-2 表51 前正文;南网 BPLC 第2部分 表146 注 /
+    -- SPLC 第4部分 表63 注;国网 HDC2.0 表27 可填 0):条目长度恰为省略形态(固定头 + CSMA/绑定)
+    -- 时 CSMA 紧接固定头;其余(含截短)一律按完整形态,不把非中央信息读成 CSMA
+    local nc_show = nc_beacon_cnt
+    if discovery and item_len and nc_beacon_cnt > 0 and
+       item_len == 17 + 3 * (csma_phase_cnt + bcsma_phase_cnt) then
+        nc_show = 0
+        tree:add_expert_info(PI_PROTOCOL, PI_NOTE,
+            T("发现信标省略非中央信标信息(不影响时隙计算)",
+              "Non-CCO beacon info omitted in discovery beacon (slot calculation unaffected)"))
+    end
+    for i = 1, nc_show do
+        if pos + 2 > item_end then truncated = true; break end
         add_val(tree, f.ent_ncb_tei, tvb, pos, 2, read_bits(tvb, pos*8, 12))
         local ncb_byte = tvb(pos+1, 1):uint()
         add_val(tree, f.ent_ncb_type, tvb, pos+1, 1, ncb_byte)      -- bit4
@@ -3706,6 +3722,7 @@ local function dissect_entry_slot_alloc(tvb, tree, off)
     end
     -- CSMA时隙信息 (表29): 每条 3 字节 (长度 16b + 相线 2b + 保留 6b)
     for i = 1, csma_phase_cnt do
+        if pos + 3 > item_end then truncated = true; break end
         add_le(tree, f.ent_csma_len, tvb, pos, 2):append_text(" ms")
         add_val(tree, f.ent_csma_phase, tvb, pos+2, 1, band(tvb(pos+2, 1):uint(), 0x03))
         add_val(tree, f.csma_slot_rsv, tvb, pos+2, 1, tvb(pos+2, 1):uint())  -- L-7: bit2-7 保留
@@ -3713,10 +3730,16 @@ local function dissect_entry_slot_alloc(tvb, tree, off)
     end
     -- 绑定CSMA时隙信息 (表30): 每条 3 字节 (长度 16b + 相线 2b + 保留 6b)
     for i = 1, bcsma_phase_cnt do
+        if pos + 3 > item_end then truncated = true; break end
         add_le(tree, f.ent_bcsma_len, tvb, pos, 2):append_text(" ms")
         add_val(tree, f.ent_bcsma_phase, tvb, pos+2, 1, band(tvb(pos+2, 1):uint(), 0x03))
         add_val(tree, f.csma_slot_rsv, tvb, pos+2, 1, tvb(pos+2, 1):uint())  -- L-7: bit2-7 保留
         pos = pos + 3
+    end
+    if truncated then
+        tree:add_expert_info(PI_MALFORMED, PI_WARN,
+            T("时隙分配条目截短:声明的非中央/CSMA/绑定CSMA信息超出条目长度",
+              "Slot allocation entry truncated: declared non-CCO/CSMA/bound CSMA info exceeds entry length"))
     end
 end
 
@@ -3743,7 +3766,8 @@ end
 -- 单条信标条目内容按 HDC2.0-4.2 表23 条目头解析(pos = 内容起点, item_len = 内容长)。
 -- 提为独立函数:本文件管理区循环与 packet-gw_2022.lua 的版本回退(HDC 1.0 帧的 2.0 独有条目,
 -- 经 _G.HPLC_GW2026_HDC20 钩子)共用同一份解析。
-local function dissect_beacon_entry(tvb, tree, etype, pos, item_len)
+-- discovery: 本信标为发现信标(信标载荷头 bit0-2 = 0),由调用方逐包传入
+local function dissect_beacon_entry(tvb, tree, etype, pos, item_len, discovery)
     if etype == GW_2026_BeaconItemType.STA_CAPABILITY then
         dissect_entry_sta_cap(tvb, tree, pos)
     elseif etype == GW_2026_BeaconItemType.ROUTE_PARAMETER then
@@ -3781,7 +3805,7 @@ local function dissect_beacon_entry(tvb, tree, etype, pos, item_len)
             tree:add(f.beacon_net_alt_band, tvb(b+9, 1))
         end
     elseif etype == GW_2026_BeaconItemType.TIME_SLOT_ALLOCATION then
-        dissect_entry_slot_alloc(tvb, tree, pos)
+        dissect_entry_slot_alloc(tvb, tree, pos, item_len, discovery)
     elseif etype == GW_2026_BeaconItemType.PROXY_ROLE and item_len >= 1 then
         -- 代理角色条目(HDC2.0-4.2 表34): 代理站点总数(0,8) + 代理 TEI 12b 连续打包序列
         -- (TEI i 位于位偏移 (pos+1)*8 + 12*i;N 为奇数时末条目高 4bit 保留)
@@ -3808,7 +3832,7 @@ end
 --   长度字段值 len_raw = 头(1B) + 长度字段(1B/2B) + 内容
 --   长度字段位宽: etype 0x00-0xBF 为 1B, 0xC0-0xFF 为 2B (表23)
 --   内容长 = len_raw - (1 + len_bytes)
-local function dissect_beacon_mgmt_info(tvb, tree, off)
+local function dissect_beacon_mgmt_info(tvb, tree, off, discovery)
     if off >= tvb:len() then return off end
     tree:add(f.beacon_entry_cnt, tvb(off, 1))
     local pos = off + 1
@@ -3829,7 +3853,7 @@ local function dissect_beacon_mgmt_info(tvb, tree, off)
         if item_len <= 0 or pos + item_len > tvb:len() then break end
         tree:add(f.beacon_ent_data, tvb(pos, item_len))
         -- 按条目类型解析内容
-        dissect_beacon_entry(tvb, tree, etype, pos, item_len)
+        dissect_beacon_entry(tvb, tree, etype, pos, item_len, discovery)
         pos = pos + item_len
     end
     return pos
@@ -3875,7 +3899,7 @@ local function dissect_beacon_payload(tvb, tree, off, is_rf)
     tree:add(f.beacon_stat_seq, tvb(off+15, 1))
 
     -- 信标管理信息从 off+16 开始, 消费到 padding 起点
-    local pos = dissect_beacon_mgmt_info(tvb, tree, off + 16)
+    local pos = dissect_beacon_mgmt_info(tvb, tree, off + 16, tvb(off, 1):uint() % 8 == 0)
 
     -- PB Padding: 管理区消费终点到 CRC32 前
     if pos < gb_end - 4 then
@@ -3920,7 +3944,7 @@ local function dissect_simple_beacon_payload(tvb, tree, off, is_rf)
     tree:add(f.beacon_cco_mac, tvb(off+2, 6))
     add_le(tree, f.beacon_bpc, tvb, off+8, 4)
 
-    local pos = dissect_beacon_mgmt_info(tvb, tree, off + 12)
+    local pos = dissect_beacon_mgmt_info(tvb, tree, off + 12, tvb(off, 1):uint() % 8 == 0)
     if pos < gb_end - 4 then
         tree:add(f.beacon_ent_data, tvb(pos, gb_end - 4 - pos))
     end

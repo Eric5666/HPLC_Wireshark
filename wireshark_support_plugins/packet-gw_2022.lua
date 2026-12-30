@@ -3122,7 +3122,8 @@ local function dissect_entry_band_change(tvb, tree, off)
 end
 
 -- 时隙分配条目 (表50)
-local function dissect_entry_slot_alloc(tvb, tree, off)
+-- item_len: 条目内容长;discovery: 本信标为发现信标(省略非中央信标信息,总数仍填总数)
+local function dissect_entry_slot_alloc(tvb, tree, off, item_len, discovery)
     local nc_beacon_cnt = tvb(off, 1):uint()
     local csma_phase_cnt = band(tvb(off+1, 1):uint(), 0x30) / 16  -- bit4-5 → 1-3
     local bcsma_phase_cnt = tvb(off+6, 1):uint()
@@ -3141,7 +3142,22 @@ local function dissect_entry_slot_alloc(tvb, tree, off)
     add_val(tree, f.ent_rf_beacon_len, tvb, off+18, 2, read_bits(tvb, (off+18)*8, 10)):append_text(" ms")
     -- 非中央信标信息: 每条 2 字节 (表51: TEI 12b + 信标类型1b + RF标志3b)
     local pos = off + 20
-    for i = 1, nc_beacon_cnt do
+    -- 条目内容末尾:各循环逐条查边界,字段值超出实际长度时不读出条目/包尾
+    local item_end = item_len and math.min(off + item_len, tvb:len()) or tvb:len()
+    local truncated = false
+    -- 发现信标省略非中央信标信息(国网 HDC1.0 4-2 表51 前正文;南网 BPLC 第2部分 表146 注 /
+    -- SPLC 第4部分 表63 注;国网 HDC2.0 表27 可填 0):条目长度恰为省略形态(固定头 + CSMA/绑定)
+    -- 时 CSMA 紧接固定头;其余(含截短)一律按完整形态,不把非中央信息读成 CSMA
+    local nc_show = nc_beacon_cnt
+    if discovery and item_len and nc_beacon_cnt > 0 and
+       item_len == 20 + 4 * (csma_phase_cnt + math.min(bcsma_phase_cnt, 3)) then
+        nc_show = 0
+        tree:add_expert_info(PI_PROTOCOL, PI_NOTE,
+            T("发现信标省略非中央信标信息(不影响时隙计算)",
+              "Non-CCO beacon info omitted in discovery beacon (slot calculation unaffected)"))
+    end
+    for i = 1, nc_show do
+        if pos + 2 > item_end then truncated = true; break end
         add_val(tree, f.ent_ncb_tei, tvb, pos, 2, read_bits(tvb, pos*8, 12))
         tree:add(f.ent_ncb_type, tvb(pos+1, 1))
         tree:add(f.ent_ncb_rf_flag, tvb(pos+1, 1))
@@ -3149,15 +3165,22 @@ local function dissect_entry_slot_alloc(tvb, tree, off)
     end
     -- CSMA时隙信息: 每条 4 字节
     for i = 1, csma_phase_cnt do
+        if pos + 4 > item_end then truncated = true; break end
         tree:add(f.ent_csma_len, tvb(pos, 3), tvb(pos, 3):le_uint()):append_text(" ms")
         tree:add(f.ent_csma_phase, tvb(pos+3, 1))
         pos = pos + 4
     end
-    -- 绑定CSMA时隙信息: 每条 4 字节
-    for i = 1, bcsma_phase_cnt do
+    -- 绑定CSMA时隙信息: 每条 4 字节,最多 3 相(与 C++ 解析、省略判定同一封顶)
+    for i = 1, math.min(bcsma_phase_cnt, 3) do
+        if pos + 4 > item_end then truncated = true; break end
         tree:add(f.ent_bcsma_len, tvb(pos, 3), tvb(pos, 3):le_uint()):append_text(" ms")
         tree:add(f.ent_bcsma_phase, tvb(pos+3, 1))
         pos = pos + 4
+    end
+    if truncated then
+        tree:add_expert_info(PI_MALFORMED, PI_WARN,
+            T("时隙分配条目截短:声明的非中央/CSMA/绑定CSMA信息超出条目长度",
+              "Slot allocation entry truncated: declared non-CCO/CSMA/bound CSMA info exceeds entry length"))
     end
 end
 
@@ -3258,7 +3281,8 @@ end
 --   长度字段值 len_raw = 头(1B) + 长度字段(1B/2B) + 内容
 --   长度字段位宽: etype 0x00-0xBF 为 1B, 0xC0-0xFF 为 2B (表46)
 --   内容长 = len_raw - (1 + len_bytes)
-local function dissect_beacon_mgmt_info(tvb, tree, off, bpcs_ok)
+-- discovery: 本信标为发现信标(信标载荷头 bit0-2 = 0),由调用方逐包传入
+local function dissect_beacon_mgmt_info(tvb, tree, off, bpcs_ok, discovery)
     if off >= tvb:len() then return off end
     tree:add(f.beacon_entry_cnt, tvb(off, 1))
     local pos = off + 1
@@ -3292,7 +3316,7 @@ local function dissect_beacon_mgmt_info(tvb, tree, off, bpcs_ok)
         elseif etype == GW_2022_BeaconItemType.LITE_STA_INFO_SLOT then
             dissect_entry_simple_beacon(tvb, tree, pos)
         elseif etype == GW_2022_BeaconItemType.TIME_SLOT_ALLOCATION then
-            dissect_entry_slot_alloc(tvb, tree, pos)
+            dissect_entry_slot_alloc(tvb, tree, pos, item_len, discovery)
         elseif bpcs_ok then
             hdc20_beacon_fallback(tvb, tree, etype, pos, item_len)
         end
@@ -3335,7 +3359,7 @@ local function dissect_beacon_payload(tvb, tree, off, is_rf)
     local bpcs_ok = (gb_end - 4 >= off and gb_end <= tvb:len())
         and (tvb(gb_end - 4, 4):le_uint() == crc32_le(tvb, off, gb_end - off))
     -- 信标管理信息从 off+20 开始, 消费到 padding 起点
-    local pos = dissect_beacon_mgmt_info(tvb, tree, off + 20, bpcs_ok)
+    local pos = dissect_beacon_mgmt_info(tvb, tree, off + 20, bpcs_ok, tvb(off, 1):uint() % 8 == 0)
 
     -- PB Padding: 管理区消费终点到 CRC32 前
     if pos < gb_end - 4 then
@@ -3383,7 +3407,7 @@ local function dissect_simple_beacon_payload(tvb, tree, off, is_rf)
     -- BPCS 预校验(供管理区版本回退门控)
     local bpcs_ok = (gb_end - 4 >= off and gb_end <= tvb:len())
         and (tvb(gb_end - 4, 4):le_uint() == crc32_le(tvb, off, gb_end - off))
-    local pos = dissect_beacon_mgmt_info(tvb, tree, off + 12, bpcs_ok)
+    local pos = dissect_beacon_mgmt_info(tvb, tree, off + 12, bpcs_ok, tvb(off, 1):uint() % 8 == 0)
     if pos < gb_end - 4 then
         tree:add(f.beacon_ent_data, tvb(pos, gb_end - 4 - pos))
     end

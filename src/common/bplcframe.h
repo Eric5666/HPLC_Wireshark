@@ -20,6 +20,7 @@
 #include <QVector>
 
 #include "mac_format.h"  // 48-bit MAC 格式化唯一实现(同目录)
+#include "beacon_slot_plan.h"  // CCO 时隙分配条目结构化(示波器时隙分割线)
 
 /// 链路类型取值:南网 SPLC-4 表79 / BPLC-2 表160;国网 HDC1.0 表61、表72 / HDC2.0 表56、表58 含义列
 /// —— 两家定义完全一致(0=高速载波链路 1=无线链路),故置于 common 层共用
@@ -61,7 +62,7 @@ struct PhysicalMeta {
     quint32  timestamp;       ///< STA 端 NTB 同步计数,25 MHz tick(40 ns/tick)
     quint8   phr_mcs;         ///< HRF 物理头速率(PLC 帧此字段为占位 0)
     quint8   option;          ///< HRF option(1=1M/2=500k/3=200k;PLC 占位)
-    quint16  channel;         ///< HRF:信道索引;PLC:频段号(0-3)
+    quint16  channel;         ///< HRF:信道索引;PLC:频段号(国网 HDC1.0 0-3、HDC2.0 0-6、南网 0-4;实网核对头字段即频段,见 phy_timing.h)
     bool     is_rf;           ///< false=PLC 载波;true=HRF 无线
     bool     has_time_tag;    ///< 是否携带 8 字节 BCD 时间标签(has_time_tag=1)
     QDateTime frame_time;     ///< 帧时间(BCD 解码或 PC 本地时间)
@@ -453,6 +454,7 @@ Q_DECLARE_METATYPE(BplcFrame)
 struct MsduInfo {
     int cascade_break_len = -1;  ///< 聚合:级联流中声明长度越界的级联数据块长度(-1=无;树层标注用)
     bool    present;         ///< 本帧携带完整 MSDU(重组完成)
+    BeaconSlotPlan slot_plan;   ///< 信标时隙分配条目结构化结果(仅信标载荷区;示波器时隙分割线)
     bool    simple_head;     ///< 是否为 MSDU_BASE_S 简头(单跳)
     quint16 msdu_seq;        ///< MSDU 序号(MSDU_BASE 的 MSDUIndex,16-bit)
     int     msdu_src_tei;    ///< 原始发起 TEI(MSDU 头 SourceTEI;-1=无/简头)

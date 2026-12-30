@@ -27,6 +27,7 @@ module.exports = async function (extraLua) {
     luaPath,
     path.join(__dirname, extraLua || "app_smoke.lua"),
   ];
+  await engine.doString("HPLC_SMOKE_HOOKS = {}");  // 插件登记内部函数供用例直调(同 run.lua)
   // 公共帧模块 hplc_meter_frame.lua:doString 无文件路径,插件按目录 dofile 找不到,
   // 预先放进 _G.HPLC_METER_FRAME(插件优先取该缓存)
   const mfPath = path.join(path.dirname(luaPath), "hplc_meter_frame.lua");

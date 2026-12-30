@@ -477,6 +477,12 @@ jobs:
           (cd unit_test/filter/pb-crc-red-probe && bash build.sh)
           ./unit_test/filter/pb-crc-red-probe/build/pb_crc_red_probe
 
+          # 载波物理层帧时序(phy_timing.h):常数/FC 表/TMI 公式 + 合成帧口径 +
+          # roundtrip_test.bin 实网核对(符号数字段=公式、SOF 帧长尾段自检、RIFS 中位数)
+          (cd unit_test/protocol-common/phy-timing-probe && bash build.sh)
+          ./unit_test/protocol-common/phy-timing-probe/build/phy_timing_probe | tee "$RUNNER_TEMP/phy-timing.out"
+          grep -qF "RESULT: ALL PASS (68 pass, 0 fail)" "$RUNNER_TEMP/phy-timing.out"
+
       - name: Plugin backend / script sandbox / block format regression
         env:
           QT_QPA_PLATFORM: offscreen
@@ -645,12 +651,12 @@ jobs:
       # + 4(A17 0x0020 可见截断节点「(消息截断) [NB]」3 + 应用层载荷「[NB]」1;用户 2026-12-16 字段大小标注) = 613
       # + 14(R19 HDC1.0 版本号帧 HDC2.0 条目/MMe 回退解析 + PI_WARN) = 627
       # + 17(R19 首选项 gw_2026.hdc1_fallback 门控 1+3 / BPCS FAIL 2 / ICV FAIL 1 / 回退子树范围 1 /
-      #   短 0xC1 3;R20 原生短 0xC1 6;API_VERSION 断言改 2 不计) = 644。
+      #   短 0xC1 3;R20 原生短 0xC1 6;API_VERSION 断言改 2 不计;P8b 发现信标省略形态 2;P8c 条目截短边界 3) = 649。
       - name: Wireshark Lua gw2026 dissector field regression (gw2026-dissect-probe)
         run: |
           set -e
           bash unit_test/wireshark-lua/gw2026-dissect-probe/run.sh | tee "$RUNNER_TEMP/gw2026-dissect.out"
-          grep -qF "RESULT: ALL PASS (644/644 pass)" "$RUNNER_TEMP/gw2026-dissect.out"
+          grep -qF "RESULT: ALL PASS (649/649 pass)" "$RUNNER_TEMP/gw2026-dissect.out"
 
       # gw2026 应用层按规约解析(HDC2.0-4.3 §5.2-§5.12, packet-gw_2026.lua app_spec):喂
       # unit_test/protocol-gw/gw2026-app-payload-probe/vectors.txt(与 C++ 探针同一份,合法帧 + 非法帧),
@@ -697,9 +703,9 @@ jobs:
         run: |
           set -e
           lua5.4 test/lua-smoke/run.lua nw_2026 app_smoke.lua | tee "$RUNNER_TEMP/nw2026-app-smoke.out"
-          grep -qF "APP SMOKE RESULT: 268 passed, 0 failed" "$RUNNER_TEMP/nw2026-app-smoke.out"
+          grep -qF "APP SMOKE RESULT: 270 passed, 0 failed" "$RUNNER_TEMP/nw2026-app-smoke.out"
           lua5.4 test/lua-smoke/run.lua nw_2021 app_smoke_nw2021.lua | tee "$RUNNER_TEMP/nw2021-app-smoke.out"
-          grep -qF "APP SMOKE RESULT: 273 passed, 0 failed" "$RUNNER_TEMP/nw2021-app-smoke.out"
+          grep -qF "APP SMOKE RESULT: 275 passed, 0 failed" "$RUNNER_TEMP/nw2021-app-smoke.out"
           lua5.4 test/lua-smoke/run.lua nw_2026 version_fallback_nw2026.lua | tee "$RUNNER_TEMP/nw2026-version-fallback.out"
           grep -qF "VERSION FALLBACK SMOKE RESULT: 13 passed, 0 failed" "$RUNNER_TEMP/nw2026-version-fallback.out"
           lua5.4 test/lua-smoke/run.lua nw_2021 version_fallback_nw2021.lua | tee "$RUNNER_TEMP/nw2021-version-fallback.out"
@@ -926,8 +932,8 @@ jobs:
       #   ASan+UBSan 构建 + free_fill_byte;并验证 restart_all 复活崩溃停用的、跳过 meta.json 手动禁用的
       # frame-dispatcher-lifetime:FrameDispatcher 构造→shutdown→析构 50 轮,ASan+UBSan 构建(77b89dc 释放后使用回归)
       # toolbar-serial:工具栏彩色字体图标(子集字体加载/每枚举多色渲染/禁用灰)+ 串口拔插差集/防抖假快照,计数钉 62
-      # pipeline-timeline:流水线状态机 + 信道时间轴(换算/ACK/并集占用/断段/聚合/点击/控件信号/百万帧耗时/捕获状态格式化/异步聚合),计数钉 327
-      # topo-anim:拓扑帧动画纯逻辑(ACK 归一/采样合并/星形布局/弧线/帧分类/中继标记),计数钉 107
+      # pipeline-timeline:流水线状态机 + 信道时间轴(换算/ACK/并集占用/断段/聚合/点击/控件信号/百万帧耗时/捕获状态格式化/异步聚合),计数钉 406
+      # topo-anim:拓扑帧动画纯逻辑(ACK 归一/采样合并/星形布局/弧线/帧分类/中继标记),计数钉 127
       # i18n-concurrency:CONFIG+=tsan(-fsanitize=thread)构建,TSAN_OPTIONS=halt_on_error=1;
       #   先跑一个故意数据竞争的自检程序确认 TSan 真的生效,再确认探针二进制带 TSan 运行时
       - name: Runtime / thread / UI / TSan probes (probe_suite.sh)

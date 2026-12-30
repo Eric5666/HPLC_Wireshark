@@ -1,7 +1,7 @@
 /// @file main.cpp
 /// @brief 流水线状态机 + 信道时间轴数据层/控件探针
 /// @details 覆盖:帧长单位换算(载波 10us/无线 100us,12-bit 上限 4095)、
-///          ACK 不重复计数、重叠区间并集占用率、断段不连、像素聚合、
+///          标记型确认(is_ack:无线/无时序 ACK)不计数、载波有时序确认按实心帧计入、重叠区间并集占用率、断段不连、像素聚合、
 ///          点击定位、时基档位(最细 10us/格,放大细化/缩小粗化逐档对称,
 ///          长时历史粗化上限动态放宽首帧入窗)/标签精度/双光标测量/吸附/框选落档/
 ///          像素列回退/墙钟锚点、流水状态机、控件信号/回看跟随、
@@ -14,7 +14,13 @@
 #include "stattiles.h"
 #include "iprotocolparser.h"
 
+#include <QTimer>
+#include <QEventLoop>
 #include <QApplication>
+#include <QMenu>
+#include <QKeyEvent>
+#include <limits>
+#include <QPointer>
 #include <QDateTime>
 #include <QElapsedTimer>
 #include <QKeyEvent>
@@ -74,14 +80,15 @@ static void test_frame_len() {
 
 static void test_occupancy_ack_overlap() {
     Model m;
-    // 载波:[0,100) 与 [50,150) 重叠,并集 150;ACK [0,1000) 不计数
+    // 载波:[0,100) 与 [50,150) 重叠,并集 150;[0,1000) 构造为标记型确认(is_ack)不计占用
+    // (载波有物理层时序的确认不带标记标志,按实心帧计入,见下方载波确认用例)
     m.append_frame(make_frame(0, 0, 100, Medium::Carrier));
     m.append_frame(make_frame(1, 50, 100, Medium::Carrier));
     m.append_frame(make_frame(2, 0, 1000, Medium::Carrier, FrameType::Ack, true));
     // 无线:[0,200)
     m.append_frame(make_frame(3, 0, 200, Medium::Wireless));
     CHECK_NEAR(m.occupancy(Medium::Carrier, 1000, 1000), 0.15, 1e-9,
-               "union occupancy carrier ack excluded");
+               "union occupancy carrier marker ack excluded");
     CHECK_NEAR(m.occupancy(Medium::Wireless, 1000, 1000), 0.20, 1e-9,
                "occupancy wireless");
     // 窗口裁剪:[100,200) 内载波并集为 [100,150)=50
@@ -126,6 +133,29 @@ static void test_aggregate() {
               cols[0].last_index == 10,
           "col0 count/index");
     CHECK(cols[1].overlap > 1.9, "col1 overlap deepened");
+    {
+        // 列占用率按并集:同列两帧 [0,50) 完全重叠 → 占用 0.5(不是 1.0),overlap 仍为总长倍数 1.0
+        Model mu;
+        mu.append_frame(make_frame(0, 0, 50, Medium::Carrier));
+        mu.append_frame(make_frame(1, 0, 50, Medium::Carrier));
+        const auto cu = mu.aggregate(Medium::Carrier, 0, 100, 1);
+        CHECK(cu.size() == 1 && std::abs(cu[0].occupancy - 0.5) < 1e-9 &&
+                  std::abs(cu[0].overlap - 1.0) < 1e-9,
+              "column occupancy is union (same as header occupancy)");
+        // 按断段分组:段0 [0,100);断段后段1 首帧前导 50 早于断段界,全局 [50,150);
+        // 不同断段不合并,列占用 = 头部 occupancy() = 200/300
+        Model ms;
+        ms.append_frame(make_frame(0, 0, 100, Medium::Carrier));
+        ms.segment_break();
+        Frame lf = make_frame(1, 0, 100, Medium::Carrier);
+        lf.lead_us = 50;
+        ms.append_frame(lf);
+        const auto cs = ms.aggregate(Medium::Carrier, 0, 300, 1);
+        const double hdr = ms.occupancy(Medium::Carrier, 300, 300);
+        CHECK(cs.size() == 1 && std::abs(hdr - 200.0 / 300.0) < 1e-9 &&
+                  std::abs(cs[0].occupancy - hdr) < 1e-9,
+              "column occupancy grouped by segment like header occupancy");
+    }
     CHECK(cols[1].has_error, "col1 error flag");
     CHECK_NEAR(cols[2].occupancy, 0.5, 1e-9, "col2 half");
     CHECK(cols[5].has_ack && cols[5].frame_count == 0 &&
@@ -149,6 +179,15 @@ static void test_hit_test() {
     CHECK(m.hit_test(Medium::Wireless, 450).value_or(-1) == 3, "hit lane");
     CHECK(!m.hit_test(Medium::Carrier, 1000).has_value(), "hit end exclusive");
     CHECK(!m.hit_test(Medium::Carrier, 5000).has_value(), "hit none");
+    // 标记型确认仅在无其他命中时返回:落在他帧预留尾内也不抢命中
+    Model r;
+    Frame sof = make_frame(0, 1000, 2000, Medium::Carrier);
+    sof.lead_us = 0;
+    sof.air_us = 500;   // 实心 [1000,1500),预留尾 [1500,3000)
+    r.append_frame(sof);
+    r.append_frame(make_frame(1, 2000, 100, Medium::Carrier, FrameType::Ack, true));
+    CHECK(r.hit_test(Medium::Carrier, 2050).value_or(-1) == 0,
+          "hit: marker ack only when nothing else hits (reserve tail wins)");
 }
 
 static void test_tick_step() {
@@ -438,11 +477,11 @@ static void test_measure_snap_column_epoch() {
     CHECK_NEAR(meas.wireless_occupancy, 1.0, 1e-9, "measure wireless occ");
     CHECK(m.measure(400, 0).dt_us == 400, "measure reversed cursors");
     CHECK(m.measure(100, 100).frame_count == 0, "measure zero dt");
-    // 吸附:靠近帧边吸附,远离不吸附,ACK 边不吸附
+    // 吸附:靠近帧边吸附,远离不吸附,标记型确认(is_ack)边不吸附(载波有时序确认边照常吸附)
     CHECK(m.snap_time(205, 20) == 200, "snap to frame start");
     CHECK(m.snap_time(96, 20) == 100, "snap to frame end");
     CHECK(m.snap_time(160, 20) == 160, "no snap far from edges");
-    CHECK(m.snap_time(148, 5) == 148, "ack edge not snapped");
+    CHECK(m.snap_time(148, 5) == 148, "marker ack edge not snapped");
     // 像素列回退:间隙处精确未命中,列内有帧起始则命中
     CHECK(!m.hit_test(Medium::Carrier, 150).has_value(), "gap exact miss");
     CHECK(m.hit_test_column(Medium::Carrier, 120, 220).value_or(-1) == 1,
@@ -1198,7 +1237,7 @@ static void test_timebase_fine_coarse() {
         tick.total_len_bytes = 1048;  // 无帧长刻度帧
         Frame ack = make_frame(3, 400, 50, Medium::Carrier,
                                FrameType::Ack, true);
-        ack.total_len_bytes = 2096;  // ACK 只作标记不抬列高
+        ack.total_len_bytes = 2096;  // 标记型确认(is_ack)只置标记不抬列高;载波有时序确认实心参与列高
         hm.append_frame(a);
         hm.append_frame(b);
         hm.append_frame(tick);
@@ -1212,7 +1251,7 @@ static void test_timebase_fine_coarse() {
                   hcols[30].occupancy == 0.0,
               "tick frame height by its total length");
         CHECK(hcols[40].max_total_len_bytes == 0 && hcols[40].has_ack,
-              "ack does not raise column height");
+              "marker ack does not raise column height");
     }
     // 控件像素高比例:满刻度帧高约四分之一帧的四倍
     {
@@ -1256,6 +1295,705 @@ static void test_timebase_fine_coarse() {
 }
 
 
+/// 载波物理层时序(phy_timing.h)落入模型:矩形起点 = 落点 − 前导,实心段计占用,
+/// 预留尾只浅画不计占用;前导让出不破坏单调落盘与窗查询
+static void test_phy_lead_air_reserve() {
+    Model m;
+    // SOF:落点 1000,前导 500,实心 800(前导+FC+载荷),总宽 2000(含预留尾 1200)
+    Frame sof = make_frame(0, 1000, 2000, Medium::Carrier);
+    sof.lead_us = 500;
+    sof.air_us = 800;
+    m.append_frame(sof);
+    // 无线帧落点 1100 早于下一载波帧的矩形起点:仍单调落盘(排序键=落点)
+    m.append_frame(make_frame(1, 1100, 300, Medium::Wireless));
+    // SACK(载波,有时序):落点 1600,前导 500 → 矩形 [1100,1700) 全实心
+    Frame ack = make_frame(2, 1600, 600, Medium::Carrier, FrameType::Ack);
+    ack.lead_us = 500;
+    ack.air_us = 600;
+    m.append_frame(ack);
+    const auto sp = m.span_of(0);
+    CHECK(sp && sp->global_start == 500 && sp->global_end == 2500,
+          "phy: rect starts at anchor - lead, ends after reserve");
+    const Frame* f = m.find_frame(0);
+    CHECK(f && f->start_us == 1000 && f->lead_us == 500 && f->air_us == 800 &&
+              f->duration_us == 2000,
+          "phy: record round-trips anchor/lead/air");
+    // 占用只计实心:SOF [500,1300) ∪ SACK [1100,1700) = [500,1700) = 1200
+    CHECK_NEAR(m.occupancy(Medium::Carrier, 2500, 2500), 1200.0 / 2500.0, 1e-9,
+               "phy: occupancy counts solid only");
+    // 聚合 [0,2500) 25 列 × 100us:列 5 实心,列 20 只有预留尾
+    auto cols = m.aggregate(Medium::Carrier, 0, 2500, 25);
+    CHECK(cols.size() == 25 && cols[5].occupancy > 0.99 && cols[5].frame_count == 1,
+          "phy: solid column at rect start");
+    CHECK(cols[20].occupancy == 0.0 && cols[20].reserve > 0.99 &&
+              cols[20].reserve_type == FrameType::Sof &&
+              cols[20].frame_count == 0,
+          "phy: reserve-only column light, not occupancy");
+    CHECK(cols[4].occupancy == 0.0 && cols[4].reserve == 0.0, "phy: empty before lead");
+    // 窗口只落在前导段(落点之后):仍能查到该帧
+    CHECK(m.hit_test(Medium::Carrier, 600).value_or(-1) == 0,
+          "phy: hit inside preamble before anchor");
+    auto lead_cols = m.aggregate(Medium::Carrier, 500, 900, 4);
+    CHECK(!lead_cols.empty() && lead_cols[0].occupancy > 0.99,
+          "phy: window ending before anchor still sees preamble");
+    // SACK 作实心帧计数(不再只是标记)
+    CHECK(m.measure(0, 2500).frame_count == 3, "phy: carrier SACK counted as frame");
+    // 吸附吸实心止边(1300),不吸预留尾止边(2500)
+    CHECK(m.snap_time(1310, 50) == 1300 && m.snap_time(2490, 50) == 2490,
+          "phy: snap to solid end, not reserve tail");
+    // 命中:实心段优先于他帧预留尾(SACK [1100,1700) 落在 SOF 预留尾 [1300,2500) 内)
+    CHECK(m.hit_test(Medium::Carrier, 1500).value_or(-1) == 2, "phy: hit prefers solid over reserve tail");
+
+    // 前导不同、起点序与落点序相反:A 落点 1000 无前导 [1000,1100),B 落点 1050
+    // 前导 532 [518,1118);并集 = 600(旧算法按遍历序合并只得 118)
+    Model u;
+    Frame a = make_frame(0, 1000, 100, Medium::Carrier);
+    a.lead_us = 0;
+    a.air_us = 100;
+    u.append_frame(a);
+    Frame b = make_frame(1, 1050, 600, Medium::Carrier);
+    b.lead_us = 532;
+    b.air_us = 600;
+    u.append_frame(b);
+    CHECK_NEAR(u.occupancy(Medium::Carrier, 1200, 1200), 600.0 / 1200.0, 1e-9,
+               "phy: union with mixed preambles sorts by start");
+    CHECK_NEAR(u.measure(0, 1200).carrier_occupancy, 600.0 / 1200.0, 1e-9,
+               "phy: measure union with mixed preambles");
+}
+
+/// CCO 时隙规划落轴:同网络同起始 NTB 去重、段基址换算、窗查询、控件网络多选与取色
+static void test_slot_periods() {
+    BeaconSlotPlan plan;
+    plan.present = true;
+    plan.period_start_ntb = 1000;
+    plan.period_us = 100000;
+    plan.cco_slots = 3;
+    plan.beacon_slot_us = 10000;
+    plan.csma = {{1, 30000}, {2, 20000}, {3, 20000}};
+    Model m;
+    m.append_frame(make_frame(0, 0, 100, Medium::Carrier, FrameType::Beacon));
+    m.append_slot_period(0x11, -500, plan);
+    m.append_slot_period(0x11, -480, plan);   // 同周期(另一相线中央信标)不重复
+    CHECK(m.slot_networks().size() == 1, "slot: one network");
+    int n = 0;
+    m.for_each_slot_period(0, 200000, [&](const channel_timeline::SlotPeriod& sp) {
+        ++n;
+        CHECK(sp.global_start == -500 && sp.global_end == 99500 && slot_plan::slot_segments(sp.plan).size() == 6,
+              "slot: period placed, 3 beacon + 3 CSMA fill the period");
+    });
+    CHECK(n == 1, "slot: dedupe same period start");
+    m.segment_break();
+    BeaconSlotPlan p2 = plan; p2.period_start_ntb = 2000;
+    m.append_slot_period(0x22, 0, p2);
+    CHECK(m.slot_networks().size() == 2, "slot: second network");
+    n = 0;
+    m.for_each_slot_period(150, 151, [&](const channel_timeline::SlotPeriod&) { ++n; });
+    CHECK(n == 2, "slot: second period starts at segment base (100), both cover t=150");
+    n = 0;
+    m.for_each_slot_period(200000, 300000, [&](const channel_timeline::SlotPeriod&) { ++n; });
+    CHECK(n == 0, "slot: no period outside window");
+    m.clear();
+    CHECK(m.slot_networks().empty(), "slot: clear drops plans");
+
+    ChannelTimeline tl;
+    tl.append_frame(make_frame(0, 0, 100, Medium::Carrier, FrameType::Beacon));
+    tl.append_slot_period(0x11, 0, plan);
+    CHECK(tl.slot_networks_shown().size() == 1 && tl.slot_networks_shown()[0] == 0x11,
+          "slot widget: first network shown by default");
+    tl.append_slot_period(0x22, 10, p2);
+    CHECK(tl.slot_networks_shown().size() == 1, "slot widget: later networks not auto-shown");
+    tl.set_slot_networks({0x11, 0x22});
+    CHECK(tl.slot_networks_shown().size() == 2 &&
+              tl.slot_network_color(0x11) != tl.slot_network_color(0x22),
+          "slot widget: multi-select, distinct colors");
+
+    // 非中央信标按逐个类型分 PCO/DISC 区域;悬浮提示带网络、CCO MAC 与划分参数
+    BeaconSlotPlan p3 = plan;
+    p3.period_start_ntb = 3000;
+    p3.noncco_slots = 3;
+    p3.pco_slots = 2;
+    p3.noncco_types = {1, 1, 0};
+    p3.csma = {{1, 10000}};
+    const auto segs = slot_plan::slot_segments(p3);
+    CHECK(segs.size() >= 7 && segs[3].kind == slot_plan::SlotKind::PcoBeacon && segs[3].region_start &&
+              segs[4].kind == slot_plan::SlotKind::PcoBeacon && !segs[4].region_start &&
+              segs[5].kind == slot_plan::SlotKind::DiscBeacon && segs[5].region_start,
+          "slot: PCO and DISC slots split into separate regions");
+    ChannelTimeline tl3;
+    tl3.append_slot_period(0x33, 0, p3, 0x112233445566ULL);
+    const QString tip = tl3.slot_tooltip_at(45000, 0);   // 第 5 个时隙:代理信标
+    CHECK(tip.contains(QStringLiteral("0x33")) && tip.contains(QStringLiteral("66:55:44:33:22:11")) &&
+              tip.contains(QStringLiteral("PCO")) && tip.contains(QStringLiteral("100 ms")),
+          "slot tooltip: NID, CCO MAC, segment, period");
+    CHECK(tl3.slot_tooltip_at(500000, 0).isEmpty(), "slot tooltip: empty outside periods");
+    {
+        // 悬停区段缓存:同周期内移动复用一条;空闲到期整体释放;clear() 立即释放
+        tl3.set_slot_seg_cache_idle_ms(40);
+        (void)tl3.slot_tooltip_at(45000, 0);
+        (void)tl3.slot_tooltip_at(46000, 0);
+        const std::size_t cached = tl3.slot_seg_cache_size();
+        QEventLoop loop;
+        QTimer::singleShot(150, &loop, &QEventLoop::quit);
+        loop.exec();
+        CHECK(cached == 1 && tl3.slot_seg_cache_size() == 0,
+              "slot tooltip segment cache: reused within period, released after idle timeout");
+        (void)tl3.slot_tooltip_at(45000, 0);
+        tl3.clear();
+        CHECK(tl3.slot_seg_cache_size() == 0, "slot tooltip segment cache: released on clear()");
+    }
+
+    // 菜单:勾选回调里不删动作(弹出前才重建);全选只改勾选态
+    QMenu* menu = tl.findChild<QMenu*>(QStringLiteral("channelTimelineSlotMenu"));
+    if (menu) QMetaObject::invokeMethod(menu, "aboutToShow");
+    QPointer<QAction> act22;
+    if (menu) for (QAction* a : menu->actions()) if (a->isCheckable() && a->data().toUInt() == 0x22) act22 = a;
+    tl.set_slot_networks({0x11});
+    if (act22) act22->trigger();
+    CHECK(act22 && !act22.isNull() && act22->isChecked() && tl.slot_networks_shown().size() == 2,
+          "slot menu: toggling keeps its own action alive");
+    // 清空后新一轮首个网络照样默认勾选,与旧选择无关
+    tl.clear();
+    tl.append_slot_period(0x44, 0, plan);
+    CHECK(std::find(tl.slot_networks_shown().begin(), tl.slot_networks_shown().end(), 0x44u) !=
+              tl.slot_networks_shown().end(),
+          "slot widget: first network after clear shown by default");
+
+    // 南网区段顺序:信标 → CSMA → TDMA → 绑定;绑定 CSMA 也均衡分片
+    BeaconSlotPlan nw = plan;
+    nw.period_start_ntb = 9000;
+    nw.tdma_slot_us = 1000;
+    nw.pco_slots = 0;
+    nw.noncco_slots = 0;
+    nw.csma_split_us = 10000;
+    nw.csma = {{1, 20000}};
+    nw.bind = {{1, 20000}, {2, 20000}};
+    nw.tdma_after_csma = true;
+    const auto ns = slot_plan::slot_segments(nw);
+    std::vector<slot_plan::SlotKind> order;
+    for (const auto& sg : ns) if (sg.region_start) order.push_back(sg.kind);
+    CHECK(order.size() >= 4 && order[0] == slot_plan::SlotKind::CcoBeacon &&
+              order[1] == slot_plan::SlotKind::Csma && order[2] == slot_plan::SlotKind::Tdma &&
+              order[3] == slot_plan::SlotKind::BindCsma,
+          "slot: NW order beacon, CSMA, TDMA, binding");
+    int bind_pieces = 0;
+    for (const auto& sg : ns) if (sg.kind == slot_plan::SlotKind::BindCsma) ++bind_pieces;
+    CHECK(bind_pieces == 4, "slot: binding CSMA split evenly like CSMA");
+    // 异常长度/极小分片:片数超上限不分片;极端字段钳到 quint32 上限不回绕
+    BeaconSlotPlan wild = nw;
+    wild.csma_split_us = 10000;
+    wild.bind = {{1, 0xFFFFFF00u}, {2, 0xFFFFFF00u}};
+    CHECK(slot_plan::balance_csma(wild.bind, wild.csma_split_us).size() == 2,
+          "slot: abnormal binding length not split (bounded pieces)");
+    CHECK(slot_plan::to_us(0xFFFFFFFFull, 1000) == 0xFFFFFFFFu &&
+              slot_plan::to_us(1500, 1000) == 1500000u,
+          "slot: field x unit clamps instead of wrapping");
+
+    // 抽样访问有界;驻留周期数有上限
+    Model big;
+    BeaconSlotPlan bp = plan;
+    bp.period_us = 1000;
+    for (int i = 0; i < int(channel_timeline::kMaxSlotPeriods) + 100; ++i) {
+        bp.period_start_ntb = quint32(i);
+        big.append_slot_period(0x55, qint64(i) * 1000, bp);
+    }
+    CHECK(big.slot_period_count() <= channel_timeline::kMaxSlotPeriods &&
+              big.slot_periods(0x55).size() == big.slot_period_count(),
+          "slot: resident periods bounded");
+    int visits = 0;
+    const std::size_t total = big.for_each_slot_period_sampled(
+        0x55, big.slot_periods(0x55).front().global_start,
+        big.slot_periods(0x55).back().global_end, 10,
+        [&](const channel_timeline::SlotPeriod&) { ++visits; }).total;
+    CHECK(total > 1000 && visits <= 10, "slot: sampled visits bounded");
+    // 先过滤后抽样:别的网络周期再多,已选网络的周期照样被访问
+    BeaconSlotPlan lone = bp;
+    lone.period_start_ntb = 0xABCDu;
+    big.append_slot_period(0x56, 20000000, lone);
+    int lone_visits = 0;
+    big.for_each_slot_period_sampled(0x56, big.slot_periods(0x55).front().global_start,
+                                     big.slot_periods(0x55).back().global_end, 10,
+                                     [&](const channel_timeline::SlotPeriod&) { ++lone_visits; });
+    CHECK(lone_visits == 1, "slot: sampling per network keeps the selected network");
+
+    // 全量去重:隔 100 个周期后同网络同起始 NTB 再来,不新增
+    Model dd;
+    BeaconSlotPlan dp = plan;
+    dp.period_us = 1000;
+    dp.period_start_ntb = 7;
+    dd.append_slot_period(0x66, 0, dp);
+    for (int i = 0; i < 100; ++i) {
+        BeaconSlotPlan o2 = dp;
+        o2.period_start_ntb = quint32(1000 + i);
+        dd.append_slot_period(0x77, qint64(i + 1) * 1000, o2);
+    }
+    dd.append_slot_period(0x66, 200000, dp);
+    CHECK(dd.slot_period_count() == 101, "slot: dedupe is not limited to recent periods");
+    // 跨断段同 NTB 不去重(NTB 重置后可重复)
+    dd.segment_break();
+    dd.append_slot_period(0x66, 0, dp);
+    CHECK(dd.slot_period_count() == 102, "slot: dedupe key includes segment");
+
+    // 悬浮提示列出该时刻所有已选网络;截短条目标注
+    ChannelTimeline tl4;
+    BeaconSlotPlan pa = plan, pb = plan;
+    pa.complete = true;
+    pb.period_start_ntb = 4242;
+    pb.complete = false;
+    tl4.append_slot_period(0x81, 0, pa, 0x0102030405ULL);
+    tl4.append_slot_period(0x82, 0, pb);
+    tl4.set_slot_networks({0x81, 0x82});
+    const QString tip2 = tl4.slot_tooltip_at(1000, 1);
+    CHECK(tip2.contains(QStringLiteral("0x81")) && tip2.contains(QStringLiteral("0x82")) &&
+              tip2.indexOf(QStringLiteral("0x82")) < tip2.indexOf(QStringLiteral("0x81")),
+          "slot tooltip: all selected networks, hovered row first");
+    CHECK(tip2.contains(trl::L("时隙分配条目截短,只画信标区")), "slot tooltip: truncated entry flagged");
+
+    // 抽样不受异常长周期污染:别的网络或本网络的超长周期都不把抽样起点拉出窗外
+    {
+        Model mx;
+        BeaconSlotPlan nb = plan;
+        nb.period_us = 1000;
+        BeaconSlotPlan huge = plan;
+        huge.period_us = 0xFFFFFFF0u;
+        huge.period_start_ntb = 1;
+        mx.append_slot_period(0x91, 0, huge);              // 别的网络:超长周期
+        mx.append_slot_period(0x92, 0, huge);              // 本网络:先一个超长周期
+        for (int i = 0; i < 5000; ++i) {
+            nb.period_start_ntb = quint32(100 + i);
+            mx.append_slot_period(0x92, qint64(i + 1) * 1000, nb);
+        }
+        const qint64 wb = 2500000, we = 2600000;          // 窗在序列中段
+        int hit = 0, outside = 0;
+        mx.for_each_slot_period_sampled(0x92, wb, we, 10, [&](const channel_timeline::SlotPeriod& sp) {
+            if (sp.global_end <= wb || sp.global_start >= we) ++outside;
+            else if (sp.plan.period_us == 1000) ++hit;
+        });
+        CHECK(hit >= 5 && outside == 0,
+              "slot: abnormal long period does not empty the sampled window");
+        int tip_hits = 0;
+        mx.for_each_slot_period(wb + 10, wb + 11, [&](const channel_timeline::SlotPeriod& sp) {
+            if (sp.nid == 0x92 && sp.plan.period_us == 1000) ++tip_hits;
+        });
+        CHECK(tip_hits == 1, "slot: point query finds the normal period despite a long one");
+    }
+    // 完整条目升级核对断段号:空断段同起点同 NTB,不能把另一断段的截短条目升级
+    {
+        Model mu;
+        BeaconSlotPlan tr = plan, full = plan;
+        tr.complete = false;
+        full.complete = true;
+        mu.append_slot_period(0xA1, 0, tr);
+        mu.segment_break();                                 // 空段:段基址不变,同起点
+        mu.append_slot_period(0xA1, 0, tr);
+        mu.append_slot_period(0xA1, 0, full);               // 只该升级第 1 段那条
+        const auto& v = mu.slot_periods(0xA1);
+        CHECK(v.size() == 2 && v[0].segment == 0 && !v[0].plan.complete &&
+                  v[1].segment == 1 && v[1].plan.complete,
+              "slot: complete upgrade matches segment");
+    }
+    // 同相合并 64 位相加后钳位,不回绕
+    {
+        const QVector<SlotLine> same = {{1, 0xFFFFFFF0u}, {1, 0x100u}};
+        const auto v = slot_plan::balance_csma(same, 0);
+        CHECK(v.size() == 1 && v[0].len_us == 0xFFFFFFFFu, "slot: same-phase merge saturates");
+    }
+    // 粗粒度区段:短时隙/分片并段,区段数不随时隙/分片个数增长,仍覆盖整周期
+    {
+        BeaconSlotPlan dense = plan;
+        dense.period_us = 2000000;
+        dense.cco_slots = 15;
+        dense.noncco_slots = 250;
+        dense.pco_slots = 200;
+        dense.noncco_types.clear();
+        for (int i = 0; i < 250; ++i) dense.noncco_types.push_back(i < 200 ? 1 : 0);
+        dense.beacon_slot_us = 100;
+        dense.tdma_slot_us = 50;
+        dense.csma_split_us = 500;
+        dense.csma = {{1, 400000}, {2, 400000}, {3, 400000}};
+        const auto fine = slot_plan::slot_segments(dense);
+        const auto coarse = slot_plan::slot_segments(dense, 1000);
+        quint64 csma_fine = 0, csma_coarse = 0;
+        for (const auto& g : fine) if (g.kind == slot_plan::SlotKind::Csma) csma_fine += g.end_us - g.begin_us;
+        for (const auto& g : coarse) if (g.kind == slot_plan::SlotKind::Csma) csma_coarse += g.end_us - g.begin_us;
+        CHECK(fine.size() > 1000 && coarse.size() <= 10 && !coarse.empty() &&
+                  coarse.back().end_us == dense.period_us && csma_fine == csma_coarse,
+              "slot: coarse segments bounded and cover the same period");
+    }
+    // 修剪按全局最旧丢弃(多网络交错),驻留数有界
+    {
+        Model mt;
+        BeaconSlotPlan tp = plan;
+        tp.period_us = 1000;
+        const int total = int(channel_timeline::kMaxSlotPeriods) + 30;
+        for (int i = 0; i < total; ++i) {
+            tp.period_start_ntb = quint32(i);
+            mt.append_slot_period(quint32(0xB0 + i % 7), qint64(i) * 1000, tp);
+        }
+        qint64 oldest = std::numeric_limits<qint64>::max();
+        std::size_t sum = 0;
+        for (quint32 nid = 0xB0; nid < 0xB7; ++nid) {
+            const auto& v = mt.slot_periods(nid);
+            sum += v.size();
+            if (!v.empty()) oldest = std::min(oldest, v.front().global_start);
+        }
+        const qint64 dropped = qint64(channel_timeline::kMaxSlotPeriods / 8);
+        CHECK(sum == mt.slot_period_count() && sum == std::size_t(total) - std::size_t(dropped) &&
+                  oldest == dropped * 1000,
+              "slot: trim drops globally oldest across networks");
+    }
+    // 实时滚动不重切:抽样点锚定绝对下标,窗口平移后共同区间内抽中的周期不变
+    {
+        Model ms;
+        BeaconSlotPlan sp1 = plan;
+        sp1.period_us = 1000;
+        for (int i = 0; i < 4000; ++i) {
+            sp1.period_start_ntb = quint32(i);
+            ms.append_slot_period(0xC1, qint64(i) * 1000, sp1);
+        }
+        std::vector<qint64> a, b;
+        ms.for_each_slot_period_sampled(0xC1, 1000000, 2000000, 37,
+            [&](const channel_timeline::SlotPeriod& p) { if (p.global_start >= 1100000 && p.global_start < 1900000) a.push_back(p.global_start); });
+        ms.for_each_slot_period_sampled(0xC1, 1003300, 2003300, 37,
+            [&](const channel_timeline::SlotPeriod& p) { if (p.global_start >= 1100000 && p.global_start < 1900000) b.push_back(p.global_start); });
+        CHECK(!a.empty() && a == b, "slot: sampled periods stable while window scrolls");
+    }
+    // 聚合列网格对齐绝对时间:视图平移不足一列时网格与列内容不变,平移整列时列整体平移
+    {
+        Model mg;
+        mg.append_frame(make_frame(0, 1234, 300, Medium::Carrier));
+        mg.append_frame(make_frame(1, 5678, 40, Medium::Carrier));
+        const auto g0 = channel_timeline::ColumnGrid::aligned(1000, 10000, 100);
+        const auto g1 = channel_timeline::ColumnGrid::aligned(1063, 10000, 100);
+        const auto g2 = channel_timeline::ColumnGrid::aligned(1100, 10000, 100);
+        const auto c0 = mg.aggregate(Medium::Carrier, g0);
+        const auto c1 = mg.aggregate(Medium::Carrier, g1);
+        const auto c2 = mg.aggregate(Medium::Carrier, g2);
+        bool same = g0.first == g1.first && c0.size() == c1.size() && c0.size() == 101;
+        for (std::size_t i = 0; same && i < c0.size(); ++i)
+            same = c0[i].occupancy == c1[i].occupancy && c0[i].frame_count == c1[i].frame_count;
+        bool shifted = g2.first == g0.first + 1;
+        for (std::size_t i = 0; shifted && i + 1 < c0.size(); ++i)
+            shifted = c0[i + 1].occupancy == c2[i].occupancy && c0[i + 1].frame_count == c2[i].frame_count;
+        CHECK(same, "aggregate grid: sub-column scroll keeps columns");
+        CHECK(shifted, "aggregate grid: whole-column scroll shifts columns");
+    }
+    // 粗缩放标记严格按像素封顶:类型交替 × 多网络、异常长 CSMA × 多网络、周期伸出窗外
+    {
+        const double px_per_us = 1800.0 / 1000000.0;   // 1 s 窗、1800 px
+        ChannelTimeline ta;
+        std::vector<quint32> nets;
+        BeaconSlotPlan alt = plan;
+        alt.complete = true;
+        alt.cco_slots = 15;
+        alt.noncco_slots = 255;
+        alt.pco_slots = 128;
+        alt.noncco_types.clear();
+        for (int i = 0; i < 255; ++i) alt.noncco_types.push_back(quint8(i % 2));
+        alt.beacon_slot_us = 15;
+        alt.period_us = 4250;                           // ≈ 7.65 px
+        alt.csma = {{1, 100}};
+        for (quint32 k = 0; k < 600; ++k) {
+            alt.period_start_ntb = 50000 + k;
+            ta.append_slot_period(0x1000 + k, qint64(k) * 1500, alt);
+            nets.push_back(0x1000 + k);
+        }
+        ta.set_slot_networks(nets);
+        const std::size_t na = ta.slot_mark_count(0, 1000000, px_per_us);
+        CHECK(na > 0 && na <= 1800, "slot marks capped: alternating types x 600 networks");
+
+        ChannelTimeline tc;
+        BeaconSlotPlan lng = plan;
+        lng.complete = true;
+        lng.period_us = 0xFFFFFFF0u;                    // 异常长,伸出窗外
+        lng.csma_split_us = 2000;                       // 不小于 3px 门限(≈1667 µs)
+        lng.csma = {{1, 2000u * 1365}, {2, 2000u * 1365}, {3, 2000u * 1365}};
+        lng.cco_slots = 1;
+        lng.beacon_slot_us = 10;
+        nets.clear();
+        for (quint32 k = 0; k < 100; ++k) {
+            lng.period_start_ntb = 90000 + k;
+            tc.append_slot_period(0x2000 + k, -qint64(k) * 7, lng);
+            nets.push_back(0x2000 + k);
+        }
+        tc.set_slot_networks(nets);
+        const std::size_t nc = tc.slot_mark_count(0, 1000000, px_per_us);
+        const std::size_t nc2 = tc.slot_mark_count(5000000, 6000000, px_per_us);
+        CHECK(nc > 0 && nc <= 1800 && nc2 > 0 && nc2 <= 1800,
+              "slot marks capped: long CSMA x 100 networks, wide periods");
+        // 窗口生成:窗左整区跳过、右缘即停,短时隙并段不因类型交替断开
+        std::size_t ob = 1000, gb = 100000;
+        slot_plan::SegmentWindow sw;
+        sw.begin_us = 300;
+        sw.end_us = 2000;
+        sw.min_len_us = 100;
+        sw.out_budget = &ob;
+        sw.gen_budget = &gb;
+        const auto ws = slot_plan::slot_segments_window(alt, sw);
+        bool inside = !ws.empty();
+        for (const auto& g : ws) inside = inside && g.end_us > 300 && g.begin_us < 2000;
+        CHECK(inside && ws.size() <= 2000 / 100 + 2, "slot window segments clipped and merged");
+    }
+    // 稀疏周期不误抽样:首个窗内周期很短、其余稀疏,窗内 10 个周期全部访问且不判抽样
+    {
+        Model mp;
+        BeaconSlotPlan shortp = plan, sparse = plan;
+        shortp.period_us = 100;
+        sparse.period_us = 1000;
+        shortp.period_start_ntb = 1;
+        mp.append_slot_period(0xD1, 0, shortp);
+        for (int i = 1; i < 10; ++i) {
+            sparse.period_start_ntb = quint32(1 + i);
+            mp.append_slot_period(0xD1, qint64(i) * 100000, sparse);
+        }
+        int seen = 0;
+        const auto smp = mp.for_each_slot_period_sampled(0xD1, 0, 1000000, 20,
+            [&](const channel_timeline::SlotPeriod&) { ++seen; });
+        CHECK(seen == 10 && smp.step == 1 && smp.total == 10,
+              "slot: sparse periods not dropped by sampling");
+    }
+    // 抽样预算为 1:窗内有周期时不让窗外前驱占掉,且步长大于窗内个数时仍至少访问 1 个
+    {
+        Model mb;
+        BeaconSlotPlan q = plan;
+        for (int i = 0; i < 6; ++i) {
+            q.period_start_ntb = quint32(500 + i);
+            mb.append_slot_period(0xE1, qint64(i) * 100000 - 50000, q);
+        }
+        int in_win = 0, seen = 0;
+        mb.for_each_slot_period_sampled(0xE1, 0, 300000, 1,
+            [&](const channel_timeline::SlotPeriod& sp) { ++seen; in_win += sp.global_start >= 0 ? 1 : 0; });
+        CHECK(seen == 1 && in_win == 1, "slot: budget 1 visits one in-window period");
+        int seen3 = 0;
+        mb.for_each_slot_period_sampled(0xE1, 100000, 360000, 1,
+            [&](const channel_timeline::SlotPeriod&) { ++seen3; });
+        CHECK(seen3 == 1, "slot: budget 1 never zero-visit");
+    }
+    // 粗缩放多网络:每个已选网络窗内都有起点线(靠前网络不因预算整网空白)
+    {
+        const double px_per_us = 40.0 / 1000000.0;   // 1 s 窗、40 px → 标记上限 40,起点 20
+        ChannelTimeline tm;
+        std::vector<quint32> nets;
+        BeaconSlotPlan q = plan;
+        q.complete = true;
+        for (quint32 k = 0; k < 10; ++k) {
+            for (int i = 0; i < 12; ++i) {
+                q.period_start_ntb = 7000 + k * 100 + quint32(i);
+                tm.append_slot_period(0x3000 + k, qint64(i) * 100000 - 60000 + qint64(k) * 2000, q);
+            }
+            nets.push_back(0x3000 + k);
+        }
+        tm.set_slot_networks(nets);
+        const std::size_t nm = tm.slot_mark_count(0, 1000000, px_per_us);
+        CHECK(nm > 0 && nm <= 40, "slot marks: 10 networks capped at 40 px");
+        bool every = true;
+        for (quint32 k = 0; k < 10; ++k) {
+            ChannelTimeline one;
+            BeaconSlotPlan q1 = plan;
+            q1.complete = true;
+            for (int i = 0; i < 12; ++i) {
+                q1.period_start_ntb = 7000 + quint32(i);
+                one.append_slot_period(0x3000 + k, qint64(i) * 100000 - 60000 + qint64(k) * 2000, q1);
+            }
+            one.set_slot_networks({0x3000 + k});
+            every = every && one.slot_mark_count(0, 1000000, px_per_us) > 0;
+        }
+        int vis_first = 0;
+        tm.model().for_each_slot_period_sampled(0x3000, 0, 1000000, 2,
+            [&](const channel_timeline::SlotPeriod& sp) { vis_first += sp.global_start >= 0 ? 1 : 0; });
+        CHECK(every && vis_first >= 1, "slot marks: first network keeps in-window start");
+    }
+    // 均衡排列相线排序:国网片数同按相位(不按条目),南网按时隙长度(不按片数)
+    {
+        // 国网:条目顺序 C、A,各 2 片 → A 先
+        const QVector<SlotLine> gw = {{3, 250}, {1, 250}};
+        const auto g = slot_plan::balance_csma(gw, 100, false);
+        CHECK(!g.empty() && g.front().line == 1, "slot balance GW: equal pieces ordered by phase");
+        // 南网:A 250(2 片)、B 210(2 片)、C 320(3 片) → 按长度 B、A、C:B 在位置 0
+        const QVector<SlotLine> nw = {{1, 250}, {2, 210}, {3, 320}};
+        const auto w = slot_plan::balance_csma(nw, 100, true);
+        CHECK(!w.empty() && w.front().line == 2, "slot balance NW: ordered by slot length");
+        // 南网规范示例 表228:A220 B80 C320,分片 100 → BACAC
+        const auto ex = slot_plan::balance_csma({{1, 220}, {2, 80}, {3, 320}}, 100, true);
+        QString seq;
+        for (const auto& l : ex) seq += QChar('A' + l.line - 1);
+        CHECK(seq == QStringLiteral("BACAC"), "slot balance NW: spec example BACAC");
+    }
+    // 南网发现信标省略非中央信标信息:CSMA 紧接 24B 头;同周期更详的规划替换
+    {
+        QByteArray it(24 + 4, '\0');
+        it[0] = char(5);                    // 非中央时隙总数 5(信息字段省略)
+        it[1] = char(1);                    // 中央 1
+        it[2] = char(1);                    // CSMA 相线 1 条
+        it[4] = char(100);                  // 信标时隙 100×100 µs
+        it[16] = char(0x10); it[17] = char(0x27);   // 周期 10000×100 µs = 1 s
+        it[24] = char(0x88); it[25] = char(0x13);   // CSMA 5000×100 µs
+        it[27] = char(1);                   // 相线 A
+        const BeaconSlotPlan d = slot_plan::parse_tsa_nw(it, true);
+        CHECK(d.complete && d.csma.size() == 1 && d.csma[0].len_us == 500000 &&
+                  d.noncco_types.isEmpty(),
+              "slot NW discovery: omitted non-CCO info parsed at offset 24");
+        const BeaconSlotPlan bad = slot_plan::parse_tsa_nw(it, false);
+        CHECK(!bad.complete, "slot NW non-discovery: same bytes read as truncated");
+        // 国网 HDC1.0 发现信标同样省略(4-2 表51 前正文):CSMA 紧接 20B 头
+        QByteArray g(20 + 4, '\0');
+        g[0] = char(3);                         // 非中央 3(省略)
+        g[1] = char(0x01 | (1 << 4));           // 中央 1,CSMA 相线 1
+        g[4] = char(10);                        // 信标时隙 10 ms
+        g[14] = char(0xE8); g[15] = char(0x03); // 周期 1000 ms
+        g[20] = char(0xC8);                     // CSMA 200 ms
+        g[23] = char(2);                        // 相线 B
+        const BeaconSlotPlan gd = slot_plan::parse_tsa_gw2022(g, true);
+        CHECK(gd.complete && gd.csma.size() == 1 && gd.csma[0].len_us == 200000 &&
+                  gd.csma[0].line == 2 && gd.noncco_types.isEmpty(),
+              "slot GW HDC1.0 discovery: omitted non-CCO info parsed at offset 20");
+        // 截短的发现信标条目(长度不等于省略形态):按完整形态解析、complete=false,
+        // 不把非中央信息读成 CSMA;绘制与悬停同一 drawable_plan(只剩信标区)
+        QByteArray tr = it;
+        tr.append(char(0x11)).append(char(0x10));   // 24+4+2:既非省略形态也装不下完整形态
+        const BeaconSlotPlan dt = slot_plan::parse_tsa_nw(tr, true);
+        CHECK(!dt.complete && dt.noncco_types.size() == 3 &&
+                  slot_plan::drawable_plan(dt).csma.isEmpty(),
+              "slot NW discovery truncated: full form, incomplete, not misread as CSMA");
+        // 精确长度规则边界:省略形态 +1 字节填充 → 按完整形态;非中央总数 0 → 0 字节;
+        // 恰好完整形态 → 完整;非发现信标即使长度恰为省略形态也按完整形态
+        CHECK(slot_plan::noncco_info_bytes(24 + 4 + 1, 24, 5, 4, true) == 10 &&
+                  slot_plan::noncco_info_bytes(24 + 4, 24, 0, 4, true) == 0 &&
+                  slot_plan::noncco_info_bytes(24 + 10 + 4, 24, 5, 4, true) == 10 &&
+                  slot_plan::noncco_info_bytes(24 + 4, 24, 5, 4, false) == 10 &&
+                  slot_plan::noncco_info_bytes(24 + 4, 24, 5, 4, true) == 0,
+              "slot noncco_info_bytes exact-length rule boundaries");
+        // 国网 HDC1.0 绑定 CSMA 字段 5(>3):解析与长度同一封顶 3 条,条目完整
+        QByteArray gb3(20 + 4 * 3, '\0');
+        gb3[1] = char(0x01);
+        gb3[4] = char(10);
+        gb3[6] = char(5);                           // 绑定 CSMA 相线数字段 5
+        gb3[14] = char(0xE8); gb3[15] = char(0x03);
+        for (int k = 0; k < 3; ++k) { gb3[20 + 4 * k] = char(50); gb3[23 + 4 * k] = char(k + 1); }
+        const BeaconSlotPlan b3 = slot_plan::parse_tsa_gw2022(gb3);
+        CHECK(b3.complete && b3.bind.size() == 3, "slot GW HDC1.0 bind field > 3 capped, plan complete");
+        Model md;
+        md.append_slot_period(0xF1, 0, d);
+        BeaconSlotPlan full = d;
+        full.noncco_types = {1, 1, 0, 0, 0};
+        md.append_slot_period(0xF1, 0, full);
+        const auto& v = md.slot_periods(0xF1);
+        CHECK(v.size() == 1 && v[0].plan.complete && v[0].plan.csma.size() == 1 &&
+                  v[0].plan.noncco_types.size() == 5,
+              "slot: discovery plan upgraded by typed plan in same period");
+    }
+    // 菜单键盘多选:回车切换高亮网络项,不关菜单
+    {
+        ChannelTimeline tk;
+        tk.append_frame(make_frame(0, 0, 100, Medium::Carrier, FrameType::Beacon));
+        tk.append_slot_period(0x11, 0, plan);
+        tk.append_slot_period(0x22, 10, p2);
+        QMenu* km = tk.findChild<QMenu*>(QStringLiteral("channelTimelineSlotMenu"));
+        if (km) QMetaObject::invokeMethod(km, "aboutToShow");
+        QAction* k22 = nullptr;
+        if (km) for (QAction* a : km->actions()) if (a->isCheckable() && a->data().toUInt() == 0x22) k22 = a;
+        bool consumed = false;
+        if (km && k22) {
+            km->setActiveAction(k22);
+            QKeyEvent ev(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+            // 直接调过滤器(QObject::eventFilter 公有虚函数):返回 true 即吃掉回车、菜单不关
+            consumed = static_cast<QObject&>(tk).eventFilter(km, &ev) && k22->isChecked();
+        }
+        CHECK(k22 && consumed && tk.slot_networks_shown().size() == 2,
+              "slot menu: Enter toggles highlighted network without closing");
+    }
+}
+
+/// 复核遗留修复:负起点细缩放、时间均匀抽样、起点预算按画出扣、悬停非中央计数
+static void test_review_residuals() {
+    {   // 段首帧前导让出后矩形起点为负:细缩放/平移也能到达,不只 fit_all
+        ChannelTimeline tl;
+        Frame f = make_frame(0, 100, 1000, Medium::Carrier);
+        f.lead_us = 500;   // 全局起点 -400
+        tl.append_frame(f);
+        tl.set_view(-1000, 100);
+        CHECK(tl.view_begin_us() == -400, "view: fine zoom reaches negative first-frame start");
+        tl.step_timebase(-1, -400);   // 以负起点为中心缩小再放大:左界仍可停在负区
+        tl.step_timebase(1, -400);
+        CHECK(tl.view_begin_us() < 0 && tl.view_begin_us() >= -400,
+              "view: wheel zoom around negative start keeps negative left edge");
+    }
+    {   // 密短周期接长周期:抽样按时间均匀,长周期段照样有起点
+        Model mh;
+        BeaconSlotPlan p;
+        p.present = true;
+        p.cco_slots = 1;
+        p.beacon_slot_us = 10;
+        p.period_us = 100;
+        for (int i = 0; i < 2000; ++i) {
+            p.period_start_ntb = quint32(i);
+            mh.append_slot_period(0xF1, qint64(i) * 100, p);
+        }
+        p.period_us = 40000;
+        for (int i = 0; i < 20; ++i) {
+            p.period_start_ntb = quint32(10000 + i);
+            mh.append_slot_period(0xF1, 200000 + qint64(i) * 40000, p);
+        }
+        int right = 0, seen = 0;
+        mh.for_each_slot_period_sampled(0xF1, 0, 1000000, 20,
+            [&](const channel_timeline::SlotPeriod& sp) { ++seen; right += sp.global_start >= 200000 ? 1 : 0; });
+        CHECK(seen <= 20 && right >= 5, "slot: heterogeneous periods sampled uniformly in time");
+    }
+    {   // 起点预算按画出扣:窗外前驱没画出的名额顺延给后面的网络,每个窗内有周期的网络都在场
+        const double px_per_us = 40.0 / 1000000.0;   // 1 s 窗、40 px → 起点预算 20
+        ChannelTimeline tm;
+        BeaconSlotPlan q;
+        q.present = true;
+        q.cco_slots = 1;
+        q.beacon_slot_us = 1000;
+        q.complete = true;
+        std::vector<quint32> nets;
+        for (quint32 k = 0; k < 30; ++k) {
+            q.period_start_ntb = 9000 + k;
+            if (k < 10) {   // 前 10 个网络:只有跨过窗起点的前驱(起点在窗外,不画)
+                q.period_us = 100000;
+                tm.append_slot_period(0x4000 + k, -50000, q);
+            } else {        // 后 20 个网络:窗内各一个周期,起点分属不同像素列
+                q.period_us = 10000;
+                tm.append_slot_period(0x4000 + k, 100000 + qint64(k - 10) * 30000, q);
+            }
+            nets.push_back(0x4000 + k);
+        }
+        tm.set_slot_networks(nets);
+        CHECK(tm.slot_start_network_count(0, 1000000, px_per_us) == 20 &&
+                  tm.slot_mark_count(0, 1000000, px_per_us) <= 40,
+              "slot marks: undrawn start quota passes to later networks");
+    }
+    {   // 悬停信标行:省略形态只给非中央总数;截短标明已解/声明
+        BeaconSlotPlan p;
+        p.present = true;
+        p.period_us = 100000;
+        p.cco_slots = 2;
+        p.beacon_slot_us = 10000;
+        p.noncco_slots = 3;
+        p.complete = true;
+        ChannelTimeline a;
+        a.append_slot_period(0x51, 0, p);
+        const QString ta = a.slot_tooltip_at(1000, 0);
+        CHECK((ta.contains(QStringLiteral("类型省略")) || ta.contains(QStringLiteral("types omitted"))) &&
+                  !ta.contains(QStringLiteral("代理 0")) && !ta.contains(QStringLiteral("proxy 0")),
+              "slot tooltip: omitted non-central types not shown as 0/0");
+        p.noncco_types = {1};
+        ChannelTimeline b;
+        b.append_slot_period(0x52, 0, p);
+        const QString tb = b.slot_tooltip_at(1000, 0);
+        CHECK(tb.contains(QStringLiteral("已解 1 / 声明 3")) || tb.contains(QStringLiteral("decoded 1 of 3")),
+              "slot tooltip: truncated non-central counts marked partial");
+        p.noncco_types.clear();
+        p.complete = false;   // 截短且一个都没解出:不是省略,标已解 0 / 声明 3
+        ChannelTimeline c;
+        c.append_slot_period(0x53, 0, p);
+        const QString tc = c.slot_tooltip_at(1000, 0);
+        CHECK(!tc.contains(QStringLiteral("类型省略")) && !tc.contains(QStringLiteral("types omitted")) &&
+                  (tc.contains(QStringLiteral("已解 0 / 声明 3")) || tc.contains(QStringLiteral("decoded 0 of 3"))),
+              "slot tooltip: truncated with no types decoded not shown as omitted");
+    }
+}
+
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
     test_frame_len();
@@ -1277,6 +2015,9 @@ int main(int argc, char** argv) {
     test_delta_sync_anchor();
     test_scope_cursor();
     test_timebase_fine_coarse();
+    test_phy_lead_air_reserve();
+    test_slot_periods();
+    test_review_residuals();
     std::printf("pipeline_timeline_probe: %s (%d checks, %d failures)\n",
                 g_failures == 0 ? "OK" : "FAIL", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
