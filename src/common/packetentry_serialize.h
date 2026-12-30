@@ -936,8 +936,8 @@ public:
         s >> magic >> ver >> count >> pool_zipped >> pool_blob >> index_raw
           >> orig_raw;
         if (static_cast<BlockVersion>(ver) >= BlockVersion::V23) s >> nameset_raw;  // v22 无名字表段,name_set 未索引
-        // 接受 22/23/24:v22 无名字表段(未索引回退),v22/v23 无 sof_kind
-        // (降级 None);其余版本拒收
+        // 接受 22-25:v22 无名字表段(未索引回退),v22/v23 无 sof_kind
+        // (降级 None),v22-v24 无 slot_plan(无时隙线);其余版本拒收
         if (s.status() != QDataStream::Ok || magic != block_magic()
             || static_cast<BlockVersion>(ver) < BlockVersion::V22
             || static_cast<BlockVersion>(ver) > BlockVersion::Current
@@ -1179,7 +1179,7 @@ private:
     }
 
     QByteArray          m_data;
-    quint32             m_ver = 0;   // 实际盘块版本(22/23/24,解码条目时传 deserialize_entry)
+    quint32             m_ver = 0;   // 实际盘块版本(22-25,解码条目时传 deserialize_entry)
     int                 m_count = 0;
     QVector<QString>    m_table;
     QVector<IndexEntry> m_index;

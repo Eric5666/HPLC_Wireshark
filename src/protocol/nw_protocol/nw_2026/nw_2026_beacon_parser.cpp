@@ -420,7 +420,7 @@ MsduInfo NW_2026_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
                 }
                 case NW_2026_BeaconItemType::TIME_SLOT_ALLOC: {  // 时隙分配条目(表34 + 表35/36/37)
                     slot_plan::assign_tsa(out.slot_plan, slot_plan::parse_tsa_nw(
-                    it, beacon_type == quint8(NW_2026_BeaconType::DISCOVERY)));  // 示波器时隙分割线(保留已取的 CCO MAC)
+                        it, beacon_type == quint8(NW_2026_BeaconType::DISCOVERY)));  // 示波器时隙分割线(保留已取的 CCO MAC)
                     add_fields(grp.children, it, 0, kTsaHeadSpec, kTsaHeadSpecN, abs0);
                     annotate_unit(grp.children, "BeaconSlotLen", QStringLiteral("00us"));
                     annotate_unit(grp.children, "CSMASlotSize", QStringLiteral("0ms"));
@@ -432,7 +432,8 @@ MsduInfo NW_2026_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
                     int o = 24;  // 固定头 24B(byte0-23),可变长区从 byte24 起
                     // 发现信标省略非中央信标信息(总数仍填总数):CSMA 紧接固定头,与时隙规划同一判定
                     const int noncco_nb = slot_plan::noncco_info_bytes(
-                        int(it.size()), 24, noncco, 4 * (std::min(csma, 8) + std::min(bind, 8)), beacon_type == quint8(NW_2026_BeaconType::DISCOVERY));
+                        int(it.size()), 24, noncco, 4 * (std::min(csma, 8) + std::min(bind, 8)),
+                        beacon_type == quint8(NW_2026_BeaconType::DISCOVERY));
                     if (noncco > 0 && noncco_nb == 0)
                         slot_leaf(grp.children, QStringLiteral("NonCCOBeaconInfo [%1]").arg(noncco),
                                   trl::L("发现信标省略(不影响时隙计算)"), abs0 + o, 0);

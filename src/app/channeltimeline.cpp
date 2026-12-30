@@ -66,6 +66,7 @@ const bool kRegistered = [] {
     trl::register_en("CSMA:%1", "CSMA: %1");
     trl::register_en("绑定 CSMA:%1", "Binding CSMA: %1");
     trl::register_en("时隙分配条目截短,只画信标区", "Slot Allocation Entry Truncated, Beacon Region Only");
+    trl::register_en("截短未画", "Truncated, Not Drawn");
     trl::register_en("占用 1s 载波 %1% 无线 %2% · 10s 载波 %3% 无线 %4%", "Occupancy 1s Carrier %1% Wireless %2% · 10s Carrier %3% Wireless %4%");
     trl::register_en("信标", "Beacon");
     trl::register_en("SOF帧", "SOF");
@@ -1301,11 +1302,15 @@ QString ChannelTimeline::slot_tooltip_at(qint64 time_us, int row) const {
                    .arg(QStringLiteral("%1").arg(p.period_start_ntb, 8, 16, QLatin1Char('0')).toUpper());
         out << trl::L("信标时隙 %1 × 中央 %2 / 代理 %3 / 发现 %4")
                    .arg(us_text(p.beacon_slot_us)).arg(p.cco_slots).arg(pco).arg(disc);
+        // 文字行与区段判定同一 drawable_plan:截短条目的 CSMA/绑定/TDMA 图上未画,只标"未画"
+        // (首行已有"截短,只画信标区"说明),不列出与图对不上的条数/时长
+        const QString undrawn = trl::L("截短未画");
         out << trl::L("TDMA 时隙 %1,CSMA 分片 %2")
-                   .arg(p.tdma_slot_us ? us_text(p.tdma_slot_us) : trl::L("无"),
+                   .arg(!p.complete ? undrawn
+                                    : p.tdma_slot_us ? us_text(p.tdma_slot_us) : trl::L("无"),
                         p.csma_split_us ? us_text(p.csma_split_us) : trl::L("无"));
-        out << trl::L("CSMA:%1").arg(lines_text(p.csma));
-        out << trl::L("绑定 CSMA:%1").arg(lines_text(p.bind));
+        out << trl::L("CSMA:%1").arg(p.complete ? lines_text(p.csma) : undrawn);
+        out << trl::L("绑定 CSMA:%1").arg(p.complete ? lines_text(p.bind) : undrawn);
         blocks << out.join(QLatin1Char('\n'));
     }
     return blocks.join(QStringLiteral("\n\n"));
