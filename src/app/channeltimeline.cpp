@@ -1952,10 +1952,13 @@ bool ChannelTimeline::eventFilter(QObject* watched, QEvent* event) {
             m_hover_time = x_to_time(x, m_canvas->width());
             {
                 // 时隙标注带(泳道顶部三行):悬浮出网络/CCO MAC/划分参数提示
-                const QRect plot = plot_rect_of(m_canvas->size());
-                // 行高取绘制层实际标注行高(QPainter 12px / ImPlot 字高 + 1),标注自 plot 顶 +1 起
+                // 起点与行高都取绘制层实际值:QPainter 自 plot_rect_of 顶、行高 12px;
+                // GPU(ImPlot)自其绘图区顶 m_gl_plot.y()、行高字高 + 1。标注自顶 +1 起
+                const bool gl = m_gl_plot_valid && !m_force_painter;
+                const int band_top = gl ? int(std::lround(m_gl_plot.y()))
+                                        : plot_rect_of(m_canvas->size()).y();
                 const int row_px = std::max(1, m_slot_row_px);
-                const int dy = y - plot.y() - 1;
+                const int dy = y - band_top - 1;
                 const QString tip = (dy >= 0 && dy < 3 * row_px)
                     ? slot_tooltip_at(m_hover_time, dy / row_px) : QString();
                 if (!tip.isEmpty()) {
