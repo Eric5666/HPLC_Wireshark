@@ -176,7 +176,9 @@ inline BeaconSlotPlan parse_tsa_nw(const QByteArray& it, bool discovery = false)
     p.period_start_ntb = quint32(bits(it, 12, 0, 32));
     p.period_us = to_us(bits(it, 16, 0, 32), 100);
     const int lines_bytes = 4 * (std::min(csma, kNwMaxSlotLines) + std::min(bind, kNwMaxSlotLines));
-    const int noncco_bytes = noncco_info_bytes(int(it.size()), 24, p.noncco_slots, lines_bytes, discovery);
+    // 省略判定按声明条数(不封顶):省略形态的条目长度 = 头 + 声明的全部 CSMA/绑定,
+    // 声明超封顶时用封顶值会错判(声明 >8 本身另按异常条目处理)
+    const int noncco_bytes = noncco_info_bytes(int(it.size()), 24, p.noncco_slots, 4 * (csma + bind), discovery);
     if (noncco_bytes > 0)
         for (int i = 0, q = 24; i < p.noncco_slots && q + 2 <= it.size(); ++i, q += 2)
             p.noncco_types.append(quint8(bits(it, q + 1, 4, 1)));

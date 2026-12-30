@@ -384,7 +384,7 @@ MsduInfo NW_2021_BeaconParser::parse_beacon(const QByteArray& payload, int pbsiz
                 int o = 24;  // 固定头 24B(byte0-23),可变长区从 byte24 起
                 // 发现信标省略非中央信标信息(总数仍填总数):CSMA 紧接固定头,与时隙规划同一判定
                 const int noncco_nb = slot_plan::noncco_info_bytes(
-                    int(it.size()), 24, noncco, 4 * (std::min(csma, slot_plan::kNwMaxSlotLines) + std::min(bind, slot_plan::kNwMaxSlotLines)), beacon_type == quint8(NW_2021_BeaconType::DISCOVERY));
+                    int(it.size()), 24, noncco, 4 * (csma + bind)  /* 省略判定按声明条数,与时隙规划同 */, beacon_type == quint8(NW_2021_BeaconType::DISCOVERY));
                 if (noncco > 0 && noncco_nb == 0)
                     slot_leaf(grp.children, QStringLiteral("NonCCOBeaconInfo [%1]").arg(noncco),
                               trl::L("发现信标省略(不影响时隙计算)"), abs0 + o, 0);

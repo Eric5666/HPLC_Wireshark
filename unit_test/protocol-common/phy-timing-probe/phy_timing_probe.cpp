@@ -334,14 +334,18 @@ int main(int argc, char** argv) {
         const Timing ok = compute(kProtocolNw2021, m, plc(0));
         CHECK(r21.valid && !r21.exact && r26.valid && !r26.exact && r26.family == Family::NwBplc && ok.exact,
               "reserved version: drawn but not exact");
-        CHECK(note_of(r21) == Note::Inexact && note_of(ok) == Note::None, "note: reserved version inexact, exact none");
+        CHECK(note_of(r21, kProtocolNw2021, 0) == Note::ReservedVersion && note_of(ok, kProtocolNw2021, 1) == Note::None,
+              "note: reserved version attributed to version, exact none");
+        MpduInfo sb = mk(MpduFrameType::Beacon); sb.version = 2; sb.symbol_num = 72;   // SPLC 信标:非精确来自前导
+        CHECK(note_of(compute(kProtocolNw2026, sb, plc(0)), kProtocolNw2026, 2) == Note::PreambleAssumed,
+              "note: SPLC inexact attributed to preamble, not version");
         MpduInfo e = mk(MpduFrameType::Sof); e.version = 2; e.frame_len = 532;
         MpduInfo f = mk(MpduFrameType::Sof); f.version = 2; f.frame_len = 300;
         f.sof_kind = MpduInfo::SofKind::NwDlOfdma;
         m.frame_len = 300; m.dst_tei = kBroadcastTei;
-        CHECK(note_of(compute(kProtocolNw2026, e, plc(0))) == Note::Estimated &&
-                  note_of(compute(kProtocolNw2026, f, plc(0))) == Note::FcOnly &&
-                  note_of(compute(kProtocolNw2021, m, plc(0))) == Note::FlMismatch,
+        CHECK(note_of(compute(kProtocolNw2026, e, plc(0)), kProtocolNw2026, 2) == Note::Estimated &&
+                  note_of(compute(kProtocolNw2026, f, plc(0)), kProtocolNw2026, 2) == Note::FcOnly &&
+                  note_of(compute(kProtocolNw2021, m, plc(0)), kProtocolNw2021, 1) == Note::FlMismatch,
               "note: estimated / multi-station / FL mismatch");
         CHECK(note_text(Note::None) == nullptr && note_text(Note::Estimated) != nullptr, "note text");
     }
@@ -362,6 +366,16 @@ int main(int argc, char** argv) {
         CHECK(q.csma.size() == 1 && q.bind.size() == 1 && q.complete, "NW CSMA/bind within cap complete");
         it2[7] = char(9);
         CHECK(!slot_plan::parse_tsa_nw(it2).complete, "NW bind count > 8 incomplete");
+        // 发现信标省略形态 + CSMA 声明 9 条:长度 = 头 + 9×4,省略判定按声明条数,CSMA 紧接固定头
+        QByteArray od(24 + 9 * 4, char(0));
+        od[0] = char(3);            // 非中央 3 个(省略)
+        od[2] = char(9);
+        od[16] = char(0x10); od[17] = char(0x27);
+        for (int i = 0; i < 9; ++i) { od[24 + 4 * i] = char(100); od[24 + 4 * i + 3] = char(1 + i % 3); }
+        const BeaconSlotPlan pd = slot_plan::parse_tsa_nw(od, true);
+        CHECK(pd.noncco_types.isEmpty() && pd.csma.size() == 8 && pd.csma[0].len_us == 10000 &&
+                  pd.csma[0].line == 1 && !pd.complete,
+              "NW discovery omitted with CSMA > 8: omission judged on declared count");
     }
 
     {   // CSMA 均衡分片(4-2 §5.2.3.4 示例:分片 10,三相 0/8/12 → 0/1/1 片)

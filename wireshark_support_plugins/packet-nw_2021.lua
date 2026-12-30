@@ -1516,7 +1516,7 @@ local function dissect_entry_slot_alloc(tvb, tree, off, item_len, discovery)
     -- 时 CSMA 紧接固定头;其余(含截短)一律按完整形态,不把非中央信息读成 CSMA
     local nc_show = nc_beacon_cnt
     if discovery and item_len and nc_beacon_cnt > 0 and
-       item_len == 24 + 4 * (math.min(csma_cnt, 8) + math.min(bcsma_cnt, 8)) then
+       item_len == 24 + 4 * (csma_cnt + bcsma_cnt) then   -- 按声明条数(不封顶),与 C++ 同
         nc_show = 0
         tree:add_expert_info(PI_PROTOCOL, PI_NOTE,
             T("发现信标省略非中央信标信息(不影响时隙计算)",
@@ -1530,7 +1530,7 @@ local function dissect_entry_slot_alloc(tvb, tree, off, item_len, discovery)
         pos = pos + 2
     end
     -- CSMA 时隙信息 (4B/条): 时隙长度 24b + 相线 8b
-    for i = 1, math.min(csma_cnt, 8) do   -- 最多 8 相,与 C++ 解析、省略判定同一封顶
+    for i = 1, math.min(csma_cnt, 8) do   -- 最多 8 相,与 C++ 解析同一封顶(省略判定按声明条数)
         if pos + 4 > item_end then warn_truncated(); return end
         tree:add(f.ent_csma_len, tvb(pos, 3), tvb(pos, 3):le_uint())
         tree:add(f.ent_csma_phase, tvb(pos + 3, 1))

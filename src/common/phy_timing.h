@@ -352,31 +352,39 @@ inline Timing compute(quint8 protocol, const MpduInfo& m, const PhysicalMeta& me
 
 /// @brief 时序可信度标注(示波器悬停浮窗用;绘制与占用率不区分,帧在物理上同样占信道)
 enum class Note : quint8 {
-    None,          ///< 精确(或无时序)
-    Estimated,     ///< 载荷按帧长减预期尾段估算(无符号数字段)
-    FcOnly,        ///< 多站点帧:只画前导 + FC,帧长剩余为预留
-    FlMismatch,    ///< 帧长与预期尾段不符
-    Inexact,       ///< 前导符号数按 13 计(HDC2.0/SPLC)或标准版本号为保留值
+    None,             ///< 精确(或无时序)
+    Estimated,        ///< 载荷按帧长减预期尾段估算(无符号数字段)
+    FcOnly,           ///< 多站点帧:只画前导 + FC,帧长剩余为预留
+    FlMismatch,       ///< 帧长与预期尾段不符
+    ReservedVersion,  ///< 标准版本号为保留值(按 family_of 归族绘制)
+    PreambleAssumed,  ///< 前导 SYNCP 个数帧内不携带(HDC2.0/SPLC),按 13 个符号计
 };
 
-/// @brief 取一帧时序的标注(优先级:多站点 > 估算 > 帧长不符 > 非精确)
-inline Note note_of(const Timing& t) {
+/// @brief 取一帧时序的标注:多站点 > 估算 > 帧长不符 > 保留版本 > 前导按 13 计。
+///        非精确原因按实际成因归属:HDC1.0/BPLC 的非精确只可能来自保留版本号
+///        (前导固定),HDC2.0/SPLC 的非精确来自前导(保留版本号另报)
+inline Note note_of(const Timing& t, quint8 protocol, quint8 version) {
     if (!t.valid) return Note::None;
     if (t.basis == Basis::FcOnly) return Note::FcOnly;
     if (t.basis == Basis::Estimated) return Note::Estimated;
     if (t.fl_check == FlCheck::Mismatch) return Note::FlMismatch;
-    if (!t.exact) return Note::Inexact;
+    if (!version_defined(protocol, version)) return Note::ReservedVersion;
+    if (!t.exact) {
+        const bool fixed_pre = t.family == Family::GwHdc1 || t.family == Family::NwBplc;
+        return fixed_pre ? Note::None : Note::PreambleAssumed;
+    }
     return Note::None;
 }
 
 /// @brief 标注文案(中文键,调用方经 trl::L 翻译;None 返回 nullptr)
 inline const char* note_text(Note n) {
     switch (n) {
-        case Note::Estimated:  return "时序:载荷按帧长估算(无符号数字段)";
-        case Note::FcOnly:     return "时序:多站点帧,只画前导+帧控制,其余为预留";
-        case Note::FlMismatch: return "时序:帧长与预期尾段不符";
-        case Note::Inexact:    return "时序:非精确(前导按 13 个符号计或版本号保留)";
-        default:               return nullptr;
+        case Note::Estimated:       return "时序:载荷按帧长估算(无符号数字段)";
+        case Note::FcOnly:          return "时序:多站点帧,只画前导+帧控制,其余为预留";
+        case Note::FlMismatch:      return "时序:帧长与预期尾段不符";
+        case Note::ReservedVersion: return "时序:标准版本号为保留值,按协议族估画";
+        case Note::PreambleAssumed: return "时序:前导符号数帧内未携带,按 13 个计";
+        default:                    return nullptr;
     }
 }
 

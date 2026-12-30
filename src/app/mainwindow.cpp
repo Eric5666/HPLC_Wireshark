@@ -1430,7 +1430,7 @@ void MainWindow::on_timeline_hovered(qint64 frame_index) {
             if (!e.accepted && !e.reason.isEmpty()) lines << e.reason;
             // 时序可信度:估算/多站点/帧长不符/非精确帧与精确帧同色绘制、同等计占用,只在此标注
             if (const char* note = phy_timing::note_text(phy_timing::note_of(
-                    phy_timing::compute(e.protocol, e.mpdu, e.meta))))
+                    phy_timing::compute(e.protocol, e.mpdu, e.meta), e.protocol, e.mpdu.version)))
                 lines << trl::L(note);
             m_tl_hover_head->setText(lines.join(QLatin1Char('\n')));
             m_tl_hover_tree->show_packet(e);
@@ -1638,8 +1638,10 @@ struct I18nRegMainWindow {
                          "Timing: multi-station frame, only preamble + frame control drawn, rest reserved");
         trl::register_en("时序:帧长与预期尾段不符",
                          "Timing: frame length does not match expected tail");
-        trl::register_en("时序:非精确(前导按 13 个符号计或版本号保留)",
-                         "Timing: inexact (preamble assumed 13 symbols or reserved version)");
+        trl::register_en("时序:标准版本号为保留值,按协议族估画",
+                         "Timing: reserved standard version, drawn by protocol family");
+        trl::register_en("时序:前导符号数帧内未携带,按 13 个计",
+                         "Timing: preamble symbol count not carried, assumed 13");
     }
 };
 const I18nRegMainWindow g_i18n_reg_mainwindow;

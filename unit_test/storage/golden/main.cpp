@@ -132,6 +132,34 @@ int main(int argc, char** argv) {
         if (same_content && ref != blob)
             std::printf("  note: n=%d bytes differ only in zlib output (different zlib build); content identical\n", n);
     }
+    // --check ④旧块回退夹具(v22/v23/v24 各一份 57 条):当前读取器能解,缺的字段按降级口径
+    // (v22/v23 sof_kind=None,v22–v24 slot_plan 为空)后与当前合成条目内容一致
+    if (mode == QLatin1String("check")) {
+        for (int ver : {22, 23, 24}) {
+            const QString base = QStringLiteral("v%1_n57.bin").arg(ver);
+            QFile f(dir + QLatin1Char('/') + base);
+            if (!f.open(QIODevice::ReadOnly)) { check(QStringLiteral("legacy %1 present").arg(base), false); continue; }
+            QVector<PacketEntry> got;
+            const bool dec = pser::decode_block(f.readAll(), got) && got.size() == 57;
+            check(QStringLiteral("legacy %1 decodes with current reader").arg(base), dec);
+            if (!dec) continue;
+            QVector<PacketEntry> want;
+            for (int i = 0; i < 57; ++i) {
+                PacketEntry e = make_entry(i);
+                if (ver < 24) e.mpdu.sof_kind = MpduInfo::SofKind::None;
+                e.beacon.slot_plan = BeaconSlotPlan{};
+                e.msdu.slot_plan = BeaconSlotPlan{};
+                want.append(e);
+            }
+            bool degraded = true;
+            for (const PacketEntry& e : got)
+                degraded = degraded && !e.beacon.slot_plan.present && !e.msdu.slot_plan.present &&
+                           (ver >= 24 || e.mpdu.sof_kind == MpduInfo::SofKind::None);
+            check(QStringLiteral("legacy %1 missing fields degraded").arg(base), degraded);
+            check(QStringLiteral("legacy %1 content == current entries (degraded)").arg(base),
+                  pser::encode_block(got) == pser::encode_block(want));
+        }
+    }
     if (mode == QLatin1String("check"))
         std::printf("RESULT: %s (%d failures)\n", fails ? "FAIL" : "ALL PASS", fails);
     return fails ? 1 : 0;
